@@ -1,0 +1,14 @@
+# Layer 2: official base (frappe + erpnext + hrms + india-payroll, version-16) + Frappe CRM.
+# Kept as its own image so rebuilding Meptor's add-on apps does not rebuild the CRM frontend.
+# Frappe CRM main declares frappe >=15,<17 (pyproject.toml) -> compatible with this v16 bench.
+FROM meptor-base:16
+ARG CRM_REF=main
+USER frappe
+WORKDIR /home/frappe/frappe-bench
+# sites/assets must point at the baked assets dir while building (the entrypoint re-links it at runtime)
+RUN ln -sfn /home/frappe/frappe-bench/assets sites/assets \
+ && bench get-app --branch ${CRM_REF} crm https://github.com/frappe/crm \
+ && (cd apps/crm && git rev-parse HEAD > /home/frappe/frappe-bench/assets/crm-commit.txt) \
+ && rm -rf apps/crm/.git apps/crm/frontend/node_modules apps/crm/node_modules /home/frappe/.cache/yarn \
+ && rm sites/assets \
+ && chmod -R g=u apps/crm assets

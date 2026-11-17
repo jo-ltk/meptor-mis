@@ -1,0 +1,27 @@
+const F = 'http://mis.localhost:8080';
+module.exports = {
+  F, MB: 'http://localhost:3000',
+  frappe: [
+    ['crm-home', '/crm/leads'],
+    ['crm-candidates', '/crm/leads/view/Candidate Enquiries'],
+    ['crm-employers', '/crm/leads/view/Employer Enquiries'],
+    ['crm-hr-services', '/crm/leads/view/Other HR Services'],
+    ['crm-followups', '/crm/leads/view/Follow-ups Due'],
+    ['crm-cand-pipeline', '/crm/leads/view/Candidate Pipeline'],
+    ['crm-tasks', '/crm/tasks'],
+    ['mis-workspace', '/app/meptor-mis'],
+    ['weekly-mis', '/app/query-report/Weekly MIS'],
+    ['monthly-mis', '/app/query-report/Monthly MIS'],
+    ['followup-monitor', '/app/query-report/Follow-up Monitor'],
+    ['income-entries', '/app/meptor-income-entry'],
+    ['income-vs-target', '/app/query-report/Income vs Target'],
+    ['recruiter-perf', '/app/query-report/MIS Recruiter Performance'],
+    ['campaign-perf', '/app/query-report/Campaign Performance'],
+    ['job-requirements', '/app/meptor-job-requirement'],
+    ['mis-reviews', '/app/meptor-mis-review'],
+    ['mis-settings', '/app/meptor-mis-settings'],
+    ['desk-candidates', '/app/crm-lead?lead_category=Candidate'],
+    ['income-form-new', '/app/meptor-income-entry/new'],
+    ['user-list', '/app/user'],
+  ],
+};

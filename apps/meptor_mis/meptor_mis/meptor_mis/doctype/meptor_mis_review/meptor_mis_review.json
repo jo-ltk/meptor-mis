@@ -1,0 +1,231 @@
+{
+ "actions": [],
+ "autoname": "format:MIS-{report_type}-{from_date}",
+ "creation": "2026-11-16 12:00:00.000000",
+ "custom": 0,
+ "docstatus": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "report_type",
+  "data_set",
+  "column_a",
+  "from_date",
+  "to_date",
+  "status",
+  "generated_on",
+  "section_figures",
+  "summary_html",
+  "snapshot_json",
+  "section_recruit",
+  "recruitment_shortfall_reasons",
+  "column_recruit",
+  "recruitment_suggestions",
+  "section_hr",
+  "consultant_feedback",
+  "column_hr",
+  "hr_improvement_suggestions",
+  "section_actions",
+  "improvements_needed",
+  "column_actions",
+  "recommendations"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "report_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Report",
+   "options": "Weekly\nMonthly",
+   "reqd": 1
+  },
+  {
+   "default": "Live",
+   "fieldname": "data_set",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Data Set",
+   "options": "Live\nDemo\nAll",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To",
+   "reqd": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nReviewed\nFinal"
+  },
+  {
+   "fieldname": "generated_on",
+   "fieldtype": "Datetime",
+   "label": "Figures Generated On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_figures",
+   "fieldtype": "Section Break",
+   "label": "Figures (generated from the database)"
+  },
+  {
+   "fieldname": "summary_html",
+   "fieldtype": "HTML",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "snapshot_json",
+   "fieldtype": "Code",
+   "hidden": 1,
+   "label": "Snapshot",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_recruit",
+   "fieldtype": "Section Break",
+   "label": "Recruitment – targets"
+  },
+  {
+   "fieldname": "recruitment_shortfall_reasons",
+   "fieldtype": "Text",
+   "label": "Reasons for not achieving the target"
+  },
+  {
+   "fieldname": "column_recruit",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "recruitment_suggestions",
+   "fieldtype": "Text",
+   "label": "Suggestions for facing the barrier to achieve the target"
+  },
+  {
+   "fieldname": "section_hr",
+   "fieldtype": "Section Break",
+   "label": "Other HR Services – consultants"
+  },
+  {
+   "fieldname": "consultant_feedback",
+   "fieldtype": "Text",
+   "label": "Feedback from the consultants"
+  },
+  {
+   "fieldname": "column_hr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "hr_improvement_suggestions",
+   "fieldtype": "Text",
+   "label": "Anything to improve, suggestions"
+  },
+  {
+   "fieldname": "section_actions",
+   "fieldtype": "Section Break",
+   "label": "Management"
+  },
+  {
+   "fieldname": "improvements_needed",
+   "fieldtype": "Text",
+   "label": "Improvements needed (performance)"
+  },
+  {
+   "fieldname": "column_actions",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "recommendations",
+   "fieldtype": "Text",
+   "label": "Recommendations and improvement actions"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meptor MIS",
+ "name": "Meptor MIS Review",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Meptor Management",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "from_date",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

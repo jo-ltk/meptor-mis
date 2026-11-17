@@ -1,0 +1,150 @@
+{
+ "actions": [],
+ "autoname": "format:TGT-{YYYY}-{####}",
+ "creation": "2026-11-16 12:00:00.000000",
+ "custom": 0,
+ "docstatus": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "target_month",
+  "income_stream",
+  "currency",
+  "target_amount",
+  "assigned_to",
+  "column_a",
+  "reason_for_shortfall",
+  "suggestions",
+  "is_demo"
+ ],
+ "fields": [
+  {
+   "description": "Any date in the month; stored as the 1st.",
+   "fieldname": "target_month",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Target Month",
+   "reqd": 1
+  },
+  {
+   "fieldname": "income_stream",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Income Stream",
+   "options": "Candidate\nEmployer\nHR Services",
+   "reqd": 1
+  },
+  {
+   "default": "INR",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Currency",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "target_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Target Amount",
+   "options": "currency",
+   "reqd": 1
+  },
+  {
+   "description": "Leave empty for the company-level target.",
+   "fieldname": "assigned_to",
+   "fieldtype": "Link",
+   "label": "Owner (optional)",
+   "options": "User"
+  },
+  {
+   "fieldname": "column_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reason_for_shortfall",
+   "fieldtype": "Text",
+   "label": "Reasons for not achieving the target"
+  },
+  {
+   "fieldname": "suggestions",
+   "fieldtype": "Text",
+   "label": "Suggestions for facing the barrier to achieve the target"
+  },
+  {
+   "default": "0",
+   "description": "Synthetic demonstration record. Excluded from Live reports.",
+   "fieldname": "is_demo",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "DEMO Record",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meptor MIS",
+ "name": "Meptor Income Target",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Meptor Management",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "target_month",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "income_stream",
+ "track_changes": 1
+}

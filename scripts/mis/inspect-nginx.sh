@@ -1,0 +1,1 @@
+docker exec meptor-hr-frontend-1 bash -c 'cat /usr/local/bin/nginx-entrypoint.sh; ls /templates/nginx; head -40 /templates/nginx/frappe.conf.template; grep -n "FRAPPE_SITE_NAME_HEADER\|server_name\|listen" /templates/nginx/frappe.conf.template'

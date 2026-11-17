@@ -1,0 +1,16 @@
+# WSL distro, disks, downloads (44 GB)
+wsl/
+# DB dumps and site configs (contain data/secrets)
+backups/
+# local credentials and auth sessions
+stack/LOCAL-CREDENTIALS.txt
+qa/.auth/
+# deps, test output, logs
+node_modules/
+qa/reports/
+qa/screenshots/
+qa/test-results/
+*.log
+__pycache__/
+*.pyc
+.env

@@ -1,0 +1,257 @@
+{
+ "actions": [],
+ "autoname": "format:REQ-{YYYY}-{####}",
+ "creation": "2026-11-16 12:00:00.000000",
+ "custom": 0,
+ "docstatus": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "position",
+  "employer_lead",
+  "employer_name",
+  "organization",
+  "status",
+  "column_a",
+  "received_on",
+  "no_of_positions",
+  "positions_filled",
+  "recruiter",
+  "section_job",
+  "work_location",
+  "work_country",
+  "experience_required",
+  "column_job",
+  "salary_currency",
+  "salary_budget",
+  "skills_required",
+  "job_description",
+  "section_fee",
+  "fee_model",
+  "fee_value",
+  "column_fee",
+  "remarks",
+  "is_demo"
+ ],
+ "fields": [
+  {
+   "fieldname": "position",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Position / Role",
+   "reqd": 1
+  },
+  {
+   "fieldname": "employer_lead",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Employer Lead",
+   "options": "CRM Lead",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employer_lead.organization",
+   "fieldname": "employer_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "organization",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Organisation",
+   "options": "CRM Organization"
+  },
+  {
+   "default": "Open",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Open\nOn Hold\nFilled\nClosed\nCancelled"
+  },
+  {
+   "fieldname": "column_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Today",
+   "fieldname": "received_on",
+   "fieldtype": "Date",
+   "label": "Requirement Received On",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "no_of_positions",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "No. of Positions",
+   "reqd": 1
+  },
+  {
+   "description": "Count of candidate leads linked to this requirement with status Joined.",
+   "fieldname": "positions_filled",
+   "fieldtype": "Int",
+   "label": "Positions Joined",
+   "read_only": 1
+  },
+  {
+   "fieldname": "recruiter",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Assigned Recruiter",
+   "options": "User"
+  },
+  {
+   "fieldname": "section_job",
+   "fieldtype": "Section Break",
+   "label": "Job Requirements"
+  },
+  {
+   "fieldname": "work_location",
+   "fieldtype": "Data",
+   "label": "Work Location"
+  },
+  {
+   "fieldname": "work_country",
+   "fieldtype": "Link",
+   "label": "Work Country",
+   "options": "Country"
+  },
+  {
+   "fieldname": "experience_required",
+   "fieldtype": "Data",
+   "label": "Experience Required"
+  },
+  {
+   "fieldname": "column_job",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "INR",
+   "fieldname": "salary_currency",
+   "fieldtype": "Link",
+   "label": "Salary Currency",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "salary_budget",
+   "fieldtype": "Data",
+   "label": "Salary Budget / Range"
+  },
+  {
+   "fieldname": "skills_required",
+   "fieldtype": "Small Text",
+   "label": "Skills Required"
+  },
+  {
+   "fieldname": "job_description",
+   "fieldtype": "Text",
+   "label": "Job Description"
+  },
+  {
+   "fieldname": "section_fee",
+   "fieldtype": "Section Break",
+   "label": "Commercials"
+  },
+  {
+   "fieldname": "fee_model",
+   "fieldtype": "Select",
+   "label": "Fee / Payment Model",
+   "options": "\nPercentage of annual CTC\nFixed fee per position\nRetainer\nMilestone-based\nCandidate-paid\nOther"
+  },
+  {
+   "description": "e.g. 8.33% of CTC, INR 25,000 per hire",
+   "fieldname": "fee_value",
+   "fieldtype": "Data",
+   "label": "Fee Terms"
+  },
+  {
+   "fieldname": "column_fee",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "default": "0",
+   "description": "Synthetic demonstration record. Excluded from Live reports.",
+   "fieldname": "is_demo",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "DEMO Record",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meptor MIS",
+ "name": "Meptor Job Requirement",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Meptor Management",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "position,organization,employer_lead",
+ "sort_field": "received_on",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "position",
+ "track_changes": 1
+}

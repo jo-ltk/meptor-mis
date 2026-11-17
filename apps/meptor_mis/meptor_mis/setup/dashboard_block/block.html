@@ -1,0 +1,95 @@
+<div class="md" aria-live="polite">
+	<header class="md-head">
+		<div class="md-hello">
+			<h1 class="md-title">Dashboard</h1>
+			<p class="md-sub" data-ref="subtitle">Loading…</p>
+		</div>
+		<div class="md-controls">
+			<div class="md-seg" role="group" aria-label="Period">
+				<button type="button" data-period="week">This week</button>
+				<button type="button" data-period="month" aria-pressed="true">This month</button>
+			</div>
+			<div class="md-seg" role="group" aria-label="Data shown">
+				<button type="button" data-set="Live">Real data</button>
+				<button type="button" data-set="Demo">DEMO data</button>
+			</div>
+		</div>
+	</header>
+
+	<div class="md-banner" data-ref="banner" hidden></div>
+
+	<section class="md-actions" aria-label="Quick actions">
+		<button type="button" class="md-btn md-btn-primary" data-add="Candidate">
+			<span class="md-plus" aria-hidden="true">+</span> Add Candidate Enquiry</button>
+		<button type="button" class="md-btn md-btn-primary" data-add="Employer">
+			<span class="md-plus" aria-hidden="true">+</span> Add Employer Enquiry</button>
+		<button type="button" class="md-btn md-btn-primary" data-add="HR Service">
+			<span class="md-plus" aria-hidden="true">+</span> Add HR Service Enquiry</button>
+		<div class="md-search">
+			<label for="md-search-input" class="md-sr">Find a candidate or employer</label>
+			<input id="md-search-input" type="search" autocomplete="off" data-ref="search"
+				placeholder="Search name, company or phone…" />
+			<ul class="md-search-results" data-ref="results" role="listbox" hidden></ul>
+		</div>
+	</section>
+
+	<section aria-labelledby="md-kpi-h">
+		<h2 id="md-kpi-h" class="md-h2" data-ref="kpi-heading">Overview</h2>
+		<div class="md-kpis" data-ref="kpis"></div>
+	</section>
+
+	<div class="md-grid">
+		<section class="md-card md-span2" aria-labelledby="md-fu-h">
+			<div class="md-card-head">
+				<h2 id="md-fu-h" class="md-h2">Follow-ups needing attention</h2>
+				<a class="md-link" href="/crm/leads/view/Follow-ups Due">See all follow-ups</a>
+			</div>
+			<p class="md-note" data-ref="fu-summary"></p>
+			<div data-ref="followups"></div>
+		</section>
+
+		<section class="md-card" aria-labelledby="md-src-h">
+			<div class="md-card-head">
+				<h2 id="md-src-h" class="md-h2">Where enquiries came from</h2>
+				<a class="md-link" href="/app/query-report/Campaign Performance">Marketing report</a>
+			</div>
+			<div data-ref="sources"></div>
+		</section>
+
+		<section class="md-card" aria-labelledby="md-inc-h">
+			<div class="md-card-head">
+				<h2 id="md-inc-h" class="md-h2">Income this month</h2>
+				<a class="md-link" href="/app/query-report/Income vs Target">Income report</a>
+			</div>
+			<div data-ref="income"></div>
+		</section>
+
+		<section class="md-card" aria-labelledby="md-fun-h">
+			<div class="md-card-head">
+				<h2 id="md-fun-h" class="md-h2">Candidate recruitment progress</h2>
+				<a class="md-link" href="/crm/leads/view/Candidate Pipeline">Open pipeline</a>
+			</div>
+			<p class="md-note">Candidates who reached each stage in this period.</p>
+			<div data-ref="funnel"></div>
+		</section>
+
+		<section class="md-card" aria-labelledby="md-rec-h">
+			<div class="md-card-head">
+				<h2 id="md-rec-h" class="md-h2">Recent updates</h2>
+			</div>
+			<ul class="md-recent" data-ref="recent"></ul>
+		</section>
+	</div>
+
+	<section class="md-card" aria-labelledby="md-rep-h">
+		<h2 id="md-rep-h" class="md-h2">Reports</h2>
+		<div class="md-reports">
+			<a href="/app/query-report/Weekly MIS"><b>Weekly report</b><span>This week's enquiries, progress and income</span></a>
+			<a href="/app/query-report/Monthly MIS"><b>Monthly report</b><span>Month, quarter and year compared</span></a>
+			<a href="/app/query-report/Income vs Target"><b>Income report</b><span>Income received against targets</span></a>
+			<a href="/app/query-report/Campaign Performance"><b>Google vs Meta</b><span>Enquiries and results by ad platform</span></a>
+			<a href="/app/query-report/MIS Recruiter Performance"><b>Recruiter performance</b><span>Results by recruiter</span></a>
+			<a href="http://localhost:3000" target="_blank" rel="noopener"><b>Charts (Metabase)</b><span>Opens in a new tab</span></a>
+		</div>
+	</section>
+</div>

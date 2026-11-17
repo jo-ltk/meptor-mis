@@ -1,0 +1,2 @@
+docker exec meptor-hr-backend-1 bench --site mis.localhost mariadb -e 'select name,type,position from `tabCRM Lead Status` order by position; show full tables where Table_type="VIEW"; select name from `tabCRM View Settings` where public=1;'
+docker exec meptor-hr-backend-1 bench --site meptor.localhost mariadb -e 'select count(*) tables_hr from information_schema.tables where table_schema=database() and table_name like "tabMeptor MIS%"'

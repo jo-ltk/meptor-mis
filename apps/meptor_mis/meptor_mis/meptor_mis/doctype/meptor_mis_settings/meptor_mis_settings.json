@@ -1,0 +1,266 @@
+{
+ "actions": [],
+ "creation": "2026-11-16 12:00:00.000000",
+ "custom": 0,
+ "docstatus": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_period",
+  "week_start_day",
+  "reporting_timezone",
+  "default_data_set",
+  "column_period",
+  "fiscal_year_start_month",
+  "auto_generate_weekly",
+  "auto_generate_monthly",
+  "section_followup",
+  "uncontacted_after_hours",
+  "stale_after_days",
+  "column_followup",
+  "interview_feedback_days",
+  "proposal_pending_days",
+  "section_currency",
+  "base_currency",
+  "exchange_rates",
+  "section_budget",
+  "consultant_budget_basis",
+  "column_budget",
+  "consultant_budget_percent",
+  "consultant_budget_fixed",
+  "section_routing",
+  "lead_form_routes",
+  "section_google",
+  "google_ads_enabled",
+  "google_webhook_key",
+  "google_ads_customer_id",
+  "column_google",
+  "google_webhook_url",
+  "google_ads_status",
+  "meta_status"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_period",
+   "fieldtype": "Section Break",
+   "label": "Reporting Period"
+  },
+  {
+   "default": "Monday",
+   "description": "Weekly MIS covers 7 days from this day. Default Monday–Sunday, to be confirmed by Meptor.",
+   "fieldname": "week_start_day",
+   "fieldtype": "Select",
+   "label": "Week Starts On",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+  },
+  {
+   "default": "Asia/Kolkata",
+   "description": "Follows System Settings → Time Zone.",
+   "fieldname": "reporting_timezone",
+   "fieldtype": "Data",
+   "label": "Reporting Time Zone",
+   "read_only": 1
+  },
+  {
+   "default": "Live",
+   "description": "DEMO records are never mixed into Live figures. 'All' is for testing only.",
+   "fieldname": "default_data_set",
+   "fieldtype": "Select",
+   "label": "Default Report Data Set",
+   "options": "Live\nDemo\nAll"
+  },
+  {
+   "fieldname": "column_period",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "April",
+   "description": "Used for quarter and year-to-date figures (India FY: April–March).",
+   "fieldname": "fiscal_year_start_month",
+   "fieldtype": "Select",
+   "label": "Financial Year Starts In",
+   "options": "January\nApril"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_generate_weekly",
+   "fieldtype": "Check",
+   "label": "Auto-create Weekly MIS Review every week"
+  },
+  {
+   "default": "1",
+   "fieldname": "auto_generate_monthly",
+   "fieldtype": "Check",
+   "label": "Auto-create Monthly MIS Review on the 1st"
+  },
+  {
+   "fieldname": "section_followup",
+   "fieldtype": "Section Break",
+   "label": "Follow-up Monitoring Thresholds"
+  },
+  {
+   "default": "24",
+   "fieldname": "uncontacted_after_hours",
+   "fieldtype": "Int",
+   "label": "Lead is 'without contact' after (hours)"
+  },
+  {
+   "default": "7",
+   "fieldname": "stale_after_days",
+   "fieldtype": "Int",
+   "label": "Record is 'without update' after (days)"
+  },
+  {
+   "fieldname": "column_followup",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "3",
+   "fieldname": "interview_feedback_days",
+   "fieldtype": "Int",
+   "label": "Interview awaiting feedback after (days)"
+  },
+  {
+   "default": "7",
+   "fieldname": "proposal_pending_days",
+   "fieldtype": "Int",
+   "label": "Proposal/agreement pending after (days)"
+  },
+  {
+   "fieldname": "section_currency",
+   "fieldtype": "Section Break",
+   "label": "Currency"
+  },
+  {
+   "default": "INR",
+   "description": "Different currencies are only combined into one total when every currency has an exchange rate below.",
+   "fieldname": "base_currency",
+   "fieldtype": "Link",
+   "label": "Reporting Currency",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "exchange_rates",
+   "fieldtype": "Table",
+   "label": "Exchange Rates",
+   "options": "Meptor Exchange Rate"
+  },
+  {
+   "fieldname": "section_budget",
+   "fieldtype": "Section Break",
+   "label": "Consultant Budget Estimation (to be confirmed by Meptor)"
+  },
+  {
+   "default": "Not confirmed - manual entry",
+   "description": "The Weekly Update Sheet asks for 'Total budget estimation for the assigned consultants from the income generated'. Its calculation is not defined yet; until Meptor confirms, the value is entered manually on each Income Entry.",
+   "fieldname": "consultant_budget_basis",
+   "fieldtype": "Select",
+   "label": "Budget Estimation Basis",
+   "options": "Not confirmed - manual entry\nPercentage of income generated\nFixed amount per engagement"
+  },
+  {
+   "fieldname": "column_budget",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.consultant_budget_basis=='Percentage of income generated'",
+   "fieldname": "consultant_budget_percent",
+   "fieldtype": "Percent",
+   "label": "Budget % of income"
+  },
+  {
+   "depends_on": "eval:doc.consultant_budget_basis=='Fixed amount per engagement'",
+   "fieldname": "consultant_budget_fixed",
+   "fieldtype": "Currency",
+   "label": "Fixed budget per engagement"
+  },
+  {
+   "fieldname": "section_routing",
+   "fieldtype": "Section Break",
+   "label": "Lead Form Routing (Google & Meta lead forms)"
+  },
+  {
+   "description": "Maps an ad platform form ID to the lead category, campaign and default owner. Used by the Google Ads webhook and CRM's Facebook/Instagram lead sync.",
+   "fieldname": "lead_form_routes",
+   "fieldtype": "Table",
+   "label": "Lead Form Routes",
+   "options": "Meptor Lead Form Route"
+  },
+  {
+   "fieldname": "section_google",
+   "fieldtype": "Section Break",
+   "label": "Google Ads Lead Form Webhook"
+  },
+  {
+   "default": "0",
+   "fieldname": "google_ads_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Google Ads webhook"
+  },
+  {
+   "description": "Secret 'Key' entered in Google Ads → Lead form → Webhook integration. Never commit it.",
+   "fieldname": "google_webhook_key",
+   "fieldtype": "Password",
+   "label": "Webhook Key"
+  },
+  {
+   "fieldname": "google_ads_customer_id",
+   "fieldtype": "Data",
+   "label": "Google Ads Customer ID (optional)"
+  },
+  {
+   "fieldname": "column_google",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "google_webhook_url",
+   "fieldtype": "Data",
+   "label": "Webhook URL",
+   "read_only": 1
+  },
+  {
+   "fieldname": "google_ads_status",
+   "fieldtype": "Data",
+   "label": "Google Ads Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "meta_status",
+   "fieldtype": "Data",
+   "label": "Meta (Facebook/Instagram) Status",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meptor MIS",
+ "name": "Meptor MIS Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Sales Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

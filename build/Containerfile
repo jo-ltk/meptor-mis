@@ -1,0 +1,14 @@
+# Final image = official base (frappe + erpnext + hrms + india-payroll) + Frappe CRM (meptor-crm-base:16)
+#             + Meptor's own add-on apps. One bench, one image for every Frappe container.
+# Build context: D:\works\IT\meptor\frappe-hr\apps
+FROM meptor-crm-base:16
+USER frappe
+WORKDIR /home/frappe/frappe-bench
+COPY --chown=frappe:0 meptor_recruitment apps/meptor_recruitment
+COPY --chown=frappe:0 meptor_mis apps/meptor_mis
+RUN for app in meptor_recruitment meptor_mis; do \
+      ./env/bin/pip install --no-cache-dir -e apps/$app \
+      && (grep -qx $app sites/apps.txt || echo $app >> sites/apps.txt) \
+      && mkdir -p assets/$app \
+      && cp -r apps/$app/$app/public/. assets/$app/ || exit 1; \
+    done

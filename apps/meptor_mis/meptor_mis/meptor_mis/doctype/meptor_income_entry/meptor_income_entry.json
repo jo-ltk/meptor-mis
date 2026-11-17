@@ -1,0 +1,338 @@
+{
+ "actions": [],
+ "autoname": "format:INC-{YYYY}-{#####}",
+ "creation": "2026-11-16 12:00:00.000000",
+ "custom": 0,
+ "docstatus": 0,
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "income_stream",
+  "lead",
+  "client_name",
+  "organization",
+  "column_a",
+  "job_requirement",
+  "hr_service_category",
+  "owner_user",
+  "description",
+  "section_rev",
+  "currency",
+  "proposed_amount",
+  "proposal_date",
+  "expected_amount",
+  "expected_date",
+  "column_rev",
+  "invoiced_amount",
+  "invoice_no",
+  "invoice_date",
+  "due_date",
+  "section_pay",
+  "payments",
+  "amount_received",
+  "column_pay",
+  "outstanding_amount",
+  "last_payment_date",
+  "payment_status",
+  "cancelled",
+  "section_consult",
+  "consultant_budget_estimate",
+  "budget_basis_note",
+  "column_consult",
+  "consultant_feedback",
+  "improvement_suggestions",
+  "section_r",
+  "remarks",
+  "is_demo"
+ ],
+ "fields": [
+  {
+   "fieldname": "income_stream",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Income Stream",
+   "options": "Candidate\nEmployer\nHR Services",
+   "reqd": 1
+  },
+  {
+   "fieldname": "lead",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Related Lead",
+   "options": "CRM Lead"
+  },
+  {
+   "fieldname": "client_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Client / Candidate",
+   "reqd": 1
+  },
+  {
+   "fieldname": "organization",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Client Organisation",
+   "options": "CRM Organization"
+  },
+  {
+   "fieldname": "column_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.income_stream!='HR Services'",
+   "fieldname": "job_requirement",
+   "fieldtype": "Link",
+   "label": "Job Requirement",
+   "options": "Meptor Job Requirement"
+  },
+  {
+   "depends_on": "eval:doc.income_stream=='HR Services'",
+   "fieldname": "hr_service_category",
+   "fieldtype": "Link",
+   "label": "HR Service Category",
+   "mandatory_depends_on": "eval:doc.income_stream=='HR Services'",
+   "options": "Meptor HR Service Category"
+  },
+  {
+   "fieldname": "owner_user",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Recruiter / Consultant",
+   "options": "User"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "section_rev",
+   "fieldtype": "Section Break",
+   "label": "Revenue Stages (kept separate – never added together)"
+  },
+  {
+   "default": "INR",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Currency",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "description": "Value quoted in the proposal.",
+   "fieldname": "proposed_amount",
+   "fieldtype": "Currency",
+   "label": "Proposed Amount",
+   "options": "currency"
+  },
+  {
+   "fieldname": "proposal_date",
+   "fieldtype": "Date",
+   "label": "Proposal Date"
+  },
+  {
+   "description": "Agreed / expected revenue not yet invoiced.",
+   "fieldname": "expected_amount",
+   "fieldtype": "Currency",
+   "label": "Expected Amount",
+   "options": "currency"
+  },
+  {
+   "fieldname": "expected_date",
+   "fieldtype": "Date",
+   "label": "Expected Date"
+  },
+  {
+   "fieldname": "column_rev",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "invoiced_amount",
+   "fieldtype": "Currency",
+   "label": "Invoiced Amount",
+   "options": "currency"
+  },
+  {
+   "fieldname": "invoice_no",
+   "fieldtype": "Data",
+   "label": "Invoice No."
+  },
+  {
+   "fieldname": "invoice_date",
+   "fieldtype": "Date",
+   "label": "Invoice Date"
+  },
+  {
+   "fieldname": "due_date",
+   "fieldtype": "Date",
+   "label": "Payment Due Date"
+  },
+  {
+   "fieldname": "section_pay",
+   "fieldtype": "Section Break",
+   "label": "Payments Received"
+  },
+  {
+   "fieldname": "payments",
+   "fieldtype": "Table",
+   "label": "Payments",
+   "options": "Meptor Income Payment"
+  },
+  {
+   "fieldname": "amount_received",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total Received",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_pay",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "outstanding_amount",
+   "fieldtype": "Currency",
+   "label": "Outstanding (invoiced – received)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_payment_date",
+   "fieldtype": "Date",
+   "label": "Last Payment Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Payment Status",
+   "options": "Proposed\nExpected\nUnpaid\nPartly Paid\nPaid\nCancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled",
+   "fieldtype": "Check",
+   "label": "Cancelled / Written off"
+  },
+  {
+   "fieldname": "section_consult",
+   "fieldtype": "Section Break",
+   "label": "Consultant Budget & Feedback (Weekly Update Sheet)"
+  },
+  {
+   "description": "Budget estimated for the assigned consultant from this income. Calculation basis pending Meptor confirmation – see MIS Settings.",
+   "fieldname": "consultant_budget_estimate",
+   "fieldtype": "Currency",
+   "label": "Consultant Budget Estimate",
+   "options": "currency"
+  },
+  {
+   "fieldname": "budget_basis_note",
+   "fieldtype": "Small Text",
+   "label": "How the budget was estimated"
+  },
+  {
+   "fieldname": "column_consult",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "consultant_feedback",
+   "fieldtype": "Text",
+   "label": "Feedback from the Consultant"
+  },
+  {
+   "fieldname": "improvement_suggestions",
+   "fieldtype": "Text",
+   "label": "Anything to Improve / Suggestions"
+  },
+  {
+   "fieldname": "section_r",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "default": "0",
+   "description": "Synthetic demonstration record. Excluded from Live reports.",
+   "fieldname": "is_demo",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "DEMO Record",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Meptor MIS",
+ "name": "Meptor Income Entry",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 0,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Meptor Management",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "client_name,income_stream,invoice_no",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "client_name",
+ "track_changes": 1
+}
