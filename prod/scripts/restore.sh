@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Restores a backup made by backup.sh into a site. DESTRUCTIVE for the target site: it replaces its database and files.
 # Usage:  bash prod/scripts/restore.sh <backup-dir> [--target-site SITE] [--with-metabase] --yes
-# Default target = $MIS_DOMAIN. To rehearse safely, restore into a NEW site name (e.g. --target-site restoretest.localhost); a
-# brand-new site must already exist (bench new-site) only for the encryption key; this script creates it when missing.
+# Default target = $MIS_DOMAIN. To rehearse safely, restore into a different, already-created scratch site
+# (create it first with: docker compose ... exec backend bench new-site <name> --db-root-password ... --admin-password ...).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); cd "$ROOT/prod"; set -a; . ./.env; set +a
 DIR=${1:?backup directory}; shift || true
