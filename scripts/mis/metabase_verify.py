@@ -9,6 +9,8 @@ for d in [x["id"] for x in call("GET", "/api/dashboard", s=s) if not x.get("arch
     dash = call("GET", f"/api/dashboard/{d}", s=s)
     bad = 0
     for dc in dash["dashcards"]:
+        if not dc.get("card_id"):
+            continue  # text / heading cards have no query
         params = [{"id": m["parameter_id"], "type": "date/all-options" if m["parameter_id"] == "p_period" else "string/=",
                    "target": m["target"], "value": ("past3months" if m["parameter_id"] == "p_period" else ["DEMO"])}
                   for m in dc["parameter_mappings"]]

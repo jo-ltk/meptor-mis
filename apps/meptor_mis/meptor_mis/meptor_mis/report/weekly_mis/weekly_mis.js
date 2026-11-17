@@ -12,6 +12,7 @@ frappe.query_reports["Weekly MIS"] = {
 		return meptor.format_mis_cell(value, row, column, data, default_formatter, ["google", "meta", "other", "total"]);
 	},
 	onload(report) {
+		meptor.settle_report_refresh(report);
 		report.page.add_inner_button(__("Save as Weekly MIS Review"), () => {
 			const f = report.get_values();
 			frappe.call({ method: "meptor_mis.mis.review.create_review",

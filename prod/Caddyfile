@@ -1,0 +1,28 @@
+# Only the MIS host name is served over HTTPS (certificate from Let's Encrypt is automatic).
+# Requests for any other host name get no site. Port 80 is used only for the certificate challenge and redirect.
+{
+	email {$ACME_EMAIL}
+}
+
+{$MIS_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	# The guest webhook (Google Ads lead forms) accepts POST only.
+	@badwebhook {
+		path /api/method/meptor_mis.api.google_ads.lead_webhook
+		not method POST
+	}
+	respond @badwebhook 405
+	reverse_proxy frontend:8080 {
+		header_up X-Forwarded-Proto https
+	}
+	log {
+		output stdout
+		format json
+	}
+}

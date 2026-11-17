@@ -12,6 +12,8 @@ class MeptorMISSettings(Document):
 				frappe.throw(_("Exchange rate row {0}: currencies must differ.").format(r.idx))
 			if (r.rate or 0) <= 0:
 				frappe.throw(_("Exchange rate row {0}: rate must be positive.").format(r.idx))
+			if r.get("verified") and not (r.get("rate_source") or "").strip():
+				frappe.throw(_("Exchange rate row {0}: enter the rate source before marking it verified.").format(r.idx))
 		seen = set()
 		for r in self.lead_form_routes:
 			key = (r.platform, r.form_id)

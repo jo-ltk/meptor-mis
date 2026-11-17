@@ -63,7 +63,7 @@ services:
       - --innodb-snapshot-isolation=OFF
     environment:
       MARIADB_AUTO_UPGRADE: "1"
-      MYSQL_ROOT_PASSWORD: 991784981224cf94ec7ca4cdbad219fb
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in stack/.env}
     image: mariadb:11.8
     networks:
       default: null

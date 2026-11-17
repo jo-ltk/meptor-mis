@@ -18,6 +18,7 @@ frappe.query_reports["Monthly MIS"] = {
 		return out;
 	},
 	onload(report) {
+		meptor.settle_report_refresh(report);
 		report.page.add_inner_button(__("Save as Monthly MIS Review"), () => {
 			const f = report.get_values();
 			frappe.call({ method: "meptor_mis.mis.review.create_review",

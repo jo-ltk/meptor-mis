@@ -9,7 +9,9 @@
   "from_currency",
   "to_currency",
   "rate",
-  "effective_from"
+  "effective_from",
+  "verified",
+  "rate_source"
  ],
  "fields": [
   {
@@ -42,12 +44,27 @@
    "in_list_view": 1,
    "label": "Effective From",
    "reqd": 1
+  },
+  {
+   "fieldname": "verified",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Verified",
+   "default": "0",
+   "description": "Only verified rates are used to combine currencies in reports."
+  },
+  {
+   "fieldname": "rate_source",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Rate Source",
+   "description": "Where the rate comes from, e.g. bank or RBI reference rate and the date it was taken. Required when Verified is ticked."
   }
  ],
  "index_web_pages_for_search": 0,
  "istable": 1,
  "links": [],
- "modified": "2026-11-16 12:00:00.000000",
+ "modified": "2026-11-17 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Meptor MIS",
  "name": "Meptor Exchange Rate",

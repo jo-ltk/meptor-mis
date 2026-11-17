@@ -160,6 +160,9 @@ class MISData:
 	def open_leads(self, category=None, platform=None, pred=None):
 		return [l for l in self.leads_of(category, platform, pred) if P.is_open(l.status)]
 
+	def followable_leads(self, category=None, platform=None, pred=None):
+		return [l for l in self.leads_of(category, platform, pred) if P.is_followable(l.status)]
+
 	# ------------------------------------------------------------------ follow-ups (snapshot)
 	def followups(self, frm, to):
 		frm, to = getdate(frm), getdate(to)
@@ -167,6 +170,7 @@ class MISData:
 		ref_end = datetime.combine(ref, time.max) if ref < getdate(nowdate()) else now_datetime()
 		s = self.s
 		open_ = self.open_leads()
+		followable = self.followable_leads()
 
 		def aged(statuses, days, category=None):
 			cut = add_days(ref, -(days or 0))
@@ -176,8 +180,8 @@ class MISData:
 		stale_cut = getdate(add_days(ref, -(s.stale_after_days or 7)))
 		other_tasks = [t for t in self.tasks if t.status not in ("Done", "Canceled") and not (t.title or "").startswith("Follow-up:")]
 		return {
-			"due": [l for l in open_ if l.next_follow_up and frm <= getdate(l.next_follow_up) <= to],
-			"overdue": [l for l in open_ if l.next_follow_up and getdate(l.next_follow_up) < ref],
+			"due": [l for l in followable if l.next_follow_up and frm <= getdate(l.next_follow_up) <= to],
+			"overdue": [l for l in followable if l.next_follow_up and getdate(l.next_follow_up) < ref],
 			"no_contact": [
 				l for l in open_ if l.status == "New Enquiry" and not l.last_contacted_on
 				and get_datetime(l.creation) <= ref_end - timedelta(hours=s.uncontacted_after_hours or 24)
@@ -246,7 +250,9 @@ class MISData:
 		base = self.s.base_currency or "INR"
 		if currency == base:
 			return 1.0
+		# Only a verified rate (ticked, with a source and an effective date) may convert money. No assumed rates.
 		rows = [r for r in self.s.exchange_rates if r.from_currency == currency and r.to_currency == base
+		        and r.get("verified") and (r.get("rate_source") or "").strip() and r.effective_from
 		        and getdate(r.effective_from) <= getdate(as_of)]
 		if rows:
 			return flt(sorted(rows, key=lambda r: getdate(r.effective_from))[-1].rate)
@@ -265,7 +271,7 @@ class MISData:
 			else:
 				total += v * r
 		if missing:
-			return None, _("not combined – no {0}→{1} exchange rate in MIS Settings").format("/".join(missing), base)
+			return None, _("not combined – no verified {0}→{1} exchange rate in MIS Settings").format("/".join(missing), base)
 		return total, base
 
 	# ------------------------------------------------------------------ people

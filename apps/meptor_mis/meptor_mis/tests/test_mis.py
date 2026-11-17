@@ -150,3 +150,35 @@ class TestMeptorMIS(IntegrationTestCase):
 		self.assertTrue(any(r.get("metric") == "Total enquiries" for r in rows))
 		cols, rows, *_ = monthly({"month": nowdate(), "data_set": "All"})
 		self.assertTrue(any("Executive Summary" in (r.get("metric") or "") for r in rows))
+
+	def test_overdue_rule_includes_on_hold_but_not_closed(self):
+		past = add_days(nowdate(), -3)
+		held = _lead(status="On Hold", next_follow_up=past)
+		lost = _lead(status="Lost", next_follow_up=past, lost_reason="No response")
+		active = _lead(next_follow_up=past)
+		self.assertEqual([held.follow_up_status, lost.follow_up_status, active.follow_up_status], ["Overdue", "Closed", "Overdue"])
+		m = engine.MISData("Live", owner=_user())
+		names = {l.name for l in m.followups(nowdate(), nowdate())["overdue"]}
+		self.assertEqual(names, {held.name, active.name})  # same set the CRM 'Overdue' filter shows
+
+	def test_only_verified_exchange_rates_combine_currencies(self):
+		s = frappe.get_single("Meptor MIS Settings")
+		s.exchange_rates = []
+		s.append("exchange_rates", {"from_currency": "AED", "to_currency": "INR", "rate": 22.0, "effective_from": "2026-01-01"})
+		s.flags.ignore_permissions = True
+		s.save()
+		frappe.clear_document_cache("Meptor MIS Settings", "Meptor MIS Settings")
+		m = engine.MISData("Live", owner=_user())
+		total, note = m.combined({"INR": 100, "AED": 10}, nowdate())
+		self.assertIsNone(total)  # present but not verified -> not used
+		s = frappe.get_doc("Meptor MIS Settings")
+		s.exchange_rates[0].verified = 1
+		self.assertRaises(frappe.ValidationError, s.save)  # verified needs a source
+		s = frappe.get_doc("Meptor MIS Settings")
+		s.exchange_rates[0].verified = 1
+		s.exchange_rates[0].rate_source = "Test source, 2026-01-01"
+		s.flags.ignore_permissions = True
+		s.save()
+		frappe.clear_document_cache("Meptor MIS Settings", "Meptor MIS Settings")
+		total, base = engine.MISData("Live", owner=_user()).combined({"INR": 100, "AED": 10}, nowdate())
+		self.assertEqual((total, base), (320.0, "INR"))

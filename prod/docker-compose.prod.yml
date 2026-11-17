@@ -1,0 +1,202 @@
+# Meptor MIS - PRODUCTION stack for Oracle Cloud Always Free (Ampere A1, ARM64, 2 OCPU / 12 GB).
+# Separate from the local stack in ../stack. Only the MIS site is served; the HR site is NOT part of this stack.
+# Secrets come from prod/.env (chmod 600, git-ignored) and prod/secrets/* (chmod 600). Nothing secret is written here.
+# No `platform:` pins on purpose: the image is built natively for arm64 on the server.
+name: meptor-mis
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app: &app
+  image: ${APP_IMAGE:-meptor-mis:prod}
+  pull_policy: never
+  restart: unless-stopped
+  logging: *logging
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+    - logs:/home/frappe/frappe-bench/logs
+  networks: [internal]
+
+services:
+  # ---- the ONLY public entry point: HTTPS (automatic Let's Encrypt certificate) ------------------------
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443"]
+    environment:
+      MIS_DOMAIN: ${MIS_DOMAIN:?set MIS_DOMAIN in prod/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in prod/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal]
+    depends_on: { frontend: { condition: service_healthy } }
+    mem_limit: 128m
+
+  # ---- Frappe: nginx (static + routing), gunicorn, socket.io, workers, scheduler -----------------------
+  frontend:
+    <<: *app
+    command: [nginx-entrypoint.sh]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      FRAPPE_SITE_NAME_HEADER: ${MIS_DOMAIN}
+      UPSTREAM_REAL_IP_ADDRESS: 0.0.0.0/0
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "on"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+      NGINX_LISTEN_PORT: "8080"
+    depends_on: { backend: { condition: service_healthy }, websocket: { condition: service_started } }
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H \"Host: $${FRAPPE_SITE_NAME_HEADER}\" http://localhost:8080/api/method/ping >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  backend:
+    <<: *app
+    environment: { GUNICORN_WORKERS: "2", GUNICORN_THREADS: "4", GUNICORN_TIMEOUT: "120", MIS_DOMAIN: "${MIS_DOMAIN}" }
+    depends_on: { configurator: { condition: service_completed_successfully } }
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H \"Host: $${MIS_DOMAIN}\" http://localhost:8000/api/method/ping >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  websocket:
+    <<: *app
+    command: [node, /home/frappe/frappe-bench/apps/frappe/socketio.js]
+    depends_on: { configurator: { condition: service_completed_successfully } }
+    mem_limit: 256m
+
+  queue-short:
+    <<: *app
+    command: [bench, worker, --queue, "short,default"]
+    depends_on: { configurator: { condition: service_completed_successfully } }
+    mem_limit: 1g
+
+  queue-long:
+    <<: *app
+    command: [bench, worker, --queue, "long,default,short"]
+    depends_on: { configurator: { condition: service_completed_successfully } }
+    mem_limit: 1g
+
+  scheduler:
+    <<: *app
+    command: [bench, schedule]
+    depends_on: { configurator: { condition: service_completed_successfully } }
+    mem_limit: 512m
+
+  configurator:
+    <<: *app
+    restart: on-failure
+    entrypoint: [bash, -c]
+    command:
+      - |
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host db; bench set-config -gp db_port 3306;
+        bench set-config -g redis_cache "redis://redis-cache:6379";
+        bench set-config -g redis_queue "redis://redis-queue:6379";
+        bench set-config -g redis_socketio "redis://redis-queue:6379";
+        bench set-config -gp socketio_port 9000;
+        bench set-config -g chromium_path /usr/lib/chromium/chromium-headless-shell;
+    depends_on: { db: { condition: service_healthy }, redis-cache: { condition: service_started }, redis-queue: { condition: service_started } }
+
+  # ---- data stores: NO published ports, reachable only on the internal network -------------------------
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    logging: *logging
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci, --skip-character-set-client-handshake,
+              --innodb-snapshot-isolation=OFF, --innodb-buffer-pool-size=1G, --max-connections=100]
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+      MARIADB_AUTO_UPGRADE: "1"
+    secrets: [db_root_password]
+    volumes: [db-data:/var/lib/mysql]
+    networks: [internal]
+    mem_limit: 2g
+    healthcheck: { test: [CMD, healthcheck.sh, --connect, --innodb_initialized], interval: 10s, timeout: 5s, retries: 10, start_period: 30s }
+
+  redis-cache:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: [redis-server, --maxmemory, 192mb, --maxmemory-policy, allkeys-lru, --save, ""]
+    networks: [internal]
+    mem_limit: 256m
+    healthcheck: { test: [CMD, redis-cli, ping], interval: 15s, timeout: 3s, retries: 5 }
+
+  redis-queue:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: [redis-server, --appendonly, "yes", --maxmemory, 256mb, --maxmemory-policy, noeviction]
+    volumes: [redis-queue-data:/data]
+    networks: [internal]
+    mem_limit: 320m
+    healthcheck: { test: [CMD, redis-cli, ping], interval: 15s, timeout: 3s, retries: 5 }
+
+  # ---- Metabase: PRIVATE by default (bound to the server's loopback; reach it with an SSH tunnel) -------
+  metabase-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment: { POSTGRES_DB: metabase, POSTGRES_USER: metabase, POSTGRES_PASSWORD_FILE: /run/secrets/metabase_db_password }
+    secrets: [metabase_db_password]
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=25, -c, work_mem=4MB]
+    volumes: [metabase-db-data:/var/lib/postgresql/data]
+    networks: [internal]
+    mem_limit: 384m
+    healthcheck: { test: [CMD-SHELL, "pg_isready -U metabase -d metabase"], interval: 10s, timeout: 5s, retries: 10 }
+
+  metabase:
+    image: metabase/metabase:v0.64.6.2
+    restart: unless-stopped
+    logging: *logging
+    depends_on: { metabase-db: { condition: service_healthy } }
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: metabase-db
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${MB_APP_DB_PASSWORD:?set MB_APP_DB_PASSWORD in prod/.env}
+      MB_JETTY_PORT: "3000"
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+      JAVA_TIMEZONE: Asia/Kolkata
+      JAVA_OPTS: "-Xmx1g -Xss512k -XX:+UseSerialGC"
+    ports: ["127.0.0.1:3000:3000"]      # loopback only. Do not change to 0.0.0.0.
+    networks: [internal]
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health | grep -q ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+networks:
+  internal: { name: meptor-mis-internal }
+
+volumes:
+  sites: { name: meptor-mis_sites }
+  logs: { name: meptor-mis_logs }
+  db-data: { name: meptor-mis_db-data }
+  redis-queue-data: { name: meptor-mis_redis-queue-data }
+  metabase-db-data: { name: meptor-mis_metabase-db-data }
+  caddy-data: { name: meptor-mis_caddy-data }
+  caddy-config: { name: meptor-mis_caddy-config }
+
+secrets:
+  db_root_password: { file: ./secrets/db_root_password }
+  metabase_db_password: { file: ./secrets/metabase_db_password }

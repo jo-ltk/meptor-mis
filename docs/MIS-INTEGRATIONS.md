@@ -57,15 +57,27 @@ No Google API credentials are needed for this path. The **Google Ads API** (deve
 
 ## Safe manual fallback – CSV import
 
-Use **Data Import** (desk → Meptor MIS → Settings → Data Import), doctype **CRM Lead**, *Insert New Records*. Recommended columns:
+Use **Data Import** (desk → Meptor MIS → Settings → Data Import), doctype **CRM Lead**, *Insert New Records*. Best practice: click **Download Template** and fill that file, so the headings are exactly right.
+
+The column headings must match the **field labels** below. (An earlier version of this page listed four wrong headings. With wrong headings Frappe still reports "success" but ignores those columns, so every row silently became a *Candidate* with no phone number. Always check the preview's list of unmapped columns before importing.)
 
 ```
-First Name,Last Name,Mobile No,Email,Lead Category,Source,Campaign,Campaign ID,Ad Group / Ad Set,Ad Name,Lead Form ID,External Lead ID,Enquiry Date,UTM Source,UTM Medium,UTM Campaign,UTM Content,Candidate Location,Experience (years),Skills,Organization,Company Location,No. of Positions Required,HR Service Required,Lead Owner,Remarks
+First Name,Last Name,Mobile No.,Email,Enquiry Type,Source,Campaign,Campaign ID,Ad Group / Ad Set,Ad Name,Lead Form ID,External Lead ID,Enquiry Date,UTM Source,UTM Medium,UTM Campaign,UTM Content,Candidate Location,Experience (years),Skills,Organization,Company Location,Number of Positions,HR Service Required,Lead Owner,Notes
 ```
 
-- *Lead Category* must be `Candidate`, `Employer` or `HR Service`.
+| In the old text | Correct heading |
+|---|---|
+| Mobile No | **Mobile No.** (with the full stop) |
+| Lead Category | **Enquiry Type** |
+| No. of Positions Required | **Number of Positions** |
+| Remarks | **Notes** |
+
+- *Enquiry Type* must be `Candidate`, `Employer` or `HR Service`.
 - *Source* must be `Google Ads` or `Meta Ads` for ad leads.
-- *External Lead ID* is unique: re-importing the same Google or Meta export fails on those rows instead of creating duplicates.
+- *External Lead ID* is unique: re-importing the same Google or Meta export fails on those rows ("already exists") instead of creating duplicates.
 - Each imported lead starts at **New Enquiry** with a stage-history row dated at import time. Set *Enquiry Date* to the original enquiry date so weekly counts land in the right week.
+- Imported leads are **Live** records (not DEMO). Test with a small file first.
 
 Google Ads lead downloads (CSV from the form) and Meta lead downloads (CSV from Ads Manager or the Page) can be mapped to these columns.
+
+**Tested 17 Nov 2026** on a separate throw-away site with 3 synthetic rows (one per enquiry type): all 3 were created with the right category, source, platform, enquiry date, phone number and one stage-history row; re-importing the same file created 0 rows and reported 3 duplicates. This was a test with made-up data, not a test with real Google or Meta exports.

@@ -49,6 +49,6 @@ The Weekly & Monthly MIS runs as a **second site on this same bench and containe
 
 Start with the MIS opened: `powershell -ExecutionPolicy Bypass -File D:\works\IT\meptor\frappe-hr\start-meptor-hr.ps1 -Mis`
 
-The MIS site currently holds **DEMO data only**: 287 synthetic leads, every record flagged `is_demo` and prefixed "DEMO". Reports and dashboards default to the *Demo* data set. Remove it with `bench --site mis.localhost execute meptor_mis.demo.remove_demo`, which also switches the default to *Live*.
+The MIS site currently holds **DEMO data only**: 287 synthetic leads, every record flagged `is_demo` (lead names end with "(DEMO)", organisations start with "DEMO"). Reports and dashboards default to the *Demo* data set. Remove it with `bench --site mis.localhost execute meptor_mis.demo.remove_demo`, which also switches the default to *Live*.
 
 A backup of the HR site taken before these changes is in `backups\`.

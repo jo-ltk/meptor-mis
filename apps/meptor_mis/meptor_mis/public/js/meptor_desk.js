@@ -195,6 +195,21 @@ frappe.provide("meptor");
 
 // Shared cell formatter for the Weekly / Monthly MIS query reports: counts as whole numbers, percentages with "%",
 // money with 2 decimals, and blank numeric cells on section header rows. Display only – values are unchanged.
+// Changing report filters quickly made Frappe redraw the chart while the previous chart was still being replaced, which
+// logged a 'removeChild' error from frappe-charts. Coalesce rapid refreshes so only the last filter change is drawn.
+meptor.settle_report_refresh = function (report, delay = 400) {
+	if (!report || report._meptor_settled || typeof report.refresh !== "function") return;
+	report._meptor_settled = true;
+	const original = report.refresh.bind(report);
+	let timer = null;
+	report.refresh = function (...args) {
+		clearTimeout(timer);
+		return new Promise((resolve) => {
+			timer = setTimeout(() => resolve(original(...args)), delay);
+		});
+	};
+};
+
 meptor.format_mis_cell = function (value, row, column, data, default_formatter, numeric_fields) {
 	const numeric = numeric_fields.includes(column.fieldname);
 	if (data && data.is_header) {

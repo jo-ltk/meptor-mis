@@ -29,6 +29,8 @@ docker compose --env-file "$STACK/.env" \
   -f overrides/compose.redis.yaml \
   -f overrides/compose.noproxy.yaml \
   config > "$STACK/docker-compose.yml"
+# 'compose config' writes resolved secrets into the file; it is tracked in git, so put the variable back.
+sed -i -E 's/^(\s*MYSQL_ROOT_PASSWORD:).*/\1 ${DB_PASSWORD:?set DB_PASSWORD in stack\/.env}/' "$STACK/docker-compose.yml"
 
 docker compose -p "$PROJECT" -f "$STACK/docker-compose.yml" up -d
 

@@ -89,6 +89,12 @@ def is_open(status):
 	return not is_closed(status) and status != "On Hold"
 
 
+def is_followable(status):
+	"""Follow-up rule (single definition used by CRM, MIS reports and Metabase): a follow-up date counts as due or overdue on
+	every lead that is not closed (Won / Lost). On Hold leads are not 'open pipeline' but keep their follow-up promise."""
+	return not is_closed(status)
+
+
 # Weekly Update Sheet rows -> (label, category, pipeline status reached)
 SHEET_ROWS = {
 	CANDIDATE: [

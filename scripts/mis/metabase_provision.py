@@ -143,7 +143,7 @@ def questions(T):
 	add("enq_total", "All enquiries", "scalar", "SELECT COUNT(*) AS enquiries FROM mis_v_leads WHERE {{period}} AND {{ds}}", "mis_v_leads", "mis_v_leads", period_field="enquiry_date")
 	add("enq_google", "Google Ads enquiries", "scalar", "SELECT COUNT(*) AS enquiries FROM mis_v_leads WHERE platform='Google Ads' AND {{period}} AND {{ds}}", "mis_v_leads", "mis_v_leads", period_field="enquiry_date")
 	add("enq_meta", "Meta Ads enquiries", "scalar", "SELECT COUNT(*) AS enquiries FROM mis_v_leads WHERE platform='Meta Ads' AND {{period}} AND {{ds}}", "mis_v_leads", "mis_v_leads", period_field="enquiry_date")
-	add("overdue", "Overdue follow-ups (today)", "scalar", "SELECT COUNT(*) AS overdue FROM mis_v_leads WHERE is_open=1 AND follow_up_status='Overdue' AND {{ds}}", None, "mis_v_leads")
+	add("overdue", "Overdue follow-ups (today)", "scalar", "SELECT COUNT(*) AS overdue FROM mis_v_leads WHERE follow_up_status='Overdue' AND {{ds}}", None, "mis_v_leads")
 	add("enq_cat_platform", "Enquiries by type and ad platform", "bar",
 	    "SELECT lead_category AS category, platform, COUNT(*) AS enquiries FROM mis_v_leads WHERE {{period}} AND {{ds}} GROUP BY 1, 2 ORDER BY 1, 2",
 	    "mis_v_leads", "mis_v_leads", {"graph.dimensions": ["category", "platform"], "graph.metrics": ["enquiries"], "stackable.stack_type": "stacked"}, "enquiry_date")
@@ -160,8 +160,8 @@ def questions(T):
 	    "SELECT owner_name AS person, lead_category AS category, SUM(milestone_rank = 1) AS new_leads, SUM(milestone_rank = 2) AS contacted, "
 	    f"SUM({WON}) AS conversions FROM mis_v_milestones WHERE {{{{period}}}} AND {{{{ds}}}} GROUP BY 1, 2 ORDER BY 1, 2",
 	    "mis_v_milestones", "mis_v_milestones", None, "reached_date")
-	add("followups", "Open enquiries by follow-up status (today)", "bar",
-	    "SELECT follow_up_status, lead_category AS category, COUNT(*) AS leads FROM mis_v_leads WHERE is_open=1 AND {{ds}} GROUP BY 1, 2",
+	add("followups", "Enquiries by follow-up status (today)", "bar",
+	    "SELECT follow_up_status, lead_category AS category, COUNT(*) AS leads FROM mis_v_leads WHERE follow_up_status <> 'Closed' AND {{ds}} GROUP BY 1, 2",
 	    None, "mis_v_leads", {"graph.dimensions": ["follow_up_status", "category"], "graph.metrics": ["leads"], "stackable.stack_type": "stacked"})
 	add("pending_work", "Waiting for action: proposals, agreements, interviews (today)", "table",
 	    "SELECT status, lead_category AS category, owner_name AS owner, COUNT(*) AS leads, MIN(DATE(status_changed_on)) AS oldest_since FROM mis_v_leads "

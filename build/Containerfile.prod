@@ -1,0 +1,30 @@
+# PRODUCTION image for Meptor MIS: Frappe v16 + Frappe CRM + meptor_mis. No ERPNext, no HRMS, no HR site.
+# Built NATIVELY on the Oracle Ampere (arm64) server - see prod/scripts/02-build-image.sh. Do not build it with emulation.
+# Layer 1 is Frappe's official layered recipe (frappe/build + frappe/base, both published for linux/arm64);
+# this file is layer 2 and adds Frappe CRM (pinned commit) and the meptor_mis app.
+#
+#   Layer 1:  docker build -f /opt/frappe_docker/images/layered/Containerfile --build-arg FRAPPE_BRANCH=version-16 \
+#                 --secret id=apps_json,src=empty.json -t meptor-frappe-base:16 /opt/frappe_docker
+#   Layer 2:  docker build -f build/Containerfile.prod --build-arg CRM_COMMIT=<sha> -t meptor-mis:prod apps
+ARG BASE_IMAGE=meptor-frappe-base:16
+FROM ${BASE_IMAGE}
+
+ARG CRM_REPO=https://github.com/frappe/crm
+# Pinned: the version tested in this project (Frappe CRM 1.92.0). Override only after re-testing.
+ARG CRM_COMMIT=638bf3d
+
+USER frappe
+WORKDIR /home/frappe/frappe-bench
+
+# sites/assets must point at the baked assets dir while building (the entrypoint re-links it at runtime)
+RUN ln -sfn /home/frappe/frappe-bench/assets sites/assets \
+ && git clone ${CRM_REPO} /tmp/crm && (cd /tmp/crm && git checkout ${CRM_COMMIT} && git rev-parse HEAD > /home/frappe/frappe-bench/assets/crm-commit.txt) \
+ && bench get-app crm /tmp/crm \
+ && rm -rf /tmp/crm apps/crm/.git apps/crm/frontend/node_modules apps/crm/node_modules /home/frappe/.cache/yarn \
+ && rm sites/assets && chmod -R g=u apps/crm assets
+
+COPY --chown=frappe:0 meptor_mis apps/meptor_mis
+RUN ./env/bin/pip install --no-cache-dir -e apps/meptor_mis \
+ && (grep -qx meptor_mis sites/apps.txt || echo meptor_mis >> sites/apps.txt) \
+ && mkdir -p assets/meptor_mis && cp -r apps/meptor_mis/meptor_mis/public/. assets/meptor_mis/ \
+ && chmod -R g=u apps/meptor_mis assets

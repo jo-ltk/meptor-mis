@@ -330,8 +330,7 @@ def _targets(rnd, start, today):
 def _settings():
 	s = frappe.get_single("Meptor MIS Settings")
 	s.default_data_set = "Demo"
-	if not any(r.from_currency == "AED" for r in s.exchange_rates):
-		s.append("exchange_rates", {"from_currency": "AED", "to_currency": "INR", "rate": 22.7, "effective_from": "2026-01-01"})
+	# No exchange rate is invented for the demo: currencies stay separate until Meptor supplies a verified rate.
 	s.flags.ignore_permissions = True
 	s.save()
 

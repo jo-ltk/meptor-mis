@@ -44,7 +44,7 @@ def get_summary(period: str = "month", data_set: str | None = None):
 	platforms = {p: len(m.enquiries(frm, to, None, p)) for p in ("Google Ads", "Meta Ads", "Other")}
 	joined = len(m.reached(frm, to, P.CANDIDATE, P.WON[P.CANDIDATE]))
 
-	open_ = [l for l in m.open_leads() if l.next_follow_up]
+	open_ = [l for l in m.followable_leads() if l.next_follow_up]  # same rule as the reports: not Won/Lost
 	due_today = [l for l in open_ if getdate(l.next_follow_up) == today]
 	overdue = sorted((l for l in open_ if getdate(l.next_follow_up) < today), key=lambda l: getdate(l.next_follow_up))
 	upcoming = [l for l in open_ if today < getdate(l.next_follow_up) <= add_days(today, 7)]

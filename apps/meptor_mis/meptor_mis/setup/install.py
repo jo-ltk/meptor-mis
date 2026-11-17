@@ -46,6 +46,7 @@ def after_migrate():
 	setup_views()
 	setup_quick_filters()
 	setup_permissions()
+	harden_permissions()
 	create_dashboard_elements()
 	create_workspace()
 	setup_branding()
@@ -331,6 +332,20 @@ def setup_permissions():
 			add_permission(dt, "Meptor Management", 0)
 			for p in ("read", "report", "export", "print"):
 				update_permission_property(dt, "Meptor Management", 0, p, 1, validate=False)
+
+
+def harden_permissions():
+	"""Least privilege for production (applied on every migrate, idempotent). Sales Users (recruiters / BD) work on leads but
+	must not set targets, edit other people's income records or read the integration log (it holds raw lead payloads)."""
+	if frappe.db.exists("DocType", "Meptor Income Target"):
+		for p in ("write", "create", "delete"):
+			update_permission_property("Meptor Income Target", "Sales User", 0, p, 0, validate=False)
+	if frappe.db.exists("DocType", "Meptor Income Entry"):
+		update_permission_property("Meptor Income Entry", "Sales User", 0, "if_owner", 1, validate=False)
+		update_permission_property("Meptor Income Entry", "Sales User", 0, "delete", 0, validate=False)
+	if frappe.db.exists("DocType", "Meptor Integration Log"):
+		for p in ("read", "write", "create", "delete", "export", "report", "print", "email", "share"):
+			update_permission_property("Meptor Integration Log", "Sales User", 0, p, 0, validate=False)
 
 
 # ------------------------------------------------------------------------------ desk workspace

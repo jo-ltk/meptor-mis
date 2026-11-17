@@ -1,125 +1,54 @@
-# Metabase Setup (Planned)
+# Metabase setup (as deployed)
 
-> **Status: not implemented.** This document describes the planned business intelligence architecture for Meptor MIS. No Metabase instance, database connection or embedding exists in Phase 0.
+> Status: **implemented and running** on the local stack. This replaces an earlier planning page that described a Next.js/Supabase design that was never built.
 
-## Purpose
+## What it is
 
-Metabase Open Source Edition will provide management reporting and dashboards across Meptor's service areas: Talent Acquisition, Onboarding, Payroll, Training & Development, Strategic Management, and Compliance & Legal. Metabase handles analytics so the Next.js app does not need custom chart code for every report.
-
-## Architecture
+Metabase Open Source (image `metabase/metabase:v0.64.6.2`) shows the Weekly MIS, Monthly MIS and Lead Sources dashboards. It reads the Frappe CRM site's MariaDB through **read-only SQL views**. Nothing is written back to the business database.
 
 ```
-┌──────────────────────┐      writes / reads      ┌──────────────────────────┐
-│  Next.js application │ ───────────────────────▶ │  Supabase PostgreSQL     │
-│  (Vercel)            │   supabase-js (RLS)      │                          │
-└──────────────────────┘                          │  ┌────────────────────┐  │
-                                                  │  │ reporting schema / │  │
-                                                  │  │ views              │  │
-                                                  │  └─────────▲──────────┘  │
-                                                  └────────────┼─────────────┘
-                                                               │ read-only role
-                                                               │ (SSL)
-                                                  ┌────────────┴─────────────┐
-                                                  │  Metabase Open Source    │
-                                                  │  (self-hosted, Docker)   │
-                                                  │  + its own app database  │
-                                                  └──────────────────────────┘
+Frappe CRM site (mis.localhost)  ->  MariaDB  ->  views mis_v_*  ->  Metabase (read-only user metabase_ro)
+                                                                       |
+                                                    Metabase's own data (users, questions, dashboards)
+                                                                       v
+                                                              Postgres 16 (container metabase-db)
 ```
 
-Principles:
+| Item | Value |
+|---|---|
+| URL (local) | http://localhost:3000 |
+| Collection | *Meptor MIS* |
+| Dashboards | Meptor Weekly MIS · Meptor Monthly MIS · Meptor Lead Sources & Campaigns |
+| Business database account | `metabase_ro`: `SELECT` on the `mis_v_*` views only |
+| Views | `mis_v_leads`, `mis_v_milestones`, `mis_v_stage_history`, `mis_v_payments`, `mis_v_income`, `mis_v_targets`, `mis_v_campaigns`, `mis_v_requirements`, `mis_v_tasks` |
+| Time zone / week | Asia/Kolkata, week starts Monday |
+| Passwords | generated into `stack/.env` (git-ignored); never stored in the repository |
 
-1. **Separate service.** Metabase runs on its own host or container platform. It is never installed inside the Next.js application or deployed to Vercel.
-2. **Read-only access.** Metabase connects to Supabase PostgreSQL with a dedicated role that can only `SELECT` from approved reporting objects. It never uses the `postgres` superuser or the Supabase service-role key.
-3. **Curated reporting layer.** Expose reporting data through a dedicated schema (for example `reporting`) of views, not raw operational tables. This keeps personal and payroll data out of BI unless it has been explicitly approved.
-4. **Separate application database.** Metabase stores its own metadata (questions, dashboards, users) in a separate PostgreSQL database, not the default embedded H2 file and not the Supabase project.
+## Filters on every dashboard
 
-## Planned setup steps
+- **Period**: a relative date filter. Defaults: Weekly = *This week*, Monthly = *This month*, Lead Sources = *Previous 3 months*. No fixed dates are stored, so the defaults stay correct on live data.
+- **Data set**: `DEMO` or `LIVE` (default `DEMO` while demo data exists). Every view has a `data_set` column.
 
-Do these in a later phase, once the data model is confirmed with the client.
+**Remembered filter values.** Metabase remembers each user's last-used filter. If a dashboard opens on an unexpected period, click the reset (circular arrow) icon next to the filter to return to the default above. This is per user and does not change the dashboard.
 
-### 1. Create a read-only reporting role in Supabase
+## Rules that keep Metabase equal to the Frappe reports
 
-Run as a migration, with a strong generated password kept in a secrets manager:
+- *Milestones* (stage reached) are counted once, in the period the lead first reached the stage or a later one (`mis_v_milestones`).
+- *Overdue follow-ups* use the single rule in `MIS-REPORTING-LOGIC.md`: date passed and lead not closed (Won/Lost); On Hold leads are included. The card reads `follow_up_status = 'Overdue'`, the same field the CRM filter uses.
+- Money is shown **per currency**. No exchange rate is applied in Metabase.
+- Income is *collected* (payments by payment date). Proposed and invoiced amounts are separate.
 
-```sql
--- Example only. Do not run during Phase 0.
-create role metabase_reader with login password '<generated-secret>';
+## (Re)creating the dashboards
 
-create schema if not exists reporting;
-grant usage on schema reporting to metabase_reader;
-grant select on all tables in schema reporting to metabase_reader;
-alter default privileges in schema reporting
-  grant select on tables to metabase_reader;
-
--- Defence in depth: make every session read-only and time-limited.
-alter role metabase_reader set default_transaction_read_only = on;
-alter role metabase_reader set statement_timeout = '60s';
+```bash
+bash scripts/mis/03-metabase.sh        # creates/updates the database connection, questions, dashboards
+bash scripts/mis/metabase-verify.sh    # queries every dashboard card (DEMO) and reports errors
 ```
 
-Check that the role has no access to `public`, `auth`, `storage` or other schemas beyond what is intended.
+The provisioning script is `scripts/mis/metabase_provision.py`. Edit the SQL there, not in the Metabase UI, so the repository stays the source of truth.
 
-> **RLS note:** row level security policies are written for application users. Either grant this role access only to views in the `reporting` schema, or write explicit policies for it. Do not give it `bypassrls`.
+## Production notes
 
-### 2. Run Metabase with Docker
-
-Minimal `docker-compose.yml` sketch (hosted separately from this repository):
-
-```yaml
-# Example only. Pin a specific Metabase release tag before use.
-services:
-  metabase:
-    image: metabase/metabase:<pinned-version>
-    ports:
-      - "3000:3000"
-    environment:
-      MB_DB_TYPE: postgres
-      MB_DB_DBNAME: metabase
-      MB_DB_PORT: 5432
-      MB_DB_USER: metabase_app
-      MB_DB_PASS: ${MB_DB_PASS}
-      MB_DB_HOST: metabase-db
-      MB_SITE_URL: https://bi.example.com
-    depends_on:
-      - metabase-db
-
-  metabase-db:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: metabase
-      POSTGRES_USER: metabase_app
-      POSTGRES_PASSWORD: ${MB_DB_PASS}
-    volumes:
-      - metabase-db-data:/var/lib/postgresql/data
-
-volumes:
-  metabase-db-data:
-```
-
-Serve Metabase over HTTPS behind a reverse proxy, back up its application database, and keep it on a supported release.
-
-### 3. Connect Metabase to Supabase
-
-In Metabase, go to **Admin → Databases → Add database → PostgreSQL** and enter:
-
-- **Host / port:** from Supabase **Connect** (the session pooler or direct connection, whichever the hosting network supports)
-- **Database:** `postgres`
-- **Username / password:** `metabase_reader` and its password
-- **SSL:** required
-- **Schemas:** limit to `reporting`
-
-### 4. Surface reports in the MIS
-
-Choose the approach once requirements are known:
-
-- **Link out:** the Reports page links to Metabase dashboards. Users sign in to Metabase separately. This is the simplest option.
-- **Static (signed) embedding:** available in the Open Source edition. Requires a server-side signing secret, which must never reach the browser.
-
-Interactive embedding and the embedding SDK may require a paid Metabase plan. Check the current licensing before planning around them.
-
-## Out of scope for Phase 0
-
-- Installing or running Metabase
-- Installing any Metabase embedding SDK
-- Creating database roles, schemas or views
-- Connecting Metabase to Supabase
-- Adding reporting UI to the Next.js app
+- Put Metabase behind HTTPS on its own host name and change the admin password; add Meptor users with *View* access to the *Meptor MIS* collection only.
+- Metabase stores its own data in Postgres (`metabase-db`): include it in backups (`pg_dump`).
+- Metabase needs about 1.4 GB of RAM with the settings used here (`-Xmx768m`).

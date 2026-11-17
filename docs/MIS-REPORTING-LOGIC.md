@@ -45,6 +45,10 @@ Rows cannot be edited; the controller refuses any update. CRM's own *status chan
 | Interview awaiting feedback | Candidate in *Interview* for more than 3 days |
 | Recruitment assignment without update | Employer lead in *Recruitment Active*, or open Job Requirement, not updated for 7 days |
 
+### Follow-up rule (one definition for CRM, reports and Metabase)
+
+A follow-up is **due** or **overdue** when the lead's *Next Follow-up Date* is today/earlier and the lead is **not closed** (not Won and not Lost). **On Hold leads are included**: they are not "open pipeline", but the follow-up date was a promise to the client or candidate. The CRM *Overdue* filter, the Follow-up Monitor, the Weekly/Monthly MIS, the dashboard and the Metabase "Overdue follow-ups" card all use this rule, so they show the same number (89 on the demo data). *Open pipeline* counts still exclude On Hold. If Meptor decides that On Hold leads should not be chased, change `is_followable()` in `meptor_mis/pipeline.py` and the matching *Follow-up Status* calculation.
+
 ## 4. Periods
 
 - **Weekly MIS:** 7 days, starting on *Week Starts On* (MIS Settings; default **Monday–Sunday**, still to be confirmed by Meptor).
@@ -62,12 +66,12 @@ Rows cannot be edited; the controller refuses any update. CRM's own *status chan
 - Each **Income Entry** keeps these amounts separately: **proposed** (proposal value and date), **expected** (agreed but not yet invoiced), **invoiced**, **collected** (the sum of its payment rows, each with its own payment date) and **outstanding** (invoiced minus collected).
 - Collected income is counted on the **payment date**.
 - Pending payments are counted **as of the period end**.
-- **Currencies are never added together** unless MIS Settings → Exchange Rates holds a rate into the reporting currency (INR) for every currency involved. Without a rate, the report states which rate is missing instead of showing a total.
+- **Currencies are never added together** unless MIS Settings → Exchange Rates holds a **verified** rate (the *Verified* box ticked, a *Rate Source* written, and an *Effective From* date on or before the report date) into the reporting currency (INR) for every currency involved. No rate is assumed or supplied by the system. Without one, the report states that a verified rate is missing instead of showing a total. A rate that is entered but not verified is ignored.
 - Targets are monthly, per income stream (Candidate, Employer or HR Services) and per currency. Shortfall is target minus collected, never below zero. Achievement % is collected divided by target.
 
 ## 6. DEMO and Live data
 
-Synthetic records have **DEMO Record = 1** and carry a "DEMO" prefix. Every report has a **Data Set** filter (Live, Demo or All):
+Synthetic records have **DEMO Record = 1**. Lead names end with "(DEMO)" and organisations start with "DEMO". Every report has a **Data Set** filter (Live, Demo or All):
 
 - The default comes from MIS Settings.
 - On this demonstration site the default is **Demo**. Removing the demo data switches it back to **Live**.
