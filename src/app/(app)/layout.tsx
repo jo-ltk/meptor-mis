@@ -1,0 +1,76 @@
+import { Suspense } from "react"
+import { redirect } from "next/navigation"
+import { connection } from "next/server"
+import { FlaskConicalIcon } from "lucide-react"
+import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
+import { Badge } from "@/components/ui/badge"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ensureDatabase } from "@/db/bootstrap"
+import { getCurrentUser } from "@/lib/session"
+import { getDataMode } from "@/lib/settings"
+
+async function NavForUser() {
+  const user = await getCurrentUser()
+  if (!user) redirect("/login")
+  return <SidebarNav role={user.role} />
+}
+
+async function UserMenu() {
+  const user = await getCurrentUser()
+  if (!user) return null
+  return <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+}
+
+function NavFallback() {
+  return (
+    <div className="space-y-3 p-4" aria-hidden>
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+    </div>
+  )
+}
+
+async function DemoBanner() {
+  await connection()
+  await ensureDatabase()
+  if ((await getDataMode()) !== "demo") return null
+  return (
+    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3">
+      <Badge variant="warning" className="gap-1 bg-card font-semibold">
+        <FlaskConicalIcon />
+        DEMO DATA
+      </Badge>
+      <span>
+        You are viewing the <strong>DEMO</strong> environment. All names, figures and dates are synthetic test data – not Meptor client data.
+      </span>
+    </div>
+  )
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppSidebar
+        nav={
+          <Suspense fallback={<NavFallback />}>
+            <NavForUser />
+          </Suspense>
+        }
+        footer={
+          <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+            <UserMenu />
+          </Suspense>
+        }
+      />
+      <SidebarInset className="min-w-0">
+        <Suspense fallback={null}>
+          <DemoBanner />
+        </Suspense>
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}

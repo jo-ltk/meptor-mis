@@ -1,0 +1,193 @@
+"use client"
+
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import {
+  BriefcaseBusinessIcon,
+  CalendarDaysIcon,
+  ChartColumnIcon,
+  ChevronsUpDownIcon,
+  FileDownIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  HandshakeIcon,
+  HistoryIcon,
+  LayoutDashboardIcon,
+  LogOutIcon,
+  MoonIcon,
+  SettingsIcon,
+  ShieldIcon,
+  SunIcon,
+  UsersIcon,
+  WalletIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { useTheme } from "next-themes"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar"
+import { authClient } from "@/lib/auth-client"
+import { NAV } from "@/lib/nav"
+import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
+
+const ICONS: Record<string, LucideIcon> = {
+  "layout-dashboard": LayoutDashboardIcon,
+  "calendar-days": CalendarDaysIcon,
+  "chart-column": ChartColumnIcon,
+  users: UsersIcon,
+  "briefcase-business": BriefcaseBusinessIcon,
+  handshake: HandshakeIcon,
+  wallet: WalletIcon,
+  "file-spreadsheet": FileSpreadsheetIcon,
+  history: HistoryIcon,
+  "file-down": FileDownIcon,
+  shield: ShieldIcon,
+  settings: SettingsIcon,
+  "file-text": FileTextIcon,
+}
+
+export type SidebarUser = { name: string; email: string; role: Role }
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("")
+}
+
+/** Sidebar shell: rendered immediately (no Suspense) so mobile/desktop hydration always matches. */
+export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode }) {
+  return (
+    <Sidebar collapsible="icon" variant="floating" {...props}>
+      <SidebarHeader className="px-3 pt-4 pb-2">
+        <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
+          <Link
+            href="/"
+            className="truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
+          >
+            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+          </Link>
+          <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
+        </div>
+      </SidebarHeader>
+      <SidebarContent>{nav}</SidebarContent>
+      <SidebarFooter>{footer}</SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  )
+}
+
+/** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
+export function SidebarNav({ role }: { role: Role }) {
+  const pathname = usePathname()
+  const { isMobile, setOpenMobile } = useSidebar()
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"))
+  const activeHref = NAV.flatMap((g) => g.items)
+    .filter((i) => isActive(i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
+  return (
+    <>
+      {NAV.map((group) => {
+        const items = group.items.filter((i) => can(role, i.permission))
+        if (!items.length) return null
+        return (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarMenu>
+              {items.map((item) => {
+                const Icon = ICONS[item.icon] ?? LayoutDashboardIcon
+                return (
+                  <SidebarMenuItem key={item.href}>
+                    <SidebarMenuButton
+                      isActive={item.href === activeHref}
+                      tooltip={item.title}
+                      render={
+                        <Link href={item.href} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
+                      }
+                    >
+                      <Icon />
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+        )
+      })}
+    </>
+  )
+}
+
+export function NavUser({ user }: { user: SidebarUser }) {
+  const router = useRouter()
+  const { isMobile } = useSidebar()
+  const { resolvedTheme, setTheme } = useTheme()
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-popup-open:bg-sidebar-accent" />}>
+            <Avatar className="size-8">
+              <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</AvatarFallback>
+            </Avatar>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium">{user.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
+            </div>
+            <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="min-w-56" side={isMobile ? "bottom" : "right"} align="end">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="font-normal">
+                <div className="grid text-left text-sm leading-tight">
+                  <span className="truncate font-medium text-foreground">{user.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+              {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
+              {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={async () => {
+                await authClient.signOut()
+                router.push("/login")
+                router.refresh()
+              }}
+            >
+              <LogOutIcon />
+              Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}

@@ -1,0 +1,46 @@
+"use server"
+
+import crypto from "node:crypto"
+import { sql } from "drizzle-orm"
+import { z } from "zod"
+import { getDb } from "@/db"
+import { ensureDatabase } from "@/db/bootstrap"
+import { user } from "@/db/schema"
+import { audit } from "@/lib/audit"
+import { getAuth } from "@/lib/auth"
+
+const schema = z.object({
+  token: z.string().min(1),
+  name: z.string().trim().min(2).max(100),
+  email: z.email(),
+  password: z.string().min(12, "Use at least 12 characters.").max(128),
+})
+
+export type SetupResult = { ok: true } | { ok: false; error: string }
+
+export async function userCount() {
+  await ensureDatabase()
+  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(user)
+  return n
+}
+
+/** Creates the first administrator. Only works while there are no users and SETUP_TOKEN matches. */
+export async function createInitialAdmin(input: z.infer<typeof schema>): Promise<SetupResult> {
+  const parsed = schema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." }
+  const expected = process.env.SETUP_TOKEN
+  if (!expected) return { ok: false, error: "Setup is disabled. Set SETUP_TOKEN in the environment or use the command line (pnpm admin:create)." }
+  const a = Buffer.from(parsed.data.token)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, error: "The setup token is not correct." }
+  if ((await userCount()) > 0) return { ok: false, error: "Setup has already been completed. Please sign in." }
+  try {
+    const res = await getAuth().api.createUser({
+      body: { email: parsed.data.email.toLowerCase(), password: parsed.data.password, name: parsed.data.name, role: "admin" },
+    })
+    await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
+    return { ok: true }
+  } catch {
+    return { ok: false, error: "The administrator could not be created. Please try again." }
+  }
+}

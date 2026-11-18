@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Meptor MIS
 
-## Getting Started
+Management information system for **Meptor HR Solutions**. Meptor keeps working in its own CRM, exports
+records to **Excel / CSV**, and uploads them here. The MIS checks every row, stores the data safely and
+produces dashboards, the **Weekly MIS**, the **Monthly MIS** and management reports.
 
-First, run the development server:
+It is **not a CRM**: there is no lead editing, only import, validation, history and reporting.
+
+| | |
+|---|---|
+| Framework | Next.js 16 (App Router, Cache Components) · React 19 · TypeScript |
+| UI | Official shadcn/ui (Base UI, `base-nova` style), shadcn Charts (Recharts), Data Table (TanStack Table v8), Lucide |
+| Data | PostgreSQL via Drizzle ORM – Supabase in production, embedded PGlite for local development |
+| Auth | Better Auth (email + password, no public sign-up, roles: Administrator / MIS Manager / Viewer) |
+| Files | Private storage – Supabase Storage (signed URLs) or a private local folder |
+| Spreadsheets | ExcelJS (read/write `.xlsx`, formulas never evaluated) · PapaParse (CSV) |
+| Forms | React Hook Form + Zod |
+| Tests | Vitest (unit + PostgreSQL integration) · Playwright (browser, uses installed Edge) |
+
+## Quick start (local, no Docker, no cloud account)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm env:init                 # creates .env.local with random secrets (never committed)
+pnpm db:migrate               # creates the local database in .data/pglite
+pnpm admin:create --email you@example.com --name "Your Name"   # prints a temporary password
+pnpm dev                      # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Or create the first administrator in the browser at `/setup` using the `SETUP_TOKEN` from `.env.local`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Demo environment (separate database, synthetic data)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm demo:reset               # builds .data/pglite-demo from 10 synthetic weekly CRM exports
+pnpm dev:demo                 # http://localhost:3001 – shows a "DEMO DATA" badge everywhere
+```
 
-## Learn More
+The seed prints the demo sign-ins (`demo-admin@`, `demo-manager@`, `demo-viewer@example.com`).
+Demo data never goes into the development or production database.
 
-To learn more about Next.js, take a look at the following resources:
+## Commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | What it does |
+|---|---|
+| `pnpm dev` / `pnpm dev:demo` | Development server (live-dev DB on :3000 / demo DB on :3001) |
+| `pnpm build` / `pnpm start` | Production build / server |
+| `pnpm typecheck` · `pnpm lint` | TypeScript and ESLint |
+| `pnpm test` | Unit + integration tests (in-memory PostgreSQL) |
+| `pnpm test:e2e` | Browser tests on an isolated server (:3002, throw-away DB) |
+| `pnpm db:generate` · `pnpm db:migrate` | Create / apply SQL migrations |
+| `pnpm admin:create` | Create a user from the command line |
+| `pnpm demo:seed` · `pnpm demo:reset` | Fill / rebuild the demo database |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Documentation
 
-## Deploy on Vercel
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – how the pieces fit, reporting rules, security
+- [docs/DATABASE.md](docs/DATABASE.md) – tables, history model, migrations
+- [docs/EXCEL-IMPORT.md](docs/EXCEL-IMPORT.md) – the import workflow, template, validation, duplicates
+- [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) – setup, demo/e2e environments, troubleshooting
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) – Vercel + Supabase
+- [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) – assumptions, open questions for Meptor, and how to change stages, mappings, sources, lists and settings
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The business rules were ported from the Frappe prototype in `D:\works\IT\meptor\frappe-hr`
+(`apps/meptor_mis/meptor_mis/pipeline.py`, `mis/engine.py`, `mis/periods.py`), which is kept
+unchanged as a reference.

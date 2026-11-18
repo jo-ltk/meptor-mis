@@ -1,0 +1,130 @@
+import { expect, test, type Page } from "@playwright/test"
+
+test.describe.configure({ mode: "serial" })
+
+const ADMIN = { email: "e2e-admin@example.com", password: "E2E-admin-password-123" }
+const VIEWER = { email: "e2e-viewer@example.com", password: "E2E-viewer-password-123" }
+
+function isoDaysAgo(n: number) {
+  const d = new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000)
+  return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`
+}
+
+async function login(page: Page, who: { email: string; password: string }) {
+  await page.goto("/login")
+  await page.fill("#email", who.email)
+  await page.fill("#password", who.password)
+  await page.click("button[type=submit]")
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"))
+}
+
+test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, request }) => {
+  await page.goto("/weekly")
+  await expect(page).toHaveURL(/\/login\?next=%2Fweekly/)
+  const r = await request.get("/api/template")
+  expect(r.status()).toBe(401)
+  const e = await request.get("/api/exports/weekly")
+  expect(e.status()).toBe(401)
+})
+
+test("one-time setup creates the first administrator, then locks itself", async ({ page }) => {
+  await page.goto("/setup")
+  await page.fill("#token", "wrong-token")
+  await page.fill("#name", "E2E Admin")
+  await page.fill("#email", ADMIN.email)
+  await page.fill("#password", ADMIN.password)
+  await page.fill("#confirm", ADMIN.password)
+  await page.click("button[type=submit]")
+  await expect(page.getByText("The setup token is not correct.")).toBeVisible()
+  await page.fill("#token", "e2e-setup-token-not-secret")
+  await page.click("button[type=submit]")
+  await expect(page.getByText("Administrator created")).toBeVisible()
+  await page.goto("/setup")
+  await expect(page.getByText("Setup is complete")).toBeVisible()
+})
+
+test("empty database shows a helpful empty state", async ({ page }) => {
+  await login(page, ADMIN)
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
+  await expect(page.getByText("No data yet")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Upload an Excel file" })).toBeVisible()
+})
+
+test("Excel/CSV import: upload, map columns, map an unknown stage, review, confirm", async ({ page }) => {
+  await login(page, ADMIN)
+  await page.goto("/imports")
+  await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
+  const csv = [
+    "Lead ID,Created On,Full Name,Mobile,Lead Source,Status",
+    `E1,${isoDaysAgo(3)},Asha (E2E),9000000001,Google,Contacted`,
+    `E2,${isoDaysAgo(2)},Ravi (E2E),9000000002,Facebook,Waiting room`,
+    `E3,${isoDaysAgo(1)},Meera (E2E),9000000003,Instagram,New Enquiry`,
+    `E4,31/02/2026,Bad Date (E2E),9000000004,Google,Contacted`,
+  ].join("\n")
+  await page.setInputFiles("#file", { name: "crm-export.csv", mimeType: "text/csv", buffer: Buffer.from(csv) })
+  await expect(page.getByRole("button", { name: "Check the data" })).toBeVisible()
+  // Auto-matched columns
+  await expect(page.getByRole("combobox", { name: "Column for Candidate name" })).toHaveText(/Full Name/)
+  await page.getByRole("button", { name: "Check the data" }).click()
+
+  await expect(page.getByText("Values we do not recognise")).toBeVisible()
+  await expect(page.getByText('"Waiting room"', { exact: true })).toBeVisible()
+  await page.getByRole("combobox").filter({ hasText: "Choose our stage" }).click()
+  await page.getByRole("option", { name: "Contacted" }).click()
+  await page.getByRole("button", { name: "Save and check again" }).click()
+  await expect(page.getByText("Values we do not recognise")).toBeHidden()
+
+  // 3 new, 1 error (invalid date) – error rows can be downloaded
+  const dl = page.getByRole("button", { name: /Download rows with errors/ })
+  await expect(dl).toBeVisible()
+  await expect(dl).toHaveAttribute("href", /\/api\/imports\/[0-9a-f-]+\/rejected/)
+  const rejected = await page.request.get((await dl.getAttribute("href"))!)
+  expect(rejected.status()).toBe(200)
+  expect(rejected.headers()["content-type"]).toContain("spreadsheetml")
+  await page.getByRole("button", { name: "Save to MIS…" }).click()
+  await expect(page.getByText("3 new records will be added.")).toBeVisible()
+  await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
+  await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
+
+  await page.goto("/candidates?period=last_12_months")
+  await expect(page.getByText("Asha (E2E)")).toBeVisible()
+  await page.goto("/imports/history")
+  await expect(page.getByRole("link", { name: "crm-export.csv" })).toBeVisible()
+  await page.goto("/?period=last_12_months")
+  await expect(page.getByText("Candidate enquiries")).toBeVisible()
+  await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("3", { exact: true })).toBeVisible()
+})
+
+test("Viewer role: can read and export, cannot import or administer (enforced on the server)", async ({ page }) => {
+  await login(page, ADMIN)
+  const created = await page.request.post("/api/auth/admin/create-user", {
+    data: { email: VIEWER.email, password: VIEWER.password, name: "E2E Viewer", role: "viewer" },
+    headers: { origin: "http://localhost:3002" },
+  })
+  expect(created.ok()).toBeTruthy()
+  await page.request.post("/api/auth/sign-out", { headers: { origin: "http://localhost:3002" } })
+  await page.context().clearCookies()
+
+  await login(page, VIEWER)
+  await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
+
+  for (const path of ["/imports", "/admin/users", "/admin/settings", "/admin/audit"]) {
+    await page.goto(path)
+    await expect(page).toHaveURL(/\/\?denied=1/)
+  }
+  await expect(page.getByText("Your role does not have access to that page.")).toBeVisible()
+
+  const ok = await page.request.get("/api/exports/weekly?format=csv")
+  expect(ok.status()).toBe(200)
+  expect(await ok.text()).toContain("Total enquiries")
+  // Admin API endpoints refuse a viewer even if called directly.
+  const denied = await page.request.post("/api/auth/admin/create-user", {
+    data: { email: "x@example.com", password: "Whatever-password-1", name: "X", role: "admin" },
+    headers: { origin: "http://localhost:3002" },
+  })
+  expect(denied.ok()).toBeFalsy()
+  const upload = await page.request.get("/api/imports/00000000-0000-0000-0000-000000000000/file")
+  expect(upload.status()).toBe(403)
+})

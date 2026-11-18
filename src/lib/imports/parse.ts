@@ -1,0 +1,154 @@
+/**
+ * Safe spreadsheet reading.
+ *  - .xlsx only (ZIP signature checked). .xls / .xlsm / .xlsb are refused (macros, legacy formats).
+ *  - .csv decoded as UTF-8 (BOM removed), falling back to Windows-1252.
+ *  - Formulas are NEVER evaluated: only the cached result stored in the file is read.
+ *  - Size and row limits are enforced by the caller (settings.maxUploadMb / maxImportRows).
+ */
+import ExcelJS from "exceljs"
+import Papa from "papaparse"
+
+export type FileKind = "xlsx" | "csv"
+
+export type ParsedSheet = {
+  name: string
+  headers: string[]
+  headerRowNumber: number
+  rows: { rowNumber: number; values: Record<string, unknown> }[]
+  /** Rows beyond the limit that were not read. */
+  truncated: boolean
+}
+
+export type ParsedFile = { kind: FileKind; sheets: ParsedSheet[] }
+
+export class FileRejectedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "FileRejectedError"
+  }
+}
+
+export function detectKind(filename: string, buf: Uint8Array): FileKind {
+  const lower = filename.toLowerCase()
+  if (lower.endsWith(".xlsx")) {
+    if (!(buf[0] === 0x50 && buf[1] === 0x4b)) throw new FileRejectedError("This file is named .xlsx but is not a valid Excel workbook. Please export it again from Excel or your CRM.")
+    return "xlsx"
+  }
+  if (lower.endsWith(".csv") || lower.endsWith(".txt")) {
+    if (buf[0] === 0x50 && buf[1] === 0x4b) throw new FileRejectedError("This file looks like an Excel workbook. Please rename it to .xlsx or save it as CSV.")
+    return "csv"
+  }
+  if (/\.(xls|xlsm|xlsb|xltm)$/.test(lower)) {
+    throw new FileRejectedError("Old Excel (.xls) and macro-enabled files (.xlsm) are not accepted. In Excel choose File → Save As → Excel Workbook (.xlsx) or CSV.")
+  }
+  throw new FileRejectedError("Only Excel (.xlsx) and CSV (.csv) files can be uploaded.")
+}
+
+/** Convert an ExcelJS cell value into a plain value, without evaluating formulas. */
+export function cellToPlain(v: ExcelJS.CellValue): unknown {
+  if (v === null || v === undefined) return null
+  if (v instanceof Date) return v
+  if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return typeof v === "string" ? v.trim() : v
+  if (typeof v === "object") {
+    const o = v as unknown as Record<string, unknown>
+    if ("richText" in o && Array.isArray(o.richText)) return (o.richText as { text: string }[]).map((r) => r.text).join("").trim()
+    if ("formula" in o || "sharedFormula" in o) {
+      const r = o.result as ExcelJS.CellValue | undefined
+      if (r && typeof r === "object" && "error" in (r as object)) return null
+      return r === undefined ? null : cellToPlain(r)
+    }
+    if ("hyperlink" in o) return typeof o.text === "string" ? o.text.trim() : cellToPlain(o.text as ExcelJS.CellValue)
+    if ("text" in o) return String(o.text).trim()
+    if ("error" in o) return null
+  }
+  return String(v)
+}
+
+function isEmpty(v: unknown) {
+  return v === null || v === undefined || (typeof v === "string" && v.trim() === "")
+}
+
+function uniqueHeaders(raw: unknown[]): string[] {
+  const seen = new Map<string, number>()
+  return raw.map((h, i) => {
+    let name = isEmpty(h) ? `Column ${i + 1}` : String(h instanceof Date ? h.toISOString().slice(0, 10) : h).trim()
+    const n = (seen.get(name.toLowerCase()) ?? 0) + 1
+    seen.set(name.toLowerCase(), n)
+    if (n > 1) name = `${name} (${n})`
+    return name
+  })
+}
+
+/** Build a sheet from a matrix of row arrays (index 0 = first row). */
+export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells: unknown[] }[], maxRows: number): ParsedSheet {
+  // Header = first row with at least two non-empty cells (or one, for single-column files).
+  let hIdx = matrix.findIndex((r) => r.cells.filter((c) => !isEmpty(c)).length >= 2)
+  if (hIdx < 0) hIdx = matrix.findIndex((r) => r.cells.some((c) => !isEmpty(c)))
+  if (hIdx < 0) return { name, headers: [], headerRowNumber: 0, rows: [], truncated: false }
+  const headerCells = matrix[hIdx].cells
+  let width = headerCells.length
+  while (width > 0 && isEmpty(headerCells[width - 1])) width--
+  const headers = uniqueHeaders(headerCells.slice(0, width))
+  const rows: ParsedSheet["rows"] = []
+  let truncated = false
+  for (let i = hIdx + 1; i < matrix.length; i++) {
+    const { rowNumber, cells } = matrix[i]
+    if (cells.slice(0, width).every(isEmpty)) continue
+    if (rows.length >= maxRows) {
+      truncated = true
+      break
+    }
+    const values: Record<string, unknown> = {}
+    headers.forEach((h, j) => {
+      const c = cells[j]
+      values[h] = isEmpty(c) ? null : c
+    })
+    rows.push({ rowNumber, values })
+  }
+  return { name, headers, headerRowNumber: matrix[hIdx].rowNumber, rows, truncated }
+}
+
+export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {
+  const wb = new ExcelJS.Workbook()
+  try {
+    await wb.xlsx.load(buf as unknown as ArrayBuffer)
+  } catch {
+    throw new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
+  }
+  const sheets: ParsedSheet[] = []
+  wb.eachSheet((ws) => {
+    if (ws.state && ws.state !== "visible") return // skip hidden sheets
+    const matrix: { rowNumber: number; cells: unknown[] }[] = []
+    ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (matrix.length > maxRows + 50) return
+      const vals = row.values as ExcelJS.CellValue[] // 1-based
+      const cells: unknown[] = []
+      for (let c = 1; c < vals.length; c++) cells.push(cellToPlain(vals[c]))
+      matrix.push({ rowNumber, cells })
+    })
+    sheets.push(sheetFromMatrix(ws.name, matrix, maxRows))
+  })
+  if (!sheets.length) throw new FileRejectedError("This workbook has no visible worksheets.")
+  return sheets
+}
+
+export function decodeText(buf: Uint8Array): string {
+  let text = new TextDecoder("utf-8", { fatal: false }).decode(buf)
+  if (text.includes("�")) text = new TextDecoder("windows-1252").decode(buf)
+  return text.replace(/^﻿/, "")
+}
+
+export function parseCsv(buf: Uint8Array, maxRows = 20000): ParsedSheet[] {
+  const text = decodeText(buf)
+  // Keep empty lines so row numbers match the line numbers the user sees in Excel / a text editor.
+  const res = Papa.parse<string[]>(text, { skipEmptyLines: false, dynamicTyping: false })
+  if (res.errors.length && !res.data.length) throw new FileRejectedError("We could not read this CSV file. Please check that it is a comma-separated file.")
+  const matrix = res.data.map((cells, i) => ({ rowNumber: i + 1, cells: cells.map((c) => (typeof c === "string" ? c.trim() : c)) }))
+  return [sheetFromMatrix("CSV", matrix, maxRows)]
+}
+
+export async function parseFile(filename: string, buf: Uint8Array, maxRows = 20000): Promise<ParsedFile> {
+  const kind = detectKind(filename, buf)
+  const sheets = kind === "xlsx" ? await parseXlsx(buf, maxRows) : parseCsv(buf, maxRows)
+  return { kind, sheets }
+}

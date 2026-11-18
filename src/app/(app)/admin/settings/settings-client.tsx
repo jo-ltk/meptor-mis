@@ -1,0 +1,621 @@
+"use client"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import type { AppSettings } from "@/lib/config/defaults"
+import { formatDate } from "@/lib/dates"
+import { DATA_TYPE_LABEL, LEAD_TYPE_LABEL, LEAD_TYPES, LOOKUP_LIST_LABEL, LOOKUP_LISTS, PLATFORM_LABEL, PLATFORMS, STAGE_CATEGORY_LABEL, type DataType, type LeadType, type StageCategory } from "@/lib/domain"
+import {
+  addExchangeRate,
+  addLookup,
+  addSourceAlias,
+  addStage,
+  addStageAlias,
+  deleteExchangeRate,
+  deleteMapping,
+  deleteSourceAlias,
+  deleteStageAlias,
+  moveStage,
+  saveReportingSettings,
+  saveSource,
+  toggleLookup,
+  updateStage,
+} from "./actions"
+
+type Stage = { id: number; leadType: string; key: string; label: string; rank: number | null; category: string; reportLabel: string | null; dateField: string | null; isActive: boolean }
+type Alias = { id: number; alias: string; stageId?: number; sourceId?: number }
+type Source = { id: number; name: string; platform: string; isActive: boolean }
+type Lookup = { id: number; list: string; value: string; isActive: boolean }
+type Fx = { id: number; fromCurrency: string; toCurrency: string; rate: number; effectiveFrom: string; verified: boolean; source: string | null }
+type Mapping = { id: number; dataType: string; name: string; columns: number; updatedAt: string }
+
+function useRun() {
+  const router = useRouter()
+  return async (p: Promise<{ ok: boolean; error?: string }>, msg = "Saved.") => {
+    const r = await p
+    if (!r.ok) toast.error(r.error)
+    else {
+      toast.success(msg)
+      router.refresh()
+    }
+    return r.ok
+  }
+}
+
+function AliasChips({ aliases, onDelete }: { aliases: Alias[]; onDelete: (id: number) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {aliases.map((a) => (
+        <Badge key={a.id} variant="outline" className="gap-1 pr-1">
+          {a.alias}
+          <button type="button" aria-label={`Remove ${a.alias}`} onClick={() => onDelete(a.id)} className="rounded-sm hover:bg-muted">
+            <XIcon className="size-3" />
+          </button>
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
+function InlineAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (v: string) => Promise<boolean> }) {
+  const [v, setV] = useState("")
+  return (
+    <form
+      className="flex gap-1"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (v.trim() && (await onAdd(v))) setV("")
+      }}
+    >
+      <Input className="h-8 w-40 text-xs" placeholder={placeholder} value={v} onChange={(e) => setV(e.target.value)} />
+      <Button type="submit" size="icon-sm" variant="outline" aria-label="Add">
+        <PlusIcon />
+      </Button>
+    </form>
+  )
+}
+
+function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; first: boolean; last: boolean }) {
+  const run = useRun()
+  const [label, setLabel] = useState(s.label)
+  const [reportLabel, setReportLabel] = useState(s.reportLabel ?? "")
+  const dirty = label !== s.label || reportLabel !== (s.reportLabel ?? "")
+  return (
+    <TableRow className={s.isActive ? "" : "opacity-60"}>
+      <TableCell className="w-20 align-top">
+        {s.rank ? (
+          <div className="flex items-center gap-1">
+            <span className="w-5 tabular-nums">{s.rank}</span>
+            <Button size="icon-xs" variant="ghost" disabled={first} aria-label="Move up" onClick={() => run(moveStage({ id: s.id, direction: "up" }), "Order changed.")}>
+              <ArrowUpIcon />
+            </Button>
+            <Button size="icon-xs" variant="ghost" disabled={last} aria-label="Move down" onClick={() => run(moveStage({ id: s.id, direction: "down" }), "Order changed.")}>
+              <ArrowDownIcon />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">side</span>
+        )}
+      </TableCell>
+      <TableCell className="align-top">
+        <Input className="min-w-40" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Stage name" />
+        <div className="mt-1 text-xs text-muted-foreground">{STAGE_CATEGORY_LABEL[s.category as StageCategory]}{s.dateField ? ` · date column: ${s.dateField}` : ""}</div>
+      </TableCell>
+      <TableCell className="align-top">
+        <Input className="min-w-40" value={reportLabel} placeholder="(not a report row)" onChange={(e) => setReportLabel(e.target.value)} aria-label="Report row label" disabled={!s.rank} />
+      </TableCell>
+      <TableCell className="space-y-2 align-top">
+        <AliasChips aliases={aliases} onDelete={(id) => run(deleteStageAlias(id), "Alternative name removed.")} />
+        <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addStageAlias({ stageId: s.id, alias: v }), "Alternative name added.")} />
+      </TableCell>
+      <TableCell className="align-top">
+        <div className="flex items-center gap-2">
+          <Checkbox id={`act-${s.id}`} checked={s.isActive} onCheckedChange={(v) => run(updateStage({ id: s.id, label: s.label, reportLabel: s.reportLabel, dateField: s.dateField, isActive: !!v }))} />
+          <Label htmlFor={`act-${s.id}`} className="text-xs font-normal">
+            Active
+          </Label>
+        </div>
+        {dirty && (
+          <Button size="sm" className="mt-2" onClick={() => run(updateStage({ id: s.id, label, reportLabel: reportLabel || null, dateField: s.dateField, isActive: s.isActive }))}>
+            Save
+          </Button>
+        )}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
+  const run = useRun()
+  const [type, setType] = useState<LeadType>("candidate")
+  const [newLabel, setNewLabel] = useState("")
+  const [newCat, setNewCat] = useState<StageCategory>("open")
+  const [after, setAfter] = useState<string>("end")
+  const list = stages.filter((s) => s.leadType === type)
+  const pipeline = list.filter((s) => s.rank).sort((a, b) => a.rank! - b.rank!)
+  const side = list.filter((s) => !s.rank)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Pipeline stages</CardTitle>
+        <CardDescription>
+          Rename stages, change the order, add stages and record the names your CRM uses. Reports always use the current order, so a stage counts when a lead reaches it or any later stage. Deactivated stages are hidden but history is kept. Unknown stage names in a file are never guessed – they must be mapped here or during an import.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Tabs value={type} onValueChange={(v) => setType(v as LeadType)}>
+          <TabsList>
+            {LEAD_TYPES.map((t) => (
+              <TabsTrigger key={t} value={t}>
+                {LEAD_TYPE_LABEL[t]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div>
+          <Table>
+            <TableHeader className="bg-muted/50">
+              <TableRow>
+                <TableHead>Order</TableHead>
+                <TableHead>Stage name</TableHead>
+                <TableHead>Row label in Weekly / Monthly MIS</TableHead>
+                <TableHead>Other names in CRM exports</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[...pipeline, ...side].map((s, i) => (
+                <StageRow key={s.id} s={s} aliases={aliases.filter((a) => a.stageId === s.id)} first={i === 0} last={i === pipeline.length - 1} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+      <CardFooter className="flex-wrap items-end gap-2">
+        <Field className="w-56">
+          <FieldLabel htmlFor="ns">New stage name</FieldLabel>
+          <Input id="ns" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
+        </Field>
+        <Field className="w-48">
+          <FieldLabel>Type</FieldLabel>
+          <Select value={newCat} onValueChange={(v) => setNewCat(v as StageCategory)}>
+            <SelectTrigger className="w-full">
+              <SelectValue>{STAGE_CATEGORY_LABEL[newCat]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {(["open", "won", "lost", "on_hold"] as const).map((c) => (
+                <SelectItem key={c} value={c}>
+                  {STAGE_CATEGORY_LABEL[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {(newCat === "open" || newCat === "won") && (
+          <Field className="w-56">
+            <FieldLabel>Place after</FieldLabel>
+            <Select value={after} onValueChange={(v) => setAfter(v as string)}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{after === "end" ? "At the end" : pipeline.find((p) => String(p.id) === after)?.label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="end">At the end</SelectItem>
+                {pipeline.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <Button
+          disabled={!newLabel.trim()}
+          onClick={async () => {
+            if (await run(addStage({ leadType: type, label: newLabel, category: newCat, afterStageId: after === "end" ? null : Number(after) }), "Stage added.")) setNewLabel("")
+          }}
+        >
+          <PlusIcon />
+          Add stage
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] }) {
+  const run = useRun()
+  const [name, setName] = useState("")
+  const [platform, setPlatform] = useState("other")
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Lead sources</CardTitle>
+        <CardDescription>Each source belongs to Google, Meta or Other for the Google-versus-Meta reports. Add the spellings your CRM uses (e.g. “FB”, “Insta”).</CardDescription>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Source</TableHead>
+              <TableHead>Reported as</TableHead>
+              <TableHead>Other names in CRM exports</TableHead>
+              <TableHead>Active</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sources.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell className="font-medium">{s.name}</TableCell>
+                <TableCell>
+                  <Select value={s.platform} onValueChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: v as string, isActive: s.isActive }))}>
+                    <SelectTrigger size="sm" className="w-28">
+                      <SelectValue>{PLATFORM_LABEL[s.platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PLATFORMS.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {PLATFORM_LABEL[p]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell className="space-y-2">
+                  <AliasChips aliases={aliases.filter((a) => a.sourceId === s.id)} onDelete={(id) => run(deleteSourceAlias(id), "Removed.")} />
+                  <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addSourceAlias({ sourceId: s.id, alias: v }), "Added.")} />
+                </TableCell>
+                <TableCell>
+                  <Checkbox checked={s.isActive} aria-label="Active" onCheckedChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: s.platform, isActive: !!v }))} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+      <CardFooter className="flex-wrap items-end gap-2">
+        <Field className="w-56">
+          <FieldLabel htmlFor="src-name">New source</FieldLabel>
+          <Input id="src-name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Select value={platform} onValueChange={(v) => setPlatform(v as string)}>
+          <SelectTrigger className="w-28">
+            <SelectValue>{PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {PLATFORMS.map((p) => (
+              <SelectItem key={p} value={p}>
+                {PLATFORM_LABEL[p]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button disabled={!name.trim()} onClick={async () => (await run(saveSource({ id: null, name, platform, isActive: true }), "Source added.")) && setName("")}>
+          <PlusIcon />
+          Add source
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function ListsTab({ lookups }: { lookups: Lookup[] }) {
+  const run = useRun()
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      {LOOKUP_LISTS.map((list) => (
+        <Card key={list}>
+          <CardHeader>
+            <CardTitle>{LOOKUP_LIST_LABEL[list]}</CardTitle>
+            <CardDescription>Values not in the list are still imported but flagged with a warning.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {lookups
+              .filter((l) => l.list === list)
+              .map((l) => (
+                <div key={l.id} className="flex items-center gap-2">
+                  <Checkbox id={`lk-${l.id}`} checked={l.isActive} onCheckedChange={(v) => run(toggleLookup({ id: l.id, isActive: !!v }))} />
+                  <Label htmlFor={`lk-${l.id}`} className={l.isActive ? "font-normal" : "font-normal text-muted-foreground line-through"}>
+                    {l.value}
+                  </Label>
+                </div>
+              ))}
+          </CardContent>
+          <CardFooter>
+            <InlineAdd placeholder="new value" onAdd={(v) => run(addLookup({ list, value: v }), "Added.")} />
+          </CardFooter>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
+  const run = useRun()
+  const others = settings.currencies.filter((c) => c !== settings.baseCurrency)
+  const [from, setFrom] = useState(others[0] ?? "")
+  const [rate, setRate] = useState("")
+  const [date, setDate] = useState("")
+  const [source, setSource] = useState("")
+  const [verified, setVerified] = useState(false)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Exchange rates</CardTitle>
+        <CardDescription>
+          Currencies are never added together automatically. A combined total in {settings.baseCurrency} is shown only when a rate here is ticked as verified, has a source and applies on the report date. No rate is assumed.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>From</TableHead>
+              <TableHead>To</TableHead>
+              <TableHead className="text-right">Rate</TableHead>
+              <TableHead>Applies from</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>Verified</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {fx.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell>{r.fromCurrency}</TableCell>
+                <TableCell>{r.toCurrency}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.rate}</TableCell>
+                <TableCell>{formatDate(r.effectiveFrom)}</TableCell>
+                <TableCell>{r.source ?? "—"}</TableCell>
+                <TableCell>{r.verified ? <Badge variant="success">Verified</Badge> : <Badge variant="neutral">Not used</Badge>}</TableCell>
+                <TableCell>
+                  <Button size="icon-sm" variant="ghost" aria-label="Delete rate" onClick={() => run(deleteExchangeRate(r.id), "Rate deleted.")}>
+                    <XIcon />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {!fx.length && (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  No exchange rates – totals stay per currency.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+      {others.length > 0 && (
+        <CardFooter className="flex-wrap items-end gap-2">
+          <Select value={from} onValueChange={(v) => setFrom(v as string)}>
+            <SelectTrigger className="w-24" aria-label="From currency">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {others.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Field className="w-28">
+            <FieldLabel htmlFor="fx-rate">1 {from} = ? {settings.baseCurrency}</FieldLabel>
+            <Input id="fx-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+          </Field>
+          <Field className="w-40">
+            <FieldLabel htmlFor="fx-date">Applies from</FieldLabel>
+            <Input id="fx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field className="w-56">
+            <FieldLabel htmlFor="fx-src">Source</FieldLabel>
+            <Input id="fx-src" placeholder="e.g. RBI reference rate" value={source} onChange={(e) => setSource(e.target.value)} />
+          </Field>
+          <div className="flex items-center gap-2 pb-2">
+            <Checkbox id="fx-ver" checked={verified} onCheckedChange={(v) => setVerified(!!v)} />
+            <Label htmlFor="fx-ver" className="font-normal">
+              Verified
+            </Label>
+          </div>
+          <Button disabled={!rate || !date} onClick={() => run(addExchangeRate({ fromCurrency: from, rate: Number(rate), effectiveFrom: date, source, verified }), "Rate saved.")}>
+            Add rate
+          </Button>
+        </CardFooter>
+      )}
+    </Card>
+  )
+}
+
+function ReportingTab({ settings }: { settings: AppSettings }) {
+  const run = useRun()
+  const [v, setV] = useState({ ...settings, currencies: settings.currencies.join(", ") })
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Reporting rules</CardTitle>
+        <CardDescription>These settings change how every report and chart is calculated.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
+          <Field>
+            <FieldLabel>Week starts on</FieldLabel>
+            <Select value={String(v.weekStartDay)} onValueChange={(x) => setV({ ...v, weekStartDay: Number(x) })}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{days[v.weekStartDay - 1]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {days.map((d, i) => (
+                  <SelectItem key={d} value={String(i + 1)}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel>Financial year starts in</FieldLabel>
+            <Select value={String(v.fyStartMonth)} onValueChange={(x) => setV({ ...v, fyStartMonth: Number(x) })}>
+              <SelectTrigger className="w-full">
+                <SelectValue>{months[v.fyStartMonth - 1]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {months.map((d, i) => (
+                  <SelectItem key={d} value={String(i + 1)}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="tz">Time zone</FieldLabel>
+            <Input id="tz" value={v.timeZone} onChange={(e) => setV({ ...v, timeZone: e.target.value })} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="base">Reporting currency</FieldLabel>
+            <Input id="base" value={v.baseCurrency} maxLength={3} onChange={(e) => setV({ ...v, baseCurrency: e.target.value.toUpperCase() })} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="curs">Enabled currencies</FieldLabel>
+            <Input id="curs" value={v.currencies} onChange={(e) => setV({ ...v, currencies: e.target.value.toUpperCase() })} />
+            <FieldDescription>Comma-separated ISO codes, e.g. INR, AED, USD, SGD.</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="mb">Largest upload (MB) / rows per import</FieldLabel>
+            <div className="flex gap-2">
+              <Input id="mb" type="number" value={v.maxUploadMb} onChange={(e) => setV({ ...v, maxUploadMb: Number(e.target.value) })} />
+              <Input type="number" aria-label="Rows per import" value={v.maxImportRows} onChange={(e) => setV({ ...v, maxImportRows: Number(e.target.value) })} />
+            </div>
+          </Field>
+          <Field orientation="horizontal" className="md:col-span-2">
+            <Checkbox id="onhold" checked={v.overdueIncludesOnHold} onCheckedChange={(x) => setV({ ...v, overdueIncludesOnHold: !!x })} />
+            <FieldLabel htmlFor="onhold" className="font-normal">
+              Count On Hold leads in due / overdue follow-ups (they are never counted as open pipeline)
+            </FieldLabel>
+          </Field>
+        </FieldGroup>
+      </CardContent>
+      <CardFooter>
+        <Button
+          onClick={() =>
+            run(
+              saveReportingSettings({
+                ...v,
+                currencies: v.currencies
+                  .split(/[,\s]+/)
+                  .map((c) => c.trim())
+                  .filter(Boolean),
+              }),
+              "Reporting rules saved."
+            )
+          }
+        >
+          Save reporting rules
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function MappingsTab({ mappings }: { mappings: Mapping[] }) {
+  const run = useRun()
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Saved column matching</CardTitle>
+        <CardDescription>Created from the import screen. When a file has the same columns, its saved matching is applied automatically.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Data</TableHead>
+              <TableHead>Columns</TableHead>
+              <TableHead>Updated</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {mappings.map((m) => (
+              <TableRow key={m.id}>
+                <TableCell className="font-medium">{m.name}</TableCell>
+                <TableCell>{DATA_TYPE_LABEL[m.dataType as DataType] ?? m.dataType}</TableCell>
+                <TableCell>{m.columns}</TableCell>
+                <TableCell>{new Date(m.updatedAt).toLocaleDateString("en-IN")}</TableCell>
+                <TableCell>
+                  <Button size="icon-sm" variant="ghost" aria-label="Delete mapping" onClick={() => run(deleteMapping(m.id), "Deleted.")}>
+                    <XIcon />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {!mappings.length && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  No saved column matching yet.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function SettingsTabs(props: {
+  stages: Stage[]
+  stageAliases: Alias[]
+  sources: Source[]
+  sourceAliases: Alias[]
+  lookups: Lookup[]
+  settings: AppSettings
+  fx: Fx[]
+  mappings: Mapping[]
+}) {
+  return (
+    <Tabs defaultValue="stages" className="gap-4">
+      <TabsList className="flex h-auto flex-wrap rounded-2xl" aria-label="Settings sections">
+        <TabsTrigger value="stages">Stages</TabsTrigger>
+        <TabsTrigger value="sources">Sources</TabsTrigger>
+        <TabsTrigger value="lists">Lists</TabsTrigger>
+        <TabsTrigger value="currency">Currencies</TabsTrigger>
+        <TabsTrigger value="reporting">Reporting rules</TabsTrigger>
+        <TabsTrigger value="mappings">Column matching</TabsTrigger>
+      </TabsList>
+      <TabsContent value="stages">
+        <StagesTab stages={props.stages} aliases={props.stageAliases} />
+      </TabsContent>
+      <TabsContent value="sources">
+        <SourcesTab sources={props.sources} aliases={props.sourceAliases} />
+      </TabsContent>
+      <TabsContent value="lists">
+        <ListsTab lookups={props.lookups} />
+      </TabsContent>
+      <TabsContent value="currency">
+        <CurrencyTab settings={props.settings} fx={props.fx} />
+      </TabsContent>
+      <TabsContent value="reporting">
+        <ReportingTab settings={props.settings} />
+      </TabsContent>
+      <TabsContent value="mappings">
+        <MappingsTab mappings={props.mappings} />
+      </TabsContent>
+    </Tabs>
+  )
+}

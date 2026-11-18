@@ -1,0 +1,392 @@
+import Link from "next/link"
+import { CircleCheckIcon, DownloadIcon, InfoIcon, UsersIcon } from "lucide-react"
+import { KpiCard } from "@/components/dashboard/kpi-card"
+import { DataFreshness } from "@/components/data-freshness"
+import { EmptyState, NoDataEmpty } from "@/components/empty-state"
+import { PageContainer } from "@/components/page-header"
+import { HeroChip, PageHero } from "@/components/page-hero"
+import { PeriodFilter } from "@/components/period-filter"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { formatDate, formatRangeShort, inRange } from "@/lib/dates"
+import { LEAD_TYPE_LABEL, PLATFORM_LABEL, PLATFORMS, type LeadType } from "@/lib/domain"
+import { formatInt, formatPct } from "@/lib/format"
+import { reportContext } from "@/lib/page-context"
+import { first, PRESETS, type SearchParams } from "@/lib/period"
+import { pct } from "@/lib/reporting/engine"
+import { basisNote, bucketRanges, funnel, hrServicePerformance, nonConversion } from "@/lib/reporting/reports"
+import { LeadModuleCharts } from "./lead-module-charts"
+import { LeadsTable, type LeadRow } from "./leads-table"
+
+const META: Record<LeadType, { title: string; description: string; plural: string }> = {
+  candidate: {
+    title: "Candidate leads",
+    description: "Job seekers from Google, Meta and other sources and how far they progressed: contacted, screening, registration, CV shared, interview, selection and joining.",
+    plural: "candidate leads",
+  },
+  employer: {
+    title: "Employer leads",
+    description: "Companies that asked Meptor to recruit: requirements, fee discussion, proposals, agreements, active recruitment, placements and joinings.",
+    plural: "employer leads",
+  },
+  hr_service: {
+    title: "Other HR services",
+    description: "Enquiries for HR consultancy, payroll, compliance and other services: consultation, commercial discussion, proposal, agreement, follow-up and conversion.",
+    plural: "HR service enquiries",
+  },
+}
+
+export async function LeadModule({ type, searchParams, path }: { type: LeadType; searchParams: Promise<SearchParams>; path: string }) {
+  const ctx = await reportContext(searchParams)
+  const m = ctx.engine
+  const r = ctx.range
+  const meta = META[type]
+  const f = funnel(m, r, type)
+  const won = m.wonStage(type)
+  const wonCount = won ? m.reached(r, won).length : 0
+  const scope = first(ctx.sp.scope) === "all" ? "all" : "period"
+  const overdue = new Set(m.followUpsOverdue(r, { type }).map((l) => l.id))
+
+  const leads = m.leadsOf({ type }).filter((l) => scope === "all" || inRange(l.enquiryDate, r))
+  const rows: LeadRow[] = leads.map((l) => {
+    const st = m.currentStage(l)
+    return {
+      id: l.id,
+      externalId: l.externalId,
+      name: l.name,
+      enquiryDate: l.enquiryDate,
+      platform: PLATFORM_LABEL[l.platform],
+      source: l.sourceName,
+      stage: st?.label ?? "?",
+      stageCategory: st?.category ?? "open",
+      assignedTo: l.assignedTo,
+      location: l.location,
+      nextFollowUp: l.nextFollowUp,
+      overdue: overdue.has(l.id),
+      extra1: type === "candidate" ? (l.jobRole ?? null) : type === "employer" ? l.positionsRequired : l.serviceType,
+      extra2: type === "hr_service" ? l.conversionStatus : null,
+    }
+  })
+
+  const trend = bucketRanges(r, ctx.settings.weekStartDay).map((b) => ({
+    label: b.label,
+    google: m.enquiries(b.range, { type, platform: "google" }).length,
+    meta: m.enquiries(b.range, { type, platform: "meta" }).length,
+    other: m.enquiries(b.range, { type, platform: "other" }).length,
+  }))
+  const distribution = m.stageDistribution(type).map((d) => ({ label: d.stage.label, count: d.count }))
+  const hasAny = m.leadsOf({ type }).length > 0
+  const q = (extra: Record<string, string>) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string") p.set(k, v)
+    for (const [k, v] of Object.entries(extra)) p.set(k, v)
+    return `${path}?${p}`
+  }
+
+  const periodName = formatRangeShort(r)
+  const periodLabel = PRESETS.find((p) => p.value === ctx.preset)?.label ?? "Custom dates"
+  const total = f.enquiries.total
+
+  return (
+    <PageContainer>
+      <PageHero
+        eyebrow={periodName}
+        title={meta.title}
+        chips={
+          <>
+            <DataFreshness imports={ctx.imports} today={ctx.today} />
+            <HeroChip label="Period" value={periodLabel} />
+          </>
+        }
+        filters={<PeriodFilter preset={ctx.preset} range={r} weekStartsOn={ctx.settings.weekStartDay} />}
+        action={
+          ctx.canExport && hasAny ? (
+            <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}&format=xlsx`} />}>
+              <DownloadIcon />
+              Export Excel
+            </Button>
+          ) : undefined
+        }
+      />
+      {!hasAny ? (
+        <NoDataEmpty canImport={ctx.canImport} what={meta.plural} />
+      ) : (
+        <>
+          <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{meta.description}</p>
+          <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
+            <KpiCard
+              label="Google enquiries"
+              value={formatInt(f.enquiries.google)}
+              comparison={
+                <>
+                  <b>{formatPct(pct(f.enquiries.google, total))}</b> of enquiries
+                </>
+              }
+            />
+            <KpiCard
+              label="Meta enquiries"
+              value={formatInt(f.enquiries.meta)}
+              comparison={
+                <>
+                  <b>{formatPct(pct(f.enquiries.meta, total))}</b> of enquiries
+                </>
+              }
+            />
+            <KpiCard
+              label={won ? `${won.label} in period` : "Conversions"}
+              icon={CircleCheckIcon}
+              value={formatInt(wonCount)}
+              comparison={
+                <>
+                  <b>{formatPct(pct(wonCount, total))}</b> conversion
+                </>
+              }
+              footer={[
+                { label: "Lost", value: formatInt(f.lost) },
+                { label: "Open now", value: formatInt(f.open) },
+              ]}
+            />
+          </section>
+          <p className="-mt-2 text-caption text-muted-foreground">
+            <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
+            {basisNote(f.basis)}
+          </p>
+          <LeadModuleCharts
+            title={LEAD_TYPE_LABEL[type]}
+            funnelRows={f.rows}
+            enquiries={f.enquiries.total}
+            trend={trend}
+            platforms={PLATFORMS.map((p) => ({ key: p, label: PLATFORM_LABEL[p], value: f.enquiries[p], color: p === "google" ? 1 : p === "meta" ? 2 : 4 }))}
+            distribution={distribution}
+            periodName={periodName}
+          />
+          <Card>
+            <CardHeader>
+              <CardTitle>Stage-wise counts and conversion</CardTitle>
+              <CardDescription>Counts by source; conversion % compares each stage with enquiries and with the stage before.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Stage</TableHead>
+                    <TableHead className="text-right">Google</TableHead>
+                    <TableHead className="text-right">Meta</TableHead>
+                    <TableHead className="text-right">Other</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-right">% of enquiries</TableHead>
+                    <TableHead className="text-right">% of previous stage</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <TableRow className="font-semibold">
+                    <TableCell>Total enquiries</TableCell>
+                    <TableCell className="text-right">{formatInt(f.enquiries.google)}</TableCell>
+                    <TableCell className="text-right">{formatInt(f.enquiries.meta)}</TableCell>
+                    <TableCell className="text-right">{formatInt(f.enquiries.other)}</TableCell>
+                    <TableCell className="text-right">{formatInt(f.enquiries.total)}</TableCell>
+                    <TableCell className="text-right">100.0%</TableCell>
+                    <TableCell className="text-right text-muted-foreground">—</TableCell>
+                  </TableRow>
+                  {f.rows.map((row) => (
+                    <TableRow key={row.stageId}>
+                      <TableCell className="pl-8 whitespace-normal text-muted-foreground">{row.label}</TableCell>
+                      <TableCell className="text-right">{formatInt(row.google)}</TableCell>
+                      <TableCell className="text-right">{formatInt(row.meta)}</TableCell>
+                      <TableCell className="text-right">{formatInt(row.other)}</TableCell>
+                      <TableCell className="text-right font-semibold">{formatInt(row.total)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatPct(row.pctOfEnquiries)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatPct(row.pctOfPrevious)}</TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow>
+                    <TableCell className="pl-8 text-muted-foreground">Lost / not converted</TableCell>
+                    <TableCell colSpan={3} />
+                    <TableCell className="text-right font-semibold">{formatInt(f.lost)}</TableCell>
+                    <TableCell colSpan={2} />
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+          {type === "hr_service" && <HrExtras ctx={ctx} />}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-section-title">{meta.title}</CardTitle>
+              <CardDescription>Select a name to see its details and stage history.</CardDescription>
+              <CardAction>
+                <Tabs value={scope}>
+                  <TabsList aria-label="Which leads to list">
+                    <TabsTrigger nativeButton={false} value="period" render={<Link href={q({ scope: "period" })} />}>
+                      Enquired in period
+                    </TabsTrigger>
+                    <TabsTrigger nativeButton={false} value="all" render={<Link href={q({ scope: "all" })} />}>
+                      All
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <LeadsTable data={rows} type={type} />
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </PageContainer>
+  )
+}
+
+function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
+  const m = ctx.engine
+  const r = ctx.range
+  const services = hrServicePerformance(m, r)
+  const reasons = nonConversion(m, r, "hr_service")
+  const due = m.followUpsDue(r, { type: "hr_service" })
+  const over = m.followUpsOverdue(r, { type: "hr_service" })
+  const sources = PLATFORMS.map((p) => {
+    const e = m.enquiries(r, { type: "hr_service", platform: p }).length
+    const won = m.wonStage("hr_service")
+    const c = won ? m.reached(r, won, { platform: p }).length : 0
+    return { p, e, c }
+  })
+  return (
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Service-wise performance</CardTitle>
+          <CardDescription>Enquiries, conversions and losses per HR service in the period</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {services.length ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Service</TableHead>
+                <TableHead className="text-right">Enquiries</TableHead>
+                <TableHead className="text-right">Converted</TableHead>
+                <TableHead className="text-right">Lost</TableHead>
+                <TableHead className="text-right">Open now</TableHead>
+                <TableHead className="text-right">Conversion</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {services.map((s) => (
+                <TableRow key={s.service}>
+                  <TableCell className="font-medium whitespace-normal">{s.service}</TableCell>
+                  <TableCell className="text-right">{formatInt(s.enquiries)}</TableCell>
+                  <TableCell className="text-right">{formatInt(s.converted)}</TableCell>
+                  <TableCell className="text-right">{formatInt(s.lost)}</TableCell>
+                  <TableCell className="text-right">{formatInt(s.open)}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatPct(s.conversionRate)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          ) : (
+            <EmptyState bordered={false} className="py-8" title="No HR service activity in this period" description="Choose a longer period or import newer HR service enquiries." />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Source-wise performance</CardTitle>
+          <CardDescription>Enquiries and conversions by source</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Source</TableHead>
+                <TableHead className="text-right">Enquiries</TableHead>
+                <TableHead className="text-right">Converted</TableHead>
+                <TableHead className="text-right">Conversion</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sources.map((s) => (
+                <TableRow key={s.p}>
+                  <TableCell>
+                    <Badge variant={s.p === "google" ? "secondary" : "outline"}>{PLATFORM_LABEL[s.p]}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">{formatInt(s.e)}</TableCell>
+                  <TableCell className="text-right">{formatInt(s.c)}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatPct(pct(s.c, s.e))}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Non-conversion analysis</CardTitle>
+          <CardDescription>Reasons for enquiries lost in the period</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {reasons.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Reason</TableHead>
+                  <TableHead className="text-right">Enquiries</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {reasons.map((x) => (
+                  <TableRow key={x.reason}>
+                    <TableCell className="whitespace-normal">{x.reason}</TableCell>
+                    <TableCell className="text-right font-medium">{formatInt(x.count)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState bordered={false} className="py-8" title="No enquiries were lost in this period" />
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Follow-up report</CardTitle>
+          <CardDescription>
+            {due.length} due in the period · {over.length} overdue (latest data). On Hold leads are included; won and lost leads are not.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {over.length ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employer</TableHead>
+                <TableHead>Follow-up</TableHead>
+                <TableHead>Stage</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {over
+                .sort((a, b) => ((a.nextFollowUp ?? "") < (b.nextFollowUp ?? "") ? -1 : 1))
+                .slice(0, 8)
+                .map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell className="max-w-48 truncate font-medium">{l.name}</TableCell>
+                    <TableCell className="font-medium whitespace-nowrap text-destructive">{formatDate(l.nextFollowUp)} (overdue)</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{m.currentStage(l)?.label}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+            </TableBody>
+          </Table>
+          ) : (
+            <EmptyState bordered={false} className="py-8" title="No overdue follow-ups" />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -1,9 +1,31 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Separate build folder for the demo dev server (pnpm dev:demo) so it can run beside `pnpm dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
+  // PGlite ships WebAssembly + data files; ExcelJS is large – keep both as plain Node packages.
+  serverExternalPackages: ["@electric-sql/pglite", "exceljs"],
+  // Migrations are read from ./drizzle at runtime (local PGlite / AUTO_MIGRATE).
+  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"] },
+  experimental: {
+    serverActions: { bodySizeLimit: "2mb" },
+  },
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ]
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +34,6 @@ const nextConfig: NextConfig = {
       },
     },
   },
-};
+}
 
-export default nextConfig;
+export default nextConfig

@@ -1,0 +1,52 @@
+/** Display formatting (client-safe). Indian digit grouping for INR; each currency shown separately. */
+
+export function formatInt(n: number | null | undefined) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—"
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(n)
+}
+
+export function formatMoney(n: number | null | undefined, currency?: string, opts: { compact?: boolean } = {}) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—"
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: currency ? "currency" : "decimal",
+      currency: currency || undefined,
+      notation: opts.compact ? "compact" : "standard",
+      maximumFractionDigits: opts.compact ? 1 : 0,
+    }).format(n)
+  } catch {
+    return `${currency ?? ""} ${new Intl.NumberFormat("en-IN").format(n)}`.trim()
+  }
+}
+
+export function formatPct(n: number | null | undefined) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—"
+  return `${n.toFixed(1)}%`
+}
+
+export function formatValue(v: number | null | undefined, fmt: "int" | "money" | "pct" | "text") {
+  if (fmt === "pct") return formatPct(v)
+  if (fmt === "money") return v === null || v === undefined ? "—" : new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(v)
+  if (fmt === "text") return ""
+  return formatInt(v)
+}
+
+export function changeLabel(cur: number | null, prev: number | null) {
+  if (cur === null || prev === null) return null
+  if (prev === 0) return cur === 0 ? "No change" : "New this period"
+  const p = ((cur - prev) / prev) * 100
+  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}% vs previous period`
+}
+
+/** Signed percentage with a true minus: +8.4% · −3.1% · 0.0%. */
+export function formatSignedPct(n: number | null | undefined) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—"
+  const v = Math.abs(n) < 0.05 ? 0 : n
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`
+}
+
+/** Percentage change between two values; null when it cannot be computed (no previous value or previous = 0). */
+export function pctChange(current: number | null | undefined, previous: number | null | undefined) {
+  if (current === null || current === undefined || previous === null || previous === undefined || previous === 0) return null
+  return ((current - previous) / previous) * 100
+}

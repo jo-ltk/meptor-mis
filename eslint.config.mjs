@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Project additions: demo build output, local databases/uploads, generated migrations.
+    ".next-demo/**",
+    ".next-e2e/**",
+    ".data/**",
+    "drizzle/**",
+    "coverage/**",
   ]),
 ]);
 

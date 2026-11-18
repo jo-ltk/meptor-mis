@@ -1,0 +1,556 @@
+/**
+ * Report builders. Every screen, chart and export reads from these functions so the figures are
+ * identical everywhere. Pure (engine in, plain JSON out).
+ */
+import {
+  addDays,
+  daysBetween,
+  fiscalYearStart,
+  formatDate,
+  formatMonth,
+  inRange,
+  monthRange,
+  monthsBetween,
+  previousMonth,
+  quarterRange,
+  weeksBetween,
+  type ISODate,
+  type Range,
+} from "@/lib/dates"
+import { INCOME_TYPE_LABEL, LEAD_TYPE_LABEL, LEAD_TYPES, PLATFORMS, PLATFORM_LABEL, type IncomeType, type LeadType, type Platform } from "@/lib/domain"
+import { MisEngine, pct, type RLead, type RStage } from "./engine"
+
+export type Fmt = "int" | "money" | "pct" | "text"
+
+// ───────────────────────────── helpers
+export function previousRange(r: Range): Range {
+  const len = daysBetween(r.from, r.to) + 1
+  return { from: addDays(r.from, -len), to: addDays(r.from, -1) }
+}
+
+function change(cur: number | null, prev: number | null) {
+  if (cur === null || prev === null) return { change: null, changePct: null }
+  return { change: Math.round((cur - prev) * 100) / 100, changePct: pct(cur - prev, prev) }
+}
+
+const INCOME_TYPES: IncomeType[] = ["candidate", "employer", "hr_service"]
+
+// ───────────────────────────── funnels
+export type FunnelRow = {
+  stageId: number
+  key: string
+  label: string
+  rank: number
+  total: number
+  google: number
+  meta: number
+  other: number
+  pctOfEnquiries: number | null
+  pctOfPrevious: number | null
+}
+
+export function funnel(m: MisEngine, r: Range, type: LeadType, opts: { platform?: Platform | null; allStages?: boolean } = {}) {
+  const f = { type, platform: opts.platform ?? null }
+  const enquiries = m.enquiries(r, f)
+  const byP = (p: Platform) => m.enquiries(r, { type, platform: p }).length
+  const stages = (opts.allStages ? m.stagesOf(type, { pipelineOnly: true }) : m.reportStages(type)).filter((s) => (s.rank ?? 0) > 1)
+  let prev = enquiries.length
+  const rows: FunnelRow[] = stages.map((s) => {
+    const total = m.reached(r, s, f).length
+    const row: FunnelRow = {
+      stageId: s.id,
+      key: s.key,
+      label: s.reportLabel ?? s.label,
+      rank: s.rank!,
+      total,
+      google: opts.platform && opts.platform !== "google" ? 0 : m.reached(r, s, { platform: "google" }).length,
+      meta: opts.platform && opts.platform !== "meta" ? 0 : m.reached(r, s, { platform: "meta" }).length,
+      other: opts.platform && opts.platform !== "other" ? 0 : m.reached(r, s, { platform: "other" }).length,
+      pctOfEnquiries: pct(total, enquiries.length),
+      pctOfPrevious: pct(total, prev),
+    }
+    prev = total
+    return row
+  })
+  const lost = m.entered(r, ["lost"], f).length
+  return {
+    type,
+    enquiries: { total: enquiries.length, google: byP("google"), meta: byP("meta"), other: byP("other") },
+    rows,
+    lost,
+    open: m.openLeads(f).length,
+    basis: m.dataBasis(r, type),
+  }
+}
+export type Funnel = ReturnType<typeof funnel>
+
+// ───────────────────────────── dashboard
+export function bucketRanges(r: Range, weekStartDay: number): { label: string; range: Range }[] {
+  const days = daysBetween(r.from, r.to) + 1
+  if (days <= 70) {
+    return weeksBetween(r.from, r.to, weekStartDay).map((w) => ({
+      label: formatDate(w.from).slice(0, 6),
+      range: { from: w.from < r.from ? r.from : w.from, to: w.to > r.to ? r.to : w.to },
+    }))
+  }
+  return monthsBetween(r.from, r.to).map((ms) => {
+    const mr = monthRange(ms)
+    return { label: formatMonth(ms), range: { from: mr.from < r.from ? r.from : mr.from, to: mr.to > r.to ? r.to : mr.to } }
+  })
+}
+
+export type MoneyByCurrency = { currency: string; collected: number; target: number; achievement: number | null; outstanding: number }
+
+export function dashboard(m: MisEngine, r: Range) {
+  const prev = previousRange(r)
+  const count = (rr: Range) => {
+    const cand = m.enquiries(rr, { type: "candidate" }).length
+    const emp = m.enquiries(rr, { type: "employer" }).length
+    const hr = m.enquiries(rr, { type: "hr_service" }).length
+    const joined = m.wonStage("candidate") ? m.reached(rr, m.wonStage("candidate")).length : 0
+    const placementStage = m.stagesOf("employer").find((s) => s.key === "placement") ?? m.wonStage("employer")
+    const placements = placementStage ? m.reached(rr, placementStage).length : 0
+    const won = LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(rr, m.wonStage(t)).length : 0), 0)
+    return { cand, emp, hr, joined, placements, won, total: cand + emp + hr }
+  }
+  const c = count(r)
+  const p = count(prev)
+  const money: MoneyByCurrency[] = m.currencies().map((cur) => {
+    const collected = m.collected(r, null, cur)
+    const target = m.target(r, null, cur)
+    return { currency: cur, collected, target, achievement: pct(collected, target), outstanding: m.outstanding(m.refDate(r), null, cur) }
+  })
+  const moneyPrev = m.currencies().map((cur) => ({ currency: cur, collected: m.collected(prev, null, cur) }))
+
+  const buckets = bucketRanges(r, m.settings.weekStartDay)
+  const enquiryTrend = buckets.map((b) => ({
+    label: b.label,
+    candidate: m.enquiries(b.range, { type: "candidate" }).length,
+    employer: m.enquiries(b.range, { type: "employer" }).length,
+    hr_service: m.enquiries(b.range, { type: "hr_service" }).length,
+  }))
+  const platformTrend = buckets.map((b) => ({
+    label: b.label,
+    google: m.enquiries(b.range, { platform: "google" }).length,
+    meta: m.enquiries(b.range, { platform: "meta" }).length,
+    other: m.enquiries(b.range, { platform: "other" }).length,
+  }))
+  const platformByType = LEAD_TYPES.map((t) => ({
+    type: LEAD_TYPE_LABEL[t],
+    google: m.enquiries(r, { type: t, platform: "google" }).length,
+    meta: m.enquiries(r, { type: t, platform: "meta" }).length,
+    other: m.enquiries(r, { type: t, platform: "other" }).length,
+  }))
+  const platformTotals = PLATFORMS.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], enquiries: m.enquiries(r, { platform: pl }).length }))
+  const platformConversions = PLATFORMS.map((pl) => ({
+    platform: PLATFORM_LABEL[pl],
+    enquiries: m.enquiries(r, { platform: pl }).length,
+    converted: LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t), { platform: pl }).length : 0), 0),
+  }))
+
+  const services = hrServicePerformance(m, r)
+
+  // Income trend: always monthly, covering the selected range (at least 6 months for context).
+  const months = monthsBetween(daysBetween(r.from, r.to) < 150 ? addDays(r.to, -155) : r.from, r.to)
+  const incomeTrend = months.map((ms) => {
+    const mr = monthRange(ms)
+    const row: Record<string, number | string> = { label: formatMonth(ms) }
+    for (const cur of m.currencies()) {
+      row[`collected_${cur}`] = m.collected(mr, null, cur)
+      row[`target_${cur}`] = m.target(mr, null, cur)
+      for (const t of INCOME_TYPES) row[`${t}_${cur}`] = m.collected(mr, t, cur)
+    }
+    return row
+  })
+
+  return {
+    range: r,
+    previous: prev,
+    kpis: {
+      candidateEnquiries: { value: c.cand, previous: p.cand },
+      employerEnquiries: { value: c.emp, previous: p.emp },
+      hrEnquiries: { value: c.hr, previous: p.hr },
+      candidatesJoined: { value: c.joined, previous: p.joined },
+      employerPlacements: { value: c.placements, previous: p.placements },
+      conversionRate: { value: pct(c.won, c.total), previous: pct(p.won, p.total) },
+    },
+    money,
+    moneyPrev,
+    enquiryTrend,
+    platformTrend,
+    platformByType,
+    platformTotals,
+    platformConversions,
+    candidateFunnel: funnel(m, r, "candidate"),
+    employerFunnel: funnel(m, r, "employer"),
+    hrFunnel: funnel(m, r, "hr_service"),
+    services,
+    incomeTrend,
+    currencies: m.currencies(),
+    baseCurrency: m.settings.baseCurrency,
+    basis: m.dataBasis(r),
+    hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,
+  }
+}
+export type DashboardData = ReturnType<typeof dashboard>
+
+export function hrServicePerformance(m: MisEngine, r: Range) {
+  const won = m.wonStage("hr_service")
+  const types = [...new Set(m.leadsOf({ type: "hr_service" }).map((l) => l.serviceType || "Not specified"))].sort()
+  return types
+    .map((st) => {
+      const pred = (l: RLead) => (l.serviceType || "Not specified") === st
+      const enquiries = m.enquiries(r, { type: "hr_service", pred }).length
+      const converted = won ? m.reached(r, won, { pred }).length : 0
+      const lost = m.entered(r, ["lost"], { type: "hr_service", pred }).length
+      const open = m.openLeads({ type: "hr_service", pred }).length
+      return { service: st, enquiries, converted, lost, open, conversionRate: pct(converted, enquiries) }
+    })
+    .filter((x) => x.enquiries || x.converted || x.lost || x.open)
+}
+
+export function nonConversion(m: MisEngine, r: Range, type?: LeadType) {
+  const counts = new Map<string, { type: LeadType; reason: string; count: number }>()
+  for (const l of m.entered(r, ["lost"], { type })) {
+    const reason = l.nonConversionReason || "(no reason given)"
+    const k = `${l.type}|${reason}`
+    const cur = counts.get(k) ?? { type: l.type, reason, count: 0 }
+    cur.count++
+    counts.set(k, cur)
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count)
+}
+
+export function sourcePerformance(m: MisEngine, r: Range) {
+  return LEAD_TYPES.flatMap((t) =>
+    PLATFORMS.map((pl) => {
+      const enq = m.enquiries(r, { type: t, platform: pl }).length
+      const contacted = m.stagesOf(t).find((s) => s.key === "contacted")
+      const won = m.wonStage(t)
+      const conv = won ? m.reached(r, won, { platform: pl }).length : 0
+      return {
+        type: LEAD_TYPE_LABEL[t],
+        platform: PLATFORM_LABEL[pl],
+        enquiries: enq,
+        contacted: contacted ? m.reached(r, contacted, { platform: pl }).length : 0,
+        converted: conv,
+        conversionRate: pct(conv, enq),
+      }
+    })
+  )
+}
+
+// ───────────────────────────── Weekly MIS
+export type PlatformRow = { label: string; google?: number | null; meta?: number | null; other?: number | null; total: number | null; fmt: Fmt; indent?: number; note?: string }
+export type ReportSection = { id: string; title: string; kind: "platform" | "plain"; rows: PlatformRow[]; note?: string }
+
+export function weekly(m: MisEngine, r: Range) {
+  const sections: ReportSection[] = []
+  const byPlatform = (fn: (p: Platform | null) => number): Pick<PlatformRow, "google" | "meta" | "other" | "total"> => ({
+    google: fn("google"),
+    meta: fn("meta"),
+    other: fn("other"),
+    total: fn(null),
+  })
+
+  const titles: Record<LeadType, string> = { candidate: "A. Candidate Leads", employer: "B. Employer Leads", hr_service: "C. Other HR Services" }
+  for (const t of LEAD_TYPES) {
+    const rows: PlatformRow[] = [{ label: "Total enquiries", fmt: "int", ...byPlatform((p) => m.enquiries(r, { type: t, platform: p }).length) }]
+    for (const s of m.reportStages(t)) rows.push({ label: s.reportLabel!, fmt: "int", indent: 1, ...byPlatform((p) => m.reached(r, s, { platform: p }).length) })
+    if (t === "employer") {
+      rows.push({
+        label: "Positions required (enquiries in period)",
+        fmt: "int",
+        indent: 1,
+        ...byPlatform((p) => m.enquiries(r, { type: t, platform: p }).reduce((a, l) => a + (l.positionsRequired ?? 0), 0)),
+      })
+    }
+    rows.push({ label: "Lost / not converted", fmt: "int", indent: 1, ...byPlatform((p) => m.entered(r, ["lost"], { type: t, platform: p }).length) })
+    rows.push({ label: "Open pipeline (latest data)", fmt: "int", indent: 1, ...byPlatform((p) => m.openLeads({ type: t, platform: p }).length) })
+    const b = m.dataBasis(r, t)
+    sections.push({ id: t, title: titles[t], kind: "platform", rows, note: basisNote(b) })
+  }
+
+  // Follow-ups
+  sections.push({
+    id: "followups",
+    title: "D. Follow-up Monitoring (latest data)",
+    kind: "platform",
+    rows: [
+      { label: "Follow-ups due in period", fmt: "int", ...byPlatform((p) => m.followUpsDue(r, { platform: p }).length) },
+      { label: "Overdue follow-ups", fmt: "int", ...byPlatform((p) => m.followUpsOverdue(r, { platform: p }).length) },
+    ],
+    note: "Includes On Hold leads; excludes won and lost leads.",
+  })
+
+  // Income
+  const income: PlatformRow[] = []
+  const ms = monthRange(r.to)
+  const mtd: Range = { from: ms.from, to: r.to }
+  for (const cur of m.currencies()) {
+    for (const t of INCOME_TYPES) income.push({ label: `${INCOME_TYPE_LABEL[t]} – collected (${cur})`, total: m.collected(r, t, cur), fmt: "money" })
+    income.push({ label: `Outstanding invoices at period end (${cur})`, total: m.outstanding(m.refDate(r), null, cur), fmt: "money" })
+    income.push({ label: `Proposed this period (${cur})`, total: m.byStatus("proposed", r, null, cur), fmt: "money", indent: 1 })
+    income.push({ label: `Expected this period (${cur})`, total: m.byStatus("expected", r, null, cur), fmt: "money", indent: 1 })
+    for (const t of INCOME_TYPES) {
+      const tgt = m.target(ms, t, cur)
+      if (!tgt) continue
+      const got = m.collected(mtd, t, cur)
+      income.push({ label: `${INCOME_TYPE_LABEL[t]} – ${formatMonth(ms.from)} target (${cur})`, total: tgt, fmt: "money" })
+      income.push({ label: "Collected month-to-date", total: got, fmt: "money", indent: 1 })
+      income.push({ label: "Shortfall to target", total: Math.max(tgt - got, 0), fmt: "money", indent: 1 })
+      income.push({ label: "Achievement %", total: pct(got, tgt), fmt: "pct", indent: 1 })
+    }
+  }
+  const comb = m.combined(Object.fromEntries(m.currencies().map((c) => [c, m.collected(r, null, c)])), r.to)
+  income.push({ label: `All income collected, combined (${comb.note})`, total: comb.total, fmt: "money" })
+  sections.push({ id: "income", title: "E. Income (per currency – never mixed)", kind: "plain", rows: income })
+
+  // Performance
+  const perf: PlatformRow[] = [
+    {
+      label: "Conversions (joined / joining confirmed / converted)",
+      fmt: "int",
+      ...byPlatform((p) => LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t), { platform: p }).length : 0), 0)),
+    },
+    {
+      label: "Enquiries contacted",
+      fmt: "int",
+      ...byPlatform((p) =>
+        LEAD_TYPES.reduce((a, t) => {
+          const s = m.stagesOf(t).find((x) => x.key === "contacted")
+          return a + (s ? m.reached(r, s, { platform: p }).length : 0)
+        }, 0)
+      ),
+    },
+  ]
+  sections.push({ id: "performance", title: "F. Source Performance", kind: "platform", rows: perf })
+
+  const hrDetails = m
+    .enquiries(r, { type: "hr_service" })
+    .sort((a, b) => (a.enquiryDate < b.enquiryDate ? -1 : 1))
+    .map((l) => ({
+      date: l.enquiryDate,
+      name: l.name,
+      location: l.location,
+      platform: PLATFORM_LABEL[l.platform],
+      service: l.serviceType,
+      stage: m.currentStage(l)?.label ?? "",
+      conversion: l.conversionStatus,
+      reason: l.nonConversionReason,
+    }))
+
+  const people = peoplePerformance(m, r)
+
+  return {
+    range: r,
+    sections,
+    hrDetails,
+    nonConversion: nonConversion(m, r),
+    people,
+    services: hrServicePerformance(m, r),
+    lastImportDate: m.lastImportDate,
+    stale: !!m.lastImportDate && m.lastImportDate < r.to && r.to <= m.today,
+  }
+}
+export type WeeklyReport = ReturnType<typeof weekly>
+
+export function peoplePerformance(m: MisEngine, r: Range) {
+  const out: { team: string; person: string; newLeads: number; conversions: number; open: number; overdue: number }[] = []
+  const overdue = m.followUpsOverdue(r)
+  for (const [team, types] of [
+    ["Recruitment", ["candidate", "employer"]],
+    ["HR services", ["hr_service"]],
+  ] as [string, LeadType[]][]) {
+    for (const u of m.owners(types)) {
+      const pred = (l: RLead) => l.assignedTo === u
+      out.push({
+        team,
+        person: u,
+        newLeads: m.enquiries(r, { pred }).filter((l) => types.includes(l.type)).length,
+        conversions: types.reduce((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t), { pred }).length : 0), 0),
+        open: m.openLeads({ pred }).filter((l) => types.includes(l.type)).length,
+        overdue: overdue.filter((l) => l.assignedTo === u && types.includes(l.type)).length,
+      })
+    }
+  }
+  return out
+}
+
+export function basisNote(b: { basis: string; confirmed: number; observed: number; baseline: number }) {
+  switch (b.basis) {
+    case "confirmed":
+      return "Stage figures use confirmed stage dates from the CRM export."
+    case "observed":
+      return "Stage figures are observed between imports (accurate to the interval between two uploads)."
+    case "mixed":
+      return "Stage figures combine confirmed stage dates and changes observed between imports."
+    default:
+      return b.baseline
+        ? "No dated stage changes in this period. Stages seen in the first (baseline) import are not counted as new."
+        : "No stage history in this period."
+  }
+}
+
+// ───────────────────────────── Monthly MIS
+export type PeriodRow = {
+  label: string
+  fmt: Fmt
+  indent?: number
+  header?: boolean
+  current?: number | null
+  previous?: number | null
+  change?: number | null
+  changePct?: number | null
+  qtd?: number | null
+  ytd?: number | null
+  note?: string
+}
+
+export function monthly(m: MisEngine, month: ISODate) {
+  const cur = monthRange(month)
+  const prev = previousMonth(month)
+  const q: Range = { from: quarterRange(month, m.settings.fyStartMonth).from, to: cur.to }
+  const y: Range = { from: fiscalYearStart(month, m.settings.fyStartMonth), to: cur.to }
+  const rows: PeriodRow[] = []
+  const head = (label: string) => rows.push({ label, fmt: "text", header: true })
+  const add = (label: string, fn: (r: Range) => number | null, fmt: Fmt = "int", indent = 1, snapshot = false) => {
+    const c = fn(cur)
+    const p = fn(prev)
+    rows.push({ label, fmt, indent, current: c, previous: p, ...change(c, p), qtd: snapshot ? null : fn(q), ytd: snapshot ? null : fn(y) })
+  }
+  const won = (r: Range, f = {}) => LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t), f).length : 0), 0)
+
+  head("1. Executive summary")
+  add("Total enquiries", (r) => m.enquiries(r).length)
+  add("Google enquiries", (r) => m.enquiries(r, { platform: "google" }).length)
+  add("Meta enquiries", (r) => m.enquiries(r, { platform: "meta" }).length)
+  for (const t of LEAD_TYPES) {
+    const w = m.wonStage(t)
+    if (w) add(`${LEAD_TYPE_LABEL[t]}: ${w.label.toLowerCase()}`, (r) => m.reached(r, w).length)
+  }
+  add("Overall conversion rate %", (r) => pct(won(r), m.enquiries(r).length), "pct")
+  for (const c of m.currencies()) {
+    add(`Income collected (${c})`, (r) => m.collected(r, null, c), "money")
+    add(`Income target (${c})`, (r) => m.target(r, null, c), "money")
+    add(`Target achievement % (${c})`, (r) => pct(m.collected(r, null, c), m.target(r, null, c)), "pct")
+  }
+
+  head("2. Marketing lead performance")
+  for (const t of LEAD_TYPES) for (const p of PLATFORMS) add(`${LEAD_TYPE_LABEL[t]} enquiries – ${PLATFORM_LABEL[p]}`, (r) => m.enquiries(r, { type: t, platform: p }).length)
+  add("Conversions from Google", (r) => won(r, { platform: "google" }))
+  add("Conversions from Meta", (r) => won(r, { platform: "meta" }))
+
+  const titles: Record<LeadType, string> = { candidate: "3. Candidate recruitment funnel", employer: "4. Employer recruitment funnel", hr_service: "5. Other HR services" }
+  for (const t of LEAD_TYPES) {
+    head(titles[t])
+    add("Enquiries received", (r) => m.enquiries(r, { type: t }).length)
+    for (const s of m.reportStages(t)) add(s.reportLabel!, (r) => m.reached(r, s).length)
+    add("Lost / not converted", (r) => m.entered(r, ["lost"], { type: t }).length)
+    add("Open pipeline (latest data)", () => m.openLeads({ type: t }).length, "int", 1, true)
+    if (t === "hr_service") {
+      const won = m.wonStage("hr_service")
+      for (const st of [...new Set(m.leadsOf({ type: t }).map((l) => l.serviceType).filter(Boolean))].sort() as string[]) {
+        const pred = (l: RLead) => l.serviceType === st
+        add(`${st}: enquiries`, (r) => m.enquiries(r, { type: t, pred }).length, "int", 2)
+        if (won) add(`${st}: converted`, (r) => m.reached(r, won, { pred }).length, "int", 2)
+      }
+    }
+  }
+
+  head("6. Income")
+  for (const c of m.currencies()) {
+    for (const t of INCOME_TYPES) {
+      add(`${INCOME_TYPE_LABEL[t]} – collected (${c})`, (r) => m.collected(r, t, c), "money")
+      add(`invoiced`, (r) => m.invoiced(r, t, c), "money", 2)
+      add(`expected`, (r) => m.byStatus("expected", r, t, c), "money", 2)
+      add(`proposed`, (r) => m.byStatus("proposed", r, t, c), "money", 2)
+    }
+  }
+  head("7. Targets and achievement")
+  for (const c of m.currencies()) {
+    for (const t of INCOME_TYPES) {
+      add(`${INCOME_TYPE_LABEL[t]} target (${c})`, (r) => m.target(r, t, c), "money")
+      add(`achievement %`, (r) => pct(m.collected(r, t, c), m.target(r, t, c)), "pct", 2)
+      add(`shortfall`, (r) => (m.target(r, t, c) ? Math.max(m.target(r, t, c) - m.collected(r, t, c), 0) : null), "money", 2)
+    }
+  }
+  head("8. Pending payments (outstanding at period end)")
+  for (const c of m.currencies()) {
+    for (const t of INCOME_TYPES) add(`${INCOME_TYPE_LABEL[t]} outstanding (${c})`, (r) => m.outstanding(m.refDate(r), t, c), "money", 1, true)
+    add(`Invoices with balance due (${c})`, (r) => m.pendingInvoices(m.refDate(r), null, c), "int", 1, true)
+  }
+  const comb = m.combined(Object.fromEntries(m.currencies().map((c) => [c, m.collected(cur, null, c)])), cur.to)
+  rows.push({ label: "Current month income, all currencies combined", fmt: "money", indent: 1, current: comb.total, note: comb.note })
+
+  head("9. Non-conversion analysis")
+  const reasons = nonConversion(m, y)
+  for (const rs of reasons) {
+    add(`${LEAD_TYPE_LABEL[rs.type]}: ${rs.reason}`, (r) =>
+      m.entered(r, ["lost"], { type: rs.type, pred: (l) => (l.nonConversionReason || "(no reason given)") === rs.reason }).length
+    )
+  }
+  if (!reasons.length) rows.push({ label: "No leads were lost in this financial year.", fmt: "text", indent: 1 })
+
+  head("10. Follow-up analysis (latest data)")
+  add("Follow-ups due in period", (r) => m.followUpsDue(r).length, "int", 1, true)
+  add("Overdue follow-ups", (r) => m.followUpsOverdue(r).length, "int", 1, true)
+
+  return {
+    month: cur,
+    previous: prev,
+    qtd: q,
+    ytd: y,
+    rows,
+    basis: basisNote(m.dataBasis(cur)),
+    lastImportDate: m.lastImportDate,
+  }
+}
+export type MonthlyReport = ReturnType<typeof monthly>
+
+// ───────────────────────────── income module
+export function incomeSummary(m: MisEngine, r: Range) {
+  const byCurrency = m.currencies().map((c) => ({
+    currency: c,
+    proposed: m.byStatus("proposed", r, null, c),
+    expected: m.byStatus("expected", r, null, c),
+    invoiced: m.invoiced(r, null, c),
+    collected: m.collected(r, null, c),
+    outstanding: m.outstanding(m.refDate(r), null, c),
+    target: m.target(r, null, c),
+    achievement: pct(m.collected(r, null, c), m.target(r, null, c)),
+    shortfall: m.target(r, null, c) ? Math.max(m.target(r, null, c) - m.collected(r, null, c), 0) : null,
+    byType: INCOME_TYPES.map((t) => ({
+      type: t,
+      label: INCOME_TYPE_LABEL[t],
+      collected: m.collected(r, t, c),
+      invoiced: m.invoiced(r, t, c),
+      target: m.target(r, t, c),
+      achievement: pct(m.collected(r, t, c), m.target(r, t, c)),
+    })),
+  }))
+  const months = monthsBetween(r.from, r.to)
+  const monthly = months.map((ms) => {
+    const mr = monthRange(ms)
+    const row: Record<string, string | number> = { label: formatMonth(ms) }
+    for (const c of m.currencies()) {
+      row[`collected_${c}`] = m.collected(mr, null, c)
+      row[`target_${c}`] = m.target(mr, null, c)
+    }
+    return row
+  })
+  const weeklyRows = weeksBetween(r.from, r.to, m.settings.weekStartDay)
+    .slice(-26)
+    .map((w) => {
+      const row: Record<string, string | number> = { label: formatDate(w.from).slice(0, 6) }
+      for (const c of m.currencies()) row[`collected_${c}`] = m.collected(w, null, c)
+      return row
+    })
+  return { byCurrency, monthly, weekly: weeklyRows, currencies: m.currencies() }
+}
+
+export function isInPeriod(d: ISODate | null, r: Range) {
+  return inRange(d, r)
+}
+
+export type { RStage }

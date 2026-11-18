@@ -1,0 +1,148 @@
+/**
+ * Default configuration loaded into an empty database. Everything here is editable later in
+ * Administration → Settings; nothing in the code depends on these exact labels.
+ *
+ * Stage baseline = the Frappe MIS pipeline (frappe-hr/apps/meptor_mis/meptor_mis/pipeline.py) and the
+ * Weekly Update Sheet rows (SHEET_ROWS). Kept 1:1 – no stage was removed or merged.
+ */
+import type { LeadType, LookupList, Platform, StageCategory } from "@/lib/domain"
+
+export type DefaultStage = {
+  key: string
+  label: string
+  category: StageCategory
+  reportLabel?: string
+  dateField?: string
+  aliases?: string[]
+}
+
+const SIDE: DefaultStage[] = [
+  { key: "on_hold", label: "On Hold", category: "on_hold", aliases: ["hold", "paused"] },
+  { key: "rejected", label: "Rejected", category: "lost" },
+  { key: "not_interested", label: "Not Interested", category: "lost" },
+  { key: "lost", label: "Lost", category: "lost", aliases: ["closed lost", "dropped"] },
+]
+
+export const DEFAULT_STAGES: Record<LeadType, DefaultStage[]> = {
+  candidate: [
+    { key: "new_enquiry", label: "New Enquiry", category: "open", aliases: ["new", "new lead", "enquiry", "fresh"] },
+    { key: "contacted", label: "Contacted", category: "open", reportLabel: "Contacted" },
+    { key: "screening", label: "Screening", category: "open", reportLabel: "Screening" },
+    { key: "registered", label: "Registered", category: "open", reportLabel: "Registration", aliases: ["registration"] },
+    {
+      key: "suitable",
+      label: "Suitable for Vacancy",
+      category: "open",
+      reportLabel: "Suitable for vacancies",
+      aliases: ["suitable", "suitable for vacancies", "shortlisted"],
+    },
+    { key: "cv_shared", label: "CV Shared", category: "open", reportLabel: "CV shared", dateField: "cv_shared_date", aliases: ["cv sent", "resume shared"] },
+    { key: "interview", label: "Interview", category: "open", reportLabel: "Interview", dateField: "interview_date", aliases: ["interview scheduled", "interviewed"] },
+    { key: "selected", label: "Selected", category: "open", reportLabel: "Selection", dateField: "selection_date", aliases: ["selection", "offer"] },
+    { key: "joined", label: "Joined", category: "won", reportLabel: "Joining", dateField: "joining_date", aliases: ["joining", "placed"] },
+    ...SIDE,
+  ],
+  employer: [
+    { key: "new_enquiry", label: "New Enquiry", category: "open", aliases: ["new", "new lead", "enquiry"] },
+    { key: "contacted", label: "Contacted", category: "open", reportLabel: "Contacted" },
+    {
+      key: "requirement_received",
+      label: "Requirement Received",
+      category: "open",
+      reportLabel: "Requirement positions (requirements received)",
+      aliases: ["requirement", "requirements received"],
+    },
+    { key: "fee_discussion", label: "Fee Discussion", category: "open", reportLabel: "Fee discussion" },
+    { key: "payment_model_agreed", label: "Payment Model Agreed", category: "open", reportLabel: "Payment model agreed", aliases: ["payment model"] },
+    { key: "proposal_sent", label: "Proposal Sent", category: "open", reportLabel: "Proposal sent", dateField: "proposal_date", aliases: ["proposal"] },
+    { key: "agreement_signed", label: "Agreement Signed", category: "open", reportLabel: "Agreement signed", dateField: "agreement_date", aliases: ["agreement"] },
+    {
+      key: "recruitment_active",
+      label: "Recruitment Active",
+      category: "open",
+      reportLabel: "Recruitment status (recruitment active)",
+      aliases: ["recruitment in progress", "active"],
+    },
+    { key: "placement", label: "Placement", category: "open", reportLabel: "Placement status (placements)", aliases: ["placed"] },
+    { key: "joining_confirmed", label: "Joining Confirmed", category: "won", reportLabel: "Joining", dateField: "joining_date", aliases: ["joined", "joining"] },
+    ...SIDE,
+  ],
+  hr_service: [
+    { key: "new_enquiry", label: "New Enquiry", category: "open", aliases: ["new", "new lead", "enquiry"] },
+    { key: "contacted", label: "Contacted", category: "open", reportLabel: "Contacted" },
+    { key: "consultation", label: "Consultation", category: "open", reportLabel: "Consultation", dateField: "consultation_date" },
+    {
+      key: "commercial_discussion",
+      label: "Commercial Discussion",
+      category: "open",
+      reportLabel: "Commercial discussion",
+      dateField: "commercial_discussion_date",
+    },
+    { key: "proposal_sent", label: "Proposal Sent", category: "open", reportLabel: "Proposal sent", dateField: "proposal_date", aliases: ["proposal"] },
+    { key: "agreement_signed", label: "Agreement Signed", category: "open", reportLabel: "Agreement", dateField: "agreement_date", aliases: ["agreement"] },
+    { key: "follow_up", label: "Follow-up", category: "open", reportLabel: "Follow-up stage", aliases: ["follow up", "followup"] },
+    { key: "converted", label: "Converted", category: "won", reportLabel: "Converted", aliases: ["won", "closed won"] },
+    ...SIDE,
+    { key: "not_converted", label: "Not Converted", category: "lost", aliases: ["not converted"] },
+  ],
+}
+
+export const DEFAULT_SOURCES: { name: string; platform: Platform; aliases: string[] }[] = [
+  { name: "Google Ads", platform: "google", aliases: ["google", "google ad", "adwords", "google search", "gads"] },
+  { name: "Meta Ads", platform: "meta", aliases: ["meta", "facebook", "fb", "instagram", "ig", "facebook ads", "instagram ads"] },
+  { name: "Website", platform: "other", aliases: ["web", "website form", "site"] },
+  { name: "Referral", platform: "other", aliases: ["reference", "referred"] },
+  { name: "Walk-in", platform: "other", aliases: ["walk in", "walkin"] },
+  { name: "Other", platform: "other", aliases: ["others", "misc"] },
+]
+
+export const DEFAULT_LOOKUPS: Record<LookupList, string[]> = {
+  hr_service_type: [
+    "HR Consultancy",
+    "Payroll Management",
+    "Employee Onboarding",
+    "Training & Development",
+    "Performance Management",
+    "HR Compliance",
+    "Other HR Services",
+  ],
+  non_conversion_reason: [
+    "No response",
+    "Fee not acceptable",
+    "Budget constraints",
+    "Chose another provider",
+    "Requirement cancelled",
+    "Requirement on hold",
+    "Not a fit",
+    "Candidate not interested",
+    "Salary mismatch",
+    "Location mismatch",
+    "Duplicate enquiry",
+    "Other",
+  ],
+  payment_model: ["% of annual CTC", "Fixed fee per position", "Retainer", "Milestone-based", "Candidate-paid", "Other"],
+}
+
+export type AppSettings = {
+  weekStartDay: number // 1 = Monday … 7 = Sunday (ISO)
+  fyStartMonth: number // 4 = April
+  timeZone: string
+  baseCurrency: string
+  currencies: string[]
+  dataMode: "live" | "demo"
+  maxUploadMb: number
+  maxImportRows: number
+  overdueIncludesOnHold: boolean
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  weekStartDay: 1,
+  fyStartMonth: 4,
+  timeZone: "Asia/Kolkata",
+  baseCurrency: "INR",
+  currencies: ["INR", "AED", "USD", "SGD"],
+  dataMode: "live",
+  maxUploadMb: 10,
+  maxImportRows: 20000,
+  overdueIncludesOnHold: true,
+}

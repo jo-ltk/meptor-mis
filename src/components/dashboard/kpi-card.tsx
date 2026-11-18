@@ -1,0 +1,158 @@
+import Link from "next/link"
+import { ArrowUpRightIcon } from "lucide-react"
+import { DeltaPill } from "@/components/dashboard/delta-pill"
+import { Card } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
+
+export type KpiTarget = {
+  actual: number
+  target: number
+  /** Formats bar labels, e.g. (n) => formatMoney(n, "INR"). */
+  format: (n: number) => string
+}
+
+export type KpiStat = { label: string; value: React.ReactNode }
+
+/**
+ * One business metric: eyebrow (icon chip + label) · value · delta pill · comparison sentence ·
+ * optional target bar (hatched remainder, gold target mark) · optional 3-stat footer.
+ * Pass `value={null}` when there is no data: shows "—" and "No data for this period" (never a fake 0).
+ */
+export function KpiCard({
+  label,
+  icon: Icon,
+  value,
+  meta,
+  delta,
+  invert,
+  comparison,
+  target,
+  footer,
+  footerInset,
+  href,
+  emptyText = "No data for this period",
+  className,
+}: {
+  label: string
+  icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+  /** Pre-formatted value; null → "—". */
+  value: React.ReactNode | null
+  /** Top-right context: "This week", "Avg ₹3.9L". */
+  meta?: React.ReactNode
+  /** Percentage change vs the comparison period. */
+  delta?: number | null
+  invert?: boolean
+  /** The context sentence, e.g. <><b>+₹32,600</b> vs September</>. */
+  comparison?: React.ReactNode
+  target?: KpiTarget | null
+  footer?: KpiStat[]
+  /** Put the footer stats on a muted inset panel (use when the card also has a visual). */
+  footerInset?: boolean
+  href?: string
+  /** Sub-line when `value` is null (default "No data for this period"). */
+  emptyText?: React.ReactNode
+  className?: string
+}) {
+  const empty = value === null || value === undefined
+  return (
+    <Card className={cn("@container/kpi gap-0 px-5", className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {Icon && (
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Icon aria-hidden className="size-3.5" />
+            </span>
+          )}
+          <h3 className="truncate text-label text-muted-foreground">{label}</h3>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {meta && <span className="text-caption text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">{meta}</span>}
+          {href && (
+            <Link
+              href={href}
+              aria-label={`Open ${label}`}
+              className="-m-1 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <ArrowUpRightIcon className="size-4" />
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <p className="text-kpi-sm tabular-nums text-foreground @[260px]/kpi:text-kpi">{empty ? "—" : value}</p>
+        {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}
+      </div>
+      <p className="mt-1.5 text-body-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
+        {empty ? emptyText : comparison}
+      </p>
+
+      {!empty && target && target.target > 0 && <TargetBar {...target} />}
+
+      {!!footer?.length && (
+        <dl
+          className={cn(
+            "mt-5 grid gap-3",
+            footer.length === 1 ? "grid-cols-1" : footer.length === 2 ? "grid-cols-2" : "grid-cols-3",
+            footerInset && "rounded-lg bg-muted p-4"
+          )}
+        >
+          {footer.slice(0, 3).map((s) => (
+            <div key={s.label} className="min-w-0">
+              <dt className="truncate text-caption text-muted-foreground">{s.label}</dt>
+              <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-foreground">{s.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Card>
+  )
+}
+
+/** Filled part chart-1 · remainder hatched chart-4 · gold mark at the target. Labelled in text. */
+export function TargetBar({ actual, target, format }: KpiTarget) {
+  const scale = Math.max(actual, target)
+  const fill = scale > 0 ? Math.max(0, Math.min(1, actual / scale)) : 0
+  const mark = scale > 0 ? target / scale : 1
+  const pct = target > 0 ? (actual / target) * 100 : 0
+  return (
+    <div className="mt-5">
+      <div
+        role="meter"
+        aria-label="Progress to target"
+        aria-valuemin={0}
+        aria-valuemax={target}
+        aria-valuenow={Math.min(actual, target)}
+        aria-valuetext={`${format(actual)} of ${format(target)} target (${pct.toFixed(1)}%)`}
+        className="relative h-7 overflow-visible"
+      >
+        <div className="absolute inset-0 overflow-hidden rounded-full bg-muted">
+          <div className="absolute inset-y-0 left-0 bg-hatch [--hatch-color:var(--chart-4)]" style={{ width: `${mark * 100}%` }} />
+          <div className="absolute inset-y-0 left-0 rounded-full bg-chart-1" style={{ width: `${fill * 100}%` }} />
+        </div>
+        <div aria-hidden className="absolute -inset-y-1 w-0.5 rounded-full bg-gold" style={{ left: `calc(${mark * 100}% - 1px)` }} />
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums">
+        <span>{format(0)}</span>
+        <span>
+          Target <span className="font-medium text-foreground">{format(target)}</span> · {pct.toFixed(1)}%
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export function KpiCardSkeleton({ visual = false }: { visual?: boolean }) {
+  return (
+    <Card className="gap-0 px-5" aria-hidden>
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-6 rounded-full" />
+        <Skeleton className="h-3.5 w-28" />
+      </div>
+      <Skeleton className="mt-4 h-9 w-36" />
+      <Skeleton className="mt-2 h-3.5 w-40" />
+      {visual && <Skeleton className="mt-5 h-7 w-full rounded-full" />}
+    </Card>
+  )
+}

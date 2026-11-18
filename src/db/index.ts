@@ -1,0 +1,116 @@
+/**
+ * Database client.
+ *
+ * DATABASE_URL decides the driver:
+ *   pglite:./.data/pglite        → embedded PostgreSQL (PGlite) stored in a local folder (local development)
+ *   pglite:memory                → in-memory PGlite (tests)
+ *   postgres://… / postgresql://… → real PostgreSQL, e.g. Supabase (production)
+ *
+ * The client is a process-wide singleton (globalThis) so hot reloads and separate Next.js bundles
+ * (instrumentation, routes) share one connection / one PGlite instance.
+ */
+import fs from "node:fs"
+import path from "node:path"
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
+import * as schema from "./schema"
+
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
+export type DbOrTx = Db | Tx
+
+type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; ready: Promise<void> }
+
+const g = globalThis as unknown as { __misDb?: Holder }
+
+export function databaseUrl(): string {
+  return process.env.DATABASE_URL || "pglite:./.data/pglite"
+}
+
+/**
+ * PGlite is single-process: two processes opening the same folder would corrupt it. A small lock file
+ * (pid) stops e.g. the seed script from running while the dev server is using the database.
+ */
+function acquireLock(dir: string) {
+  const lock = path.join(path.dirname(dir), `.${path.basename(dir)}.lock`)
+  try {
+    const pid = Number(fs.readFileSync(lock, "utf8"))
+    if (pid && pid !== process.pid) {
+      let alive = false
+      try {
+        process.kill(pid, 0)
+        alive = true
+      } catch {}
+      if (alive) throw new Error(`The local database ${dir} is in use by another process (pid ${pid}). Stop the dev server (or that script) first.`)
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("The local database")) throw e
+  }
+  fs.writeFileSync(lock, String(process.pid))
+  const release = () => {
+    try {
+      if (fs.readFileSync(lock, "utf8") === String(process.pid)) fs.unlinkSync(lock)
+    } catch {}
+  }
+  process.once("exit", release)
+}
+
+function createHolder(url: string): Holder {
+  if (url.startsWith("pglite:")) {
+    const target = url.slice("pglite:".length)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { PGlite } = require("@electric-sql/pglite") as typeof import("@electric-sql/pglite")
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { drizzle } = require("drizzle-orm/pglite") as typeof import("drizzle-orm/pglite")
+    let client: InstanceType<typeof PGlite>
+    if (target === "memory" || target === "") {
+      client = new PGlite()
+    } else {
+      const dir = path.resolve(/*turbopackIgnore: true*/ process.cwd(), target)
+      fs.mkdirSync(dir, { recursive: true })
+      acquireLock(dir)
+      client = new PGlite(dir)
+    }
+    const db = drizzle({ client, schema }) as unknown as Db
+    return { db, kind: "pglite", close: () => client.close(), ready: client.waitReady }
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const postgres = require("postgres") as typeof import("postgres")
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
+  const sql = postgres(url, {
+    max: Number(process.env.DATABASE_POOL_MAX || 5),
+    // Supabase transaction pooler (port 6543) does not support prepared statements.
+    prepare: process.env.DATABASE_PREPARE === "true",
+  })
+  const db = drizzle({ client: sql, schema }) as unknown as Db
+  return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
+}
+
+function holder(): Holder {
+  if (!g.__misDb) g.__misDb = createHolder(databaseUrl())
+  return g.__misDb
+}
+
+/** The shared database instance. */
+export function getDb(): Db {
+  return holder().db
+}
+
+export function databaseKind() {
+  return holder().kind
+}
+
+export async function closeDb() {
+  if (g.__misDb) {
+    const h = g.__misDb
+    g.__misDb = undefined
+    await h.close()
+  }
+}
+
+/** Replace the singleton (tests). */
+export function setDbForTests(db: Db | undefined) {
+  g.__misDb = db ? { db, kind: "pglite", close: async () => {}, ready: Promise.resolve() } : undefined
+}
+
+export { schema }
