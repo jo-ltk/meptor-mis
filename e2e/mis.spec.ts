@@ -128,3 +128,81 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   const upload = await page.request.get("/api/imports/00000000-0000-0000-0000-000000000000/file")
   expect(upload.status()).toBe(403)
 })
+
+test("AI assistant: floating button, database answers, record and report links", async ({ page, request }) => {
+  // Signed-out callers are refused.
+  const anon = await request.post("/api/assistant", { data: { messages: [{ role: "user", content: "Find Asha" }] } })
+  expect(anon.status()).toBe(401)
+
+  await login(page, VIEWER)
+  for (const path of ["/", "/weekly", "/income"]) {
+    await page.goto(path)
+    await expect(page.getByTestId("assistant-button")).toBeVisible()
+  }
+  await page.goto("/weekly")
+  const button = page.getByTestId("assistant-button")
+  await button.click()
+  const panel = page.getByTestId("assistant-panel")
+  await expect(panel.getByText("Meptor AI Assistant")).toBeVisible()
+  await expect(panel.getByText("Ask anything about your MIS data.")).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Open Weekly MIS" })).toBeVisible()
+
+  // Record lookup → card → exact record.
+  const input = panel.getByRole("textbox", { name: "Message the Meptor AI Assistant" })
+  await input.fill("Find Asha")
+  await input.press("Enter")
+  const card = panel.locator("[data-slot=card]").filter({ hasText: "Asha (E2E)" })
+  await expect(card).toBeVisible()
+  await expect(card.getByText("Contacted")).toBeVisible()
+  await card.getByRole("link", { name: /View complete candidate record/ }).click()
+  await expect(page).toHaveURL(/\/candidates\?lead=[0-9a-f-]{36}$/)
+  await expect(page.getByRole("dialog").getByText("Asha (E2E)", { exact: true })).toBeVisible()
+  await expect(page.getByRole("dialog").getByText("Stage history")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page).toHaveURL(/\/candidates$/)
+
+  // Conversation is kept; no match is reported clearly; report links open the MIS page.
+  await button.click()
+  await expect(panel.getByText("Asha (E2E)", { exact: true })).toBeVisible()
+  await input.fill("Find Zzyzx Nobody")
+  await input.press("Enter")
+  await expect(panel.getByText("I couldn't find a matching record in the available MIS data.")).toBeVisible()
+  await input.fill("Show me the weekly MIS report")
+  await input.press("Enter")
+  const weeklyLink = panel.getByRole("link", { name: /Open Weekly MIS/ })
+  await expect(weeklyLink).toBeVisible()
+  await weeklyLink.click()
+  await expect(page).toHaveURL(/\/weekly\?week=\d{4}-\d{2}-\d{2}$/)
+
+  // New conversation clears the chat.
+  await button.click()
+  await panel.getByRole("button", { name: "New conversation" }).click()
+  await expect(panel.getByRole("button", { name: "Open Weekly MIS" })).toBeVisible()
+
+  // Greetings get a conversational reply – no record search, no "no matching record".
+  await input.fill("Hi")
+  await input.press("Enter")
+  await expect(panel.getByText(/^Hello! I'm the Meptor AI Assistant/)).toBeVisible()
+  await expect(panel.getByText(/couldn't find/)).toHaveCount(0)
+  await expect(panel.locator("[data-slot=card]")).toHaveCount(0)
+  await panel.getByRole("button", { name: "New conversation" }).click()
+  await button.click()
+  await expect(panel).toBeHidden()
+})
+
+test("AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page, VIEWER)
+  await page.goto("/candidates")
+  await page.getByTestId("assistant-button").click()
+  const sheet = page.getByRole("dialog", { name: "Meptor AI Assistant" })
+  await expect(sheet).toBeVisible()
+  const input = sheet.getByRole("textbox", { name: "Message the Meptor AI Assistant" })
+  await expect(input).toBeInViewport()
+  await input.fill("Find Meera")
+  await input.press("Enter")
+  await expect(sheet.locator("[data-slot=card]").filter({ hasText: "Meera (E2E)" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await sheet.getByRole("button", { name: "Close assistant" }).click()
+  await expect(sheet).toBeHidden()
+})

@@ -3,10 +3,12 @@ import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
+import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
+import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { getDataMode } from "@/lib/settings"
 
@@ -20,6 +22,13 @@ async function UserMenu() {
   const user = await getCurrentUser()
   if (!user) return null
   return <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+}
+
+/** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
+async function Assistant() {
+  const user = await getCurrentUser()
+  if (!user || !can(user.role, "reports:view")) return null
+  return <AssistantWidget userName={user.name} />
 }
 
 function NavFallback() {
@@ -70,7 +79,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <DemoBanner />
         </Suspense>
         {children}
+        {/* Room below the content so the floating assistant button never covers the last controls. */}
+        <div aria-hidden className="h-20 shrink-0 print:hidden" />
       </SidebarInset>
+      <Suspense fallback={null}>
+        <Assistant />
+      </Suspense>
     </SidebarProvider>
   )
 }

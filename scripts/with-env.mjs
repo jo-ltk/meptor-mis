@@ -35,6 +35,8 @@ if (profile === "demo") {
   env.AUTH_COOKIE_PREFIX = "mis-e2e"
   env.BETTER_AUTH_URL = "http://localhost:3002"
   env.SETUP_TOKEN = "e2e-setup-token-not-secret"
+  // Browser tests never call the external AI service: the assistant runs in its data-only mode.
+  env.OPENROUTER_API_KEY = ""
 } else {
   console.error(`Unknown profile "${profile}"`)
   process.exit(1)

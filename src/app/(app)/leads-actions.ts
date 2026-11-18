@@ -15,6 +15,7 @@ export async function getLeadDetail(id: string) {
     const db = getDb()
     const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, leadId))
     if (!lead) throw new Error("not found")
+    const [stage] = await db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId))
     const [hr] = await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId))
     const events = await db
       .select({ date: s.leadStageEvents.eventDate, from: s.leadStageEvents.observedFrom, source: s.leadStageEvents.eventSource, stage: s.stageDefinitions.label })
@@ -30,8 +31,12 @@ export async function getLeadDetail(id: string) {
       .orderBy(asc(s.leadSnapshots.asOf))
     return {
       lead: {
+        id: lead.id,
+        leadType: lead.leadType,
         externalId: lead.externalId,
         name: lead.name,
+        enquiryDate: lead.enquiryDate,
+        stage: stage?.label ?? null,
         contactPerson: lead.contactPerson,
         phone: lead.phone,
         email: lead.email,

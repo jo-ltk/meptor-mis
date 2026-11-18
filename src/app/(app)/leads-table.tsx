@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
@@ -33,9 +34,43 @@ type Detail = Extract<Awaited<ReturnType<typeof getLeadDetail>>, { ok: true }>["
 /** Stage badges carry the stage name verbatim; the category only tints it (won / lost / on hold). */
 const CATEGORY_VARIANT: Record<string, "success" | "destructive" | "warning" | "outline"> = { won: "success", lost: "destructive", on_hold: "warning", open: "outline" }
 
-export function LeadsTable({ data, type }: { data: LeadRow[]; type: LeadType }) {
-  const [open, setOpen] = useState<LeadRow | null>(null)
-  const [detail, setDetail] = useState<Detail | null>(null)
+/** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
+type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
+
+export function LeadsTable({ data, type, focusLeadId }: { data: LeadRow[]; type: LeadType; focusLeadId?: string }) {
+  const router = useRouter()
+  const [open, setOpen] = useState<Opened | null>(null)
+  const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
+  const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
+
+  // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
+  if (focusLeadId !== seenFocus) {
+    setSeenFocus(focusLeadId)
+    if (focusLeadId) setOpen(data.find((r) => r.id === focusLeadId) ?? { id: focusLeadId })
+  }
+
+  const openId = open?.id
+  useEffect(() => {
+    if (!openId) return
+    let live = true
+    getLeadDetail(openId).then((r) => {
+      if (live) setLoaded({ id: openId, detail: r.ok ? r.data : null })
+    })
+    return () => {
+      live = false
+    }
+  }, [openId])
+  const current = loaded && loaded.id === openId ? loaded : null
+  const detail = current?.detail ?? null
+
+  function closeSheet() {
+    setOpen(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has("lead")) {
+      url.searchParams.delete("lead")
+      router.replace(`${url.pathname}${url.search}`, { scroll: false })
+    }
+  }
 
   const extra1 = type === "candidate" ? "Job role" : type === "employer" ? "Positions" : "Service"
   const extra2 = type === "candidate" ? null : type === "employer" ? "Payment model" : "Conversion"
@@ -49,12 +84,7 @@ export function LeadsTable({ data, type }: { data: LeadRow[]; type: LeadType }) 
           <Button
             variant="link"
             className="h-auto rounded-sm p-0 text-left font-medium whitespace-normal text-foreground no-underline hover:underline"
-            onClick={async () => {
-              setOpen(row.original)
-              setDetail(null)
-              const r = await getLeadDetail(row.original.id)
-              if (r.ok) setDetail(r.data)
-            }}
+            onClick={() => setOpen(row.original)}
           >
             {row.original.name}
           </Button>
@@ -116,17 +146,19 @@ export function LeadsTable({ data, type }: { data: LeadRow[]; type: LeadType }) 
         ]}
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
-      <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
+      <Sheet open={!!open} onOpenChange={(o) => !o && closeSheet()}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
           <SheetHeader>
-            <SheetTitle>{open?.name}</SheetTitle>
+            <SheetTitle>{open?.name ?? detail?.lead.name ?? (current ? "Record not found" : "Loading…")}</SheetTitle>
             <SheetDescription>
-              {open?.externalId ? `CRM ID ${open.externalId} · ` : ""}
-              Enquiry {formatDate(open?.enquiryDate)} · {open?.stage}
+              {(open?.externalId ?? detail?.lead.externalId) ? `CRM ID ${open?.externalId ?? detail?.lead.externalId} · ` : ""}
+              Enquiry {formatDate(open?.enquiryDate ?? detail?.lead.enquiryDate)} · {open?.stage ?? detail?.lead.stage ?? "—"}
             </SheetDescription>
           </SheetHeader>
           <div className="space-y-6 px-4 pb-6 text-sm">
-            {!detail ? (
+            {current && !detail ? (
+              <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
+            ) : !detail ? (
               <div className="space-y-2">
                 <Skeleton className="h-4 w-2/3" />
                 <Skeleton className="h-4 w-1/2" />
