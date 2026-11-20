@@ -12,6 +12,12 @@ if (!url || !serviceKey) {
   console.error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in this shell first (do not save them in the repository).")
   process.exit(2)
 }
-const checks = await checkSupabaseStorage({ url, serviceKey, bucket: process.env.SUPABASE_STORAGE_BUCKET || "mis-imports", roundTrip: process.argv.includes("--roundtrip") })
-for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name} - ${c.detail}`)
-process.exit(checks.every((c) => c.ok) ? 0 : 1)
+async function main() {
+  const checks = await checkSupabaseStorage({ url: url!, serviceKey: serviceKey!, bucket: process.env.SUPABASE_STORAGE_BUCKET || "mis-imports", roundTrip: process.argv.includes("--roundtrip") })
+  for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name} - ${c.detail}`)
+  process.exit(checks.every((c) => c.ok) ? 0 : 1)
+}
+main().catch((e) => {
+  console.error("Storage check crashed:", e instanceof Error ? e.message : e)
+  process.exit(1)
+})
