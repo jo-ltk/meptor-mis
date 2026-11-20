@@ -1,0 +1,11 @@
+Final verification - RLS implementation pass (2026-11-19, runs ended 22:22-22:27 IST)
+pnpm audit: PASS, exit 0; no known vulnerabilities
+pnpm audit --prod: PASS, exit 0; no known vulnerabilities
+pnpm typecheck: PASS, exit 0
+pnpm lint: PASS, exit 0
+pnpm test: PASS, exit 0; 9 files, 132 tests
+pnpm exec drizzle-kit check: PASS, exit 0
+pnpm test:e2e: PASS, exit 0; 9/9 scenarios
+pnpm build (DATABASE_URL=pglite:memory): PASS, exit 0
+pnpm test:pg (real PostgreSQL migrations/RLS/concurrency): BLOCKED, exit 1 - TEST_DATABASE_URL and TEST_DATABASE_APP_URL not set; not run, not passed
+node artifacts/release-qa/rls-pglite-precheck.mjs: exit 0; 33/33 (in-memory PGlite pre-check only, not release evidence)

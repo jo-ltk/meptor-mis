@@ -13,6 +13,7 @@ in production `DATABASE_URL` points to Supabase PostgreSQL.
 | `session` | session tokens (unique), expiry, IP, user agent |
 | `account` | credential account with the password hash |
 | `verification` | Better Auth verification tokens |
+| `rate_limit` | Login throttling counters (migration 0009; auth role only, shared across serverless instances) |
 
 ### Configuration (all editable in Administration → Settings)
 | Table | Notes |

@@ -2,7 +2,7 @@
  * Meptor MIS database schema (PostgreSQL, Drizzle ORM).
  *
  * Groups:
- *  - Better Auth tables (user, session, account, verification)
+ *  - Better Auth tables (user, session, account, verification, rate_limit)
  *  - Configuration (settings, stage_definitions, stage_aliases, lead_sources, source_aliases, lookup_values,
  *    exchange_rates, import_mappings)
  *  - Import staging (import_batches, import_rows, import_row_issues)
@@ -12,6 +12,7 @@
  */
 import { sql } from "drizzle-orm"
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
@@ -98,6 +99,22 @@ export const verification = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)]
+)
+
+/**
+ * Better Auth rate-limit counters (login throttling). Stored in the database - not in memory - because serverless
+ * instances (Vercel) do not share memory, so an in-memory limiter would never actually block anyone.
+ * Only the auth role (meptor_auth) can read or write it.
+ */
+export const rateLimit = pgTable(
+  "rate_limit",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull(),
+    count: integer("count").notNull(),
+    lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+  },
+  (t) => [uniqueIndex("rate_limit_key_unique").on(t.key)]
 )
 
 // ───────────────────────────────────────────── Configuration
@@ -493,3 +510,175 @@ export const auditLogs = pgTable(
   },
   (t) => [index("audit_created_idx").on(t.createdAt), index("audit_action_idx").on(t.action)]
 )
+
+// Business Development is deliberately separate from imported recruitment CRM records.
+// Amounts use integer minor units; payment/allocations are append-only and reversals link back.
+const bdMoney = (name: string) => bigint(name, { mode: "number" })
+const bdDate = (name: string) => date(name, { mode: "string" })
+
+export const bdCompanies = pgTable("bd_companies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  industry: text("industry"),
+  contact: text("contact"),
+  phone: text("phone"),
+  email: text("email"),
+  address: text("address"),
+  notes: text("notes"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("bd_companies_name_idx").on(t.name), index("bd_companies_phone_idx").on(t.phone), index("bd_companies_email_idx").on(t.email)])
+
+export const bdServiceTypes = pgTable("bd_service_types", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+})
+
+export const bdLeadSources = pgTable("bd_lead_sources", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+})
+
+export const bdEnquiries = pgTable("bd_enquiries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  contact: text("contact"),
+  phone: text("phone"),
+  email: text("email"),
+  enquiryDate: bdDate("enquiry_date").notNull(),
+  leadSourceId: integer("lead_source_id").references(() => bdLeadSources.id, { onDelete: "set null" }),
+  serviceTypeId: integer("service_type_id").references(() => bdServiceTypes.id, { onDelete: "set null" }),
+  description: text("description"),
+  assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+  priority: text("priority").notNull().default("normal"),
+  status: text("status").notNull().default("New"),
+  notes: text("notes"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("bd_enquiries_company_idx").on(t.companyId), index("bd_enquiries_date_idx").on(t.enquiryDate), index("bd_enquiries_status_idx").on(t.status), index("bd_enquiries_assignee_idx").on(t.assigneeId)])
+
+export const bdFollowUps = pgTable("bd_follow_ups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
+  attemptNumber: integer("attempt_number").notNull(),
+  scheduledDate: bdDate("scheduled_date"),
+  actualDate: bdDate("actual_date").notNull(),
+  outcome: text("outcome").notNull(),
+  notes: text("notes"),
+  nextAction: text("next_action"),
+  performedBy: text("performed_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("bd_followup_attempt_uq").on(t.enquiryId, t.attemptNumber), index("bd_followup_scheduled_idx").on(t.scheduledDate), index("bd_followup_actual_idx").on(t.actualDate)])
+
+export const bdFollowUpTasks = pgTable("bd_followup_tasks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
+  scheduledDate: bdDate("scheduled_date").notNull(),
+  nextAction: text("next_action").notNull(),
+  status: text("status").notNull().default("Pending"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  completedAt: ts("completed_at"),
+  completedBy: text("completed_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("bd_followup_tasks_enquiry_idx").on(t.enquiryId), index("bd_followup_tasks_queue_idx").on(t.status, t.scheduledDate)])
+
+export const bdQuotations = pgTable("bd_quotations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  quoteNumber: text("quote_number").notNull().unique(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
+  serviceTypeId: integer("service_type_id").references(() => bdServiceTypes.id, { onDelete: "set null" }),
+  quoteDate: bdDate("quote_date").notNull(),
+  validUntil: bdDate("valid_until"),
+  description: text("description"),
+  amountMinor: bdMoney("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  status: text("status").notNull().default("Draft"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("bd_quotes_company_idx").on(t.companyId), index("bd_quotes_date_idx").on(t.quoteDate), index("bd_quotes_status_idx").on(t.status)])
+
+export const bdQuotationHistory = pgTable("bd_quotation_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  quotationId: uuid("quotation_id").notNull().references(() => bdQuotations.id, { onDelete: "restrict" }),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  reason: text("reason"),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  changedAt: ts("changed_at").notNull().defaultNow(),
+}, (t) => [index("bd_quote_history_quote_idx").on(t.quotationId), index("bd_quote_history_date_idx").on(t.changedAt)])
+
+export const bdWorkOrders = pgTable("bd_work_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderNumber: text("order_number").notNull().unique(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
+  quotationId: uuid("quotation_id").notNull().unique().references(() => bdQuotations.id, { onDelete: "restrict" }),
+  description: text("description"),
+  agreedAmountMinor: bdMoney("agreed_amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  startDate: bdDate("start_date"),
+  expectedEndDate: bdDate("expected_end_date"),
+  actualEndDate: bdDate("actual_end_date"),
+  assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("Not Started"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [index("bd_work_company_idx").on(t.companyId), index("bd_work_status_idx").on(t.status)])
+
+export const bdWorkHistory = pgTable("bd_work_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workOrderId: uuid("work_order_id").notNull().references(() => bdWorkOrders.id, { onDelete: "restrict" }),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status").notNull(),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  changedAt: ts("changed_at").notNull().defaultNow(),
+}, (t) => [index("bd_work_history_order_idx").on(t.workOrderId), index("bd_work_history_date_idx").on(t.changedAt)])
+
+export const bdInvoices = pgTable("bd_invoices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  invoiceNumber: text("invoice_number").notNull().unique(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  workOrderId: uuid("work_order_id").notNull().references(() => bdWorkOrders.id, { onDelete: "restrict" }),
+  invoiceDate: bdDate("invoice_date").notNull(),
+  dueDate: bdDate("due_date"),
+  amountMinor: bdMoney("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  status: text("status").notNull().default("Issued"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("bd_invoices_company_idx").on(t.companyId), index("bd_invoices_work_idx").on(t.workOrderId), index("bd_invoices_date_idx").on(t.invoiceDate), index("bd_invoices_due_idx").on(t.dueDate)])
+
+export const bdPayments = pgTable("bd_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  paymentDate: bdDate("payment_date").notNull(),
+  amountMinor: bdMoney("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  method: text("method"),
+  reference: text("reference"),
+  notes: text("notes"),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  reversesPaymentId: uuid("reverses_payment_id").references((): AnyPgColumn => bdPayments.id, { onDelete: "restrict" }),
+  recordedBy: text("recorded_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("bd_payment_reference_company_uq").on(t.companyId, t.reference).where(sql`${t.reference} is not null`), uniqueIndex("bd_payment_reversal_uq").on(t.reversesPaymentId).where(sql`${t.reversesPaymentId} is not null`), index("bd_payment_date_idx").on(t.paymentDate), index("bd_payment_company_idx").on(t.companyId)])
+
+export const bdPaymentAllocations = pgTable("bd_payment_allocations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => bdPayments.id, { onDelete: "restrict" }),
+  invoiceId: uuid("invoice_id").notNull().references(() => bdInvoices.id, { onDelete: "restrict" }),
+  amountMinor: bdMoney("amount_minor").notNull(),
+  allocatedAt: ts("allocated_at").notNull().defaultNow(),
+  reversesAllocationId: uuid("reverses_allocation_id").references((): AnyPgColumn => bdPaymentAllocations.id, { onDelete: "restrict" }),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("bd_allocation_reversal_uq").on(t.reversesAllocationId).where(sql`${t.reversesAllocationId} is not null`), index("bd_allocation_payment_idx").on(t.paymentId), index("bd_allocation_invoice_idx").on(t.invoiceId), index("bd_allocation_effective_idx").on(t.allocatedAt, t.createdAt)])

@@ -21,6 +21,17 @@ Meptor CRM ──(manual export .xlsx / .csv)──▶  Excel Imports (wizard)
 One Next.js application, one login. Everything renders on the server; charts and tables are client
 components fed with plain JSON produced by the same report builders that the exports use.
 
+Business Development is a separate workflow in the same application and environment database:
+
+```text
+company → enquiry → follow-up/tasks → quotation → accepted quote → work order → invoice → payment/allocation
+```
+
+Its tables use the `bd_` prefix. It does not read or write recruitment CRM records. Drizzle owns all
+tables and migrations in the current architecture. The Payload proof of concept was not run because
+an isolated temporary PostgreSQL server could not be provisioned in this environment; see
+`PAYLOAD_INTEGRATION_REPORT.md`.
+
 ## 2. Code map
 
 | Path | Purpose |
@@ -71,13 +82,13 @@ precise the stage figures are, plus a **data freshness** badge with the latest i
 ## 4. Security
 
 - **Authentication**: Better Auth sessions (HTTP-only cookies, 7-day expiry, prefix `mis`). No public
-  sign-up (`disableSignUp`). First admin via `/setup` (needs `SETUP_TOKEN`, works only while no user exists)
+  sign-up (`disableSignUp`). First admin via `/setup` (needs `SETUP_TOKEN`, works only while no user exists) or `pnpm admin:create` (production). Login rate limits are stored in the database (`rate_limit`, auth role only) so they work across serverless instances
   or `pnpm admin:create`.
 - **Authorisation**: every page calls `requirePage(permission)`, every server action / API route calls
   `requirePermission(permission)` (`src/lib/session.ts`). The sidebar only hides links for convenience.
   Better Auth's admin endpoints additionally require the `admin` role.
-- **Roles**: Administrator (everything), MIS Manager (view, export, import, targets, value/column mappings),
-  Viewer (view, export). Matrix in `src/lib/permissions.ts`, tested in `tests/validate-parse.test.ts` and
+- **Roles**: Administrator (everything), MIS Manager (view, export, import, targets, value/column mappings and BD management/finance),
+  Employee (assigned BD enquiries and related records only), Viewer (read-only view/export). Matrix in `src/lib/permissions.ts`, tested in `tests/validate-parse.test.ts` and
   `e2e/mis.spec.ts`.
 - **Files**: private storage only; uploads use short-lived signed URLs created after a permission check and
   bound to the uploading user; original files downloadable only by import managers (audit-logged).

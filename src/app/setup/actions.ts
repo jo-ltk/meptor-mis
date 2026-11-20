@@ -3,7 +3,7 @@
 import crypto from "node:crypto"
 import { sql } from "drizzle-orm"
 import { z } from "zod"
-import { getDb } from "@/db"
+import { getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { user } from "@/db/schema"
 import { audit } from "@/lib/audit"
@@ -20,7 +20,9 @@ export type SetupResult = { ok: true } | { ok: false; error: string }
 
 export async function userCount() {
   await ensureDatabase()
-  const [{ n }] = await getDb().select({ n: sql<number>`count(*)::int` }).from(user)
+  // The user table belongs to the auth role: the runtime role has no (signed-out) row access, so counting with it would always
+  // return 0 and leave /setup open forever. Use the auth connection (meptor_auth) - the same one Better Auth uses.
+  const [{ n }] = await getAuthDb().select({ n: sql<number>`count(*)::int` }).from(user)
   return n
 }
 
@@ -40,7 +42,9 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
     })
     await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
     return { ok: true }
-  } catch {
+  } catch (e) {
+    // Never swallow silently: operators need the cause in the server log (message only - no input, no secrets).
+    console.error("[setup] initial administrator creation failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown error")
     return { ok: false, error: "The administrator could not be created. Please try again." }
   }
 }

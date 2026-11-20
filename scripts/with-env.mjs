@@ -37,6 +37,36 @@ if (profile === "demo") {
   env.SETUP_TOKEN = "e2e-setup-token-not-secret"
   // Browser tests never call the external AI service: the assistant runs in its data-only mode.
   env.OPENROUTER_API_KEY = ""
+} else if (profile === "pg") {
+  // Real PostgreSQL with the three restricted roles, on the disposable database meptor_mis_test ONLY.
+  // URLs come from .env.test.local (git-ignored) and are never printed.
+  const tf = {}
+  if (fs.existsSync(".env.test.local")) {
+    for (const line of fs.readFileSync(".env.test.local", "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+      if (m) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
+    }
+  }
+  const want = { DATABASE_URL: ["TEST_DATABASE_APP_URL", "meptor_app"], AUTH_DATABASE_URL: ["TEST_DATABASE_AUTH_URL", "meptor_auth"], DATABASE_MIGRATION_URL: ["TEST_DATABASE_URL", "meptor_migrator"] }
+  for (const [k, [src, role]] of Object.entries(want)) {
+    const u = tf[src] && new URL(tf[src])
+    if (!u || decodeURIComponent(u.username) !== role || decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" || !["localhost", "127.0.0.1"].includes(u.hostname)) {
+      console.error(`Refusing to start: ${src} must be a localhost URL for role ${role} on database meptor_mis_test.`)
+      process.exit(1)
+    }
+    env[k] = tf[src]
+  }
+  env.MIS_ENVIRONMENT = "pg"
+  env.STORAGE_DRIVER = "local"
+  fs.rmSync(".data/uploads-pg", { recursive: true, force: true })
+  env.STORAGE_LOCAL_DIR = ".data/uploads-pg"
+  env.NEXT_DIST_DIR = ".next-pg"
+  env.AUTH_COOKIE_PREFIX = "mis-pg"
+  env.BETTER_AUTH_URL = "http://localhost:3003"
+  env.BETTER_AUTH_SECRET = "pg-browser-test-secret-not-used-in-production-0123456789"
+  env.SETUP_TOKEN = "pg-setup-token-not-secret"
+  env.AUTO_MIGRATE = "false"
+  env.OPENROUTER_API_KEY = ""
 } else {
   console.error(`Unknown profile "${profile}"`)
   process.exit(1)

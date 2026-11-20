@@ -64,7 +64,8 @@ describe("approved links", () => {
       "https://evil.example/candidates",
       "//evil.example/candidates",
       "javascript:alert(1)",
-      "/admin/users",
+      "/admin/users?next=https://x",
+      "/admin/secret",
       "/candidates?lead=not-a-uuid",
       "/candidates?lead=" + id + "&next=https://x",
       "/income?period=%3Cscript%3E",
@@ -459,6 +460,38 @@ describe("POST /api/assistant", () => {
     const { events } = await ask("give ne all the details of priya")
     const meta = events.find((e) => e.t === "meta")
     expect(meta && meta.t === "meta" && meta.records.map((r) => r.title)).toEqual(["Priya Nair"])
+  })
+
+  it("how-to questions are answered from the help guide with no AI and no database search", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    auth.role = "admin"
+    const { events, answer } = await ask("how can I add an employee")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(events.find((e) => e.t === "source")).toMatchObject({ source: "guide", title: expect.stringMatching(/Add a user/) })
+    expect(answer).toMatch(/User management/)
+    expect(answer).toMatch(/Create user/)
+    const meta = events.find((e) => e.t === "meta")
+    expect(meta && meta.t === "meta" && meta.links.map((l) => l.href)).toEqual(["/admin/users"])
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
+  })
+
+  it("a viewer asking an admin how-to gets the steps, a role note and no admin link", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    vi.stubGlobal("fetch", vi.fn())
+    const { events, answer } = await ask("How do I add a new user?")
+    expect(answer).toMatch(/your role cannot do this/)
+    const meta = events.find((e) => e.t === "meta")
+    expect(meta && meta.t === "meta" && meta.links).toEqual([])
+  })
+
+  it("general questions go to the AI model with the guide as reference", async () => {
+    configure()
+    const fetchMock = vi.fn(async (_u: string, init: RequestInit) => (bodyOf(init).stream ? sse(["A KPI is a key performance indicator."]) : planReply({ intent: "help" })))
+    vi.stubGlobal("fetch", fetchMock)
+    const { answer } = await ask("What does KPI stand for in HR?")
+    expect(answer).toBe("A KPI is a key performance indicator.")
   })
 
   it("rejects oversized questions", async () => {

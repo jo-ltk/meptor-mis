@@ -14,6 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
+import { BdMISBlock } from "@/components/business-development/mis-block"
+import { bdReport } from "@/lib/business-development/service"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
@@ -38,7 +40,9 @@ async function Content({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
   const w = resolveWeek(first(ctx.sp.week), ctx.today, ctx.settings.weekStartDay)
   const rep = weekly(ctx.engine, w.range)
-  const has = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
+  const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
+  const bd = await bdReport(w.range.from, w.range.to)
+  const hasBd = bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0
   return (
     <PageContainer>
       <PageHero
@@ -54,10 +58,11 @@ async function Content({ searchParams }: Props) {
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
         action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}`} canExport={ctx.canExport} />}
       />
-      {!has ? (
+      {!hasRecruitment && !hasBd ? (
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
+          {hasRecruitment && <>
           {rep.stale && (
             <Alert variant="warning">
               <TriangleAlertIcon />
@@ -198,6 +203,8 @@ async function Content({ searchParams }: Props) {
               </CardContent>
             </Card>
           </div>
+          </>}
+          <BdMISBlock report={bd} />
         </>
       )}
     </PageContainer>

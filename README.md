@@ -4,14 +4,15 @@ Management information system for **Meptor HR Solutions**. Meptor keeps working 
 records to **Excel / CSV**, and uploads them here. The MIS checks every row, stores the data safely and
 produces dashboards, the **Weekly MIS**, the **Monthly MIS** and management reports.
 
-It is **not a CRM**: there is no lead editing, only import, validation, history and reporting.
+The MIS includes two separate workflows: the existing import/report recruitment CRM and an independent
+Business Development enquiry-to-payment module. Business Development does not reuse recruitment records.
 
 | | |
 |---|---|
 | Framework | Next.js 16 (App Router, Cache Components) · React 19 · TypeScript |
 | UI | Official shadcn/ui (Base UI, `base-nova` style), shadcn Charts (Recharts), Data Table (TanStack Table v8), Lucide |
 | Data | PostgreSQL via Drizzle ORM – Supabase in production, embedded PGlite for local development |
-| Auth | Better Auth (email + password, no public sign-up, roles: Administrator / MIS Manager / Viewer) |
+| Auth | Better Auth (email + password, no public sign-up, roles: Administrator / MIS Manager / Employee / Viewer) |
 | Files | Private storage – Supabase Storage (signed URLs) or a private local folder |
 | Spreadsheets | ExcelJS (read/write `.xlsx`, formulas never evaluated) · PapaParse (CSV) |
 | Forms | React Hook Form + Zod |
@@ -27,7 +28,9 @@ pnpm admin:create --email you@example.com --name "Your Name"   # prints a tempor
 pnpm dev                      # http://localhost:3000
 ```
 
-Or create the first administrator in the browser at `/setup` using the `SETUP_TOKEN` from `.env.local`.
+Or create the first administrator in the browser at `/setup` using the `SETUP_TOKEN` from `.env.local` (local development; remove the token afterwards).
+
+**Going to production?** Follow `docs/PRODUCTION_CHECKLIST.md` (simple steps), `docs/DEPLOYMENT.md` (full runbook) and `docs/BACKUP_RESTORE.md`. Helpers: `pnpm env:check <file>` (audit production variables), `pnpm storage:check` (private bucket check), `pnpm storage:backup <folder>` (file backup).
 
 ### Demo environment (separate database, synthetic data)
 
@@ -56,6 +59,9 @@ Demo data never goes into the development or production database.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – how the pieces fit, reporting rules, security
 - [docs/DATABASE.md](docs/DATABASE.md) – tables, history model, migrations
+- [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) – Business Development tables and migration ownership
+- [docs/DEMO_WALKTHROUGH.md](docs/DEMO_WALKTHROUGH.md) – synthetic enquiry-to-payment walkthrough
+- [docs/PAYLOAD_INTEGRATION_REPORT.md](docs/PAYLOAD_INTEGRATION_REPORT.md) – isolated PostgreSQL gate and outcome
 - [docs/EXCEL-IMPORT.md](docs/EXCEL-IMPORT.md) – the import workflow, template, validation, duplicates
 - [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) – setup, demo/e2e environments, troubleshooting
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) – Vercel + Supabase

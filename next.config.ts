@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // Browsers ignore this over plain http, so it is harmless locally. No includeSubDomains/preload on purpose.
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
     ]

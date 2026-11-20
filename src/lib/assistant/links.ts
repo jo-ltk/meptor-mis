@@ -24,6 +24,21 @@ const ROUTES: Record<string, readonly string[]> = {
   "/hr-services": ["lead", "period", "from", "to", "scope"],
   "/income": ["period", "from", "to"],
   "/reports": [],
+  // Plain pages linked from the help guide (no query parameters).
+  "/candidates/new": [],
+  "/imports": [],
+  "/imports/history": [],
+  "/business-development": [],
+  "/business-development/settings": [],
+  "/companies": [],
+  "/enquiries": [],
+  "/quotations": [],
+  "/work": [],
+  "/invoices": [],
+  "/payments/new": [],
+  "/admin/users": [],
+  "/admin/settings": [],
+  "/admin/audit": [],
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

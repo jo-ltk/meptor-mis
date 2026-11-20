@@ -19,6 +19,14 @@ export class PermissionError extends Error {
   }
 }
 
+/** No valid session (signed out, expired, revoked or banned): APIs answer 401. A signed-in user who is not allowed gets 403. */
+export class SessionEndedError extends PermissionError {
+  constructor() {
+    super("Your session has ended. Please sign in again.")
+    this.name = "SessionEndedError"
+  }
+}
+
 /** Cached per request (React cache) so several components can ask for the user. */
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
   await ensureDatabase()
@@ -33,14 +41,18 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  if (!can(user.role, permission)) redirect("/?denied=1")
+  if (!can(user.role, permission)) {
+    // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
+    // redirecting them to "/?denied=1" - the dashboard itself - would loop forever.
+    redirect(can(user.role, "reports:view") ? "/?denied=1" : can(user.role, "bd:view") ? "/business-development?denied=1" : "/login")
+  }
   return user
 }
 
 /** For server actions and route handlers: throws PermissionError (never redirects). */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
   const user = await getCurrentUser()
-  if (!user) throw new PermissionError("Your session has ended. Please sign in again.")
+  if (!user) throw new SessionEndedError()
   if (!can(user.role, permission)) throw new PermissionError()
   return user
 }

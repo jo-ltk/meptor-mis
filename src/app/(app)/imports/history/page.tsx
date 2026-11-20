@@ -7,7 +7,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
-import { getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import { formatDate, formatLongDate, today as todayFn } from "@/lib/dates"
 import { getSettings } from "@/lib/settings"
 import * as s from "@/db/schema"
@@ -28,12 +28,14 @@ export default function HistoryPage() {
 async function Content() {
   const user = await requirePage("reports:view")
   const settings = await getSettings()
-  const rows = await getDb()
-    .select({ b: s.importBatches, by: s.user.name })
-    .from(s.importBatches)
-    .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
-    .orderBy(desc(s.importBatches.uploadedAt))
-    .limit(1000)
+  const rows = await withUserContext(user.id, (tx) =>
+    tx
+      .select({ b: s.importBatches, by: s.user.name })
+      .from(s.importBatches)
+      .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
+      .orderBy(desc(s.importBatches.uploadedAt))
+      .limit(1000)
+  )
   return (
     <PageContainer>
       <PageHero

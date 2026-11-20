@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { formatDate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
@@ -39,11 +40,13 @@ async function Content({ params }: Props) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
   const db = getDb()
-  const [row] = await db
-    .select({ b: s.importBatches, by: s.user.name })
-    .from(s.importBatches)
-    .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
-    .where(eq(s.importBatches.id, id))
+  const [row] = await withUserContext(user.id, (tx) =>
+    tx
+      .select({ b: s.importBatches, by: s.user.name })
+      .from(s.importBatches)
+      .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
+      .where(eq(s.importBatches.id, id))
+  )
   if (!row) notFound()
   const b = row.b
   const dt = b.dataType as DataType

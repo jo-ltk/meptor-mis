@@ -24,6 +24,26 @@ export async function runMigrations(db: Db = getDb(), kind: "pglite" | "postgres
   }
 }
 
+/**
+ * With Row-Level Security the runtime role cannot migrate or seed (it owns nothing and has no context at startup).
+ * When DATABASE_MIGRATION_URL is set (PostgreSQL only) migrations and default seeding use that owner role on a
+ * short-lived connection; the app itself keeps using the restricted DATABASE_URL.
+ */
+export async function withOwnerDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_MIGRATION_URL
+  if (!url || databaseKind() !== "postgres") return fn(getDb())
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const postgres = require("postgres") as typeof import("postgres")
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
+  const client = postgres(url, { max: 1, prepare: process.env.DATABASE_PREPARE === "true" })
+  try {
+    return await fn(drizzle({ client, schema: s }) as unknown as Db)
+  } finally {
+    await client.end()
+  }
+}
+
 export async function ensureDefaults(db: Db = getDb()) {
   await db.transaction(async (tx) => {
     // Settings: insert missing keys only.
@@ -91,7 +111,20 @@ export async function ensureDefaults(db: Db = getDb()) {
         await tx.insert(s.lookupValues).values({ list, value, sortOrder: ++order }).onConflictDoNothing()
       }
     }
+
+    // Business Development settings are rows so administrators can manage them without UI enums.
+    const bdSources = ["Google", "Meta", "Referral", "Direct", "Existing Client", "Other"]
+    for (const [i, name] of bdSources.entries())
+      await tx.insert(s.bdLeadSources).values({ name, sortOrder: i + 1 }).onConflictDoNothing()
+    const bdServices = ["HR Services", "Payroll", "Compliance", "Training", "HR Consultancy", "Other"]
+    for (const [i, name] of bdServices.entries())
+      await tx.insert(s.bdServiceTypes).values({ name, sortOrder: i + 1 }).onConflictDoNothing()
   })
+}
+
+/** PGlite always bootstraps itself; PostgreSQL only with AUTO_MIGRATE=true or when an owner role (DATABASE_MIGRATION_URL) is configured. */
+export function runtimeBootstrapEnabled(kind: "pglite" | "postgres", env: Record<string, string | undefined> = process.env) {
+  return kind === "pglite" || env.AUTO_MIGRATE === "true" || !!env.DATABASE_MIGRATION_URL
 }
 
 const g = globalThis as unknown as { __misBootstrap?: Promise<void> }
@@ -101,8 +134,14 @@ export function ensureDatabase(): Promise<void> {
   if (!g.__misBootstrap) {
     g.__misBootstrap = (async () => {
       const kind = databaseKind()
-      if (kind === "pglite" || process.env.AUTO_MIGRATE === "true") await runMigrations()
-      await ensureDefaults()
+      // Production (restricted runtime role, no owner credential on the server): the schema and default configuration are
+      // applied by `pnpm db:migrate` run as the owner role. The runtime role cannot seed (row-level security) and must not
+      // be given the owner URL, so start-up does nothing here unless migrations/seeding are explicitly enabled.
+      if (!runtimeBootstrapEnabled(kind)) return
+      await withOwnerDb(async (db) => {
+        if (kind === "pglite" || process.env.AUTO_MIGRATE === "true") await runMigrations(db)
+        await ensureDefaults(db)
+      })
     })().catch((e) => {
       g.__misBootstrap = undefined
       throw e

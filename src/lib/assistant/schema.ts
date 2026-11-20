@@ -68,6 +68,8 @@ export const StreamEventSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("delta"), text: z.string() }),
   /** The OpenRouter model that actually answered (shown as a subtle technical detail). */
   z.object({ t: z.literal("model"), model: z.string().min(1).max(120) }),
+  /** The answer came from the built-in help guide (no AI model, works offline). */
+  z.object({ t: z.literal("source"), source: z.literal("guide"), title: z.string().min(1).max(120) }),
   z.object({ t: z.literal("notice"), message: z.string() }),
   z.object({ t: z.literal("error"), message: z.string(), retryable: z.boolean() }),
   z.object({ t: z.literal("done") }),

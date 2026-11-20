@@ -103,12 +103,19 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
         }
         filters={<PeriodFilter preset={ctx.preset} range={r} weekStartsOn={ctx.settings.weekStartDay} />}
         action={
-          ctx.canExport && hasAny ? (
-            <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}&format=xlsx`} />}>
-              <DownloadIcon />
-              Export Excel
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap gap-2">
+            {type === "candidate" && ctx.canImport && (
+              <Button nativeButton={false} size="lg" variant="outline" render={<Link href="/candidates/new" />}>
+                Add candidate
+              </Button>
+            )}
+            {ctx.canExport && hasAny && (
+              <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}&format=xlsx`} />}>
+                <DownloadIcon />
+                Export Excel
+              </Button>
+            )}
+          </div>
         }
       />
       {!hasAny ? (

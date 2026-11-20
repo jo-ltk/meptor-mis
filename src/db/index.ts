@@ -20,7 +20,7 @@ export type DbOrTx = Db | Tx
 
 type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; ready: Promise<void> }
 
-const g = globalThis as unknown as { __misDb?: Holder }
+const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder }
 
 export function databaseUrl(): string {
   return process.env.DATABASE_URL || "pglite:./.data/pglite"
@@ -91,6 +91,18 @@ function holder(): Holder {
   return g.__misDb
 }
 
+/**
+ * Connection used ONLY by Better Auth (user/session/account/verification). In production set AUTH_DATABASE_URL to the
+ * restricted auth role (meptor_auth); it falls back to DATABASE_URL (local dev / PGlite), so nothing changes there.
+ */
+export function getAuthDb(): Db {
+  const url = process.env.AUTH_DATABASE_URL
+  if (!url || url === databaseUrl()) return getDb()
+  if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")
+  if (!g.__misAuthDb) g.__misAuthDb = createHolder(url)
+  return g.__misAuthDb.db
+}
+
 /** The shared database instance. */
 export function getDb(): Db {
   return holder().db
@@ -101,6 +113,11 @@ export function databaseKind() {
 }
 
 export async function closeDb() {
+  if (g.__misAuthDb) {
+    const a = g.__misAuthDb
+    g.__misAuthDb = undefined
+    await a.close()
+  }
   if (g.__misDb) {
     const h = g.__misDb
     g.__misDb = undefined

@@ -4,13 +4,15 @@
  * Safe to run repeatedly. Never creates business data.
  */
 import { closeDb, databaseKind, databaseUrl } from "@/db"
-import { ensureDefaults, runMigrations } from "@/db/bootstrap"
+import { ensureDefaults, runMigrations, withOwnerDb } from "@/db/bootstrap"
 
 async function main() {
   const url = databaseUrl()
   console.log(`Migrating ${url.startsWith("pglite:") ? url : url.replace(/\/\/[^@]*@/, "//***@")} (${databaseKind()})`)
-  await runMigrations()
-  await ensureDefaults()
+  await withOwnerDb(async (db) => {
+    await runMigrations(db)
+    await ensureDefaults(db)
+  })
   console.log("Done: schema is up to date and default configuration is present.")
   await closeDb()
 }

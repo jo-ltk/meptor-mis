@@ -40,7 +40,9 @@
     ".next-e2e/types/**/*.ts",
     ".next-e2e/dev/types/**/*.ts",
     ".next-e2e-verification/types/**/*.ts",
-    ".next-e2e-verification/dev/types/**/*.ts"
+    ".next-e2e-verification/dev/types/**/*.ts",
+    ".next-pg/types/**/*.ts",
+    ".next-pg/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

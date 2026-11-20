@@ -2,6 +2,10 @@ import { expect, test, type Page } from "@playwright/test"
 
 test.describe.configure({ mode: "serial" })
 
+// Same suite runs against the isolated PGlite server (3002) and the real-PostgreSQL server (3003, pnpm test:e2e:pg).
+const ORIGIN = process.env.E2E_BASE_URL || "http://localhost:3002"
+const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
+
 const ADMIN = { email: "e2e-admin@example.com", password: "E2E-admin-password-123" }
 const VIEWER = { email: "e2e-viewer@example.com", password: "E2E-viewer-password-123" }
 
@@ -36,7 +40,7 @@ test("one-time setup creates the first administrator, then locks itself", async 
   await page.fill("#confirm", ADMIN.password)
   await page.click("button[type=submit]")
   await expect(page.getByText("The setup token is not correct.")).toBeVisible()
-  await page.fill("#token", "e2e-setup-token-not-secret")
+  await page.fill("#token", SETUP_TOKEN)
   await page.click("button[type=submit]")
   await expect(page.getByText("Administrator created")).toBeVisible()
   await page.goto("/setup")
@@ -99,10 +103,10 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   await login(page, ADMIN)
   const created = await page.request.post("/api/auth/admin/create-user", {
     data: { email: VIEWER.email, password: VIEWER.password, name: "E2E Viewer", role: "viewer" },
-    headers: { origin: "http://localhost:3002" },
+    headers: { origin: ORIGIN },
   })
   expect(created.ok()).toBeTruthy()
-  await page.request.post("/api/auth/sign-out", { headers: { origin: "http://localhost:3002" } })
+  await page.request.post("/api/auth/sign-out", { headers: { origin: ORIGIN } })
   await page.context().clearCookies()
 
   await login(page, VIEWER)
@@ -122,7 +126,7 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   // Admin API endpoints refuse a viewer even if called directly.
   const denied = await page.request.post("/api/auth/admin/create-user", {
     data: { email: "x@example.com", password: "Whatever-password-1", name: "X", role: "admin" },
-    headers: { origin: "http://localhost:3002" },
+    headers: { origin: ORIGIN },
   })
   expect(denied.ok()).toBeFalsy()
   const upload = await page.request.get("/api/imports/00000000-0000-0000-0000-000000000000/file")
@@ -205,4 +209,96 @@ test("AI assistant on a phone: full-screen sheet, input reachable, no sideways s
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await sheet.getByRole("button", { name: "Close assistant" }).click()
   await expect(sheet).toBeHidden()
+})
+
+test("Business Development: no-response closure and quote-to-partial-payment balance", async ({ page }) => {
+  await login(page, ADMIN)
+  const kochiDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
+
+  await page.goto("/companies")
+  await page.getByLabel("Company name").fill("DEMO BD No Response (E2E)")
+  await page.getByLabel("Contact person").fill("Fictional Contact")
+  await page.getByLabel("Email").fill("bd-noresponse@example.com")
+  await page.getByRole("button", { name: "Create company" }).click()
+  await page.waitForURL(/\/companies\/[0-9a-f-]{36}$/)
+  const noResponseCompany = page.url().split("/").at(-1)!
+  await page.locator('textarea[name="description"]').fill("Fictional HR compliance enquiry")
+  await page.getByRole("button", { name: "Create enquiry" }).click()
+  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}$/)
+  const noResponseEnquiry = page.url().split("/").at(-1)!
+  for (let i = 0; i < 3; i++) {
+    await page.getByLabel("Outcome").selectOption({ label: "No Response" })
+    await page.getByRole("button", { name: "Save follow-up" }).click()
+    await expect(page.getByText(i === 2 ? "Closed - No Response" : "Follow-up Required").first()).toBeVisible()
+  }
+
+  await page.goto("/companies")
+  await page.getByLabel("Company name").fill("DEMO BD Payment Workflow (E2E)")
+  await page.getByLabel("Contact person").fill("Fictional Finance Contact")
+  await page.getByLabel("Email").fill("bd-payment@example.com")
+  await page.getByRole("button", { name: "Create company" }).click()
+  await page.waitForURL(/\/companies\/[0-9a-f-]{36}$/)
+  const paymentCompany = page.url().split("/").at(-1)!
+  await page.locator('textarea[name="description"]').fill("Fictional payroll implementation enquiry")
+  await page.getByRole("button", { name: "Create enquiry" }).click()
+  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}$/)
+  const enquiryId = page.url().split("/").at(-1)!
+  await page.getByLabel("Outcome").selectOption({ label: "Interested" })
+  await page.getByRole("button", { name: "Save follow-up" }).click()
+  await page.getByLabel("Amount").fill("5000.00")
+  await page.getByRole("button", { name: "Save draft quotation" }).click()
+  await expect(page).toHaveURL(/\/quotations$/)
+  page.on("dialog", (dialog) => dialog.accept())
+  await page.getByRole("button", { name: "Sent" }).click()
+  await page.getByRole("button", { name: "Accepted" }).click()
+  await page.goto("/work")
+  await expect(page.getByRole("link", { name: /WO-/ })).toBeVisible()
+  await page.goto("/invoices")
+  await expect(page.getByText("No invoices yet.")).toBeVisible()
+
+  await page.goto("/work")
+  await page.getByRole("link", { name: /WO-/ }).click()
+  await page.locator('select[name="status"]').selectOption("In Progress")
+  await page.getByRole("button", { name: "Save status" }).click()
+  await page.locator('select[name="status"]').selectOption("Completed")
+  await page.locator('input[name="actualEndDate"]').fill(kochiDate)
+  await page.getByRole("button", { name: "Save status" }).click()
+  const invoiceNumber = `E2E-BD-${Date.now()}`
+  await page.getByLabel("Invoice number").fill(invoiceNumber)
+  await page.locator('input[name="invoiceDate"]').fill(kochiDate)
+  await page.locator('input[name="dueDate"]').fill(kochiDate)
+  await page.getByRole("button", { name: "Issue invoice" }).click()
+  await expect(page).toHaveURL(/\/invoices$/)
+
+  await page.goto(`/payments/new?company=${paymentCompany}`)
+  await page.getByLabel("Payment received date").fill(kochiDate)
+  await page.getByLabel("Amount", { exact: true }).fill("1000.00")
+  await page.getByLabel("Reference").fill("DEMO-BD-E2E-REF")
+  const invoiceSelect = page.locator('select[name="invoiceId"]').first()
+  const invoiceId = await invoiceSelect.locator("option").nth(1).getAttribute("value")
+  expect(invoiceId).toBeTruthy()
+  await invoiceSelect.selectOption(invoiceId!)
+  await page.locator('input[name="allocationAmount"]').first().fill("500.00")
+  await page.getByRole("button", { name: "Record payment" }).click()
+  await expect(page).toHaveURL(/\/invoices\?payment=/)
+  const invoiceRow = page.getByRole("row").filter({ hasText: invoiceNumber })
+  await expect(invoiceRow).toContainText("₹4,500.00")
+  const balanceResponse = await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)
+  expect(balanceResponse.ok()).toBeTruthy()
+  expect((await balanceResponse.json()).outstandingMinor).toBe(450000)
+  await expect(page.getByText("Unapplied payments")).toBeVisible()
+  expect(noResponseEnquiry).toMatch(/[0-9a-f-]{36}/)
+  expect(noResponseCompany).toMatch(/[0-9a-f-]{36}/)
+  expect(enquiryId).toMatch(/[0-9a-f-]{36}/)
+})
+
+test("Business Development Viewer is read-only on the server", async ({ page }) => {
+  await login(page, VIEWER)
+  await page.goto("/business-development")
+  await expect(page.getByRole("heading", { name: "Business Development" })).toBeVisible()
+  const response = await page.request.post("/api/business-development/companies", {
+    data: { name: "SHOULD NOT EXIST (E2E)", email: "blocked@example.com" },
+    headers: { origin: ORIGIN },
+  })
+  expect(response.status()).toBe(403)
 })

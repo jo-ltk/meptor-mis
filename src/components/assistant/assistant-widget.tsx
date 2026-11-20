@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import Link from "next/link"
-import { ArrowRightIcon, ArrowUpIcon, BotIcon, CpuIcon, MessageCircleIcon, RotateCcwIcon, SquarePenIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { ArrowRightIcon, ArrowUpIcon, BookOpenIcon, BotIcon,MessageCircleIcon, RotateCcwIcon, SquarePenIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -20,7 +20,9 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { answerFromKnowledge, formatKnowledgeAnswer, linksForRole } from "@/lib/assistant/knowledge"
 import { isApprovedHref } from "@/lib/assistant/links"
+import type { Role } from "@/lib/permissions"
 import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_QUESTION_CHARS, StreamEventSchema, type AssistantLink, type RecordCard } from "@/lib/assistant/schema"
 import { cn } from "@/lib/utils"
 import { ChatMarkdown } from "./chat-markdown"
@@ -35,6 +37,8 @@ type UiMessage = {
   total?: number
   /** OpenRouter model that answered (technical detail). */
   model?: string
+  /** Title of the help-guide entry the answer came from (no AI model involved). */
+  guide?: string
   notices?: string[]
   error?: string
   retryable?: boolean
@@ -46,12 +50,13 @@ const SUGGESTIONS = [
   { label: "This month's recruitment performance", prompt: "Show this month's recruitment performance." },
   { label: "Show collected income", prompt: "Show this month's collected income." },
   { label: "Open Weekly MIS", prompt: "Show me the weekly MIS report." },
+  { label: "How do I import Excel?", prompt: "How do I import an Excel file?" },
 ]
 
 let seq = 0
 const uid = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`
 
-export function AssistantWidget({ userName }: { userName: string }) {
+export function AssistantWidget({ userName, role }: { userName: string; role?: Role }) {
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<UiMessage[]>([])
@@ -85,6 +90,7 @@ export function AssistantWidget({ userName }: { userName: string }) {
         signal: ctrl.signal,
       })
       if (!res.ok || !res.body) {
+        if (res.status >= 500 && answerOffline(reply.id, question, history)) return
         const err = (await res.json().catch(() => null)) as { error?: string } | null
         const message =
           res.status === 401 || res.status === 403 ? "Your session has ended or you don't have access. Please sign in again." : (err?.error ?? "The assistant is not available right now.")
@@ -115,6 +121,7 @@ export function AssistantWidget({ userName }: { userName: string }) {
           if (e.t === "meta") patch(reply.id, (m) => ({ ...m, records: e.records, links: e.links, total: e.total }))
           else if (e.t === "delta") patch(reply.id, (m) => ({ ...m, content: m.content + e.text }))
           else if (e.t === "model") patch(reply.id, (m) => ({ ...m, model: e.model }))
+          else if (e.t === "source") patch(reply.id, (m) => ({ ...m, guide: e.title }))
           else if (e.t === "notice") patch(reply.id, (m) => ({ ...m, notices: [...(m.notices ?? []), e.message] }))
           else if (e.t === "error") {
             patch(reply.id, (m) => ({ ...m, status: "error", error: e.message, retryable: e.retryable }))
@@ -128,6 +135,7 @@ export function AssistantWidget({ userName }: { userName: string }) {
       patch(reply.id, (m) => (m.status === "streaming" ? (m.content ? { ...m, status: "done" } : { ...m, status: "error", error: "The answer was interrupted.", retryable: true }) : m))
     } catch {
       if (ctrl.signal.aborted) return
+      if (answerOffline(reply.id, question, history)) return
       patch(reply.id, (m) => ({ ...m, status: "error", error: "Couldn't reach the assistant. Check your connection and try again.", retryable: true }))
     } finally {
       if (abortRef.current === ctrl) {
@@ -135,6 +143,22 @@ export function AssistantWidget({ userName }: { userName: string }) {
         setBusy(false)
       }
     }
+  }
+
+  /** The server can't be reached: answer from the built-in help guide in the browser, if it covers the question. */
+  function answerOffline(replyId: string, question: string, history: { role: string; content: string }[]) {
+    const previous = history.slice(0, -1).findLast((m) => m.role === "user")?.content
+    const hit = answerFromKnowledge(question, previous)
+    if (!hit) return false
+    patch(replyId, (m) => ({
+      ...m,
+      status: "done",
+      content: formatKnowledgeAnswer(hit, role),
+      guide: hit.entry.title,
+      links: linksForRole(hit.entry.links, role),
+      notices: ["You appear to be offline, so this answer comes from the built-in help guide. Live MIS data needs a connection."],
+    }))
+    return true
   }
 
   function retry(failedId: string) {
@@ -310,7 +334,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
               <div className="space-y-1">
                 <p className="font-medium">Hello{p.userName ? `, ${p.userName.split(" ")[0]}` : ""}.</p>
                 <p className="text-muted-foreground">
-                  I can look up candidates, employers and HR service enquiries, and summarise recruitment, income and the Weekly / Monthly MIS. I only read data – I never change it.
+                  I can look up candidates, employers and HR service enquiries, summarise recruitment, income and the Weekly / Monthly MIS, and explain step by step how to do anything in Meptor MIS. I only read data – I never change it.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -350,7 +374,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
             maxLength={MAX_QUESTION_CHARS}
             onChange={(e) => p.onInput(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Ask about candidates, employers, income…"
+            placeholder="Ask about data, or “How do I…?”"
             aria-label="Message the Meptor AI Assistant"
             className="max-h-32 min-h-10 text-sm"
           />
@@ -392,16 +416,11 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
             </div>
           )
         )}
-        {m.model && m.status !== "streaming" && (
-          <Tooltip>
-            <TooltipTrigger
-              render={<span tabIndex={0} data-testid="assistant-model" className="-mt-2 inline-flex max-w-full items-center gap-1 rounded-sm text-[11px] text-muted-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-ring" />}
-            >
-              <CpuIcon className="size-3 shrink-0" aria-hidden />
-              <span className="truncate">{m.model.split("/").pop()}</span>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Answered by {m.model} via OpenRouter</TooltipContent>
-          </Tooltip>
+        {m.guide && m.status !== "streaming" && (
+          <span data-testid="assistant-guide" className="-mt-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground/80">
+            <BookOpenIcon className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">Meptor help guide · {m.guide}</span>
+          </span>
         )}
 
         {records.length > 0 && (

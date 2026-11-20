@@ -7,13 +7,14 @@ import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
-import { formatDate, today as todayFn } from "@/lib/dates"
+import { formatDate, monthRange, today as todayFn } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, isLeadType, LEAD_TYPE_LABEL, PLATFORM_LABEL, type IncomeStatus, type IncomeType, type Platform } from "@/lib/domain"
 import { fileResponse, toCsv, toXlsx, type SheetSpec } from "@/lib/export"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { monthlySheets, weeklySheets } from "@/lib/reporting/exports"
 import { loadEngine } from "@/lib/reporting/load"
 import { monthly, weekly } from "@/lib/reporting/reports"
+import { bdReport } from "@/lib/business-development/service"
 import { requirePermission } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
 
@@ -32,11 +33,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
 
     if (report === "weekly") {
       const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
-      sheets = weeklySheets(weekly(await loadEngine(getDb(), { today }), w.range), stamp)
+      const [engine,bd]=await Promise.all([loadEngine(getDb(),{today}),bdReport(w.range.from,w.range.to)])
+      sheets = weeklySheets(weekly(engine,w.range), stamp,bd)
       name = `Meptor Weekly MIS ${w.range.from}`
     } else if (report === "monthly") {
       const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
-      sheets = monthlySheets(monthly(await loadEngine(getDb(), { today }), m.month), stamp)
+      const month=monthRange(m.month),[engine,bd]=await Promise.all([loadEngine(getDb(),{today}),bdReport(month.from,month.to)])
+      sheets = monthlySheets(monthly(engine,m.month), stamp,bd)
       name = `Meptor Monthly MIS ${m.month.slice(0, 7)}`
     } else if (report === "leads") {
       const type = url.searchParams.get("type") ?? ""

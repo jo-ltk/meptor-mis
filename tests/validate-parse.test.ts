@@ -1,4 +1,6 @@
 import ExcelJS from "exceljs"
+import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
 import { DEFAULT_LOOKUPS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { normaliseKey, type LeadType } from "@/lib/domain"
@@ -109,6 +111,23 @@ describe("column mapping", () => {
 })
 
 describe("file parsing", () => {
+  it("keeps ExcelJS's UUID v4 CommonJS call compatible with the patched uuid", () => {
+    const rootRequire = createRequire(import.meta.url)
+    const exceljsRequire = createRequire(rootRequire.resolve("exceljs"))
+    const CfRuleExtXform = exceljsRequire("./lib/xlsx/xform/sheet/cf-ext/cf-rule-ext-xform")
+    const model: { type: string; custom: boolean; iconSet: string; x14Id?: string } = { type: "iconSet", custom: true, iconSet: "3Triangles" }
+    new CfRuleExtXform().prepare(model)
+    expect(model.x14Id).toMatch(/^\{[0-9A-F-]{36}\}$/)
+  })
+
+  it("parses the candidate import example workbook in the workspace", async () => {
+    const buffer = await readFile("outputs/meptor-candidate-import-example/Meptor_Candidate_Import_Example.xlsx")
+    const parsed = await parseFile("Meptor_Candidate_Import_Example.xlsx", buffer)
+    expect(parsed.kind).toBe("xlsx")
+    expect(parsed.sheets.length).toBeGreaterThan(0)
+    expect(parsed.sheets[0].rows.length).toBeGreaterThan(0)
+  })
+
   it("rejects legacy and macro formats and fake xlsx", () => {
     expect(() => detectKind("a.xls", new Uint8Array([1, 2]))).toThrow(FileRejectedError)
     expect(() => detectKind("a.xlsm", new Uint8Array([0x50, 0x4b]))).toThrow(FileRejectedError)
@@ -159,9 +178,10 @@ describe("export safety", () => {
 
 describe("permissions", () => {
   const matrix: Record<string, Permission[]> = {
-    admin: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "settings:manage", "users:manage", "audit:view"],
-    manager: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage"],
-    viewer: ["reports:view", "reports:export"],
+    admin: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "settings:manage", "users:manage", "audit:view", "bd:view", "bd:manage", "bd:assigned:write", "bd:finance", "bd:reopen", "bd:settings"],
+    manager: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "bd:view", "bd:manage", "bd:assigned:write", "bd:finance"],
+    employee: ["bd:view", "bd:assigned:write"],
+    viewer: ["reports:view", "reports:export", "bd:view"],
   }
   it("each role has exactly its permissions", () => {
     const all: Permission[] = matrix.admin

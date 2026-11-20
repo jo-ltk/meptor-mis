@@ -4,9 +4,12 @@
  * 1. Check the session and the reports:view permission (same rule as every report page).
  * 2. Validate the request (size, history length) and apply a per-user rate limit.
  * 3. Greetings / small talk get a conversational reply (no database access).
- * 4. Plan: the model turns the question into a small, Zod-validated JSON plan (keyword fallback).
- * 5. Retrieve: predefined read-only lookups using Drizzle + the existing reporting engine.
- * 6. Answer: the model phrases an answer from the minimal retrieved data (streamed).
+ * 4. Help guide: "how do I…" questions that match the built-in guide (knowledge-base.json) are answered
+ *    from it directly – no AI model needed, so this works when the AI is offline.
+ * 5. Plan: the model turns the question into a small, Zod-validated JSON plan (keyword fallback).
+ *    "help" plans (how-to, general questions) are answered by the model with the closest guides as reference.
+ * 6. Retrieve: predefined read-only lookups using Drizzle + the existing reporting engine.
+ * 7. Answer: the model phrases an answer from the minimal retrieved data (streamed).
  *
  * Each step is ONE OpenRouter request carrying the ordered, free-only model list; OpenRouter falls back
  * between models itself. The model that answered is sent to the client as a "model" event.
@@ -17,6 +20,7 @@
 import { getDb } from "@/db"
 import { apiError } from "@/lib/api"
 import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
+import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeContext, knowledgeTopics, linksForRole, type KnowledgeAnswer, type KnowledgeEntry } from "@/lib/assistant/knowledge"
 import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { rateLimit } from "@/lib/assistant/rate-limit"
@@ -98,16 +102,49 @@ export async function POST(req: Request) {
           return wrote
         }
 
-        /** Conversation (greetings, thanks, "what can you do?"): never touches the database. */
-        const converse = async (fallback: string) => {
-          if (!aiError && (await answer(chatMessages(messages.slice(0, -1), question), 200))) return
-          send({ t: "delta", text: fallback })
+        const history = messages.slice(0, -1)
+        const previousQuestion = history.findLast((m) => m.role === "user")?.content
+
+        /** Links from the help guide that this user's role may open. */
+        const guideLinks = (entry: KnowledgeEntry) => linksForRole(entry.links, user.role).filter((l) => LinkSchema.safeParse(l).success).slice(0, 6)
+
+        /** Answer straight from the help guide: no AI model, no database. */
+        const fromGuide = (a: KnowledgeAnswer, intro = "") => {
+          send({ t: "meta", records: [], links: guideLinks(a.entry) })
+          send({ t: "source", source: "guide", title: a.entry.title.slice(0, 120) })
+          send({ t: "delta", text: intro + formatKnowledgeAnswer(a, user.role) })
         }
 
         if (isSmallTalk(question)) {
-          await converse(smallTalkReply(question))
+          if (!aiError && (await answer(chatMessages(history, question), 200))) return send({ t: "done" })
+          send({ t: "delta", text: smallTalkReply(question) })
           send({ t: "done" })
           return
+        }
+
+        // ── 1. help guide first: "how do I add a user?" is answered offline, instantly
+        const guide = answerFromKnowledge(question, previousQuestion)
+        if (guide) {
+          fromGuide(guide)
+          send({ t: "done" })
+          return
+        }
+
+        /** How-to / general questions the guide could not answer alone: the model answers, using the closest guides. */
+        const converse = async () => {
+          const context = knowledgeContext(question, previousQuestion)
+          if (context.length) send({ t: "meta", records: [], links: guideLinks(context[0]) })
+          if (!aiError && (await answer(chatMessages(history, question, context), 700))) return
+          if (context.length) {
+            fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
+          } else {
+            const topics = knowledgeTopics(6).map((t) => `- ${t}`).join("\n")
+            send({
+              t: "delta",
+              text: `I don't have a built-in guide for that${aiError ? ", and the AI models can't be reached right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
+            })
+          }
+          if (aiError) send({ t: "notice", message: aiErrorMessage(aiError) })
         }
 
         const engine = await loadEngine(db)
@@ -127,7 +164,7 @@ export async function POST(req: Request) {
         plan ??= heuristicPlan(messages, labels)
 
         if (plan.intent === "help") {
-          await converse(isSmallTalk(question) ? smallTalkReply(question) : smallTalkReply("what can you do"))
+          await converse()
           send({ t: "done" })
           return
         }
@@ -149,7 +186,7 @@ export async function POST(req: Request) {
         })
 
         // ── answer (skipped when the planning request already failed – no repeated failing calls)
-        const wrote = !aiError && (await answer(answerMessages(messages.slice(0, -1), question, result.facts, engine.today), 900))
+        const wrote = !aiError && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
           if (aiError) send({ t: "notice", message: `${aiErrorMessage(aiError)} The figures above come straight from the MIS data.` })

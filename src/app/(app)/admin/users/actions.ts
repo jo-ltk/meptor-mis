@@ -4,7 +4,7 @@ import { and, eq, ne, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { z } from "zod"
-import { getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -19,11 +19,14 @@ const createSchema = z.object({
   password: z.string().min(12, "Use at least 12 characters.").max(128),
 })
 
-async function otherActiveAdmins(exceptId: string) {
-  const [{ n }] = await getDb()
-    .select({ n: sql<number>`count(*)::int` })
-    .from(s.user)
-    .where(and(eq(s.user.role, "admin"), ne(s.user.id, exceptId), sql`coalesce(${s.user.banned}, false) = false`))
+// The user table is read under the signed-in administrator's verified context (RLS policy user_directory_select).
+async function otherActiveAdmins(meId: string, exceptId: string) {
+  const [{ n }] = await withUserContext(meId, (tx) =>
+    tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(s.user)
+      .where(and(eq(s.user.role, "admin"), ne(s.user.id, exceptId), sql`coalesce(${s.user.banned}, false) = false`))
+  )
   return n
 }
 
@@ -31,7 +34,7 @@ export async function createUser(input: z.infer<typeof createSchema>) {
   return runAction(async () => {
     const me = await requirePermission("users:manage")
     const v = createSchema.parse(input)
-    const [exists] = await getDb().select({ id: s.user.id }).from(s.user).where(eq(s.user.email, v.email.toLowerCase()))
+    const [exists] = await withUserContext(me.id, (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, v.email.toLowerCase())))
     if (exists) throw new PermissionError("A user with this email already exists.")
     const res = await getAuth().api.createUser({ body: { name: v.name, email: v.email.toLowerCase(), password: v.password, role: v.role }, headers: await headers() })
     await audit({ userId: me.id, userEmail: me.email, action: "user.create", entity: "user", entityId: res.user.id, details: { email: v.email, role: v.role } })
@@ -44,7 +47,7 @@ export async function setRole(input: { userId: string; role: string }) {
   return runAction(async () => {
     const me = await requirePermission("users:manage")
     const role = z.enum(ROLES).parse(input.role)
-    if (input.userId === me.id && role !== "admin" && (await otherActiveAdmins(me.id)) === 0) throw new PermissionError("You are the only administrator – add another administrator first.")
+    if (input.userId === me.id && role !== "admin" && (await otherActiveAdmins(me.id, me.id)) === 0) throw new PermissionError("You are the only administrator – add another administrator first.")
     await getAuth().api.setRole({ body: { userId: input.userId, role }, headers: await headers() })
     await audit({ userId: me.id, userEmail: me.email, action: "user.set_role", entity: "user", entityId: input.userId, details: { role } })
     revalidatePath("/admin/users")
@@ -58,8 +61,8 @@ export async function setActive(input: { userId: string; active: boolean }) {
     if (input.userId === me.id) throw new PermissionError("You cannot deactivate your own account.")
     if (input.active) await getAuth().api.unbanUser({ body: { userId: input.userId }, headers: await headers() })
     else {
-      const [target] = await getDb().select().from(s.user).where(eq(s.user.id, input.userId))
-      if (target?.role === "admin" && (await otherActiveAdmins(input.userId)) === 0) throw new PermissionError("At least one active administrator is required.")
+      const [target] = await withUserContext(me.id, (tx) => tx.select().from(s.user).where(eq(s.user.id, input.userId)))
+      if (target?.role === "admin" && (await otherActiveAdmins(me.id, input.userId)) === 0) throw new PermissionError("At least one active administrator is required.")
       await getAuth().api.banUser({ body: { userId: input.userId, banReason: "Deactivated by administrator" }, headers: await headers() })
     }
     await audit({ userId: me.id, userEmail: me.email, action: input.active ? "user.activate" : "user.deactivate", entity: "user", entityId: input.userId })

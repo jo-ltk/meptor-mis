@@ -1,0 +1,10 @@
+$ eslint
+
+D:\works\IT\meptor\Meptor MIS\artifacts\release-qa\rls-pglite-precheck.mjs
+  45:3  warning  Expected an assignment or function call and instead saw an expression  @typescript-eslint/no-unused-expressions
+
+D:\works\IT\meptor\Meptor MIS\src\app\(app)\imports\[id]\page.tsx
+  42:9  warning  'db' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (0 errors, 2 warnings)
+

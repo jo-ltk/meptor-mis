@@ -5,7 +5,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { getSettings } from "@/lib/settings"
 import * as s from "@/db/schema"
@@ -26,7 +26,7 @@ export default function UsersPage() {
 async function Content() {
   const me = await requirePage("users:manage")
   const settings = await getSettings()
-  const users = await getDb().select().from(s.user).orderBy(asc(s.user.name))
+  const users = await withUserContext(me.id, (tx) => tx.select().from(s.user).orderBy(asc(s.user.name)))
   return (
     <PageContainer>
       <PageHero

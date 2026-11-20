@@ -148,6 +148,9 @@ const g = globalThis as unknown as { __misStorage?: Storage }
 export function getStorage(): Storage {
   if (g.__misStorage) return g.__misStorage
   const driver = process.env.STORAGE_DRIVER || "local"
+  // Vercel functions have a read-only, per-instance disk: local storage would lose or hide uploaded files.
+  if (driver === "local" && process.env.VERCEL && process.env.NODE_ENV === "production")
+    throw new Error("STORAGE_DRIVER=local cannot be used on Vercel. Set STORAGE_DRIVER=supabase (private bucket).")
   if (driver === "supabase") {
     const url = process.env.SUPABASE_URL
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY

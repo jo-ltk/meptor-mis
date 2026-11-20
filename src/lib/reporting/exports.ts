@@ -3,8 +3,28 @@ import { formatMonth, formatRange } from "@/lib/dates"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
 import type { Column, SheetSpec } from "@/lib/export"
 import type { MonthlyReport, WeeklyReport } from "./reports"
+import type { bdReport } from "@/lib/business-development/service"
 
-export function weeklySheets(rep: WeeklyReport, generatedFor: string): SheetSpec[] {
+type BDReport=Awaited<ReturnType<typeof bdReport>>
+function bdSheets(report:BDReport):SheetSpec[] {
+  const rows=[
+    ["Enquiries received",report.enquiries.received],["Interested",report.enquiries.interested],["Not interested",report.enquiries.notInterested],["Closed - no response",report.enquiries.closedNoResponse],
+    ["Follow-ups completed",report.followUps.completed],["Follow-ups due",report.followUps.due],["Overdue follow-ups",report.followUps.overdue],
+    ["Quotations created",report.quotations.created],["Quotations sent",report.quotations.sent],["Quotations accepted",report.quotations.accepted],["Quotations rejected",report.quotations.rejected],
+    ["Work started",report.work.started],["Work completed",report.work.completed],["Invoices issued",report.invoices.issued],["Overdue invoices",report.invoices.overdue],
+  ].map(([metric,value])=>({metric:String(metric),value:Number(value),currency:""}))
+  const finances=report.finance.flatMap((x)=>[
+    {metric:"Invoiced",value:x.invoicedMinor/100,currency:x.currency},
+    {metric:"Collected",value:x.collectedMinor/100,currency:x.currency},
+    {metric:"Outstanding at period end",value:x.outstandingMinor/100,currency:x.currency},
+  ])
+  return [
+    {name:"Business Development",title:`BD MIS ${report.period.from} to ${report.period.to}`,notes:["Separate from recruitment. Collection is based on allocated payments by payment date. Outstanding is as of period end; later corrections do not rewrite prior balances."],columns:[{key:"metric",header:"Metric",width:38},{key:"value",header:"Count / Amount",width:18},{key:"currency",header:"Currency",width:12}],rows:[...rows,...finances]},
+    {name:"BD dimensions",columns:[{key:"dimension",header:"Dimension"},{key:"name",header:"Name",width:36},{key:"count",header:"Enquiries"}],rows:[...report.bySource.map((x)=>({dimension:"Source",...x})),...report.byService.map((x)=>({dimension:"Service",...x})),...report.byEmployee.map((x)=>({dimension:"Employee",...x}))]},
+  ]
+}
+
+export function weeklySheets(rep: WeeklyReport, generatedFor: string, bd:BDReport): SheetSpec[] {
   const cols: Column[] = [
     { key: "section", header: "Section", width: 34 },
     { key: "label", header: "Metric", width: 52 },
@@ -60,10 +80,11 @@ export function weeklySheets(rep: WeeklyReport, generatedFor: string): SheetSpec
       ],
       rows: rep.people,
     },
+    ...bdSheets(bd),
   ]
 }
 
-export function monthlySheets(rep: MonthlyReport, generatedFor: string): SheetSpec[] {
+export function monthlySheets(rep: MonthlyReport, generatedFor: string, bd:BDReport): SheetSpec[] {
   return [
     {
       name: "Monthly MIS",
@@ -90,5 +111,6 @@ export function monthlySheets(rep: MonthlyReport, generatedFor: string): SheetSp
         note: r.note ?? null,
       })),
     },
+    ...bdSheets(bd),
   ]
 }

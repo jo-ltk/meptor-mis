@@ -4,9 +4,11 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   BriefcaseBusinessIcon,
+  Building2Icon,
   CalendarDaysIcon,
   ChartColumnIcon,
   ChevronsUpDownIcon,
+  ClipboardCheckIcon,
   FileDownIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
@@ -15,6 +17,8 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
+  MessageSquareTextIcon,
+  ReceiptIcon,
   SettingsIcon,
   ShieldIcon,
   SunIcon,
@@ -57,6 +61,10 @@ const ICONS: Record<string, LucideIcon> = {
   "chart-column": ChartColumnIcon,
   users: UsersIcon,
   "briefcase-business": BriefcaseBusinessIcon,
+  "building-2": Building2Icon,
+  "message-square-text": MessageSquareTextIcon,
+  "clipboard-check": ClipboardCheckIcon,
+  receipt: ReceiptIcon,
   handshake: HandshakeIcon,
   wallet: WalletIcon,
   "file-spreadsheet": FileSpreadsheetIcon,
@@ -129,7 +137,7 @@ export function SidebarNav({ role }: { role: Role }) {
                       }
                     >
                       <Icon />
-                      <span>{item.title}</span>
+                      <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )

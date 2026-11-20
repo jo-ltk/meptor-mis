@@ -48,3 +48,9 @@ next-env.d.ts
 /.data/
 /test-results/
 /playwright-report/
+
+# real-PostgreSQL test credentials (never commit)
+.env.test.local
+
+# second Next.js build folder used by real-PostgreSQL tests
+/.next-pg/

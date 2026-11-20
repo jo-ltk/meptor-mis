@@ -29,7 +29,8 @@ export function isSmallTalk(text: string): boolean {
   return parts.length > 0 && parts.every((p) => CLAUSES.some((re) => re.test(p)))
 }
 
-const CAPABILITIES = "I can find candidates, employers and HR service enquiries, and summarise recruitment performance, income and the Weekly / Monthly MIS."
+const CAPABILITIES =
+  "I can find candidates, employers and HR service enquiries, summarise recruitment performance, income and the Weekly / Monthly MIS, and explain step by step how to do things in Meptor MIS (like adding a user or importing Excel)."
 
 export function smallTalkReply(text: string): string {
   const parts = clauses(text).join(" ")

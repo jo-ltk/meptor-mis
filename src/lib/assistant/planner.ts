@@ -5,6 +5,7 @@
  */
 import type { ChatMessage, Plan } from "./schema"
 import { PlanSchema } from "./schema"
+import { questionKind } from "./knowledge"
 import { isSmallTalk } from "./smalltalk"
 
 export function plannerPrompt(today: string, stageLabels: Record<string, string[]>): string {
@@ -22,7 +23,7 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
     '- "overview": general dashboard summary.',
-    '- "help": greetings, thanks, small talk, questions about what you can do, or anything unrelated to MIS data. Never use "find" for these.',
+    '- "help": greetings, thanks, small talk, questions about what you can do, HOW TO USE the system (e.g. "how do I add a user", "how to import Excel", "what is a work order"), general-knowledge questions, or anything else that does not need MIS records or figures. Never use "find" for these.',
     "",
     'period values: this_week, last_week, this_month, last_month, this_quarter, fytd (financial year to date), last_12_months, all_time. For other explicit dates use "from"/"to".',
     'Set "stage" to one of the stage names below when the question mentions a stage (joined, interview, CV shared...).',
@@ -61,6 +62,8 @@ const PERIOD_WORDS: [RegExp, Plan["period"]][] = [
 export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<string, string[]>): Plan {
   const raw = messages.at(-1)?.content ?? ""
   if (isSmallTalk(raw)) return { intent: "help" }
+  const kind = questionKind(raw)
+  if (kind === "how_to" || kind === "concept") return { intent: "help" }
   const q = raw.toLowerCase()
   const period = PERIOD_WORDS.find(([re]) => re.test(q))?.[1]
   const leadType: Plan["leadType"] = /\bhr service|payroll|compliance|consult/.test(q)

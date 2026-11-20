@@ -24,6 +24,17 @@ export const NAV: NavGroup[] = [
     items: [{ title: "Other HR services", href: "/hr-services", icon: "handshake", permission: "reports:view" }],
   },
   {
+    label: "Business Development",
+    items: [
+      { title: "BD dashboard", href: "/business-development", icon: "briefcase-business", permission: "bd:view" },
+      { title: "Companies", href: "/companies", icon: "building-2", permission: "bd:view" },
+      { title: "Enquiries", href: "/enquiries", icon: "message-square-text", permission: "bd:view" },
+      { title: "Quotations", href: "/quotations", icon: "file-text", permission: "bd:view" },
+      { title: "Work orders", href: "/work", icon: "clipboard-check", permission: "bd:view" },
+      { title: "Invoices", href: "/invoices", icon: "receipt", permission: "bd:view" },
+    ],
+  },
+  {
     label: "Finance",
     items: [{ title: "Income and targets", href: "/income", icon: "wallet", permission: "reports:view" }],
   },
