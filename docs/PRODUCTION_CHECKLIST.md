@@ -29,9 +29,9 @@ Words used here: **role** = a database login with limited rights. **Pooler** = S
 - [ ] Do **not** put `SETUP_TOKEN` in Vercel. (It was already removed from the local `.env.local`.)
 
 ## D. Vercel
-- [ ] Import the repository. Framework Next.js. Region **bom1**. Max function duration 60 s.
+- [ ] Import the repository. Framework Next.js. Region **sin1** (pinned in vercel.json; use the region nearest your Supabase project). Max function duration 60 s.
 - [ ] Add the Production variables listed in `docs/DEPLOYMENT.md` section 1 (and nothing else).
-      Most important: `DATABASE_URL` (app role, port 6543), `AUTH_DATABASE_URL` (auth role), `DATABASE_PREPARE=false`,
+      Most important: `DATABASE_URL` (app role, **session pooler port 5432**), `AUTH_DATABASE_URL` (auth role), `DATABASE_PREPARE=false`,
       `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (https), `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
 - [ ] Do **not** add: `SETUP_TOKEN`, `DATABASE_MIGRATION_URL`, `AUTO_MIGRATE`, any `DEMO_`, `TEST_`, `E2E_` value.
 - [ ] Save the same list in a text file **outside the project folder** and run `pnpm env:check <that file>`. It must say "No errors".

@@ -37,9 +37,9 @@ Set them in **Vercel -> Settings -> Environment Variables -> Production only**. 
 
 | Variable | Required | Value / rule | Read in |
 |---|---|---|---|
-| `DATABASE_URL` | **yes** | Supabase **transaction pooler**, port 6543, user `meptor_app.<project-ref>`. Secret. | `src/db/index.ts` |
+| `DATABASE_URL` | **yes** | Supabase **session pooler**, port **5432**, user `meptor_app.<project-ref>`. **Not 6543**: through the transaction pooler the app's report pages hung (see DEPLOYMENT_RECORD.md). Secret. | `src/db/index.ts` |
 | `DATABASE_PREPARE` | **yes** | `false` (the pooler has no prepared statements) | `src/db/index.ts` |
-| `DATABASE_POOL_MAX` | recommended | `5` (each serverless instance opens its own pool; keep it small) | `src/db/index.ts` |
+| `DATABASE_POOL_MAX` | recommended | `3` (each serverless instance opens its own pool on the session pooler; keep it small) | `src/db/index.ts` |
 | `AUTH_DATABASE_URL` | **yes** | Same pooler, user `meptor_auth.<project-ref>`. Must differ from `DATABASE_URL`. Secret. | `src/db/index.ts`, `src/lib/auth.ts` |
 | `BETTER_AUTH_SECRET` | **yes** | 32+ random characters: `openssl rand -base64 32`. Signs sessions **and** storage links. Changing it signs everyone out. Secret. | `src/lib/auth.ts`, `src/lib/storage.ts` |
 | `BETTER_AUTH_URL` | **yes** | Exact public address, `https://mis.<your-domain>`. The app **refuses to start** in production if it is http:// (localhost excepted). | `src/lib/auth.ts` |
@@ -76,7 +76,7 @@ previews. A preview that points at the production database would expose real dat
 1. Create the project in Mumbai (`ap-south-1`) for latency and data residency. Paid plan with daily backups and
    (recommended) Point-in-Time Recovery.
 2. Settings -> Database: note the **project ref** and region host. You need two address forms:
-   - **Transaction pooler** (port 6543) - runtime, goes to Vercel.
+   - **Session pooler** (port 5432) - runtime AND migrations. (The transaction pooler, 6543, drops queries when more than the pool size run at once; do not use it for this app.)
    - **Session pooler** (port 5432, same host, IPv4 friendly) - migrations and backups from your computer.
    (The direct address `db.<ref>.supabase.co:5432` also works if your network has IPv6.)
    Pooler user names carry the project ref: `meptor_app.<project-ref>`.
@@ -124,8 +124,8 @@ Also: Settings -> API -> remove `public` from the Data API exposed schemas (the 
 `/setup` needs `SETUP_TOKEN`, which must not stay in production. Create the first admin from your computer instead, with
 the same two connections Vercel uses (app role for the audit row, auth role for the user):
 ```powershell
-$env:DATABASE_URL = "postgresql://meptor_app.<project-ref>:<APP_PASSWORD>@aws-0-<region>.pooler.supabase.com:6543/postgres"
-$env:AUTH_DATABASE_URL = "postgresql://meptor_auth.<project-ref>:<AUTH_PASSWORD>@aws-0-<region>.pooler.supabase.com:6543/postgres"
+$env:DATABASE_URL = "postgresql://meptor_app.<project-ref>:<APP_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres"
+$env:AUTH_DATABASE_URL = "postgresql://meptor_auth.<project-ref>:<AUTH_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres"
 $env:DATABASE_PREPARE = "false"
 $env:BETTER_AUTH_SECRET = "<the same value as in Vercel>"
 $env:ADMIN_PASSWORD = "<a strong password, 12+ characters>"
@@ -141,7 +141,7 @@ then **delete the variable and redeploy**. `/setup` locks itself as soon as one 
 
 1. Import the Git repository (after you merge/push - not done here). Framework **Next.js**, install `pnpm install`,
    build `pnpm build`, Node.js **22.x or 24.x**. The package manager is pinned by `packageManager` in `package.json`.
-2. Project Settings -> Functions: region `bom1` (Mumbai), next to the database; **max duration 60 s** (Pro plan),
+2. Project Settings -> Functions: region next to the database (`vercel.json` pins `sin1` for the Singapore project used in production); **max duration 60 s** (Pro plan),
    because spreadsheet imports are parsed on the server and can outlast the default.
 3. Add the Production variables from section 1 (paste values only into Vercel's encrypted fields).
 4. Run `pnpm env:check <your-draft-file>`; it must end with `No errors`.
