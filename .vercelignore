@@ -1,0 +1,13 @@
+.data
+.next
+.next-pg
+.env*
+.git
+node_modules
+artifacts
+outputs
+e2e
+test-results
+playwright-report
+tests
+*.log
