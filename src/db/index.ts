@@ -81,6 +81,11 @@ function createHolder(url: string): Holder {
     max: Number(process.env.DATABASE_POOL_MAX || 5),
     // Supabase transaction pooler (port 6543) does not support prepared statements.
     prepare: process.env.DATABASE_PREPARE === "true",
+    // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
+    // pooler and the next query on one waits until the platform timeout. Do not keep idle connections around.
+    idle_timeout: 5,
+    max_lifetime: 120,
+    connect_timeout: 15,
   })
   const db = drizzle({ client: sql, schema }) as unknown as Db
   return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
