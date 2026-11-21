@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm } from "react-hook-form"
@@ -27,7 +28,11 @@ export function LoginForm() {
     setError(null)
     const { error } = await authClient.signIn.email({ email: values.email, password: values.password })
     if (error) {
-      setError(error.status === 429 ? "Too many attempts. Please wait a minute and try again." : "The email or password is not correct.")
+      // Show the exact server error so the cause (wrong password, locked account, rate limit, ...) is visible.
+      const detail = [error.message || error.statusText || "Sign-in failed.", error.code && `code: ${error.code}`, error.status && `HTTP ${error.status}`]
+        .filter(Boolean)
+        .join(" · ")
+      setError(detail)
       return
     }
     const next = params.get("next")
@@ -69,6 +74,9 @@ export function LoginForm() {
           {form.formState.isSubmitting && <Spinner />}
           Sign in
         </Button>
+        <Link href="/login/forgot-password" className="text-center text-sm text-muted-foreground underline-offset-4 hover:underline">
+          Forgot password?
+        </Link>
       </FieldGroup>
     </form>
   )

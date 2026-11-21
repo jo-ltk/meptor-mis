@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { act } from "./auth-state"
-import { appUrl, ensureVerified, ownerClient } from "./env"
+import { appClient, appUrl, ensureVerified, ownerClient } from "./env"
 import { USERS } from "./seed"
 
 type Service = typeof import("@/lib/business-development/service")
@@ -21,6 +21,7 @@ const failed = (rs: PromiseSettledResult<unknown>[]) => rs.filter((r) => r.statu
 export function actionsSuite() {
   describe("Business Development server actions on real PostgreSQL (runtime role)", () => {
     const owner = ownerClient(2)
+    const app = appClient(1)
     beforeAll(async () => {
       await ensureVerified()
       process.env.DATABASE_URL = appUrl
@@ -37,6 +38,7 @@ export function actionsSuite() {
       const { closeDb } = await import("@/db")
       await closeDb()
       await owner.end()
+      await app.end()
     })
 
     /** Builds company → enquiry → accepted quote → started work order, as the Manager. */
@@ -200,6 +202,230 @@ export function actionsSuite() {
         expect(net).toBeGreaterThanOrEqual(0)
         expect(net).toBeLessThanOrEqual(100000)
         expect((await svc.invoiceBalance(invoice.id))?.outstandingMinor).toBe(100000 - net)
+      })
+    })
+
+    describe("itemised quotations, editing with history, later allocation and registers (0010)", () => {
+      it("two items of 5,000 + a taxed, discounted item: totals stored exactly and reconciled in the database", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Items Co ${run}`, email: `items-${run}@example.com` })
+        const enquiry = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "Items enquiry", assigneeId: USERS.e1.id })
+        const quote = await svc.createQuotation({ enquiryId: enquiry.id, quoteDate: today, currency: "INR", items: [
+          { description: "Consulting day", quantity: "1", unitPrice: "5000" },
+          { description: "Consulting day", quantity: "1", unitPrice: "5,000.00" },
+          { description: "Licence", quantity: "3", unitPrice: "333.33", discount: "99.99", taxRate: "18" },
+        ] })
+        // 10,000.00 + (999.99 − 99.99 = 900.00, +18% = 162.00) → subtotal 10,999.99, discount 99.99, tax 162.00, total 11,062.00
+        expect(quote).toMatchObject({ subtotalMinor: 1_099_999, discountMinor: 9_999, taxMinor: 16_200, amountMinor: 1_106_200 })
+        const items = await owner`select line_no, gross_minor, discount_minor, tax_minor, total_minor from bd_quotation_items where quotation_id = ${quote.id} order by line_no`
+        expect(items.map((r) => Number(r.total_minor))).toEqual([500_000, 500_000, 106_200])
+        const [{ s: sumLines }] = await owner`select sum(total_minor)::bigint as s from bd_quotation_items where quotation_id = ${quote.id}`
+        expect(Number(sumLines)).toBe(quote.amountMinor)
+        // The assigned employee sees the items; the other employee does not (RLS on bd_quotation_items).
+        act("e1")
+        expect((await svc.quotationDetail(quote.id))?.items).toHaveLength(3)
+        act("e2")
+        await expect(svc.quotationDetail(quote.id)).resolves.toBeNull()
+        // Work order carries the grand total; accepting twice never creates a second work order.
+        act("manager")
+        await svc.decideQuotation({ quotationId: quote.id, status: "Sent" })
+        const decisions = await settled(Array.from({ length: 5 }, () => svc.decideQuotation({ quotationId: quote.id, status: "Accepted" })))
+        expect(ok(decisions)).toHaveLength(1)
+        const orders = await owner`select agreed_amount_minor from bd_work_orders where quotation_id = ${quote.id}`
+        expect(orders).toHaveLength(1)
+        expect(Number(orders[0].agreed_amount_minor)).toBe(1_106_200)
+      })
+
+      it("rejects invalid quotations: no items, discount above line, expired acceptance, reject without reason", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Bad Quote Co ${run}` })
+        const enquiry = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "x" })
+        await expect(svc.createQuotation({ enquiryId: enquiry.id, quoteDate: today, currency: "INR", items: [] })).rejects.toThrow(/at least one/i)
+        await expect(svc.createQuotation({ enquiryId: enquiry.id, quoteDate: today, currency: "INR", items: [{ description: "A", quantity: "1", unitPrice: "10", discount: "11" }] })).rejects.toThrow(/exceeds/i)
+        await expect(svc.createQuotation({ enquiryId: enquiry.id, quoteDate: today, validUntil: "2000-01-01", currency: "INR", items: [{ description: "A", quantity: "1", unitPrice: "10" }] })).rejects.toThrow(/valid-until/i)
+        const old = await svc.createQuotation({ enquiryId: enquiry.id, quoteDate: "2020-01-01", validUntil: "2020-01-31", currency: "INR", items: [{ description: "A", quantity: "1", unitPrice: "10" }] })
+        await svc.decideQuotation({ quotationId: old.id, status: "Sent" })
+        await expect(svc.decideQuotation({ quotationId: old.id, status: "Accepted" })).rejects.toThrow(/validity/i)
+        await expect(svc.decideQuotation({ quotationId: old.id, status: "Expired" })).rejects.toThrow(/reason/i)
+        await svc.decideQuotation({ quotationId: old.id, status: "Expired", reason: "Lapsed" })
+        const hist = await owner`select to_status, reason from bd_quotation_history where quotation_id = ${old.id} order by changed_at`
+        expect(hist.map((h) => h.to_status)).toEqual(["Draft", "Sent", "Expired"])
+        expect(hist.at(-1)?.reason).toBe("Lapsed")
+        expect(await owner`select 1 from bd_work_orders where quotation_id = ${old.id}`).toHaveLength(0)
+      })
+
+      it("company edit is recorded in history; duplicates are detected; employees cannot edit companies", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Edit Co ${run}`, phone: "+91 98765 43210" })
+        const dupes = await svc.findCompanyDuplicates({ name: `edit co ${run}`, phone: "+919876543210" })
+        expect(dupes.map((d) => d.id)).toContain(company.id)
+        await expect(svc.createCompany({ name: "Bad Phone", phone: "call me maybe" })).rejects.toThrow()
+        const res = await svc.updateCompany({ companyId: company.id, name: `Edit Co ${run}`, phone: "+91 98765 43210", email: `edit-${run}@example.com`, industry: "Retail" })
+        expect(res.changed).toBe(true)
+        const [row] = await owner`select email, industry from bd_companies where id = ${company.id}`
+        expect(row).toMatchObject({ email: `edit-${run.toLowerCase()}@example.com`, industry: "Retail" }) // stored lower-case by design
+        const history = await svc.companyHistory(company.id)
+        expect(history).toHaveLength(1)
+        expect(Object.keys(history[0].h.changes).sort()).toEqual(["email", "industry"])
+        expect(history[0].h.actorId).toBe(USERS.manager.id)
+        expect((await svc.updateCompany({ companyId: company.id, name: `Edit Co ${run}`, phone: "+91 98765 43210", email: `edit-${run}@example.com`, industry: "Retail" })).changed).toBe(false)
+        act("e1")
+        await expect(svc.updateCompany({ companyId: company.id, name: "Hijack" })).rejects.toThrow()
+        act("viewer")
+        await expect(svc.updateCompany({ companyId: company.id, name: "Hijack" })).rejects.toThrow()
+        const [after] = await owner`select name from bd_companies where id = ${company.id}`
+        expect(after.name).toBe(`Edit Co ${run}`)
+        // History is append-only for the runtime role.
+        await expect(app`update bd_company_history set changes = '{}'::jsonb`).rejects.toMatchObject({ code: "42501" })
+      })
+
+      it("enquiry edit: manager reassigns (employees only), employee updates notes on own enquiry only, history kept", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Assign Co ${run}` })
+        const enquiry = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "assign", assigneeId: USERS.e1.id })
+        await expect(svc.updateEnquiry({ enquiryId: enquiry.id, assigneeId: USERS.manager.id })).rejects.toThrow(/Employee/)
+        await expect(svc.updateEnquiry({ enquiryId: enquiry.id, status: "Interested" })).rejects.toThrow(/reason/i)
+        await svc.updateEnquiry({ enquiryId: enquiry.id, status: "Interested", reason: "Client confirmed interest by email" })
+        act("e1")
+        await svc.updateEnquiry({ enquiryId: enquiry.id, notes: "Called twice", priority: "high" })
+        await expect(svc.updateEnquiry({ enquiryId: enquiry.id, status: "Not Interested", reason: "x" })).rejects.toThrow()
+        act("e2")
+        await expect(svc.updateEnquiry({ enquiryId: enquiry.id, notes: "intrusion" })).rejects.toThrow()
+        act("manager")
+        await svc.updateEnquiry({ enquiryId: enquiry.id, assigneeId: USERS.e2.id, description: "assign" })
+        const [row] = await owner`select assignee_id, notes, priority, status from bd_enquiries where id = ${enquiry.id}`
+        expect(row).toMatchObject({ assignee_id: USERS.e2.id, notes: "Called twice", priority: "high", status: "Interested" })
+        const history = await svc.enquiryHistory(enquiry.id)
+        expect(history.length).toBe(3)
+        act("e1") // reassigned away: no longer visible
+        await expect(svc.enquiryDetail(enquiry.id)).resolves.toBeNull()
+        act("e2")
+        expect((await svc.enquiryHistory(enquiry.id)).length).toBe(3)
+      })
+
+      it("work order: manager sets schedule/assignee, employee adds progress notes on own work only", async () => {
+        const p = await pipeline("Work Edit Co")
+        act("manager")
+        await expect(svc.updateWorkOrder({ workOrderId: p.order.id, startDate: "2026-02-10", expectedEndDate: "2026-02-01" })).rejects.toThrow(/before/i)
+        await svc.updateWorkOrder({ workOrderId: p.order.id, assigneeId: USERS.e1.id, startDate: "2026-02-01", expectedEndDate: "2026-03-01" })
+        act("e1")
+        await svc.addWorkNote(p.order.id, "Kick-off done")
+        await expect(svc.updateWorkOrder({ workOrderId: p.order.id, assigneeId: USERS.e1.id })).rejects.toThrow()
+        act("e2")
+        await expect(svc.addWorkNote(p.order.id, "intrusion")).rejects.toThrow()
+        const notes = await owner`select note, actor_id from bd_work_history where work_order_id = ${p.order.id} and note is not null order by changed_at`
+        expect(notes.map((n) => n.note)).toEqual(["Updated: assigneeId, startDate, expectedEndDate", "Kick-off done"].map((x, i) => (i === 0 ? expect.stringContaining("startDate") : x)))
+        expect(notes.at(-1)?.actor_id).toBe(USERS.e1.id)
+      })
+
+      it("partial invoices default to the remaining amount; due date before invoice date is refused", async () => {
+        const p = await pipeline("Partial Inv Co", "1000.00")
+        act("manager")
+        await expect(svc.createInvoice({ workOrderId: p.order.id, invoiceNumber: `PI-BAD-${run}`, invoiceDate: today, dueDate: "2000-01-01" })).rejects.toThrow(/due date/i)
+        await svc.createInvoice({ workOrderId: p.order.id, invoiceNumber: `PI-1-${run}`, invoiceDate: today, amount: "300.00" })
+        const second = await svc.createInvoice({ workOrderId: p.order.id, invoiceNumber: `PI-2-${run}`, invoiceDate: today })
+        expect(second.amountMinor).toBe(70000)
+        await expect(svc.createInvoice({ workOrderId: p.order.id, invoiceNumber: `PI-3-${run}`, invoiceDate: today, amount: "0.01" })).rejects.toThrow(/cannot exceed/i)
+      })
+
+      it("unapplied payment allocated later; register status, partial payment, over-allocation and reversal", async () => {
+        const p = await pipeline("Allocate Co", "1000.00")
+        act("manager")
+        const inv = await svc.createInvoice({ workOrderId: p.order.id, invoiceNumber: `AL-${run}`, invoiceDate: today })
+        await expect(svc.recordPayment({ companyId: p.company.id, paymentDate: "2999-01-01", amount: "1.00", currency: "INR", idempotencyKey: `fut-${run}`, allocations: [] })).rejects.toThrow(/future/i)
+        const pay = await svc.recordPayment({ companyId: p.company.id, paymentDate: today, amount: "600.00", currency: "INR", idempotencyKey: `al-${run}`, reference: `AL-${run}`, allocations: [] })
+        let reg = await svc.paymentRegister({ companyId: p.company.id })
+        expect(reg.rows.find((r) => r.payment.id === pay.id)).toMatchObject({ status: "Unapplied", unallocatedMinor: 60000 })
+        await svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "250.00" }] })
+        reg = await svc.paymentRegister({ companyId: p.company.id })
+        expect(reg.rows.find((r) => r.payment.id === pay.id)).toMatchObject({ status: "Partially applied", allocatedMinor: 25000, unallocatedMinor: 35000 })
+        await expect(svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "350.01" }] })).rejects.toThrow(/exceeds/i)
+        await svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "350.00" }] })
+        const detail = await svc.invoiceDetail(inv.id)
+        expect(detail).toMatchObject({ allocatedMinor: 60000, outstandingMinor: 40000, status: "Partially paid" })
+        const page = await svc.invoicePage({ companyId: p.company.id })
+        expect(page.rows.find((r) => r.invoice.id === inv.id)).toMatchObject({ outstandingMinor: 40000, status: "Partially paid" })
+        // Employees cannot allocate; viewers cannot either.
+        act("e1"); await expect(svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "1.00" }] })).rejects.toThrow()
+        act("viewer"); await expect(svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "1.00" }] })).rejects.toThrow()
+        // Fully applied payment can still be reversed from the register; balance restored, reversal row is new (append-only).
+        act("manager")
+        await svc.reversePayment(pay.id, "Bank recalled transfer")
+        reg = await svc.paymentRegister({ companyId: p.company.id })
+        expect(reg.rows.find((r) => r.payment.id === pay.id)?.status).toBe("Reversed")
+        expect((await svc.invoiceDetail(inv.id))?.outstandingMinor).toBe(100000)
+        await expect(svc.allocatePayment({ paymentId: pay.id, allocations: [{ invoiceId: inv.id, amount: "1.00" }] })).rejects.toThrow(/reversed/i)
+        const [{ n }] = await owner`select count(*)::int as n from bd_payments where id = ${pay.id} and amount_minor = 60000`
+        expect(n).toBe(1) // original posting untouched
+      })
+
+      it("paged lists filter in SQL: employee scope, status filters, follow-up queues and pagination totals", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Paged Co ${run}` })
+        for (let i = 0; i < 3; i++) await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: `paged ${i}`, assigneeId: USERS.e2.id })
+        const e = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "paged queue", assigneeId: USERS.e2.id })
+        const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+        await owner`insert into bd_followup_tasks (enquiry_id, scheduled_date, next_action) values (${e.id}, ${yesterday}, 'Overdue call')`
+        act("e2")
+        const mine = await svc.enquiryPage({ search: `Paged Co ${run}` })
+        expect(mine.total).toBe(4)
+        expect((await svc.followUpQueue("overdue")).some((t) => t.enquiry.id === e.id)).toBe(true)
+        expect((await svc.companyPage({ search: `Paged Co ${run}` })).total).toBe(1)
+        act("e1")
+        expect((await svc.enquiryPage({ search: `Paged Co ${run}` })).total).toBe(0)
+        expect((await svc.followUpQueue("overdue")).some((t) => t.enquiry.id === e.id)).toBe(false)
+        expect((await svc.companyPage({ search: `Paged Co ${run}` })).total).toBe(0)
+        expect((await svc.paymentRegister()).total).toBe(0)
+        act("manager")
+        expect((await svc.enquiryPage({ search: `Paged Co ${run}`, status: "Not Interested" })).total).toBe(0)
+        expect((await svc.enquiryPage({ search: `Paged Co ${run}`, assigneeId: USERS.e2.id })).total).toBe(4)
+        const all = await svc.companyPage({})
+        expect(all.rows.length).toBeLessThanOrEqual(svc.PAGE_SIZE)
+        expect(all.total).toBeGreaterThanOrEqual(all.rows.length)
+      })
+
+      it("dashboard and period report totals equal the database for the same scope", async () => {
+        act("manager")
+        const report = await svc.bdReport(today.slice(0, 8) + "01", today)
+        const dash = await svc.dashboardData()
+        const [{ n: received }] = await owner`select count(*)::int as n from bd_enquiries where enquiry_date between ${today.slice(0, 8) + "01"} and ${today}`
+        expect(report.enquiries.received).toBe(received)
+        const [{ n: sent }] = await owner`select count(*)::int as n from bd_quotations where status = 'Sent'`
+        expect(dash.counts.quotesSent).toBe(sent)
+        const inr = dash.financial.find((f) => f.currency === "INR")!
+        const [{ s }] = await owner`select coalesce(sum(amount_minor),0)::bigint as s from bd_invoices where currency = 'INR'`
+        expect(inr.invoicedMinor).toBe(Number(s))
+        const [{ o }] = await owner`select coalesce(sum(greatest(i.amount_minor - coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = i.id and p.payment_date <= ${today}), 0), 0)),0)::bigint as o from bd_invoices i where i.currency = 'INR'`
+        expect(inr.outstandingMinor).toBe(Number(o))
+      })
+    })
+
+    describe("assistant rate limit shared across instances (auth role, rate_limit table)", () => {
+      it("30 simultaneous requests with a limit of 10 admit exactly 10; a new window resets the count", async () => {
+        const authUrl = process.env.TEST_DATABASE_AUTH_URL
+        expect(authUrl, "TEST_DATABASE_AUTH_URL is required for this check").toBeTruthy()
+        process.env.AUTH_DATABASE_URL = authUrl
+        const { dbRateLimit } = await import("@/lib/assistant/rate-limit")
+        const key = `rl-${run}`
+        const now = Date.now()
+        const rs = await Promise.all(Array.from({ length: 30 }, () => dbRateLimit(key, 10, 60_000, now)))
+        expect(rs.filter((r) => r.ok)).toHaveLength(10)
+        const blocked = rs.find((r) => !r.ok) as { ok: false; retryAfter: number }
+        expect(blocked.retryAfter).toBeGreaterThan(0)
+        expect((await dbRateLimit(key, 10, 60_000, now + 61_000)).ok).toBe(true)
+        const [{ n }] = await owner`select count(*)::int as n from rate_limit where key = ${`assistant:${key}`}`
+        expect(n).toBe(1)
+      })
+    })
+
+    describe("transaction guard rails", () => {
+      it("each user-context transaction carries local statement/idle timeouts that vanish after commit", async () => {
+        const { withUserContext } = await import("@/db/rls")
+        const { sql } = await import("drizzle-orm")
+        const inside = await withUserContext(USERS.manager.id, async (tx) => (await tx.execute(sql`select current_setting('statement_timeout') st, current_setting('idle_in_transaction_session_timeout') it`)) as unknown as { st: string; it: string }[])
+        expect(inside[0]).toMatchObject({ st: "25s", it: "30s" })
+        const [after] = await app`select current_setting('statement_timeout') st`
+        expect(after.st).not.toBe("25s")
       })
     })
   })

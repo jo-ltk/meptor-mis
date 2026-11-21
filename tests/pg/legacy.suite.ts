@@ -1,6 +1,8 @@
 import postgres from "postgres"
 import { afterAll, describe, expect, it } from "vitest"
 import { appClient, ensureVerified, ownerClient } from "./env"
+import { testIdentityToken } from "./identity"
+import { USERS } from "./seed"
 
 const authUrl = process.env.TEST_DATABASE_AUTH_URL
 const AUTH_TABLES = ["user", "session", "account", "verification"]
@@ -47,19 +49,25 @@ export function legacySuite() {
       await denied(app`insert into session (id, user_id, token, expires_at) values ('x', 'pg-admin', 'forged', now() + interval '1 day')`)
     })
     it("runtime role can use the legacy business tables", async () => {
+      const token = await testIdentityToken(USERS.admin.id)
       await app.begin(async (tx) => {
+        await tx`select set_config('app.identity_token', ${token}, true)`
         for (const t of LEGACY) expect(Array.isArray(await tx.unsafe(`select 1 from ${t} limit 1`))).toBe(true)
         await tx`insert into settings (key, value) values ('pg-legacy-probe', '"1"'::jsonb)`
         await tx`delete from settings where key = 'pg-legacy-probe'`
       })
     })
     it("runtime role still cannot rewrite the audit trail", async () => {
+      const token = await testIdentityToken(USERS.admin.id)
       const owner = ownerClient(1)
       try {
         await owner`insert into audit_logs (action, entity) values ('pg-legacy-probe', 'probe')`
         // RLS has no UPDATE/DELETE policy: statements succeed but affect zero rows.
-        expect((await app`delete from audit_logs where action = 'pg-legacy-probe'`).count).toBe(0)
-        expect((await app`update audit_logs set action = 'tampered' where action = 'pg-legacy-probe'`).count).toBe(0)
+        await app.begin(async (tx) => {
+          await tx`select set_config('app.identity_token', ${token}, true)`
+          expect((await tx`delete from audit_logs where action = 'pg-legacy-probe'`).count).toBe(0)
+          expect((await tx`update audit_logs set action = 'tampered' where action = 'pg-legacy-probe'`).count).toBe(0)
+        })
         expect(await owner`select 1 from audit_logs where action = 'pg-legacy-probe'`).toHaveLength(1)
         await owner`delete from audit_logs where action = 'pg-legacy-probe'`
       } finally { await owner.end() }

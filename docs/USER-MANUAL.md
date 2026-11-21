@@ -1,0 +1,477 @@
+# Meptor MIS: beginner's user manual
+
+Welcome! This guide explains the app in plain language and walks through the main screens. You do not
+need to know anything about databases or spreadsheets to get started.
+
+## 1. What this app does
+
+Think of Meptor MIS as a set of organized notebooks that turn business activity into useful reports.
+It has two separate work areas:
+
+1. **Recruitment MIS** tracks candidate leads, employer leads and other HR-service enquiries. You can
+   enter a record by hand or upload an Excel/CSV export from the CRM.
+2. **Business Development (BD)** tracks companies, their enquiries, quotations, work orders, invoices
+   and payments. These records are entered in the app and are separate from recruitment records.
+
+The app does not automatically connect to or replace the CRM. Recruitment data appears after it is
+entered or imported. Reports are only as accurate as the dates, stages and other information supplied.
+The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
+
+## 2. First things to know
+
+- **Sign-in name:** your email address. An administrator gives you an account; there is no public
+  sign-up.
+- **Your role controls what you can see and change.** If a menu item is missing, ask an administrator
+  whether your role should have access.
+- **Use the left-hand menu** to move between pages. On a small screen, open the menu button first.
+- **The date filter matters.** A page may be empty simply because the selected dates do not include
+  your records.
+- **Do not practice with sample records in the live production system** unless your administrator
+  wants those records saved there. Use a training/demo environment when one is available.
+- **Passwords:** administrators create or reset passwords. Use a unique password of at least 12
+  characters and never share it in a message.
+
+## 3. The menu, in simple words
+
+| Menu section | Page | What it is for |
+|---|---|---|
+| Overview | Dashboard | A quick summary of recruitment enquiries, conversions, income and targets. |
+| Overview | Weekly MIS | The weekly report for recruitment and Business Development. |
+| Overview | Monthly MIS | The monthly, quarter-to-date and financial-year-to-date report. |
+| Recruitment | Candidate leads | Candidate pipeline, charts, lead list and candidate details. |
+| Recruitment | Employer leads | Employer pipeline, charts, lead list and employer details. |
+| HR Services | Other HR services | Enquiries for payroll, HR consultancy, compliance and other services. |
+| Business Development | BD dashboard | Current BD pipeline and financial summary. |
+| Business Development | Companies | Company directory and company records. |
+| Business Development | Enquiries | Company enquiries, filters and follow-up queues. |
+| Business Development | Quotations | Draft, sent, accepted, rejected and expired quotations. |
+| Business Development | Work orders | Work created from accepted quotations. |
+| Business Development | Invoices | Invoice totals, allocated payments and balances. |
+| Business Development | Payments | Receipts, invoice allocations and payment reversals. |
+| Finance | Income and targets | Recruitment income records, collections, currencies and targets. |
+| Data | Excel imports | Upload and carefully review CRM spreadsheets before saving. |
+| Data | Import history | A list of previous uploads and their results. |
+| Data | Reports and exports | Download reports and the Excel import template. |
+| Administration | User management | Add users, change roles, reset passwords or deactivate users. |
+| Administration | Settings | Manage recruitment stages, sources, currencies and reporting rules. |
+| Administration | Audit logs | Review recorded changes and exports. |
+| Account menu | Account security | Set up authenticator-based two-factor sign-in and recovery codes. |
+
+Some pages and buttons are only available to certain roles. This is normal.
+
+On signed-in pages, the round button at the bottom-right opens the **Meptor AI Assistant**. You can
+ask questions such as "How do I import Excel?", "Show this month's collected income" or "Find
+candidate Asha Sample". It may show links or record cards. Check important numbers in the actual
+report, and never enter passwords, recovery codes or service secrets in the assistant.
+
+## 4. Learn with the small sample spreadsheet
+
+The practice file is [Meptor-MIS-simple-candidates.xlsx](./samples/Meptor-MIS-simple-candidates.xlsx).
+It has **one worksheet and only three made-up candidate rows**. The names, phone numbers and
+`example.com` email addresses are synthetic; do not treat them as real people.
+
+The worksheet uses these columns:
+
+| Column | Meaning | Required? |
+|---|---|---|
+| `external_id` | A unique reference from the source system. The sample uses fake IDs. | Recommended |
+| `enquiry_date` | The date the candidate first enquired. | Yes |
+| `candidate_name` | The candidate's name. | Yes |
+| `phone` | A contact phone number. | No |
+| `email` | A contact email. | No |
+| `source` | Where the lead came from, such as Google Ads or Referral. | Yes |
+| `current_stage` | The candidate's current progress in the pipeline. | Yes |
+| `job_role` | The type of job the candidate is looking for. | No |
+| `location` | The candidate's location. | No |
+| `assigned_to` | The person/CRM owner shown in team reports. | No |
+| `notes` | A short note. | No |
+
+### Try your first import
+
+Ask your administrator which training environment to use. Then:
+
+1. Open **Data -> Excel imports**.
+2. Choose **Candidate Leads**. One upload should contain one kind of data.
+3. Set **Data as of** to the date the spreadsheet represents. For this sample, use a date on or after
+   the latest sample enquiry date.
+4. Choose the sample `.xlsx` file.
+5. Select the **Candidate Leads** worksheet if asked. Choose **Day/Month/Year** for the sample dates.
+6. Check the column matches. The sample headers should match automatically.
+7. Select **Check data**. This only checks the file; it does not save anything.
+8. Read the review. Check that the rows are valid and that no unexpected update or duplicate is shown.
+9. Select **Save to MIS...** only when the review looks right, then confirm.
+10. Open **Candidate leads** and set its date filter to cover the sample enquiry dates. You should
+    find the three sample records.
+
+If you upload the same sample again, its external IDs help the app recognize the same records rather
+than treating them as three new people. A repeated file may also require an explicit duplicate-file
+acknowledgement.
+
+**Important:** importing saves records to the selected database. The sample file is for practice; do
+not save it in production unless your administrator wants training records there. The app's separate
+DEMO data generator creates a much larger dataset; you do not need it for this three-row exercise.
+
+## 5. Excel imports, step by step
+
+### What "Data as of" means
+
+It means the date that the exported file describes, not necessarily the date you happen to upload it.
+Use a consistent export schedule (for example, once every Monday) so the app can compare snapshots.
+Never choose a date in the future.
+
+### The import steps
+
+1. **Choose a data type:** Candidate Leads, Employer Leads, Other HR Services, Income & Payments, or
+   Targets.
+2. **Choose the reporting date:** the date the exported information is current through.
+3. **Choose the file:** `.xlsx` and `.csv` are supported. Old `.xls` files and macro-enabled `.xlsm`
+   files are not accepted.
+4. **Choose a worksheet and date format:** if the workbook contains several sheets, select the
+   correct one. Dates are not guessed; choose day/month/year, month/day/year or year-month-day to
+   match the file.
+5. **Match columns:** the app tries to match headers such as `Name`, `Lead Status` or `Mobile` to
+   known fields. Check each match. Unmatched columns can be kept as extra record information, but
+   they will not automatically affect reports.
+6. **Check the data:** the app validates every row. It does not save at this step.
+7. **Review the result groups:** check new rows, updates, unchanged rows, possible duplicates and
+   errors. For an update, read the old and new values.
+8. **Fix or decide:** download the error rows if needed, correct the source spreadsheet, and upload it
+   again. If a value such as a stage or source is unfamiliar, an authorized user can map it to the
+   right MIS value.
+9. **Save only after review:** choose **Save to MIS...** and confirm. The save is all-or-nothing for
+   that import.
+
+**Think before saving:** a saved import cannot be undone with an on-screen undo button. If you are not
+sure about a row or update, stop and ask an administrator to review it first. A failed import is
+rolled back automatically; a successfully saved import must be corrected with a follow-up import or
+by an authorized administrator.
+
+### What the important import columns do
+
+- **Record ID / `external_id`:** use the stable ID from the source CRM. It is strongly recommended
+  for leads and required for income. It lets later exports update the same record.
+- **Enquiry date:** when a lead first came in. It cannot be a future date.
+- **Source:** for example Google Ads, Meta Ads, Website, Referral or Walk-in. Unknown names must be
+  mapped; they are not silently changed to "Other".
+- **Current stage:** the lead's current point in its pipeline.
+- **Stage date:** optional. If the CRM can supply the date a stage was reached, include it. This makes
+  historical stage reporting more accurate.
+- **Assigned to:** a text value from the CRM. Recruitment team reports group by this text; it is not
+  automatically connected to a MIS login account.
+- **Payment date and amount paid:** actual receipts. Collected income is counted by payment date, not
+  by the date the income was expected.
+
+### Errors, warnings and duplicates
+
+- An **error** means the row cannot be imported as-is, for example a missing required field, invalid
+  date, unknown stage/source or negative amount.
+- A **warning** means check the row carefully. Examples include an unusual phone/email or a lost
+  lead without a reason.
+- A **possible duplicate** is not automatically a new person. If there is no record ID and the phone
+  or email matches another record, investigate before choosing to import it as new.
+- If the same record ID is already in MIS, the app may update it. Fields missing from the new file do
+  not erase existing values.
+- Formulas are not calculated during import. Use ordinary values in the spreadsheet.
+- Default limits are 10 MB per file and 20,000 rows. An administrator can change the limits.
+
+### Import history
+
+Open **Data -> Import history** to see earlier uploads, who uploaded them, the data-as-of date and
+the results. Open a batch for row-level outcomes. Depending on the result, you can download the
+original file or rows that need fixing, and resume an interrupted import.
+
+## 6. Recruitment pages
+
+### Candidate leads
+
+The candidate page shows enquiry totals, Google/Meta/other source comparisons, pipeline stages,
+charts and a table of leads. Use the date filter to change the reporting period. The list can show
+leads **enquired in the period** or **all** leads. Select a name to open its details and stage history.
+
+An authorized user can choose **Add candidate** to enter one record by hand. Name, enquiry date,
+source and stage are required. Phone, email, job role, location and notes are optional. If a possible
+match is found by phone or email, check it before confirming a separate record.
+
+### Employer leads and Other HR services
+
+These pages work like Candidate leads, but their details and pipeline stages are different:
+
+- **Employer leads:** employer, contact, positions, fee/payment model, proposal, agreement,
+  recruitment activity, placements and joining.
+- **Other HR services:** employer, service type, consultation, commercial discussion, proposal,
+  agreement, follow-up and conversion.
+
+Select **Add employer** or **Add HR service** to enter a record by hand. Required fields are marked
+on the form. Select a name in the list to inspect its details and history.
+
+### Recruitment stage names
+
+Default candidate stages are **New Enquiry -> Contacted -> Screening -> Registered -> Suitable for
+Vacancy -> CV Shared -> Interview -> Selected -> Joined**.
+
+Default employer stages are **New Enquiry -> Contacted -> Requirement Received -> Fee Discussion ->
+Payment Model Agreed -> Proposal Sent -> Agreement Signed -> Recruitment Active -> Placement ->
+Joining Confirmed**.
+
+Default HR-service stages are **New Enquiry -> Contacted -> Consultation -> Commercial Discussion ->
+Proposal Sent -> Agreement Signed -> Follow-up -> Converted**.
+
+Each type can also have side statuses such as **On Hold**, **Rejected**, **Not Interested** and
+**Lost**. HR services also use **Not Converted**. An administrator can adjust the configured labels
+and order.
+
+### Stage history in plain language
+
+The first time a lead appears in an import, the app knows it had reached its current stage by the
+export date, but may not know the exact day it reached that stage. Later imports can show that a stage
+changed between two export dates. If the CRM provides a real stage date, include it for the most
+accurate reports. Regular, consistently dated exports improve the history over time.
+
+## 7. Dashboard and reports
+
+### Dashboard
+
+The dashboard follows the selected date range. It includes:
+
+- candidate, employer and HR-service enquiries;
+- overall conversion rate;
+- candidates joined and employer placements;
+- collected recruitment income and target achievement;
+- charts and the latest-import freshness indicator.
+
+Some cards link to the matching lead or income page. If the dashboard says there is no data, first
+check the date filter and whether an import has been saved.
+
+### Weekly MIS
+
+The Weekly MIS summarizes recruitment and Business Development activity for one week. Use the week
+arrows to move backward or forward and **Export** to download the report. It includes lead stages,
+HR-service details, non-conversion reasons, team performance and a BD summary when data exists.
+
+Recruitment enquiries are counted by enquiry date. A stage is counted when the lead first reached it
+in the period (or a later stage). Collected income is counted by payment date. Currencies are not
+added together. Team performance uses the imported **Assigned to** text.
+
+If the page warns that the latest import is old, upload a newer CRM export before relying on the
+week's stage-change figures.
+
+### Monthly MIS
+
+The Monthly MIS compares the selected month with the previous month and also shows quarter-to-date
+and financial-year-to-date figures. The financial year starts in April by default. Some "current
+snapshot" rows (such as open pipeline and outstanding items) use the latest imported data rather than
+being added up across the quarter.
+
+### Reports and exports
+
+Open **Data -> Reports and exports** to download:
+
+- Weekly and monthly reports as Excel or CSV;
+- candidate, employer and HR-service lead lists;
+- recruitment income and payment details;
+- recruitment outstanding balances;
+- Business Development invoice balances; and
+- the import template.
+
+For PDF, open the Weekly or Monthly MIS, export the report, and use your browser's **Print -> Save
+as PDF**. Downloaded spreadsheets protect values that could otherwise be interpreted as formulas.
+
+## 8. Income and targets
+
+This area is for **recruitment MIS income**. It is separate from the Business Development invoice and
+payment workflow.
+
+- Income can be imported from Excel/CSV or added/edited by a user with permission.
+- A record has an ID, income date, income type, status, amount and currency; it can also include an
+  invoice date, related lead and notes.
+- The statuses are **Proposed**, **Expected**, **Invoiced**, **Partly paid**, **Paid** and **Cancelled**.
+- Payment dates and amounts describe actual receipts. More than one payment can be recorded for an
+  income item through imports.
+- Proposed, expected and invoiced values are shown separately. They do **not** count as collected.
+- Collected income is counted on the date money was received.
+- Targets can be entered for a month, quarter or financial year, for a specific income type and
+  currency. Targets can also be imported.
+- INR, AED, USD and SGD are enabled by default. The app keeps currencies separate. Combined totals
+  are shown only when an administrator has entered and verified an exchange rate.
+
+## 9. Business Development: from company to payment
+
+The BD workflow is separate from the recruitment lead lists. A typical journey is:
+
+**Company -> Enquiry -> Follow-ups -> Quotation -> Work order -> Invoice -> Payment**
+
+### Companies
+
+Open **Companies** to search the directory or add a company. Add a name first; industry, contact,
+phone, email, address and notes are optional. If the app shows a possible duplicate, open the
+existing company and check before confirming a new one.
+
+Open a company name to see its enquiries and financial balance, and (if your role allows) add an
+enquiry or update company information.
+
+### Enquiries and follow-ups
+
+An enquiry belongs to a company and describes what the company needs. It can include the service,
+source, contact, assigned employee, priority and notes. Use the **due today**, **overdue** and
+**upcoming** follow-up queues to decide what to do next.
+
+Record each follow-up with its date, outcome and notes. A **Callback Requested** outcome needs a
+next action. Three **No Response** attempts close the enquiry as **Closed - No Response**. Closed or
+not-interested enquiries need an authorized, audited reopen before more follow-ups can be added.
+
+Common enquiry statuses are **New**, **Follow-up Required**, **Interested**, **Quoted**,
+**Work Confirmed**, **Not Interested** and **Closed - No Response**.
+
+### Quotations
+
+Create a draft quotation from an enquiry. Add clear line descriptions, quantities and amounts; check
+the total, discount/tax and validity date. Mark the quotation **Sent** when it has been sent to the
+company. Record the decision as **Accepted**, **Rejected** or **Expired**.
+
+Accepting a quotation creates one work order automatically. It does not create an invoice or payment.
+
+### Work orders
+
+Work orders are created from accepted quotations. Open a work order to see its company, agreed
+amount, assignment, schedule and history. Authorized users can set the status to **Not Started**,
+**In Progress**, **On Hold**, **Completed** or **Cancelled**, add a note, and record schedule dates.
+
+### Invoices
+
+Once work has started, an authorized finance user can issue an invoice from the work-order page for
+part or all of the remaining agreed amount. The work cannot be **Not Started** or **Cancelled**.
+Check the invoice number, invoice date, optional due date and amount carefully: an issued invoice
+cannot be edited or deleted. The invoice register shows total, paid/allocated and outstanding
+amounts. Statuses include **Unpaid**, **Outstanding**, **Overdue**, **Partially paid** and **Paid**.
+
+### Payments
+
+Record the date, amount, currency, method and reference for money received from a company. Then
+allocate the receipt to one or more eligible invoices. A payment that is not allocated remains
+**unapplied** and does not count as collected against an invoice until allocated.
+
+Payments and allocations are financial records. If one is wrong, use the authorized **Reverse**
+action with a reason. A reversal is recorded as a correction; it is not silently erased.
+
+### BD dashboard and settings
+
+The BD dashboard links to important queues and summarizes pipeline counts and financial balances
+separately by currency. **BD settings** controls the BD lead-source and service-type lists. These
+settings are distinct from the recruitment settings.
+
+## 10. Administration and account security
+
+### Roles
+
+| Role | Plain-language access |
+|---|---|
+| Administrator | Full access, including users, settings and audit logs. |
+| MIS Manager | Recruitment imports/reports/targets and most BD management/finance tasks. |
+| Employee | Assigned BD enquiries and related permitted work; no recruitment reports by default. |
+| Viewer | Read-only dashboards, reports and BD pages. |
+
+Access to specific data can still depend on assignment. Ask an administrator if you need a feature
+that your current role does not show.
+
+### User management
+
+An administrator can add a user with a name, email and role, generate or enter a temporary password,
+change roles, reset passwords or deactivate accounts. There is no public registration. Resetting a
+password signs the user out of existing sessions. Share a temporary password securely, not in a
+public channel.
+
+The login page has a **Forgot password?** link. If no email arrives or email recovery is unavailable,
+ask an administrator to reset the account in **Administration -> User management**. The user's
+username is their email address.
+
+### Account security
+
+Open **Account security** from your account menu to set up an authenticator app. Save the recovery
+codes somewhere safe. Each recovery code is one-time-use. Never send an authenticator code or
+recovery code to another person.
+
+### Settings
+
+Administrators can manage:
+
+- **Stages:** stage labels, order, active state and report labels;
+- **Sources:** source names and aliases used by CRM exports;
+- **Lists:** HR-service types, non-conversion reasons and payment models;
+- **Currencies:** enabled currencies and exchange rates (only verified rates support conversion);
+- **Reporting rules:** week start, financial-year start, time zone, currency and import limits; and
+- **Column matching:** saved rules that help recognize the same spreadsheet headers next time.
+
+Make settings changes carefully. Stage order and reporting labels affect how reports are read.
+Recruitment settings do not automatically change the separate BD service/source lists.
+
+### Audit logs
+
+Audit logs show recorded actions, who performed them and when. Administrators can use them to review
+important changes. The page shows the latest 2,000 entries.
+
+## 11. Good habits
+
+1. Keep a backup of the original CRM export.
+2. Include a stable record ID in every recurring lead export.
+3. Use the same date format and export schedule each time.
+4. Do not mix candidates, employers, income and targets in one upload; select the matching data type.
+5. Review every error, duplicate and update before saving.
+6. Keep actual payments separate from expected income.
+7. Never add amounts in different currencies as if they were the same currency.
+8. Do not put passwords, authenticator codes or private credentials in spreadsheet notes.
+9. Use the minimum personal data needed for the business task.
+10. Ask an administrator before changing stages, currencies or reporting rules.
+
+## 12. Common problems
+
+| What you see | What to try |
+|---|---|
+| A page says there is no data | Check the date range. Confirm the file was saved, not merely checked. |
+| A stage or source is flagged as unknown | Ask an authorized user to map it to the correct MIS value. |
+| Rows appear as updates | Check the record IDs and compare old/new values before saving. |
+| A possible duplicate appears | Open the existing lead/company and decide whether it is truly a different record. |
+| Dates look wrong | Re-upload and select the correct date format. Do not rely on the app to guess. |
+| A target does not show | Check its period, income type, currency and the selected date range. |
+| A payment is not reducing an invoice balance | Check that it is allocated to that invoice in the same currency. |
+| A menu item is missing | Your role may not have permission. Ask an administrator. |
+| A password-reset email does not arrive | Check the correct inbox and spam folder; otherwise ask an administrator to reset it. |
+| You are unsure whether a change is safe | Do not confirm it yet. Ask an administrator to review the import or financial action. |
+
+## 13. Small glossary
+
+- **Lead / enquiry:** a possible candidate, employer or service opportunity.
+- **Stage:** the current step in a lead's journey.
+- **Source:** where the lead came from, such as Google Ads or Referral.
+- **Record ID:** a stable ID from the source CRM that lets repeated exports refer to the same lead.
+- **Import batch:** one uploaded file and its review/save history.
+- **Snapshot:** a picture of the CRM data as of one export date.
+- **Target:** the amount the team plans to collect in a period and currency.
+- **Collected:** money actually received, based on the recorded payment date (and, for BD, invoice allocation).
+- **Unapplied payment:** a company receipt not yet allocated to an invoice.
+- **Reversal:** an auditable correction to a financial record, rather than deleting history.
+
+## 14. Which environment should I use?
+
+An **environment** is a separate copy of the app and its data. A record created in one environment
+does not automatically appear in another.
+
+| Environment | Address | What it is for |
+|---|---|---|
+| Production | [meptor-mis.vercel.app](https://meptor-mis.vercel.app) | The live system. Treat every saved import and financial record as real. Do not use it to practice. |
+| Local development | `http://localhost:3000` | A developer's separate, usually empty copy. |
+| Local demo | `http://localhost:3001` | A separate copy filled with a much larger set of synthetic examples. It is not needed for the three-row workbook exercise. |
+
+The local addresses work only when a developer has started those local environments. Ask your
+administrator which training environment is available before importing the practice file.
+
+## 15. More help
+
+- [Small candidate practice workbook](./samples/Meptor-MIS-simple-candidates.xlsx)
+- [Excel import reference](./EXCEL-IMPORT.md)
+- [Business Development walkthrough](./DEMO_WALKTHROUGH.md)
+- [Local development guide](./LOCAL-DEVELOPMENT.md)
+- [Architecture and technical overview](./ARCHITECTURE.md)
+- [Deployment guide for administrators](./DEPLOYMENT.md)
+
+For everyday use, start with the small practice workbook and the relevant page in this guide. For
+production access, data corrections or role changes, contact the Meptor MIS administrator.

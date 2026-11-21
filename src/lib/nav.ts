@@ -1,6 +1,6 @@
-import type { Permission } from "@/lib/permissions"
+import type { Permission, Role } from "@/lib/permissions"
 
-export type NavItem = { title: string; href: string; icon: string; permission: Permission }
+export type NavItem = { title: string; href: string; icon: string; permission: Permission; hideFor?: Role[] }
 export type NavGroup = { label: string; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
@@ -32,6 +32,7 @@ export const NAV: NavGroup[] = [
       { title: "Quotations", href: "/quotations", icon: "file-text", permission: "bd:view" },
       { title: "Work orders", href: "/work", icon: "clipboard-check", permission: "bd:view" },
       { title: "Invoices", href: "/invoices", icon: "receipt", permission: "bd:view" },
+      { title: "Payments", href: "/payments", icon: "wallet", permission: "bd:view", hideFor: ["employee"] },
     ],
   },
   {

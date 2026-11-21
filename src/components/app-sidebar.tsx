@@ -119,7 +119,7 @@ export function SidebarNav({ role }: { role: Role }) {
   return (
     <>
       {NAV.map((group) => {
-        const items = group.items.filter((i) => can(role, i.permission))
+        const items = group.items.filter((i) => can(role, i.permission) && !i.hideFor?.includes(role as Role))
         if (!items.length) return null
         return (
           <SidebarGroup key={group.label}>
@@ -178,6 +178,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/account/security" />}>Account security</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
               {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
               {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}

@@ -43,8 +43,8 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
     await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
     return { ok: true }
   } catch (e) {
-    // Never swallow silently: operators need the cause in the server log (message only - no input, no secrets).
-    console.error("[setup] initial administrator creation failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown error")
+    // Keep only the error type; adapter messages can include user data or query details.
+    console.error("[setup] initial administrator creation failed:", e instanceof Error ? e.name : "UnknownError")
     return { ok: false, error: "The administrator could not be created. Please try again." }
   }
 }

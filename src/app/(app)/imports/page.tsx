@@ -13,6 +13,7 @@ import type { SearchParams } from "@/lib/period"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { ImportWizard } from "./import-wizard"
+import { withUserContext } from "@/db/rls"
 
 export const metadata: Metadata = { title: "Excel imports" }
 
@@ -29,7 +30,7 @@ export default function ImportsPage(props: Props) {
 async function Content({ searchParams }: Props) {
   const user = await requirePage("imports:manage")
   const sp = await searchParams
-  const [cfg, settings] = await Promise.all([getConfig(), getSettings()])
+  const [cfg, settings] = await withUserContext(user.id, () => Promise.all([getConfig(), getSettings()]))
   const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"
   return (
     <PageContainer>

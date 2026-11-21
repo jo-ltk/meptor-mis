@@ -20,9 +20,11 @@
     "env:init": "node scripts/init-env.mjs",
     "test:e2e": "playwright test",
     "test:e2e:pg": "tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts",
+    "test:e2e:staging": "playwright test --config playwright.staging.config.ts",
     "env:check": "tsx scripts/check-production-env.ts",
     "storage:check": "tsx scripts/check-storage.ts",
-    "storage:backup": "tsx scripts/backup-storage.ts"
+    "storage:backup": "tsx scripts/backup-storage.ts",
+    "storage:inventory": "tsx --env-file-if-exists=.env.local scripts/storage-inventory.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -36,6 +38,7 @@
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
+    "jose": "^6.2.18",
     "lucide-react": "^1.74.0",
     "next": "16.4.6",
     "next-themes": "^0.4.6",

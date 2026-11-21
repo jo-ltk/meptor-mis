@@ -4,22 +4,24 @@ import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
-import { getSettings } from "@/lib/settings"
+import { getDataMode, getSettings } from "@/lib/settings"
 import { MisEngine, type RLead } from "./engine"
 
 export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } = {}) {
-  const settings = await getSettings(db)
+  const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+  // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
+  const demoFlag = dataMode === "demo"
   const [stages, leadRows, hrRows, sources, events, income, payments, targets, fx, [last]] = await Promise.all([
     db.select().from(s.stageDefinitions),
-    db.select().from(s.leads),
+    db.select().from(s.leads).where(eq(s.leads.isDemo, demoFlag)),
     db.select().from(s.hrServiceLeads),
     db.select().from(s.leadSources),
     db.select().from(s.leadStageEvents),
-    db.select().from(s.incomeEntries),
+    db.select().from(s.incomeEntries).where(eq(s.incomeEntries.isDemo, demoFlag)),
     db.select().from(s.incomePayments),
-    db.select().from(s.targets),
+    db.select().from(s.targets).where(eq(s.targets.isDemo, demoFlag)),
     db.select().from(s.exchangeRates),
-    db.select({ d: max(s.importBatches.reportingDate) }).from(s.importBatches).where(and(eq(s.importBatches.status, "committed"))),
+    db.select({ d: max(s.importBatches.reportingDate) }).from(s.importBatches).where(and(eq(s.importBatches.status, "committed"), eq(s.importBatches.isDemo, demoFlag))),
   ])
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))

@@ -18,12 +18,13 @@
  * server from validated ids and approved routes – never from model output. Chat text is not logged.
  */
 import { getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import { apiError } from "@/lib/api"
 import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
 import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeContext, knowledgeTopics, linksForRole, type KnowledgeAnswer, type KnowledgeEntry } from "@/lib/assistant/knowledge"
 import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
-import { rateLimit } from "@/lib/assistant/rate-limit"
+import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
 import { ChatRequestSchema, LinkSchema, RecordCardSchema, StreamEventSchema, type ChatMessage, type Plan, type StreamEvent } from "@/lib/assistant/schema"
@@ -68,12 +69,20 @@ export async function POST(req: Request) {
   const parsed = ChatRequestSchema.safeParse(body)
   if (!parsed.success) return json(400, parsed.error.issues[0]?.message ?? "Invalid request.")
 
-  const limited = rateLimit(user.id)
+  // Per-instance burst limit, then a shared limit across all serverless instances (60 requests per hour per user).
+  let limited = rateLimit(user.id)
+  if (limited.ok) {
+    try {
+      limited = await dbRateLimit(user.id, 60, 60 * 60_000)
+    } catch {
+      console.warn("[assistant] shared rate-limit store unavailable; per-instance limit applied")
+    }
+  }
   if (!limited.ok) return json(429, `You're sending messages quickly. Please wait ${limited.retryAfter} seconds and try again.`, { "Retry-After": String(limited.retryAfter) })
 
   const messages = parsed.data.messages
   const question = messages.at(-1)!.content
-  const db = getDb()
+  const engine = await withUserContext(user.id, () => loadEngine(getDb()))
   const signal = req.signal
 
   const body$ = new ReadableStream<Uint8Array>({
@@ -147,7 +156,6 @@ export async function POST(req: Request) {
           if (aiError) send({ t: "notice", message: aiErrorMessage(aiError) })
         }
 
-        const engine = await loadEngine(db)
         const labels = stageLabels(engine)
 
         // ── plan (one request; OpenRouter handles model fallback)
@@ -170,7 +178,7 @@ export async function POST(req: Request) {
         }
 
         // ── retrieve (read-only)
-        const result = await retrieve(db, engine, plan)
+        const result = await withUserContext(user.id, () => retrieve(getDb(), engine, plan!))
 
         // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
         if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {

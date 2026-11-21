@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
+import { toast } from "sonner"
 import { EVENT_SOURCE_LABEL, type EventSource, type LeadType } from "@/lib/domain"
-import { getLeadDetail } from "./leads-actions"
+import { getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 
 export type LeadRow = {
   id: string
@@ -37,7 +38,7 @@ const CATEGORY_VARIANT: Record<string, "success" | "destructive" | "warning" | "
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
-export function LeadsTable({ data, type, focusLeadId }: { data: LeadRow[]; type: LeadType; focusLeadId?: string }) {
+export function LeadsTable({ data, type, focusLeadId, canEdit = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean }) {
   const router = useRouter()
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
@@ -192,6 +193,26 @@ export function LeadsTable({ data, type, focusLeadId }: { data: LeadRow[]; type:
                       </div>
                     ))}
                 </dl>
+                {canEdit && <details className="rounded-md border p-3">
+                  <summary className="cursor-pointer font-medium text-primary">Edit this record</summary>
+                  <form onSubmit={async(e)=>{e.preventDefault();const result=await updateRecruitmentLead(new FormData(e.currentTarget));if(result.ok){toast.success("Record updated.");setOpen(null);router.refresh()}else toast.error(result.error)}} className="mt-3 grid gap-3">
+                    <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/>
+                    <label className="grid gap-1">Name<input className="h-9 rounded-md border bg-card px-3" name="name" required maxLength={180} defaultValue={detail.lead.name}/></label>
+                    <label className="grid gap-1">Enquiry date<input className="h-9 rounded-md border bg-card px-3" type="date" name="enquiryDate" required defaultValue={detail.lead.enquiryDate}/></label>
+                    <label className="grid gap-1">Lead source<select className="h-9 rounded-md border bg-card px-3" name="sourceId" defaultValue={detail.lead.sourceId ?? ""} required><option value="">Choose source</option>{detail.sources.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+                    <label className="grid gap-1">Current stage<select className="h-9 rounded-md border bg-card px-3" name="stageId" defaultValue={detail.lead.stageId}>{detail.stages.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+                    <label className="grid gap-1">Contact person<input className="h-9 rounded-md border bg-card px-3" name="contactPerson" defaultValue={detail.lead.contactPerson ?? ""} maxLength={180}/></label>
+                    <label className="grid gap-1">Phone<input className="h-9 rounded-md border bg-card px-3" name="phone" defaultValue={detail.lead.phone ?? ""} maxLength={80}/></label>
+                    <label className="grid gap-1">Email<input className="h-9 rounded-md border bg-card px-3" type="email" name="email" defaultValue={detail.lead.email ?? ""} maxLength={254}/></label>
+                    <label className="grid gap-1">Location<input className="h-9 rounded-md border bg-card px-3" name="location" defaultValue={detail.lead.location ?? ""} maxLength={180}/></label>
+                    {type === "candidate" && <label className="grid gap-1">Job role<input className="h-9 rounded-md border bg-card px-3" name="jobRole" defaultValue={detail.lead.jobRole ?? ""} maxLength={180}/></label>}
+                    {type === "employer" && <><label className="grid gap-1">Positions required<input className="h-9 rounded-md border bg-card px-3" name="positionsRequired" defaultValue={detail.lead.positionsRequired ?? ""} maxLength={100}/></label><label className="grid gap-1">Payment model<input className="h-9 rounded-md border bg-card px-3" name="paymentModel" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/></label><label className="grid gap-1">Fee discussion<input className="h-9 rounded-md border bg-card px-3" name="feeDiscussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/></label></>}
+                    {type === "hr_service" && <><label className="grid gap-1">Service type<input className="h-9 rounded-md border bg-card px-3" name="serviceType" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/></label><label className="grid gap-1">Conversion status<input className="h-9 rounded-md border bg-card px-3" name="conversionStatus" defaultValue={detail.lead.hr?.conversionStatus ?? ""} maxLength={100}/></label><label className="grid gap-1">Follow-up date<input className="h-9 rounded-md border bg-card px-3" type="date" name="followUpDate" defaultValue={detail.lead.hr?.followUpDate ?? ""}/></label></>}
+                    <label className="grid gap-1">Non-conversion reason<input className="h-9 rounded-md border bg-card px-3" name="nonConversionReason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/></label>
+                    <label className="grid gap-1">Notes<textarea className="min-h-20 rounded-md border bg-card px-3 py-2" name="notes" defaultValue={detail.lead.notes ?? ""} maxLength={4000}/></label>
+                    <Button type="submit">Save changes</Button>
+                  </form>
+                </details>}
                 <div className="space-y-2">
                   <h3 className="text-label font-semibold">Stage history</h3>
                   {detail.events.length ? (

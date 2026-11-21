@@ -11,6 +11,7 @@
  */
 import fs from "node:fs"
 import path from "node:path"
+import { AsyncLocalStorage } from "node:async_hooks"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import * as schema from "./schema"
 
@@ -21,6 +22,12 @@ export type DbOrTx = Db | Tx
 type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; ready: Promise<void> }
 
 const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder }
+const scopedTransaction = new AsyncLocalStorage<Tx>()
+
+/** Run all getDb() calls in the callback on the already-authenticated transaction. */
+export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
+  return scopedTransaction.run(tx, fn)
+}
 
 export function databaseUrl(): string {
   return process.env.DATABASE_URL || "pglite:./.data/pglite"
@@ -54,7 +61,15 @@ function acquireLock(dir: string) {
   process.once("exit", release)
 }
 
-function createHolder(url: string): Holder {
+/** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
+export function poolMax(kind: "app" | "auth", env: Record<string, string | undefined> = process.env) {
+  const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
+  const fallback = kind === "auth" ? 2 : 3
+  const n = Math.floor(Number(raw))
+  return Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
+}
+
+function createHolder(url: string, kind: "app" | "auth" = "app"): Holder {
   if (url.startsWith("pglite:")) {
     const target = url.slice("pglite:".length)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -78,7 +93,7 @@ function createHolder(url: string): Holder {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
   const sql = postgres(url, {
-    max: Number(process.env.DATABASE_POOL_MAX || 5),
+    max: poolMax(kind),
     // Supabase transaction pooler (port 6543) does not support prepared statements.
     prepare: process.env.DATABASE_PREPARE === "true",
     // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
@@ -104,12 +119,14 @@ export function getAuthDb(): Db {
   const url = process.env.AUTH_DATABASE_URL
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")
-  if (!g.__misAuthDb) g.__misAuthDb = createHolder(url)
+  if (!g.__misAuthDb) g.__misAuthDb = createHolder(url, "auth")
   return g.__misAuthDb.db
 }
 
 /** The shared database instance. */
 export function getDb(): Db {
+  const tx = scopedTransaction.getStore()
+  if (tx) return tx as unknown as Db
   return holder().db
 }
 

@@ -19,6 +19,8 @@ vi.mock("@/lib/session", async () => {
     PermissionError,
     SessionEndedError,
     getCurrentUser: async () => (authState.signedOut ? null : authState.currentUser),
+    getRequestUser: () => undefined,
+    withRequestUser: async (_user: unknown, fn: () => Promise<unknown>) => fn(),
     requirePermission: async (permission: Parameters<typeof can>[1]) => {
       if (!can(authState.currentUser.role, permission)) throw new PermissionError("Forbidden")
       return authState.currentUser
@@ -70,8 +72,8 @@ beforeAll(async () => {
   ;[enquiryA] = await db.insert(s.bdEnquiries).values({ companyId: companyA.id, enquiryDate: "2026-11-19", description: "Assigned to Employee A", status: "Interested", assigneeId: users[2].id, createdBy: users[0].id }).returning()
   ;[enquiryB] = await db.insert(s.bdEnquiries).values({ companyId: companyB.id, enquiryDate: "2026-11-19", description: "Assigned to Employee B", status: "New", assigneeId: users[3].id, createdBy: users[0].id }).returning()
 
-  const [quoteA] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QA", companyId: companyA.id, enquiryId: enquiryA.id, quoteDate: "2026-11-19", amountMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
-  const [quoteB] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QB", companyId: companyB.id, enquiryId: enquiryB.id, quoteDate: "2026-11-19", amountMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
+  const [quoteA] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QA", companyId: companyA.id, enquiryId: enquiryA.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
+  const [quoteB] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QB", companyId: companyB.id, enquiryId: enquiryB.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
   ;[workA] = await db.insert(s.bdWorkOrders).values({ orderNumber: "ACCESS-WA", companyId: companyA.id, enquiryId: enquiryA.id, quotationId: quoteA.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[2].id, status: "In Progress", createdBy: users[0].id }).returning()
   ;[workB] = await db.insert(s.bdWorkOrders).values({ orderNumber: "ACCESS-WB", companyId: companyB.id, enquiryId: enquiryB.id, quotationId: quoteB.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[3].id, status: "In Progress", createdBy: users[0].id }).returning()
   ;[invoiceA] = await db.insert(s.bdInvoices).values({ invoiceNumber: "ACCESS-IA", companyId: companyA.id, workOrderId: workA.id, invoiceDate: "2026-11-19", amountMinor: 100000, currency: "INR", createdBy: users[0].id }).returning()

@@ -42,7 +42,8 @@ async function as(user, stmt, params = []) {
   }
 }
 function check(name, cond, detail) {
-  cond ? pass++ : fail++
+  if (cond) pass++
+  else fail++
   console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  -> " + JSON.stringify(detail)}`)
 }
 let r

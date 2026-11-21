@@ -10,6 +10,7 @@ import { getSettings } from "@/lib/settings"
 import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
+import { withUserContext } from "@/db/rls"
 
 export const metadata: Metadata = { title: "Audit logs" }
 
@@ -22,9 +23,10 @@ export default function AuditPage() {
 }
 
 async function Content() {
-  await requirePage("audit:view")
-  const settings = await getSettings()
-  const rows = await getDb().select().from(s.auditLogs).orderBy(desc(s.auditLogs.createdAt)).limit(2000)
+  const user = await requirePage("audit:view")
+  const [settings, rows] = await withUserContext(user.id, () => Promise.all([
+    getSettings(), getDb().select().from(s.auditLogs).orderBy(desc(s.auditLogs.createdAt)).limit(2000),
+  ]))
   return (
     <PageContainer>
       <PageHero

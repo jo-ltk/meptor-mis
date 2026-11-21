@@ -6,10 +6,12 @@ import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { fileResponse, toXlsx } from "@/lib/export"
 import { requirePermission } from "@/lib/session"
+import { withUserContext } from "@/db/rls"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requirePermission("reports:view")
+    const user = await requirePermission("reports:view")
+    return await withUserContext(user.id, async () => {
     const id = z.uuid().parse((await params).id)
     const db = getDb()
     const [batch] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, id))
@@ -39,6 +41,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     }))
     const buf = await toXlsx([{ name: "Rows not imported", columns, rows: data }])
     return fileResponse(buf, `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx`, "xlsx")
+    })
   } catch (e) {
     return apiError(e)
   }

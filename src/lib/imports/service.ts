@@ -13,7 +13,7 @@
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Re-importing the same file finds every row "unchanged".
  */
-import { and, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm"
 import type { Db, DbOrTx, Tx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn, type DateFormat, type ISODate } from "@/lib/dates"
@@ -397,6 +397,10 @@ export async function stageImport(db: Db, p: StageParams) {
       await tx.delete(s.importRows).where(eq(s.importRows.batchId, id))
       await tx.update(s.importBatches).set(batchValues).where(eq(s.importBatches.id, id))
     } else {
+      // Re-checking the same file (e.g. after going back in the wizard) supersedes this user's earlier staged batch of
+      // that file, so only one staged copy can ever be committed.
+      await tx.update(s.importBatches).set({ status: "cancelled", errorMessage: "Superseded by a newer check of the same file." })
+        .where(and(eq(s.importBatches.fileHash, p.fileHash), eq(s.importBatches.dataType, p.dataType), eq(s.importBatches.uploadedBy, p.userId), eq(s.importBatches.status, "staged")))
       const [b] = await tx.insert(s.importBatches).values(batchValues).returning({ id: s.importBatches.id })
       id = b.id
     }
@@ -433,45 +437,62 @@ export async function stageImport(db: Db, p: StageParams) {
 export type CommitOptions = { batchId: string; userId: string; userEmail?: string | null; includeRowIds?: number[]; applyUpdates?: boolean; acknowledgeDuplicateFile?: boolean }
 
 export async function commitBatch(db: Db, o: CommitOptions) {
-  const applyUpdates = o.applyUpdates ?? true
+  const MAX_CHUNKS_PER_REQUEST=5
+  const first = await db.transaction(async (tx) => {
+    const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, o.batchId)).for("update")
+    if (!batch) throw new ImportError("This import was not found.")
+    if (batch.status === "committed") throw new ImportError("This import has already been saved. Nothing was changed.")
+    if (batch.status !== "staged" && batch.status !== "committing") throw new ImportError("This import was cancelled and cannot be saved. Please check the file again.")
+    if (batch.status === "staged") {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${batch.fileHash}`}))`)
+      const [twin] = await tx.select({id:s.importBatches.id}).from(s.importBatches).where(and(eq(s.importBatches.fileHash,batch.fileHash),eq(s.importBatches.status,"committed"),sql`${s.importBatches.id} <> ${batch.id}`)).limit(1)
+      if ((batch.duplicateOfBatchId || twin) && !o.acknowledgeDuplicateFile) throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
+      if(o.includeRowIds?.length) await tx.update(s.importRows).set({decision:"include"}).where(and(eq(s.importRows.batchId,batch.id),eq(s.importRows.status,"possible_duplicate"),inArray(s.importRows.id,o.includeRowIds)))
+      await tx.update(s.importBatches).set({status:"committing",errorMessage:null,committedBy:o.userId,applyUpdates:o.applyUpdates??true}).where(eq(s.importBatches.id,batch.id))
+    }
+    return batch
+  })
+  const batch = { ...first, status: "committing" }
+  const applyUpdates = first.status === "committing" ? first.applyUpdates : (o.applyUpdates ?? true)
   try {
-    return await db.transaction(async (tx) => {
-      const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, o.batchId)).for("update")
-      if (!batch) throw new ImportError("This import was not found.")
-      if (batch.status === "committed") throw new ImportError("This import has already been saved. Nothing was changed.")
-      if (batch.status !== "staged") throw new ImportError("This import was cancelled or failed and cannot be saved. Please upload the file again.")
-      if (batch.duplicateOfBatchId && !o.acknowledgeDuplicateFile) throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
-
-      if (o.includeRowIds?.length) {
-        await tx
-          .update(s.importRows)
-          .set({ decision: "include" })
-          .where(and(eq(s.importRows.batchId, batch.id), eq(s.importRows.status, "possible_duplicate"), inArray(s.importRows.id, o.includeRowIds)))
+    const dt=batch.dataType as DataType
+    if(!isLeadType(dt)&&dt!=="income"&&dt!=="targets")throw new ImportError("This import type cannot be committed.")
+    // Each bounded transaction atomically saves a chunk and its row results. A retry skips rows with results.
+    let chunks=0
+    for(;;){
+      const done=await db.transaction(async(tx)=>{
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${batch.fileHash}`}))`)
+        const [current]=await tx.select().from(s.importBatches).where(eq(s.importBatches.id,batch.id)).for("update")
+        if(!current||current.status!=="committing")throw new ImportError("This import is no longer in progress.")
+        const rows=await tx.select().from(s.importRows).where(and(eq(s.importRows.batchId,batch.id),sql`${s.importRows.result} is null`)).orderBy(asc(s.importRows.rowNumber)).limit(100)
+        if(!rows.length)return true
+        const stats={inserted:0,updated:0,unchanged:0,skipped:0,rejected:0}
+        if(isLeadType(dt))await commitLeads(tx,current,rows,dt,applyUpdates,stats)
+        else if(dt==="income")await commitIncome(tx,current,rows,applyUpdates,stats)
+        else await commitTargets(tx,current,rows,applyUpdates,o.userId,stats)
+        return false
+      })
+      if(done)break
+      if(++chunks>=MAX_CHUNKS_PER_REQUEST){
+        const remaining=await db.select({id:s.importRows.id}).from(s.importRows).where(and(eq(s.importRows.batchId,batch.id),sql`${s.importRows.result} is null`)).limit(1)
+        if(remaining.length){
+          const completed=await db.select({result:s.importRows.result}).from(s.importRows).where(eq(s.importRows.batchId,batch.id))
+          return {inserted:completed.filter(x=>x.result==="inserted").length,updated:completed.filter(x=>x.result==="updated").length,unchanged:completed.filter(x=>x.result==="unchanged").length,skipped:completed.filter(x=>x.result==="skipped").length,rejected:completed.filter(x=>x.result==="rejected").length,complete:false}
+        }
       }
-      const rows = await tx.select().from(s.importRows).where(eq(s.importRows.batchId, batch.id)).orderBy(s.importRows.rowNumber)
-      const stats = { inserted: 0, updated: 0, unchanged: 0, skipped: 0, rejected: 0 }
-      const dt = batch.dataType as DataType
-      if (isLeadType(dt)) await commitLeads(tx, batch, rows, dt, applyUpdates, stats)
-      else if (dt === "income") await commitIncome(tx, batch, rows, applyUpdates, stats)
-      else if (dt === "targets") await commitTargets(tx, batch, rows, applyUpdates, o.userId, stats)
-
-      await tx
-        .update(s.importBatches)
-        .set({ status: "committed", committedAt: new Date(), committedBy: o.userId })
-        .where(eq(s.importBatches.id, batch.id))
-      await audit(
-        { userId: o.userId, userEmail: o.userEmail, action: "import.commit", entity: "import_batch", entityId: batch.id, details: { dataType: dt, file: batch.originalFilename, ...stats } },
-        tx
-      )
-      return stats
+    }
+    return await db.transaction(async(tx)=>{
+      const [current]=await tx.select().from(s.importBatches).where(eq(s.importBatches.id,batch.id)).for("update")
+      if(!current||current.status!=="committing")throw new ImportError("This import is no longer in progress.")
+      const rows=await tx.select({result:s.importRows.result}).from(s.importRows).where(eq(s.importRows.batchId,batch.id))
+      if(rows.some(r=>r.result===null))throw new ImportError("Some rows remain incomplete. The import was not marked successful; resume it from Import History.")
+      const stats={inserted:rows.filter(x=>x.result==="inserted").length,updated:rows.filter(x=>x.result==="updated").length,unchanged:rows.filter(x=>x.result==="unchanged").length,skipped:rows.filter(x=>x.result==="skipped").length,rejected:rows.filter(x=>x.result==="rejected").length}
+      await tx.update(s.importBatches).set({status:"committed",committedAt:new Date(),committedBy:o.userId,errorMessage:null,newRows:stats.inserted,updatedRows:stats.updated,unchangedRows:stats.unchanged,rejectedRows:stats.rejected}).where(eq(s.importBatches.id,batch.id))
+      await audit({userId:o.userId,userEmail:o.userEmail,action:"import.commit",entity:"import_batch",entityId:batch.id,details:{dataType:dt,file:batch.originalFilename,...stats}},tx)
+      return {...stats,complete:true}
     })
   } catch (e) {
-    if (!(e instanceof ImportError)) {
-      await db
-        .update(s.importBatches)
-        .set({ status: "failed", errorMessage: e instanceof Error ? e.message.slice(0, 1000) : String(e) })
-        .where(and(eq(s.importBatches.id, o.batchId), eq(s.importBatches.status, "staged")))
-    }
+    await db.update(s.importBatches).set({errorMessage:e instanceof Error?e.message.slice(0,1000):"Chunk failed; retry to resume."}).where(and(eq(s.importBatches.id,o.batchId),eq(s.importBatches.status,"committing"))).catch(()=>{})
     throw e
   }
 }

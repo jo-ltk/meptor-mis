@@ -1,8 +1,8 @@
 /**
- * Report exports: /api/exports/weekly?week=…, /monthly?month=…, /leads?type=…, /income
+ * Report exports: /api/exports/weekly?week=…, /monthly?month=…, /leads?type=…, /income, /bd-balances
  * format=xlsx (default) | csv. Requires the reports:export permission. Every export is audit-logged.
  */
-import { asc, eq } from "drizzle-orm"
+import { and, asc, eq, isNull, or } from "drizzle-orm"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
@@ -14,19 +14,25 @@ import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { monthlySheets, weeklySheets } from "@/lib/reporting/exports"
 import { loadEngine } from "@/lib/reporting/load"
 import { monthly, weekly } from "@/lib/reporting/reports"
-import { bdReport } from "@/lib/business-development/service"
+import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requirePermission } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
+import { withUserContext } from "@/db/rls"
+import { withRequestUser } from "@/lib/session"
 
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
     const user = await requirePermission("reports:export")
+    return await withRequestUser(user, () => withUserContext(user.id, async () => {
     const { report } = await params
     const url = new URL(req.url)
     const format = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"
     const settings = await getSettings()
     const today = todayFn(settings.timeZone)
     const demo = (await getDataMode()) === "demo"
+    const includeDemo = url.searchParams.get("records") === "demo"
+    if (includeDemo && user.role !== "admin") return Response.json({ error: "Only an administrator can open the separate demo-record export." }, { status: 403 })
+    const demoFilter = demo || includeDemo
     const stamp = `Generated ${new Date().toLocaleString("en-IN", { timeZone: settings.timeZone })} by ${user.name}${demo ? " – DEMO DATA (synthetic)" : ""}`
     let sheets: SheetSpec[]
     let name: string
@@ -50,7 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
         .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
         .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-        .where(eq(s.leads.leadType, type))
+        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter)))
         .orderBy(asc(s.leads.enquiryDate))
       sheets = [
         {
@@ -94,7 +100,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       name = `Meptor ${LEAD_TYPE_LABEL[type]} leads ${today}`
     } else if (report === "income") {
       const db = getDb()
-      const entries = await db.select().from(s.incomeEntries).orderBy(asc(s.incomeEntries.incomeDate))
+      const entries = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.isDemo, demoFilter)).orderBy(asc(s.incomeEntries.incomeDate))
       const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
       const byEntry = new Map<string, typeof pays>()
       for (const p of pays) byEntry.set(p.incomeEntryId, [...(byEntry.get(p.incomeEntryId) ?? []), p])
@@ -122,7 +128,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             status: INCOME_STATUS_LABEL[e.status as IncomeStatus],
             currency: e.currency,
             amount: Number(e.amount),
-            collected: (byEntry.get(e.id) ?? []).reduce((a, p) => a + Number(p.amount), 0),
+            // Sum in integer paise/fils, then back to 2 decimals: no floating-point noise in the export.
+            collected: (byEntry.get(e.id) ?? []).reduce((a, p) => a + Math.round(Number(p.amount) * 100), 0) / 100,
             invoiceDate: e.invoiceDate ? formatDate(e.invoiceDate) : null,
             related: e.relatedExternalId,
           })),
@@ -136,10 +143,83 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             { key: "amount", header: "Amount", numFmt: "#,##0.00" },
             { key: "reference", header: "Reference" },
           ],
-          rows: pays.map((p) => ({ externalId: ext.get(p.incomeEntryId), date: formatDate(p.paymentDate), currency: p.currency, amount: Number(p.amount), reference: p.reference })),
+          rows: pays.filter((p) => ext.has(p.incomeEntryId)).map((p) => ({ externalId: ext.get(p.incomeEntryId), date: formatDate(p.paymentDate), currency: p.currency, amount: Number(p.amount), reference: p.reference })),
         },
       ]
       name = `Meptor income ${today}`
+    } else if (report === "recruitment-balances") {
+      const db = getDb()
+      const entries = await db.select({ entry: s.incomeEntries, lead: s.leads, hr: s.hrServiceLeads })
+        .from(s.incomeEntries)
+        .leftJoin(s.leads, eq(s.leads.id, s.incomeEntries.relatedLeadId))
+        .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
+        .where(and(eq(s.incomeEntries.isDemo, demoFilter), or(isNull(s.leads.id), eq(s.leads.isDemo, demoFilter))))
+        .orderBy(asc(s.incomeEntries.invoiceDate), asc(s.incomeEntries.externalId))
+      const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
+      const payments = new Map<string, typeof pays>()
+      for (const p of pays) payments.set(p.incomeEntryId, [...(payments.get(p.incomeEntryId) ?? []), p])
+      const rows = entries.flatMap(({ entry, lead, hr }) => {
+        if (!["invoiced", "partly_paid", "paid"].includes(entry.status)) return []
+        const received = (payments.get(entry.id) ?? []).filter((p) => p.paymentDate <= today).reduce((n, p) => n + Math.round(Number(p.amount) * 100), 0) / 100
+        const amount = Number(entry.amount)
+        const outstanding = Math.max(amount - received, 0)
+        if (outstanding <= 0) return []
+        return [{ reference: entry.externalId, type: INCOME_TYPE_LABEL[entry.incomeType as IncomeType], company: entry.incomeType === "employer" ? lead?.name ?? null : null, candidateOrService: entry.incomeType === "employer" ? null : lead?.name ?? null, relatedId: lead?.externalId ?? entry.relatedExternalId, service: hr?.serviceType, invoiceDate: formatDate(entry.invoiceDate ?? entry.incomeDate), currency: entry.currency, amount, received, outstanding }]
+      })
+      sheets = [{ name: "Recruitment balances", title: "Recruitment outstanding balances", notes: [stamp, `As of ${formatDate(today)}. Uses invoice status/date and the existing income payment ledger. Outstanding is invoiced amount less payments received through the report date, floored at zero per invoice. Each row remains in its recorded currency.`], columns: [
+        { key: "reference", header: "Income record" }, { key: "type", header: "Income type" }, { key: "company", header: "Employer / company" }, { key: "candidateOrService", header: "Candidate / HR service" }, { key: "relatedId", header: "Related CRM ID" }, { key: "service", header: "Service" }, { key: "invoiceDate", header: "Invoice date" }, { key: "currency", header: "Currency" }, { key: "amount", header: "Total invoiced", numFmt: "#,##0.00" }, { key: "received", header: "Received", numFmt: "#,##0.00" }, { key: "outstanding", header: "Outstanding", numFmt: "#,##0.00" },
+      ], rows }]
+      name = `Meptor recruitment outstanding balances ${today}`
+    } else if (report === "bd-balances") {
+      // Business Development receivables: every invoice with its balance today, and every payment with its allocation.
+      // Row-level security scopes the data to what this user may see (bd:view); amounts converted from minor units once.
+      const [invoices, payments] = await Promise.all([invoicePage({ all: true }), paymentRegister({ all: true })])
+      const major = (minor: number) => minor / 100
+      const invoiceRows = invoices.rows.map((r) => ({ invoice: r.invoice.invoiceNumber, company: r.company.name, invoiceDate: formatDate(r.invoice.invoiceDate), dueDate: r.invoice.dueDate ? formatDate(r.invoice.dueDate) : null, currency: r.invoice.currency, amount: major(r.invoice.amountMinor), allocated: major(r.allocatedMinor), outstanding: major(r.outstandingMinor), status: r.status }))
+      const invoiceTotals = [...new Set(invoices.rows.map((r) => r.invoice.currency))].sort().map((currency) => {
+        const group = invoices.rows.filter((r) => r.invoice.currency === currency)
+        return { invoice: `TOTAL (${currency})`, company: null, invoiceDate: null, dueDate: null, currency, amount: major(group.reduce((n, r) => n + r.invoice.amountMinor, 0)), allocated: major(group.reduce((n, r) => n + r.allocatedMinor, 0)), outstanding: major(group.reduce((n, r) => n + r.outstandingMinor, 0)), status: "TOTAL" }
+      })
+      const paymentRows = payments.rows.map((r) => ({ date: formatDate(r.payment.paymentDate), company: r.company.name, reference: r.payment.reference, method: r.payment.method, currency: r.payment.currency, amount: major(r.payment.amountMinor), allocated: major(r.allocatedMinor), unapplied: major(r.unallocatedMinor), status: r.status }))
+      const paymentTotals = [...new Set(payments.rows.map((r) => r.payment.currency))].sort().map((currency) => {
+        const group = payments.rows.filter((r) => r.payment.currency === currency)
+        return { date: null, company: `TOTAL (${currency})`, reference: null, method: null, currency, amount: major(group.reduce((n, r) => n + r.payment.amountMinor, 0)), allocated: major(group.reduce((n, r) => n + r.allocatedMinor, 0)), unapplied: major(group.reduce((n, r) => n + r.unallocatedMinor, 0)), status: "TOTAL" }
+      })
+      sheets = [
+        {
+          name: "Invoice balances",
+          title: "Business Development invoice balances",
+          notes: [stamp, `Balances as of ${formatDate(today)}. Outstanding = invoice amount minus net payment allocations (reversals deducted). Each row is in its own currency.`],
+          columns: [
+            { key: "invoice", header: "Invoice" },
+            { key: "company", header: "Company", width: 28 },
+            { key: "invoiceDate", header: "Invoice date" },
+            { key: "dueDate", header: "Due date" },
+            { key: "currency", header: "Currency" },
+            { key: "amount", header: "Invoiced", numFmt: "#,##0.00" },
+            { key: "allocated", header: "Paid", numFmt: "#,##0.00" },
+            { key: "outstanding", header: "Outstanding", numFmt: "#,##0.00" },
+            { key: "status", header: "Status" },
+          ],
+          rows: [...invoiceRows, ...invoiceTotals],
+        },
+        {
+          name: "Payments",
+          columns: [
+            { key: "date", header: "Payment date" },
+            { key: "company", header: "Company", width: 28 },
+            { key: "reference", header: "Reference" },
+            { key: "method", header: "Method" },
+            { key: "currency", header: "Currency" },
+            { key: "amount", header: "Amount", numFmt: "#,##0.00" },
+            { key: "allocated", header: "Allocated", numFmt: "#,##0.00" },
+            { key: "unapplied", header: "Unapplied", numFmt: "#,##0.00" },
+            { key: "status", header: "Status" },
+          ],
+          rows: [...paymentRows, ...paymentTotals],
+        },
+      ]
+      name = `Meptor BD balances ${today}`
     } else {
       return Response.json({ error: "Unknown report." }, { status: 404 })
     }
@@ -147,6 +227,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     await audit({ userId: user.id, userEmail: user.email, action: "report.export", entity: report, details: { format, query: Object.fromEntries(url.searchParams) } })
     if (format === "csv") return fileResponse(toCsv(sheets[0].columns, sheets[0].rows), `${name}.csv`, "csv")
     return fileResponse(await toXlsx(sheets), `${name}.xlsx`, "xlsx")
+    }))
   } catch (e) {
     return apiError(e)
   }

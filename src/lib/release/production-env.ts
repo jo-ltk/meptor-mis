@@ -41,9 +41,16 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     if (PLACEHOLDER.test(env.AUTH_DATABASE_URL)) err("AUTH_DATABASE_URL", "Still contains a placeholder value.")
   }
   if (env.DATABASE_MIGRATION_URL) err("DATABASE_MIGRATION_URL", "Must NOT be set on the web server. The owner password belongs only on the machine that runs `pnpm db:migrate`.")
+  if (!env.DATABASE_IDENTITY_HMAC_KEY || !/^[a-fA-F0-9]{64,}$/.test(env.DATABASE_IDENTITY_HMAC_KEY) || env.DATABASE_IDENTITY_HMAC_KEY.length % 2 !== 0)
+    err("DATABASE_IDENTITY_HMAC_KEY", "Required: a server-only hexadecimal key of at least 32 random bytes, also provisioned to the owner-only PostgreSQL verification-key table.")
+  if (env.DATABASE_IDENTITY_KEY_ID && !/^[A-Za-z0-9_-]{1,64}$/.test(env.DATABASE_IDENTITY_KEY_ID))
+    err("DATABASE_IDENTITY_KEY_ID", "Use 1-64 letters, digits, underscores or hyphens; it must match the provisioned PostgreSQL verification-key row.")
   if (env.AUTO_MIGRATE === "true") err("AUTO_MIGRATE", "Must not be true in production; run migrations from a trusted machine.")
   const pool = env.DATABASE_POOL_MAX
   if (pool && !(Number(pool) >= 1 && Number(pool) <= 10)) warn("DATABASE_POOL_MAX", "Use a small value (1-10) on serverless; each instance opens its own pool.")
+  const authPool = env.AUTH_DATABASE_POOL_MAX
+  if (authPool && !(Number(authPool) >= 1 && Number(authPool) <= 3)) warn("AUTH_DATABASE_POOL_MAX", "Use 1-3: Better Auth runs few queries per request, and on the session pooler every pooled socket pins a server connection.")
+  if (Number(pool || 3) + Number(authPool || 2) > 6) warn("DATABASE_POOL_MAX", "App + auth pools exceed 6 connections per instance; with several warm instances this can exhaust the Supabase session pool.")
 
   // Authentication --------------------------------------------------------------------------------------------------
   const secret = env.BETTER_AUTH_SECRET

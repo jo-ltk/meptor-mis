@@ -15,7 +15,7 @@ export default function CompanyBalancePage({params}:Props){
 async function Content({params}:Props){
   const {id}=await params,detail=await companyDetail(id)
   if(!detail)notFound()
-  const [invoices,unapplied]=await Promise.all([invoiceRegister(),unallocatedPayments()])
+  const [invoices,unapplied]=await Promise.all([invoiceRegister(id),unallocatedPayments()])
   const own=invoices.filter((x)=>x.invoice.companyId===id),ownUnapplied=unapplied.filter((x)=>x.payment.companyId===id)
   const currencies=[...new Set(own.map((x)=>x.invoice.currency))].sort()
   return <BdPage title={`${detail.company.name} balance`} subtitle="Invoice balances from allocated payments">

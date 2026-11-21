@@ -70,6 +70,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE meptor_migrator IN SCHEMA public
 -- the append-only bd_* tables never need DELETE or TRUNCATE (RLS has no DELETE policies either).
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO meptor_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO meptor_app;
+-- The database verifier can read this only through its SECURITY DEFINER function.
+REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
 DO $$
 DECLARE t text;
 BEGIN

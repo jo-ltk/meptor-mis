@@ -10,11 +10,11 @@ import { audit } from "@/lib/audit"
 import { isISODate } from "@/lib/dates"
 import { DATA_TYPES, isLeadType, normaliseKey } from "@/lib/domain"
 import { FIELDS, suggestMapping } from "@/lib/imports/fields"
-import { FileRejectedError } from "@/lib/imports/parse"
+import { CANONICAL_MIME, FileRejectedError, checkDeclaredMime } from "@/lib/imports/parse"
 import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport } from "@/lib/imports/service"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { getStorage, newStorageKey, sha256, uploadToken } from "@/lib/storage"
+import { getStorage, newStorageKey, sha256, uploadToken, verifyUploadToken } from "@/lib/storage"
 
 const dataType = z.enum(DATA_TYPES)
 
@@ -29,14 +29,20 @@ export async function requestUpload(input: { filename: string; size: number; con
     if (!ext) throw new FileRejectedError("Only Excel (.xlsx) and CSV (.csv) files can be uploaded. Old .xls and macro files (.xlsm) are not accepted.")
     if (!(input.size > 0)) throw new FileRejectedError("The file is empty.")
     if (input.size > settings.maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB. Please split it or remove unused columns.`)
+    checkDeclaredMime(ext, input.contentType)
     const key = newStorageKey(ext)
-    const upload = await getStorage().createSignedUpload(key, input.contentType)
-    return { key, token: uploadToken(key, user.id), upload }
+    const expiresAt = Date.now() + 300_000
+    // Uploads pass through our server so the five-minute, user-bound token is enforced before storage is written.
+    // A provider-signed upload URL can have a longer lifetime than the user-bound import token.
+    const token = uploadToken(key, user.id, expiresAt)
+    const q = new URLSearchParams({ key, exp: String(expiresAt) })
+    const upload = { url: `/api/storage/upload?${q}`, method: "PUT" as const, headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token } }
+    return { key, expiresAt, token, upload }
   })
 }
 
-async function readUpload(key: string, token: string, userId: string) {
-  if (uploadToken(key, userId) !== token) throw new ImportError("This upload has expired. Please choose the file again.")
+async function readUpload(key: string, token: string, expiresAt: number, userId: string) {
+  if (!verifyUploadToken(key, userId, expiresAt, token)) throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
   const buf = await getStorage().read(key)
   const settings = await getSettings()
   if (buf.byteLength > settings.maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB.`)
@@ -44,11 +50,11 @@ async function readUpload(key: string, token: string, userId: string) {
 }
 
 // ───────────────────────────── 2. analyse
-export async function analyzeUpload(input: { key: string; token: string; filename: string; dataType: string }) {
+export async function analyzeUpload(input: { key: string; token: string; expiresAt: number; filename: string; dataType: string }) {
   return runAction(async () => {
     const user = await requirePermission("imports:manage")
     const dt = dataType.parse(input.dataType)
-    const buf = await readUpload(input.key, input.token, user.id)
+    const buf = await readUpload(input.key, input.token, input.expiresAt, user.id)
     const settings = await getSettings()
     const sheets = await analyzeFile(input.filename, buf, settings.maxImportRows)
     const saved = await getDb().select().from(s.importMappings).where(eq(s.importMappings.dataType, dt)).orderBy(desc(s.importMappings.updatedAt))
@@ -76,6 +82,7 @@ export async function analyzeUpload(input: { key: string; token: string; filenam
 const validateSchema = z.object({
   key: z.string().optional(),
   token: z.string().optional(),
+  expiresAt: z.number().int().optional(),
   filename: z.string().optional(),
   batchId: z.uuid().optional(),
   dataType,
@@ -100,10 +107,10 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       filename = b.originalFilename
       buf = await getStorage().read(key)
     } else {
-      if (!p.key || !p.token || !p.filename) throw new ImportError("Please choose a file first.")
+      if (!p.key || !p.token || !p.expiresAt || !p.filename) throw new ImportError("Please choose a file first.")
       key = p.key
       filename = p.filename
-      buf = await readUpload(p.key, p.token, user.id)
+      buf = await readUpload(p.key, p.token, p.expiresAt, user.id)
     }
     const res = await stageImport(getDb(), {
       dataType: p.dataType,
@@ -281,6 +288,19 @@ export async function commitImport(input: { batchId: string; includeRowIds: numb
     const user = await requirePermission("imports:manage")
     const stats = await commitBatch(getDb(), { ...input, userId: user.id, userEmail: user.email })
     revalidatePath("/", "layout")
+    return stats
+  })
+}
+
+/** Resume a chunked commit after a timeout/interruption; completed rows are durably marked and skipped on retry. */
+export async function resumeImport(batchId: string) {
+  return runAction(async()=>{
+    const user=await requirePermission("imports:manage")
+    const id=z.uuid().parse(batchId)
+    const [batch]=await getDb().select().from(s.importBatches).where(eq(s.importBatches.id,id))
+    if(!batch||batch.status!=="committing")throw new ImportError("This import has no interrupted commit to resume.")
+    const stats=await commitBatch(getDb(),{batchId:id,userId:user.id,userEmail:user.email,applyUpdates:batch.applyUpdates,acknowledgeDuplicateFile:true})
+    revalidatePath("/imports/history");revalidatePath(`/imports/${id}`);revalidatePath("/")
     return stats
   })
 }

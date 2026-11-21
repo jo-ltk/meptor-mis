@@ -69,9 +69,9 @@ test("PostgreSQL roles: app, auth and migrator connect as intended and the app/a
   const rows = await owner`select table_name, has_table_privilege('meptor_auth', format('public.%I', table_name), 'SELECT') as sel
                            from information_schema.tables where table_schema='public' and table_type='BASE TABLE'`
   const authReadable = rows.filter((r) => r.sel).map((r) => r.table_name).sort()
-  expect(authReadable).toEqual(["account", "rate_limit", "session", "user", "verification"])
+  expect(authReadable).toEqual(["account", "rate_limit", "session", "two_factor", "user", "verification"])
   // The runtime role has NO row access to sessions / password hashes / verification tokens (RLS has no policy for it).
-  for (const t of ["session", "account", "verification"]) {
+  for (const t of ["session", "account", "two_factor", "verification"]) {
     const n = await app.unsafe(`select count(*)::int n from "${t}"`)
     expect(n[0].n, `meptor_app must see 0 rows of ${t}`).toBe(0)
   }
@@ -102,7 +102,7 @@ test("invalid credentials are rejected without a session and without revealing w
     await page.fill("#email", email)
     await page.fill("#password", password)
     await page.click("button[type=submit]")
-    await expect(page.getByText("The email or password is not correct.")).toBeVisible()
+    await expect(page.getByRole("alert").filter({ hasText: "Invalid email or password" })).toBeVisible()
     await expect(page).toHaveURL(/\/login/)
     expect(await sessionCookie(page)).toBeUndefined()
   }
@@ -213,7 +213,11 @@ test("admin creates manager, two employees and a user to ban (real create-user +
   }
   // Whole user directory is visible to the administrator through meptor_app (RLS user_directory_select, signed-in context).
   await page.goto("/admin/users")
-  for (const who of Object.values(U)) await expect(page.getByText(who.email, { exact: true })).toBeVisible()
+  for (const who of Object.values(U)) {
+    await page.getByRole("searchbox", { name: "Search table" }).fill(who.name)
+    await expect(page.getByText(who.email, { exact: true })).toBeVisible()
+    await page.getByRole("searchbox", { name: "Search table" }).clear()
+  }
   const roles = await owner`select email, role from "user" order by email`
   expect(Object.fromEntries(roles.map((r) => [r.email, r.role]))).toMatchObject({
     [U.manager.email]: "manager",
@@ -273,7 +277,7 @@ test("User management UI under real roles: add, duplicate, role change, password
   await page.fill("#email", ui.email)
   await page.fill("#password", ui.password)
   await page.click("button[type=submit]")
-  await expect(page.getByText("The email or password is not correct.")).toBeVisible()
+  await expect(page.getByRole("alert").filter({ hasText: "Invalid email or password" })).toBeVisible()
   await login(page, { email: ui.email, password: ui.next })
   await logoutViaApi(page)
 })
@@ -366,7 +370,7 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     await page.goto(can(role as Role, "reports:view") ? "/" : "/business-development")
     for (const g of NAV) for (const i of g.items) {
       const link = page.getByRole("link", { name: i.title, exact: true })
-      if (can(role as Role, i.permission)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
+      if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
       else await expect(link, `${role} must not see ${i.title}`).toHaveCount(0)
     }
 
@@ -413,10 +417,10 @@ test("employee sees only assigned Business Development records (UI and direct UR
     // The assignee list must contain the employees (user table read through the RLS user directory).
     const sel = page.locator('select[name="assigneeId"]')
     await expect(sel.locator("option", { hasText: assignee.name })).toHaveCount(1)
-    await sel.selectOption({ label: `${assignee.name} · employee` })
+    await sel.selectOption({ label: assignee.name })
     await page.getByRole("button", { name: "Create enquiry" }).click()
-    await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}$/)
-    ids[`${label}:enquiry`] = page.url().split("/").at(-1)!
+    await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}(\?.*)?$/)
+    ids[`${label}:enquiry`] = new URL(page.url()).pathname.split("/").at(-1)!
   }
   await logoutViaApi(page)
 
@@ -442,7 +446,7 @@ test("employee sees only assigned Business Development records (UI and direct UR
     const otherBefore = (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${other}:enquiry`]}`)[0].n
     await page.goto(`/enquiries/${ids[`${mine}:enquiry`]}`)
     await expect(page.getByText(`${mine} fictional enquiry`)).toBeVisible()
-    await page.getByLabel("Outcome").selectOption({ label: "Interested" })
+    await page.getByLabel("Outcome", { exact: true }).selectOption({ label: "Interested" })
     await page.getByRole("button", { name: "Save follow-up" }).click()
     await expect
       .poll(async () => (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${mine}:enquiry`]}`)[0].n, { timeout: 20000 })
@@ -567,11 +571,11 @@ test("legacy modules: viewer reads reports, cannot import/target; employee canno
   await logoutViaApi(page)
 })
 
-test("legacy tables rely on application-level permissions: meptor_app can read them without a user context (documented limitation)", async () => {
+test("recruitment tables return no rows to meptor_app without a verified user context", async () => {
   const r = await app`select (select count(*)::int from leads) leads, (select count(*)::int from hr_service_leads) hr, (select count(*)::int from income_entries) income, (select count(*)::int from targets) targets`
-  results.legacyVisibleToRuntimeRoleWithoutContext = r[0]
-  expect(r[0].leads).toBeGreaterThan(0)
-  // ...while auth tables and BD data are NOT visible the same way.
+  results.recruitmentHiddenFromRuntimeRoleWithoutContext = r[0]
+  expect(r[0]).toEqual({ leads: 0, hr: 0, income: 0, targets: 0 })
+  // Auth tables and BD data remain hidden from the shared runtime role too.
   const bd = await app`select (select count(*)::int from bd_companies) c, (select count(*)::int from "user") u, (select count(*)::int from session) s`
   expect(bd[0]).toMatchObject({ c: 0, u: 0, s: 0 })
 })

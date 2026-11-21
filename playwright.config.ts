@@ -7,7 +7,8 @@ import { defineConfig, devices } from "@playwright/test"
  */
 export default defineConfig({
   testDir: "./e2e",
-  testIgnore: ["pg-*.spec.ts"], // real-PostgreSQL specs run via playwright.pg.config.ts (pnpm test:e2e:pg)
+  // real-PostgreSQL specs run via playwright.pg.config.ts; staging and production specs require separate explicit configs.
+  testIgnore: ["pg-*.spec.ts", "production/**", "staging/**"],
   timeout: 180_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

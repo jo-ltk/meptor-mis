@@ -57,6 +57,8 @@ Demo data never goes into the development or production database.
 
 ## Documentation
 
+- [docs/USER-MANUAL.md](docs/USER-MANUAL.md) – beginner-friendly guide to every user-facing area
+- [docs/samples/Meptor-MIS-simple-candidates.xlsx](docs/samples/Meptor-MIS-simple-candidates.xlsx) – a tiny three-row practice import
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – how the pieces fit, reporting rules, security
 - [docs/DATABASE.md](docs/DATABASE.md) – tables, history model, migrations
 - [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) – Business Development tables and migration ownership

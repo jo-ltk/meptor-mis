@@ -1,4 +1,4 @@
-// Runs a command with an environment profile applied on top of .env.local.
+// Runs a command with an isolated environment profile. Only the demo profile reads .env.local.
 //   node scripts/with-env.mjs demo|e2e <command…>
 // The "demo" profile points at a SEPARATE database and upload folder, so demo data can never mix
 // with the live/development database.
@@ -8,7 +8,7 @@ import fs from "node:fs"
 const [profile, ...cmd] = process.argv.slice(2)
 const env = { ...process.env }
 
-if (fs.existsSync(".env.local")) {
+if (profile === "demo" && fs.existsSync(".env.local")) {
   for (const line of fs.readFileSync(".env.local", "utf8").split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
     if (m && env[m[1]] === undefined) env[m[1]] = m[2].replace(/^["']|["']$/g, "")
@@ -25,15 +25,21 @@ if (profile === "demo") {
   env.BETTER_AUTH_URL = env.DEMO_BETTER_AUTH_URL || "http://localhost:3001"
 } else if (profile === "e2e") {
   // Throw-away database for browser tests – recreated on every run.
-  fs.rmSync(".data/pglite-e2e", { recursive: true, force: true })
-  fs.rmSync(".data/uploads-e2e", { recursive: true, force: true })
+  const dataRoot = process.env.MIS_E2E_DATA_ROOT || ".data"
+  const databasePath = `${dataRoot}/pglite-e2e`
+  const uploadPath = `${dataRoot}/uploads-e2e`
+  fs.rmSync(databasePath, { recursive: true, force: true })
+  fs.rmSync(uploadPath, { recursive: true, force: true })
   env.MIS_ENVIRONMENT = "e2e"
-  env.DATABASE_URL = "pglite:./.data/pglite-e2e"
+  env.DATABASE_URL = `pglite:./${databasePath.replace(/^[.][/\\]/, "")}`
   env.STORAGE_DRIVER = "local"
-  env.STORAGE_LOCAL_DIR = ".data/uploads-e2e"
-  env.NEXT_DIST_DIR = ".next-e2e"
+  env.STORAGE_LOCAL_DIR = uploadPath
+  env.NEXT_DIST_DIR = process.env.MIS_E2E_DIST_DIR || ".next-e2e"
   env.AUTH_COOKIE_PREFIX = "mis-e2e"
   env.BETTER_AUTH_URL = "http://localhost:3002"
+  env.BETTER_AUTH_SECRET = "e2e-test-only-secret-not-used-in-production-0123456789"
+  env.DATABASE_IDENTITY_HMAC_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+  env.DATABASE_IDENTITY_KEY_ID = "v1"
   env.SETUP_TOKEN = "e2e-setup-token-not-secret"
   // Browser tests never call the external AI service: the assistant runs in its data-only mode.
   env.OPENROUTER_API_KEY = ""
@@ -43,7 +49,7 @@ if (profile === "demo") {
   const tf = {}
   if (fs.existsSync(".env.test.local")) {
     for (const line of fs.readFileSync(".env.test.local", "utf8").split(/\r?\n/)) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+      const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL)\s*=\s*(.*?)\s*$/)
       if (m) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
     }
   }
@@ -58,12 +64,15 @@ if (profile === "demo") {
   }
   env.MIS_ENVIRONMENT = "pg"
   env.STORAGE_DRIVER = "local"
-  fs.rmSync(".data/uploads-pg", { recursive: true, force: true })
-  env.STORAGE_LOCAL_DIR = ".data/uploads-pg"
-  env.NEXT_DIST_DIR = ".next-pg"
+  const pgStorageDir = process.env.MIS_PG_STORAGE_DIR || ".data/uploads-pg"
+  fs.rmSync(pgStorageDir, { recursive: true, force: true })
+  env.STORAGE_LOCAL_DIR = pgStorageDir
+  env.NEXT_DIST_DIR = process.env.MIS_PG_DIST_DIR || ".next-pg"
   env.AUTH_COOKIE_PREFIX = "mis-pg"
   env.BETTER_AUTH_URL = "http://localhost:3003"
   env.BETTER_AUTH_SECRET = "pg-browser-test-secret-not-used-in-production-0123456789"
+  env.DATABASE_IDENTITY_HMAC_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+  env.DATABASE_IDENTITY_KEY_ID = "v1"
   env.SETUP_TOKEN = "pg-setup-token-not-secret"
   env.AUTO_MIGRATE = "false"
   env.OPENROUTER_API_KEY = ""

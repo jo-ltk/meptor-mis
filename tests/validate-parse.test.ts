@@ -67,7 +67,7 @@ describe("row validation", () => {
     expect(codes).toContain("error:invalid_date")
     expect(codes).toContain("error:missing_required")
     expect(codes).toContain("error:unknown_stage")
-    expect(codes).toContain("warning:invalid_email")
+    expect(codes).toContain("error:invalid_email") // invalid e-mail rejects the row (not imported); was a warning before 21 Nov 2026
     expect(codes).toContain("warning:missing_id")
     const f = validateRow(ctx("candidate"), m, { external_id: "Z", enquiry_date: "01/01/2027", candidate_name: "Z", source: "Meta", current_stage: "Contacted" })
     expect(f.issues.map((i) => i.code)).toContain("future_date")
@@ -84,6 +84,12 @@ describe("row validation", () => {
     const ok = validateRow(ctx("income", { defaultCurrency: "AED" }), im, { external_id: "I2", income_date: "01/11/2026", income_type: "HR Services", status: "partly paid", amount: "AED 1,200", paid_date: "05/11/2026", paid_amount: 400 })
     expect(ok.issues.filter((i) => i.severity === "error")).toEqual([])
     expect(ok.normalized).toMatchObject({ income_type: "hr_service", status: "partly_paid", amount: 1200, currency: "AED", paid_amount: 400 })
+  })
+  it("income without currency and without a file default is rejected per row (instead of failing the whole commit)", () => {
+    const im = identity(templateColumns("income"))
+    const r = validateRow(ctx("income"), im, { external_id: "I9", income_date: "01/11/2026", income_type: "Employer", status: "Paid", amount: "100" })
+    expect(r.issues.some((i) => i.code === "missing_required" && i.field === "currency" && i.severity === "error")).toBe(true)
+    expect(parseNumber("1.005")).toBe(1.005)
   })
   it("targets: period start is aligned to the period", () => {
     const r = validateRow(ctx("targets"), identity(templateColumns("targets")), { period_type: "quarterly", period_start: "15/11/2026", income_type: "all", target_amount: "1,00,000", currency: "INR" })

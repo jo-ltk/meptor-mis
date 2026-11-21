@@ -14,7 +14,7 @@
  *  - Money is per currency. Collected = sum of payments by payment date. Currencies are combined only
  *    with a verified exchange rate.
  */
-import { inRange, monthStart, type ISODate, type Range } from "@/lib/dates"
+import { inRange, type ISODate, type Range } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 
 export type RStage = {
@@ -340,18 +340,31 @@ export class MisEngine {
   }
 
   /**
-   * Target for a range. Month targets whose month starts inside [month of range.from, range.to].
-   * Quarter / year targets are used for an income type + currency only where no month targets exist.
-   * For all income (type omitted): "all" targets if any exist in range, otherwise the sum of per-type targets.
+   * Target for a range, prorated by calendar days of overlap (inclusive), so a week gets 7/30 of a 30-day month's
+   * target, a month inside a quarter gets its share of the quarter, and a full period gets exactly its target.
+   * Month targets are used for an income type + currency when any month target overlaps the range; quarter / year
+   * targets only when none does. For all income (type omitted): "all" targets if any overlap, otherwise the sum of
+   * per-type targets.
    */
   target(r: Range, type?: IncomeType | null, currency?: string | null): number {
-    const from = monthStart(r.from)
-    const inR = (t: RTarget) => t.periodStart >= from && t.periodStart <= r.to && (!currency || t.currency === currency)
+    const dayMs = 86_400_000
+    const day = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / dayMs
+    const endOf = (t: RTarget) => {
+      const [y, m] = [+t.periodStart.slice(0, 4), +t.periodStart.slice(5, 7) - 1]
+      const months = t.periodType === "year" ? 12 : t.periodType === "quarter" ? 3 : 1
+      return Date.UTC(y, m + months, 1) / dayMs - 1
+    }
+    const rFrom = day(r.from), rTo = day(r.to)
+    const share = (t: RTarget) => {
+      const s = day(t.periodStart), e = endOf(t)
+      const overlap = Math.min(e, rTo) - Math.max(s, rFrom) + 1
+      return overlap > 0 ? (t.amount * overlap) / (e - s + 1) : 0
+    }
+    const overlapping = (t: RTarget) => share(t) > 0 && (!currency || t.currency === currency)
     const forType = (tt: IncomeType | "all") => {
-      const list = this.targets.filter((t) => t.incomeType === tt && inR(t))
+      const list = this.targets.filter((t) => t.incomeType === tt && overlapping(t))
       const months = list.filter((t) => t.periodType === "month")
-      if (months.length) return months.reduce((a, t) => a + t.amount, 0)
-      return list.reduce((a, t) => a + t.amount, 0)
+      return (months.length ? months : list).reduce((a, t) => a + share(t), 0)
     }
     if (type) return round2(forType(type))
     const all = forType("all")

@@ -2,7 +2,7 @@
  * Integration tests against a real PostgreSQL engine (in-memory PGlite) with the real migrations.
  */
 import { PGlite } from "@electric-sql/pglite"
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setDbForTests, type Db } from "@/db"
@@ -156,16 +156,24 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
     expect((await db.select().from(s.leads).where(eq(s.leads.externalId, "C1")))[0].name).toBe("Asha (TEST)")
   })
 
-  it("a failure inside the commit rolls everything back and marks the batch failed", async () => {
-    const res = await stage("candidate", [H, ["C20", "06/11/2026", "Rollback (TEST)", "9000000020", "", "Google", "Contacted", null], ["C21", "06/11/2026", "Rollback 2", "9000000021", "", "Google", "Contacted", null]], "2026-11-13", "fail.csv")
-    // Corrupt the second staged row so the insert violates NOT NULL inside the transaction.
+  it("a failed chunk stays incomplete and resumes safely after correction", async () => {
+    const records=Array.from({length:100},(_,i)=>[`C${20+i}`,"06/11/2026",`Chunk ${i} (TEST)`,String(9000000020+i),"","Google","Contacted",null])
+    const res = await stage("candidate", [H, ...records, ["C120", "06/11/2026", "Interrupted (TEST)", "9000000120", "", "Google", "Contacted", null]], "2026-11-13", "fail.csv")
+    // Corrupt row 101: the first bounded chunk commits while the next chunk fails.
     const rows = await db.select().from(s.importRows).where(eq(s.importRows.batchId, res.batchId))
-    const second = rows.find((r) => r.externalId === "C21")!
+    const second = rows.find((r) => r.externalId === "C120")!
     await db.update(s.importRows).set({ normalized: { ...(second.normalized as object), enquiry_date: null } }).where(eq(s.importRows.id, second.id))
     await expect(commit(res.batchId)).rejects.toBeTruthy()
-    expect(await db.select().from(s.leads).where(eq(s.leads.externalId, "C20"))).toHaveLength(0)
+    expect(await db.select().from(s.leads).where(eq(s.leads.externalId, "C20"))).toHaveLength(1)
+    expect(await db.select().from(s.leads).where(eq(s.leads.externalId, "C120"))).toHaveLength(0)
     const [b] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, res.batchId))
-    expect(b.status).toBe("failed")
+    expect(b.status).toBe("committing")
+    await db.update(s.importRows).set({normalized:{...(second.normalized as object),enquiry_date:"2026-11-06"}}).where(eq(s.importRows.id,second.id))
+    const resumed=await commit(res.batchId)
+    expect(resumed.inserted).toBe(101)
+    expect(await db.select().from(s.leads).where(inArray(s.leads.externalId,["C20","C119","C120"]))).toHaveLength(3)
+    const [complete]=await db.select().from(s.importBatches).where(eq(s.importBatches.id,res.batchId))
+    expect(complete.status).toBe("committed")
   })
 })
 
@@ -244,5 +252,21 @@ describe("Business Development storage invariants",()=>{
     await db.insert(s.bdPayments).values({...payment,companyId:company.id})
     await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-2",companyId:company.id})).rejects.toThrow()
     await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-3",companyId:otherCompany.id})).resolves.toBeDefined()
+  })
+})
+
+describe("import double submission", () => {
+  it("double submission: re-checking the same file supersedes the older staged batch; a committed file cannot be committed again unacknowledged", async () => {
+    const rows = [H, ["DBL1", "05/06/2025", "Double (TEST)", "9000000555", "", "Google", "Contacted", null]]
+    const first = await stage("candidate", rows, "2025-06-06", "double.csv")
+    const second = await stage("candidate", rows, "2025-06-06", "double.csv")
+    const [old] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, first.batchId))
+    expect(old.status).toBe("cancelled")
+    await expect(commit(first.batchId)).rejects.toBeInstanceOf(ImportError)
+    await commit(second.batchId)
+    const third = await stage("candidate", rows, "2025-06-06", "double.csv")
+    await expect(commit(third.batchId, { acknowledgeDuplicateFile: false })).rejects.toThrow(/imported before/)
+    const leads = await db.select().from(s.leads).where(eq(s.leads.externalId, "DBL1"))
+    expect(leads).toHaveLength(1)
   })
 })

@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { randomBytes } from "node:crypto"
+import { SignJWT } from "jose"
 import { appClient, ensureVerified, ownerClient } from "./env"
 import { USERS, seedBusinessData, type Seed } from "./seed"
 
-const BD_TABLES = ["bd_companies", "bd_service_types", "bd_lead_sources", "bd_enquiries", "bd_follow_ups", "bd_followup_tasks", "bd_quotations", "bd_quotation_history", "bd_work_orders", "bd_work_history", "bd_invoices", "bd_payments", "bd_payment_allocations"]
+const BD_TABLES = ["bd_companies", "bd_company_history", "bd_service_types", "bd_lead_sources", "bd_enquiries", "bd_enquiry_history", "bd_follow_ups", "bd_followup_tasks", "bd_quotations", "bd_quotation_items", "bd_quotation_history", "bd_work_orders", "bd_work_history", "bd_invoices", "bd_payments", "bd_payment_allocations"]
+const RECRUITMENT_TABLES = ["settings", "stage_definitions", "stage_aliases", "lead_sources", "source_aliases", "lookup_values", "exchange_rates", "import_mappings", "import_batches", "import_rows", "import_row_issues", "leads", "hr_service_leads", "lead_snapshots", "lead_stage_events", "income_entries", "income_payments", "targets"]
 const DENIED = { code: "42501" } // insufficient_privilege / row-level security violation
 
 export function rlsSuite() {
@@ -10,18 +13,41 @@ export function rlsSuite() {
     const owner = ownerClient(2)
     const app = appClient(5)
     let d: Seed
+    let recruitmentLeadId: string
+    let recruitmentStageId: number
     type Tx = Parameters<Parameters<typeof app.begin>[1]>[0]
-    /** Same mechanism as the application: one transaction, transaction-local user id, nothing else. */
+    const testKey = randomBytes(32)
+    const tokenFor = (sub: string, claims: { aud?: string; exp?: number; kid?: string } = {}) => {
+      const now = Math.floor(Date.now() / 1000)
+      return new SignJWT({})
+        .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: claims.kid ?? "pg-test" })
+        .setIssuer("meptor-mis").setAudience(claims.aud ?? "meptor-mis-db").setSubject(sub)
+        .setIssuedAt(now).setExpirationTime(claims.exp ?? now + 120).sign(testKey)
+    }
+    const asToken = <T>(token: string | null, fn: (tx: Tx) => Promise<T>) => app.begin(async (tx) => {
+      if (token !== null) await tx`select set_config('app.identity_token', ${token}, true)`
+      return fn(tx)
+    }) as Promise<T>
+    /** Same transaction-local token context as the application. */
     const as = <T>(userId: string | null, fn: (tx: Tx) => Promise<T>) =>
       app.begin(async (tx) => {
-        if (userId !== null) await tx`select set_config('app.user_id', ${userId}, true)`
+        if (userId !== null) await tx`select set_config('app.identity_token', ${await tokenFor(userId)}, true)`
         return fn(tx)
       }) as Promise<T>
     const ids = (rows: readonly Record<string, unknown>[]) => rows.map((r) => String(r.id)).sort()
 
     beforeAll(async () => {
       await ensureVerified()
+      process.env.DATABASE_IDENTITY_HMAC_KEY = testKey.toString("hex")
+      process.env.DATABASE_IDENTITY_KEY_ID = "pg-test"
+      await owner`insert into identity_verification_keys (key_id, secret) values ('pg-test', ${testKey})`
       d = await seedBusinessData(owner)
+      await owner`insert into settings (key, value) values ('pg-employee-readable', 'true'::jsonb)`
+      const [stage] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate','pg_identity_test','PG identity test',1,'open') returning id`
+      recruitmentStageId = Number(stage.id)
+      await owner`insert into lead_sources (name) values ('PG identity test')`
+      const [lead] = await owner`insert into leads (lead_type, name, enquiry_date, stage_id, assigned_to) values ('candidate','Legacy assigned name','2026-01-01',${recruitmentStageId},'Employee One') returning id`
+      recruitmentLeadId = String(lead.id)
     })
     afterAll(async () => {
       await Promise.allSettled([owner.end(), app.end()])
@@ -36,7 +62,7 @@ export function rlsSuite() {
         await expect(app.unsafe("create table rogue (id int)")).rejects.toMatchObject(DENIED)
       })
 
-      it("all 13 bd_* tables are owned by the migration role, have RLS enabled and policies", async () => {
+      it("all 16 bd_* tables are owned by the migration role, have RLS enabled and policies", async () => {
         const rows = await owner`select c.relname, c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner) as owner_role
           from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname like 'bd\\_%' and c.relkind = 'r'`
         expect(rows.map((r) => r.relname).sort()).toEqual([...BD_TABLES].sort())
@@ -56,6 +82,14 @@ export function rlsSuite() {
         await expect(app.unsafe(`truncate bd_payments`)).rejects.toMatchObject(DENIED)
         await expect(as(USERS.admin.id, (tx) => tx`delete from bd_payments`)).rejects.toMatchObject(DENIED)
         await expect(app.unsafe(`set role meptor_migrator`)).rejects.toMatchObject(DENIED)
+      })
+
+      it("every recruitment table has RLS and policy coverage", async () => {
+        const rows = await owner`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname = any(${RECRUITMENT_TABLES}) and c.relkind='r'`
+        expect(rows.map((r) => r.relname).sort()).toEqual([...RECRUITMENT_TABLES].sort())
+        expect(rows.every((r) => r.relrowsecurity)).toBe(true)
+        const policyRows = await owner`select distinct tablename from pg_policies where schemaname='public' and tablename = any(${RECRUITMENT_TABLES})`
+        expect(policyRows.map((r) => r.tablename).sort()).toEqual([...RECRUITMENT_TABLES].sort())
       })
 
       it("attempts to bypass RLS fail: row_security=off, forged role settings, forged context after the fact", async () => {
@@ -88,6 +122,25 @@ export function rlsSuite() {
           await expect(as(id, (tx) => tx`insert into bd_companies (name) values ('x')`)).rejects.toMatchObject(DENIED)
         }
       })
+
+      it("rejects forged, modified, expired and wrong-audience identity tokens", async () => {
+        const validEmployee = await tokenFor(USERS.e1.id)
+        const [header, payload, signature] = validEmployee.split(".")
+        const modified = `${header}.${payload.slice(0, -1)}${payload.endsWith("A") ? "B" : "A"}.${signature}`
+        const fake = `${header}.${payload}.${Buffer.from(randomBytes(32)).toString("base64url")}`
+        const invalid = [fake, modified, await tokenFor(USERS.admin.id, { exp: Math.floor(Date.now() / 1000) - 60 }), await tokenFor(USERS.admin.id, { aud: "another-service" })]
+        for (const token of invalid) {
+          expect(await asToken(token, (tx) => tx`select app_verified_claims() as claims`)).toMatchObject([{ claims: null }])
+          expect(await asToken(token, (tx) => tx`select id from bd_enquiries`)).toHaveLength(0)
+          expect(await asToken(token, (tx) => tx`select id from leads`)).toHaveLength(0)
+        }
+        await expect(app`select secret from identity_verification_keys`).rejects.toMatchObject(DENIED)
+        const forgedSetting = await asToken(validEmployee, async (tx) => {
+          await tx`select set_config('app.user_id', ${USERS.admin.id}, true)`
+          return tx`select app_user_id() as id, app_user_role() as role`
+        })
+        expect(forgedSetting).toEqual([{ id: USERS.e1.id, role: "employee" }])
+      })
     })
 
     describe("Admin", () => {
@@ -96,6 +149,10 @@ export function rlsSuite() {
         expect(await as(USERS.admin.id, (tx) => tx`select id from bd_payments`)).toHaveLength(3)
         await as(USERS.admin.id, (tx) => tx`insert into bd_service_types (name) values ('PG Admin Service')`)
         await as(USERS.admin.id, (tx) => tx`insert into bd_companies (name) values ('Admin Co')`)
+      })
+      it("can read and modify recruitment records", async () => {
+        expect(await as(USERS.admin.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(1)
+        await as(USERS.admin.id, (tx) => tx`update leads set notes='admin edit' where id=${recruitmentLeadId}`)
       })
     })
 
@@ -108,9 +165,26 @@ export function rlsSuite() {
         await expect(as(USERS.manager.id, (tx) => tx`insert into bd_lead_sources (name) values ('Mgr Source')`)).rejects.toMatchObject(DENIED)
         expect(await as(USERS.manager.id, (tx) => tx`update bd_service_types set active = false returning id`)).toHaveLength(0)
       })
+      it("can read and manage recruitment records", async () => {
+        expect(await as(USERS.manager.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(1)
+        await as(USERS.manager.id, (tx) => tx`update leads set notes='manager edit' where id=${recruitmentLeadId}`)
+      })
+      it("can read shared settings but cannot change Admin-only settings", async () => {
+        expect(await as(USERS.manager.id, (tx) => tx`select key from settings where key='pg-employee-readable'`)).toHaveLength(1)
+        await expect(as(USERS.manager.id, (tx) => tx`insert into settings (key,value) values ('pg-manager-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
+      })
     })
 
     describe("Employee", () => {
+      it("can read shared settings needed by Business Development, but cannot change them", async () => {
+        expect(await as(USERS.e1.id, (tx) => tx`select key from settings where key='pg-employee-readable'`)).toHaveLength(1)
+        await expect(as(USERS.e1.id, (tx) => tx`insert into settings (key,value) values ('pg-employee-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
+      })
+      it("cannot access recruitment data, including a legacy free-text assigned_to value", async () => {
+        expect(await as(USERS.e1.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(0)
+        expect(await as(USERS.e1.id, (tx) => tx`select id from leads`)).toHaveLength(0)
+        await expect(as(USERS.e1.id, (tx) => tx`insert into leads (lead_type,name,enquiry_date,stage_id) values ('candidate','blocked','2026-01-01',${recruitmentStageId})`)).rejects.toMatchObject(DENIED)
+      })
       it("sees only records assigned to them, through every related table", async () => {
         const e1 = USERS.e1.id
         expect(ids(await as(e1, (tx) => tx`select id from bd_enquiries`))).toEqual([d.en1])
@@ -176,6 +250,11 @@ export function rlsSuite() {
     })
 
     describe("Viewer (read-only)", () => {
+      it("can read recruitment but cannot modify it", async () => {
+        expect(await as(USERS.viewer.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(1)
+        expect(await as(USERS.viewer.id, (tx) => tx`update leads set notes='viewer edit' where id=${recruitmentLeadId} returning id`)).toHaveLength(0)
+        await expect(as(USERS.viewer.id, (tx) => tx`insert into leads (lead_type,name,enquiry_date,stage_id) values ('candidate','blocked','2026-01-01',${recruitmentStageId})`)).rejects.toMatchObject(DENIED)
+      })
       it("reads all Business Development data", async () => {
         expect(ids(await as(USERS.viewer.id, (tx) => tx`select id from bd_enquiries`))).toEqual([d.en1, d.en2].sort())
         expect(await as(USERS.viewer.id, (tx) => tx`select id from bd_payment_allocations`)).toHaveLength(2)
@@ -210,17 +289,17 @@ export function rlsSuite() {
         const single = appClient(1) // exactly one physical connection: guaranteed reuse
         try {
           await single.begin(async (tx) => {
-            await tx`select set_config('app.user_id', ${USERS.admin.id}, true)`
+            await tx`select set_config('app.identity_token', ${await tokenFor(USERS.admin.id)}, true)`
             expect((await tx`select id from bd_enquiries`).length).toBe(2)
           })
           expect(await single`select id from bd_enquiries`).toHaveLength(0)
-          expect((await single`select current_setting('app.user_id', true) as v`)[0].v ?? "").toBe("")
+          expect((await single`select current_setting('app.identity_token', true) as v`)[0].v ?? "").toBe("")
           await single.begin(async (tx) => {
-            await tx`select set_config('app.user_id', ${USERS.admin.id}, true)`
+            await tx`select set_config('app.identity_token', ${await tokenFor(USERS.admin.id)}, true)`
             await tx`insert into bd_companies (name) values ('Rolled back by RLS test')`
             throw new Error("abort")
           }).catch(() => {})
-          expect((await single`select current_setting('app.user_id', true) as v`)[0].v ?? "").toBe("")
+          expect((await single`select current_setting('app.identity_token', true) as v`)[0].v ?? "").toBe("")
           expect(await single`select id from bd_enquiries`).toHaveLength(0)
           const [{ n }] = await owner`select count(*)::int as n from bd_companies where name = 'Rolled back by RLS test'`
           expect(n).toBe(0)
@@ -239,7 +318,7 @@ export function rlsSuite() {
           const results = await Promise.all(Array.from({ length: 60 }, (_, i) => {
             const u = plan[i % plan.length]
             return pool.begin(async (tx) => {
-              await tx`select set_config('app.user_id', ${u.id}, true)`
+              await tx`select set_config('app.identity_token', ${await tokenFor(u.id)}, true)`
               await tx`select pg_sleep(0.01)`
               return { u: u.id, seen: ids(await tx`select id from bd_enquiries`) }
             })

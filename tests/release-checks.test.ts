@@ -1,13 +1,15 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { runtimeBootstrapEnabled } from "@/db/bootstrap"
 import { auditProductionEnv } from "@/lib/release/production-env"
 import { checkSupabaseStorage } from "@/lib/release/storage-check"
-import { backupBucket, restoreBucket } from "@/lib/release/storage-backup"
+import { backupBucket, restoreBucket, sha256Hex, verifyBucket } from "@/lib/release/storage-backup"
 
 const good = {
   DATABASE_URL: "postgresql://meptor_app.abcdefghij:Pw1@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
   DATABASE_PREPARE: "false",
   DATABASE_POOL_MAX: "5",
+  DATABASE_IDENTITY_HMAC_KEY: "a".repeat(64),
+  DATABASE_IDENTITY_KEY_ID: "v1",
   AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
   BETTER_AUTH_SECRET: "k3Jf9sL0pQwErTyUiOpAsDfGhJkLzXcVbNm1234567=",
   BETTER_AUTH_URL: "https://mis.meptor.com",
@@ -26,6 +28,7 @@ describe("production environment audit", () => {
     expect(errors({ ...good, AUTO_MIGRATE: "true" })).toContain("AUTO_MIGRATE")
     expect(errors({ ...good, DATABASE_URL: "postgresql://postgres.abc:Pw@h:6543/postgres" })).toContain("DATABASE_URL")
     expect(errors({ ...good, DATABASE_URL: "pglite:./.data/pglite" })).toContain("DATABASE_URL")
+    expect(errors({ ...good, DATABASE_IDENTITY_HMAC_KEY: "short" })).toContain("DATABASE_IDENTITY_HMAC_KEY")
     expect(errors({ ...good, AUTH_DATABASE_URL: good.DATABASE_URL })).toContain("AUTH_DATABASE_URL")
     expect(errors({ ...good, AUTH_DATABASE_URL: undefined })).toContain("AUTH_DATABASE_URL")
     expect(errors({ ...good, DATABASE_PREPARE: undefined })).toContain("DATABASE_PREPARE")
@@ -76,10 +79,12 @@ describe("storage backup and restore", () => {
   const K1 = "imports/2026/11/11111111-1111-4111-8111-111111111111.csv"
   const K2 = "imports/2026/10/22222222-2222-4222-8222-222222222222.xlsx"
   // Fake Supabase Storage: folders have id null; files are served from a Map.
-  function fake(files: Map<string, string>) {
+  function fake(files: Map<string, string>, bucket = "mis-imports", failSignFor?: string) {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
       const u = String(input)
+      const pathname = new URL(u).pathname
       if (u.includes("/object/list/")) {
+        if (decodeURIComponent(pathname.split("/object/list/")[1] ?? "") !== bucket) return new Response("{}", { status: 404 })
         const { prefix } = JSON.parse(String(init!.body)) as { prefix: string }
         const names = new Map<string, boolean>()
         for (const k of files.keys()) {
@@ -91,16 +96,20 @@ describe("storage backup and restore", () => {
         return Response.json([...names].map(([name, folder]) => ({ name, id: folder ? null : "x" })))
       }
       if (u.includes("/object/authenticated/")) {
-        const key = u.split("/object/authenticated/mis-imports/")[1]
+        const [requestedBucket, ...parts] = decodeURIComponent(pathname.split("/object/authenticated/")[1] ?? "").split("/")
+        if (requestedBucket !== bucket) return new Response("{}", { status: 404 })
+        const key = parts.join("/")
         return files.has(key) ? new Response(files.get(key)) : new Response("{}", { status: 404 })
       }
-      if (init?.method === "PUT") {
-        files.set(u.split("/mis-imports/")[1].split("?")[0], new TextDecoder().decode(init.body as Uint8Array))
-        return new Response("{}")
+      if (u.includes("/object/upload/sign/") && init?.method !== "PUT") {
+        const suffix = decodeURIComponent(pathname.split("/object/upload/sign/")[1] ?? "")
+        const [requestedBucket, ...parts] = suffix.split("/")
+        if (requestedBucket !== bucket || parts.join("/") === failSignFor) return new Response("{}", { status: 404 })
+        return Response.json({ url: `/object/upload/sign/${requestedBucket}/${parts.join("/")}?token=t` })
       }
-      if (u.includes("/object/upload/sign/")) return Response.json({ url: "/object/upload/sign/mis-imports/" + u.split("/mis-imports/")[1] + "?token=t" })
       if (init?.method === "PUT") {
-        files.set(u.split("/mis-imports/")[1].split("?")[0], new TextDecoder().decode(init.body as Uint8Array))
+        const [, ...parts] = decodeURIComponent(pathname.split("/object/upload/sign/")[1] ?? "").split("/")
+        files.set(parts.join("/"), new TextDecoder().decode(init.body as Uint8Array))
         return new Response("{}")
       }
       return new Response("{}", { status: 404 })
@@ -110,12 +119,100 @@ describe("storage backup and restore", () => {
   it("backs up every nested file, then restores only what is missing without overwriting", async () => {
     const source = new Map([[K1, "a,b;1,2;"], [K2, "xlsx-bytes"]])
     const disk = new Map<string, Uint8Array>()
-    expect(await backupBucket({ ...o, fetchImpl: fake(source) }, { write: async (k, d) => void disk.set(k, d) })).toEqual({ files: 2, bytes: 8 + 10 })
+    const backup = await backupBucket({ ...o, fetchImpl: fake(source) }, { write: async (k, d) => void disk.set(k, d) })
+    expect(backup).toMatchObject({ files: 2, bytes: 8 + 10 })
+    expect(backup.manifest.files.map((f) => f.key).sort()).toEqual([K2, K1].sort())
+    expect(backup.manifest.files.find((f) => f.key === K1)?.sha256).toBe(sha256Hex(new TextEncoder().encode("a,b;1,2;")))
     expect([...disk.keys()].sort()).toEqual([K2, K1].sort())
-    const rebuilt = new Map([[K1, "NEWER-CONTENT"]]) // K1 exists (must stay untouched), K2 is missing
-    const r = await restoreBucket({ ...o, fetchImpl: fake(rebuilt) }, { list: async () => [...disk.keys(), "../../etc/passwd"], read: async (k) => disk.get(k)! })
-    expect(r).toEqual({ restored: 1, skipped: 1 })
-    expect(rebuilt.get(K1)).toBe("NEWER-CONTENT")
+    const rebuilt = new Map([[K1, "a,b;1,2;"]]) // Existing objects must stay untouched; only K2 is missing.
+    const r = await restoreBucket({ ...o, fetchImpl: fake(rebuilt) }, { list: async () => [...disk.keys()], read: async (k) => disk.get(k)! })
+    expect(r).toMatchObject({ restored: 1, skipped: 1 })
+    expect(rebuilt.get(K1)).toBe("a,b;1,2;")
     expect(rebuilt.get(K2)).toBe("xlsx-bytes")
+  })
+  it("restores and verifies to the same bucket named by the source manifest", async () => {
+    const source = new Map([[K1, "a,b;1,2;"]])
+    const disk = new Map<string, Uint8Array>()
+    const { manifest } = await backupBucket({ ...o, fetchImpl: fake(source) }, { write: async (k, d) => void disk.set(k, d) })
+    const target = new Map<string, string>()
+    const r = await restoreBucket({ ...o, fetchImpl: fake(target) }, { list: async () => [...disk.keys()], read: async (k) => disk.get(k)! }, manifest, "mis-imports")
+    expect(r).toEqual({ restored: 1, skipped: 0, verified: 1 })
+    expect(await verifyBucket({ ...o, fetchImpl: fake(target) }, manifest)).toMatchObject({ ok: true, checked: 1 })
+  })
+  it("restores to a different explicit destination bucket and verifies there without changing the manifest", async () => {
+    const source = new Map([[K1, "a,b;1,2;"], [K2, "xlsx-bytes"]])
+    const disk = new Map<string, Uint8Array>()
+    const { manifest } = await backupBucket({ ...o, fetchImpl: fake(source) }, { write: async (k, d) => void disk.set(k, d) })
+    const originalManifest = structuredClone(manifest)
+    const target = new Map<string, string>()
+    const destination = { ...o, bucket: "mis-imports-restore", fetchImpl: fake(target, "mis-imports-restore") }
+    const r = await restoreBucket(destination, { list: async () => [...disk.keys()], read: async (k) => disk.get(k)! }, manifest, "mis-imports")
+    expect(r).toEqual({ restored: 2, skipped: 0, verified: 2 })
+    expect(manifest).toEqual(originalManifest)
+    expect(await verifyBucket(destination, manifest)).toMatchObject({ ok: true, checked: 2 })
+    target.set(K2, "tampered")
+    expect(await verifyBucket(destination, manifest)).toMatchObject({ ok: false, mismatched: [K2] })
+    target.delete(K1)
+    expect((await verifyBucket(destination, manifest)).missing).toEqual([K1])
+    disk.set(K1, new TextEncoder().encode("corrupted"))
+    await expect(restoreBucket({ ...o, fetchImpl: fake(new Map()) }, { list: async () => [K1], read: async (k) => disk.get(k)! }, manifest)).rejects.toThrow(/checksum/)
+  })
+  it("rejects a wrong source bucket before contacting the destination", async () => {
+    const manifest = { createdAt: new Date().toISOString(), bucket: "mis-imports", files: [] }
+    const fetchImpl = vi.fn(fake(new Map(), "restore-target"))
+    await expect(restoreBucket({ ...o, bucket: "restore-target", fetchImpl }, { list: async () => [], read: async () => new Uint8Array() }, manifest, "wrong-source"))
+      .rejects.toThrow(/source bucket/)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it("rejects an incorrect destination bucket when verification cannot find the manifest objects", async () => {
+    const manifest = { createdAt: new Date().toISOString(), bucket: "mis-imports", files: [{ key: K1, bytes: 1, sha256: sha256Hex(new TextEncoder().encode("x")) }] }
+    const result = await verifyBucket({ ...o, bucket: "wrong-destination", fetchImpl: fake(new Map(), "wrong-destination") }, manifest)
+    expect(result).toMatchObject({ ok: false, missing: [K1] })
+    await expect(restoreBucket({ ...o, bucket: "missing-destination", fetchImpl: fake(new Map(), "actual-bucket") }, { list: async () => [K1], read: async () => new Uint8Array([120]) }, manifest))
+      .rejects.toThrow(/Listing/)
+  })
+  it("rejects duplicate keys, path traversal, invalid hashes, and invalid or mismatched sizes", async () => {
+    const goodEntry = { key: K1, bytes: 1, sha256: sha256Hex(new Uint8Array([120])) }
+    const emptyTarget = () => ({ ...o, fetchImpl: fake(new Map()) })
+    const io = (keys: string[], data = new Uint8Array([120])) => ({ list: async () => keys, read: async () => data })
+    await expect(restoreBucket(emptyTarget(), io([K1, K1]), { createdAt: "now", bucket: o.bucket, files: [goodEntry] })).rejects.toThrow(/duplicate/i)
+    await expect(restoreBucket(emptyTarget(), io(["../../etc/passwd"]), { createdAt: "now", bucket: o.bucket, files: [] })).rejects.toThrow(/unsupported object key/)
+    await expect(verifyBucket(emptyTarget(), { createdAt: "now", bucket: o.bucket, files: [{ ...goodEntry, sha256: "not-a-hash" }] })).rejects.toThrow(/invalid file entry/)
+    await expect(restoreBucket(emptyTarget(), io([K1], new Uint8Array([120])), { createdAt: "now", bucket: o.bucket, files: [{ ...goodEntry, bytes: 2 }] })).rejects.toThrow(/size or checksum/)
+    await expect(verifyBucket(emptyTarget(), { createdAt: "now", bucket: o.bucket, files: [{ ...goodEntry, bytes: -1 }] })).rejects.toThrow(/invalid file entry/)
+  })
+  it("does not overwrite existing destination objects and fails verification on mismatched existing bytes", async () => {
+    const manifest = { createdAt: "now", bucket: o.bucket, files: [{ key: K1, bytes: 1, sha256: sha256Hex(new Uint8Array([120])) }] }
+    const existing = new Map([[K1, "y"]])
+    await expect(restoreBucket({ ...o, fetchImpl: fake(existing) }, { list: async () => [K1], read: async () => new Uint8Array([120]) }, manifest))
+      .rejects.toThrow(/destination verification failed/i)
+    expect(existing.get(K1)).toBe("y")
+  })
+  it("leaves completed files intact and reports a partial restore failure", async () => {
+    const disk = new Map([[K1, new Uint8Array([120])], [K2, new Uint8Array([121])]])
+    const manifest = { createdAt: "now", bucket: o.bucket, files: [
+      { key: K1, bytes: 1, sha256: sha256Hex(disk.get(K1)!) },
+      { key: K2, bytes: 1, sha256: sha256Hex(disk.get(K2)!) },
+    ] }
+    const target = new Map<string, string>()
+    await expect(restoreBucket({ ...o, fetchImpl: fake(target, o.bucket, K2) }, { list: async () => [K1, K2], read: async (k) => disk.get(k)! }, manifest))
+      .rejects.toThrow(/Could not prepare upload/)
+    expect(target.get(K1)).toBe("x")
+    expect(target.has(K2)).toBe(false)
+  })
+  it("rejects unsafe bucket names before remote operations", async () => {
+    const fetchImpl = vi.fn(fake(new Map()))
+    await expect(verifyBucket({ ...o, bucket: "../production", fetchImpl }, { createdAt: "now", bucket: o.bucket, files: [] })).rejects.toThrow(/bucket name is invalid/i)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it("refuses unexpected source buckets and unsafe manifest paths before remote operations", async () => {
+    const unsafe = new Map([["../outside.csv", "must not be written"]])
+    const write = vi.fn(async () => {})
+    await expect(backupBucket({ ...o, fetchImpl: fake(unsafe) }, { write })).rejects.toThrow(/unsupported object key/)
+    expect(write).not.toHaveBeenCalled()
+    const wrongBucket = { createdAt: new Date().toISOString(), bucket: "another-bucket", files: [] }
+    await expect(restoreBucket({ ...o, fetchImpl: fake(new Map()) }, { list: async () => [], read: async () => new Uint8Array() }, wrongBucket, o.bucket)).rejects.toThrow(/expected source bucket/)
+    const traversal = { createdAt: new Date().toISOString(), bucket: o.bucket, files: [{ key: "../../outside", bytes: 1, sha256: "0".repeat(64) }] }
+    await expect(restoreBucket({ ...o, fetchImpl: fake(new Map()) }, { list: async () => [], read: async () => new Uint8Array() }, traversal)).rejects.toThrow(/invalid file entry/)
   })
 })

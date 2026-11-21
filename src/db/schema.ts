@@ -46,6 +46,18 @@ export const user = pgTable("user", {
   banned: boolean("banned").default(false),
   banReason: text("ban_reason"),
   banExpires: ts("ban_expires"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+})
+
+/** Better Auth encrypted TOTP secret and one-time hashed recovery codes. Only the auth database role may access it. */
+export const twoFactor = pgTable("two_factor", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  verified: boolean("verified").notNull().default(false),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: ts("locked_until"),
 })
 
 export const session = pgTable(
@@ -262,6 +274,7 @@ export const importBatches = pgTable(
     unmappedColumns: jsonb("unmapped_columns").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     duplicateOfBatchId: uuid("duplicate_of_batch_id"),
     errorMessage: text("error_message"),
+    applyUpdates: boolean("apply_updates").notNull().default(true),
     isDemo: boolean("is_demo").notNull().default(false),
   },
   (t) => [
@@ -597,13 +610,48 @@ export const bdQuotations = pgTable("bd_quotations", {
   quoteDate: bdDate("quote_date").notNull(),
   validUntil: bdDate("valid_until"),
   description: text("description"),
+  /** Grand total (= subtotal − discount + tax). Legacy single-amount quotations have subtotal = amount and no items. */
   amountMinor: bdMoney("amount_minor").notNull(),
+  subtotalMinor: bdMoney("subtotal_minor").notNull(),
+  discountMinor: bdMoney("discount_minor").notNull().default(0),
+  taxMinor: bdMoney("tax_minor").notNull().default(0),
   currency: text("currency").notNull(),
   status: text("status").notNull().default("Draft"),
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [index("bd_quotes_company_idx").on(t.companyId), index("bd_quotes_date_idx").on(t.quoteDate), index("bd_quotes_status_idx").on(t.status)])
+
+export const bdQuotationItems = pgTable("bd_quotation_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  quotationId: uuid("quotation_id").notNull().references(() => bdQuotations.id, { onDelete: "restrict" }),
+  lineNo: integer("line_no").notNull(),
+  description: text("description").notNull(),
+  quantityMilli: bdMoney("quantity_milli").notNull(),
+  unitPriceMinor: bdMoney("unit_price_minor").notNull(),
+  discountMinor: bdMoney("discount_minor").notNull().default(0),
+  taxRateBp: integer("tax_rate_bp").notNull().default(0),
+  grossMinor: bdMoney("gross_minor").notNull(),
+  taxMinor: bdMoney("tax_minor").notNull(),
+  totalMinor: bdMoney("total_minor").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("bd_quote_item_line_uq").on(t.quotationId, t.lineNo), index("bd_quote_items_quote_idx").on(t.quotationId)])
+
+export const bdCompanyHistory = pgTable("bd_company_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
+  changes: jsonb("changes").$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  changedAt: ts("changed_at").notNull().defaultNow(),
+}, (t) => [index("bd_company_history_company_idx").on(t.companyId, t.changedAt)])
+
+export const bdEnquiryHistory = pgTable("bd_enquiry_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
+  changes: jsonb("changes").$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
+  actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+  changedAt: ts("changed_at").notNull().defaultNow(),
+}, (t) => [index("bd_enquiry_history_enquiry_idx").on(t.enquiryId, t.changedAt)])
 
 export const bdQuotationHistory = pgTable("bd_quotation_history", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -639,6 +687,7 @@ export const bdWorkHistory = pgTable("bd_work_history", {
   workOrderId: uuid("work_order_id").notNull().references(() => bdWorkOrders.id, { onDelete: "restrict" }),
   fromStatus: text("from_status"),
   toStatus: text("to_status").notNull(),
+  note: text("note"),
   actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
   changedAt: ts("changed_at").notNull().defaultNow(),
 }, (t) => [index("bd_work_history_order_idx").on(t.workOrderId), index("bd_work_history_date_idx").on(t.changedAt)])

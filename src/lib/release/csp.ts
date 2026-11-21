@@ -1,0 +1,35 @@
+/**
+ * Content-Security-Policy for Meptor MIS.
+ *
+ * The app uses Cache Components / partial prefetching, which Next.js documents as incompatible with nonce-based CSP
+ * (static shells cannot carry a per-request nonce). We therefore use the documented "without nonces" policy:
+ * scripts and styles only from this origin (+ the inline bootstrap scripts Next.js emits), and everything else locked
+ * down: no plugins, no framing, no foreign form targets, no foreign base URI. Browser uploads go straight to the
+ * Supabase Storage signed URL, so that single origin is allowed for fetch().
+ */
+export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string } = process.env): string {
+  const dev = env.NODE_ENV !== "production"
+  let storageOrigin = ""
+  try {
+    if (env.SUPABASE_URL) storageOrigin = new URL(env.SUPABASE_URL).origin
+  } catch {
+    storageOrigin = ""
+  }
+  const directives: Record<string, string[]> = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "data:", "blob:"],
+    "font-src": ["'self'", "data:"],
+    "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : []), ...(dev ? ["ws:"] : [])],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"],
+    "worker-src": ["'self'", "blob:"],
+    "manifest-src": ["'self'"],
+  }
+  const parts = Object.entries(directives).map(([k, v]) => `${k} ${v.join(" ")}`)
+  if (!dev) parts.push("upgrade-insecure-requests")
+  return parts.join("; ")
+}

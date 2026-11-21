@@ -25,8 +25,9 @@ export default function UsersPage() {
 
 async function Content() {
   const me = await requirePage("users:manage")
-  const settings = await getSettings()
-  const users = await withUserContext(me.id, (tx) => tx.select().from(s.user).orderBy(asc(s.user.name)))
+  const [settings, users] = await withUserContext(me.id, (tx) => Promise.all([
+    getSettings(tx), tx.select().from(s.user).orderBy(asc(s.user.name)),
+  ]))
   return (
     <PageContainer>
       <PageHero

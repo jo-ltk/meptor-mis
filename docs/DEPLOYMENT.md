@@ -1,10 +1,35 @@
 # Deployment (Vercel + Supabase) - production runbook
 
-> **Status: prepared, not executed.** Nothing has been pushed, merged or deployed, and no cloud resource has been
-> created. Everything below is checked against the source code and against a real local PostgreSQL 18.7
-> (`pnpm test:pg` and `pnpm test:e2e:pg`, see `artifacts/release-qa/FINAL_QA_REPORT.md`). Items that can only be proven on
-> the real Supabase/Vercel accounts are marked **[verify live]** and repeat in `docs/PRODUCTION_CHECKLIST.md`.
-> Simple step-by-step version: `docs/PRODUCTION_CHECKLIST.md`. Backups: `docs/BACKUP_RESTORE.md`.
+> **Status (21 Nov 2026): deployed** at https://meptor-mis.vercel.app. See `docs/production/DEPLOYMENT_RECORD.md` for the
+> first deployment, and the live verification below. Simple step-by-step version: `docs/PRODUCTION_CHECKLIST.md`.
+> Backups: `docs/BACKUP_RESTORE.md`.
+
+### Live configuration verified 21 Nov 2026 (read-only; values never displayed)
+
+| Item | Observed | Result |
+|---|---|---|
+| Vercel plan | **Hobby** (personal account and team `joels-projects-…`) | **FAIL** for commercial use: upgrade to Pro (current price is shown in the Vercel dashboard under Settings → Billing; not purchased) |
+| Production deployment | `READY`, target production, regions `[sin1]`, commit `28a7bd5`, **built from a dirty working tree** (`gitDirty=1`) | PARTIAL (redeploy from a clean commit) |
+| Project default function region | `iad1` in project settings; overridden by `vercel.json` → deployed functions run in `sin1` | PASS (consider setting the project default to `sin1` too) |
+| Deployment protection | `ssoProtection: all_except_custom_domains` (preview deployments require Vercel login) | PASS |
+| Runtime log retention | Hobby: about 1 hour; older ranges are refused by the API | Limitation |
+| Production env var **names** | `DATABASE_URL`, `DATABASE_PREPARE`, `DATABASE_POOL_MAX`, `DATABASE_IDENTITY_HMAC_KEY`, `DATABASE_IDENTITY_KEY_ID`, `AUTH_DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `STORAGE_DRIVER`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_FALLBACK_MODELS` — all `sensitive`, Production only. Not present: `SETUP_TOKEN`, `DATABASE_MIGRATION_URL`, `AUTO_MIGRATE` | PASS |
+| Database connection | `DATABASE_URL` user `meptor_app`, `AUTH_DATABASE_URL` user `meptor_auth`, both on the Supabase **session pooler, port 5432**; `DATABASE_PREPARE=false`; `DATABASE_POOL_MAX=3`; client `idle_timeout 5 s`, `max_lifetime 120 s`, `connect_timeout 15 s` | PASS (config) |
+| Database server | PostgreSQL 17.12, `max_connections 60`, `statement_timeout 120 s`, `idle_in_transaction_session_timeout 0` (off) | Note: consider a role-level `idle_in_transaction_session_timeout` (e.g. 30 s) for the runtime roles |
+| Pooler stability | 1 Ã— `CONNECT_TIMEOUT` and 2 Ã— statement-timeout errors on Better Auth lookups in one hour of logs; 22 pooled server connections held by app/auth after a light sweep | **FAIL** (open, see SECURITY_AUDIT.md finding 5) |
+| Supabase region | `ap-southeast-1` (Singapore), next to `sin1` | PASS |
+| Storage | `mis-imports` private, 10 MB, 3 MIME types; leftover private `meptor-files` bucket (no limits) | PASS / Low |
+| Migrations | 10 applied (0000–0009) | PASS |
+| Supabase backups / PITR | not visible without dashboard access | NOT TESTED |
+
+**The transaction pooler issue (6543) — re-confirmed design decision.** The report pages issue 5–8 parallel queries per request.
+On Supavisor's transaction mode those queries were dropped or mis-delivered (reproduced outside the app, DEPLOYMENT_RECORD.md
+problem 2), so runtime uses the session pooler. Session mode pins one server connection per client connection, so
+`DATABASE_POOL_MAX Ã— concurrent function instances Ã— 2 roles` must stay under the pooler's pool size (Supabase → Database →
+Connection pooling). This explains why the remaining intermittent errors look like pool pressure rather than the original
+6543 defect. Next steps (need approval, not done): check the pool size and Supavisor logs in the dashboard; consider
+`DATABASE_POOL_MAX=2`; add `idle_in_transaction_session_timeout` for the runtime roles; on Vercel Pro, enable
+Observability to catch recurrences.
 
 Choose paid plans suitable for a commercial client (backups, uptime, support, commercial-use terms). Free tiers pause
 inactive projects and have limited backups; Vercel Hobby is personal / non-commercial only.
@@ -39,6 +64,8 @@ Set them in **Vercel -> Settings -> Environment Variables -> Production only**. 
 |---|---|---|---|
 | `DATABASE_URL` | **yes** | Supabase **session pooler**, port **5432**, user `meptor_app.<project-ref>`. **Not 6543**: through the transaction pooler the app's report pages hung (see DEPLOYMENT_RECORD.md). Secret. | `src/db/index.ts` |
 | `DATABASE_PREPARE` | **yes** | `false` (the pooler has no prepared statements) | `src/db/index.ts` |
+| DATABASE_IDENTITY_HMAC_KEY | **yes** | Random server-only hex, at least 32 bytes. Also install the matching bytes in the owner-only PostgreSQL verification-key table. | src/db/rls.ts |
+| DATABASE_IDENTITY_KEY_ID | optional | 1 by default; must match the verification key row. | src/db/rls.ts |
 | `DATABASE_POOL_MAX` | recommended | `3` (each serverless instance opens its own pool on the session pooler; keep it small) | `src/db/index.ts` |
 | `AUTH_DATABASE_URL` | **yes** | Same pooler, user `meptor_auth.<project-ref>`. Must differ from `DATABASE_URL`. Secret. | `src/db/index.ts`, `src/lib/auth.ts` |
 | `BETTER_AUTH_SECRET` | **yes** | 32+ random characters: `openssl rand -base64 32`. Signs sessions **and** storage links. Changing it signs everyone out. Secret. | `src/lib/auth.ts`, `src/lib/storage.ts` |
@@ -107,6 +134,14 @@ psql "postgresql://meptor_migrator.<project-ref>:<MIGRATOR_PASSWORD>@aws-0-<regi
 ```
 Safe to repeat. **Run it again after every future migration** (new tables need grants).
 
+Migration  013 requires PostgreSQL pgcrypto. Before enabling the new application version, provision a random key outside this repository and set the same hex value as DATABASE_IDENTITY_HMAC_KEY in the server secret store. As meptor_migrator, add the verification bytes (never use meptor_app):
+
+`sql
+INSERT INTO public.identity_verification_keys (key_id, secret) VALUES ('v1', decode('<64-or-more-hex-characters>', 'hex'));
+` 
+
+Keep the key value in the secret manager only. Run docs/production/03-grants-after-migration.sql; it restores broad table grants and then explicitly revokes this key table from runtime/auth roles. Confirm meptor_app cannot select it and pgcrypto is available before deploying code that depends on verified RLS. This session did not apply migration  013 or provision a production key.
+
 ### 2.5 Verify (STEP 4)
 Run `docs/production/04-verify.sql` in the SQL Editor. Each query has its expected result written above it
 (3 safe roles; 0 tables without RLS; owner `meptor_migrator`; auth role sees exactly `account, rate_limit, session, user,
@@ -130,7 +165,7 @@ $env:DATABASE_PREPARE = "false"
 $env:BETTER_AUTH_SECRET = "<the same value as in Vercel>"
 $env:ADMIN_PASSWORD = "<a strong password, 12+ characters>"
 pnpm admin:create --email you@company.com --name "Your Name" --role admin
-Remove-Item Env:DATABASE_URL, Env:AUTH_DATABASE_URL, Env:DATABASE_PREPARE, Env:BETTER_AUTH_SECRET, Env:ADMIN_PASSWORD
+Remove-Item Env:DATABASE_URL, Env:AUTH_DATABASE_URL, Env:DATABASE_PREPARE, Env:DATABASE_IDENTITY_HMAC_KEY, Env:DATABASE_IDENTITY_KEY_ID, Env:BETTER_AUTH_SECRET, Env:ADMIN_PASSWORD
 ```
 This is the same code path the real-PostgreSQL tests use for `/setup` (admin created through the auth role, audit row written
 by the app role). **[verify live]** run it once against the real project and sign in. Then add the other users in
@@ -165,8 +200,8 @@ A migration must stay compatible with the build that is still live during steps 
 | Login rate limit | **Fixed.** Better Auth's default keeps counters in instance memory, which does nothing on serverless. Counters now live in the database (`rate_limit` table, migration 0009, auth role only). Sign-in: 5 attempts/min per address; password reset request: 3 per 5 min; reset: 5 per 5 min; all other auth calls 100/min. Proven (429 after 5 wrong passwords; other addresses unaffected). The client address is read from `x-vercel-forwarded-for` then `x-forwarded-for`, which Vercel sets. If no address can be read, all visitors share one bucket per path: check the sign-in page still works from two different networks after deploy **[verify live]**. |
 | Not rate limited | `/api/assistant` and the BD / export APIs rely on sign-in and role only. A signed-in user could spam the assistant (free models, $0 price cap). Accepted risk; add a per-user limit if abuse appears. |
 | Expired sessions | Every API route, including Business Development, answers **401** for a missing, expired, revoked or banned session, and **403** only for a signed-in user without permission. |
-| Content-Security-Policy | Not set (needs a tested policy for the app's inline styles/scripts). Open item, not a blocker. |
-| MFA / SSO | Not implemented. Discuss with Meptor. |
+| Content-Security-Policy | The uncommitted app config now sets a restrictive policy with same-origin scripts/styles and the configured Supabase origin for uploads. It has not been browser-tested or deployed; production currently remains on the deployed policy until a reviewed release. |
+| MFA / SSO | Not implemented. Better Auth two-factor requires schema migration, enrollment/recovery UX and enforcement policy; it remains open. |
 | Recruitment data and employees | See `artifacts/release-qa/SECURITY_AUDIT.md`, section "Recruitment employee access". |
 
 ## 5. Storage verification
@@ -266,3 +301,33 @@ credential set for the demo. Use an isolated bucket as well as an isolated datab
 
 No hosting or database provider has been provisioned or verified for this project. These are
 preparation instructions, not evidence of a completed deployment.
+
+## Local revalidation — 21 November 2026
+
+The current local/uncommitted working tree includes additive migrations 0010–0012 (BD integrity/history, Better Auth two-factor, and import resume state). No recruitment isolation migration was created or applied. Verify that migration list against the eventual release branch and take a verified backup before any deployment. Current checks: typecheck, lint (0 warnings), unit (167), PostgreSQL (63), audit (no known vulnerabilities), build (42 routes) passed. Standard browser E2E is running; the PostgreSQL browser suite must pass after its rerun before release. Do not apply any migration to production from this session.
+
+Recruitment RLS, live CSP, and complete file-storage verification remain blockers. No hosting, production configuration, domain, secret, database or file was changed.
+
+Final browser verification (21 Nov 2026): PGlite browser 11/11 PASS; real PostgreSQL browser 31/31 PASS on disposable `meptor_mis_test` (41 tables). The suite includes the deliberate direct-read limitation check; this does not validate recruitment RLS. Production deployment remains blocked by missing recruitment DB isolation, incomplete restore proof and absent live CSP.
+
+## Final local verification and release blockers - 21 November 2026
+
+Final gates passed: typecheck; lint (0 warnings); unit 167; PostgreSQL 63; PGlite browser 11; PostgreSQL browser 31; production dependency audit; build (42 routes, DATABASE_URL=pglite:memory). Local Playwright checks CSP on /login. The live response still requires an approved deployment for verification.
+
+Do not apply a recruitment RLS migration based only on app.user_id. The shared meptor_app role can set this custom GUC itself; transaction-local scope prevents pool leakage but does not prove identity to PostgreSQL. The existing free-text assignment and import uploader metadata do not prove employee ownership for legacy records. Design a database-verifiable signed context whose key is unavailable to meptor_app, or authenticated per-user DB principals, and obtain explicit access mappings before employee policies and Employee A/B tests.
+
+Credential names/order: SUPABASE_SERVICE_ROLE_KEY; DATABASE_URL (meptor_app); AUTH_DATABASE_URL (meptor_auth); operator-only DATABASE_MIGRATION_URL (meptor_migrator; never a Vercel runtime value). Update in Vercel/secret store during approved maintenance, verify each new credential by role, then revoke the prior credential and redeploy. Do not display or log secret values. No rotation occurred.
+
+Approved release sequence: verified database and private-file backups; review additive migrations 0000-0012; migrate using owner/migrator; run docs/production/03-grants-after-migration.sql and docs/production/04-verify.sql; verify grants, roles, RLS, and functionality against a disposable copy; verify private storage roundtrip; deploy only after approvals; then inspect CSP response header and run auth, MFA, dashboard, recruitment, BD, upload/download and export smoke checks. Roll back only through compatible prior code or a verified restore to a separate database. No production migration, deploy, domain or DNS change occurred.
+
+## Current release gate - 21 November 2026
+
+This section supersedes older local revalidation notes in this file. The current branch includes migrations 0010-0013; migration 0013 adds database-verified signed identity and recruitment RLS. Local release gates passed as recorded in `artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md`. The code remains uncommitted, and no staging or production migration/key setup was performed in the latest local-only verification. Do not deploy until migration 0013, its matching server-only identity key, grants, restricted-role checks, and backup/restore are verified on an isolated staging environment and the release owner approves the cutover. The operator order and rollback are documented in the final remaining-issues report.
+## Release status clarification — 21 November 2026
+
+This runbook contains historical production observations and older local revalidation notes; do not treat those as current verification for the uncommitted branch. The current release review is `artifacts/release-qa/STAGING_RELEASE_READINESS.md`. It supersedes older migration counts and implementation status: the current branch contains migrations 0010–0013, including MFA and verified-identity recruitment RLS. The staging database/key/grants, live storage restore, CSP/integrations, and operations checks are **BLOCKED** until separate staging-only access is supplied. Never use production credentials for staging. No production action is authorized by this runbook addendum.
+### Staging blocker revalidation - 21 November 2026
+
+`artifacts/release-qa/STAGING_RELEASE_READINESS.md` is the current release handoff. Local checks in an isolated temporary checkout passed: typecheck, lint, unit 187/187, restricted PostgreSQL 71/71, standard browser 12/12, PostgreSQL browser 32/32, focused storage/staging URL 22/22, production dependency audit, and build. These are local results only. The staging Playwright config rejects missing staging URL before browser startup. It requires a staging host allow-list and staging-only credentials; do not set it to production. The production Playwright config was not executed.
+
+The storage restore command now preserves the source bucket identity in the manifest and accepts a separate explicit destination bucket; local regression tests cover different-bucket restore and verification. No live bucket restore was run. Do not use this code change as evidence of a successful staging or production restore. Before release, provide the separate staging resources and complete all checks in the readiness report. The working tree contains 130 changed/untracked paths and still requires full owner review. The search key remains outside this review; do not inspect or change it to complete secret hygiene review.

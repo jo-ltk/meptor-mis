@@ -25,7 +25,7 @@ export async function seedBusinessData(owner: ReturnType<typeof ownerClient>) {
   const fu1 = await fu(en1), fu2 = await fu(en2)
   const task = (en: string) => one(owner`insert into bd_followup_tasks (enquiry_id, scheduled_date, next_action) values (${en}, '2026-02-01', 'Call') returning id`).then((r) => r.id as string)
   const t1 = await task(en1), t2 = await task(en2)
-  const quote = (n: string, c: string, en: string) => one(owner`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, currency, status) values (${n}, ${c}, ${en}, '2026-01-07', 100000, 'INR', 'Accepted') returning id`).then((r) => r.id as string)
+  const quote = (n: string, c: string, en: string) => one(owner`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, currency, status) values (${n}, ${c}, ${en}, '2026-01-07', 100000, 100000, 'INR', 'Accepted') returning id`).then((r) => r.id as string)
   const q1 = await quote("PGQ-1", c1, en1), q2 = await quote("PGQ-2", c2, en2)
   const qh1 = (await one(owner`insert into bd_quotation_history (quotation_id, to_status) values (${q1}, 'Accepted') returning id`)).id as string
   const qh2 = (await one(owner`insert into bd_quotation_history (quotation_id, to_status) values (${q2}, 'Accepted') returning id`)).id as string

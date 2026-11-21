@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import * as schema from "@/db/schema"
 import { ensureVerified, ownerClient, part2Sql, resetSchema } from "./env"
+import { PG_BROWSER_IDENTITY_KEY_HEX } from "./identity"
 
 async function main() {
   await ensureVerified()
@@ -15,6 +16,7 @@ async function main() {
     await resetSchema(owner)
     await migrate(drizzle(owner, { schema }), { migrationsFolder: path.resolve(process.cwd(), "drizzle") })
     await owner.unsafe(part2Sql())
+    await owner`insert into identity_verification_keys (key_id, secret) values ('v1', ${Buffer.from(PG_BROWSER_IDENTITY_KEY_HEX, "hex")})`
     const [{ n }] = await owner`select count(*)::int as n from pg_tables where schemaname = 'public'`
     console.log(`meptor_mis_test prepared: ${n} tables, grants applied.`)
   } finally {

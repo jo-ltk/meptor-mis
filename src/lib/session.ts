@@ -4,13 +4,23 @@
  */
 import "server-only"
 import { cache } from "react"
+import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 
-export type CurrentUser = { id: string; name: string; email: string; role: Role }
+export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean }
+const requestUser = new AsyncLocalStorage<CurrentUser>()
+
+export function withRequestUser<T>(user: CurrentUser, fn: () => Promise<T>): Promise<T> {
+  return requestUser.run(user, fn)
+}
+
+export function getRequestUser(): CurrentUser | undefined {
+  return requestUser.getStore()
+}
 
 export class PermissionError extends Error {
   constructor(message = "You do not have permission to do this.") {
@@ -32,9 +42,9 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   await ensureDatabase()
   const session = await getAuth().api.getSession({ headers: await headers() })
   if (!session?.user) return null
-  const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null }
+  const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null; twoFactorEnabled?: boolean }
   if (u.banned) return null
-  return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer" }
+  return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true }
 })
 
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
@@ -51,7 +61,7 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
 
 /** For server actions and route handlers: throws PermissionError (never redirects). */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
-  const user = await getCurrentUser()
+  const user = getRequestUser() ?? await getCurrentUser()
   if (!user) throw new SessionEndedError()
   if (!can(user.role, permission)) throw new PermissionError()
   return user

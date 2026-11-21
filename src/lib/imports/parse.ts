@@ -28,6 +28,19 @@ export class FileRejectedError extends Error {
   }
 }
 
+/** Browser-declared types accepted per extension (browsers report CSV inconsistently; empty means "unknown"). */
+const ALLOWED_MIME: Record<"xlsx" | "csv", string[]> = {
+  xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "application/zip", ""],
+  csv: ["text/csv", "text/plain", "application/csv", "text/comma-separated-values", "application/vnd.ms-excel", "application/octet-stream", ""],
+}
+export const CANONICAL_MIME = { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", csv: "text/csv" } as const
+
+/** Rejects a declared MIME type that does not belong to the extension (e.g. an .exe or image renamed to .csv). */
+export function checkDeclaredMime(ext: "xlsx" | "csv", contentType: string | undefined) {
+  const type = String(contentType ?? "").split(";")[0].trim().toLowerCase()
+  if (!ALLOWED_MIME[ext].includes(type)) throw new FileRejectedError(`This file's type (${type.slice(0, 80)}) does not match a .${ext} file. Please export the file again as .xlsx or CSV.`)
+}
+
 export function detectKind(filename: string, buf: Uint8Array): FileKind {
   const lower = filename.toLowerCase()
   if (lower.endsWith(".xlsx")) {
@@ -36,6 +49,8 @@ export function detectKind(filename: string, buf: Uint8Array): FileKind {
   }
   if (lower.endsWith(".csv") || lower.endsWith(".txt")) {
     if (buf[0] === 0x50 && buf[1] === 0x4b) throw new FileRejectedError("This file looks like an Excel workbook. Please rename it to .xlsx or save it as CSV.")
+    // Text files never contain NUL bytes; executables, images and other binaries renamed to .csv do.
+    if (buf.subarray(0, 8192).includes(0)) throw new FileRejectedError("This file is not a plain-text CSV file. In Excel choose File → Save As → CSV UTF-8.")
     return "csv"
   }
   if (/\.(xls|xlsm|xlsb|xltm)$/.test(lower)) {

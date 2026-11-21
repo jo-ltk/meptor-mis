@@ -40,6 +40,7 @@ import {
   commitImport,
   getPreviewRows,
   requestUpload,
+  resumeImport,
   saveColumnMapping,
   saveValueMappings,
   validateImport,
@@ -85,7 +86,7 @@ export function ImportWizard({
   const [dataType, setDataType] = useState<DataType>(initialType)
   const [reportingDate, setReportingDate] = useState(today)
   const [file, setFile] = useState<File | null>(null)
-  const [upload, setUpload] = useState<{ key: string; token: string } | null>(null)
+  const [upload, setUpload] = useState<{ key: string; token: string; expiresAt: number } | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
 
   // step 2
@@ -100,6 +101,7 @@ export function ImportWizard({
   const [review, setReview] = useState<BatchReview | null>(null)
   const [tab, setTab] = useState<string>("all")
   const [rows, setRows] = useState<PreviewRow[]>([])
+  const [previewOffset, setPreviewOffset] = useState(0)
   const [include, setInclude] = useState<Set<number>>(new Set())
   const [applyUpdates, setApplyUpdates] = useState(true)
   const [ackDuplicate, setAckDuplicate] = useState(false)
@@ -153,9 +155,9 @@ export function ImportWizard({
       if (!req.ok) throw new Error(req.error)
       const res = await fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "The upload failed. Please try again.")
-      setUpload({ key: req.data.key, token: req.data.token })
+      setUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt })
       setBusy("Reading the worksheets…")
-      const an = await analyzeUpload({ key: req.data.key, token: req.data.token, filename: f.name, dataType })
+      const an = await analyzeUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt, filename: f.name, dataType })
       if (!an.ok) throw new Error(an.error)
       setAnalysis(an.data)
       const best = an.data.sheets.find((s) => s.rowCount > 0) ?? an.data.sheets[0]
@@ -172,8 +174,8 @@ export function ImportWizard({
   }
 
   const loadRows = useCallback(
-    async (id: string, status: string) => {
-      const res = await getPreviewRows({ batchId: id, status: status === "all" ? null : status })
+    async (id: string, status: string, offset = 0) => {
+      const res = await getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset })
       if (res.ok) setRows(res.data)
     },
     []
@@ -187,6 +189,7 @@ export function ImportWizard({
       const res = await validateImport({
         key: upload?.key,
         token: upload?.token,
+        expiresAt: upload?.expiresAt,
         filename: file?.name,
         batchId: existingBatch,
         dataType,
@@ -231,7 +234,17 @@ export function ImportWizard({
     if (!batchId) return
     setBusy("Saving to the MIS…")
     setError(null)
-    const res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: ackDuplicate })
+    let res: Awaited<ReturnType<typeof commitImport>>
+    try {
+      res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: ackDuplicate })
+      while (res.ok && !res.data.complete) {
+        setBusy(`Saving a large import… ${res.data.inserted + res.data.updated + res.data.unchanged + res.data.skipped + res.data.rejected} rows processed. Please keep this page open.`)
+        res = await resumeImport(batchId)
+      }
+    } catch {
+      setBusy(null)
+      return setError("The connection was interrupted while saving. Completed chunks are preserved. Resume this import from Import history.")
+    }
     setBusy(null)
     if (!res.ok) return setError(res.error)
     setResult(res.data)
@@ -678,7 +691,8 @@ export function ImportWizard({
                 value={tab}
                 onValueChange={(v) => {
                   setTab(v as string)
-                  if (batchId) void loadRows(batchId, v as string)
+                  setPreviewOffset(0)
+                  if (batchId) void loadRows(batchId, v as string, 0)
                 }}
               >
                 <TabsList className="flex h-auto flex-wrap">
@@ -766,7 +780,11 @@ export function ImportWizard({
                   </TableBody>
                 </Table>
               </div>
-              {rows.length === 200 && <p className="text-caption text-muted-foreground">Showing the first 200 rows of this group.</p>}
+              {(() => {
+                const total = tab === "all" ? b.total : ({ new: b.new, update: b.update, unchanged: b.unchanged, possible_duplicate: b.review, duplicate_in_file: b.duplicate, invalid: b.invalid } as Record<string, number>)[tab] ?? 0
+                if (total <= 200) return null
+                return <div className="flex items-center justify-between text-sm"><span>Rows {previewOffset + 1}–{Math.min(previewOffset + rows.length, total)} of {total.toLocaleString("en-IN")}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={previewOffset === 0} onClick={() => { const n = Math.max(0, previewOffset - 200); setPreviewOffset(n); if (batchId) void loadRows(batchId, tab, n) }}>Previous</Button><Button variant="outline" size="sm" disabled={previewOffset + 200 >= total} onClick={() => { const n = previewOffset + 200; setPreviewOffset(n); if (batchId) void loadRows(batchId, tab, n) }}>Next</Button></div></div>
+              })()}
             </CardContent>
             <CardFooter className="flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">

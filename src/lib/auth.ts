@@ -8,11 +8,12 @@
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { nextCookies } from "better-auth/next-js"
-import { admin } from "better-auth/plugins"
+import { admin, twoFactor } from "better-auth/plugins"
 import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
 import { getAuthDb } from "@/db"
 import * as schema from "@/db/schema"
+import { sendPasswordResetEmail } from "@/lib/email"
 
 export const ac = createAccessControl(defaultStatements)
 export const authRoles = {
@@ -41,16 +42,46 @@ export function assertSecureBaseUrl(env: Record<string, string | undefined> = pr
   if (url.protocol !== "https:" && !isLocalHost(url.hostname)) throw new Error("BETTER_AUTH_URL must start with https:// in production, otherwise session cookies cannot be Secure.")
 }
 
+/**
+ * Better Auth logs failed database queries together with their parameters. For the session lookup that parameter is the
+ * session token, so raw logs would leak live credentials into the hosting provider's log store. Only the level, the
+ * message without its parameter list, and an error code/name are written.
+ */
+export function sanitizeAuthLog(message: unknown, args: unknown[] = []): string {
+  const clean = (v: string) => v
+    .replace(/params:[\s\S]*$/i, "params: [redacted]")
+    .replace(/[A-Za-z0-9_-]{24,}/g, "[redacted]")
+    .slice(0, 500)
+  const extra = args.map((a) => {
+    if (a && typeof a === "object") {
+      const e = a as { name?: unknown; code?: unknown; cause?: { code?: unknown } }
+      const code = e.code ?? e.cause?.code
+      return [typeof e.name === "string" ? e.name : "", code ? `code=${String(code)}` : ""].filter(Boolean).join(" ")
+    }
+    return ""
+  }).filter(Boolean)
+  return [clean(String(message ?? "")), ...extra].join(" | ")
+}
+
 function createAuth() {
   assertSecureBaseUrl()
   const secureCookies = (process.env.BETTER_AUTH_URL ?? "").startsWith("https://")
   return betterAuth({
     appName: "Meptor MIS",
+    logger: {
+      level: process.env.NODE_ENV === "production" ? "warn" : "info",
+      log: (level, message, ...args) => {
+        const line = `[auth] ${sanitizeAuthLog(message, args)}`
+        if (level === "error") console.error(line)
+        else if (level === "warn") console.warn(line)
+        else console.info(line)
+      },
+    },
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
     database: drizzleAdapter(getAuthDb(), {
       provider: "pg",
-      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit },
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit, twoFactor: schema.twoFactor },
     }),
     emailAndPassword: {
       enabled: true,
@@ -58,6 +89,10 @@ function createAuth() {
       minPasswordLength: 10,
       maxPasswordLength: 128,
       autoSignIn: false,
+      resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
+      sendResetPassword: async ({ user, url }) => {
+        await sendPasswordResetEmail(user.email, url)
+      },
     },
     advanced: {
       cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis",
@@ -90,6 +125,7 @@ function createAuth() {
         defaultRole: "viewer",
         adminRoles: ["admin"],
       }),
+      twoFactor({ issuer: "Meptor MIS", twoFactorTable: "twoFactor", accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 } }),
       nextCookies(),
     ],
   })

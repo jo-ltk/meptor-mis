@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { desc, eq } from "drizzle-orm"
+import { count, desc, eq } from "drizzle-orm"
 import { FileUpIcon } from "lucide-react"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
@@ -17,25 +17,33 @@ import { HistoryTable } from "./history-table"
 
 export const metadata: Metadata = { title: "Import history" }
 
-export default function HistoryPage() {
+export default function HistoryPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   return (
     <Suspense fallback={<PageSkeleton cards={0} charts={1} />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function Content() {
+const PAGE_SIZE = 100
+
+async function Content({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const query = await searchParams
+  const page = Math.max(1, Math.min(1_000_000, Number.parseInt(query.page ?? "1", 10) || 1))
   const user = await requirePage("reports:view")
-  const settings = await getSettings()
-  const rows = await withUserContext(user.id, (tx) =>
-    tx
+  const settings = await withUserContext(user.id, () => getSettings())
+  const { rows, total } = await withUserContext(user.id, async (tx) => {
+    const [totalRow] = await tx.select({ total: count() }).from(s.importBatches)
+    const rows = await tx
       .select({ b: s.importBatches, by: s.user.name })
       .from(s.importBatches)
       .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
       .orderBy(desc(s.importBatches.uploadedAt))
-      .limit(1000)
-  )
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE)
+    return { rows, total: totalRow?.total ?? 0 }
+  })
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   return (
     <PageContainer>
       <PageHero
@@ -43,7 +51,7 @@ async function Content() {
         title="Import history"
         chips={
           <>
-            <HeroChip label="Imports" value={rows.length.toLocaleString("en-IN")} />
+            <HeroChip label="Imports" value={total.toLocaleString("en-IN")} />
             {rows[0] && <HeroChip label="Last upload" value={formatDate(rows[0].b.uploadedAt.toISOString().slice(0, 10))} />}
           </>
         }
@@ -75,6 +83,13 @@ async function Content() {
             }))}
           />
       </div>
+      <nav aria-label="Import history pages" className="flex items-center justify-between text-sm">
+        <span>Page {page} of {pages} · {total.toLocaleString("en-IN")} batches</span>
+        <div className="flex gap-3">
+          {page > 1 && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?page=${page - 1}`}>Previous</Link>}
+          {page < pages && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?page=${page + 1}`}>Next</Link>}
+        </div>
+      </nav>
     </PageContainer>
   )
 }

@@ -1,3 +1,8 @@
+/** A validation/business-rule failure whose message is safe and meant for the user. */
+export class BusinessRuleError extends Error {
+  constructor(message: string) { super(message); this.name = "BusinessRuleError" }
+}
+
 export const ENQUIRY_STATUSES = ["New", "Follow-up Required", "Interested", "Quoted", "Work Confirmed", "Not Interested", "Closed - No Response"] as const
 export const FOLLOW_UP_OUTCOMES = ["No Response", "Connected", "Callback Requested", "Interested", "Not Interested", "Other"] as const
 export const QUOTATION_STATUSES = ["Draft", "Sent", "Accepted", "Rejected", "Expired"] as const
@@ -6,8 +11,8 @@ export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Complete
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
 
 export function validateFollowUp(outcome: FollowUpOutcome, nextAction: string | null | undefined, currentStatus: string) {
-  if (currentStatus === "Closed - No Response" || currentStatus === "Not Interested") throw new Error("Reopen this enquiry before adding a follow-up.")
-  if (outcome === "Callback Requested" && !nextAction?.trim()) throw new Error("A callback requires a next action.")
+  if (currentStatus === "Closed - No Response" || currentStatus === "Not Interested") throw new BusinessRuleError("Reopen this enquiry before adding a follow-up.")
+  if (outcome === "Callback Requested" && !nextAction?.trim()) throw new BusinessRuleError("A callback requires a next action.")
 }
 
 export function statusAfterFollowUp(outcome: FollowUpOutcome, noResponseCount: number) {
@@ -20,11 +25,89 @@ export function statusAfterFollowUp(outcome: FollowUpOutcome, noResponseCount: n
 
 export function parseMinorAmount(value: string) {
   const normalized = value.trim().replace(/,/g, "")
-  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new Error("Enter a positive amount with up to two decimal places.")
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new BusinessRuleError("Enter a positive amount with up to two decimal places.")
   const [whole, fraction = ""] = normalized.split(".")
   const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
-  if (!Number.isSafeInteger(minor) || minor <= 0) throw new Error("Amount is outside the supported range.")
+  if (!Number.isSafeInteger(minor) || minor <= 0) throw new BusinessRuleError("Amount is outside the supported range.")
   return minor
+}
+
+/** Integer division rounding half away from zero (exact, BigInt). */
+function divRound(n: bigint, d: bigint) {
+  const neg = n < BigInt(0) !== d < BigInt(0)
+  const a = n < BigInt(0) ? -n : n, b = d < BigInt(0) ? -d : d
+  const q = (a * BigInt(2) + b) / (b * BigInt(2))
+  return neg ? -q : q
+}
+
+/** Quantity with up to three decimals, stored as thousandths (1.5 → 1500). */
+export function parseQuantity(value: string) {
+  const normalized = value.trim().replace(/,/g, "")
+  if (!/^\d+(?:\.\d{1,3})?$/.test(normalized)) throw new BusinessRuleError("Enter a positive quantity with up to three decimal places.")
+  const [whole, fraction = ""] = normalized.split(".")
+  const milli = Number(whole) * 1000 + Number(fraction.padEnd(3, "0"))
+  if (!Number.isSafeInteger(milli) || milli <= 0 || milli > 1_000_000_000) throw new BusinessRuleError("Quantity is outside the supported range.")
+  return milli
+}
+
+/** Tax rate in percent with up to two decimals, stored as basis points (18 → 1800). */
+export function parseTaxRate(value: string) {
+  const normalized = value.trim().replace(/%$/, "").trim()
+  if (!normalized) return 0
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new BusinessRuleError("Enter a tax rate between 0 and 100 with up to two decimals.")
+  const [whole, fraction = ""] = normalized.split(".")
+  const bp = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
+  if (bp > 10000) throw new BusinessRuleError("Tax rate cannot exceed 100%.")
+  return bp
+}
+
+/** Non-negative amount (discounts, unit prices that may be zero). */
+export function parseNonNegativeMinorAmount(value: string) {
+  const normalized = value.trim().replace(/,/g, "")
+  if (!normalized) return 0
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new BusinessRuleError("Enter an amount with up to two decimal places.")
+  const [whole, fraction = ""] = normalized.split(".")
+  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"))
+  if (!Number.isSafeInteger(minor)) throw new BusinessRuleError("Amount is outside the supported range.")
+  return minor
+}
+
+export type QuoteLineInput = { description: string; quantityMilli: number; unitPriceMinor: number; discountMinor: number; taxRateBp: number }
+export type QuoteLine = QuoteLineInput & { grossMinor: number; netMinor: number; taxMinor: number; totalMinor: number }
+
+/**
+ * Exact quotation line maths in integer minor units (never floating point):
+ *   gross = round(quantity × unit price)      (half away from zero, to the minor unit)
+ *   net   = gross − line discount             (discount may not exceed gross)
+ *   tax   = round(net × rate)                 (rate in basis points)
+ *   total = net + tax
+ * Quotation totals are the sums of the line values, so the grand total always equals the sum of line totals.
+ */
+export function computeQuoteLine(line: QuoteLineInput): QuoteLine {
+  const description = line.description.trim()
+  if (!description) throw new BusinessRuleError("Each quotation item needs a description.")
+  if (!Number.isSafeInteger(line.quantityMilli) || line.quantityMilli <= 0) throw new BusinessRuleError("Each quotation item needs a positive quantity.")
+  if (!Number.isSafeInteger(line.unitPriceMinor) || line.unitPriceMinor < 0) throw new BusinessRuleError("Unit price cannot be negative.")
+  if (!Number.isSafeInteger(line.discountMinor) || line.discountMinor < 0) throw new BusinessRuleError("Discount cannot be negative.")
+  if (!Number.isInteger(line.taxRateBp) || line.taxRateBp < 0 || line.taxRateBp > 10000) throw new BusinessRuleError("Tax rate must be between 0% and 100%.")
+  const gross = divRound(BigInt(line.quantityMilli) * BigInt(line.unitPriceMinor), BigInt(1000))
+  if (BigInt(line.discountMinor) > gross) throw new BusinessRuleError(`Discount on "${description.slice(0, 40)}" exceeds the line amount.`)
+  const net = gross - BigInt(line.discountMinor)
+  const tax = divRound(net * BigInt(line.taxRateBp), BigInt(10000))
+  const total = net + tax
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new BusinessRuleError("Quotation item amount is outside the supported range.")
+  return { ...line, description, grossMinor: Number(gross), netMinor: Number(net), taxMinor: Number(tax), totalMinor: Number(total) }
+}
+
+export function computeQuoteTotals(inputs: QuoteLineInput[]) {
+  if (!inputs.length) throw new BusinessRuleError("Add at least one quotation item.")
+  if (inputs.length > 50) throw new BusinessRuleError("A quotation can have at most 50 items.")
+  const lines = inputs.map(computeQuoteLine)
+  const sum = (pick: (l: QuoteLine) => number) => lines.reduce((acc, l) => acc + pick(l), 0)
+  const subtotalMinor = sum((l) => l.grossMinor), discountMinor = sum((l) => l.discountMinor), taxMinor = sum((l) => l.taxMinor), totalMinor = sum((l) => l.totalMinor)
+  if (![subtotalMinor, discountMinor, taxMinor, totalMinor].every(Number.isSafeInteger)) throw new BusinessRuleError("Quotation total is outside the supported range.")
+  if (totalMinor <= 0) throw new BusinessRuleError("The quotation total must be greater than zero.")
+  return { lines, subtotalMinor, discountMinor, taxMinor, totalMinor }
 }
 
 export function formatMinorAmount(amountMinor: number, currency: string) {
@@ -50,16 +133,16 @@ export function outstandingAt(invoiceMinor: number, invoiceDate: string, periodE
 }
 
 export function validateAllocation(amountMinor: number, paymentRemainderMinor: number, invoiceRemainderMinor: number) {
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error("Allocation must be a positive amount.")
-  if (amountMinor > paymentRemainderMinor) throw new Error("Allocation exceeds the unallocated payment balance.")
-  if (amountMinor > invoiceRemainderMinor) throw new Error("Allocation exceeds the invoice balance.")
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new BusinessRuleError("Allocation must be a positive amount.")
+  if (amountMinor > paymentRemainderMinor) throw new BusinessRuleError("Allocation exceeds the unallocated payment balance.")
+  if (amountMinor > invoiceRemainderMinor) throw new BusinessRuleError("Allocation exceeds the invoice balance.")
 }
 
 export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number, agreedMinor: number) {
   if (![amountMinor, invoicedMinor, agreedMinor].every(Number.isSafeInteger) || amountMinor <= 0 || invoicedMinor < 0 || agreedMinor <= 0)
-    throw new Error("Invoice amounts are outside the supported range.")
+    throw new BusinessRuleError("Invoice amounts are outside the supported range.")
   if (amountMinor > agreedMinor - invoicedMinor)
-    throw new Error("Total invoices cannot exceed the work order amount.")
+    throw new BusinessRuleError("Total invoices cannot exceed the work order amount.")
 }
 
 export function normaliseContact(value: string | null | undefined) {

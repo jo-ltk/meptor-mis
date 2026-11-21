@@ -12,6 +12,7 @@ import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
 import { createCandidateAction } from "../../candidate-actions"
+import { withUserContext } from "@/db/rls"
 
 export const metadata = { title: "Add candidate" }
 
@@ -24,8 +25,8 @@ export default function NewCandidatePage({ searchParams }: { searchParams: Promi
 }
 
 async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
-  await requirePage("imports:manage")
-  const [{ error }, config] = await Promise.all([searchParams, getConfig(getDb())])
+  const user = await requirePage("imports:manage")
+  const [{ error }, config] = await withUserContext(user.id, () => Promise.all([searchParams, getConfig(getDb())]))
   const stages = config.stageRows.filter((stage) => stage.leadType === "candidate" && stage.isActive)
   const sources = config.sourceRows.filter((source) => source.isActive)
   const message = Array.isArray(error) ? error[0] : error
@@ -97,6 +98,9 @@ async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ e
             <label className="grid gap-2 text-sm font-medium sm:col-span-2">
               Notes <span className="font-normal text-muted-foreground">(optional)</span>
               <textarea name="notes" rows={4} maxLength={4000} className="rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" name="confirmDuplicate" value="yes" /> Save even if a candidate with the same phone or email already exists
             </label>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" size="lg">Save candidate</Button>

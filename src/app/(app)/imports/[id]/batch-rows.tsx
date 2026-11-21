@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
-import { cancelImport, getPreviewRows, type PreviewRow } from "../actions"
+import { cancelImport, getPreviewRows, resumeImport, type PreviewRow } from "../actions"
 
 const TABS: [string, string][] = [
   ["all", "All"],
@@ -22,6 +22,11 @@ const TABS: [string, string][] = [
 ]
 
 const RESULT: Record<string, string> = { inserted: "Added", updated: "Updated", unchanged: "Unchanged", skipped: "Skipped", rejected: "Not imported" }
+
+export function ResumeImportButton({batchId}:{batchId:string}){
+ const router=useRouter();const [busy,setBusy]=useState(false)
+ return <Button disabled={busy} onClick={async()=>{setBusy(true);const r=await resumeImport(batchId);setBusy(false);if(r.ok){toast.success(r.data.complete?`Import completed: ${r.data.inserted} added, ${r.data.updated} updated.`:`Import progress saved: ${r.data.inserted+r.data.updated+r.data.unchanged+r.data.skipped+r.data.rejected} rows processed. Resume again to continue.`);router.refresh()}else toast.error(r.error)}}>{busy?<Spinner/>:null}{busy?"Resuming…":"Resume import"}</Button>
+}
 
 export function BatchRows({ batchId }: { batchId: string }) {
   const [tab, setTab] = useState("all")

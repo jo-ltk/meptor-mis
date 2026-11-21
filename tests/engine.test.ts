@@ -211,7 +211,17 @@ describe("money rules", () => {
     expect(m.target(NOV, "employer", "INR")).toBe(10000)
     expect(m.target(NOV, "hr_service", "INR")).toBe(10000)
     expect(m.target({ from: "2026-10-01", to: "2026-12-31" }, "candidate", "INR")).toBe(3000)
-    expect(m.target(NOV, null, "INR")).toBe(20000)
+    // Q4 candidate target (3000 over 92 days) contributes November's 30 days: 978.26. (Before 21 Nov 2026 this month
+    // wrongly got 0 because only the quarter's first month counted.)
+    expect(m.target(NOV, "candidate", "INR")).toBe(978.26)
+    expect(m.target(NOV, null, "INR")).toBe(20978.26)
+  })
+  it("targets are prorated by days: a week, a week across a month boundary, a single day", () => {
+    expect(m.target({ from: "2026-11-02", to: "2026-11-08" }, "employer", "INR")).toBe(2333.33) // 10000 × 7/30
+    expect(m.target({ from: "2026-10-29", to: "2026-11-04" }, "employer", "INR")).toBe(1333.33) // only Nov 1-4 has a month target
+    expect(m.target({ from: "2026-11-15", to: "2026-11-15" }, "hr_service", "INR")).toBe(333.33)
+    expect(m.target({ from: "2026-10-01", to: "2026-10-31" }, "hr_service", "INR")).toBe(33695.32) // 99999 × 31/92 (no Oct month target)
+    expect(m.target({ from: "2027-01-01", to: "2027-01-31" }, "employer", "INR")).toBe(0)
   })
 })
 

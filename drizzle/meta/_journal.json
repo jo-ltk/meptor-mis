@@ -71,6 +71,34 @@
       "when": 1795130000000,
       "tag": "0009_auth_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795140000000,
+      "tag": "0010_bd_items_history_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795180000000,
+      "tag": "0011_auth_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795181000000,
+      "tag": "0012_import_resume",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795182000000,
+      "tag": "0013_verified_identity_recruitment_rls",
+      "breakpoints": true
     }
   ]
 }

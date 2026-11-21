@@ -139,6 +139,12 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         out[f.key] = ctx.defaultCurrency
         continue
       }
+      // Amount rows cannot be stored without a currency (NOT NULL): reject the row instead of failing the whole commit.
+      if (f.type === "currency") {
+        out[f.key] = null
+        add(f, "error", "missing_required", `${label(f)} is missing and no default currency was chosen for the file.`)
+        continue
+      }
       out[f.key] = null
       if (f.required) add(f, "error", "missing_required", `${label(f)} is missing.`)
       continue
@@ -166,13 +172,13 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         } else if (n < 0) {
           out[f.key] = null
           add(f, "error", "negative_number", `${label(f)} cannot be negative (${n}).`, v)
-        } else out[f.key] = Math.round(n * 100) / 100
+        } else out[f.key] = Math.round((n + Number.EPSILON) * 100) / 100 // EPSILON: 1.005 → 1.01, not 1.00
         break
       }
       case "email": {
         const s = cleanText(v)?.toLowerCase() ?? null
         out[f.key] = s
-        if (s && !EMAIL_RE.test(s)) add(f, "warning", "invalid_email", `Email "${s}" does not look like a valid email address.`, s)
+        if (s && !EMAIL_RE.test(s)) add(f, "error", "invalid_email", `Email "${s}" is not a valid email address. Correct it in the file and import the row again.`, s)
         break
       }
       case "phone": {

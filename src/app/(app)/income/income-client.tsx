@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
-import { deleteTarget, saveTarget } from "./actions"
+import { deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
 
 export type IncomeRow = {
   id: string
@@ -104,10 +104,23 @@ const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
 /** Paid → success · partly paid / invoiced → warning (money still due) · cancelled → destructive · proposed / expected → neutral. */
 const STATUS_TONE: Record<string, StatusTone> = { paid: "success", partly_paid: "warning", invoiced: "warning", cancelled: "destructive", proposed: "neutral", expected: "neutral" }
 
-export function IncomeTable({ data }: { data: IncomeRow[] }) {
+export function IncomeTable({ data, canManage = false, currencies = ["INR"] }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[] }) {
+  const router=useRouter()
+  const [record,setRecord]=useState<IncomeRow|null>(null)
+  const [creating,setCreating]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const columns:ColumnDef<IncomeRow,unknown>[]=[...incomeColumns,...(canManage?[{id:"actions",header:"",enableHiding:false,cell:({row}: {row:{original:IncomeRow}})=><Button size="icon-sm" variant="ghost" aria-label={`Edit income ${row.original.externalId}`} onClick={()=>setRecord(row.original)}><PencilIcon/></Button>} as ColumnDef<IncomeRow,unknown>]:[])]
+  async function submit(form:FormData){
+    setBusy(true)
+    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:Number(form.get("amount")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),notes:String(form.get("notes")??"")})
+    setBusy(false)
+    if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false);router.refresh()}else toast.error(res.error)
+  }
   return (
+    <div className="space-y-3">
+    {canManage&&<div className="flex justify-end"><Button onClick={()=>setCreating(true)}><PlusIcon/>Add income record</Button></div>}
     <DataTable
-      columns={incomeColumns}
+      columns={columns}
       data={data}
       searchPlaceholder="Search ID, type, status…"
       initialSorting={[{ id: "incomeDate", desc: true }]}
@@ -118,6 +131,20 @@ export function IncomeTable({ data }: { data: IncomeRow[] }) {
       ]}
       mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
     />
+    {canManage&&<Dialog open={creating||!!record} onOpenChange={(open)=>{if(!open){setCreating(false);setRecord(null)}}}><DialogContent><DialogHeader><DialogTitle>{record?"Edit income record":"Add income record"}</DialogTitle><DialogDescription>Received payments are preserved and cannot be edited here.</DialogDescription></DialogHeader>
+      <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2">
+        <label className="grid gap-1 sm:col-span-2">Record ID<Input name="externalId" required maxLength={180} defaultValue={record?.externalId??""}/></label>
+        <label className="grid gap-1">Income date<Input name="incomeDate" type="date" required defaultValue={record?.incomeDate??""}/></label>
+        <label className="grid gap-1">Type<select className="h-9 rounded-md border bg-card px-3" name="incomeType" defaultValue={record?.type??"candidate"}>{(["candidate","employer","hr_service"] as const).map(t=><option key={t} value={t}>{INCOME_TYPE_LABEL[t]}</option>)}</select></label>
+        <label className="grid gap-1">Status<select className="h-9 rounded-md border bg-card px-3" name="status" defaultValue={record?.status??"proposed"}>{Object.entries(INCOME_STATUS_LABEL).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="grid gap-1">Total amount<Input name="amount" type="number" min="0.01" step="0.01" required defaultValue={record?.amount??""}/></label>
+        <label className="grid gap-1">Currency<select className="h-9 rounded-md border bg-card px-3" name="currency" defaultValue={record?.currency??currencies[0]}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>
+        <label className="grid gap-1">Invoice date<Input name="invoiceDate" type="date" defaultValue={record?.invoiceDate??""}/></label>
+        <label className="grid gap-1 sm:col-span-2">Related candidate/employer ID<Input name="relatedExternalId" maxLength={180} defaultValue={record?.related??""}/></label>
+        <label className="grid gap-1 sm:col-span-2">Notes<Textarea name="notes" maxLength={4000}/></label>
+        <DialogFooter className="sm:col-span-2"><Button type="submit" disabled={busy}>{busy?<Spinner/>:null}{record?"Save changes":"Create record"}</Button></DialogFooter>
+      </form></DialogContent></Dialog>}
+    </div>
   )
 }
 

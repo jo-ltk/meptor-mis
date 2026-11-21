@@ -25,3 +25,44 @@ export const buttonClass="inline-flex min-h-10 items-center justify-center round
 export const secondaryButtonClass="inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-muted"
 export const labelClass="grid gap-1.5 text-sm font-medium"
 export const tableClass="w-full text-left text-sm [&_td]:border-t [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-muted-foreground"
+
+const SAVED: Record<string, string> = {
+  created: "Saved. The record was created.", updated: "Changes saved and recorded in the history.", unchanged: "No changes to save.",
+  followup: "Follow-up recorded.", reopened: "Enquiry reopened.", status: "Work status saved.", note: "Progress note added.",
+  sent: "Quotation marked as sent.", rejected: "Quotation rejected.", expired: "Quotation marked as expired.",
+  recorded: "Payment recorded.", allocated: "Payment allocated.", reversed: "Payment reversed. A correcting entry was recorded.", added: "Setting added.",
+}
+
+/** Success feedback after a server action redirect (?saved=…). */
+export function BdSaved({ saved }: { saved?: string | string[] }) {
+  const key = typeof saved === "string" ? saved : undefined
+  if (!key || !SAVED[key]) return null
+  return <div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">{SAVED[key]}</div>
+}
+
+/** Server-rendered pager that keeps the other query parameters. */
+export function BdPager({ total, page, pageSize, params, path }: { total: number; page: number; pageSize: number; params: Record<string, string | string[] | undefined>; path: string }) {
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  const href = (p: number) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (typeof v === "string" && v && k !== "page" && k !== "saved" && k !== "error") q.set(k, v)
+    if (p > 1) q.set("page", String(p))
+    const s = q.toString()
+    return s ? `${path}?${s}` : path
+  }
+  const from = total ? (page - 1) * pageSize + 1 : 0, to = Math.min(page * pageSize, total)
+  return <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+    <span>Showing {from}–{to} of {total}</span>
+    <span className="flex gap-2">
+      {page > 1 ? <Link className={secondaryButtonClass} href={href(page - 1)}>Previous</Link> : <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Previous</span>}
+      <span className="self-center">Page {Math.min(page, pages)} of {pages}</span>
+      {page < pages ? <Link className={secondaryButtonClass} href={href(page + 1)}>Next</Link> : <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Next</span>}
+    </span>
+  </nav>
+}
+
+export const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "")
+export const money = (minor: number, currency: string) => new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(minor / 100)
+export function ChangeList({ changes }: { changes: Record<string, { from: unknown; to: unknown }> }) {
+  return <ul className="grid gap-0.5">{Object.entries(changes).map(([k, v]) => <li key={k}><span className="font-medium">{k}</span>: {k === "reason" ? String(v.to) : <>{String(v.from ?? "—")} → {String(v.to ?? "—")}</>}</li>)}</ul>
+}

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next"
+import { buildCsp } from "./src/lib/release/csp"
 
 const nextConfig: NextConfig = {
   // Separate build folder for the demo dev server (pnpm dev:demo) so it can run beside `pnpm dev`.
@@ -24,6 +25,8 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           // Browsers ignore this over plain http, so it is harmless locally. No includeSubDomains/preload on purpose.
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          { key: "Content-Security-Policy", value: buildCsp() },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
     ]

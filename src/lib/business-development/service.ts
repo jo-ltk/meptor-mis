@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getUserDb, withUserContext } from "@/db/rls"
 import { z } from "zod"
@@ -7,22 +7,24 @@ import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
-import { PermissionError, SessionEndedError, getCurrentUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
-import { normaliseContact, parseMinorAmount, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
+import { PermissionError, SessionEndedError, getCurrentUser, getRequestUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
+import { BusinessRuleError, computeQuoteTotals, ENQUIRY_STATUSES, normaliseContact, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
 
 const isoToday = () => today("Asia/Kolkata")
 const currencyCode = (v: string) => {
   const value = v.trim().toUpperCase()
-  if (!/^[A-Z]{3}$/.test(value)) throw new Error("Choose a valid ISO currency code.")
+  if (!/^[A-Z]{3}$/.test(value)) throw new BusinessRuleError("Choose a valid ISO currency code.")
   return value
 }
 const clean = (v: unknown, max = 4000) => typeof v === "string" ? v.trim().slice(0, max) || null : null
 const isoDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
-const companyInput=z.object({name:z.string().trim().min(1).max(180),industry:z.string().max(120).optional(),contact:z.string().max(180).optional(),phone:z.string().max(80).optional(),email:z.union([z.literal(""),z.email()]).optional(),address:z.string().max(600).optional(),notes:z.string().max(4000).optional()})
+const phoneField=z.union([z.literal(""),z.string().trim().regex(/^[0-9+()\-\s.]{6,40}$/,"Enter a valid phone number (digits, spaces, +, ( ) and - only).")]).optional()
+const companyInput=z.object({name:z.string().trim().min(1,"Company name is required.").max(180),industry:z.string().max(120).optional(),contact:z.string().max(180).optional(),phone:phoneField,email:z.union([z.literal(""),z.email()]).optional(),address:z.string().max(600).optional(),notes:z.string().max(4000).optional()})
 const settingId=z.string().regex(/^\d*$/).optional()
-const enquiryInput=z.object({companyId:z.uuid(),enquiryDate:isoDate,contact:z.string().max(180).optional(),phone:z.string().max(80).optional(),email:z.union([z.literal(""),z.email()]).optional(),leadSourceId:settingId,serviceTypeId:settingId,description:z.string().trim().min(1).max(4000),assigneeId:z.string().max(64).optional(),priority:z.enum(["low","normal","high"]).optional(),notes:z.string().max(4000).optional()})
+const enquiryInput=z.object({companyId:z.uuid(),enquiryDate:isoDate,contact:z.string().max(180).optional(),phone:phoneField,email:z.union([z.literal(""),z.email()]).optional(),leadSourceId:settingId,serviceTypeId:settingId,description:z.string().trim().min(1).max(4000),assigneeId:z.string().max(64).optional(),priority:z.enum(["low","normal","high"]).optional(),notes:z.string().max(4000).optional()})
 const followUpInput=z.object({enquiryId:z.uuid(),scheduledDate:z.union([z.literal(""),isoDate]).optional(),actualDate:isoDate,outcome:z.enum(["No Response","Connected","Callback Requested","Interested","Not Interested","Other"]),notes:z.string().max(4000).optional(),nextAction:z.string().max(500).optional(),taskId:z.union([z.literal(""),z.uuid()]).optional()})
-const quoteInput=z.object({enquiryId:z.uuid(),quoteDate:isoDate,validUntil:z.union([z.literal(""),isoDate]).optional(),serviceTypeId:settingId,description:z.string().max(4000).optional(),amount:z.string().min(1).max(32),currency:z.string().regex(/^[A-Za-z]{3}$/)})
+const quoteItemInput=z.object({description:z.string().max(500),quantity:z.string().max(20),unitPrice:z.string().max(32),discount:z.string().max(32).optional(),taxRate:z.string().max(10).optional()})
+const quoteInput=z.object({enquiryId:z.uuid(),quoteDate:isoDate,validUntil:z.union([z.literal(""),isoDate]).optional(),serviceTypeId:settingId,description:z.string().max(4000).optional(),amount:z.string().max(32).optional(),items:z.array(quoteItemInput).max(50).optional(),currency:z.string().regex(/^[A-Za-z]{3}$/)})
 const decisionInput=z.object({quotationId:z.uuid(),status:z.enum(["Sent","Accepted","Rejected","Expired"]),reason:z.string().max(500).optional()})
 const workInput=z.object({workOrderId:z.uuid(),status:z.enum(["Not Started","In Progress","On Hold","Completed","Cancelled"]),actualEndDate:z.union([z.literal(""),isoDate]).optional()})
 const invoiceInput=z.object({workOrderId:z.uuid(),invoiceNumber:z.string().trim().min(1).max(80),invoiceDate:isoDate,dueDate:z.union([z.literal(""),isoDate]).optional(),amount:z.string().max(32).optional()})
@@ -38,7 +40,7 @@ const audit = (tx: Tx, actor: { id: string; email: string }, action: string, ent
 const verifiedUser = new AsyncLocalStorage<CurrentUser>()
 function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
   return async (...args: A): Promise<R> => {
-    const user = verifiedUser.getStore() ?? (await getCurrentUser())
+    const user = verifiedUser.getStore() ?? getRequestUser() ?? (await getCurrentUser())
     if (!user) throw new SessionEndedError() // API routes answer 401 (not 403) when the session is gone
     return verifiedUser.run(user, () => withUserContext(user.id, () => fn(...args)))
   }
@@ -59,11 +61,8 @@ async function _listCompanies(search = "") {
   const db = getUserDb()
   const needle = `%${search.trim().replace(/[\%_]/g, "\\$&")}%`
   const filter = search.trim() ? or(sql`${s.bdCompanies.name} ilike ${needle}`, sql`${s.bdCompanies.phone} ilike ${needle}`, sql`${s.bdCompanies.email} ilike ${needle}`) : undefined
-  const rows = await db.select().from(s.bdCompanies).where(filter).orderBy(asc(s.bdCompanies.name)).limit(100)
-  if (me.role !== "employee") return rows
-  const assigned = await db.selectDistinct({ companyId: s.bdEnquiries.companyId }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id))
-  const ids = new Set(assigned.map((x) => x.companyId))
-  return rows.filter((row) => ids.has(row.id))
+  const scope = me.role === "employee" ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})` : undefined
+  return db.select().from(s.bdCompanies).where(and(filter, scope)).orderBy(asc(s.bdCompanies.name)).limit(100)
 }
 
 async function _listEnquiries(search = "") {
@@ -80,6 +79,7 @@ async function _listEnquiries(search = "") {
 
 async function _companyDetail(companyId: string) {
   const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(companyId).success) return null
   const db = getUserDb()
   const [company] = await db.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
   if (!company) return null
@@ -91,6 +91,7 @@ async function _companyDetail(companyId: string) {
 
 async function _enquiryDetail(enquiryId: string) {
   const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(enquiryId).success) return null
   const db = getUserDb()
   const [enquiry] = await db.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId))
   if (!enquiry) return null
@@ -131,10 +132,10 @@ async function _createCompany(input: { name: string; industry?: string; contact?
   const me = await manage()
   input=companyInput.parse(input)
   const name = input.name.trim().slice(0, 180)
-  if (!name) throw new Error("Company name is required.")
+  if (!name) throw new BusinessRuleError("Company name is required.")
   const phone = clean(input.phone, 80)
   const email = clean(input.email, 180)?.toLowerCase() ?? null
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.")
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BusinessRuleError("Enter a valid email address.")
   const db = getUserDb()
   const normalizedPhone = normaliseContact(phone)
   const [duplicates] = await db.select({ id: s.bdCompanies.id }).from(s.bdCompanies).where(or(
@@ -151,15 +152,15 @@ async function _createCompany(input: { name: string; industry?: string; contact?
 async function _createEnquiry(input: { companyId: string; enquiryDate: string; contact?: string; phone?: string; email?: string; leadSourceId?: string; serviceTypeId?: string; description?: string; assigneeId?: string; priority?: string; notes?: string }) {
   const me = await manage()
   input=enquiryInput.parse(input)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.enquiryDate)) throw new Error("Choose a valid enquiry date.")
-  if (!input.description?.trim()) throw new Error("Enquiry description is required.")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.enquiryDate)) throw new BusinessRuleError("Choose a valid enquiry date.")
+  if (!input.description?.trim()) throw new BusinessRuleError("Enquiry description is required.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
-    if (!company) throw new Error("Company not found.")
+    if (!company) throw new BusinessRuleError("Company not found.")
     if (input.assigneeId) {
       const [assignee] = await tx.select({ id: s.user.id, banned: s.user.banned }).from(s.user).where(and(eq(s.user.id, input.assigneeId), eq(s.user.role, "employee")))
-      if (!assignee || assignee.banned) throw new Error("Choose an Employee account for assignment.")
+      if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
     }
     const [row] = await tx.insert(s.bdEnquiries).values({
       companyId: company.id, enquiryDate: input.enquiryDate, contact: clean(input.contact, 180), phone: clean(input.phone, 80), email: clean(input.email, 180)?.toLowerCase() ?? null,
@@ -174,20 +175,21 @@ async function _createEnquiry(input: { companyId: string; enquiryDate: string; c
 async function _addFollowUp(input: { enquiryId: string; scheduledDate?: string; actualDate: string; outcome: FollowUpOutcome; notes?: string; nextAction?: string; taskId?: string }) {
   const me = await requirePermission("bd:assigned:write")
   input=followUpInput.parse(input)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.actualDate)) throw new Error("Choose a valid actual follow-up date.")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.actualDate)) throw new BusinessRuleError("Choose a valid actual follow-up date.")
+  if (input.actualDate > isoToday()) throw new BusinessRuleError("A follow-up cannot be recorded with a future date. Schedule it as a next action instead.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
-    if (!enquiry) throw new Error("Enquiry not found.")
+    if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
     if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
     validateFollowUp(input.outcome, input.nextAction, enquiry.status)
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.bdFollowUps).where(and(eq(s.bdFollowUps.enquiryId, enquiry.id), eq(s.bdFollowUps.outcome, "No Response")))
-    if (input.outcome === "No Response" && count.n >= 3) throw new Error("This enquiry already has three no-response attempts.")
+    if (input.outcome === "No Response" && count.n >= 3) throw new BusinessRuleError("This enquiry already has three no-response attempts.")
     const [attempt] = await tx.select({ n: sql<number>`coalesce(max(${s.bdFollowUps.attemptNumber}), 0)::int + 1` }).from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiry.id))
     const [followUp] = await tx.insert(s.bdFollowUps).values({ enquiryId: enquiry.id, attemptNumber: attempt.n, scheduledDate: input.scheduledDate || null, actualDate: input.actualDate, outcome: input.outcome, notes: clean(input.notes), nextAction: clean(input.nextAction, 500), performedBy: me.id }).returning()
     if (input.taskId) {
       const [task] = await tx.select().from(s.bdFollowUpTasks).where(and(eq(s.bdFollowUpTasks.id, input.taskId), eq(s.bdFollowUpTasks.enquiryId, enquiry.id))).for("update")
-      if (!task || task.status !== "Pending") throw new Error("This scheduled follow-up is no longer pending.")
+      if (!task || task.status !== "Pending") throw new BusinessRuleError("This scheduled follow-up is no longer pending.")
       await tx.update(s.bdFollowUpTasks).set({ status: "Completed", completedAt: new Date(), completedBy: me.id }).where(eq(s.bdFollowUpTasks.id, task.id))
     }
     if (input.scheduledDate && input.nextAction?.trim())
@@ -202,32 +204,40 @@ async function _addFollowUp(input: { enquiryId: string; scheduledDate?: string; 
 async function _reopenEnquiry(enquiryId: string, reason: string) {
   const me = await requirePermission("bd:reopen")
   enquiryId=z.uuid().parse(enquiryId); reason=z.string().trim().min(1).max(1000).parse(reason)
-  if (!reason.trim()) throw new Error("A reason is required to reopen an enquiry.")
+  if (!reason.trim()) throw new BusinessRuleError("A reason is required to reopen an enquiry.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId)).for("update")
-    if (!enquiry || !["Closed - No Response", "Not Interested"].includes(enquiry.status)) throw new Error("Only closed enquiries can be reopened.")
+    if (!enquiry || !["Closed - No Response", "Not Interested"].includes(enquiry.status)) throw new BusinessRuleError("Only closed enquiries can be reopened.")
     await tx.update(s.bdEnquiries).set({ status: "Follow-up Required", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiryId))
     await audit(tx, me, "enquiry.reopen", "bd_enquiry", enquiryId, { from: enquiry.status, to: "Follow-up Required", reason: reason.trim() })
     return true
   })
 }
 
-async function _createQuotation(input: { enquiryId: string; quoteDate: string; validUntil?: string; serviceTypeId?: string; description?: string; amount: string; currency: string }) {
+async function _createQuotation(input: { enquiryId: string; quoteDate: string; validUntil?: string; serviceTypeId?: string; description?: string; amount?: string; items?: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[]; currency: string }) {
   const me = await manage()
   input=quoteInput.parse(input)
-  const amountMinor = parseMinorAmount(input.amount)
+  if (input.validUntil && input.validUntil < input.quoteDate) throw new BusinessRuleError("Valid-until date cannot be before the quotation date.")
+  // Itemised quotation. A bare amount (older callers) becomes a single item of quantity 1, so every new quotation has items.
+  const rawItems = (input.items ?? []).filter((x) => x.description.trim() || x.unitPrice.trim() || x.discount?.trim())
+  const itemInputs = rawItems.length
+    ? rawItems.map((x) => ({ description: x.description, quantityMilli: parseQuantity(x.quantity || "1"), unitPriceMinor: parseNonNegativeMinorAmount(x.unitPrice), discountMinor: parseNonNegativeMinorAmount(x.discount ?? ""), taxRateBp: parseTaxRate(x.taxRate ?? "") }))
+    : input.amount ? [{ description: clean(input.description, 500) ?? "Services as described", quantityMilli: 1000, unitPriceMinor: parseMinorAmount(input.amount), discountMinor: 0, taxRateBp: 0 }] : []
+  const totals = computeQuoteTotals(itemInputs)
+  const amountMinor = totals.totalMinor
   const currency = currencyCode(input.currency)
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
-    if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status)) throw new Error("This enquiry cannot receive a quotation.")
+    if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status)) throw new BusinessRuleError("This enquiry cannot receive a quotation.")
     const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-    const [quote] = await tx.insert(s.bdQuotations).values({ quoteNumber, companyId: enquiry.companyId, enquiryId: enquiry.id, serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : null, quoteDate: input.quoteDate, validUntil: input.validUntil || null, description: clean(input.description), amountMinor, currency, status: "Draft", createdBy: me.id }).returning()
+    const [quote] = await tx.insert(s.bdQuotations).values({ quoteNumber, companyId: enquiry.companyId, enquiryId: enquiry.id, serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId, quoteDate: input.quoteDate, validUntil: input.validUntil || null, description: clean(input.description), amountMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, currency, status: "Draft", createdBy: me.id }).returning()
+    await tx.insert(s.bdQuotationItems).values(totals.lines.map((l, i) => ({ quotationId: quote.id, lineNo: i + 1, description: l.description.slice(0, 500), quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: l.discountMinor, taxRateBp: l.taxRateBp, grossMinor: l.grossMinor, taxMinor: l.taxMinor, totalMinor: l.totalMinor })))
     await tx.insert(s.bdQuotationHistory).values({ quotationId: quote.id, fromStatus: null, toStatus: "Draft", actorId: me.id, reason: "Created" })
-    await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
-    await audit(tx, me, "quotation.create", "bd_quotation", quote.id, { quoteNumber, companyId: company?.id, amountMinor, currency })
+    if (enquiry.status !== "Work Confirmed") await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+    await audit(tx, me, "quotation.create", "bd_quotation", quote.id, { quoteNumber, companyId: company?.id, amountMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, items: totals.lines.length, currency })
     return quote
   })
 }
@@ -238,15 +248,17 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [quote] = await tx.select().from(s.bdQuotations).where(eq(s.bdQuotations.id, input.quotationId)).for("update")
-    if (!quote) throw new Error("Quotation not found.")
-    if (quote.status !== "Draft" && quote.status !== "Sent") throw new Error("This quotation has already been decided.")
-    if (input.status === "Accepted" && quote.status !== "Sent") throw new Error("Send the quotation before accepting it.")
+    if (!quote) throw new BusinessRuleError("Quotation not found.")
+    if (quote.status !== "Draft" && quote.status !== "Sent") throw new BusinessRuleError("This quotation has already been decided.")
+    if (input.status === "Accepted" && quote.status !== "Sent") throw new BusinessRuleError("Send the quotation before accepting it.")
+    if (input.status === "Accepted" && quote.validUntil && quote.validUntil < isoToday()) throw new BusinessRuleError("This quotation's validity date has passed. Mark it Expired and issue a new quotation.")
+    if ((input.status === "Rejected" || input.status === "Expired") && !input.reason?.trim()) throw new BusinessRuleError("A reason is required to reject or expire a quotation.")
     await tx.update(s.bdQuotations).set({ status: input.status, updatedAt: new Date() }).where(eq(s.bdQuotations.id, quote.id))
     await tx.insert(s.bdQuotationHistory).values({ quotationId: quote.id, fromStatus: quote.status, toStatus: input.status, reason: clean(input.reason, 500), actorId: me.id })
     let order: typeof s.bdWorkOrders.$inferSelect | undefined
     if (input.status === "Accepted") {
       const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
-      if (!enquiry) throw new Error("Enquiry not found.")
+      if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
       const orderNumber = `WO-${isoToday().slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
       ;[order] = await tx.insert(s.bdWorkOrders).values({ orderNumber, companyId: quote.companyId, enquiryId: quote.enquiryId, quotationId: quote.id, description: quote.description, agreedAmountMinor: quote.amountMinor, currency: quote.currency, assigneeId: enquiry.assigneeId, status: "Not Started", createdBy: me.id }).returning()
       await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: null, toStatus: "Not Started", actorId: me.id })
@@ -263,9 +275,9 @@ async function _updateWorkStatus(input: { workOrderId: string; status: (typeof i
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, input.workOrderId)).for("update")
-    if (!order) throw new Error("Work order not found.")
+    if (!order) throw new BusinessRuleError("Work order not found.")
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
-    if (order.status === "Cancelled" || order.status === "Completed") throw new Error("Completed or cancelled work cannot be changed.")
+    if (order.status === "Cancelled" || order.status === "Completed") throw new BusinessRuleError("Completed or cancelled work cannot be changed.")
     const actualEndDate = input.status === "Completed" ? input.actualEndDate || isoToday() : null
     await tx.update(s.bdWorkOrders).set({ status: input.status, actualEndDate, updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, order.id))
     await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: order.status, toStatus: input.status, actorId: me.id })
@@ -280,14 +292,16 @@ async function _createInvoice(input: { workOrderId: string; invoiceNumber: strin
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, input.workOrderId)).for("update")
-    if (!order || ["Cancelled", "Not Started"].includes(order.status)) throw new Error("Invoice requires started work.")
-    const amountMinor = input.amount ? parseMinorAmount(input.amount) : order.agreedAmountMinor
+    if (!order || ["Cancelled", "Not Started"].includes(order.status)) throw new BusinessRuleError("Invoice requires started work.")
     const existingInvoices = await tx.select({ amountMinor: s.bdInvoices.amountMinor }).from(s.bdInvoices).where(eq(s.bdInvoices.workOrderId, order.id))
     const invoicedMinor = existingInvoices.reduce((sum, invoice) => sum + invoice.amountMinor, 0)
+    // Blank amount = invoice whatever is still uninvoiced on the work order (supports staged/partial invoicing).
+    const amountMinor = input.amount ? parseMinorAmount(input.amount) : order.agreedAmountMinor - invoicedMinor
+    if (input.dueDate && input.dueDate < input.invoiceDate) throw new BusinessRuleError("The due date cannot be before the invoice date.")
     validateInvoiceTotal(amountMinor, invoicedMinor, order.agreedAmountMinor)
     const invoiceNumber = input.invoiceNumber.trim().slice(0, 80)
-    if (!invoiceNumber) throw new Error("Invoice number is required.")
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)) throw new Error("Choose a valid invoice date.")
+    if (!invoiceNumber) throw new BusinessRuleError("Invoice number is required.")
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)) throw new BusinessRuleError("Choose a valid invoice date.")
     const [invoice] = await tx.insert(s.bdInvoices).values({ invoiceNumber, companyId: order.companyId, workOrderId: order.id, invoiceDate: input.invoiceDate, dueDate: input.dueDate || null, amountMinor, currency: order.currency, status: "Issued", createdBy: me.id }).returning()
     await audit(tx, me, "invoice.create", "bd_invoice", invoice.id, { invoiceNumber, amountMinor, currency: order.currency, status: "Issued" })
     return invoice
@@ -308,11 +322,12 @@ async function _recordPayment(input: { companyId: string; paymentDate: string; a
   const amountMinor = parseMinorAmount(input.amount)
   const currency = currencyCode(input.currency)
   const idempotencyKey = input.idempotencyKey.trim().slice(0, 100)
-  if (!idempotencyKey) throw new Error("Payment submission key is required.")
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paymentDate)) throw new Error("Choose a valid payment date.")
+  if (!idempotencyKey) throw new BusinessRuleError("Payment submission key is required.")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paymentDate)) throw new BusinessRuleError("Choose a valid payment date.")
+  if (input.paymentDate > isoToday()) throw new BusinessRuleError("The payment received date cannot be in the future.")
   const allocations = input.allocations.filter((a) => a.invoiceId).map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
   const allocatedTotal = allocations.reduce((sum, a) => sum + a.amountMinor, 0)
-  if (allocatedTotal > amountMinor) throw new Error("Allocations exceed the payment amount.")
+  if (allocatedTotal > amountMinor) throw new BusinessRuleError("Allocations exceed the payment amount.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [old] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.idempotencyKey, idempotencyKey))
@@ -321,15 +336,15 @@ async function _recordPayment(input: { companyId: string; paymentDate: string; a
       const requestedAllocations = allocations.map((x) => x).sort((a, b) => a.invoiceId.localeCompare(b.invoiceId) || a.amountMinor - b.amountMinor)
       const sameAllocations = priorAllocations.length === requestedAllocations.length && priorAllocations.every((x, i) => x.invoiceId === requestedAllocations[i].invoiceId && x.amountMinor === requestedAllocations[i].amountMinor)
       const sameSubmission = old.recordedBy === me.id && old.companyId === input.companyId && old.paymentDate === input.paymentDate && old.amountMinor === amountMinor && old.currency === currency && old.method === (clean(input.method, 80) ?? null) && old.reference === (clean(input.reference, 120) ?? null) && old.notes === (clean(input.notes) ?? null) && sameAllocations
-      if (!sameSubmission) throw new Error("This payment submission key was already used for a different payment.")
+      if (!sameSubmission) throw new BusinessRuleError("This payment submission key was already used for a different payment.")
       return old
     }
     const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
-    if (!company) throw new Error("Company not found.")
+    if (!company) throw new BusinessRuleError("Company not found.")
     const [payment] = await tx.insert(s.bdPayments).values({ companyId: company.id, paymentDate: input.paymentDate, amountMinor, currency, method: clean(input.method, 80), reference: clean(input.reference, 120), notes: clean(input.notes), idempotencyKey, recordedBy: me.id }).returning()
     for (const allocation of allocations) {
       const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
-      if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency) throw new Error("Each allocation must match this company and currency.")
+      if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency) throw new BusinessRuleError("Each allocation must match this company and currency.")
       const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
       validateAllocation(allocation.amountMinor, amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
@@ -342,13 +357,13 @@ async function _recordPayment(input: { companyId: string; paymentDate: string; a
 async function _reversePayment(paymentId: string, reason: string) {
   const me = await finance()
   paymentId=z.uuid().parse(paymentId); reason=z.string().trim().min(1).max(1000).parse(reason)
-  if (!reason.trim()) throw new Error("A reason is required for a financial reversal.")
+  if (!reason.trim()) throw new BusinessRuleError("A reason is required for a financial reversal.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
     const [payment] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.id, paymentId)).for("update")
-    if (!payment || payment.reversesPaymentId) throw new Error("Payment not found or already a reversal.")
+    if (!payment || payment.reversesPaymentId) throw new BusinessRuleError("Payment not found or already a reversal.")
     const [existing] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
-    if (existing) throw new Error("This payment has already been reversed.")
+    if (existing) throw new BusinessRuleError("This payment has already been reversed.")
     const reversalKey = `reverse-${payment.id}`
     const [reversal] = await tx.insert(s.bdPayments).values({ companyId: payment.companyId, paymentDate: isoToday(), amountMinor: payment.amountMinor, currency: payment.currency, notes: reason.trim(), idempotencyKey: reversalKey, reversesPaymentId: payment.id, recordedBy: me.id }).returning()
     const allocations = await tx.select().from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.paymentId, payment.id))
@@ -371,6 +386,7 @@ async function _listInvoices(companyId?: string) {
 
 async function _workDetail(workOrderId: string) {
   const me=await requirePermission("bd:view"), db=getUserDb()
+  if (!z.uuid().safeParse(workOrderId).success) return null
   const [work]=await db.select({work:s.bdWorkOrders,company:s.bdCompanies,quote:s.bdQuotations}).from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies,eq(s.bdCompanies.id,s.bdWorkOrders.companyId)).innerJoin(s.bdQuotations,eq(s.bdQuotations.id,s.bdWorkOrders.quotationId)).where(eq(s.bdWorkOrders.id,workOrderId))
   if(!work) return null
@@ -381,6 +397,7 @@ async function _workDetail(workOrderId: string) {
 
 async function _invoiceBalance(invoiceId: string, periodEnd = isoToday()) {
   const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(invoiceId).success || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) return null
   const db = getUserDb()
   const [row] = await db.select({ invoice: s.bdInvoices, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(eq(s.bdInvoices.id, invoiceId))
   if (!row) return null
@@ -392,8 +409,8 @@ async function _invoiceBalance(invoiceId: string, periodEnd = isoToday()) {
   return { invoice: row.invoice, outstandingMinor: Math.max(row.invoice.amountMinor - net, 0), allocatedMinor: net, periodEnd }
 }
 
-async function _invoiceRegister() {
-  const items=await listInvoices()
+async function _invoiceRegister(companyId?: string) {
+  const items=await listInvoices(companyId ? z.uuid().parse(companyId) : undefined)
   const ids=items.map((x)=>x.invoice.id)
   const allocations=ids.length?await getUserDb().select({allocation:s.bdPaymentAllocations,payment:s.bdPayments}).from(s.bdPaymentAllocations).innerJoin(s.bdPayments,eq(s.bdPayments.id,s.bdPaymentAllocations.paymentId)).where(inArray(s.bdPaymentAllocations.invoiceId,ids)):[]
   const end=isoToday(), cutoff=new Date(`${end}T23:59:59.999+05:30`).getTime()
@@ -567,11 +584,325 @@ async function _addSetting(list: "service" | "source", name: string) {
   const me = await requirePermission("bd:settings")
   list=z.enum(["service","source"]).parse(list); name=z.string().trim().min(1).max(120).parse(name)
   const value = name.trim().slice(0, 120)
-  if (!value) throw new Error("A setting name is required.")
+  if (!value) throw new BusinessRuleError("A setting name is required.")
   const db = getUserDb()
   if (list === "service") await db.insert(s.bdServiceTypes).values({ name: value }).onConflictDoNothing()
   else await db.insert(s.bdLeadSources).values({ name: value }).onConflictDoNothing()
   await db.insert(s.auditLogs).values({ userId: me.id, userEmail: me.email, action: `bd.${list}_setting.add`, entity: `bd_${list}_setting`, details: { name: value } })
+}
+
+
+// ───────────────────────────── editing, history, pagination and finance registers
+
+export const PAGE_SIZE = 50
+const EXPORT_LIMIT = 50_000
+const pageOf = (page?: number) => Math.max(1, Math.min(10_000, Math.floor(Number(page) || 1)))
+const like = (search: string) => `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`
+type Changes = Record<string, { from: unknown; to: unknown }>
+function diff(before: Record<string, unknown>, after: Record<string, unknown>): Changes {
+  const out: Changes = {}
+  for (const [k, v] of Object.entries(after)) if (v !== undefined && (before[k] ?? null) !== (v ?? null)) out[k] = { from: before[k] ?? null, to: v ?? null }
+  return out
+}
+/** Partial update helper: an omitted field (undefined) means "leave unchanged"; an empty string clears it. */
+const opt = <T>(v: string | undefined, f: (x: string) => T) => (v === undefined ? undefined : f(v))
+const phoneMatch = (phone: string) => sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\s()-]+', '', 'g') = ${phone}`
+
+const companyUpdateInput = companyInput.extend({ companyId: z.uuid() })
+async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
+  const me = await manage()
+  const parsed = companyUpdateInput.parse(input)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, parsed.companyId)).for("update")
+    if (!company) throw new BusinessRuleError("Company not found.")
+    const next = { name: parsed.name.trim().slice(0, 180), industry: opt(parsed.industry, (v) => clean(v, 120)), contact: opt(parsed.contact, (v) => clean(v, 180)), phone: opt(parsed.phone, (v) => clean(v, 80)), email: opt(parsed.email, (v) => clean(v, 180)?.toLowerCase() ?? null), address: opt(parsed.address, (v) => clean(v, 600)), notes: opt(parsed.notes, (v) => clean(v)) }
+    const changes = diff(company as unknown as Record<string, unknown>, next)
+    const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
+    if (!Object.keys(changes).length) return { company, changed: false, possibleDuplicate: null as string | null }
+    const normalizedPhone = normaliseContact(next.phone ?? company.phone)
+    const email = next.email === undefined ? company.email : next.email
+    const [dup] = await tx.select({ id: s.bdCompanies.id }).from(s.bdCompanies).where(and(sql`${s.bdCompanies.id} <> ${company.id}`, or(
+      sql`lower(${s.bdCompanies.name}) = ${next.name.toLowerCase()}`,
+      normalizedPhone ? phoneMatch(normalizedPhone) : undefined,
+      email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+    ))).limit(1)
+    const [updated] = await tx.update(s.bdCompanies).set({ ...set, updatedAt: new Date() }).where(eq(s.bdCompanies.id, company.id)).returning()
+    await tx.insert(s.bdCompanyHistory).values({ companyId: company.id, changes, actorId: me.id })
+    await audit(tx, me, "company.update", "bd_company", company.id, { changes, possibleDuplicateOf: dup?.id ?? null })
+    return { company: updated, changed: true, possibleDuplicate: dup?.id ?? null }
+  })
+}
+
+/** Duplicate candidates for a company (exact name, normalised phone or email). Used before creation to warn the user. */
+async function _findCompanyDuplicates(input: { name?: string; phone?: string; email?: string }) {
+  await requirePermission("bd:view")
+  const name = input.name?.trim().toLowerCase(), phone = normaliseContact(input.phone), email = input.email?.trim().toLowerCase()
+  const conds = [name ? sql`lower(${s.bdCompanies.name}) = ${name}` : undefined, phone ? phoneMatch(phone) : undefined, email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined].filter((x): x is SQL => Boolean(x))
+  if (!conds.length) return []
+  return getUserDb().select({ id: s.bdCompanies.id, name: s.bdCompanies.name, phone: s.bdCompanies.phone, email: s.bdCompanies.email }).from(s.bdCompanies).where(or(...conds)).limit(10)
+}
+
+const STAFF_SETTABLE_STATUSES = ["New", "Follow-up Required", "Interested", "Not Interested"] as const
+const enquiryUpdateInput = z.object({ enquiryId: z.uuid(), contact: z.string().max(180).optional(), phone: phoneField, email: z.union([z.literal(""), z.email()]).optional(), leadSourceId: settingId, serviceTypeId: settingId, description: z.string().trim().min(1).max(4000).optional(), assigneeId: z.string().max(64).optional(), priority: z.enum(["low", "normal", "high"]).optional(), notes: z.string().max(4000).optional(), status: z.enum(ENQUIRY_STATUSES).optional(), reason: z.string().max(500).optional() })
+async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
+  const me = await requirePermission("bd:assigned:write")
+  const p = enquiryUpdateInput.parse(input)
+  const staff = can(me.role, "bd:manage")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, p.enquiryId)).for("update")
+    if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
+    if (!staff && enquiry.assigneeId !== me.id) throw new PermissionError()
+    // Employees may update notes and priority on their own enquiries; everything else is a manager/admin change.
+    const next: Record<string, unknown> = staff
+      ? { contact: opt(p.contact, (v) => clean(v, 180)), phone: opt(p.phone, (v) => clean(v, 80)), email: opt(p.email, (v) => clean(v, 180)?.toLowerCase() ?? null), leadSourceId: opt(p.leadSourceId, (v) => (v ? Number(v) : null)), serviceTypeId: opt(p.serviceTypeId, (v) => (v ? Number(v) : null)), description: opt(p.description, (v) => clean(v)), assigneeId: opt(p.assigneeId, (v) => clean(v, 64)), priority: p.priority, notes: opt(p.notes, (v) => clean(v)) }
+      : { priority: p.priority, notes: opt(p.notes, (v) => clean(v)) }
+    if (p.status && p.status !== enquiry.status) {
+      if (!staff) throw new PermissionError()
+      if (!(STAFF_SETTABLE_STATUSES as readonly string[]).includes(p.status)) throw new BusinessRuleError("Quoted and Work Confirmed are set by quotations; closed enquiries are reopened with a reason.")
+      if (["Quoted", "Work Confirmed", "Closed - No Response"].includes(enquiry.status)) throw new BusinessRuleError("This enquiry's status is controlled by its quotation/follow-up workflow.")
+      if (!p.reason?.trim()) throw new BusinessRuleError("A reason is required to change an enquiry status manually.")
+      next.status = p.status
+    }
+    if (staff && typeof next.assigneeId === "string" && next.assigneeId !== enquiry.assigneeId) {
+      const [assignee] = await tx.select({ id: s.user.id, banned: s.user.banned }).from(s.user).where(and(eq(s.user.id, next.assigneeId), eq(s.user.role, "employee")))
+      if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
+    }
+    const changes = diff(enquiry as unknown as Record<string, unknown>, next)
+    if (!Object.keys(changes).length) return { changed: false }
+    const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k]]))
+    if (p.reason?.trim()) changes.reason = { from: null, to: p.reason.trim().slice(0, 500) }
+    await tx.update(s.bdEnquiries).set({ ...set, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+    await tx.insert(s.bdEnquiryHistory).values({ enquiryId: enquiry.id, changes, actorId: me.id })
+    await audit(tx, me, "enquiry.update", "bd_enquiry", enquiry.id, { changes })
+    return { changed: true }
+  })
+}
+
+const workUpdateInput = z.object({ workOrderId: z.uuid(), assigneeId: z.string().max(64).optional(), startDate: z.union([z.literal(""), isoDate]).optional(), expectedEndDate: z.union([z.literal(""), isoDate]).optional(), description: z.string().max(4000).optional() })
+async function _updateWorkOrder(input: z.input<typeof workUpdateInput>) {
+  const me = await manage()
+  const p = workUpdateInput.parse(input)
+  if (p.startDate && p.expectedEndDate && p.expectedEndDate < p.startDate) throw new BusinessRuleError("Expected end date cannot be before the start date.")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, p.workOrderId)).for("update")
+    if (!order) throw new BusinessRuleError("Work order not found.")
+    const next = { assigneeId: opt(p.assigneeId, (v) => clean(v, 64)), startDate: opt(p.startDate, (v) => v || null), expectedEndDate: opt(p.expectedEndDate, (v) => v || null), description: opt(p.description, (v) => clean(v)) }
+    const start = next.startDate === undefined ? order.startDate : next.startDate, end = next.expectedEndDate === undefined ? order.expectedEndDate : next.expectedEndDate
+    if (start && end && end < start) throw new BusinessRuleError("Expected end date cannot be before the start date.")
+    if (next.assigneeId && next.assigneeId !== order.assigneeId) {
+      const [assignee] = await tx.select({ id: s.user.id, banned: s.user.banned }).from(s.user).where(and(eq(s.user.id, next.assigneeId), eq(s.user.role, "employee")))
+      if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
+    }
+    const changes = diff(order as unknown as Record<string, unknown>, next)
+    if (!Object.keys(changes).length) return { changed: false }
+    const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
+    await tx.update(s.bdWorkOrders).set({ ...set, updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, order.id))
+    await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: order.status, toStatus: order.status, note: `Updated: ${Object.keys(changes).join(", ")}`, actorId: me.id })
+    await audit(tx, me, "work.update", "bd_work_order", order.id, { changes })
+    return { changed: true }
+  })
+}
+
+async function _addWorkNote(workOrderId: string, note: string) {
+  const me = await requirePermission("bd:assigned:write")
+  workOrderId = z.uuid().parse(workOrderId); note = z.string().trim().min(1, "Write a progress note.").max(2000).parse(note)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, workOrderId)).for("update")
+    if (!order) throw new BusinessRuleError("Work order not found.")
+    if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
+    const [row] = await tx.insert(s.bdWorkHistory).values({ workOrderId, fromStatus: order.status, toStatus: order.status, note, actorId: me.id }).returning()
+    await tx.update(s.bdWorkOrders).set({ updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, workOrderId))
+    await audit(tx, me, "work.note", "bd_work_order", workOrderId, { historyId: row.id })
+    return row
+  })
+}
+
+const allocateInput = z.object({ paymentId: z.uuid(), allocations: z.array(z.object({ invoiceId: z.uuid(), amount: z.string().min(1).max(32) })).min(1).max(20) })
+/** Applies an existing (unapplied or partly applied) payment to invoices. Append-only: adds allocation rows. */
+async function _allocatePayment(input: z.input<typeof allocateInput>) {
+  const me = await finance()
+  const p = allocateInput.parse(input)
+  const allocations = p.allocations.map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [payment] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.id, p.paymentId)).for("update")
+    if (!payment || payment.reversesPaymentId) throw new BusinessRuleError("Payment not found.")
+    const [reversed] = await tx.select({ id: s.bdPayments.id }).from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
+    if (reversed) throw new BusinessRuleError("A reversed payment cannot be allocated.")
+    for (const allocation of allocations) {
+      const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
+      if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency) throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
+      const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
+      validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
+      await tx.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
+    }
+    await audit(tx, me, "payment.allocate", "bd_payment", payment.id, { allocations: allocations.map((a) => ({ ...a })) })
+    return true
+  })
+}
+
+export function paymentStatus(amountMinor: number, allocatedMinor: number, reversed: boolean) {
+  if (reversed) return "Reversed"
+  if (allocatedMinor <= 0) return "Unapplied"
+  return allocatedMinor >= amountMinor ? "Applied" : "Partially applied"
+}
+
+async function _paymentRegister(opts: { page?: number; companyId?: string; all?: boolean } = {}) {
+  const me = await requirePermission("bd:view")
+  if (me.role === "employee") return { rows: [], total: 0, page: 1, pageSize: PAGE_SIZE }
+  const db = getUserDb(), page = pageOf(opts.page)
+  const where = and(sql`${s.bdPayments.reversesPaymentId} is null`, opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined)
+  const [[{ total }], rows] = await Promise.all([
+    db.select({ total: count() }).from(s.bdPayments).where(where),
+    db.select({ payment: s.bdPayments, company: s.bdCompanies }).from(s.bdPayments).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId)).where(where).orderBy(desc(s.bdPayments.paymentDate), desc(s.bdPayments.createdAt)).limit(opts.all ? EXPORT_LIMIT : PAGE_SIZE).offset(opts.all ? 0 : (page - 1) * PAGE_SIZE),
+  ])
+  const ids = rows.map((x) => x.payment.id)
+  const allocations = ids.length ? await db.select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber }).from(s.bdPaymentAllocations).innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId)).where(inArray(s.bdPaymentAllocations.paymentId, ids)) : []
+  const reversals = ids.length ? await db.select().from(s.bdPayments).where(inArray(s.bdPayments.reversesPaymentId, ids)) : []
+  return {
+    rows: rows.map((x) => {
+      const mine = allocations.filter((a) => a.allocation.paymentId === x.payment.id)
+      const allocatedMinor = mine.reduce((sum, a) => sum + (a.allocation.reversesAllocationId ? -a.allocation.amountMinor : a.allocation.amountMinor), 0)
+      const reversal = reversals.find((r) => r.reversesPaymentId === x.payment.id) ?? null
+      return { ...x, allocations: mine, allocatedMinor, unallocatedMinor: reversal ? 0 : Math.max(x.payment.amountMinor - allocatedMinor, 0), reversal, status: paymentStatus(x.payment.amountMinor, allocatedMinor, Boolean(reversal)) }
+    }),
+    total: Number(total), page, pageSize: PAGE_SIZE,
+  }
+}
+
+async function _invoiceDetail(invoiceId: string) {
+  const me = await requirePermission("bd:view")
+  invoiceId = z.uuid().parse(invoiceId)
+  const db = getUserDb()
+  const [row] = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(eq(s.bdInvoices.id, invoiceId))
+  if (!row) return null
+  if (me.role === "employee" && row.work.assigneeId !== me.id) throw new PermissionError()
+  const allocations = await db.select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments }).from(s.bdPaymentAllocations).innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId)).where(eq(s.bdPaymentAllocations.invoiceId, invoiceId)).orderBy(asc(s.bdPaymentAllocations.createdAt))
+  const allocatedMinor = allocations.reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
+  const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
+  const todayDate = isoToday()
+  const status = outstandingMinor === 0 ? "Paid" : allocatedMinor > 0 ? "Partially paid" : row.invoice.dueDate && row.invoice.dueDate < todayDate ? "Overdue" : "Outstanding"
+  return { ...row, allocations, allocatedMinor, outstandingMinor, status }
+}
+
+async function _quotationDetail(quotationId: string) {
+  const me = await requirePermission("bd:view")
+  quotationId = z.uuid().parse(quotationId)
+  const db = getUserDb()
+  const [row] = await db.select({ quote: s.bdQuotations, company: s.bdCompanies, enquiry: s.bdEnquiries }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(eq(s.bdQuotations.id, quotationId))
+  if (!row) return null
+  if (me.role === "employee" && row.enquiry.assigneeId !== me.id) throw new PermissionError()
+  const items = await db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quotationId)).orderBy(asc(s.bdQuotationItems.lineNo))
+  const history = await db.select({ h: s.bdQuotationHistory, actor: s.user.name }).from(s.bdQuotationHistory).leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId)).where(eq(s.bdQuotationHistory.quotationId, quotationId)).orderBy(asc(s.bdQuotationHistory.changedAt))
+  const [work] = await db.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.quotationId, quotationId))
+  return { ...row, items, history, work: work ?? null }
+}
+
+async function _companyHistory(companyId: string) {
+  await requirePermission("bd:view")
+  return getUserDb().select({ h: s.bdCompanyHistory, actor: s.user.name }).from(s.bdCompanyHistory).leftJoin(s.user, eq(s.user.id, s.bdCompanyHistory.actorId)).where(eq(s.bdCompanyHistory.companyId, z.uuid().parse(companyId))).orderBy(desc(s.bdCompanyHistory.changedAt)).limit(100)
+}
+
+async function _enquiryHistory(enquiryId: string) {
+  await requirePermission("bd:view")
+  return getUserDb().select({ h: s.bdEnquiryHistory, actor: s.user.name }).from(s.bdEnquiryHistory).leftJoin(s.user, eq(s.user.id, s.bdEnquiryHistory.actorId)).where(eq(s.bdEnquiryHistory.enquiryId, z.uuid().parse(enquiryId))).orderBy(desc(s.bdEnquiryHistory.changedAt)).limit(100)
+}
+
+async function _workHistory(workOrderId: string) {
+  await requirePermission("bd:view")
+  return getUserDb().select({ h: s.bdWorkHistory, actor: s.user.name }).from(s.bdWorkHistory).leftJoin(s.user, eq(s.user.id, s.bdWorkHistory.actorId)).where(eq(s.bdWorkHistory.workOrderId, z.uuid().parse(workOrderId))).orderBy(desc(s.bdWorkHistory.changedAt)).limit(200)
+}
+
+/** Active, non-banned Employee accounts (the only valid assignees). */
+async function _assignableEmployees() {
+  await requirePermission("bd:view")
+  return getUserDb().select({ id: s.user.id, name: s.user.name }).from(s.user).where(and(eq(s.user.role, "employee"), sql`coalesce(${s.user.banned}, false) = false`)).orderBy(asc(s.user.name))
+}
+
+async function _companyPage(opts: { search?: string; page?: number } = {}) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), page = pageOf(opts.page), q = opts.search?.trim() ?? ""
+  const where = and(
+    q ? or(sql`${s.bdCompanies.name} ilike ${like(q)}`, sql`${s.bdCompanies.phone} ilike ${like(q)}`, sql`${s.bdCompanies.email} ilike ${like(q)}`, sql`${s.bdCompanies.contact} ilike ${like(q)}`, sql`${s.bdCompanies.industry} ilike ${like(q)}`) : undefined,
+    me.role === "employee" ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})` : undefined,
+  )
+  const [{ total }] = await db.select({ total: count() }).from(s.bdCompanies).where(where)
+  const rows = await db.select({ company: s.bdCompanies, enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = ${s.bdCompanies.id})` }).from(s.bdCompanies).where(where).orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
+  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+}
+
+async function _enquiryPage(opts: { search?: string; status?: string; assigneeId?: string; page?: number } = {}) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), page = pageOf(opts.page), q = opts.search?.trim() ?? ""
+  const where = and(
+    q ? or(sql`${s.bdCompanies.name} ilike ${like(q)}`, sql`${s.bdEnquiries.description} ilike ${like(q)}`, sql`${s.bdEnquiries.status} ilike ${like(q)}`, sql`${s.bdEnquiries.contact} ilike ${like(q)}`) : undefined,
+    opts.status ? eq(s.bdEnquiries.status, opts.status) : undefined,
+    opts.assigneeId === "none" ? sql`${s.bdEnquiries.assigneeId} is null` : opts.assigneeId ? eq(s.bdEnquiries.assigneeId, opts.assigneeId) : undefined,
+    me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+  )
+  const [{ total }] = await db.select({ total: count() }).from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId)).where(where)
+  const rows = await db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(where).orderBy(desc(s.bdEnquiries.enquiryDate), desc(s.bdEnquiries.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
+  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+}
+
+export function addDays(isoDay: string, days: number) {
+  const d = new Date(`${isoDay}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). */
+async function _followUpQueue(kind: "due" | "overdue" | "upcoming") {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), todayDate = isoToday()
+  const range = kind === "due" ? eq(s.bdFollowUpTasks.scheduledDate, todayDate) : kind === "overdue" ? lt(s.bdFollowUpTasks.scheduledDate, todayDate) : and(gt(s.bdFollowUpTasks.scheduledDate, todayDate), lte(s.bdFollowUpTasks.scheduledDate, addDays(todayDate, 7)))
+  return db.select({ task: s.bdFollowUpTasks, enquiry: s.bdEnquiries, company: s.bdCompanies, assignee: s.user.name }).from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId)).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId)).leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(eq(s.bdFollowUpTasks.status, "Pending"), range, me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined))
+    .orderBy(asc(s.bdFollowUpTasks.scheduledDate)).limit(500)
+}
+
+async function _quotePage(opts: { status?: string; page?: number } = {}) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), page = pageOf(opts.page)
+  const where = and(opts.status ? eq(s.bdQuotations.status, opts.status) : undefined, me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined)
+  const [{ total }] = await db.select({ total: count() }).from(s.bdQuotations).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(where)
+  const rows = await db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(where).orderBy(desc(s.bdQuotations.quoteDate), desc(s.bdQuotations.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
+  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+}
+
+async function _workPage(opts: { status?: string; page?: number } = {}) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), page = pageOf(opts.page)
+  const where = and(opts.status ? eq(s.bdWorkOrders.status, opts.status) : undefined, me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined)
+  const [{ total }] = await db.select({ total: count() }).from(s.bdWorkOrders).where(where)
+  const rows = await db.select({ work: s.bdWorkOrders, company: s.bdCompanies, assignee: s.user.name }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId)).leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId)).where(where).orderBy(desc(s.bdWorkOrders.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
+  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+}
+
+/** Paged invoice register with balances as of today (status filter applies to the computed status). */
+async function _invoicePage(opts: { status?: string; companyId?: string; page?: number; all?: boolean } = {}) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), page = pageOf(opts.page), todayDate = isoToday()
+  const net = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = ${s.bdInvoices.id} and p.payment_date <= ${todayDate}), 0)::bigint`
+  const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
+  const where = and(
+    opts.companyId ? eq(s.bdInvoices.companyId, z.uuid().parse(opts.companyId)) : undefined,
+    me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+    opts.status === "Unpaid" ? sql`${s.bdInvoices.amountMinor} - ${net} > 0` : opts.status ? sql`${statusSql} = ${opts.status}` : undefined,
+  )
+  const [{ total }] = await db.select({ total: count() }).from(s.bdInvoices).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(where)
+  const rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders, allocatedMinor: net, status: statusSql }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(where).orderBy(desc(s.bdInvoices.invoiceDate), desc(s.bdInvoices.createdAt)).limit(opts.all ? EXPORT_LIMIT : PAGE_SIZE).offset(opts.all ? 0 : (page - 1) * PAGE_SIZE)
+  return { rows: rows.map((r) => ({ ...r, allocatedMinor: Number(r.allocatedMinor), outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0) })), total: Number(total), page, pageSize: PAGE_SIZE }
 }
 
 export const listCompanies = bd(_listCompanies)
@@ -600,3 +931,22 @@ export const dashboardData = bd(_dashboardData)
 export const bdReport = bd(_bdReport)
 export const addSetting = bd(_addSetting)
 export const bdLookups = bd(_bdLookups)
+export const updateCompany = bd(_updateCompany)
+export const findCompanyDuplicates = bd(_findCompanyDuplicates)
+export const updateEnquiry = bd(_updateEnquiry)
+export const updateWorkOrder = bd(_updateWorkOrder)
+export const addWorkNote = bd(_addWorkNote)
+export const allocatePayment = bd(_allocatePayment)
+export const paymentRegister = bd(_paymentRegister)
+export const invoiceDetail = bd(_invoiceDetail)
+export const quotationDetail = bd(_quotationDetail)
+export const companyHistory = bd(_companyHistory)
+export const enquiryHistory = bd(_enquiryHistory)
+export const workHistory = bd(_workHistory)
+export const assignableEmployees = bd(_assignableEmployees)
+export const companyPage = bd(_companyPage)
+export const enquiryPage = bd(_enquiryPage)
+export const followUpQueue = bd(_followUpQueue)
+export const quotePage = bd(_quotePage)
+export const workPage = bd(_workPage)
+export const invoicePage = bd(_invoicePage)

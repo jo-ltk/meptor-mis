@@ -1,3 +1,5 @@
+import "server-only"
+
 /**
  * Private file storage for uploaded spreadsheets.
  *
@@ -14,11 +16,9 @@ import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 
-export type SignedUpload = { url: string; method: "PUT"; headers: Record<string, string> }
-
 export interface Storage {
   driver: "local" | "supabase"
-  createSignedUpload(key: string, contentType: string): Promise<SignedUpload>
+  write(key: string, data: Uint8Array, contentType: string): Promise<void>
   read(key: string): Promise<Uint8Array>
   createSignedDownload(key: string, filename: string): Promise<string>
   exists(key: string): Promise<boolean>
@@ -60,13 +60,6 @@ class LocalStorage implements Storage {
     const full = path.resolve(this.dir, key)
     if (!full.startsWith(path.resolve(this.dir))) throw new Error("Invalid storage key")
     return full
-  }
-
-  async createSignedUpload(key: string): Promise<SignedUpload> {
-    const exp = Math.floor(Date.now() / 1000) + SIGNED_TTL_SECONDS
-    const sig = signPayload(`put|${key}|${exp}`)
-    const q = new URLSearchParams({ key, exp: String(exp), sig })
-    return { url: `/api/storage/local?${q}`, method: "PUT", headers: {} }
   }
 
   async write(key: string, data: Uint8Array) {
@@ -113,11 +106,13 @@ class SupabaseStorage implements Storage {
     return `${encodeURIComponent(this.bucket)}/${key}`
   }
 
-  async createSignedUpload(key: string, contentType: string): Promise<SignedUpload> {
-    const res = await fetch(`${this.url}/storage/v1/object/upload/sign/${this.objectPath(key)}`, { method: "POST", headers: this.headers() })
-    if (!res.ok) throw new Error(`Supabase signed upload failed (${res.status})`)
-    const body = (await res.json()) as { url: string }
-    return { url: `${this.url}/storage/v1${body.url}`, method: "PUT", headers: { "content-type": contentType || "application/octet-stream" } }
+  async write(key: string, data: Uint8Array, contentType: string) {
+    const res = await fetch(`${this.url}/storage/v1/object/${this.objectPath(key)}`, {
+      method: "POST",
+      headers: this.headers({ "content-type": contentType, "x-upsert": "false" }),
+      body: Buffer.from(data),
+    })
+    if (!res.ok) throw new Error(`Supabase upload failed (${res.status})`)
   }
 
   async read(key: string) {
@@ -169,9 +164,16 @@ export function getLocalStorage() {
   return s as LocalStorage
 }
 
-/** Token that binds an upload key to the user who requested it. */
-export function uploadToken(key: string, userId: string) {
-  return signPayload(`upload|${key}|${userId}`)
+/** Expiring token that binds one upload key to the verified user who requested it. */
+export function uploadToken(key: string, userId: string, expiresAt: number) {
+  return signPayload(`upload|${key}|${userId}|${expiresAt}`)
+}
+
+export function verifyUploadToken(key: string, userId: string, expiresAt: number, token: string, now = Date.now()) {
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + SIGNED_TTL_SECONDS * 1000 + 5_000) return false
+  const expected = Buffer.from(uploadToken(key, userId, expiresAt))
+  const given = Buffer.from(token)
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given)
 }
 
 export function sha256(data: Uint8Array) {

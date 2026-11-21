@@ -11,6 +11,7 @@ import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { withUserContext } from "@/db/rls"
 
 export const metadata: Metadata = { title: "Reports and exports" }
 
@@ -23,8 +24,8 @@ export default function ReportsPage() {
 }
 
 async function Content() {
-  await requirePage("reports:export")
-  const settings = await getSettings()
+  const user = await requirePage("reports:export")
+  const settings = await withUserContext(user.id, () => getSettings())
   const today = todayFn(settings.timeZone)
   const w = resolveWeek(undefined, today, settings.weekStartDay)
   const m = resolveMonth(undefined, today)
@@ -66,6 +67,20 @@ async function Content() {
       desc: "Income records with status, amount and collected total, plus every payment with its date.",
       view: "/income",
       downloads: [["Income (Excel)", "/api/exports/income?format=xlsx"]],
+    },
+    {
+      icon: FileSpreadsheetIcon,
+      title: "Business Development balances",
+      desc: "Every BD invoice with paid and outstanding amounts today, plus every payment with its allocated and unapplied amounts.",
+      view: "/invoices",
+      downloads: [["BD balances (Excel)", "/api/exports/bd-balances?format=xlsx"]],
+    },
+    {
+      icon: FileSpreadsheetIcon,
+      title: "Recruitment outstanding balances",
+      desc: "Invoiced candidate, employer and HR-service income with payments received and balances outstanding today.",
+      view: "/income",
+      downloads: [["Recruitment balances (Excel)", "/api/exports/recruitment-balances?format=xlsx"]],
     },
   ] as const
   return (

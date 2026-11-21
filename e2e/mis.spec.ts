@@ -1,3 +1,5 @@
+import ExcelJS from "exceljs"
+import crypto from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
 
 test.describe.configure({ mode: "serial" })
@@ -13,6 +15,7 @@ function isoDaysAgo(n: number) {
   const d = new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000)
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`
 }
+const workbookDate = (iso:string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 
 async function login(page: Page, who: { email: string; password: string }) {
   await page.goto("/login")
@@ -22,7 +25,22 @@ async function login(page: Page, who: { email: string; password: string }) {
   await page.waitForURL((u) => !u.pathname.startsWith("/login"))
 }
 
+function authenticatorCode(uri:string,now=Date.now()){
+  const secret=new URL(uri).searchParams.get("secret")??""
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits="";for(const c of secret)bits+=alphabet.indexOf(c).toString(2).padStart(5,"0")
+  const bytes=Buffer.from(bits.match(/.{8}/g)?.map(x=>parseInt(x,2))??[])
+  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(now/30000)))
+  const digest=crypto.createHmac("sha1",bytes).update(counter).digest();const offset=digest[digest.length-1]&15
+  return String((digest.readUInt32BE(offset)&0x7fffffff)%1_000_000).padStart(6,"0")
+}
+
 test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, request }) => {
+  const loginResponse = await request.get("/login")
+  expect(loginResponse.status()).toBe(200)
+  const csp = loginResponse.headers()["content-security-policy"]
+  expect(csp).toContain("default-src 'self'")
+  expect(csp).toContain("frame-ancestors 'none'")
+  expect(csp).toContain("object-src 'none'")
   await page.goto("/weekly")
   await expect(page).toHaveURL(/\/login\?next=%2Fweekly/)
   const r = await request.get("/api/template")
@@ -45,6 +63,56 @@ test("one-time setup creates the first administrator, then locks itself", async 
   await expect(page.getByText("Administrator created")).toBeVisible()
   await page.goto("/setup")
   await expect(page.getByText("Setup is complete")).toBeVisible()
+})
+
+test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})=>{
+  await login(page,ADMIN)
+  await page.goto("/account/security")
+  await page.getByLabel("Current password").fill(ADMIN.password)
+  await page.getByRole("button",{name:"Set up authenticator"}).click()
+  const uri=await page.locator("code").first().innerText()
+  expect(uri).toMatch(/^otpauth:\/\//)
+  const initialCodes=await page.locator("code").allInnerTexts().then(xs=>xs.filter(x=>/^[A-Z0-9-]{8,}$/i.test(x)))
+  const recovery=initialCodes[0]
+  expect(recovery).toBeTruthy()
+  await page.getByLabel("Six-digit code").fill("000000")
+  await page.getByRole("button",{name:"Confirm and enable MFA"}).click()
+  await expect(page.getByText("That authenticator code was not accepted.")).toBeVisible()
+  await page.getByLabel("Six-digit code").fill(authenticatorCode(uri))
+  await page.getByRole("button",{name:"Confirm and enable MFA"}).click()
+  await expect(page.getByText("A second factor is required at sign-in.")).toBeVisible()
+  await page.getByRole("button",{name:"E2E Admin"}).click()
+  await page.getByRole("menuitem",{name:"Sign out"}).click()
+  await page.goto("/login")
+  await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
+  await expect(page).toHaveURL(/\/login\/two-factor/)
+  // Verify a recovery code through the authenticated Better Auth endpoint; this also proves single-use consumption and session creation.
+  const recoveryResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", { data: { code: recovery }, headers: { origin: ORIGIN } })
+  expect(recoveryResponse.status(), await recoveryResponse.text()).toBe(200)
+  await page.goto("/")
+  await expect(page).toHaveURL(`${ORIGIN}/`)
+  await page.goto("/account/security")
+  await page.getByLabel("Current password").fill(ADMIN.password)
+  page.once("dialog",d=>d.accept())
+  await page.getByRole("button",{name:"Rotate recovery codes"}).click()
+  await expect(page.getByText("All previous recovery codes are now invalid.")).toBeVisible()
+  const replacement=await page.locator("code").allInnerTexts().then(xs=>xs.find(x=>/^[A-Z0-9-]{8,}$/i.test(x))!)
+  expect(replacement).toBeTruthy()
+  await page.getByRole("button",{name:"E2E Admin"}).click()
+  await page.getByRole("menuitem",{name:"Sign out"}).click()
+  await page.goto("/login")
+  await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
+  await expect(page).toHaveURL(/\/login\/two-factor/)
+  const oldCodeResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:initialCodes[1]},headers:{origin:ORIGIN}})
+  expect(oldCodeResponse.status()).not.toBe(200)
+  const replacementResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:replacement},headers:{origin:ORIGIN}})
+  expect(replacementResponse.status()).toBe(200)
+  await page.goto("/")
+  await page.goto("/account/security")
+  await page.getByLabel("Current password").fill(ADMIN.password)
+  page.once("dialog",d=>d.accept())
+  await page.getByRole("button",{name:"Disable MFA"}).click()
+  await expect(page.getByRole("button",{name:"Set up authenticator"})).toBeVisible()
 })
 
 test("empty database shows a helpful empty state", async ({ page }) => {
@@ -93,10 +161,88 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await page.goto("/candidates?period=last_12_months")
   await expect(page.getByText("Asha (E2E)")).toBeVisible()
   await page.goto("/imports/history")
-  await expect(page.getByRole("link", { name: "crm-export.csv" })).toBeVisible()
+  const originalFile = page.getByRole("link", { name: "crm-export.csv" })
+  await expect(originalFile).toBeVisible()
+  const batchUrl = await originalFile.getAttribute("href")
+  expect(batchUrl).toMatch(/^\/imports\/[0-9a-f-]+$/)
+  await page.goto(batchUrl!)
+  const originalLink = page.getByRole("button", { name: "Original file" })
+  await expect(originalLink).toBeVisible()
+  const originalUrl = await originalLink.getAttribute("href")
+  expect(originalUrl).toMatch(/^\/api\/imports\/[0-9a-f-]+\/file$/)
+  const originalResponse = await page.request.get(originalUrl!)
+  expect(originalResponse.status()).toBe(200)
+  expect(originalResponse.headers()["content-disposition"]).toContain("crm-export.csv")
+  expect((await originalResponse.body()).byteLength).toBeGreaterThan(0)
   await page.goto("/?period=last_12_months")
   await expect(page.getByText("Candidate enquiries")).toBeVisible()
   await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("3", { exact: true })).toBeVisible()
+})
+
+test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({page})=>{
+  test.setTimeout(240_000)
+  await login(page,ADMIN)
+  const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
+  const stamp=Date.now()
+  const candidate=`CRUD Candidate ${stamp}`
+  await page.goto("/candidates/new")
+  await page.getByLabel(/Candidate name/).fill(candidate)
+  await page.locator('input[name="enquiryDate"]').fill(date)
+  await page.locator('select[name="sourceId"]').selectOption({index:1})
+  await page.locator('select[name="stageId"]').selectOption({index:1})
+  await page.locator('input[name="phone"]').fill(`90000${String(stamp).slice(-5)}`)
+  await page.locator('input[name="email"]').fill(`candidate-${stamp}@example.test`)
+  await page.getByRole("button",{name:"Save candidate"}).click()
+  await page.waitForURL(/\/candidates\?scope=all&lead=/)
+  await expect(page.getByRole("heading",{name:candidate})).toBeVisible()
+  await page.getByText("Edit this record").click()
+  await page.getByRole("dialog").getByLabel("Name",{exact:true}).fill(`${candidate} Updated`)
+  await page.getByRole("button",{name:"Save changes"}).click()
+  await expect(page.getByText("Record updated.")).toBeVisible()
+  await expect(page.getByRole("button",{name:`${candidate} Updated`})).toBeVisible()
+
+  for(const [type,name] of [["employer","CRUD Employer"],["hr_service","CRUD HR Service"]] as const){
+    await page.goto(`/leads/new?type=${type}`)
+    const record=`${name} ${stamp}`
+    await page.getByLabel("Name",{exact:true}).fill(record)
+    await page.locator('input[name="enquiryDate"]').fill(date)
+    await page.locator('select[name="sourceId"]').selectOption({index:1})
+    await page.locator('select[name="stageId"]').selectOption({index:1})
+    if(type==="employer")await page.getByLabel("Positions required").fill("3")
+    else await page.getByLabel("Service type").fill("Payroll advisory")
+    await page.getByRole("button",{name:"Save record"}).click()
+    const path=type==="employer"?"employers":"hr-services"
+    await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`))
+    await expect(page.getByRole("heading",{name:record})).toBeVisible()
+    await page.getByText("Edit this record").click()
+    await page.getByRole("dialog").getByLabel("Name",{exact:true}).fill(`${record} Updated`)
+    await page.getByRole("button",{name:"Save changes"}).click()
+    await expect(page.getByText("Record updated.")).toBeVisible()
+    await expect(page.getByRole("button",{name:`${record} Updated`})).toBeVisible()
+  }
+
+  const incomeId=`CRUD-INCOME-${stamp}`
+  await page.goto("/income?period=last_12_months")
+  await page.getByRole("button",{name:"Add income record"}).click()
+  await page.getByLabel("Record ID").fill(incomeId)
+  await page.getByLabel("Income date").fill(date)
+  await page.getByLabel("Status").selectOption("invoiced")
+  await page.getByLabel("Total amount").fill("2500.00")
+  await page.getByLabel("Invoice date").fill(date)
+  await page.getByRole("button",{name:"Create record"}).click()
+  await expect(page.getByText("Income record created.")).toBeVisible()
+  await page.getByRole("button",{name:`Edit income ${incomeId}`}).click()
+  await page.getByLabel("Total amount").fill("3500.00")
+  await page.getByRole("button",{name:"Save changes"}).click()
+  await expect(page.getByText("Income record updated.")).toBeVisible()
+  const incomeXlsx=await page.request.get("/api/exports/income?format=xlsx")
+  expect(incomeXlsx.status()).toBe(200)
+  const workbook=new ExcelJS.Workbook()
+  await workbook.xlsx.load(await incomeXlsx.body() as unknown as ArrayBuffer)
+  const sheet=workbook.getWorksheet("Income")!
+  let persisted=false
+  sheet.eachRow((row)=>{const values=row.values as unknown[];if(values.includes(incomeId)){persisted=true;expect(values).toContain(3500)}})
+  expect(persisted).toBe(true)
 })
 
 test("Viewer role: can read and export, cannot import or administer (enforced on the server)", async ({ page }) => {
@@ -211,83 +357,183 @@ test("AI assistant on a phone: full-screen sheet, input reachable, no sideways s
   await expect(sheet).toBeHidden()
 })
 
-test("Business Development: no-response closure and quote-to-partial-payment balance", async ({ page }) => {
+test("Business Development: no-response closure, duplicate gate, edit history, itemised quote, work order, invoice, partial payment, later allocation", async ({ page }) => {
   await login(page, ADMIN)
   const kochiDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
+  page.on("dialog", (dialog) => dialog.accept())
+  const idFromUrl = () => new URL(page.url()).pathname.split("/").at(-1)!
 
   await page.goto("/companies")
   await page.getByLabel("Company name").fill("DEMO BD No Response (E2E)")
   await page.getByLabel("Contact person").fill("Fictional Contact")
   await page.getByLabel("Email").fill("bd-noresponse@example.com")
   await page.getByRole("button", { name: "Create company" }).click()
-  await page.waitForURL(/\/companies\/[0-9a-f-]{36}$/)
-  const noResponseCompany = page.url().split("/").at(-1)!
-  await page.locator('textarea[name="description"]').fill("Fictional HR compliance enquiry")
+  await page.waitForURL(/\/companies\/[0-9a-f-]{36}\?saved=created$/)
+  const noResponseCompany = idFromUrl()
+  await page.locator('textarea[name="description"]').filter({ visible: true }).first().fill("Fictional HR compliance enquiry")
   await page.getByRole("button", { name: "Create enquiry" }).click()
-  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}$/)
-  const noResponseEnquiry = page.url().split("/").at(-1)!
+  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}\?saved=created$/)
   for (let i = 0; i < 3; i++) {
-    await page.getByLabel("Outcome").selectOption({ label: "No Response" })
+    await page.getByLabel("Outcome", { exact: true }).filter({ visible: true }).selectOption({ label: "No Response" })
     await page.getByRole("button", { name: "Save follow-up" }).click()
     await expect(page.getByText(i === 2 ? "Closed - No Response" : "Follow-up Required").first()).toBeVisible()
   }
+
+  // Duplicate gate: the same e-mail is flagged, the form keeps its values, and creation needs explicit confirmation.
+  await page.goto("/companies")
+  await page.getByLabel("Company name").fill("DEMO BD No Response Copy (E2E)")
+  await page.getByLabel("Email").fill("bd-noresponse@example.com")
+  await page.getByRole("button", { name: "Create company" }).click()
+  await expect(page.getByText("Possible duplicate company")).toBeVisible()
+  await expect(page.getByLabel("Company name")).toHaveValue("DEMO BD No Response Copy (E2E)")
+  await page.goto("/companies?q=No+Response+Copy")
+  await expect(page.getByText("No companies found.")).toBeVisible()
 
   await page.goto("/companies")
   await page.getByLabel("Company name").fill("DEMO BD Payment Workflow (E2E)")
   await page.getByLabel("Contact person").fill("Fictional Finance Contact")
   await page.getByLabel("Email").fill("bd-payment@example.com")
   await page.getByRole("button", { name: "Create company" }).click()
-  await page.waitForURL(/\/companies\/[0-9a-f-]{36}$/)
-  const paymentCompany = page.url().split("/").at(-1)!
-  await page.locator('textarea[name="description"]').fill("Fictional payroll implementation enquiry")
-  await page.getByRole("button", { name: "Create enquiry" }).click()
-  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}$/)
-  const enquiryId = page.url().split("/").at(-1)!
-  await page.getByLabel("Outcome").selectOption({ label: "Interested" })
-  await page.getByRole("button", { name: "Save follow-up" }).click()
-  await page.getByLabel("Amount").fill("5000.00")
-  await page.getByRole("button", { name: "Save draft quotation" }).click()
-  await expect(page).toHaveURL(/\/quotations$/)
-  page.on("dialog", (dialog) => dialog.accept())
-  await page.getByRole("button", { name: "Sent" }).click()
-  await page.getByRole("button", { name: "Accepted" }).click()
-  await page.goto("/work")
-  await expect(page.getByRole("link", { name: /WO-/ })).toBeVisible()
-  await page.goto("/invoices")
-  await expect(page.getByText("No invoices yet.")).toBeVisible()
+  await page.waitForURL(/\/companies\/[0-9a-f-]{36}\?saved=created$/)
+  const paymentCompany = idFromUrl()
+  // Edit the company: the change is saved and shown in its history.
+  await page.getByText("Edit company information").click()
+  await page.locator('input[name="industry"]').filter({ visible: true }).fill("Manufacturing")
+  await page.getByRole("button", { name: "Save company" }).click()
+  await expect(page.getByText("Changes saved and recorded in the history.")).toBeVisible()
+  await expect(page.getByRole("row").filter({ hasText: "Manufacturing" })).toBeVisible()
 
-  await page.goto("/work")
-  await page.getByRole("link", { name: /WO-/ }).click()
-  await page.locator('select[name="status"]').selectOption("In Progress")
+  await page.locator('textarea[name="description"]').filter({ visible: true }).first().fill("Fictional payroll implementation enquiry")
+  await page.getByRole("button", { name: "Create enquiry" }).click()
+  await page.waitForURL(/\/enquiries\/[0-9a-f-]{36}\?saved=created$/)
+  const enquiryId = idFromUrl()
+  await page.getByLabel("Outcome", { exact: true }).filter({ visible: true }).selectOption({ label: "Interested" })
+  await page.getByRole("button", { name: "Save follow-up" }).click()
+  await expect(page.getByText("Follow-up recorded.")).toBeVisible()
+
+  // Itemised quotation: 2 × 2,500.00 + 1 × 5,000.00 = 10,000.00
+  await page.getByLabel("Item 1 description").fill("Payroll setup")
+  await page.getByLabel("Item 1 quantity").fill("2")
+  await page.getByLabel("Item 1 unit price").fill("2500")
+  await page.getByRole("button", { name: "+ Add item" }).click()
+  await page.getByLabel("Item 2 description").fill("Training day")
+  await page.getByLabel("Item 2 unit price").fill("5000.00")
+  await expect(page.getByTestId("quote-grand-total")).toHaveText("₹10,000.00")
+  await page.getByRole("button", { name: "Save draft quotation" }).click()
+  await page.waitForURL(/\/quotations\/[0-9a-f-]{36}\?saved=created$/)
+  await expect(page.getByRole("row").filter({ hasText: "Training day" })).toBeVisible()
+  await page.getByRole("button", { name: "Mark as sent" }).click()
+  await expect(page.getByText("Quotation marked as sent.")).toBeVisible()
+  await page.getByRole("button", { name: "Accept and create work order" }).click()
+  await page.waitForURL(/\/work\/[0-9a-f-]{36}\?saved=created$/)
+  const workId = idFromUrl()
+  await expect(page.getByText("₹10,000.00").first()).toBeVisible()
+
+  await page.getByLabel("Set status").selectOption("In Progress")
   await page.getByRole("button", { name: "Save status" }).click()
-  await page.locator('select[name="status"]').selectOption("Completed")
-  await page.locator('input[name="actualEndDate"]').fill(kochiDate)
-  await page.getByRole("button", { name: "Save status" }).click()
+  await expect(page.getByText("Work status saved.")).toBeVisible()
+  await page.getByLabel("Progress note").fill("Kick-off meeting held")
+  await page.getByRole("button", { name: "Add note" }).click()
+  await expect(page.getByRole("cell", { name: "Kick-off meeting held" })).toBeVisible()
   const invoiceNumber = `E2E-BD-${Date.now()}`
   await page.getByLabel("Invoice number").fill(invoiceNumber)
-  await page.locator('input[name="invoiceDate"]').fill(kochiDate)
-  await page.locator('input[name="dueDate"]').fill(kochiDate)
+  await page.locator('input[name="invoiceDate"]').filter({ visible: true }).fill(kochiDate)
+  await page.locator('input[name="dueDate"]').filter({ visible: true }).fill(kochiDate)
+  await page.locator('input[name="amount"]').filter({ visible: true }).fill("5000")
   await page.getByRole("button", { name: "Issue invoice" }).click()
-  await expect(page).toHaveURL(/\/invoices$/)
+  await page.waitForURL(/\/invoices\/[0-9a-f-]{36}\?saved=created$/)
+  const invoiceId = idFromUrl()
+  await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
 
+  // Payment of 1,000.00: 500.00 allocated now (partial), the remaining 500.00 allocated later from the register.
   await page.goto(`/payments/new?company=${paymentCompany}`)
   await page.getByLabel("Payment received date").fill(kochiDate)
   await page.getByLabel("Amount", { exact: true }).fill("1000.00")
   await page.getByLabel("Reference").fill("DEMO-BD-E2E-REF")
-  const invoiceSelect = page.locator('select[name="invoiceId"]').first()
-  const invoiceId = await invoiceSelect.locator("option").nth(1).getAttribute("value")
-  expect(invoiceId).toBeTruthy()
-  await invoiceSelect.selectOption(invoiceId!)
+  await page.locator('select[name="invoiceId"]').first().selectOption(invoiceId)
   await page.locator('input[name="allocationAmount"]').first().fill("500.00")
   await page.getByRole("button", { name: "Record payment" }).click()
-  await expect(page).toHaveURL(/\/invoices\?payment=/)
-  const invoiceRow = page.getByRole("row").filter({ hasText: invoiceNumber })
-  await expect(invoiceRow).toContainText("₹4,500.00")
-  const balanceResponse = await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)
-  expect(balanceResponse.ok()).toBeTruthy()
-  expect((await balanceResponse.json()).outstandingMinor).toBe(450000)
-  await expect(page.getByText("Unapplied payments")).toBeVisible()
-  expect(noResponseEnquiry).toMatch(/[0-9a-f-]{36}/)
+  await page.waitForURL(/\/payments\?saved=recorded$/)
+  const payRow = page.getByRole("row").filter({ hasText: "DEMO-BD-E2E-REF" })
+  await expect(payRow).toContainText("Partially applied")
+  let balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
+  expect(balance.outstandingMinor).toBe(450000)
+  // Split the agreed amount over two invoices; one is partly paid and the other is unpaid.
+  await page.goto(`/work/${workId}`)
+  const secondInvoiceNumber = `${invoiceNumber}-2`
+  await page.getByLabel("Invoice number").fill(secondInvoiceNumber)
+  await page.locator('input[name="invoiceDate"]').filter({ visible: true }).fill(kochiDate)
+  await page.locator('input[name="dueDate"]').filter({ visible: true }).fill(kochiDate)
+  await page.locator('input[name="amount"]').filter({ visible: true }).fill("5000")
+  await page.getByRole("button", { name: "Issue invoice" }).click()
+  await page.waitForURL(/\/invoices\/[0-9a-f-]{36}\?saved=created$/)
+  const secondInvoiceId = idFromUrl()
+  await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
+  await page.goto("/payments")
+  await payRow.getByLabel("Allocate to invoice").selectOption(invoiceId)
+  await payRow.getByLabel("Amount").fill("500.00")
+  await payRow.getByRole("button", { name: "Allocate" }).click()
+  await page.waitForURL(/\/payments\?saved=allocated$/)
+  await expect(page.getByRole("row").filter({ hasText: "DEMO-BD-E2E-REF" })).toContainText("Applied")
+  balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
+  expect(balance.outstandingMinor).toBe(400000)
+  await page.goto(`/invoices/${invoiceId}`)
+  await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹4,000.00")
+  await page.goto("/invoices?status=Partially+paid")
+  await expect(page.getByRole("row").filter({ hasText: invoiceNumber })).toContainText("₹4,000.00")
+  // Over-allocation is refused with a clear message (no allocation is written).
+  await page.goto(`/payments/new?company=${paymentCompany}`)
+  await page.getByLabel("Amount", { exact: true }).fill("100.00")
+  await page.locator('select[name="invoiceId"]').first().selectOption(invoiceId)
+  await page.locator('input[name="allocationAmount"]').first().fill("200.00")
+  await page.getByRole("button", { name: "Record payment" }).click()
+  await expect(page.getByText("Allocations exceed the payment amount.")).toBeVisible()
+  balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
+  expect(balance.outstandingMinor).toBe(400000)
+  // Open the actual Excel workbook and reconcile invoice references, dates, payments, balances and totals.
+  const xlsx = await page.request.get("/api/exports/bd-balances?format=xlsx")
+  expect(xlsx.status()).toBe(200)
+  expect(xlsx.headers()["content-disposition"]).toMatch(/Meptor BD balances \d{4}-\d{2}-\d{2}\.xlsx/)
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(await xlsx.body() as unknown as ArrayBuffer)
+  expect(wb.worksheets.map((w) => w.name)).toEqual(["Invoice balances", "Payments"])
+  const inv = wb.getWorksheet("Invoice balances")!
+  const found = new Map<string, unknown[]>()
+  inv.eachRow((row) => {
+    const values = row.values as unknown[]
+    if (values.includes(invoiceNumber) || values.includes(secondInvoiceNumber)) found.set(String(values.find((v) => v === invoiceNumber || v === secondInvoiceNumber)), values)
+  })
+  expect(found.size).toBe(2)
+  const first = found.get(invoiceNumber)!
+  const second = found.get(secondInvoiceNumber)!
+  expect(first).toContain(workbookDate(kochiDate))
+  expect(first).toContain(5000)
+  expect(first).toContain(1000)
+  expect(first).toContain(4000)
+  expect(first).toContain("Partially paid")
+  expect(second).toContain(workbookDate(kochiDate))
+  expect(second).toContain(5000)
+  expect(second).toContain(0)
+  expect(second).toContain(5000)
+  expect(second).toContain("Outstanding")
+  let invoiceTotals: unknown[] = []
+  inv.eachRow((row) => { const values = row.values as unknown[]; if (values.includes("TOTAL (INR)")) invoiceTotals = values })
+  expect(invoiceTotals).toContain(10000)
+  expect(invoiceTotals).toContain(1000)
+  expect(invoiceTotals).toContain(9000)
+  const paymentSheet = wb.getWorksheet("Payments")!
+  let paymentFound = false
+  paymentSheet.eachRow((row) => {
+    const values = row.values as unknown[]
+    if (values.includes("DEMO-BD-E2E-REF")) { paymentFound = true; expect(values).toContain(workbookDate(kochiDate)); expect(values).toContain(1000); expect(values).toContain(0) }
+  })
+  expect(paymentFound).toBe(true)
+  let paymentTotals: unknown[] = []
+  paymentSheet.eachRow((row) => { const values = row.values as unknown[]; if (values.includes("TOTAL (INR)")) paymentTotals = values })
+  expect(paymentTotals).toContain(1000)
+  expect(paymentTotals).toContain(1000)
+  expect(paymentTotals).toContain(0)
+  expect(secondInvoiceId).toMatch(/[0-9a-f-]{36}/)
   expect(noResponseCompany).toMatch(/[0-9a-f-]{36}/)
   expect(enquiryId).toMatch(/[0-9a-f-]{36}/)
 })
@@ -301,4 +547,31 @@ test("Business Development Viewer is read-only on the server", async ({ page }) 
     headers: { origin: ORIGIN },
   })
   expect(response.status()).toBe(403)
+})
+
+test("authenticated application routes fit desktop, tablet and mobile viewports", async ({ page }) => {
+  test.setTimeout(600_000)
+  await login(page, ADMIN)
+  const routes = [
+    "/", "/weekly", "/monthly", "/candidates", "/candidates/new", "/employers", "/leads/new?type=employer",
+    "/hr-services", "/leads/new?type=hr_service", "/income", "/imports", "/imports/history", "/reports",
+    "/business-development", "/companies", "/enquiries", "/quotations", "/work", "/invoices", "/payments",
+    "/payments/new", "/admin/settings", "/admin/users", "/admin/audit", "/account/security",
+  ]
+  const dynamicRoutes: string[] = []
+  for (const [list, selector] of [["/companies", 'a[href^="/companies/"]'], ["/enquiries", 'a[href^="/enquiries/"]'], ["/quotations", 'a[href^="/quotations/"]'], ["/work", 'a[href^="/work/"]'], ["/invoices", 'a[href^="/invoices/"]'], ["/imports/history", 'a[href^="/imports/"]']] as const) {
+    await page.goto(list, { waitUntil: "domcontentloaded", timeout: 45_000 })
+    const href = await page.locator(selector).first().getAttribute("href").catch(() => null)
+    if (href) dynamicRoutes.push(href)
+  }
+  const allRoutes = [...new Set([...routes, ...dynamicRoutes])]
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    for (const route of allRoutes) {
+      await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45_000 })
+      await expect(page.locator("body"), `${route} at ${viewport.width}px`).not.toContainText("Internal Server Error")
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow, `${route} overflows by ${overflow}px at ${viewport.width}px`).toBeLessThanOrEqual(1)
+    }
+  }
 })

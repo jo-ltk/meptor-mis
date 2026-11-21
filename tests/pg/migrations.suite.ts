@@ -105,6 +105,52 @@ export function migrationSuite() {
       expect(result).toBe("rollback")
     })
 
+    it("CHECK constraints reject zero/negative money, malformed currency and unreconciled quotation totals (0010)", async () => {
+      const codes = await owner.begin(async (tx) => {
+        const [c] = await tx`insert into bd_companies (name) values ('Check Co') returning id`
+        const [e] = await tx`insert into bd_enquiries (company_id, enquiry_date) values (${c.id}, '2026-01-01') returning id`
+        const out: string[] = []
+        const attempt = async (q: () => Promise<unknown>) => { await tx.unsafe("savepoint s"); try { await q(); out.push("ok") } catch (err) { out.push(String((err as { code?: string }).code)) } await tx.unsafe("rollback to savepoint s") }
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', 0, 'INR', 'z0')`)
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', -5, 'INR', 'z1')`)
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', 5, 'inr', 'z2')`)
+        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency) values ('Q-BAD', ${c.id}, ${e.id}, '2026-01-01', 1000, 900, 0, 0, 'INR')`)
+        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency) values ('Q-OK', ${c.id}, ${e.id}, '2026-01-01', 1180, 1000, 0, 180, 'INR')`)
+        const [q] = await tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, currency) values ('Q-OK2', ${c.id}, ${e.id}, '2026-01-01', 1000, 1000, 'INR') returning id`
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 0, 0, 1000, 0, 999)`)
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 2000, 0, 1000, 0, -1000)`)
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 0, 1800, 1000, 180, 1180)`)
+        throw Object.assign(new Error("rollback"), { out })
+      }).catch((err: Error & { out?: string[] }) => err.out)
+      expect(codes).toEqual(["23514", "23514", "23514", "23514", "ok", "23514", "23514", "ok"])
+    })
+
+    it("upgrade 0009 → 0010 keeps existing single-amount quotations unchanged (subtotal = amount, no items)", async () => {
+      const tmp9 = path.join(os.tmpdir(), `meptor-mig9-${process.pid}`)
+      fs.rmSync(tmp9, { recursive: true, force: true })
+      fs.cpSync(migrationsDir, tmp9, { recursive: true })
+      const j = JSON.parse(fs.readFileSync(path.join(tmp9, "meta/_journal.json"), "utf8"))
+      j.entries = j.entries.filter((e: { idx: number }) => e.idx <= 9)
+      fs.writeFileSync(path.join(tmp9, "meta/_journal.json"), JSON.stringify(j))
+      try {
+        await resetSchema(owner)
+        await migrate(drizzle(owner, { schema }), { migrationsFolder: tmp9 })
+        const [c] = await owner`insert into bd_companies (name) values ('Legacy Co') returning id`
+        const [e] = await owner`insert into bd_enquiries (company_id, enquiry_date) values (${c.id}, '2026-01-01') returning id`
+        await owner`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, description, amount_minor, currency) values ('Q-LEGACY', ${c.id}, ${e.id}, '2026-01-01', 'Legacy scope', 123456, 'INR')`
+        await migrate(drizzle(owner, { schema }), { migrationsFolder: migrationsDir })
+        const [q] = await owner`select amount_minor, subtotal_minor, discount_minor, tax_minor, description from bd_quotations where quote_number = 'Q-LEGACY'`
+        expect(q).toMatchObject({ amount_minor: "123456", subtotal_minor: "123456", discount_minor: "0", tax_minor: "0", description: "Legacy scope" })
+        const [{ n }] = await owner`select count(*)::int as n from bd_quotation_items`
+        expect(n).toBe(0)
+      } finally {
+        fs.rmSync(tmp9, { recursive: true, force: true })
+        await resetSchema(owner)
+        await migrate(drizzle(owner, { schema }), { migrationsFolder: migrationsDir })
+        await owner.unsafe(part2Sql())
+      }
+    })
+
     it("a failed transaction leaves no rows behind (rollback)", async () => {
       await owner.begin(async (tx) => {
         await tx`insert into bd_companies (name) values ('Rolled back Co')`

@@ -21,6 +21,7 @@ import { reportContext } from "@/lib/page-context"
 import { can } from "@/lib/permissions"
 import { PRESETS, type SearchParams } from "@/lib/period"
 import { incomeSummary } from "@/lib/reporting/reports"
+import { withUserContext } from "@/db/rls"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
 
 export const metadata: Metadata = { title: "Income and targets" }
@@ -39,7 +40,7 @@ async function Content({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
   const m = ctx.engine
   const sum = incomeSummary(m, ctx.range)
-  const targetRows = await getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart))
+  const targetRows = await withUserContext(ctx.user.id, () => getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart)))
   const leadExt = new Map(m.leads.map((l) => [l.id, l.externalId ?? l.name]))
   const rows: IncomeRow[] = m.income
     .filter((i) => inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range))
@@ -88,7 +89,7 @@ async function Content({ searchParams }: Props) {
         }
       />
       {!hasData ? (
-        <NoDataEmpty canImport={ctx.canImport} what="income records" />
+        <><NoDataEmpty canImport={ctx.canImport} what="income records" />{ctx.canImport&&<IncomeTable data={[]} canManage currencies={ctx.settings.currencies}/>}</>
       ) : (
         <>
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
@@ -165,7 +166,7 @@ async function Content({ searchParams }: Props) {
               <CardDescription>Records dated, invoiced or paid in the period. Multiple payments per record are supported.</CardDescription>
             </CardHeader>
             <CardContent>
-              <IncomeTable data={rows} />
+              <IncomeTable data={rows} canManage={ctx.canImport} currencies={ctx.settings.currencies} />
             </CardContent>
           </Card>
           <TargetsCard

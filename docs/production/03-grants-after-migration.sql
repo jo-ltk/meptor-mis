@@ -32,6 +32,9 @@ END $$;
 -- single column "id" only (row-level policies make real updates impossible).
 GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;
 
+-- The verified-identity key is never readable by runtime/auth roles, even after this broad grant pass.
+REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
+
 -- Auth role: Better Auth tables only (+ the login rate-limit counters).
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user", "session", "account", "verification", "rate_limit" TO meptor_auth;
 

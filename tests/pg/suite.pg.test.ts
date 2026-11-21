@@ -15,6 +15,8 @@ vi.mock("@/lib/session", async () => {
   return {
     PermissionError,
     getCurrentUser,
+    getRequestUser: () => undefined,
+    withRequestUser: async (_user: unknown, fn: () => Promise<unknown>) => fn(),
     requirePermission: async (permission: Parameters<typeof can>[1]) => {
       if (!auth.user) throw new PermissionError("Your session has ended. Please sign in again.")
       if (!can(auth.user.role, permission)) throw new PermissionError("Forbidden")

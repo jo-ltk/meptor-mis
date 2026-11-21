@@ -10,6 +10,7 @@ import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { SettingsTabs } from "./settings-client"
+import { withUserContext } from "@/db/rls"
 
 export const metadata: Metadata = { title: "Settings" }
 
@@ -22,14 +23,15 @@ export default function SettingsPage() {
 }
 
 async function Content() {
-  await requirePage("settings:manage")
-  const db = getDb()
-  const [cfg, settings, fx, mappings] = await Promise.all([
-    getConfig(db),
-    getSettings(db),
-    db.select().from(s.exchangeRates).orderBy(desc(s.exchangeRates.effectiveFrom)),
-    db.select().from(s.importMappings).orderBy(desc(s.importMappings.updatedAt)),
-  ])
+  const user = await requirePage("settings:manage")
+  const [cfg, settings, fx, mappings] = await withUserContext(user.id, async () => {
+    const db = getDb()
+    return Promise.all([
+      getConfig(db), getSettings(db),
+      db.select().from(s.exchangeRates).orderBy(desc(s.exchangeRates.effectiveFrom)),
+      db.select().from(s.importMappings).orderBy(desc(s.importMappings.updatedAt)),
+    ])
+  })
   return (
     <PageContainer>
       <PageHero

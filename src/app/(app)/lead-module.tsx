@@ -109,6 +109,11 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                 Add candidate
               </Button>
             )}
+            {type !== "candidate" && ctx.canImport && (
+              <Button nativeButton={false} size="lg" variant="outline" render={<Link href={`/leads/new?type=${type}`} />}>
+                Add {type === "employer" ? "employer" : "HR service"}
+              </Button>
+            )}
             {ctx.canExport && hasAny && (
               <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}&format=xlsx`} />}>
                 <DownloadIcon />
@@ -239,7 +244,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               </CardAction>
             </CardHeader>
             <CardContent>
-              <LeadsTable data={rows} type={type} focusLeadId={first(ctx.sp.lead)} />
+      <LeadsTable data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} />
             </CardContent>
           </Card>
         </>

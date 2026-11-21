@@ -11,7 +11,6 @@ import { BATCH_STATUS_LABEL, BatchStatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { getDb } from "@/db"
 import { withUserContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { formatDate } from "@/lib/dates"
@@ -19,7 +18,7 @@ import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 import { FIELDS } from "@/lib/imports/fields"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
-import { BatchRows, CancelBatchButton } from "./batch-rows"
+import { BatchRows, CancelBatchButton, ResumeImportButton } from "./batch-rows"
 
 export const metadata: Metadata = { title: "Import details" }
 
@@ -39,7 +38,6 @@ async function Content({ params }: Props) {
   const user = await requirePage("reports:view")
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
-  const db = getDb()
   const [row] = await withUserContext(user.id, (tx) =>
     tx
       .select({ b: s.importBatches, by: s.user.name })
@@ -105,6 +103,7 @@ async function Content({ params }: Props) {
             Rows not imported
           </Button>
         )}
+        {b.status === "committing" && can(user.role,"imports:manage") && <ResumeImportButton batchId={b.id}/>}
         {b.status === "staged" && can(user.role, "imports:manage") && <CancelBatchButton batchId={b.id} />}
       </div>
       {b.status === "staged" && (
@@ -117,14 +116,13 @@ async function Content({ params }: Props) {
           </AlertDescription>
         </Alert>
       )}
+      {b.status === "committing" && (
+        <Alert variant="warning"><TriangleAlertIcon/><AlertDescription>This import was interrupted while saving. Completed chunks are preserved; use Resume import to continue safely.</AlertDescription></Alert>
+      )}
       {b.status === "failed" && (
         <Alert variant="destructive">
           <InfoIcon />
-          <AlertDescription>
-            <span>
-              <strong>Saving failed and was fully rolled back.</strong> Nothing from this file was saved. Upload it again.
-            </span>
-          </AlertDescription>
+          <AlertDescription>Validation or staging failed before rows were committed. Check the error below and upload the file again.</AlertDescription>
         </Alert>
       )}
       <Card>
