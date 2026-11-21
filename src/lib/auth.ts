@@ -13,6 +13,7 @@ import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
 import { getAuthDb } from "@/db"
 import * as schema from "@/db/schema"
+import { sendPasswordResetEmail } from "@/lib/email"
 
 export const ac = createAccessControl(defaultStatements)
 export const authRoles = {
@@ -58,6 +59,10 @@ function createAuth() {
       minPasswordLength: 10,
       maxPasswordLength: 128,
       autoSignIn: false,
+      resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
+      sendResetPassword: async ({ user, url }) => {
+        await sendPasswordResetEmail(user.email, url)
+      },
     },
     advanced: {
       cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis",
