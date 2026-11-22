@@ -73,10 +73,13 @@ async function Content({ searchParams }: Props) {
               </AlertDescription>
             </Alert>
           )}
-          <p className="text-caption text-muted-foreground">
-            <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
-            Follows the Weekly Update Sheet. Enquiries are counted by enquiry date; each stage counts once, in the week a lead first reached it (or a later stage); income by payment date; currencies are never mixed.
-          </p>
+          <div className="grid gap-1">
+            <h2 className="text-xl font-semibold">Recruitment</h2>
+            <p className="flex items-start gap-2 text-caption text-muted-foreground">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span>Follows the Weekly Update Sheet. Enquiries are counted by enquiry date; each stage counts once, in the week a lead first reached it (or a later stage); income by payment date; currencies are never mixed.</span>
+            </p>
+          </div>
           <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
             {rep.sections.map((s) => (
               <SectionTable key={s.id} section={s} />
@@ -107,7 +110,7 @@ async function Content({ searchParams }: Props) {
                             <span className="font-medium">{h.name}</span>
                             {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
                           </TableCell>
-                          <TableCell>{formatDate(h.date)}</TableCell>
+                          <TableCell className="whitespace-nowrap">{formatDate(h.date)}</TableCell>
                           <TableCell>{h.service ?? "—"}</TableCell>
                           <TableCell>
                             <Badge variant={h.platform === "Google" ? "secondary" : "outline"}>{h.platform}</Badge>
@@ -178,7 +181,7 @@ async function Content({ searchParams }: Props) {
                         <TableRow key={i}>
                           <TableCell className="font-medium">{p.person}</TableCell>
                           <TableCell className="text-muted-foreground">{p.team}</TableCell>
-                          <TableCell className="text-right">{formatInt(p.newLeads)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatInt(p.newLeads)}</TableCell>
                           <TableCell className="text-right">{formatInt(p.conversions)}</TableCell>
                           <TableCell className="text-right">{formatInt(p.open)}</TableCell>
                           <TableCell className={p.overdue ? "text-right font-medium text-destructive" : "text-right"}>{formatInt(p.overdue)}</TableCell>
