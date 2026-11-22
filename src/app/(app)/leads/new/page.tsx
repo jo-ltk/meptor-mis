@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { PendingSubmit } from "@/components/pending-submit"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { PageContainer } from "@/components/page-header"
@@ -34,7 +35,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
         {type==="employer"?<><label className="grid gap-1">Positions required<Input name="positionsRequired" type="number" min="0" step="1"/></label><label className="grid gap-1">Payment model<Input name="paymentModel" maxLength={100}/></label><label className="grid gap-1 sm:col-span-2">Fee discussion<Input name="feeDiscussion" maxLength={1000}/></label></>:<><label className="grid gap-1">Service type<Input name="serviceType" maxLength={180}/></label><label className="grid gap-1">Conversion status<Input name="conversionStatus" maxLength={100}/></label><label className="grid gap-1">Follow-up date<Input name="followUpDate" type="date"/></label></>}
         <label className="grid gap-1 sm:col-span-2">Notes<textarea className="min-h-24 rounded-md border bg-card px-3 py-2" name="notes" maxLength={4000}/></label>
         <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="confirmDuplicate" value="yes"/><span>Save as a separate record even if the same phone or email exists</span></label>
-        <div className="flex gap-2 sm:col-span-2"><Button type="submit">Save record</Button><Button nativeButton={false} variant="outline" render={<Link href={type==="employer"?"/employers":"/hr-services"}/>}>Cancel</Button></div>
+        <div className="flex gap-2 sm:col-span-2"><PendingSubmit>Save record</PendingSubmit><Button nativeButton={false} variant="outline" render={<Link href={type==="employer"?"/employers":"/hr-services"}/>}>Cancel</Button></div>
       </form></CardContent></Card>
   </PageContainer>
 }

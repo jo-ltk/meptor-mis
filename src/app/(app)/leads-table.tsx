@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
 import { toast } from "sonner"
 import { EVENT_SOURCE_LABEL, type EventSource, type LeadType } from "@/lib/domain"
-import { getLeadDetail, updateRecruitmentLead } from "./leads-actions"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 
 export type LeadRow = {
   id: string
@@ -38,11 +39,14 @@ const CATEGORY_VARIANT: Record<string, "success" | "destructive" | "warning" | "
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
-export function LeadsTable({ data, type, focusLeadId, canEdit = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean }) {
+export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean }) {
   const router = useRouter()
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
+  const [archiveReason, setArchiveReason] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [archiving, setArchiving] = useState(false)
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
   if (focusLeadId !== seenFocus) {
@@ -193,10 +197,15 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false }: { data:
                       </div>
                     ))}
                 </dl>
-                {canEdit && <details className="rounded-md border p-3">
+                {detail.lead.archived && (
+                  <p role="status" className="rounded-md border border-destructive/40 p-3 text-destructive">
+                    Archived on {formatDate(detail.lead.archivedAt?.slice(0, 10))}{detail.lead.archiveReason ? ` — ${detail.lead.archiveReason}` : ""}. Restore it from Administration → Archived records.
+                  </p>
+                )}
+                {canEdit && !detail.lead.archived && <details className="rounded-md border p-3">
                   <summary className="cursor-pointer font-medium text-primary">Edit this record</summary>
-                  <form onSubmit={async(e)=>{e.preventDefault();const result=await updateRecruitmentLead(new FormData(e.currentTarget));if(result.ok){toast.success("Record updated.");setOpen(null);router.refresh()}else toast.error(result.error)}} className="mt-3 grid gap-3">
-                    <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/>
+                  <form onSubmit={async(e)=>{e.preventDefault();if(saving)return;setSaving(true);try{const result=await updateRecruitmentLead(new FormData(e.currentTarget));if(result.ok){toast.success("Record updated.");setOpen(null);router.refresh()}else toast.error(result.error)}finally{setSaving(false)}}} className="mt-3 grid gap-3">
+                    <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/><input type="hidden" name="version" value={detail.lead.version}/>
                     <label className="grid gap-1">Name<input className="h-9 rounded-md border bg-card px-3" name="name" required maxLength={180} defaultValue={detail.lead.name}/></label>
                     <label className="grid gap-1">Enquiry date<input className="h-9 rounded-md border bg-card px-3" type="date" name="enquiryDate" required defaultValue={detail.lead.enquiryDate}/></label>
                     <label className="grid gap-1">Lead source<select className="h-9 rounded-md border bg-card px-3" name="sourceId" defaultValue={detail.lead.sourceId ?? ""} required><option value="">Choose source</option>{detail.sources.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
@@ -210,9 +219,45 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false }: { data:
                     {type === "hr_service" && <><label className="grid gap-1">Service type<input className="h-9 rounded-md border bg-card px-3" name="serviceType" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/></label><label className="grid gap-1">Conversion status<input className="h-9 rounded-md border bg-card px-3" name="conversionStatus" defaultValue={detail.lead.hr?.conversionStatus ?? ""} maxLength={100}/></label><label className="grid gap-1">Follow-up date<input className="h-9 rounded-md border bg-card px-3" type="date" name="followUpDate" defaultValue={detail.lead.hr?.followUpDate ?? ""}/></label></>}
                     <label className="grid gap-1">Non-conversion reason<input className="h-9 rounded-md border bg-card px-3" name="nonConversionReason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/></label>
                     <label className="grid gap-1">Notes<textarea className="min-h-20 rounded-md border bg-card px-3 py-2" name="notes" defaultValue={detail.lead.notes ?? ""} maxLength={4000}/></label>
-                    <Button type="submit">Save changes</Button>
+                    <Button type="submit" disabled={saving} aria-busy={saving}>{saving ? "Saving…" : "Save changes"}</Button>
                   </form>
                 </details>}
+                {canArchive && !detail.lead.archived && (
+                  <AlertDialog onOpenChange={(o) => !o && setArchiveReason("")}>
+                    <AlertDialogTrigger render={<Button variant="outline" className="w-full text-destructive" />}>Archive this record</AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Archive {detail.lead.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          The record leaves all lists, reports and exports. Its stage history and audit trail are kept, and an administrator can restore it later.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <label className="grid gap-1 text-sm">
+                        Reason (required)
+                        <textarea name="archiveReason" className="min-h-16 rounded-md border bg-card px-3 py-2" maxLength={500} value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} />
+                      </label>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          disabled={archiving || archiveReason.trim().length < 3}
+                          onClick={async () => {
+                            setArchiving(true)
+                            const r = await archiveLead({ id: detail.lead.id, reason: archiveReason })
+                            setArchiving(false)
+                            if (r.ok) {
+                              toast.success("Record archived.")
+                              closeSheet()
+                              router.refresh()
+                            } else toast.error(r.error)
+                          }}
+                        >
+                          Archive record
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
                 <div className="space-y-2">
                   <h3 className="text-label font-semibold">Stage history</h3>
                   {detail.events.length ? (

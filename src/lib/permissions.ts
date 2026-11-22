@@ -11,7 +11,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 }
 
 export const ROLE_DESCRIPTION: Record<Role, string> = {
-  admin: "Full access: users, settings, audit logs, imports and all reports.",
+  admin: "Full access: users, settings, audit logs, imports, archiving records and all reports.",
   manager: "Manages the BD pipeline, finance, imports, targets and MIS reports.",
   employee: "Works with assigned Business Development enquiries and work orders; no recruitment reports by default.",
   viewer: "Reads dashboards and reports, including Business Development. Cannot change records.",
@@ -32,6 +32,7 @@ export const PERMISSIONS = [
   "bd:finance",
   "bd:reopen",
   "bd:settings",
+  "records:archive",
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 

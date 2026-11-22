@@ -19,6 +19,6 @@ export async function reportContext(searchParams: Promise<SearchParams>, opts: {
     const today = todayFn(settings.timeZone)
     const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
     const [engine, imports] = await Promise.all([loadEngine(db, { today }), lastImports(db)])
-    return { user, sp, settings, today, preset, range, engine, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export") }
+    return { user, sp, settings, today, preset, range, engine, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
   })
 }

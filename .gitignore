@@ -54,3 +54,7 @@ next-env.d.ts
 
 # second Next.js build folder used by real-PostgreSQL tests
 /.next-pg/
+
+# QA run evidence (screenshots, raw results, generated workbooks) stays local; the report is committed
+/artifacts/qa50/*
+!/artifacts/qa50/QA50-REPORT.md

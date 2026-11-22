@@ -53,6 +53,7 @@ export const NAV: NavGroup[] = [
       { title: "User management", href: "/admin/users", icon: "shield", permission: "users:manage" },
       { title: "Settings", href: "/admin/settings", icon: "settings", permission: "settings:manage" },
       { title: "Audit logs", href: "/admin/audit", icon: "file-text", permission: "audit:view" },
+      { title: "Archived records", href: "/admin/archived", icon: "archive", permission: "records:archive" },
     ],
   },
 ]

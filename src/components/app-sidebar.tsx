@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  ArchiveIcon,
   BriefcaseBusinessIcon,
   Building2Icon,
   CalendarDaysIcon,
@@ -73,6 +74,7 @@ const ICONS: Record<string, LucideIcon> = {
   shield: ShieldIcon,
   settings: SettingsIcon,
   "file-text": FileTextIcon,
+  archive: ArchiveIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }

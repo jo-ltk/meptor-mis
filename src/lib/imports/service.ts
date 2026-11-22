@@ -8,8 +8,8 @@
  *  - Invalid rows are kept in the batch (status invalid) with their issues – never silently dropped.
  *  - Existing records are matched by the CRM record ID. Changes are shown field by field and applied only
  *    after confirmation. Columns that are not mapped never overwrite existing data.
- *  - Rows without an ID that look like an existing record (same phone / email) are "possible duplicates"
- *    and are skipped unless the user explicitly includes them.
+ *  - New rows (no ID, or an ID not seen before) that look like an existing record or an earlier row of the file
+ *    (same phone / email) are "possible duplicates" and are skipped unless the user explicitly includes them.
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Re-importing the same file finds every row "unchanged".
  */
@@ -23,6 +23,7 @@ import { audit } from "@/lib/audit"
 import { FIELDS } from "./fields"
 import { parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
+import { emailKey, phoneKey } from "@/lib/contact-keys"
 
 export type RowStatus = "new" | "update" | "unchanged" | "duplicate_in_file" | "possible_duplicate" | "invalid"
 
@@ -194,8 +195,9 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
     for (const e of existing) {
       const x: ExistingLead = { ...e, hr: hrMap.get(e.id) ?? null }
       if (e.externalId) byExt.set(normaliseKey(e.externalId), x)
-      if (e.phone) byPhone.set(e.phone.replace(/\D/g, "").slice(-10), x)
-      if (e.email) byEmail.set(e.email.toLowerCase(), x)
+      const pk = phoneKey(e.phone), ek = emailKey(e.email)
+      if (pk && !byPhone.has(pk)) byPhone.set(pk, x)
+      if (ek && !byEmail.has(ek)) byEmail.set(ek, x)
     }
     const stageLabel = (id: number) => ctx.stages.find((st) => st.id === id)?.label ?? String(id)
     const sourceName = (id: number | null) => (id ? (ctx.sources.find((x) => x.id === id)?.name ?? null) : null)
@@ -206,8 +208,8 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
       if (r.status === "invalid") continue
       const n = r.normalized
       const ext = r.externalId ? normaliseKey(r.externalId) : null
-      const phoneKey = n.phone ? String(n.phone).replace(/\D/g, "").slice(-10) : null
-      const emailKey = n.email ? String(n.email).toLowerCase() : null
+      const pKey = phoneKey(n.phone)
+      const eKey = emailKey(n.email)
       if (ext) {
         if (seenExt.has(ext)) {
           r.status = "duplicate_in_file"
@@ -222,12 +224,16 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
           const ch = diff(next, existingComparable(match, Object.keys(next), stageLabel, sourceName))
           r.changes = Object.keys(ch).length ? ch : null
           r.status = r.changes ? "update" : "unchanged"
+          if (pKey) seenContact.set("p" + pKey, seenContact.get("p" + pKey) ?? r.rowNumber)
+          if (eKey) seenContact.set("e" + eKey, seenContact.get("e" + eKey) ?? r.rowNumber)
+          continue
         }
-        continue
+        // An ID we have not seen before is a new record – but it may still be a person we already have under another
+        // (or no) ID: same contact check as rows without an ID (otherwise a silent duplicate is created).
       }
-      // No record ID: look for a possible match by phone / email (database and earlier rows).
-      const dbMatch = (phoneKey && phoneKey.length >= 7 && byPhone.get(phoneKey)) || (emailKey && byEmail.get(emailKey)) || null
-      const fileMatch = (phoneKey && phoneKey.length >= 7 && seenContact.get("p" + phoneKey)) || (emailKey && seenContact.get("e" + emailKey)) || null
+      // New row: look for a possible match by phone / email (database and earlier rows).
+      const dbMatch = (pKey && byPhone.get(pKey)) || (eKey && byEmail.get(eKey)) || null
+      const fileMatch = (pKey && seenContact.get("p" + pKey)) || (eKey && seenContact.get("e" + eKey)) || null
       if (dbMatch || fileMatch) {
         r.status = "possible_duplicate"
         r.matchedRecordId = dbMatch ? dbMatch.id : null
@@ -236,12 +242,12 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
           severity: "warning",
           code: "possible_duplicate",
           message: dbMatch
-            ? `This may be the same as existing record "${dbMatch.name}"${dbMatch.externalId ? ` (ID ${dbMatch.externalId})` : ""} – same phone or email. Choose whether to import it.`
+            ? `This may be the same as existing record "${dbMatch.name}"${dbMatch.externalId ? ` (ID ${dbMatch.externalId})` : ""}${dbMatch.archivedAt ? " (archived)" : ""} – same phone or email. Choose whether to import it.`
             : `This may be the same as row ${fileMatch} in this file (same phone or email). Choose whether to import it.`,
         })
       }
-      if (phoneKey) seenContact.set("p" + phoneKey, seenContact.get("p" + phoneKey) ?? r.rowNumber)
-      if (emailKey) seenContact.set("e" + emailKey, seenContact.get("e" + emailKey) ?? r.rowNumber)
+      if (pKey) seenContact.set("p" + pKey, seenContact.get("p" + pKey) ?? r.rowNumber)
+      if (eKey) seenContact.set("e" + eKey, seenContact.get("e" + eKey) ?? r.rowNumber)
     }
   } else if (dt === "income") {
     const ids = [...new Set(results.map((r) => r.externalId).filter(Boolean) as string[])]

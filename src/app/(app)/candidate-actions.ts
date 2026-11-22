@@ -11,13 +11,14 @@ import { getDataMode } from "@/lib/settings"
 import { requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { withUserContext } from "@/db/rls"
+import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
 
 const candidateInput = z.object({
   name: z.string().trim().min(1, "Enter the candidate's name.").max(180),
   enquiryDate: z.string().refine(isISODate, "Enter a valid enquiry date."),
   sourceId: z.coerce.number().int().positive("Choose a lead source."),
   stageId: z.coerce.number().int().positive("Choose a current stage."),
-  phone: z.string().trim().max(80),
+  phone: z.string().trim().max(80).superRefine((v, ctx) => { const m = phoneProblem(v); if (m) ctx.addIssue({ code: "custom", message: m }) }),
   email: z.union([z.literal(""), z.string().trim().email("Enter a valid email address.")]).pipe(z.string().max(254)),
   jobRole: z.string().trim().max(180),
   location: z.string().trim().max(180),
@@ -51,15 +52,18 @@ export async function createCandidateAction(form: FormData) {
     redirect("/candidates/new?error=Choose%20an%20active%20candidate%20stage%20and%20lead%20source.")
   }
 
-  // Duplicate gate: same phone (digits only) or e-mail as an existing candidate needs an explicit confirmation.
-  const phoneDigits = parsed.data.phone.replace(/\D/g, "")
-  const email = parsed.data.email.toLowerCase()
-  if (formValue(form, "confirmDuplicate") !== "yes" && (phoneDigits.length >= 7 || email)) {
-    const [dup] = await db.select({ id: s.leads.id, name: s.leads.name }).from(s.leads).where(and(eq(s.leads.leadType, "candidate"), or(
-      phoneDigits.length >= 7 ? sql`regexp_replace(coalesce(${s.leads.phone}, ''), '[^0-9]', '', 'g') = ${phoneDigits}` : undefined,
-      email ? sql`lower(coalesce(${s.leads.email}, '')) = ${email}` : undefined,
+  // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
+  // The advisory lock (held until this transaction commits) makes check-then-insert atomic for identical
+  // simultaneous submissions (double click, retry storm).
+  const phone = phoneKey(parsed.data.phone)
+  const email = emailKey(parsed.data.email)
+  await lockContacts(db, contactLockKeys("candidate", phone, email))
+  if (formValue(form, "confirmDuplicate") !== "yes" && (phone || email)) {
+    const [dup] = await db.select({ id: s.leads.id, name: s.leads.name, archivedAt: s.leads.archivedAt }).from(s.leads).where(and(eq(s.leads.leadType, "candidate"), or(
+      phone ? sql`${phoneKeySql(s.leads.phone)} = ${phone}` : undefined,
+      email ? sql`${emailKeySql(s.leads.email)} = ${email}` : undefined,
     ))).limit(1)
-    if (dup) redirect(`/candidates/new?error=${encodeURIComponent(`A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}). Tick the confirmation box to save anyway.`)}`)
+    if (dup) redirect(`/candidates/new?error=${encodeURIComponent(`A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}${dup.archivedAt ? ", archived" : ""}). Tick the confirmation box to save anyway.`)}`)
   }
 
   const isDemo = (await getDataMode(db)) === "demo"
@@ -113,7 +117,7 @@ export async function createCandidateAction(form: FormData) {
 const leadCreateSchema = z.object({
   leadType: z.enum(["employer", "hr_service"]), name: z.string().trim().min(1).max(180),
   enquiryDate: z.string().refine(isISODate), sourceId: z.coerce.number().int().positive(), stageId: z.coerce.number().int().positive(),
-  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80), email: z.union([z.literal(""),z.email()]).pipe(z.string().max(254)),
+  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80).superRefine((v, ctx) => { const m = phoneProblem(v); if (m) ctx.addIssue({ code: "custom", message: m }) }), email: z.union([z.literal(""),z.email()]).pipe(z.string().max(254)),
   location: z.string().trim().max(180), notes: z.string().trim().max(4000), positionsRequired: z.string().trim().max(9).regex(/^\d*$/),
   paymentModel: z.string().trim().max(100), feeDiscussion: z.string().trim().max(1000), serviceType: z.string().trim().max(180),
   conversionStatus: z.string().trim().max(100), followUpDate: z.union([z.literal(""),z.string().refine(isISODate)]), confirmDuplicate: z.boolean(),
@@ -131,9 +135,10 @@ export async function createRecruitmentLeadAction(form: FormData) {
   const [stage]=await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id,p.data.stageId))
   const [source]=await db.select().from(s.leadSources).where(eq(s.leadSources.id,p.data.sourceId))
   if(!stage?.isActive||stage.leadType!==p.data.leadType||!source?.isActive) redirect(`/leads/new?type=${p.data.leadType}&error=${encodeURIComponent("Choose an active source and stage.")}`)
-  const digits=p.data.phone.replace(/\D/g,""); const email=p.data.email.toLowerCase()
-  if(!p.data.confirmDuplicate&&(digits.length>=7||email)){
-    const [duplicate]=await db.select({name:s.leads.name}).from(s.leads).where(and(eq(s.leads.leadType,p.data.leadType),or(digits.length>=7?sql`regexp_replace(coalesce(${s.leads.phone}, ''), '[^0-9]', '', 'g') = ${digits}`:undefined,email?sql`lower(coalesce(${s.leads.email}, '')) = ${email}`:undefined))).limit(1)
+  const phone=phoneKey(p.data.phone); const email=emailKey(p.data.email)
+  await lockContacts(db,contactLockKeys(p.data.leadType,phone,email))
+  if(!p.data.confirmDuplicate&&(phone||email)){
+    const [duplicate]=await db.select({name:s.leads.name}).from(s.leads).where(and(eq(s.leads.leadType,p.data.leadType),or(phone?sql`${phoneKeySql(s.leads.phone)} = ${phone}`:undefined,email?sql`${emailKeySql(s.leads.email)} = ${email}`:undefined))).limit(1)
     if(duplicate) redirect(`/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(`A matching record already exists (${duplicate.name}). Confirm only if this is a separate record.`)}`)
   }
   const demo=(await getDataMode(db))==="demo"

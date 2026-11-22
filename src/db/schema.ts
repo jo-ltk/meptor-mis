@@ -367,10 +367,15 @@ export const leads = pgTable(
     createdBatchId: uuid("created_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
     updatedBatchId: uuid("updated_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
     lastSeenOn: day("last_seen_on"),
+    /** Soft delete: an archived record keeps its history and audit trail but leaves reports and lists. Admin only (0014). */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [
+    index("leads_archived_idx").on(t.archivedAt).where(sql`${t.archivedAt} is not null`),
     uniqueIndex("leads_type_external_uq").on(t.leadType, t.externalId).where(sql`${t.externalId} is not null`),
     index("leads_type_enquiry_idx").on(t.leadType, t.enquiryDate),
     index("leads_stage_idx").on(t.stageId),

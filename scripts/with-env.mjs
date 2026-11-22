@@ -81,5 +81,16 @@ if (profile === "demo") {
   process.exit(1)
 }
 
+// Isolated profiles must never inherit production settings. `next start` / `next build` load .env.production.local
+// (pulled from Vercel) for every variable that is still UNDEFINED, so pin the production-only ones to empty strings.
+// Next.js never overrides a variable that is already set, even to "".
+if (profile === "pg" || profile === "e2e") {
+  for (const k of ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "VERCEL_OIDC_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
+    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL"])
+    if (env[k] === undefined) env[k] = ""
+  if (profile === "e2e") env.AUTH_DATABASE_URL ??= ""
+}
+
 const child = spawn(cmd.join(" "), { stdio: "inherit", shell: true, env })
 child.on("exit", (code) => process.exit(code ?? 0))

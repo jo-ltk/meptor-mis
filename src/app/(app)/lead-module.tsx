@@ -244,7 +244,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               </CardAction>
             </CardHeader>
             <CardContent>
-      <LeadsTable data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} />
+      <LeadsTable data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} />
             </CardContent>
           </Card>
         </>

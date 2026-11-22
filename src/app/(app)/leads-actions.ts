@@ -1,6 +1,6 @@
 "use server"
 
-import { and, asc, eq, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { getDb } from "@/db"
@@ -8,18 +8,22 @@ import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
-import { isISODate } from "@/lib/dates"
+import { isISODate, today } from "@/lib/dates"
+import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
 import { withUserContext } from "@/db/rls"
+import { BusinessRuleError } from "@/lib/business-development/rules"
 
 /** Lead details + stage history (for the side sheet on the lead pages). */
 export async function getLeadDetail(id: string) {
   return runAction(async () => {
     const user = await requirePermission("reports:view")
     return withUserContext(user.id, async () => {
-    const leadId = z.uuid().parse(id)
+    const parsedId = z.uuid().safeParse(String(id ?? ""))
+    if (!parsedId.success) throw new BusinessRuleError("This recruitment record could not be found.")
+    const leadId = parsedId.data
     const db = getDb()
     const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, leadId))
-    if (!lead) throw new Error("not found")
+    if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
     const [stage] = await db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId))
     const [hr] = await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId))
     const [stages, sources] = await Promise.all([
@@ -62,6 +66,11 @@ export async function getLeadDetail(id: string) {
         milestoneDates: lead.milestoneDates,
         extra: lead.extra,
         hr: hr ?? null,
+        archived: lead.archivedAt !== null,
+        archivedAt: lead.archivedAt ? lead.archivedAt.toISOString() : null,
+        archiveReason: lead.archiveReason,
+        /** Optimistic-locking token: echoed back by the edit form; a save is refused if the record changed since. */
+        version: lead.updatedAt.toISOString(),
       },
       stages,
       sources,
@@ -76,11 +85,12 @@ const editLeadSchema = z.object({
   id: z.uuid(), leadType: z.enum(["candidate", "employer", "hr_service"]),
   name: z.string().trim().min(1).max(180), enquiryDate: z.string().refine(isISODate),
   sourceId: z.coerce.number().int().positive(), stageId: z.coerce.number().int().positive(),
-  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80), email: z.union([z.literal(""), z.email()]).pipe(z.string().max(254)),
+  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80).superRefine((v, ctx) => { const m = phoneProblem(v); if (m) ctx.addIssue({ code: "custom", message: m }) }), email: z.union([z.literal(""), z.email("Enter a valid email address.")]).pipe(z.string().max(254)),
   location: z.string().trim().max(180), notes: z.string().trim().max(4000), jobRole: z.string().trim().max(180),
   positionsRequired: z.string().trim().max(9).regex(/^\d*$/,"Positions must be a whole number."), paymentModel: z.string().trim().max(100), feeDiscussion: z.string().trim().max(1000),
   nonConversionReason: z.string().trim().max(500), serviceType: z.string().trim().max(180), conversionStatus: z.string().trim().max(100),
   followUpDate: z.union([z.literal(""), z.string().refine(isISODate)]),
+  version: z.iso.datetime({ message: "This form is out of date. Reload the record and make your change again." }),
 })
 
 /** Full manual recruitment record update; history is kept in the append-only audit log. */
@@ -88,22 +98,32 @@ export async function updateRecruitmentLead(form: FormData) {
  return runAction(async()=>{
   const user = await requirePermission("imports:manage")
   return withUserContext(user.id, async () => {
-  const keys = ["id","leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","jobRole","positionsRequired","paymentModel","feeDiscussion","nonConversionReason","serviceType","conversionStatus","followUpDate"] as const
+  const keys = ["id","leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","jobRole","positionsRequired","paymentModel","feeDiscussion","nonConversionReason","serviceType","conversionStatus","followUpDate","version"] as const
   const parsed = editLeadSchema.safeParse(Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? "")])) )
-  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Please check the record fields.")
+  if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Please check the record fields.")
   const p = parsed.data
   const db = getDb()
-  const [lead] = await db.select().from(s.leads).where(and(eq(s.leads.id,p.id),eq(s.leads.leadType,p.leadType)))
-  if (!lead) throw new Error("This recruitment record could not be found.")
+  // Row lock until commit: a concurrent save of the same record waits here, then sees the new version and is refused.
+  const [lead] = await db.select().from(s.leads).where(and(eq(s.leads.id,p.id),eq(s.leads.leadType,p.leadType))).for("update")
+  if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+  if (lead.updatedAt.getTime() !== Date.parse(p.version)) throw new BusinessRuleError("Someone else changed this record after you opened it. Close it, open it again to see their changes, then make your edit again.")
+  if (lead.archivedAt) throw new BusinessRuleError("This record is archived. An administrator must restore it before it can be edited.")
   const [stage] = await db.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.id,p.stageId),eq(s.stageDefinitions.leadType,p.leadType),eq(s.stageDefinitions.isActive,true)))
   const [source] = await db.select().from(s.leadSources).where(and(eq(s.leadSources.id,p.sourceId),eq(s.leadSources.isActive,true)))
-  if (!stage || !source) throw new Error("Choose an active source and stage for this record type.")
-  const digits = p.phone.replace(/\D/g, ""), email = p.email.toLowerCase()
-  const dup = await db.select({id:s.leads.id,name:s.leads.name}).from(s.leads).where(and(eq(s.leads.leadType,p.leadType),ne(s.leads.id,p.id),or(
-    digits.length >= 7 ? sql`regexp_replace(coalesce(${s.leads.phone}, ''), '[^0-9]', '', 'g') = ${digits}` : undefined,
-    email ? sql`lower(coalesce(${s.leads.email}, '')) = ${email}` : undefined,
-  ))).limit(1)
-  if (dup.length) throw new Error(`Duplicate ${p.leadType} record detected (${dup[0].name}). Resolve it before saving.`)
+  if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
+  // Duplicate gate only when the phone or e-mail is being changed: records knowingly saved as duplicates (confirmed on
+  // entry, or imported) must stay editable, e.g. to move their stage.
+  const phone = phoneKey(p.phone), email = emailKey(p.email)
+  const newPhone = phone && phone !== phoneKey(lead.phone) ? phone : null
+  const newEmail = email && email !== emailKey(lead.email) ? email : null
+  if (newPhone || newEmail) {
+    await lockContacts(db, contactLockKeys(p.leadType, newPhone, newEmail))
+    const dup = await db.select({id:s.leads.id,name:s.leads.name}).from(s.leads).where(and(eq(s.leads.leadType,p.leadType),ne(s.leads.id,p.id),isNull(s.leads.archivedAt),or(
+      newPhone ? sql`${phoneKeySql(s.leads.phone)} = ${newPhone}` : undefined,
+      newEmail ? sql`${emailKeySql(s.leads.email)} = ${newEmail}` : undefined,
+    ))).limit(1)
+    if (dup.length) throw new BusinessRuleError(`Duplicate ${p.leadType} record detected (${dup[0].name}): another record already has this phone number or email.`)
+  }
   const before = { name: lead.name, enquiryDate: lead.enquiryDate, sourceId: lead.sourceId, stageId: lead.stageId, phone: lead.phone, email: lead.email, location: lead.location, notes: lead.notes, jobRole: lead.jobRole, positionsRequired: lead.positionsRequired, paymentModel: lead.paymentModel, feeDiscussion: lead.feeDiscussion, nonConversionReason: lead.nonConversionReason }
   await db.transaction(async (tx) => {
     await tx.update(s.leads).set({
@@ -116,11 +136,74 @@ export async function updateRecruitmentLead(form: FormData) {
       nonConversionReason:p.nonConversionReason||null,updatedAt:new Date(),
     }).where(eq(s.leads.id,p.id))
     if (p.leadType === "hr_service") await tx.insert(s.hrServiceLeads).values({leadId:p.id,serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null}).onConflictDoUpdate({target:s.hrServiceLeads.leadId,set:{serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null}})
-    if (lead.stageId !== stage.id) await tx.insert(s.leadStageEvents).values({leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:p.enquiryDate}).onConflictDoNothing()
-    await audit({userId:user.id,userEmail:user.email,action:`${p.leadType}.update.manual`,entity:"lead",entityId:p.id,details:{before,after:p}},tx)
+    if (lead.stageId !== stage.id) await tx.insert(s.leadStageEvents).values({leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:today()}).onConflictDoNothing()
+    await audit({userId:user.id,userEmail:user.email,action:`${p.leadType}.update.manual`,entity:"lead",entityId:p.id,details:{before,after:{...p,version:undefined}}},tx)
   })
   revalidatePath("/candidates"); revalidatePath("/employers"); revalidatePath("/hr-services"); revalidatePath("/weekly"); revalidatePath("/monthly"); revalidatePath("/income")
   return true
   })
  })
+}
+
+const archiveSchema = z.object({
+  id: z.uuid("This recruitment record could not be found."),
+  reason: z.string().trim().min(3, "Give a reason for archiving (at least 3 characters).").max(500, "Keep the reason under 500 characters."),
+})
+
+/**
+ * Soft delete: Admin only. The record keeps its row, stage history and audit trail; it leaves reports, lists and exports.
+ * The database (0014 trigger) independently refuses archive changes from any other verified role.
+ */
+export async function archiveLead(input: { id: string; reason: string }) {
+  return runAction(async () => {
+    const user = await requirePermission("records:archive")
+    const parsed = archiveSchema.safeParse({ id: String(input?.id ?? ""), reason: String(input?.reason ?? "") })
+    if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Check the archive details.")
+    const db = getDb()
+    const [lead] = await db.select({ id: s.leads.id, name: s.leads.name, leadType: s.leads.leadType, archivedAt: s.leads.archivedAt }).from(s.leads).where(eq(s.leads.id, parsed.data.id)).for("update")
+    if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    if (lead.archivedAt) throw new BusinessRuleError("This record is already archived.")
+    await db.update(s.leads).set({ archivedAt: new Date(), archivedBy: user.id, archiveReason: parsed.data.reason, updatedAt: new Date() }).where(eq(s.leads.id, lead.id))
+    await audit({ userId: user.id, userEmail: user.email, action: "lead.archive", entity: "lead", entityId: lead.id, details: { leadType: lead.leadType, name: lead.name, reason: parsed.data.reason } }, db)
+    revalidateLeadPages()
+    return true
+  })
+}
+
+/** Admin only: brings an archived record back into reports and lists. */
+export async function restoreLead(input: { id: string }) {
+  return runAction(async () => {
+    const user = await requirePermission("records:archive")
+    const id = z.uuid("This recruitment record could not be found.").safeParse(String(input?.id ?? ""))
+    if (!id.success) throw new BusinessRuleError("This recruitment record could not be found.")
+    const db = getDb()
+    const [lead] = await db.select({ id: s.leads.id, name: s.leads.name, leadType: s.leads.leadType, archivedAt: s.leads.archivedAt, archiveReason: s.leads.archiveReason }).from(s.leads).where(eq(s.leads.id, id.data)).for("update")
+    if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    if (!lead.archivedAt) throw new BusinessRuleError("This record is not archived.")
+    await db.update(s.leads).set({ archivedAt: null, archivedBy: null, archiveReason: null, updatedAt: new Date() }).where(eq(s.leads.id, lead.id))
+    await audit({ userId: user.id, userEmail: user.email, action: "lead.restore", entity: "lead", entityId: lead.id, details: { leadType: lead.leadType, name: lead.name, archivedAt: lead.archivedAt.toISOString(), previousReason: lead.archiveReason } }, db)
+    revalidateLeadPages()
+    return true
+  })
+}
+
+/** Admin only: archived recruitment records, newest first. */
+export async function listArchivedLeads() {
+  return runAction(async () => {
+    await requirePermission("records:archive")
+    return getDb()
+      .select({ id: s.leads.id, leadType: s.leads.leadType, name: s.leads.name, externalId: s.leads.externalId, enquiryDate: s.leads.enquiryDate,
+        stage: s.stageDefinitions.label, archivedAt: s.leads.archivedAt, archiveReason: s.leads.archiveReason, archivedBy: s.user.name })
+      .from(s.leads)
+      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+      .leftJoin(s.user, eq(s.user.id, s.leads.archivedBy))
+      .where(isNotNull(s.leads.archivedAt))
+      .orderBy(desc(s.leads.archivedAt))
+      .limit(500)
+  })
+}
+
+function revalidateLeadPages() {
+  for (const p of ["/candidates", "/employers", "/hr-services", "/weekly", "/monthly", "/income", "/admin/archived"]) revalidatePath(p)
+  revalidatePath("/", "layout")
 }

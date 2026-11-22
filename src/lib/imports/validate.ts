@@ -6,6 +6,10 @@
 import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type LookupList, type Platform, type StageCategory } from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
+import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS } from "@/lib/contact-keys"
+
+/** Same limit as the manual candidate / lead forms. */
+const NAME_MAX_LENGTH = 180
 
 export type Severity = "error" | "warning"
 export type Issue = { field: string | null; severity: Severity; code: string; message: string; value?: string | null }
@@ -183,8 +187,16 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       }
       case "phone": {
         const p = normalisePhone(v)
-        out[f.key] = p
-        if (p && p.replace(/\D/g, "").length < 7) add(f, "warning", "invalid_phone", `Phone "${cleanText(v)}" looks too short.`, v)
+        const typed = cleanText(typeof v === "number" ? String(Math.round(v)) : v) ?? ""
+        const digits = p ? p.replace(/\D/g, "").length : 0
+        if (!p || /[A-Za-z]/.test(typed) || digits > PHONE_MAX_DIGITS) {
+          // Not a phone number (e.g. "call me maybe", or several numbers run together): keep the row, leave the phone empty.
+          out[f.key] = null
+          add(f, "warning", "invalid_phone", `Phone "${typed}" is not a valid phone number and will be left empty.`, v)
+        } else {
+          out[f.key] = p
+          if (digits < PHONE_MIN_DIGITS) add(f, "warning", "invalid_phone", `Phone "${typed}" looks too short.`, v)
+        }
         break
       }
       case "currency": {
@@ -251,6 +263,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
   const dt = ctx.dataType
   if (isLeadType(dt)) {
     out.name = out[NAME_FIELD[dt]] ?? null
+    if (typeof out.name === "string" && out.name.length > NAME_MAX_LENGTH)
+      add(fields.find((f) => f.key === NAME_FIELD[dt]) ?? null, "error", "name_too_long", `Name is ${out.name.length} characters long; the maximum is ${NAME_MAX_LENGTH}. Shorten it in the file and import the row again.`, String(out.name).slice(0, 60) + "…")
     const enq = out.enquiry_date as ISODate | null
     if (enq && enq > addDays(ctx.today, 1)) add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${enq} is in the future.`, enq)
     if (!out.external_id) add(null, "warning", "missing_id", "No record ID. This row can be imported, but next week's file cannot be matched to it automatically.")

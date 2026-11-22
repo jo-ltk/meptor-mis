@@ -56,7 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
         .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
         .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter)))
+        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter), isNull(s.leads.archivedAt)))
         .orderBy(asc(s.leads.enquiryDate))
       sheets = [
         {

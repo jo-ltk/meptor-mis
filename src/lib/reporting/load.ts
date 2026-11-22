@@ -1,5 +1,5 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
-import { and, eq, max } from "drizzle-orm"
+import { and, eq, isNull, max } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
@@ -13,7 +13,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
   const demoFlag = dataMode === "demo"
   const [stages, leadRows, hrRows, sources, events, income, payments, targets, fx, [last]] = await Promise.all([
     db.select().from(s.stageDefinitions),
-    db.select().from(s.leads).where(eq(s.leads.isDemo, demoFlag)),
+    // Archived (soft-deleted) records leave every report, list and KPI; they stay in the database with their history.
+    db.select().from(s.leads).where(and(eq(s.leads.isDemo, demoFlag), isNull(s.leads.archivedAt))),
     db.select().from(s.hrServiceLeads),
     db.select().from(s.leadSources),
     db.select().from(s.leadStageEvents),

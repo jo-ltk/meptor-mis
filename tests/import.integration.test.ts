@@ -270,3 +270,42 @@ describe("import double submission", () => {
     expect(leads).toHaveLength(1)
   })
 })
+
+describe("QA50 regressions: import duplicate, phone and name rules", () => {
+  it("B1: a row with a NEW CRM ID but the phone/e-mail of an existing candidate is a possible duplicate, not silently imported", async () => {
+    const base = await stage("candidate", [H, ["QA-B1-1", "01/11/2026", "Base Person (TEST)", "+44 7700 900111", "b1@example.com", "Google", "Contacted", null]], "2026-11-10", "b1-base.csv")
+    await commit(base.batchId)
+    const res = await stage("candidate", [
+      H,
+      ["QA-B1-2", "02/11/2026", "Same phone new ID (TEST)", "07700 900111", "", "Google", "Contacted", null],
+      ["QA-B1-3", "02/11/2026", "Same email new ID (TEST)", "", "B1@Example.com", "Google", "Contacted", null],
+      ["QA-B1-4", "02/11/2026", "Row twin A (TEST)", "9811122233", "", "Google", "Contacted", null],
+      ["QA-B1-5", "02/11/2026", "Row twin B (TEST)", "+91 98111 22233", "", "Google", "Contacted", null],
+    ], "2026-11-11", "b1-dupes.csv")
+    expect(res.counts).toMatchObject({ total: 4, new: 1, possible_duplicate: 3 })
+    await commit(res.batchId)
+    const saved = await db.select({ externalId: s.leads.externalId }).from(s.leads).where(inArray(s.leads.externalId, ["QA-B1-2", "QA-B1-3", "QA-B1-4", "QA-B1-5"]))
+    expect(saved.map((x) => x.externalId)).toEqual(["QA-B1-4"])
+  })
+
+  it("B5: free text in the phone column is warned about and left empty; matching ignores country code and formatting", async () => {
+    const res = await stage("candidate", [
+      H,
+      ["QA-B5-1", "03/11/2026", "Bad Phone (TEST)", "call me maybe", "b5@example.com", "Google", "Contacted", null],
+      ["QA-B5-2", "03/11/2026", "Run together (TEST)", "98111222339811122234", "b5b@example.com", "Google", "Contacted", null],
+    ], "2026-11-12", "b5.csv")
+    expect(res.counts).toMatchObject({ total: 2, new: 2, invalid: 0 })
+    const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
+    expect(issues.filter((i) => i.code === "invalid_phone")).toHaveLength(2)
+    await commit(res.batchId)
+    const rows = await db.select({ phone: s.leads.phone }).from(s.leads).where(inArray(s.leads.externalId, ["QA-B5-1", "QA-B5-2"]))
+    expect(rows).toEqual([{ phone: null }, { phone: null }])
+  })
+
+  it("B6: a name longer than the 180-character form limit is rejected with a clear message", async () => {
+    const res = await stage("candidate", [H, ["QA-B6-1", "03/11/2026", "N".repeat(181), "", "b6@example.com", "Google", "Contacted", null]], "2026-11-13", "b6.csv")
+    expect(res.counts).toMatchObject({ total: 1, invalid: 1 })
+    const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
+    expect(issues.find((i) => i.code === "name_too_long")?.message).toMatch(/maximum is 180/)
+  })
+})

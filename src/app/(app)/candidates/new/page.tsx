@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ArrowLeftIcon } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { PendingSubmit } from "@/components/pending-submit"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { PageContainer } from "@/components/page-header"
@@ -103,7 +104,7 @@ async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ e
               <input type="checkbox" name="confirmDuplicate" value="yes" /> Save even if a candidate with the same phone or email already exists
             </label>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <Button type="submit" size="lg">Save candidate</Button>
+              <PendingSubmit size="lg">Save candidate</PendingSubmit>
               <Button nativeButton={false} variant="outline" render={<Link href="/candidates" />}>Cancel</Button>
             </div>
           </form>

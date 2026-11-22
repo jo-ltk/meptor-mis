@@ -10,7 +10,7 @@
  *   - links:   report / page links built from known routes
  *   - summary: a plain answer used when the AI service is unavailable
  */
-import { and, desc, ilike, inArray, or, type SQL } from "drizzle-orm"
+import { isNull, and, desc, ilike, inArray, or, type SQL } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { formatDate, formatRangeShort, inRange, monthStart, weekRange, type ISODate, type Range } from "@/lib/dates"
@@ -149,7 +149,7 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
     db
       .select({ id: s.leads.id })
       .from(s.leads)
-      .where(typeFilter ? and(cond, typeFilter) : cond)
+      .where(and(cond, isNull(s.leads.archivedAt), typeFilter))
       .orderBy(desc(s.leads.enquiryDate))
       .limit(MAX_RECORDS + 1)
   let rows = await run(matchAll(search))
