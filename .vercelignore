@@ -1,5 +1,5 @@
 .data
-.next
+.next*
 .next-pg
 .env*
 .git
