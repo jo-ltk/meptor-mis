@@ -67,6 +67,19 @@ export function recruitmentSuite() {
       phone: "", email: "", jobRole: "Welder", location: "Kochi", notes: "", ...extra,
     })
 
+    it("identity verifier uses core sha256 HMAC, identical to Node's HMAC-SHA256, with no pgcrypto dependency", async () => {
+      const { createHmac, randomBytes } = await import("node:crypto")
+      for (const [keyLen, msgLen] of [[32, 0], [32, 77], [64, 200], [65, 10], [100, 1000]]) {
+        const key = randomBytes(keyLen), msg = randomBytes(msgLen)
+        const [r] = await owner`select public.app_hmac_sha256(${msg}, ${key}) as h`
+        expect(Buffer.from(r.h).toString("hex")).toBe(createHmac("sha256", key).update(msg).digest("hex"))
+      }
+      // Supabase keeps pgcrypto in an "extensions" schema the owner role cannot use; the verifier must not call it.
+      const [src] = await owner`select prosrc from pg_proc where oid = 'public.app_verified_claims()'::regprocedure`
+      expect(src.prosrc).toContain("public.app_hmac_sha256(")
+      expect(src.prosrc).not.toMatch(/(^|[^_])hmac\(/)
+    })
+
     it("Admin and Manager create a candidate: lead, stage event and attributed audit row commit together", async () => {
       for (const who of ["admin", "manager"] as const) {
         act(who)

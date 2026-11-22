@@ -28,13 +28,34 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_auth') THEN REVOKE ALL ON TABLE public.identity_verification_keys FROM meptor_auth; END IF;
 END $$;
 --> statement-breakpoint
+-- HMAC-SHA256 (RFC 2104) on PostgreSQL's built-in sha256() (core since PostgreSQL 11). The verifier must not depend on
+-- pgcrypto: on Supabase pgcrypto lives in the "extensions" schema, which the migration/owner role cannot use
+-- ("permission denied for schema extensions"), so a pgcrypto-based verifier could not be created there.
+CREATE OR REPLACE FUNCTION public.app_hmac_sha256(msg bytea, key bytea) RETURNS bytea
+LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog
+AS $fn$
+DECLARE k bytea := key; ipad bytea; opad bytea; i int;
+BEGIN
+  IF octet_length(k) > 64 THEN k := sha256(k); END IF;
+  k := k || decode(repeat('00', 64 - octet_length(k)), 'hex');
+  ipad := k; opad := k;
+  FOR i IN 0..63 LOOP
+    ipad := set_byte(ipad, i, get_byte(k, i) # 54); -- 0x36
+    opad := set_byte(opad, i, get_byte(k, i) # 92); -- 0x5c
+  END LOOP;
+  RETURN sha256(opad || sha256(ipad || msg));
+END
+$fn$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.app_hmac_sha256(bytea, bytea) FROM PUBLIC;
+--> statement-breakpoint
 DO $$
 BEGIN
-  IF to_regprocedure('public.hmac(bytea,bytea,text)') IS NOT NULL OR to_regprocedure('extensions.hmac(bytea,bytea,text)') IS NOT NULL THEN
+  IF version() NOT ILIKE '%pglite%' THEN
     EXECUTE $ddl$
       CREATE OR REPLACE FUNCTION public.app_verified_claims() RETURNS jsonb
       LANGUAGE plpgsql STABLE SECURITY DEFINER
-      SET search_path = pg_catalog, public, extensions
+      SET search_path = pg_catalog, public
       AS $fn$
       DECLARE token text; parts text[]; header jsonb; claims jsonb; key_bytes bytea; expected bytea; supplied bytea; issued bigint; expires bigint;
       BEGIN
@@ -47,7 +68,7 @@ BEGIN
         SELECT k.secret INTO key_bytes FROM public.identity_verification_keys k WHERE k.key_id = header->>'kid';
         IF key_bytes IS NULL THEN RETURN NULL; END IF;
         supplied := decode(translate(parts[3], '-_', '+/') || repeat('=', (4 - length(parts[3]) % 4) % 4), 'base64');
-        expected := hmac(convert_to(parts[1] || '.' || parts[2], 'UTF8'), key_bytes, 'sha256');
+        expected := public.app_hmac_sha256(convert_to(parts[1] || '.' || parts[2], 'UTF8'), key_bytes);
         IF supplied <> expected THEN RETURN NULL; END IF;
         claims := convert_from(decode(translate(parts[2], '-_', '+/') || repeat('=', (4 - length(parts[2]) % 4) % 4), 'base64'), 'UTF8')::jsonb;
         IF claims->>'iss' <> 'meptor-mis' OR claims->>'aud' <> 'meptor-mis-db' OR coalesce(claims->>'sub', '') = '' THEN RETURN NULL; END IF;
@@ -59,11 +80,9 @@ BEGIN
       END;
       $fn$
     $ddl$;
-  ELSIF version() ILIKE '%pglite%' THEN
+  ELSE
     -- Fail closed; PGlite is a superuser-only local smoke-test backend and never security evidence.
     EXECUTE 'CREATE OR REPLACE FUNCTION public.app_verified_claims() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $fn$ SELECT NULL::jsonb $fn$';
-  ELSE
-    RAISE EXCEPTION 'pgcrypto HMAC support is required for verified database identities.';
   END IF;
 END $$;
 --> statement-breakpoint
