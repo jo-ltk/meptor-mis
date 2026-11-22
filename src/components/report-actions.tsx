@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { useNavigationPending } from "@/components/navigation-progress"
 
 /** Week / month navigator: previous · picker · next (pill controls; render as hero chips inside PageHero). */
 export function PeriodStepper({ param, value, prev, next, kind }: { param: string; value: string; prev: string; next: string | null; kind: "date" | "month" }) {
@@ -14,6 +15,7 @@ export function PeriodStepper({ param, value, prev, next, kind }: { param: strin
   const pathname = usePathname()
   const sp = useSearchParams()
   const [pending, start] = useTransition()
+  useNavigationPending(pending)
   const go = (v: string) => {
     const q = new URLSearchParams(sp.toString())
     q.set(param, v)

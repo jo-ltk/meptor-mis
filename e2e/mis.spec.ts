@@ -570,7 +570,7 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   await expect(tabs.getByRole("tab", { name: "Pipeline" })).toBeFocused()
 
   await page.getByRole("button", { name: "About Candidate enquiries" }).click()
-  await expect(page.getByText("Candidate leads whose enquiry date falls in the period.")).toBeVisible()
+  await expect(page.getByRole("tooltip").getByText("Candidate leads whose enquiry date falls in the period.")).toBeVisible()
   await page.keyboard.press("Escape")
 
   await page.getByRole("button", { name: "How these figures are calculated" }).click()
@@ -603,6 +603,26 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   await page.getByRole("button", { name: "Go to" }).click()
   await expect(page.getByRole("menu").getByRole("menuitem", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("menu").getByRole("menuitem", { name: "Excel imports" })).toHaveCount(0)
+})
+
+test("slow navigation shows the global loading indicator, then hides it", async ({ page }) => {
+  await login(page, ADMIN)
+  await page.goto("/")
+  const indicator = page.locator('[data-slot="navigation-progress"]')
+  await expect(indicator.getByRole("status")).toHaveCount(0)
+
+  // Make every RSC request (prefetch and navigation) slow so the click cannot finish within the show delay.
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 2_000))
+    await route.continue().catch(() => {})
+  })
+  await page.locator('[data-slot="sidebar"] a[href="/weekly"]').first().click()
+  await expect(indicator.getByRole("status")).toHaveText("Loading…")
+  await expect(indicator).toHaveAttribute("data-visible", "true")
+  await page.waitForURL("**/weekly")
+  await expect(indicator.getByRole("status")).toHaveCount(0)
+  await expect(indicator).not.toHaveAttribute("data-visible")
+  await page.unroute("**/*")
 })
 
 test("authenticated application routes fit desktop, tablet and mobile viewports", async ({ page }) => {

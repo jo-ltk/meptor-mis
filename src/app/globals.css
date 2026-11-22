@@ -321,3 +321,19 @@
     color: black !important;
   }
 }
+
+/* Global navigation progress bar (components/navigation-progress.tsx) – indeterminate sweep. */
+@keyframes nav-progress-sweep {
+  0% { left: -35%; }
+  100% { left: 100%; }
+}
+.nav-progress-bar {
+  animation: nav-progress-sweep 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress-bar {
+    left: 0;
+    width: 100%;
+    animation: none !important;
+  }
+}

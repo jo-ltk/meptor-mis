@@ -4,6 +4,7 @@ import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
+import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -61,30 +62,32 @@ async function DemoBanner() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <SidebarProvider>
-      <AppSidebar
-        nav={
-          <Suspense fallback={<NavFallback />}>
-            <NavForUser />
+    <NavigationProgressProvider>
+      <SidebarProvider>
+        <AppSidebar
+          nav={
+            <Suspense fallback={<NavFallback />}>
+              <NavForUser />
+            </Suspense>
+          }
+          footer={
+            <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+              <UserMenu />
+            </Suspense>
+          }
+        />
+        <SidebarInset className="min-w-0">
+          <Suspense fallback={null}>
+            <DemoBanner />
           </Suspense>
-        }
-        footer={
-          <Suspense fallback={<Skeleton className="h-12 w-full" />}>
-            <UserMenu />
-          </Suspense>
-        }
-      />
-      <SidebarInset className="min-w-0">
+          {children}
+          {/* Room below the content so the floating assistant button never covers the last controls. */}
+          <div aria-hidden className="h-20 shrink-0 print:hidden" />
+        </SidebarInset>
         <Suspense fallback={null}>
-          <DemoBanner />
+          <Assistant />
         </Suspense>
-        {children}
-        {/* Room below the content so the floating assistant button never covers the last controls. */}
-        <div aria-hidden className="h-20 shrink-0 print:hidden" />
-      </SidebarInset>
-      <Suspense fallback={null}>
-        <Assistant />
-      </Suspense>
-    </SidebarProvider>
+      </SidebarProvider>
+    </NavigationProgressProvider>
   )
 }

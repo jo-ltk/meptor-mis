@@ -9,6 +9,7 @@ import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { useNavigationPending } from "@/components/navigation-progress"
 import { formatDate, type Range } from "@/lib/dates"
 import { PRESETS, type Preset } from "@/lib/period"
 
@@ -25,6 +26,7 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
   const pathname = usePathname()
   const params = useSearchParams()
   const [pending, start] = useTransition()
+  useNavigationPending(pending)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<DateRange | undefined>({ from: fromISO(range.from), to: fromISO(range.to) })
 
