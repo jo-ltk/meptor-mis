@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "test:pg": "vitest run --config vitest.pg.config.ts",
+    "qa:bd:seed": "tsx scripts/seed-bd-qa50.ts",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "admin:create": "tsx --env-file-if-exists=.env.local scripts/create-admin.ts",
     "demo:seed": "node scripts/with-env.mjs demo tsx scripts/seed-demo.ts",

@@ -268,6 +268,8 @@ export function actionsSuite() {
         expect(history).toHaveLength(1)
         expect(Object.keys(history[0].h.changes).sort()).toEqual(["email", "industry"])
         expect(history[0].h.actorId).toBe(USERS.manager.id)
+        const audit = await owner`select action, entity, entity_id, user_id from audit_logs where action = 'bd.company.update' and entity_id = ${company.id}`
+        expect(audit).toContainEqual({ action: "bd.company.update", entity: "bd_company", entity_id: company.id, user_id: USERS.manager.id })
         expect((await svc.updateCompany({ companyId: company.id, name: `Edit Co ${run}`, phone: "+91 98765 43210", email: `edit-${run}@example.com`, industry: "Retail" })).changed).toBe(false)
         act("e1")
         await expect(svc.updateCompany({ companyId: company.id, name: "Hijack" })).rejects.toThrow()
@@ -301,6 +303,26 @@ export function actionsSuite() {
         await expect(svc.enquiryDetail(enquiry.id)).resolves.toBeNull()
         act("e2")
         expect((await svc.enquiryHistory(enquiry.id)).length).toBe(3)
+      })
+
+      it("concurrent enquiry edits preserve both fields and append both history entries", async () => {
+        act("manager")
+        const { company } = await svc.createCompany({ name: `Concurrent Edit Co ${run}` })
+        const enquiry = await svc.createEnquiry({
+          companyId: company.id,
+          enquiryDate: today,
+          description: "Concurrent update probe",
+          assigneeId: USERS.e1.id,
+        })
+        const updates = await Promise.all([
+          svc.updateEnquiry({ enquiryId: enquiry.id, notes: `Notes ${run}` }),
+          svc.updateEnquiry({ enquiryId: enquiry.id, priority: "high" }),
+        ])
+        expect(updates.every((result) => result.changed)).toBe(true)
+        const [row] = await owner`select notes, priority from bd_enquiries where id = ${enquiry.id}`
+        expect(row).toEqual({ notes: `Notes ${run}`, priority: "high" })
+        const history = await svc.enquiryHistory(enquiry.id)
+        expect(history).toHaveLength(2)
       })
 
       it("work order: manager sets schedule/assignee, employee adds progress notes on own work only", async () => {

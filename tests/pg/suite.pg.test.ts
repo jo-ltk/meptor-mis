@@ -29,6 +29,7 @@ vi.mock("@/lib/session", async () => {
 })
 
 import { actionsSuite } from "./actions.suite"
+import { bdQa50Suite } from "./bd-qa50.suite"
 import { archiveSuite } from "./archive.suite"
 import { appUrl, checkTargets, ensureVerified, ownerUrl } from "./env"
 import { legacySuite } from "./legacy.suite"
@@ -43,8 +44,14 @@ describe("target safety guard", () => {
     expect(checkTargets("postgres://a@localhost/prod", "postgres://b@localhost/prod")).not.toEqual([])
     expect(checkTargets("postgres://a@db.example.com/meptor_mis_test", "postgres://b@db.example.com/meptor_mis_test")).not.toEqual([])
     expect(checkTargets("postgres://a@localhost/meptor_mis_test", "postgres://a@localhost/meptor_mis_test")).not.toEqual([])
+    expect(checkTargets(
+      "postgres://meptor_migrator@localhost/meptor_mis_test",
+      "postgres://meptor_app@localhost/meptor_mis_test",
+      "postgres://meptor_auth@localhost/production",
+    )).not.toEqual([])
     expect(checkTargets("pglite:memory", "pglite:memory")).not.toEqual([])
-    expect(checkTargets("postgres://a@localhost/meptor_mis_test", "postgres://b@localhost/meptor_mis_test")).toEqual([])
+    expect(checkTargets("postgres://meptor_migrator@localhost/meptor_mis_test", "postgres://meptor_app@localhost/meptor_mis_test")).toEqual([])
+    expect(checkTargets("postgres://a@localhost/meptor_mis_test", "postgres://b@localhost/meptor_mis_test")).not.toEqual([])
   })
 })
 
@@ -69,5 +76,6 @@ if (problems.length) {
     actionsSuite()
     recruitmentSuite()
     archiveSuite()
+    bdQa50Suite()
   })
 }

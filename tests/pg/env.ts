@@ -23,27 +23,34 @@ loadEnvFile()
 
 export const ownerUrl = process.env.TEST_DATABASE_URL
 export const appUrl = process.env.TEST_DATABASE_APP_URL
-export const pgConfigured = Boolean(ownerUrl && appUrl)
+export const authUrl = process.env.TEST_DATABASE_AUTH_URL
+export const pgConfigured = Boolean(ownerUrl && appUrl && authUrl)
 
 /** Pure checks on the two URLs (no connection). Returns problems; empty = acceptable. */
-export function checkTargets(owner?: string, app?: string): string[] {
+export function checkTargets(owner = ownerUrl, app = appUrl, auth = authUrl): string[] {
   const problems: string[] = []
   if (!owner) problems.push("TEST_DATABASE_URL is not set.")
   if (!app) problems.push("TEST_DATABASE_APP_URL is not set.")
-  if (!owner || !app) return problems
-  let o: URL, a: URL
+  if (!auth) problems.push("TEST_DATABASE_AUTH_URL is not set.")
+  if (!owner || !app || !auth) return problems
+  let o: URL, a: URL, h: URL
   try {
     o = new URL(owner)
     a = new URL(app)
+    h = new URL(auth)
   } catch {
     return ["A test database URL is not a valid URL."]
   }
-  for (const [label, u] of [["TEST_DATABASE_URL", o], ["TEST_DATABASE_APP_URL", a]] as const) {
+  for (const [label, u] of [["TEST_DATABASE_URL", o], ["TEST_DATABASE_APP_URL", a], ["TEST_DATABASE_AUTH_URL", h]] as const) {
     if (!/^postgres(ql)?:$/.test(u.protocol)) problems.push(`${label} must be a postgres:// URL (PGlite is not accepted).`)
     if (decodeURIComponent(u.pathname.slice(1)) !== DISPOSABLE_DB) problems.push(`${label} must target the database "${DISPOSABLE_DB}".`)
   }
-  if (o.host !== a.host) problems.push("Both URLs must point at the same host and port.")
-  if (decodeURIComponent(o.username) === decodeURIComponent(a.username)) problems.push("The owner and runtime URLs must use different roles.")
+  if (decodeURIComponent(o.username) !== "meptor_migrator") problems.push("TEST_DATABASE_URL must use the meptor_migrator role.")
+  if (decodeURIComponent(a.username) !== "meptor_app") problems.push("TEST_DATABASE_APP_URL must use the meptor_app role.")
+  if (decodeURIComponent(h.username) !== "meptor_auth") problems.push("TEST_DATABASE_AUTH_URL must use the meptor_auth role.")
+  const port = (u: URL) => u.port || "5432"
+  if (o.hostname !== a.hostname || port(o) !== port(a)) problems.push("The owner and runtime URLs must point at the same host and port.")
+  if (o.hostname !== h.hostname || port(o) !== port(h)) problems.push("All test URLs must point at the same host and port.")
   const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(o.hostname)
   if (!local && process.env.TEST_DATABASE_ALLOW_REMOTE !== "true")
     problems.push("The test database is not on localhost. Set TEST_DATABASE_ALLOW_REMOTE=true only for a disposable managed database.")
@@ -56,20 +63,25 @@ export async function verifyTargets(): Promise<void> {
   if (problems.length) throw new Error(`Refusing to run PostgreSQL tests:\n- ${problems.join("\n- ")}`)
   const owner = postgres(ownerUrl!, { max: 1, onnotice: () => {} })
   const app = postgres(appUrl!, { max: 1, onnotice: () => {} })
+  const auth = postgres(authUrl!, { max: 1, onnotice: () => {} })
   try {
     const [o] = await owner`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
       shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') as marker, version() as version`
     const [a] = await app`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
       (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
+    const [h] = await auth`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
+      (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
     const bad: string[] = []
-    if (o.db !== DISPOSABLE_DB || a.db !== DISPOSABLE_DB) bad.push("Connected database name is not the disposable test database.")
+    if (o.db !== DISPOSABLE_DB || a.db !== DISPOSABLE_DB || h.db !== DISPOSABLE_DB) bad.push("Connected database name is not the disposable test database.")
     if (o.marker !== DISPOSABLE_MARKER) bad.push("The database lacks the disposable marker. Run PART 1 of artifacts/release-qa/postgres-test-setup.sql.")
+    if (o.role !== "meptor_migrator" || a.role !== "meptor_app" || h.role !== "meptor_auth") bad.push("Connected roles do not match the meptor_migrator/meptor_app/meptor_auth project identity.")
     if (o.su) bad.push("TEST_DATABASE_URL must not be a superuser; use meptor_migrator.")
     if (a.su || a.bypass) bad.push("TEST_DATABASE_APP_URL must be a non-superuser role without BYPASSRLS.")
+    if (h.su || h.bypass) bad.push("TEST_DATABASE_AUTH_URL must be a non-superuser role without BYPASSRLS.")
     if (bad.length) throw new Error(`Refusing to run PostgreSQL tests:\n- ${bad.join("\n- ")}`)
     ;(globalThis as { __pgVersion?: string }).__pgVersion = String(o.version)
   } finally {
-    await Promise.allSettled([owner.end(), app.end()])
+    await Promise.allSettled([owner.end(), app.end(), auth.end()])
   }
 }
 

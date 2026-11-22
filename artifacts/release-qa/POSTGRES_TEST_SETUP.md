@@ -22,10 +22,11 @@ RLS applies to `meptor_app` because it isn't the table owner and has no `BYPASSR
    - the `public` schema already has tables.
 
    It sets the database comment `meptor-disposable-test-database`. The test harness requires that marker before it will reset the schema.
-4. **Create `.env.test.local` in the project root.** The file is git-ignored; you can confirm with `git check-ignore -v .env.test.local`. Put these two lines in it, with your values:
+4. **Create `.env.test.local` in the project root.** The file is git-ignored; you can confirm with `git check-ignore -v .env.test.local`. Put these three lines in it, with your values. First add the restricted Better Auth role by running `.\artifacts\release-qa\add-auth-role.ps1`:
    ```
    TEST_DATABASE_URL=postgres://meptor_migrator:<password>@localhost:5432/meptor_mis_test
    TEST_DATABASE_APP_URL=postgres://meptor_app:<password>@localhost:5432/meptor_mis_test
+   TEST_DATABASE_AUTH_URL=postgres://meptor_auth:<password>@localhost:5432/meptor_mis_test
    ```
    URL-encode special characters in the passwords. Don't use a `NEXT_PUBLIC_` prefix. `.env.local` and the PGlite development database aren't touched.
 5. **Run the gate:** `pnpm test:pg`
@@ -33,17 +34,17 @@ RLS applies to `meptor_app` because it isn't the table owner and has no `BYPASSR
 ## What the harness does, in order
 
 1. **Offline URL checks, with no connection.**
-   - Both URLs must be `postgres://` and point at the database `meptor_mis_test`.
-   - Both must use the same host and port.
-   - They must use different roles.
+   - All three URLs must be `postgres://` and point at `meptor_mis_test`, using `meptor_migrator`, `meptor_app`, and `meptor_auth`, respectively.
+   - All three must use the same host and port.
    - The host must be `localhost`, unless `TEST_DATABASE_ALLOW_REMOTE=true` is set for a disposable managed database.
 
    If any check fails, the run fails as **BLOCKED** and no database client is created.
 2. **Connection checks.**
-   - The connected database must be `meptor_mis_test` and carry the disposable marker.
+   - Each connected role must resolve to `meptor_mis_test`; the database must carry the disposable marker.
    - The owner URL must not be a superuser.
    - The app URL must not be a superuser and must not have `BYPASSRLS`.
-3. **Migrations.** Resets the test schema, then runs a fresh migration of `0000`→`0006` and applies PART 2 grants. It then checks:
+   - The auth URL must not be a superuser and must not have `BYPASSRLS`.
+3. **Migrations.** Resets the test schema, applies the complete migration journal, and applies PART 2 grants. It then checks:
    - the journal against the SQL files and the applied history, and that re-running is a no-op;
    - tables, columns, foreign keys, unique constraints and indexes against the Drizzle schema;
    - that money columns are `bigint` and timestamps are `timestamptz`, with time-zone behaviour;
@@ -62,6 +63,17 @@ RLS applies to `meptor_app` because it isn't the table owner and has no `BYPASSR
    - simultaneous invoices against the work-order ceiling;
    - overpayment, over-allocation, wrong company and wrong currency;
    - rollback, concurrent reversals, and reversal racing allocations.
+6. **QA50 Business Development data.** Seeds 50 companies, 50 enquiries, 30 quotations, 20 work orders, 20 invoices, and 20 payments. The seeder prints its unique run ID, validates its relationships and financial totals in PostgreSQL, and can be repeated or cleaned by that same ID.
+
+To seed outside the test run, use the same isolated database guard:
+
+```powershell
+pnpm qa:bd:seed
+pnpm qa:bd:seed -- --run-id <printed-run-id>
+pnpm qa:bd:seed -- --run-id <printed-run-id> --cleanup
+```
+
+Cleanup deletes only rows carrying the specified QA run ID. It refuses to connect unless all three database URLs and the disposable database marker are verified.
 
 ## Running the application itself on these roles (optional)
 

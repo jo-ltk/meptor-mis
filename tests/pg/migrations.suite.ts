@@ -126,8 +126,7 @@ export function migrationSuite() {
     })
 
     it("upgrade 0009 → 0010 keeps existing single-amount quotations unchanged (subtotal = amount, no items)", async () => {
-      const tmp9 = path.join(os.tmpdir(), `meptor-mig9-${process.pid}`)
-      fs.rmSync(tmp9, { recursive: true, force: true })
+      const tmp9 = fs.mkdtempSync(path.join(os.tmpdir(), `meptor-mig9-${process.pid}-`))
       fs.cpSync(migrationsDir, tmp9, { recursive: true })
       const j = JSON.parse(fs.readFileSync(path.join(tmp9, "meta/_journal.json"), "utf8"))
       j.entries = j.entries.filter((e: { idx: number }) => e.idx <= 9)
@@ -161,15 +160,15 @@ export function migrationSuite() {
     })
 
     describe("upgrade from the previously supported schema (0000-0001)", () => {
-      const tmp = path.join(os.tmpdir(), `meptor-mig-${process.pid}`)
+      let tmp: string
       beforeAll(() => {
-        fs.rmSync(tmp, { recursive: true, force: true })
+        tmp = fs.mkdtempSync(path.join(os.tmpdir(), `meptor-mig-${process.pid}-`))
         fs.cpSync(migrationsDir, tmp, { recursive: true })
         const j = JSON.parse(fs.readFileSync(path.join(tmp, "meta/_journal.json"), "utf8"))
         j.entries = j.entries.filter((e: { idx: number }) => e.idx <= 1)
         fs.writeFileSync(path.join(tmp, "meta/_journal.json"), JSON.stringify(j))
       })
-      afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }))
+      afterAll(() => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }) })
 
       it("preserves existing data and adds Business Development tables with RLS and policies", async () => {
         await resetSchema(owner)
