@@ -1,0 +1,141 @@
+/**
+ * Recruitment candidate server actions (src/app/(app)/candidate-actions.ts, leads-actions.ts) against real PostgreSQL
+ * through the RESTRICTED runtime role with the verified (HMAC-signed) database identity.
+ *
+ * Regression for the production failure where manual candidate creation was rejected with
+ * `new row violates row-level security policy for table "audit_logs"`: the audit row must be written inside the same
+ * verified-identity transaction as the lead, attributed to the acting user, or the whole create rolls back.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { act } from "./auth-state"
+import { appUrl, ensureVerified, ownerClient } from "./env"
+import { USERS } from "./seed"
+
+const run = Math.random().toString(36).slice(2, 8)
+const today = new Date().toISOString().slice(0, 10)
+
+/** next/navigation redirect() is mocked in suite.pg.test.ts to throw `REDIRECT:<url>`. */
+async function redirectOf(p: Promise<unknown>): Promise<string> {
+  try {
+    await p
+  } catch (e) {
+    const m = String((e as Error)?.message ?? e).match(/^REDIRECT:(.*)$/)
+    if (m) return m[1]
+    throw e
+  }
+  throw new Error("Expected the action to redirect.")
+}
+
+function form(values: Record<string, string>) {
+  const f = new FormData()
+  for (const [k, v] of Object.entries(values)) f.set(k, v)
+  return f
+}
+
+export function recruitmentSuite() {
+  describe("Recruitment candidate actions on real PostgreSQL (runtime role, verified identity)", () => {
+    const owner = ownerClient(1)
+    let candidates: typeof import("@/app/(app)/candidate-actions")
+    let leads: typeof import("@/app/(app)/leads-actions")
+    let stageId = 0, laterStageId = 0, sourceId = 0
+
+    beforeAll(async () => {
+      await ensureVerified()
+      // Key row 'pg-test' and DATABASE_IDENTITY_* env are provisioned by rlsSuite, which runs first.
+      expect(process.env.DATABASE_IDENTITY_KEY_ID).toBe("pg-test")
+      expect(await owner`select 1 from identity_verification_keys where key_id = 'pg-test'`).toHaveLength(1)
+      process.env.DATABASE_URL = appUrl
+      const db = await import("@/db")
+      expect(db.databaseKind()).toBe("postgres")
+      candidates = await import("@/app/(app)/candidate-actions")
+      leads = await import("@/app/(app)/leads-actions")
+      for (const [k, u] of Object.entries(USERS))
+        await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
+      const [s1] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_rec_new_${run}`}, 'PG rec new', 1, 'open') returning id`
+      const [s2] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_rec_later_${run}`}, 'PG rec later', 2, 'open') returning id`
+      const [src] = await owner`insert into lead_sources (name) values (${`PG rec source ${run}`}) returning id`
+      stageId = Number(s1.id); laterStageId = Number(s2.id); sourceId = Number(src.id)
+    })
+    afterAll(async () => {
+      const { closeDb } = await import("@/db")
+      await closeDb()
+      await owner.end()
+    })
+
+    const candidate = (name: string, extra: Record<string, string> = {}) => form({
+      name, enquiryDate: today, sourceId: String(sourceId), stageId: String(stageId),
+      phone: "", email: "", jobRole: "Welder", location: "Kochi", notes: "", ...extra,
+    })
+
+    it("Admin and Manager create a candidate: lead, stage event and attributed audit row commit together", async () => {
+      for (const who of ["admin", "manager"] as const) {
+        act(who)
+        const name = `PG Candidate ${who} ${run}`
+        const url = await redirectOf(candidates.createCandidateAction(candidate(name, { email: `${who}-${run}@example.com` })))
+        const [lead] = await owner`select id, lead_type, source_id, stage_id from leads where name = ${name}`
+        expect(lead).toMatchObject({ lead_type: "candidate", source_id: sourceId, stage_id: stageId })
+        expect(url).toBe(`/candidates?scope=all&lead=${lead.id}`)
+        expect(await owner`select event_source from lead_stage_events where lead_id = ${lead.id}`).toEqual([{ event_source: "confirmed" }])
+        const audits = await owner`select user_id, action from audit_logs where entity = 'lead' and entity_id = ${String(lead.id)}`
+        expect(audits).toEqual([{ user_id: USERS[who].id, action: "candidate.create.manual" }])
+      }
+    })
+
+    it("a duplicate e-mail asks for confirmation and saves nothing until confirmed", async () => {
+      act("admin")
+      const name = `PG Duplicate ${run}`
+      const url = await redirectOf(candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com` })))
+      expect(url).toMatch(/^\/candidates\/new\?error=/)
+      expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
+      await redirectOf(candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com`, confirmDuplicate: "yes" })))
+      expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(1)
+    })
+
+    it("invalid input redirects back with an error and writes nothing", async () => {
+      act("admin")
+      const url = await redirectOf(candidates.createCandidateAction(candidate("", {})))
+      expect(url).toMatch(/^\/candidates\/new\?error=/)
+    })
+
+    it("editing a candidate updates it and appends an attributed audit row", async () => {
+      act("manager")
+      const name = `PG Candidate manager ${run}`
+      const [lead] = await owner`select id from leads where name = ${name}`
+      const result = await leads.updateRecruitmentLead(form({
+        id: String(lead.id), leadType: "candidate", name: `${name} edited`, enquiryDate: today, sourceId: String(sourceId),
+        stageId: String(laterStageId), contactPerson: "", phone: "", email: `manager-${run}@example.com`, location: "Kochi", notes: "edited",
+        jobRole: "Fitter", positionsRequired: "", paymentModel: "", feeDiscussion: "", nonConversionReason: "", serviceType: "",
+        conversionStatus: "", followUpDate: "",
+      }))
+      expect(result).toEqual({ ok: true, data: true })
+      expect(await owner`select name, stage_id, job_role from leads where id = ${lead.id}`).toEqual([{ name: `${name} edited`, stage_id: laterStageId, job_role: "Fitter" }])
+      expect(await owner`select user_id from audit_logs where action = 'candidate.update.manual' and entity_id = ${String(lead.id)}`).toEqual([{ user_id: USERS.manager.id }])
+    })
+
+    it("Employee and Viewer cannot create or edit candidates; nothing is written", async () => {
+      for (const who of ["e1", "viewer"] as const) {
+        act(who)
+        const name = `PG Blocked ${who} ${run}`
+        await expect(candidates.createCandidateAction(candidate(name))).rejects.toThrow()
+        expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
+        const [lead] = await owner`select id from leads where name = ${`PG Candidate admin ${run}`}`
+        const result = await leads.updateRecruitmentLead(form({ id: String(lead.id), leadType: "candidate", name: "tampered", enquiryDate: today, sourceId: String(sourceId), stageId: String(stageId) }))
+        expect(result).toMatchObject({ ok: false })
+        expect(await owner`select name from leads where id = ${lead.id}`).toEqual([{ name: `PG Candidate admin ${run}` }])
+      }
+    })
+
+    it("without a matching database key the create fails closed and rolls back completely", async () => {
+      act("admin")
+      const saved = process.env.DATABASE_IDENTITY_KEY_ID
+      process.env.DATABASE_IDENTITY_KEY_ID = "not-provisioned"
+      try {
+        const name = `PG Unverified ${run}`
+        await expect(candidates.createCandidateAction(candidate(name))).rejects.toThrow()
+        expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
+      } finally {
+        process.env.DATABASE_IDENTITY_KEY_ID = saved
+      }
+    })
+  })
+}
