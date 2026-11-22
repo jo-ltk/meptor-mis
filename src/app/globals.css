@@ -1,3 +1,6 @@
+/* ui-sdk (dashboard only) adds a little behavioural CSS in this layer; declared first so app styles always win. */
+@layer ui-sdk;
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

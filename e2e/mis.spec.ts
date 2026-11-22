@@ -549,6 +549,62 @@ test("Business Development Viewer is read-only on the server", async ({ page }) 
   expect(response.status()).toBe(403)
 })
 
+test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions dialog and metric tooltips", async ({ page }, testInfo) => {
+  await login(page, ADMIN)
+  await page.goto("/?period=last_12_months")
+  await expect(page.getByRole("heading", { name: "Enquiries and conversion" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Outcomes and income" })).toBeVisible()
+
+  const tabs = page.getByRole("tablist", { name: "Dashboard sections" })
+  await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
+  // The selected tab must be visibly filled with --primary (#26565d), not only flagged for assistive tech.
+  await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveCSS("background-color", "rgb(38, 86, 93)")
+  await expect(tabs.getByRole("tab", { name: "Sources" })).not.toHaveCSS("background-color", "rgb(38, 86, 93)")
+  await expect(page.getByText("Enquiry trend by source")).toBeVisible()
+  for (const [tab, title] of [["Sources", "Conversions by source"], ["Pipeline", "Candidate stage performance"], ["Income", "Income by currency"]] as const) {
+    await tabs.getByRole("tab", { name: tab }).click()
+    await expect(tabs.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("tabpanel", { name: tab }).getByText(title)).toBeVisible()
+  }
+  await tabs.getByRole("tab", { name: "Income" }).press("ArrowLeft")
+  await expect(tabs.getByRole("tab", { name: "Pipeline" })).toBeFocused()
+
+  await page.getByRole("button", { name: "About Candidate enquiries" }).click()
+  await expect(page.getByText("Candidate leads whose enquiry date falls in the period.")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("button", { name: "How these figures are calculated" }).click()
+  const dialog = page.getByRole("dialog", { name: "How these figures are calculated" })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText("Overall conversion rate")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto("/?period=last_12_months")
+    await expect(page.getByRole("tablist", { name: "Dashboard sections" })).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, `dashboard overflows by ${overflow}px at ${viewport.width}px`).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath(`dashboard-${viewport.width}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await page.getByRole("button", { name: "Go to" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem", { name: "Excel imports" })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath("dashboard-menu.png") })
+  await menu.getByRole("menuitem", { name: "Weekly MIS" }).click()
+  await page.waitForURL(/\/weekly/)
+
+  await page.context().clearCookies()
+  await login(page, VIEWER)
+  await page.goto("/")
+  await page.getByRole("button", { name: "Go to" }).click()
+  await expect(page.getByRole("menu").getByRole("menuitem", { name: "Weekly MIS" })).toBeVisible()
+  await expect(page.getByRole("menu").getByRole("menuitem", { name: "Excel imports" })).toHaveCount(0)
+})
+
 test("authenticated application routes fit desktop, tablet and mobile viewports", async ({ page }) => {
   test.setTimeout(600_000)
   await login(page, ADMIN)

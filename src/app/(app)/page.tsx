@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { BriefcaseBusinessIcon, ChartLineIcon, CircleCheckIcon, HandshakeIcon, InfoIcon, TargetIcon, UserCheckIcon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { KpiCard } from "@/components/dashboard/kpi-card"
+import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
 import { LatestImports } from "@/components/dashboard/latest-imports"
 import { NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
@@ -11,8 +12,10 @@ import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
+import { NAV } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
 import { PRESETS, type SearchParams } from "@/lib/period"
+import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboard } from "@/lib/reporting/reports"
 import { DashboardCharts } from "./dashboard-charts"
 
@@ -38,6 +41,42 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
       </b>{" "}
       vs previous period
     </>
+  )
+}
+
+const QUICK_LINKS = new Set(["/weekly", "/monthly", "/candidates", "/employers", "/hr-services", "/income", "/imports", "/imports/history", "/reports", "/business-development"])
+
+/** Shortcuts for the hero menu, filtered exactly like the sidebar (pages still check permissions on the server). */
+function quickActions(role: Role): QuickActionGroup[] {
+  return NAV.map((g) => ({
+    label: g.label,
+    items: g.items
+      .filter((i) => QUICK_LINKS.has(i.href) && can(role, i.permission) && !i.hideFor?.includes(role))
+      .map((i) => ({ href: i.href, title: i.title, icon: i.icon })),
+  })).filter((g) => g.items.length > 0)
+}
+
+/** Label + definition tooltip for a KPI card's top-right slot. */
+function Info({ label, children, prefix }: { label: string; children: React.ReactNode; prefix?: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      {prefix}
+      <MetricInfo label={label}>{children}</MetricInfo>
+    </span>
+  )
+}
+
+function SectionHeading({ id, title, description, children }: { id: string; title: string; description: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+      <div className="min-w-0">
+        <h2 id={id} className="text-section-title text-foreground">
+          {title}
+        </h2>
+        <p className="text-body-sm text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </div>
   )
 }
 
@@ -69,6 +108,7 @@ async function Dashboard({ searchParams }: Props) {
           </>
         }
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
+        action={<QuickActionsMenu groups={quickActions(ctx.user.role)} />}
       />
       {denied && (
         <Alert variant="info">
@@ -80,102 +120,138 @@ async function Dashboard({ searchParams }: Props) {
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
-          <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              label="Candidate enquiries"
-              icon={UsersIcon}
-              href="/candidates"
-              value={formatInt(k.candidateEnquiries.value)}
-              delta={pctChange(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
-              comparison={diffSentence(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
-            />
-            <KpiCard
-              label="Employer enquiries"
-              icon={BriefcaseBusinessIcon}
-              href="/employers"
-              value={formatInt(k.employerEnquiries.value)}
-              delta={pctChange(k.employerEnquiries.value, k.employerEnquiries.previous)}
-              comparison={diffSentence(k.employerEnquiries.value, k.employerEnquiries.previous)}
-            />
-            <KpiCard
-              label="HR service enquiries"
-              icon={HandshakeIcon}
-              href="/hr-services"
-              value={formatInt(k.hrEnquiries.value)}
-              delta={pctChange(k.hrEnquiries.value, k.hrEnquiries.previous)}
-              comparison={diffSentence(k.hrEnquiries.value, k.hrEnquiries.previous)}
-            />
-            <KpiCard
-              label="Overall conversion rate"
-              icon={ChartLineIcon}
-              value={k.conversionRate.value === null ? null : formatPct(k.conversionRate.value)}
-              delta={pctChange(k.conversionRate.value, k.conversionRate.previous)}
-              comparison={
-                <>
-                  Previous period <b>{formatPct(k.conversionRate.previous)}</b> · won ÷ enquiries
-                </>
-              }
-            />
-            <KpiCard
-              label="Candidates joined"
-              icon={UserCheckIcon}
-              value={formatInt(k.candidatesJoined.value)}
-              delta={pctChange(k.candidatesJoined.value, k.candidatesJoined.previous)}
-              comparison={diffSentence(k.candidatesJoined.value, k.candidatesJoined.previous)}
-            />
-            <KpiCard
-              label="Employer placements"
-              icon={CircleCheckIcon}
-              value={formatInt(k.employerPlacements.value)}
-              delta={pctChange(k.employerPlacements.value, k.employerPlacements.previous)}
-              comparison={diffSentence(k.employerPlacements.value, k.employerPlacements.previous)}
-            />
-            <KpiCard
-              label="Collected income"
-              icon={WalletIcon}
-              href="/income"
-              meta={base?.currency}
-              value={base ? formatMoney(base.collected, base.currency) : null}
-              delta={base ? pctChange(base.collected, basePrev) : null}
-              comparison={
-                base && (
+          <section aria-labelledby="kpi-pipeline" className="flex flex-col gap-3">
+            <SectionHeading id="kpi-pipeline" title="Enquiries and conversion" description="New leads by enquiry date, compared with the previous period of equal length">
+              <MethodologyDialog
+                items={[
+                  { term: "Enquiries", definition: "Leads whose enquiry date falls in the selected period, split into candidates, employers and other HR services." },
+                  { term: "Overall conversion rate", definition: "Leads of every type that first reached their won stage in the period, divided by all enquiries in the period." },
+                  { term: "Candidates joined", definition: "Candidates that first reached the joined stage (or a later stage) in the period." },
+                  { term: "Employer placements", definition: "Employers that first reached the placement stage (or a later stage) in the period." },
+                  { term: "Collected income", definition: "Payments received in the period, by payment date. Each currency is reported separately and never combined." },
+                  { term: "Target achievement", definition: "Collected income divided by the income target for the period, per currency. Targets come from Excel imports." },
+                  { term: "Comparisons", definition: "Changes compare the selected period with the period of equal length immediately before it." },
+                ]}
+                note={
                   <>
-                    {diffSentence(base.collected, basePrev, (n) => formatMoney(n, base.currency))} · by payment date
+                    {basisNote(d.basis)} Stages count in the period a lead first reached them (or a later stage).
+                    {d.money.length > 1 && " Income is shown per currency and never combined."}
                   </>
-                )
-              }
-              footer={others.length ? others.slice(0, 3).map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) })) : undefined}
-              footerInset
-            />
-            <KpiCard
-              label="Target achievement"
-              icon={TargetIcon}
-              meta={withTarget ? withTarget.currency : undefined}
-              value={withTarget ? formatPct(withTarget.achievement) : null}
-              emptyText="No target set for this period. Add targets through Excel imports."
-              comparison={
-                withTarget && (
+                }
+              />
+            </SectionHeading>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <KpiCard
+                label="Candidate enquiries"
+                icon={UsersIcon}
+                href="/candidates"
+                meta={<Info label="Candidate enquiries">Candidate leads whose enquiry date falls in the period.</Info>}
+                value={formatInt(k.candidateEnquiries.value)}
+                delta={pctChange(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
+                comparison={diffSentence(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
+              />
+              <KpiCard
+                label="Employer enquiries"
+                icon={BriefcaseBusinessIcon}
+                href="/employers"
+                meta={<Info label="Employer enquiries">Employer leads whose enquiry date falls in the period.</Info>}
+                value={formatInt(k.employerEnquiries.value)}
+                delta={pctChange(k.employerEnquiries.value, k.employerEnquiries.previous)}
+                comparison={diffSentence(k.employerEnquiries.value, k.employerEnquiries.previous)}
+              />
+              <KpiCard
+                label="HR service enquiries"
+                icon={HandshakeIcon}
+                href="/hr-services"
+                meta={<Info label="HR service enquiries">Other HR service leads whose enquiry date falls in the period.</Info>}
+                value={formatInt(k.hrEnquiries.value)}
+                delta={pctChange(k.hrEnquiries.value, k.hrEnquiries.previous)}
+                comparison={diffSentence(k.hrEnquiries.value, k.hrEnquiries.previous)}
+              />
+              <KpiCard
+                label="Overall conversion rate"
+                icon={ChartLineIcon}
+                meta={<Info label="Overall conversion rate">Leads of every type that first reached their won stage in the period ÷ all enquiries in the period.</Info>}
+                value={k.conversionRate.value === null ? null : formatPct(k.conversionRate.value)}
+                delta={pctChange(k.conversionRate.value, k.conversionRate.previous)}
+                comparison={
                   <>
-                    <b>{formatMoney(withTarget.collected, withTarget.currency)}</b> of {formatMoney(withTarget.target, withTarget.currency)}
+                    Previous period <b>{formatPct(k.conversionRate.previous)}</b> · won ÷ enquiries
                   </>
-                )
-              }
-              target={withTarget?.target ? { actual: withTarget.collected, target: withTarget.target, format: (n) => formatMoney(n, withTarget.currency, { compact: true }) } : null}
-              footer={
-                d.money.filter((m) => m.target && m !== withTarget).length
-                  ? d.money
-                      .filter((m) => m.target && m !== withTarget)
-                      .slice(0, 3)
-                      .map((m) => ({ label: `${m.currency} vs target`, value: formatPct(m.achievement) }))
-                  : undefined
-              }
-            />
+                }
+              />
+            </div>
           </section>
-          <p className="-mt-2 text-caption text-muted-foreground">
-            <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
-            {basisNote(d.basis)} Stages count in the period a lead first reached them (or a later stage).
-            {d.money.length > 1 && " Income is shown per currency and never combined."}
-          </p>
+
+          <section aria-labelledby="kpi-outcomes" className="flex flex-col gap-3">
+            <SectionHeading id="kpi-outcomes" title="Outcomes and income" description="Joins, placements and money collected by payment date" />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <KpiCard
+                label="Candidates joined"
+                icon={UserCheckIcon}
+                meta={<Info label="Candidates joined">Candidates that first reached the joined stage (or later) in the period.</Info>}
+                value={formatInt(k.candidatesJoined.value)}
+                delta={pctChange(k.candidatesJoined.value, k.candidatesJoined.previous)}
+                comparison={diffSentence(k.candidatesJoined.value, k.candidatesJoined.previous)}
+              />
+              <KpiCard
+                label="Employer placements"
+                icon={CircleCheckIcon}
+                meta={<Info label="Employer placements">Employers that first reached the placement stage (or later) in the period.</Info>}
+                value={formatInt(k.employerPlacements.value)}
+                delta={pctChange(k.employerPlacements.value, k.employerPlacements.previous)}
+                comparison={diffSentence(k.employerPlacements.value, k.employerPlacements.previous)}
+              />
+              <KpiCard
+                label="Collected income"
+                icon={WalletIcon}
+                href="/income"
+                meta={
+                  <Info label="Collected income" prefix={base?.currency}>
+                    Payments received in the period, by payment date. Other currencies are listed separately, never converted.
+                  </Info>
+                }
+                value={base ? formatMoney(base.collected, base.currency) : null}
+                delta={base ? pctChange(base.collected, basePrev) : null}
+                comparison={
+                  base && (
+                    <>
+                      {diffSentence(base.collected, basePrev, (n) => formatMoney(n, base.currency))} · by payment date
+                    </>
+                  )
+                }
+                footer={others.length ? others.slice(0, 3).map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) })) : undefined}
+                footerInset
+              />
+              <KpiCard
+                label="Target achievement"
+                icon={TargetIcon}
+                meta={
+                  <Info label="Target achievement" prefix={withTarget ? withTarget.currency : undefined}>
+                    Collected income ÷ the income target for the period. Targets are added through Excel imports.
+                  </Info>
+                }
+                value={withTarget ? formatPct(withTarget.achievement) : null}
+                emptyText="No target set for this period. Add targets through Excel imports."
+                comparison={
+                  withTarget && (
+                    <>
+                      <b>{formatMoney(withTarget.collected, withTarget.currency)}</b> of {formatMoney(withTarget.target, withTarget.currency)}
+                    </>
+                  )
+                }
+                target={withTarget?.target ? { actual: withTarget.collected, target: withTarget.target, format: (n) => formatMoney(n, withTarget.currency, { compact: true }) } : null}
+                footer={
+                  d.money.filter((m) => m.target && m !== withTarget).length
+                    ? d.money
+                        .filter((m) => m.target && m !== withTarget)
+                        .slice(0, 3)
+                        .map((m) => ({ label: `${m.currency} vs target`, value: formatPct(m.achievement) }))
+                    : undefined
+                }
+              />
+            </div>
+          </section>
           <DashboardCharts d={d} periodName={periodName} />
           <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />
         </>
