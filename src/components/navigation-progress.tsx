@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 /** Only show the indicator when a navigation takes longer than this – fast clicks never flash it. */
 export const SHOW_DELAY_MS = 150
 /** Safety net: never leave the indicator up forever (e.g. a navigation that was cancelled). */
-const MAX_VISIBLE_MS = 20_000
+const MAX_VISIBLE_MS = 10_000
 
 type Ctx = { begin: () => () => void }
 const NavigationProgressContext = createContext<Ctx | null>(null)
@@ -38,7 +38,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
   const endLink = useRef<(() => void) | null>(null)
   useEffect(() => {
     function onClick(e: MouseEvent) {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
       if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return
       const url = new URL(a.href, location.href)
@@ -49,8 +49,9 @@ export function NavigationProgressProvider({ children }: { children: React.React
       linkPending.current = true
       endLink.current = begin()
     }
-    document.addEventListener("click", onClick)
-    return () => document.removeEventListener("click", onClick)
+    // Capture phase: next/link calls preventDefault() in its own (bubbling) handler, which runs first otherwise.
+    document.addEventListener("click", onClick, true)
+    return () => document.removeEventListener("click", onClick, true)
   }, [begin])
 
   const onUrlChange = useCallback(() => {

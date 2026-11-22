@@ -607,15 +607,15 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
 
 test("slow navigation shows the global loading indicator, then hides it", async ({ page }) => {
   await login(page, ADMIN)
+  // Slow every RSC request (prefetch and navigation) *before* the page loads, so /weekly cannot be
+  // prefetched in time and the click has to wait longer than the indicator's show delay.
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 4_000))
+    await route.continue().catch(() => {})
+  })
   await page.goto("/")
   const indicator = page.locator('[data-slot="navigation-progress"]')
   await expect(indicator.getByRole("status")).toHaveCount(0)
-
-  // Make every RSC request (prefetch and navigation) slow so the click cannot finish within the show delay.
-  await page.route("**/*", async (route) => {
-    if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 2_000))
-    await route.continue().catch(() => {})
-  })
   await page.locator('[data-slot="sidebar"] a[href="/weekly"]').first().click()
   await expect(indicator.getByRole("status")).toHaveText("Loading…")
   await expect(indicator).toHaveAttribute("data-visible", "true")
