@@ -182,11 +182,22 @@ test("duplicate gate (C05 = C02 re-entered with another phone format and upper-c
   record("ui.json", "duplicate", { warning: message, savedAfterConfirmation: ids.C05 })
 })
 
-test("XSS + junk-phone probe (C06): stored as text, rendered inert; phone format is not validated", async ({ page }) => {
+test("XSS + junk-phone probe (C06): junk phone refused with a clear message; script-like name stored as text, rendered inert", async ({ page }) => {
   await login(page, QA_USERS.admin)
   let dialogFired = false
   page.on("dialog", async (d) => { dialogFired = true; await d.dismiss() })
-  const p = { ...byCode("C06"), phone: "call me maybe" }
+  const p = byCode("C06")
+  // QA50 B5 (fixed): free text in the phone field is refused and nothing is saved.
+  await fillCandidate(page, { ...p, phone: "call me maybe" })
+  await page.getByRole("button", { name: "Save candidate" }).click()
+  await page.waitForURL(/\/candidates\/new\?error=/)
+  await expect(page.getByText(/valid phone number/).first()).toBeVisible()
+  const phoneError = (await page.getByText(/valid phone number/).first().innerText()).trim()
+  expect(phoneError).toMatch(/valid phone number/)
+  const db = await readDb()
+  expect((await db`select count(*)::int n from leads where name = ${p.name}`)[0].n).toBe(0)
+  await shot(page, "11b-ui-junk-phone-refused")
+  // Same candidate with a real (fictional) number saves; the script-like name stays inert text.
   await fillCandidate(page, p)
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\?scope=all&lead=/)
@@ -197,11 +208,10 @@ test("XSS + junk-phone probe (C06): stored as text, rendered inert; phone format
   await expect(page.getByText(p.name).first()).toBeVisible()
   const injectedImages = await page.locator('img[src="x"]').count()
   await shot(page, "12-ui-xss-probe-rendered-as-text")
-  const db = await readDb()
   const [row] = await db`select name, phone from leads where id = ${ids.C06}`
   expect(dialogFired).toBe(false)
   expect(injectedImages).toBe(0)
-  record("ui.json", "xssAndPhone", { storedName: row.name, storedPhone: row.phone, scriptExecuted: dialogFired, injectedImgElements: injectedImages, phoneValidation: row.phone === "call me maybe" ? "NONE - free text accepted" : "validated" })
+  record("ui.json", "xssAndPhone", { storedName: row.name, storedPhone: row.phone, scriptExecuted: dialogFired, injectedImgElements: injectedImages, junkPhone: phoneError })
 })
 
 test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, preview, validation, partial failure, include possible duplicate", async ({ page }) => {
@@ -239,8 +249,12 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
   await page.getByRole("tab", { name: /needs decision/i }).click()
   await expect(page.getByText(byCode("C50").name)).toBeVisible()
   await shot(page, "22-import-possible-duplicate")
-  await page.getByRole("checkbox", { name: "Import as new" }).first().click()
-  await expect(page.getByRole("checkbox", { name: "Import as new" }).first()).toBeChecked()
+  // QA50 B1 (fixed): C49 has its own new CRM ID but C01's e-mail - it is now also held for a decision. Leave it excluded.
+  await expect(page.getByText(byCode("C49").name)).toBeVisible()
+  out.c49HeldForDecision = true
+  const c50Row = page.getByRole("row").filter({ hasText: byCode("C50").name })
+  await c50Row.getByRole("checkbox", { name: "Import as new" }).click()
+  await expect(c50Row.getByRole("checkbox", { name: "Import as new" })).toBeChecked()
   await page.getByRole("tab", { name: /^All/ }).click()
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   out.confirmText = await page.getByRole("alertdialog").innerText().catch(async () => page.getByRole("dialog").innerText())
@@ -312,7 +326,7 @@ test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid
   const managerArchivedPage = await page.request.get("/admin/archived", { maxRedirects: 0 })
   await login(page, QA_USERS.admin)
   for (const [code, reason] of [["C05", "Duplicate of C02 (same person, re-entered)"], ["C06", "Invalid data: script-like name and non-numeric phone"],
-    ["C49", "Duplicate of C01 (same e-mail, imported with its own CRM ID)"], ["C50", "Duplicate of C03 (same phone, imported without CRM ID)"]] as const) {
+    ["C50", "Duplicate of C03 (same phone, imported without CRM ID)"]] as const) {
     await page.goto(`/candidates?scope=all&lead=${ids[code]}`)
     await page.getByRole("button", { name: "Archive this record" }).click()
     const confirm = page.getByRole("alertdialog")

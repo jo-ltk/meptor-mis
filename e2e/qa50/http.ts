@@ -38,22 +38,45 @@ export async function signIn(email: string, password: string): Promise<string> {
 
 export type ActionResponse = { status: number; ms: number; redirect: string | null; value: unknown; raw: string }
 
-/** Decode the React Flight reply far enough to read the action's return value (`$@n` references resolved one level). */
+/**
+ * Decode the React Flight reply far enough to read the action's return value (`$@n` references resolved one level).
+ * Rows are `<hex id>:<json>\n`, except text rows `<hex id>:T<hex byte length>,<text>` (long strings), which carry no
+ * newline and may contain newlines themselves, so the reply is walked by bytes rather than split into lines.
+ */
 function decodeFlight(raw: string): unknown {
+  const buf = Buffer.from(raw, "utf8")
   const rows = new Map<string, unknown>()
-  for (const line of raw.split("\n")) {
-    const m = line.match(/^([0-9a-f]+):(.*)$/)
-    if (!m) continue
-    try {
-      rows.set(m[1], JSON.parse(m[2]))
-    } catch {
-      rows.set(m[1], m[2])
+  let i = 0
+  while (i < buf.length) {
+    const colon = buf.indexOf(0x3a, i)
+    if (colon < 0) break
+    const id = buf.subarray(i, colon).toString("utf8").trim()
+    if (buf[colon + 1] === 0x54 /* T */) {
+      const comma = buf.indexOf(0x2c, colon)
+      const len = parseInt(buf.subarray(colon + 2, comma).toString("utf8"), 16)
+      rows.set(id, buf.subarray(comma + 1, comma + 1 + len).toString("utf8"))
+      i = comma + 1 + len
+      continue
     }
+    let nl = buf.indexOf(0x0a, colon)
+    if (nl < 0) nl = buf.length
+    const body = buf.subarray(colon + 1, nl).toString("utf8")
+    try {
+      rows.set(id, JSON.parse(body))
+    } catch {
+      rows.set(id, body)
+    }
+    i = nl + 1
+  }
+  const resolve = (v: unknown, depth = 0): unknown => {
+    if (depth > 8) return v
+    if (typeof v === "string" && /^\$@?[0-9a-f]+$/.test(v)) return resolve(rows.get(v.replace(/^\$@?/, "")), depth + 1)
+    if (Array.isArray(v)) return v.map((x) => resolve(x, depth + 1))
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x, depth + 1)]))
+    return v
   }
   const root = rows.get("0") as { a?: unknown } | undefined
-  const a = root?.a
-  if (typeof a === "string" && a.startsWith("$@")) return rows.get(a.slice(2))
-  return a
+  return resolve(root?.a)
 }
 
 async function post(name: string, page: string, cookie: string | null, body: BodyInit, contentType?: string): Promise<ActionResponse> {

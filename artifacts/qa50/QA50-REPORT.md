@@ -2,6 +2,12 @@
 
 Date: 22 Nov 2026 · Branch: `codex/business-development-module` (base `66e3bd1`, changes uncommitted) · Tester: Claude Code (independent QA)
 
+> **Update — release of 22 Nov 2026 (afternoon): bugs B1–B6 are fixed, committed and on `main`.** Re-run of the whole
+> campaign on a clean staging database from the committed code: UI **9/9**, HTTP API/concurrency/security **66/66**,
+> all 50 profiles at their expected state (C49 is now correctly held back at import as a possible duplicate instead of
+> being created and archived later), unit **194/194**, real PostgreSQL **91/91** (×4), standard browser suite **13/13**.
+> See §13 (status column) and the release record at the end. The sections below describe the first run.
+
 ## 1. Executive summary
 
 - **Environment:** no hosted staging exists. All 50-candidate testing ran on an **isolated local staging**: a production build (`next build` + `next start`) of this branch on `http://localhost:3003`, against the disposable PostgreSQL 18 database `meptor_mis_test` (marker-guarded, localhost-only) with the same restricted roles as production (`meptor_app`, `meptor_auth`, `meptor_migrator`, no BYPASSRLS), RLS, verified (HMAC-signed) database identity, local file storage, AI disabled, no e-mail provider. **No test data was written to production.**
@@ -264,12 +270,12 @@ The platform had **no** delete or archive. Implemented soft delete:
 
 | # | Severity | Status | Defect |
 |---|---|---|---|
-| B1 | High | Open (workaround: archive) | Import rows **with a CRM ID skip phone/e-mail duplicate checks**; the hard duplicate gate on edit then **blocks all edits** of the original record. |
-| B2 | High | Open | Manual stage changes are recorded with the **enquiry date** instead of the change date (`leads-actions.ts`, `eventDate: p.enquiryDate`) → wrong stage history and conversion periods. |
-| B3 | Medium | Open | Duplicate check is check-then-insert: 10 simultaneous identical submissions created 3 records. |
-| B4 | Medium | Open | No optimistic locking: simultaneous edits silently overwrite each other (lost update). |
-| B5 | Medium | Open | Phone numbers are not validated (free text accepted) and duplicate matching differs (full digits on create/edit vs last 10 digits on import). |
-| B6 | Low | Open | Import accepts names up to 2,000 chars while the UI limit is 180. |
+| B1 | High | **Fixed** (new-ID rows get the contact check; edits only block when phone/e-mail is changed onto another active record) | Import rows **with a CRM ID skip phone/e-mail duplicate checks**; the hard duplicate gate on edit then **blocks all edits** of the original record. |
+| B2 | High | **Fixed** (stage change dated today, business time zone) | Manual stage changes are recorded with the **enquiry date** instead of the change date (`leads-actions.ts`, `eventDate: p.enquiryDate`) → wrong stage history and conversion periods. |
+| B3 | Medium | **Fixed** (transaction-scoped advisory lock on contact keys; submit buttons disable while saving) — 10 simultaneous → 1 record | Duplicate check is check-then-insert: 10 simultaneous identical submissions created 3 records. |
+| B4 | Medium | **Fixed** (version token + row lock; stale save refused with a clear message) | No optimistic locking: simultaneous edits silently overwrite each other (lost update). |
+| B5 | Medium | **Fixed** (one rule: last 10 digits; typed phones validated 7–15 digits; import warns and leaves invalid phones empty) | Phone numbers are not validated (free text accepted) and duplicate matching differs (full digits on create/edit vs last 10 digits on import). |
+| B6 | Low | **Fixed** (import rejects names over 180 characters) | Import accepts names up to 2,000 chars while the UI limit is 180. |
 | B7 | Medium | **Fixed** | Candidate edit errors (duplicate, not found, invalid fields) and unknown-record reads showed only "Something went wrong". |
 | B8 | Low | **Fixed** | Assistant DB rate limiter: concurrent first requests raced to a unique-key error (failed 2 of 3 PG runs). |
 | B9 | High (test infra) | **Fixed** | Production-mode local runs inherited production settings from `.env.production.local` (see §2). |
@@ -288,7 +294,7 @@ Test infra: `scripts/with-env.mjs`, `tests/pg/archive.suite.ts`, `tests/pg/recru
 | Unit (`pnpm test`) | 187 / 187 |
 | Real PostgreSQL (`pnpm test:pg`) | 88 / 88 (×3 runs) |
 | QA50 UI (Playwright, Edge) | 9 / 9 |
-| QA50 HTTP API/concurrency/security | 62 / 66 → 2 real defects (B3, B4), 2 harness false negatives |
+| QA50 HTTP API/concurrency/security | 62 / 66 first run → **66 / 66** after the B1–B6 fixes and the harness decoder fix (long text rows) |
 | 50 candidate final states (DB) | 50 / 50 |
 | Cleanup on staging | Pass (104 test records removed, 233 audit rows kept, look-alike control record kept) |
 
@@ -303,7 +309,10 @@ Test infra: `scripts/with-env.mjs`, `tests/pg/archive.suite.ts`, `tests/pg/recru
 
 ## 18. Ready for real recruitment operations?
 
-**Conditionally.** Core create/import/stage/export flows, permissions, RLS, audit and security controls work and held up under concurrent load, and records can now be archived and restored. Before relying on it for live recruitment, fix **B1** (it can freeze records whenever a CRM export repeats a contact) and **B2** (it corrupts stage-history reporting); B3–B5 should follow soon. Until B1 is fixed, an Admin must archive duplicates to unblock edits.
+**Update after the B1–B6 release: yes for day-to-day use** — all defects found by this campaign are fixed and re-tested.
+Remaining limits are environmental (no hosted staging; concurrency tested from one machine with 5 sessions).
+
+*First-run assessment:* **Conditionally.** Core create/import/stage/export flows, permissions, RLS, audit and security controls work and held up under concurrent load, and records can now be archived and restored. Before relying on it for live recruitment, fix **B1** (it can freeze records whenever a CRM export repeats a contact) and **B2** (it corrupts stage-history reporting); B3–B5 should follow soon. Until B1 is fixed, an Admin must archive duplicates to unblock edits.
 
 ## Production deployment record (22 Nov 2026, on the owner's request)
 
@@ -312,3 +321,13 @@ Test infra: `scripts/with-env.mjs`, `tests/pg/archive.suite.ts`, `tests/pg/recru
 3. `pnpm db:migrate` as `meptor_migrator` (session pooler 5432) → 15 migrations; `03-grants-after-migration.sql` re-applied. Verified: 3 archive columns, trigger present, leads owned by `meptor_migrator`, `meptor_app` not a member and no BYPASSRLS, 13 leads unchanged, 0 archived.
 4. Promoted `dpl_5PpkaZ5QXnh42Z1yXJ7SD2jk48Rf`, then (after the unknown-record message fix, no schema change) `dpl_CSJXWSNFdZBYXrwmvxZUA1PQHUzJ`.
 5. Smoke test: `/login` 200, protected pages redirect to sign-in, export API 401 without a session. No test data inserted.
+
+## Release record — B1–B6 fixes (22 Nov 2026, afternoon; owner-authorised push to `main`)
+
+1. Commits `251fad0` (archive feature + B1–B10), `6a09827` (QA harness + report), harness follow-up, and `f4f5931`, a merge that
+   brings the old `main` (Frappe prototype, `dced940`) into history with the Next.js tree unchanged, so `main` fast-forwards
+   (no force-push) and the Frappe code stays reachable at `dced940`.
+2. Verified from a clean worktree of the commit: typecheck, lint, unit 194/194, PG 91/91, production build, QA50 UI 9/9,
+   API 66/66, DB verify 50/50, `e2e/mis.spec.ts` 13/13.
+3. Production backup `meptor-prod-20261122_1354_pre-qa50-fixes.dump`; production already at migration 0014 (15 applied) —
+   this release has **no schema change**.

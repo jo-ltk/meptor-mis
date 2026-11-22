@@ -79,7 +79,7 @@ async function main() {
     const r = await callAction("getLeadDetail", [bad], S.admin)
     check("Security", `getLeadDetail invalid/injected id ${JSON.stringify(bad)}`, "refused with friendly error", errOf(r), !ok(r) && !/syntax|sql|postgres/i.test(r.raw))
   }
-  check("Security", "leads table intact after injection attempts", ">= 50 rows", (await db`select count(*)::int n from leads`)[0].n, (await db`select count(*)::int n from leads`)[0].n >= 50)
+  check("Security", "leads table intact after injection attempts", ">= 49 rows", (await db`select count(*)::int n from leads`)[0].n, (await db`select count(*)::int n from leads`)[0].n >= 49)
 
   // ── 2. Update: invalid, missing fields, malformed payloads, duplicates, forbidden, unauthenticated
   const c07 = ids.C07

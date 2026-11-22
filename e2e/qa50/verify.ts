@@ -16,7 +16,8 @@ import { closeReadDb, OUT, readDb } from "./evidence"
   const find = (p: (typeof P)[number]) => rows.find((r) => (p.externalId && r.external_id === p.externalId) || (!p.externalId && String(r.notes ?? "").includes(`${p.code} scenario`)))
   const per = P.map((p) => {
     const r = find(p)
-    const expected = TARGET_STAGE[p.scenario]
+    // QA50 B1 (fixed): C49 (new CRM ID, C01's e-mail) is held as a possible duplicate and deliberately not imported.
+    const expected = p.code === "C49" ? "MISSING" : TARGET_STAGE[p.scenario]
     const actual = r ? (r.archived ? "(archived)" : r.stage) : "MISSING"
     return { code: p.code, channel: p.channel, scenario: p.scenario, name: p.name, externalId: p.externalId, expected, actual, pass: actual === expected,
       followUp: r?.fu ?? null, lastContacted: r?.lc ?? null, recruiter: r?.assigned_to ?? null, reason: r?.reason ?? r?.archive_reason ?? null, events: r?.events ?? 0, audits: r?.audits ?? 0 }
