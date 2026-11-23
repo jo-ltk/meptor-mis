@@ -18,7 +18,8 @@
 import { createHash } from "node:crypto"
 import ExcelJS from "exceljs"
 import { and, asc, eq, inArray, like, sql } from "drizzle-orm"
-import { closeDb, databaseUrl, getDb } from "@/db"
+import { closeDb, databaseUrl, getAuthDb, getDb } from "@/db"
+import { withUserContext } from "@/db/rls"
 import { ensureDatabase } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { DEFAULT_LOOKUPS, DEFAULT_STAGES } from "@/lib/config/defaults"
@@ -128,20 +129,24 @@ async function importExport(type: DataType, rows: Record<string, unknown>[], asO
   const key = newStorageKey("xlsx")
   await getStorage().write(key, buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
   const filename = `${filePrefix}${label}.xlsx`
-  const staged = await stageImport(getDb(), {
-    dataType: type,
-    filename,
-    storageKey: key,
-    buffer: buf,
-    fileHash: sha256(buf),
-    sheetName: "Export",
-    columnMap: suggestMapping(type, cols),
-    dateFormat: "DMY",
-    defaultCurrency: null,
-    reportingDate: asOf,
-    userId,
+  // Each export is staged and committed as the administrator (verified RLS context), in its own short transaction.
+  const { staged, res } = await withUserContext(userId, async () => {
+    const staged = await stageImport(getDb(), {
+      dataType: type,
+      filename,
+      storageKey: key,
+      buffer: buf,
+      fileHash: sha256(buf),
+      sheetName: "Export",
+      columnMap: suggestMapping(type, cols),
+      dateFormat: "DMY",
+      defaultCurrency: null,
+      reportingDate: asOf,
+      userId,
+    })
+    const res = await commitBatch(getDb(), { batchId: staged.batchId, userId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
+    return { staged, res }
   })
-  const res = await commitBatch(getDb(), { batchId: staged.batchId, userId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
   console.log(`  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`)
 }
 
@@ -149,28 +154,16 @@ async function cleanup() {
   const db = getDb()
   const leadIds = (await db.select({ id: s.leads.id }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))).map((r) => r.id)
   const batchIds = (await db.select({ id: s.importBatches.id }).from(s.importBatches).where(like(s.importBatches.originalFilename, `${filePrefix}%`))).map((r) => r.id)
-  await db.transaction(async (tx) => {
-    if (leadIds.length) await tx.delete(s.leads).where(inArray(s.leads.id, leadIds))
-    if (batchIds.length) await tx.delete(s.importBatches).where(inArray(s.importBatches.id, batchIds))
-  })
+  if (leadIds.length) await db.delete(s.leads).where(inArray(s.leads.id, leadIds))
+  if (batchIds.length) await db.delete(s.importBatches).where(inArray(s.importBatches.id, batchIds))
   console.log(`Removed ${leadIds.length} showcase leads and ${batchIds.length} showcase import batches (run ${runId}).`)
 }
 
 async function main() {
   await ensureDatabase()
-  const db = getDb()
-  if (flag("--cleanup")) return cleanup()
-
-  if ((await getSettings()).dataMode === "demo") {
-    console.error("Refusing: the app is in demo data mode; showcase data is meant to be live data.")
-    process.exit(1)
-  }
-  const [{ existing }] = await db.select({ existing: sql<number>`count(*)::int` }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))
-  if (existing) {
-    console.error(`Showcase run ${runId} already exists (${existing} leads). Run --cleanup first to rebuild it.`)
-    process.exit(1)
-  }
-  const [admin] = await db
+  // Row-level security: the runtime role sees nothing without a verified user context, so find the administrator through
+  // the auth connection (the one sign-in uses) and run every data query as that administrator, like the import page does.
+  const [admin] = await getAuthDb()
     .select({ id: s.user.id })
     .from(s.user)
     .where(and(eq(s.user.role, "admin"), sql`coalesce(${s.user.banned}, false) = false`))
@@ -178,6 +171,17 @@ async function main() {
     .limit(1)
   if (!admin) {
     console.error("Refusing: no active administrator to attribute the imports to.")
+    process.exit(1)
+  }
+  if (flag("--cleanup")) return withUserContext(admin.id, () => cleanup())
+
+  const blocker = await withUserContext(admin.id, async () => {
+    if ((await getSettings()).dataMode === "demo") return "Refusing: the app is in demo data mode; showcase data is meant to be live data."
+    const [{ existing }] = await getDb().select({ existing: sql<number>`count(*)::int` }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))
+    return existing ? `Showcase run ${runId} already exists (${existing} leads). Run --cleanup first to rebuild it.` : null
+  })
+  if (blocker) {
+    console.error(blocker)
     process.exit(1)
   }
 
