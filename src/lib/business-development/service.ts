@@ -646,7 +646,7 @@ async function _bdReport(from: string, to: string) {
   })
   const groupCount=(field:"leadSourceId"|"serviceTypeId"|"assigneeId",rows=newEnquiries)=>{
     const names=field==="leadSourceId"?sources:field==="serviceTypeId"?services:users
-    return names.map((item)=>({name:item.name,count:rows.filter((x)=>x[field]===item.id).length})).filter((x)=>x.count).sort((a,b)=>b.count-a.count)
+    return names.map((item)=>({id:item.id,name:item.name,count:rows.filter((x)=>x[field]===item.id).length})).filter((x)=>x.count).sort((a,b)=>b.count-a.count)
   }
   const pendingTasks=tasks.filter((x)=>x.status==="Pending"&&enquiryIds.has(x.enquiryId))
   const upcoming=pendingTasks.filter((x)=>x.scheduledDate===to).length

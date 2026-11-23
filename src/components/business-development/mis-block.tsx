@@ -1,3 +1,5 @@
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
+
 import { Badge } from "@/components/sdk/badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Panel } from "@/components/sdk/surface"
@@ -22,6 +24,11 @@ export function BdMISBlock({ report }: { report: Report }) {
     { title: "Quotations", stats: [["Quotes created", quotations.created], ["Quotes sent", quotations.sent], ["Quotes accepted", quotations.accepted], ["Quotes rejected", quotations.rejected]] },
     { title: "Work and invoices", stats: [["Work started", work.started], ["Work completed", work.completed], ["Invoiced", invoices.issued], ["Overdue invoices", invoices.overdue, invoices.overdue > 0]] },
   ]
+  const dimensions = [
+    { value: "source", label: "Lead source", rows: report.bySource },
+    { value: "service", label: "Service", rows: report.byService },
+    { value: "employee", label: "Employee", rows: report.byEmployee },
+  ] as const
   const badges = (
     <>
       {followUps.overdue > 0 && <Badge variant="destructive">{formatInt(followUps.overdue)} overdue follow-ups</Badge>}
@@ -80,24 +87,48 @@ export function BdMISBlock({ report }: { report: Report }) {
             </TBody>
           </Table>
         </Panel>
-        <Panel title="Source, service and employee" description="Enquiries received during this period." bodyClassName="grid gap-5 sm:grid-cols-3">
-          {([["Lead source", report.bySource], ["Service", report.byService], ["Employee", report.byEmployee]] as const).map(([title, rows]) => (
-            <div key={title} className="min-w-0">
-              <h4 className="mb-2 text-overline text-muted-foreground uppercase">{title}</h4>
-              {rows.length ? (
-                <ul className="grid gap-1.5">
-                  {rows.map((x) => (
-                    <li className="flex justify-between gap-2" key={x.name}>
-                      <span className="min-w-0 break-words">{x.name}</span>
-                      <strong className="tabular-nums">{x.count}</strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted-foreground">No records.</p>
-              )}
-            </div>
-          ))}
+        <Panel title="Source, service and employee" description="Enquiries received during this period.">
+          <Tabs defaultValue={dimensions[0].value} className="flex min-w-0 flex-col gap-3">
+            <TabsList aria-label="Enquiry breakdown" className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1">
+              {dimensions.map((d) => (
+                <TabsTab
+                  key={d.value}
+                  value={d.value}
+                  className="inline-flex h-8 cursor-default items-center justify-center gap-1.5 rounded-full px-3 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary"
+                >
+                  {d.label}
+                  <span className="tabular-nums opacity-70">{formatInt(d.rows.length)}</span>
+                </TabsTab>
+              ))}
+            </TabsList>
+            {dimensions.map((d) => (
+              <TabsPanel key={d.value} value={d.value} className="min-w-0">
+                <Table>
+                  <THead>
+                    <Tr>
+                      <Th>{d.label}</Th>
+                      <Th numeric>Enquiries</Th>
+                    </Tr>
+                  </THead>
+                  <TBody>
+                    {d.rows.map((x) => (
+                      <Tr key={x.id}>
+                        <Td className="whitespace-normal break-words">{x.name}</Td>
+                        <Td numeric className="font-semibold">{formatInt(x.count)}</Td>
+                      </Tr>
+                    ))}
+                    {!d.rows.length && (
+                      <Tr className="hover:bg-transparent">
+                        <Td colSpan={2} className="h-16 text-center text-muted-foreground">
+                          No records.
+                        </Td>
+                      </Tr>
+                    )}
+                  </TBody>
+                </Table>
+              </TabsPanel>
+            ))}
+          </Tabs>
         </Panel>
       </div>
     </Disclosure>
