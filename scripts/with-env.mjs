@@ -23,6 +23,9 @@ if (profile === "demo") {
   env.NEXT_DIST_DIR = ".next-demo"
   env.AUTH_COOKIE_PREFIX = "mis-demo"
   env.BETTER_AUTH_URL = env.DEMO_BETTER_AUTH_URL || "http://localhost:3001"
+  // Local demo database only: fall back to the same throw-away identity key as the e2e/pg profiles (never production).
+  env.DATABASE_IDENTITY_HMAC_KEY ||= "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+  env.DATABASE_IDENTITY_KEY_ID ||= "v1"
 } else if (profile === "e2e") {
   // Throw-away database for browser tests – recreated on every run.
   const dataRoot = process.env.MIS_E2E_DATA_ROOT || ".data"

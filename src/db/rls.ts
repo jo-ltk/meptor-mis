@@ -19,11 +19,24 @@ const TX_STATEMENT_TIMEOUT = "25s"
 const TX_IDLE_TIMEOUT = "30s"
 const als = new AsyncLocalStorage<Store>()
 
+/** Same throw-away key as the demo/e2e/pg profiles in scripts/with-env.mjs. Never valid for a real PostgreSQL database. */
+const LOCAL_PGLITE_IDENTITY_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+
+/**
+ * The identity signing key. A local PGlite database never verifies the token (drizzle/0013 makes app_verified_claims()
+ * return NULL there; PGlite runs as superuser), so plain `pnpm dev` on PGlite outside production may fall back to the
+ * throw-away key. Real PostgreSQL, and anything in production mode, still requires a configured key and fails closed.
+ */
+export function resolveIdentityKey(env: Record<string, string | undefined> = process.env): string {
+  const hex = env.DATABASE_IDENTITY_HMAC_KEY
+  if (hex && /^[a-fA-F0-9]{64,}$/.test(hex) && hex.length % 2 === 0) return hex
+  const localPglite = (env.DATABASE_URL ?? "pglite:").startsWith("pglite:") && env.NODE_ENV !== "production"
+  if (!hex && localPglite) return LOCAL_PGLITE_IDENTITY_KEY
+  throw new Error("DATABASE_IDENTITY_HMAC_KEY must be a server-only hex key of at least 32 bytes.")
+}
+
 async function createIdentityToken(userId: string) {
-  const hex = process.env.DATABASE_IDENTITY_HMAC_KEY
-  if (!hex || !/^[a-fA-F0-9]{64,}$/.test(hex) || hex.length % 2 !== 0) {
-    throw new Error("DATABASE_IDENTITY_HMAC_KEY must be a server-only hex key of at least 32 bytes.")
-  }
+  const hex = resolveIdentityKey()
   const now = Math.floor(Date.now() / 1000)
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: process.env.DATABASE_IDENTITY_KEY_ID || "v1" })

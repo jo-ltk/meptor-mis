@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { Badge } from "@/components/ui/badge"
 import { BdCard, BdPage, BdPager, buttonClass, inputClass, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
@@ -29,7 +30,7 @@ async function Content({searchParams}:Props){
     {queue&&tasks&&<BdCard title={QUEUES[queue]}><div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Scheduled</th><th>Company</th><th>Next action</th><th>Assignee</th><th>Enquiry status</th></tr></thead><tbody>{tasks.map((t)=><tr key={t.task.id}><td className={queue==="overdue"?"font-semibold text-destructive":""}>{t.task.scheduledDate}</td><td><Link className="text-primary hover:underline" href={`/enquiries/${t.enquiry.id}`}>{t.company.name}</Link></td><td>{t.task.nextAction}</td><td>{t.assignee??"Unassigned"}</td><td>{t.enquiry.status}</td></tr>)}{!tasks.length&&<tr><td colSpan={5} className="py-6 text-center text-muted-foreground">Nothing in this queue.</td></tr>}</tbody></table></div><Link className="mt-3 inline-block text-sm text-primary hover:underline" href="/enquiries">Clear queue view</Link></BdCard>}
     <BdCard title="Enquiry pipeline">
       <form className="mb-4 flex flex-wrap gap-2" method="get">
-        <input className={`${inputClass} max-w-sm`} name="q" aria-label="Search enquiries" placeholder="Search company, contact, status, description" defaultValue={str(sp.q)}/>
+        <LiveSearchInput className={`${inputClass} max-w-sm`} aria-label="Search enquiries" placeholder="Search company, contact, status, description" defaultValue={str(sp.q)}/>
         <select className={`${inputClass} max-w-xs`} name="status" aria-label="Status" defaultValue={status}><option value="">All statuses</option>{ENQUIRY_STATUSES.map((x)=><option key={x}>{x}</option>)}</select>
         {user.role!=="employee"&&<select className={`${inputClass} max-w-xs`} name="assignee" aria-label="Assignee" defaultValue={assignee}><option value="">All assignees</option><option value="none">Unassigned</option>{employees.map((e)=><option key={e.id} value={e.id}>{e.name}</option>)}</select>}
         <button className={buttonClass}>Filter</button>

@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { BdCard, BdError, BdPage, BdPager, BdSaved, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { can } from "@/lib/permissions"
@@ -24,7 +25,7 @@ async function Content({searchParams}:Props){
     <BdSaved saved={sp.saved}/>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
       <BdCard title="Company directory">
-        <form className="mb-4 flex gap-2" method="get"><input className={inputClass} name="q" aria-label="Search companies" placeholder="Search name, contact, phone, email, industry" defaultValue={str(sp.q)}/><button className={buttonClass}>Search</button></form>
+        <form className="mb-4 flex gap-2" method="get"><LiveSearchInput className={inputClass} aria-label="Search companies" placeholder="Search name, contact, phone, email, industry" defaultValue={str(sp.q)}/><button className={buttonClass}>Search</button></form>
         <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Company</th><th>Contact</th><th>Industry</th><th>Enquiries</th></tr></thead><tbody>{result.rows.map(({company:x,enquiries})=><tr key={x.id}><td><Link className="font-medium text-primary hover:underline" href={`/companies/${x.id}`}>{x.name}</Link></td><td>{x.contact??"—"}<div className="text-xs text-muted-foreground">{x.phone??x.email??""}</div></td><td>{x.industry??"—"}</td><td>{enquiries}</td></tr>)}{!result.rows.length&&<tr><td colSpan={4} className="py-8 text-center text-muted-foreground">No companies found.</td></tr>}</tbody></table></div>
         <BdPager {...result} params={sp} path="/companies"/>
       </BdCard>

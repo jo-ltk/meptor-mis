@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { BdCard, BdError, BdPage, buttonClass, inputClass, labelClass, money, str } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { companyDetail, invoicePage, listCompanies } from "@/lib/business-development/service"
@@ -24,7 +25,7 @@ async function Content({searchParams}:Props){
     const q=str(sp.q), companies=await listCompanies(q)
     return <BdPage title="Record payment" subtitle="Step 1 · choose the paying company">
       <BdError message={str(sp.error)||undefined}/>
-      <BdCard title="Company"><form method="get" className="mb-4 flex gap-2"><input className={inputClass} name="q" aria-label="Search companies" placeholder="Search company" defaultValue={q}/><button className={buttonClass}>Search</button></form>
+      <BdCard title="Company"><form method="get" className="mb-4 flex gap-2"><LiveSearchInput className={inputClass} aria-label="Search companies" placeholder="Search company" defaultValue={q}/><button className={buttonClass}>Search</button></form>
         <ul className="grid gap-2 text-sm">{companies.map((c)=><li key={c.id}><Link className="text-primary hover:underline" href={`/payments/new?company=${c.id}`}>{c.name}</Link>{c.email?<span className="text-muted-foreground"> · {c.email}</span>:null}</li>)}{!companies.length&&<li className="text-muted-foreground">No companies found.</li>}</ul>
         {companies.length>=100&&<p className="mt-3 text-xs text-muted-foreground">Showing the first 100 matches — refine the search.</p>}
       </BdCard>
