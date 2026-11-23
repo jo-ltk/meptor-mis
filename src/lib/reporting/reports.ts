@@ -203,8 +203,8 @@ export type PlatformFigures = { enquiries: Compared; converted: Compared; conver
  * the same engine calls as `dashboard()` (enquiries, won stage reached) and `weekly()` (overdue follow-ups), so
  * the numbers always agree with those reports.
  */
-export function platformSummary(m: MisEngine, r: Range) {
-  const prev = previousRange(r)
+/** `prev` defaults to the same-length range before `r`; the Monthly MIS passes the previous calendar month. */
+export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRange(r)) {
   const figures = (platform: Platform | null): PlatformFigures => {
     const f = { platform }
     const enq = (rr: Range) => m.enquiries(rr, f).length
