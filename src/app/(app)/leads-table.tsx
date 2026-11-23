@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
 import { toast } from "sonner"
 import { EVENT_SOURCE_LABEL, type EventSource, type LeadType } from "@/lib/domain"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { confirmWithReason } from "@/components/confirm-dialog"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 
 export type LeadRow = {
@@ -44,7 +44,6 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
-  const [archiveReason, setArchiveReason] = useState("")
   const [saving, setSaving] = useState(false)
   const [archiving, setArchiving] = useState(false)
 
@@ -223,40 +222,31 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                   </form>
                 </details>}
                 {canArchive && !detail.lead.archived && (
-                  <AlertDialog onOpenChange={(o) => !o && setArchiveReason("")}>
-                    <AlertDialogTrigger render={<Button variant="outline" className="w-full text-destructive" />}>Archive this record</AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Archive {detail.lead.name}?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          The record leaves all lists, reports and exports. Its stage history and audit trail are kept, and an administrator can restore it later.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <label className="grid gap-1 text-sm">
-                        Reason (required)
-                        <textarea name="archiveReason" className="min-h-16 rounded-md border bg-card px-3 py-2" maxLength={500} value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} />
-                      </label>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                          variant="destructive"
-                          disabled={archiving || archiveReason.trim().length < 3}
-                          onClick={async () => {
-                            setArchiving(true)
-                            const r = await archiveLead({ id: detail.lead.id, reason: archiveReason })
-                            setArchiving(false)
-                            if (r.ok) {
-                              toast.success("Record archived.")
-                              closeSheet()
-                              router.refresh()
-                            } else toast.error(r.error)
-                          }}
-                        >
-                          Archive record
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  <Button
+                    variant="outline"
+                    className="w-full text-destructive"
+                    disabled={archiving}
+                    onClick={async () => {
+                      const reason = await confirmWithReason({
+                        title: `Archive ${detail.lead.name}?`,
+                        description: "The record leaves all lists, reports and exports. Its stage history and audit trail are kept, and an administrator can restore it later.",
+                        reason: { label: "Reason (required)", minLength: 3, maxLength: 500 },
+                        confirmLabel: "Archive record",
+                        destructive: true,
+                      })
+                      if (!reason) return
+                      setArchiving(true)
+                      const r = await archiveLead({ id: detail.lead.id, reason })
+                      setArchiving(false)
+                      if (r.ok) {
+                        toast.success("Record archived.")
+                        closeSheet()
+                        router.refresh()
+                      } else toast.error(r.error)
+                    }}
+                  >
+                    Archive this record
+                  </Button>
                 )}
                 <div className="space-y-2">
                   <h3 className="text-label font-semibold">Stage history</h3>

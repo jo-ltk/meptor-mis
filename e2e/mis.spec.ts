@@ -34,6 +34,14 @@ function authenticatorCode(uri:string,now=Date.now()){
   return String((digest.readUInt32BE(offset)&0x7fffffff)%1_000_000).padStart(6,"0")
 }
 
+/** Answers the app's shared confirmation popup (src/components/confirm-dialog.tsx), which replaced window.confirm. */
+async function confirmPopup(page: Page, label = "Confirm") {
+  const popup = page.getByRole("alertdialog")
+  await expect(popup).toBeVisible()
+  await popup.getByRole("button", { name: label, exact: true }).click()
+  await expect(popup).toBeHidden()
+}
+
 test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, request }) => {
   const loginResponse = await request.get("/login")
   expect(loginResponse.status()).toBe(200)
@@ -93,8 +101,8 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   await expect(page).toHaveURL(`${ORIGIN}/`)
   await page.goto("/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
-  page.once("dialog",d=>d.accept())
   await page.getByRole("button",{name:"Rotate recovery codes"}).click()
+  await confirmPopup(page, "Replace codes")
   await expect(page.getByText("All previous recovery codes are now invalid.")).toBeVisible()
   const replacement=await page.locator("code").allInnerTexts().then(xs=>xs.find(x=>/^[A-Z0-9-]{8,}$/i.test(x))!)
   expect(replacement).toBeTruthy()
@@ -360,7 +368,6 @@ test("AI assistant on a phone: full-screen sheet, input reachable, no sideways s
 test("Business Development: no-response closure, duplicate gate, edit history, itemised quote, work order, invoice, partial payment, later allocation", async ({ page }) => {
   await login(page, ADMIN)
   const kochiDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
-  page.on("dialog", (dialog) => dialog.accept())
   const idFromUrl = () => new URL(page.url()).pathname.split("/").at(-1)!
 
   await page.goto("/companies")
@@ -423,14 +430,17 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.waitForURL(/\/quotations\/[0-9a-f-]{36}\?saved=created$/)
   await expect(page.getByRole("row").filter({ hasText: "Training day" })).toBeVisible()
   await page.getByRole("button", { name: "Mark as sent" }).click()
+  await confirmPopup(page)
   await expect(page.getByText("Quotation marked as sent.")).toBeVisible()
   await page.getByRole("button", { name: "Accept and create work order" }).click()
+  await confirmPopup(page)
   await page.waitForURL(/\/work\/[0-9a-f-]{36}\?saved=created$/)
   const workId = idFromUrl()
   await expect(page.getByText("₹10,000.00").first()).toBeVisible()
 
   await page.getByLabel("Set status").selectOption("In Progress")
   await page.getByRole("button", { name: "Save status" }).click()
+  await confirmPopup(page)
   await expect(page.getByText("Work status saved.")).toBeVisible()
   await page.getByLabel("Progress note").fill("Kick-off meeting held")
   await page.getByRole("button", { name: "Add note" }).click()
@@ -441,6 +451,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.locator('input[name="dueDate"]').filter({ visible: true }).fill(kochiDate)
   await page.locator('input[name="amount"]').filter({ visible: true }).fill("5000")
   await page.getByRole("button", { name: "Issue invoice" }).click()
+  await confirmPopup(page)
   await page.waitForURL(/\/invoices\/[0-9a-f-]{36}\?saved=created$/)
   const invoiceId = idFromUrl()
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
@@ -466,6 +477,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.locator('input[name="dueDate"]').filter({ visible: true }).fill(kochiDate)
   await page.locator('input[name="amount"]').filter({ visible: true }).fill("5000")
   await page.getByRole("button", { name: "Issue invoice" }).click()
+  await confirmPopup(page)
   await page.waitForURL(/\/invoices\/[0-9a-f-]{36}\?saved=created$/)
   const secondInvoiceId = idFromUrl()
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")

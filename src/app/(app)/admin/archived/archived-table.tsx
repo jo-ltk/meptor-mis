@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
@@ -28,32 +28,29 @@ function RestoreButton({ row }: { row: ArchivedRow }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   return (
-    <AlertDialog>
-      <AlertDialogTrigger render={<Button variant="outline" size="sm" aria-label={`Restore ${row.name}`} />}>Restore</AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Restore {row.name}?</AlertDialogTitle>
-          <AlertDialogDescription>The record returns to its list and to every report, at its current stage ({row.stage}).</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true)
-              const r = await restoreLead({ id: row.id })
-              setBusy(false)
-              if (r.ok) {
-                toast.success("Record restored.")
-                router.refresh()
-              } else toast.error(r.error)
-            }}
-          >
-            Restore record
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Restore ${row.name}`}
+      disabled={busy}
+      onClick={async () => {
+        const ok = await confirmDialog({
+          title: `Restore ${row.name}?`,
+          description: `The record returns to its list and to every report, at its current stage (${row.stage}).`,
+          confirmLabel: "Restore record",
+        })
+        if (!ok) return
+        setBusy(true)
+        const r = await restoreLead({ id: row.id })
+        setBusy(false)
+        if (r.ok) {
+          toast.success("Record restored.")
+          router.refresh()
+        } else toast.error(r.error)
+      }}
+    >
+      Restore
+    </Button>
   )
 }
 

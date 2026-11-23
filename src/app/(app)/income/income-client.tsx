@@ -11,7 +11,7 @@ import { z } from "zod"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { StatusBadge, type StatusTone } from "@/components/status-badge"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -177,34 +177,28 @@ export function TargetsCard({ data, currencies, canManage }: { data: TargetRow[]
             header: "",
             enableHiding: false,
             cell: ({ row }: { row: { original: TargetRow } }) => (
-              <AlertDialog>
-                <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Delete target" className="ml-auto flex" />}>
-                  <Trash2Icon />
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete this target?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · {formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no target until you set a new one.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={async () => {
-                        const r = await deleteTarget(row.original.id)
-                        if (r.ok) {
-                          toast.success("Target deleted.")
-                          router.refresh()
-                        } else toast.error(r.error)
-                      }}
-                    >
-                      Delete target
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Delete target"
+                className="ml-auto flex"
+                onClick={async () => {
+                  const ok = await confirmDialog({
+                    title: "Delete this target?",
+                    description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no target until you set a new one.`,
+                    confirmLabel: "Delete target",
+                    destructive: true,
+                  })
+                  if (!ok) return
+                  const r = await deleteTarget(row.original.id)
+                  if (r.ok) {
+                    toast.success("Target deleted.")
+                    router.refresh()
+                  } else toast.error(r.error)
+                }}
+              >
+                <Trash2Icon />
+              </Button>
             ),
           } as ColumnDef<TargetRow, unknown>,
         ]

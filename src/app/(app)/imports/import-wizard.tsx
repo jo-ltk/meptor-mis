@@ -6,17 +6,7 @@ import { useRouter } from "next/navigation"
 import { AlertTriangleIcon, CheckCircle2Icon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { ImportStepper } from "@/components/import-stepper"
 import { ROW_STATUS_TONE, StatusBadge } from "@/components/status-badge"
@@ -792,27 +782,30 @@ export function ImportWizard({
                 <Button variant="ghost" onClick={() => setStep(1)}>
                   Change columns
                 </Button>
-                <AlertDialog>
-                  <AlertDialogTrigger render={<Button variant="outline" />}>Cancel import</AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Cancel this import?</AlertDialogTitle>
-                      <AlertDialogDescription>Nothing from this file will be saved. The upload stays in Import History as cancelled.</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Keep reviewing</AlertDialogCancel>
-                      <AlertDialogAction variant="destructive" onClick={onCancel}>
-                        Cancel import
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-                <AlertDialog>
-                  <AlertDialogTrigger render={<Button disabled={!!busy || blocking || willSave + b.unchanged === 0} />}>Save to MIS…</AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Save this import?</AlertDialogTitle>
-                      <AlertDialogDescription render={<div />}>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: "Cancel this import?",
+                      description: "Nothing from this file will be saved. The upload stays in Import History as cancelled.",
+                      cancelLabel: "Keep reviewing",
+                      confirmLabel: "Cancel import",
+                      destructive: true,
+                    })
+                    if (ok) onCancel()
+                  }}
+                >
+                  Cancel import
+                </Button>
+                <Button
+                  disabled={!!busy || blocking || willSave + b.unchanged === 0}
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: "Save this import?",
+                      cancelLabel: "Go back",
+                      confirmLabel: "Save to MIS",
+                      description: (
+                      <>
                         <ul className="list-disc space-y-1 pl-5 text-left">
                           <li>{b.new + include.size} new records will be added.</li>
                           <li>{applyUpdates ? b.update : 0} existing records will be updated{!applyUpdates && b.update ? ` (${b.update} updates skipped)` : ""}.</li>
@@ -820,14 +813,14 @@ export function ImportWizard({
                           <li>{b.invalid + b.duplicate + (b.review - include.size)} rows will not be imported (errors, duplicates, undecided).</li>
                         </ul>
                         <p className="mt-2">Everything is saved together – if anything fails, nothing is saved.</p>
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Go back</AlertDialogCancel>
-                      <AlertDialogAction onClick={onCommit}>Save to MIS</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                      </>
+                      ),
+                    })
+                    if (ok) onCommit()
+                  }}
+                >
+                  Save to MIS…
+                </Button>
               </div>
             </CardFooter>
           </Card>
