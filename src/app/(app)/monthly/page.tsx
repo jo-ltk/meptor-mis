@@ -47,7 +47,7 @@ async function Content({ searchParams }: Props) {
       <PageHero
         eyebrow={`${monthName} · ${formatRangeShort(currentMonth)}`}
         title="Monthly MIS"
-        subtitle={`Leads, conversions and income compared with ${prevName}`}
+        subtitle={`Compared with ${prevName}`}
         chips={
           <>
             <DataFreshness imports={ctx.imports} today={ctx.today} />
