@@ -18,6 +18,8 @@
     "admin:create": "tsx --env-file-if-exists=.env.local scripts/create-admin.ts",
     "demo:seed": "node scripts/with-env.mjs demo tsx scripts/seed-demo.ts",
     "demo:reset": "node scripts/with-env.mjs demo tsx scripts/seed-demo.ts --reset",
+    "demo:full": "node scripts/with-env.mjs demo tsx --conditions=react-server scripts/seed-full-demo.ts",
+    "demo:full:reset": "node scripts/with-env.mjs demo tsx --conditions=react-server scripts/seed-full-demo.ts --reset",
     "env:init": "node scripts/init-env.mjs",
     "test:e2e": "playwright test",
     "test:e2e:pg": "tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts",
