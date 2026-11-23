@@ -621,11 +621,17 @@ test("slow navigation shows the global loading indicator, then hides it", async 
   await login(page, ADMIN)
   // Slow every RSC request (prefetch and navigation) *before* the page loads, so /weekly cannot be
   // prefetched in time and the click has to wait longer than the indicator's show delay.
+  // Prefetches are refused outright: since the page skeletons, a prefetched route commits instantly and the
+  // skeleton (not this indicator) is the feedback, so the click must hit an uncached, slow navigation.
   await page.route("**/*", async (route) => {
-    if (route.request().headers()["rsc"] === "1") await new Promise((r) => setTimeout(r, 4_000))
+    const headers = route.request().headers()
+    if (headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]) return route.abort().catch(() => {})
+    if (headers["rsc"] === "1") await new Promise((r) => setTimeout(r, 4_000))
     await route.continue().catch(() => {})
   })
   await page.goto("/")
+  // Click only after hydration: an early click is a full document load, which the in-app indicator never sees.
+  await page.waitForLoadState("networkidle")
   const indicator = page.locator('[data-slot="navigation-progress"]')
   await expect(indicator.getByRole("status")).toHaveCount(0)
   await page.locator('[data-slot="sidebar"] a[href="/weekly"]').first().click()
