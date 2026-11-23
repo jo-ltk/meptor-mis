@@ -8,6 +8,9 @@ import { SERIES } from "@/components/dashboard/chart-colors"
 import { CurrencySelect, MetricInfo } from "@/components/dashboard/sdk"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { PlatformLabel, platformColor } from "@/components/sdk/platform"
+import type { Platform } from "@/lib/domain"
+import { cn } from "@/lib/utils"
 import { formatInt, formatMoney, formatPct } from "@/lib/format"
 import type { DashboardData } from "@/lib/reporting/reports"
 
@@ -30,8 +33,8 @@ const GRID = "grid gap-4 *:min-w-0 lg:grid-cols-2"
 
 export function DashboardCharts({ d, periodName }: { d: DashboardData; periodName?: string }) {
   const initial = d.currencies.includes(d.baseCurrency) ? d.baseCurrency : d.currencies[0]
+  // One currency for every money chart on the page - currencies are never combined.
   const [cur, setCur] = useState(initial)
-  const [cur2, setCur2] = useState(initial)
   const totalEnquiries = d.platformTotals.reduce((a, p) => a + p.enquiries, 0)
 
   return (
@@ -40,7 +43,7 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
         Analysis
       </h2>
       <Tabs defaultValue="overview" className="flex min-w-0 flex-col gap-4">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList
             aria-label="Dashboard sections"
             className="grid w-full grid-cols-4 gap-1 rounded-full border border-border bg-card p-1 shadow-card sm:inline-flex sm:w-auto"
@@ -58,38 +61,24 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
               </TabsTab>
             ))}
           </TabsList>
+          {d.currencies.length > 1 && (
+            <label className="inline-flex items-center gap-2 text-label text-muted-foreground">
+              Currency
+              <CurrencySelect value={cur} options={d.currencies} onChange={setCur} label="Currency for income charts" />
+            </label>
+          )}
         </div>
 
         <TabsPanel value="overview" className={GRID}>
           <IncomeVsTargetChart
             className="lg:col-span-2"
             title="Income versus target"
-            description={`Collected income against monthly targets (${cur2}). Hatched = remaining to target. Currencies are never combined.`}
-            action={<CurrencySelect value={cur2} options={d.currencies} onChange={setCur2} label="Income versus target currency" />}
+            description={`Collected income against monthly targets (${cur}). Hatched = remaining to target. Currencies are never combined.`}
             data={d.incomeTrend as Record<string, string | number>[]}
-            currency={cur2}
+            currency={cur}
             periodName={periodName}
           />
-          <TrendChart
-            title="Enquiry trend by source"
-            description="All enquiries by enquiry date – Google, Meta and other sources"
-            data={d.platformTrend}
-            series={SOURCE_SERIES}
-            stacked
-            periodName={periodName}
-          />
-          <TrendChart
-            title="Enquiries by lead type"
-            description="Candidate, employer and HR-service enquiries per period"
-            kind="line"
-            data={d.enquiryTrend}
-            series={[
-              { key: "candidate", label: "Candidates", color: 1 },
-              { key: "employer", label: "Employers", color: 2 },
-              { key: "hr_service", label: "HR services", color: 4 },
-            ]}
-            periodName={periodName}
-          />
+          <EnquiryTrendCard d={d} periodName={periodName} />
         </TabsPanel>
 
         <TabsPanel value="sources" className={GRID}>
@@ -138,7 +127,6 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
             className="lg:col-span-2"
             title="Monthly income"
             description={`Collected by payment date, per income type (${cur})`}
-            action={<CurrencySelect value={cur} options={d.currencies} onChange={setCur} label="Monthly income currency" />}
             stacked
             currency={cur}
             data={d.incomeTrend as Record<string, string | number>[]}
@@ -156,7 +144,90 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
   )
 }
 
+type TrendView = "source" | "type" | "compare"
+const TREND_VIEWS: { value: TrendView; label: string }[] = [
+  { value: "source", label: "By source" },
+  { value: "type", label: "By lead type" },
+  { value: "compare", label: "vs previous" },
+]
+
+/** Small segmented switch for a chart card's action slot. */
+function ViewSwitch<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-full border border-border bg-card p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className="h-7 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** One enquiry trend instead of two near-duplicates: switch between source, lead type and the previous period. */
+function EnquiryTrendCard({ d, periodName }: { d: DashboardData; periodName?: string }) {
+  const [view, setView] = useState<TrendView>("source")
+  const action = <ViewSwitch value={view} options={TREND_VIEWS} onChange={setView} label="Enquiry trend view" />
+  if (view === "type")
+    return (
+      <TrendChart
+        key="type"
+        className="lg:col-span-2"
+        title="Enquiry trend"
+        description="Candidate, employer and HR-service enquiries per period"
+        action={action}
+        kind="line"
+        data={d.enquiryTrend}
+        series={[
+          { key: "candidate", label: "Candidates", color: 1 },
+          { key: "employer", label: "Employers", color: 2 },
+          { key: "hr_service", label: "HR services", color: 4 },
+        ]}
+        periodName={periodName}
+      />
+    )
+  if (view === "compare")
+    return (
+      <TrendChart
+        key="compare"
+        className="lg:col-span-2"
+        title="Enquiry trend"
+        description="All enquiries this period against the same point of the previous period"
+        action={action}
+        kind="line"
+        data={d.compareTrend}
+        series={[
+          { key: "current", label: "This period", color: 1 },
+          { key: "previous", label: "Previous period", color: 4 },
+        ]}
+        periodName={periodName}
+      />
+    )
+  return (
+    <TrendChart
+      key="source"
+      className="lg:col-span-2"
+      title="Enquiry trend"
+      description="All enquiries by enquiry date - Google, Meta and other sources"
+      action={action}
+      data={d.platformTrend}
+      series={SOURCE_SERIES}
+      stacked
+      periodName={periodName}
+    />
+  )
+}
+
+/** Conversion rate per source as bars; numbers stay as labels. Bars are scaled to the best source. */
 function SourceConversionCard({ rows, total, className }: { rows: DashboardData["platformConversions"]; total: number; className?: string }) {
+  const rate = (r: (typeof rows)[number]) => (r.enquiries ? (r.converted / r.enquiries) * 100 : null)
+  const best = Math.max(0, ...rows.map((r) => rate(r) ?? 0))
   return (
     <Card className={className}>
       <CardHeader>
@@ -164,31 +235,30 @@ function SourceConversionCard({ rows, total, className }: { rows: DashboardData[
           Conversions by source
           <MetricInfo label="conversions by source">Leads of any type that first reached their won stage in the period, divided by enquiries from the same source.</MetricInfo>
         </CardTitle>
-        <CardDescription>Which channel turns enquiries into joined candidates, placements and won HR services</CardDescription>
+        <CardDescription>Which channel turns enquiries into joined candidates, placements and won HR services. Bars are scaled to the best source.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Source</TableHead>
-              <TableHead className="text-right">Enquiries</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">Share</TableHead>
-              <TableHead className="text-right">Converted</TableHead>
-              <TableHead className="text-right">Rate</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.platform}>
-                <TableCell className="font-medium">{r.platform}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatInt(r.enquiries)}</TableCell>
-                <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">{total ? formatPct((r.enquiries / total) * 100) : "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatInt(r.converted)}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{r.enquiries ? formatPct((r.converted / r.enquiries) * 100) : "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <ul className="grid gap-4">
+          {rows.map((r) => {
+            const rt = rate(r)
+            const width = rt === null || best === 0 ? 0 : Math.max(2, (rt / best) * 100)
+            return (
+              <li key={r.key} className="grid gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-body-sm">
+                  <PlatformLabel platform={r.key as Platform} label={r.platform} className="font-medium" />
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatInt(r.converted)} of {formatInt(r.enquiries)} converted
+                    {total > 0 && <span className="hidden sm:inline"> · {formatPct((r.enquiries / total) * 100)} of enquiries</span>}
+                    <b className="ml-2 font-semibold text-foreground">{formatPct(rt)}</b>
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${r.platform}: ${formatPct(rt)} conversion rate`}>
+                  <div className={cn("h-full rounded-full", r.key === "other" && "opacity-70")} style={{ width: `${width}%`, background: platformColor(r.key as Platform) }} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       </CardContent>
     </Card>
   )

@@ -572,7 +572,13 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   // The selected tab must be visibly filled with --primary (#26565d), not only flagged for assistive tech.
   await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveCSS("background-color", "rgb(38, 86, 93)")
   await expect(tabs.getByRole("tab", { name: "Sources" })).not.toHaveCSS("background-color", "rgb(38, 86, 93)")
-  await expect(page.getByText("Enquiry trend by source")).toBeVisible()
+  await expect(page.getByRole("region", { name: "This period at a glance" })).toBeVisible()
+  await expect(page.getByText("Enquiry trend", { exact: true })).toBeVisible()
+  const trendView = page.getByRole("group", { name: "Enquiry trend view" })
+  await expect(trendView.getByRole("button", { name: "By source" })).toHaveAttribute("aria-pressed", "true")
+  await trendView.getByRole("button", { name: "vs previous" }).click()
+  await expect(trendView.getByRole("button", { name: "vs previous" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("All enquiries this period against the same point of the previous period")).toBeVisible()
   for (const [tab, title] of [["Sources", "Conversions by source"], ["Pipeline", "Candidate stage performance"], ["Income", "Income by currency"]] as const) {
     await tabs.getByRole("tab", { name: tab }).click()
     await expect(tabs.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true")

@@ -6,7 +6,8 @@ import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup 
 import { LatestImports } from "@/components/dashboard/latest-imports"
 import { NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
-import { HeroChip, PageHero } from "@/components/page-hero"
+import { PageHero } from "@/components/page-hero"
+import { DashboardGlance, Takeaway } from "@/components/dashboard/glance"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -14,7 +15,7 @@ import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { NAV } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
-import { PRESETS, type SearchParams } from "@/lib/period"
+import type { SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboard } from "@/lib/reporting/reports"
 import { DashboardCharts } from "./dashboard-charts"
@@ -66,13 +67,16 @@ function Info({ label, children, prefix }: { label: string; children: React.Reac
   )
 }
 
-function SectionHeading({ id, title, description, children }: { id: string; title: string; description: string; children?: React.ReactNode }) {
+function SectionHeading({ id, title, description, badge, children }: { id: string; title: string; description: string; badge?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
       <div className="min-w-0">
-        <h2 id={id} className="text-section-title text-foreground">
-          {title}
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id={id} className="text-section-title text-foreground">
+            {title}
+          </h2>
+          {badge}
+        </div>
         <p className="text-body-sm text-muted-foreground">{description}</p>
       </div>
       {children}
@@ -85,7 +89,6 @@ async function Dashboard({ searchParams }: Props) {
   const d = dashboard(ctx.engine, ctx.range)
   const k = d.kpis
   const denied = ctx.sp.denied === "1"
-  const periodLabel = PRESETS.find((p) => p.value === ctx.preset)?.label ?? "Custom dates"
   const periodName = formatRangeShort(ctx.range)
 
   // Money is shown per currency – never combined. The base currency leads; others go to the footer.
@@ -100,13 +103,7 @@ async function Dashboard({ searchParams }: Props) {
         eyebrow={formatLongDate(ctx.today)}
         title="Dashboard"
         subtitle={periodName}
-        chips={
-          <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} />
-            <HeroChip label="Period" value={periodLabel} />
-            {withTarget && <HeroChip label="Income vs target" value={formatPct(withTarget.achievement)} />}
-          </>
-        }
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
         action={<QuickActionsMenu groups={quickActions(ctx.user.role)} />}
       />
@@ -120,8 +117,20 @@ async function Dashboard({ searchParams }: Props) {
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
+          <DashboardGlance d={d} />
           <section aria-labelledby="kpi-pipeline" className="flex flex-col gap-3">
-            <SectionHeading id="kpi-pipeline" title="Enquiries and conversion" description="New leads by enquiry date, compared with the previous period of equal length">
+            <SectionHeading
+              id="kpi-pipeline"
+              title="Enquiries and conversion"
+              description="New leads by enquiry date, compared with the previous period of equal length"
+              badge={
+                <Takeaway
+                  kind="growth"
+                  value={k.candidateEnquiries.value + k.employerEnquiries.value + k.hrEnquiries.value}
+                  previous={k.candidateEnquiries.previous + k.employerEnquiries.previous + k.hrEnquiries.previous}
+                />
+              }
+            >
               <MethodologyDialog
                 items={[
                   { term: "Enquiries", definition: "Leads whose enquiry date falls in the selected period, split into candidates, employers and other HR services." },
@@ -184,7 +193,12 @@ async function Dashboard({ searchParams }: Props) {
           </section>
 
           <section aria-labelledby="kpi-outcomes" className="flex flex-col gap-3">
-            <SectionHeading id="kpi-outcomes" title="Outcomes and income" description="Joins, placements and money collected by payment date" />
+            <SectionHeading
+              id="kpi-outcomes"
+              title="Outcomes and income"
+              description="Joins, placements and money collected by payment date"
+              badge={<Takeaway kind="outcome" value={k.candidatesJoined.value + k.employerPlacements.value} previous={k.candidatesJoined.previous + k.employerPlacements.previous} />}
+            />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard
                 label="Candidates joined"

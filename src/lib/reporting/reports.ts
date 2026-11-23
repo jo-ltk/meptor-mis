@@ -142,7 +142,15 @@ export function dashboard(m: MisEngine, r: Range) {
     other: m.enquiries(r, { type: t, platform: "other" }).length,
   }))
   const platformTotals = PLATFORMS.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], enquiries: m.enquiries(r, { platform: pl }).length }))
+  // Total enquiries per bucket against the matching bucket of the previous period (aligned by position).
+  const prevBuckets = bucketRanges(prev, m.settings.weekStartDay)
+  const compareTrend = buckets.map((b, i) => ({
+    label: b.label,
+    current: m.enquiries(b.range).length,
+    previous: prevBuckets[i] ? m.enquiries(prevBuckets[i].range).length : 0,
+  }))
   const platformConversions = PLATFORMS.map((pl) => ({
+    key: pl,
     platform: PLATFORM_LABEL[pl],
     enquiries: m.enquiries(r, { platform: pl }).length,
     converted: LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t), { platform: pl }).length : 0), 0),
@@ -178,6 +186,7 @@ export function dashboard(m: MisEngine, r: Range) {
     moneyPrev,
     enquiryTrend,
     platformTrend,
+    compareTrend,
     platformByType,
     platformTotals,
     platformConversions,
