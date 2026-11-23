@@ -306,6 +306,12 @@
 
 /* Printing (Weekly / Monthly MIS → "Save as PDF") */
 @media print {
+  /* Collapsed report sections (ui-sdk Collapsible, hidden="until-found") always print in full. */
+  [data-slot="collapsible-panel"][hidden] {
+    display: block !important;
+    height: auto !important;
+    content-visibility: visible !important;
+  }
   [data-slot="sidebar"],
   [data-print="hide"] {
     display: none !important;
@@ -319,6 +325,15 @@
   .hero-surface {
     background: none !important;
     color: black !important;
+    /* Hero text uses the light-on-dark hero tokens directly; switch them to ink for paper. */
+    --hero-foreground: black;
+    --hero-muted: #4b5563;
+    --hero-chip: transparent;
+    --hero-line: #d1d5db;
+    --color-hero-foreground: black;
+    --color-hero-muted: #4b5563;
+    --color-hero-chip: transparent;
+    --color-hero-line: #d1d5db;
   }
 }
 

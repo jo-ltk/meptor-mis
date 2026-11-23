@@ -194,6 +194,37 @@ export function dashboard(m: MisEngine, r: Range) {
 }
 export type DashboardData = ReturnType<typeof dashboard>
 
+type Compared = { value: number; previous: number }
+type ComparedRate = { value: number | null; previous: number | null }
+export type PlatformFigures = { enquiries: Compared; converted: Compared; conversionRate: ComparedRate; overdueFollowUps: number }
+
+/**
+ * Google / Meta / Other headline for a period and the period of equal length before it. Read-only: built from
+ * the same engine calls as `dashboard()` (enquiries, won stage reached) and `weekly()` (overdue follow-ups), so
+ * the numbers always agree with those reports.
+ */
+export function platformSummary(m: MisEngine, r: Range) {
+  const prev = previousRange(r)
+  const figures = (platform: Platform | null): PlatformFigures => {
+    const f = { platform }
+    const enq = (rr: Range) => m.enquiries(rr, f).length
+    const won = (rr: Range) => LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(rr, m.wonStage(t), f).length : 0), 0)
+    const enquiries = { value: enq(r), previous: enq(prev) }
+    const converted = { value: won(r), previous: won(prev) }
+    return {
+      enquiries,
+      converted,
+      conversionRate: { value: pct(converted.value, enquiries.value), previous: pct(converted.previous, enquiries.previous) },
+      overdueFollowUps: m.followUpsOverdue(r, f).length,
+    }
+  }
+  const platforms = PLATFORMS.map((platform) => ({ platform, label: PLATFORM_LABEL[platform], ...figures(platform) }))
+  const total = figures(null)
+  const other = platforms.find((p) => p.platform === "other")!
+  return { range: r, previous: prev, platforms, total, otherShare: pct(other.enquiries.value, total.enquiries.value) }
+}
+export type PlatformSummary = ReturnType<typeof platformSummary>
+
 export function hrServicePerformance(m: MisEngine, r: Range) {
   const won = m.wonStage("hr_service")
   const types = [...new Set(m.leadsOf({ type: "hr_service" }).map((l) => l.serviceType || "Not specified"))].sort()

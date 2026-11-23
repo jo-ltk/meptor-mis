@@ -5,6 +5,24 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // UI SDK only: files already migrated to src/components/sdk must not import shadcn parts again.
+  // Add files here as each redesign phase migrates them; once every file is listed, apply it to src/**.
+  {
+    files: [
+      "src/components/sdk/**",
+      "src/components/report-actions.tsx",
+      "src/components/data-freshness.tsx",
+      "src/components/empty-state.tsx",
+      "src/components/business-development/mis-block.tsx",
+      "src/app/(app)/weekly/**",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["@/components/ui/*"], message: "Use the ui-sdk based components in @/components/sdk instead of shadcn/ui." }] },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

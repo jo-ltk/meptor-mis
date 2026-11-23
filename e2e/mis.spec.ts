@@ -119,7 +119,7 @@ test("empty database shows a helpful empty state", async ({ page }) => {
   await login(page, ADMIN)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   await expect(page.getByText("No data yet")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Upload an Excel file" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Upload an Excel file" })).toBeVisible()
 })
 
 test("Excel/CSV import: upload, map columns, map an unknown stage, review, confirm", async ({ page }) => {

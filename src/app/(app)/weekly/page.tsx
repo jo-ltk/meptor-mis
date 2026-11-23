@@ -1,26 +1,29 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import { InfoIcon, TriangleAlertIcon, UsersIcon } from "lucide-react"
+import Link from "next/link"
+import { CircleCheckIcon, UsersIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
+import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { EmptyState, NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
-import { HeroChip, PageHero } from "@/components/page-hero"
+import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { ExportButtons, PeriodStepper } from "@/components/report-actions"
-import { SectionTable } from "@/components/report-tables"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { BdMISBlock } from "@/components/business-development/mis-block"
+import { Badge } from "@/components/sdk/badge"
+import { Disclosure } from "@/components/sdk/disclosure"
+import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
+import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
+import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
+import { bdReport } from "@/lib/business-development/service"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
-import { BdMISBlock } from "@/components/business-development/mis-block"
-import { bdReport } from "@/lib/business-development/service"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
+import { can } from "@/lib/permissions"
 import { resolveWeek } from "@/lib/report-periods"
-import { weekly } from "@/lib/reporting/reports"
+import { basisNote, platformSummary, weekly, type ReportSection } from "@/lib/reporting/reports"
 
 export const metadata: Metadata = { title: "Weekly MIS" }
 
@@ -28,9 +31,22 @@ type Props = { searchParams: Promise<SearchParams> }
 
 const WEEKDAY = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
+/** Plain-language titles; the Weekly Update Sheet code stays as a small tag. */
+const SECTION_TITLE: Record<string, string> = {
+  candidate: "Candidate leads",
+  employer: "Employer leads",
+  hr_service: "HR service leads",
+  performance: "Conversions by source",
+  followups: "Follow-ups",
+  income: "Income",
+}
+
+/** "Other" above this share of enquiries suggests lead sources that should be mapped to Google or Meta. */
+const OTHER_SHARE_WARNING = 20
+
 export default function WeeklyPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={0} charts={4} />}>
+    <Suspense fallback={<PageSkeleton cards={4} charts={2} />}>
       <Content {...props} />
     </Suspense>
   )
@@ -40,21 +56,24 @@ async function Content({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
   const w = resolveWeek(first(ctx.sp.week), ctx.today, ctx.settings.weekStartDay)
   const rep = weekly(ctx.engine, w.range)
+  const summary = platformSummary(ctx.engine, w.range)
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   const bd = await bdReport(w.range.from, w.range.to)
   const hasBd = bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0
+  const section = (id: string) => rep.sections.find((s) => s.id === id)
+  const leadSections = ["candidate", "employer", "hr_service", "performance"].map(section).filter((s): s is ReportSection => !!s)
+  const otherSections = ["followups", "income"].map(section).filter((s): s is ReportSection => !!s)
+  const overdue = summary.platforms.filter((p) => p.overdueFollowUps > 0)
+  const otherHigh = summary.otherShare !== null && summary.otherShare >= OTHER_SHARE_WARNING
+  const attention = rep.stale || overdue.length > 0 || otherHigh
+
   return (
     <PageContainer>
       <PageHero
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
-        chips={
-          <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} />
-            <HeroChip label="Weeks start on" value={WEEKDAY[ctx.settings.weekStartDay]} />
-            <HeroChip label="Time zone" value={ctx.settings.timeZone} />
-          </>
-        }
+        subtitle="Google and Meta leads this week"
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
         action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}`} canExport={ctx.canExport} />}
       />
@@ -62,151 +81,213 @@ async function Content({ searchParams }: Props) {
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
-          {hasRecruitment && <>
-          {rep.stale && (
-            <Alert variant="warning">
-              <TriangleAlertIcon />
-              <AlertDescription>
-                <span>
-                  <strong>The latest import is from {formatDate(rep.lastImportDate)},</strong> before the end of this week. Upload a newer export so stage changes for the whole week are included.
-                </span>
-              </AlertDescription>
-            </Alert>
-          )}
-          <div className="grid gap-1">
-            <h2 className="text-xl font-semibold">Recruitment</h2>
-            <p className="flex items-start gap-2 text-caption text-muted-foreground">
-              <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>Follows the Weekly Update Sheet. Enquiries are counted by enquiry date; each stage counts once, in the week a lead first reached it (or a later stage); income by payment date; currencies are never mixed.</span>
-            </p>
-          </div>
-          <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-            {rep.sections.map((s) => (
-              <SectionTable key={s.id} section={s} />
-            ))}
-          </div>
-          <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>C2. HR service enquiries received</CardTitle>
-                <CardDescription>Employer, location, service and current status</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {rep.hrDetails.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Employer</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Service</TableHead>
-                        <TableHead>Source</TableHead>
-                        <TableHead>Stage</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rep.hrDetails.map((h, i) => (
-                        <TableRow key={i}>
-                          <TableCell className="min-w-44 whitespace-normal">
-                            <span className="font-medium">{h.name}</span>
-                            {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap">{formatDate(h.date)}</TableCell>
-                          <TableCell>{h.service ?? "—"}</TableCell>
-                          <TableCell>
-                            <Badge variant={h.platform === "Google" ? "secondary" : "outline"}>{h.platform}</Badge>
-                          </TableCell>
-                          <TableCell className="whitespace-normal">
-                            <Badge variant="outline">{h.stage}</Badge>
-                            {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <EmptyState bordered={false} className="py-8" title="No HR service enquiries this week" description="New HR service enquiries appear here once they are imported." />
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>C3. Non-conversion reasons</CardTitle>
-                <CardDescription>Leads that became lost / not converted this week</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {rep.nonConversion.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Lead type</TableHead>
-                        <TableHead>Reason</TableHead>
-                        <TableHead className="text-right">Leads</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rep.nonConversion.map((r, i) => (
-                        <TableRow key={i}>
-                          <TableCell>{LEAD_TYPE_LABEL[r.type]}</TableCell>
-                          <TableCell className="whitespace-normal">{r.reason}</TableCell>
-                          <TableCell className="text-right font-medium">{formatInt(r.count)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <EmptyState bordered={false} className="py-8" title="No leads were lost this week" />
-                )}
-              </CardContent>
-            </Card>
-            <Card className="xl:col-span-2">
-              <CardHeader>
-                <CardTitle>G. Team performance</CardTitle>
-                <CardDescription>By the &quot;assigned to&quot; value in the CRM export</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {rep.people.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Person</TableHead>
-                        <TableHead>Team</TableHead>
-                        <TableHead className="text-right">New leads</TableHead>
-                        <TableHead className="text-right">Conversions</TableHead>
-                        <TableHead className="text-right">Open workload</TableHead>
-                        <TableHead className="text-right">Overdue follow-ups</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rep.people.map((p, i) => (
-                        <TableRow key={i}>
-                          <TableCell className="font-medium">{p.person}</TableCell>
-                          <TableCell className="text-muted-foreground">{p.team}</TableCell>
-                          <TableCell className="text-right tabular-nums">{formatInt(p.newLeads)}</TableCell>
-                          <TableCell className="text-right">{formatInt(p.conversions)}</TableCell>
-                          <TableCell className="text-right">{formatInt(p.open)}</TableCell>
-                          <TableCell className={p.overdue ? "text-right font-medium text-destructive" : "text-right"}>{formatInt(p.overdue)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <EmptyState
-                    bordered={false}
-                    className="py-8"
-                    icon={UsersIcon}
-                    title="No team data"
-                    description="There are no “assigned to” values in the imported data. Map the column during the next Excel import to see team performance."
+          {hasRecruitment && (
+            <>
+              <section aria-labelledby="weekly-headline" className="flex flex-col gap-3">
+                <SectionHeading id="weekly-headline" title="Google vs Meta this week" description="New lead enquiries and conversions by source, compared with last week">
+                  <MethodologyDialog
+                    description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."
+                    items={[
+                      { term: "Google, Meta and Other", definition: "Each lead's source is mapped to Google, Meta or Other in Settings → Lead sources. Other covers every source not mapped to Google or Meta." },
+                      { term: "Enquiries", definition: "Leads whose enquiry date falls in the week (candidates, employers and HR services together)." },
+                      { term: "Converted", definition: "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted." },
+                      { term: "Conversion rate", definition: "Converted ÷ enquiries in the same week." },
+                      { term: "Overdue follow-ups", definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data)." },
+                    ]}
+                    note={
+                      <>
+                        Weeks start on {WEEKDAY[ctx.settings.weekStartDay]}; dates use the {ctx.settings.timeZone} time zone. {basisNote(ctx.engine.dataBasis(w.range))} Each stage
+                        counts once, in the week a lead first reached it (or a later stage); income uses payment date and currencies are never mixed.
+                      </>
+                    }
                   />
+                </SectionHeading>
+                <PlatformHeadline summary={summary} noun="week" />
+              </section>
+
+              <section aria-labelledby="weekly-attention" className="flex flex-col gap-3">
+                <SectionHeading id="weekly-attention" title="Needs attention" />
+                {attention ? (
+                  <div className="grid gap-2">
+                    {rep.stale && (
+                      <Notice tone="warning">
+                        <strong>The latest import is from {formatDate(rep.lastImportDate)},</strong> before the end of this week. Upload a newer export so stage changes for the whole week are
+                        included.
+                      </Notice>
+                    )}
+                    {overdue.length > 0 && (
+                      <Notice tone="destructive">
+                        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          <strong>
+                            {formatInt(summary.total.overdueFollowUps)} overdue follow-up{summary.total.overdueFollowUps === 1 ? "" : "s"}
+                          </strong>
+                          {overdue.map((p) => (
+                            <span key={p.platform} className="inline-flex items-center gap-1.5">
+                              <PlatformLabel platform={p.platform} label={p.label} className="text-current" />
+                              {formatInt(p.overdueFollowUps)}
+                            </span>
+                          ))}
+                          <Link href="/candidates" className="underline underline-offset-4">
+                            Open the lead lists
+                          </Link>
+                        </span>
+                      </Notice>
+                    )}
+                    {otherHigh && (
+                      <Notice tone="info">
+                        <strong>{formatPct(summary.otherShare)} of this week&apos;s enquiries are from sources not mapped to Google or Meta.</strong>{" "}
+                        {can(ctx.user.role, "settings:manage") ? (
+                          <>
+                            Check the source mapping in{" "}
+                            <Link href="/admin/settings" className="underline underline-offset-4">
+                              Settings (Sources tab)
+                            </Link>
+                            .
+                          </>
+                        ) : (
+                          "An administrator can map them in Settings → Lead sources."
+                        )}
+                      </Notice>
+                    )}
+                  </div>
+                ) : (
+                  <Notice icon={CircleCheckIcon}>Nothing needs attention: data is up to date, no follow-ups are overdue and almost every lead is attributed to Google or Meta.</Notice>
                 )}
-                {rep.services.length > 0 && (
-                  <p className="mt-4 text-caption text-muted-foreground">
-                    HR services this week: {rep.services.map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)})`).join(" · ")}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-          </>}
+              </section>
+
+              <section aria-labelledby="weekly-leads" className="flex flex-col gap-3">
+                <SectionHeading id="weekly-leads" title="Leads by source" description="Every stage split into Google, Meta and Other – the rows of the Weekly Update Sheet" />
+                <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
+                  {leadSections.map((s) => (
+                    <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
+                  ))}
+                </div>
+              </section>
+
+              {otherSections.length > 0 && (
+                <section aria-labelledby="weekly-followups" className="flex flex-col gap-3">
+                  <SectionHeading id="weekly-followups" title="Follow-ups and income" />
+                  <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
+                    {otherSections.map((s) => (
+                      <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <Disclosure
+                id="lead-details"
+                title="Lead details"
+                summary={`${formatInt(rep.hrDetails.length)} HR service enquiries · ${formatInt(rep.nonConversion.reduce((a, r) => a + r.count, 0))} leads lost · ${formatInt(rep.people.length)} people in team performance`}
+              >
+                <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
+                  <Panel title="HR service enquiries received" code="C2" description="Employer, location, service and current status">
+                    {rep.hrDetails.length ? (
+                      <Table>
+                        <THead>
+                          <Tr>
+                            <Th>Employer</Th>
+                            <Th>Date</Th>
+                            <Th>Service</Th>
+                            <Th>Source</Th>
+                            <Th>Stage</Th>
+                          </Tr>
+                        </THead>
+                        <TBody>
+                          {rep.hrDetails.map((h, i) => (
+                            <Tr key={i}>
+                              <Td className="min-w-44 whitespace-normal">
+                                <span className="font-medium">{h.name}</span>
+                                {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
+                              </Td>
+                              <Td>{formatDate(h.date)}</Td>
+                              <Td>{h.service ?? "—"}</Td>
+                              <Td>
+                                <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
+                              </Td>
+                              <Td className="whitespace-normal">
+                                <Badge variant="outline">{h.stage}</Badge>
+                                {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
+                              </Td>
+                            </Tr>
+                          ))}
+                        </TBody>
+                      </Table>
+                    ) : (
+                      <EmptyState bordered={false} className="py-8" title="No HR service enquiries this week" description="New HR service enquiries appear here once they are imported." />
+                    )}
+                  </Panel>
+                  <Panel title="Non-conversion reasons" code="C3" description="Leads that became lost / not converted this week">
+                    {rep.nonConversion.length ? (
+                      <Table>
+                        <THead>
+                          <Tr>
+                            <Th>Lead type</Th>
+                            <Th>Reason</Th>
+                            <Th numeric>Leads</Th>
+                          </Tr>
+                        </THead>
+                        <TBody>
+                          {rep.nonConversion.map((r, i) => (
+                            <Tr key={i}>
+                              <Td>{LEAD_TYPE_LABEL[r.type]}</Td>
+                              <Td className="whitespace-normal">{r.reason}</Td>
+                              <Td numeric className="font-medium">{formatInt(r.count)}</Td>
+                            </Tr>
+                          ))}
+                        </TBody>
+                      </Table>
+                    ) : (
+                      <EmptyState bordered={false} className="py-8" title="No leads were lost this week" />
+                    )}
+                  </Panel>
+                  <Panel title="Team performance" code="G" description="By the “assigned to” value in the CRM export" className="xl:col-span-2">
+                    {rep.people.length ? (
+                      <Table>
+                        <THead>
+                          <Tr>
+                            <Th>Person</Th>
+                            <Th>Team</Th>
+                            <Th numeric>New leads</Th>
+                            <Th numeric>Conversions</Th>
+                            <Th numeric>Open workload</Th>
+                            <Th numeric>Overdue follow-ups</Th>
+                          </Tr>
+                        </THead>
+                        <TBody>
+                          {rep.people.map((p, i) => (
+                            <Tr key={i}>
+                              <Td className="font-medium">{p.person}</Td>
+                              <Td className="text-muted-foreground">{p.team}</Td>
+                              <Td numeric>{formatInt(p.newLeads)}</Td>
+                              <Td numeric>{formatInt(p.conversions)}</Td>
+                              <Td numeric>{formatInt(p.open)}</Td>
+                              <Td numeric className={p.overdue ? "font-medium text-destructive" : undefined}>
+                                {formatInt(p.overdue)}
+                              </Td>
+                            </Tr>
+                          ))}
+                        </TBody>
+                      </Table>
+                    ) : (
+                      <EmptyState
+                        bordered={false}
+                        className="py-8"
+                        icon={UsersIcon}
+                        title="No team data"
+                        description="There are no “assigned to” values in the imported data. Map the column during the next Excel import to see team performance."
+                      />
+                    )}
+                    {rep.services.length > 0 && (
+                      <p className="mt-4 text-caption text-muted-foreground">
+                        HR services this week: {rep.services.map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)})`).join(" · ")}
+                      </p>
+                    )}
+                  </Panel>
+                </div>
+              </Disclosure>
+            </>
+          )}
           <BdMISBlock report={bd} />
         </>
       )}

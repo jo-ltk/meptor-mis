@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { DEFAULT_STAGES } from "@/lib/config/defaults"
 import type { LeadType } from "@/lib/domain"
 import { MisEngine, type EngineInput, type REvent, type RLead, type RStage } from "@/lib/reporting/engine"
-import { dashboard, funnel, monthly, weekly } from "@/lib/reporting/reports"
+import { dashboard, funnel, monthly, platformSummary, weekly } from "@/lib/reporting/reports"
 
 // Build stage definitions exactly like the database bootstrap does.
 let id = 0
@@ -264,5 +264,37 @@ describe("report builders use the same engine numbers", () => {
     const r = monthly(m, "2026-11-15")
     const total = r.rows.find((x) => x.label === "Total enquiries")!
     expect(total).toMatchObject({ current: 4, previous: 0, change: 4, changePct: null, ytd: 4 })
+  })
+  it("platform summary agrees with the dashboard, weekly and monthly numbers", () => {
+    const s = platformSummary(m, W1)
+    const by = Object.fromEntries(s.platforms.map((p) => [p.platform, p]))
+    expect(by.google.enquiries).toEqual({ value: 1, previous: 0 })
+    expect(by.meta.enquiries).toEqual({ value: 2, previous: 0 })
+    expect(by.other.enquiries).toEqual({ value: 1, previous: 0 })
+    expect(by.meta.converted.value).toBe(1) // M1 joined; E1 is not at the won stage
+    expect(by.other.converted.value).toBe(1) // H1 converted
+    expect(by.meta.conversionRate.value).toBe(50)
+    expect(s.total).toMatchObject({ enquiries: { value: 4, previous: 0 }, converted: { value: 2, previous: 0 } })
+    expect(s.otherShare).toBe(25)
+    // Same numbers as the dashboard platform totals and conversions…
+    const d = dashboard(m, W1)
+    expect(s.platforms.map((p) => p.enquiries.value)).toEqual(d.platformTotals.map((p) => p.enquiries))
+    expect(s.platforms.map((p) => p.converted.value)).toEqual(d.platformConversions.map((p) => p.converted))
+    // …as the weekly "Total enquiries" platform cells…
+    const totals = weekly(m, W1).sections.flatMap((x) => (x.kind === "platform" && x.rows[0]?.label === "Total enquiries" ? [x.rows[0]] : []))
+    for (const p of ["google", "meta", "other"] as const) expect(by[p].enquiries.value).toBe(totals.reduce((a, r) => a + (r[p] ?? 0), 0))
+    // …and as the monthly Google / Meta rows for the same month.
+    const month = monthly(m, "2026-11-15")
+    const nov = platformSummary(m, { from: "2026-11-01", to: "2026-11-30" })
+    const nb = Object.fromEntries(nov.platforms.map((p) => [p.platform, p]))
+    expect(month.rows.find((x) => x.label === "Google enquiries")?.current).toBe(nb.google.enquiries.value)
+    expect(month.rows.find((x) => x.label === "Meta enquiries")?.current).toBe(nb.meta.enquiries.value)
+    expect(month.rows.find((x) => x.label === "Conversions from Meta")?.current).toBe(nb.meta.converted.value)
+    // Previous period is the week before; overdue follow-ups match the follow-up section.
+    const next = platformSummary(m, W2)
+    expect(next.total.enquiries).toEqual({ value: 0, previous: 4 })
+    expect(next.otherShare).toBeNull()
+    const followups = weekly(m, W1).sections.find((x) => x.id === "followups")!.rows.find((r) => r.label === "Overdue follow-ups")!
+    for (const p of ["google", "meta", "other"] as const) expect(by[p].overdueFollowUps).toBe(followups[p] ?? 0)
   })
 })

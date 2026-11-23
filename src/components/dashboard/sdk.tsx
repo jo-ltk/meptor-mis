@@ -156,7 +156,15 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
 }
 
 /** "How these figures work" – metric definitions in a dialog. */
-export function MethodologyDialog({ items, note }: { items: { term: string; definition: React.ReactNode }[]; note?: React.ReactNode }) {
+export function MethodologyDialog({
+  items,
+  note,
+  description = "Every figure on the dashboard is computed from your imported CRM and income data for the selected period.",
+}: {
+  items: { term: string; definition: React.ReactNode }[]
+  note?: React.ReactNode
+  description?: React.ReactNode
+}) {
   return (
     <Dialog>
       <DialogTrigger className={cn("inline-flex items-center gap-1 rounded-md text-caption font-medium text-primary underline-offset-4 hover:underline", FOCUS)}>
@@ -173,7 +181,7 @@ export function MethodologyDialog({ items, note }: { items: { term: string; defi
         <div className="border-b border-border px-6 pt-5 pb-4">
           <DialogTitle className="text-section-title">How these figures are calculated</DialogTitle>
           <DialogDescription className="mt-1 text-body-sm text-muted-foreground">
-            Every figure on the dashboard is computed from your imported CRM and income data for the selected period.
+            {description}
           </DialogDescription>
         </div>
         <dl className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">

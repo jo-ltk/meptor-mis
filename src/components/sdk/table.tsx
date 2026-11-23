@@ -1,0 +1,43 @@
+import { cn } from "@/lib/utils"
+
+/**
+ * Plain-HTML data table with Meptor tokens. Wide tables scroll inside their own container so the page never
+ * scrolls sideways. Server-safe. `numeric` right-aligns figures.
+ */
+export function Table({ className, containerClassName, ...props }: React.ComponentProps<"table"> & { containerClassName?: string }) {
+  return (
+    <div className={cn("relative w-full overflow-x-auto", containerClassName)}>
+      <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
+    </div>
+  )
+}
+
+export function THead({ className, ...props }: React.ComponentProps<"thead">) {
+  return <thead className={cn("[&_tr]:border-0 [&_tr]:bg-muted [&_tr]:hover:bg-muted", className)} {...props} />
+}
+
+export function TBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return <tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />
+}
+
+export function Tr({ className, ...props }: React.ComponentProps<"tr">) {
+  return <tr className={cn("border-b transition-colors duration-150 hover:bg-accent/60", className)} {...props} />
+}
+
+export function Th({ className, numeric, ...props }: React.ComponentProps<"th"> & { numeric?: boolean }) {
+  return (
+    <th
+      scope="col"
+      className={cn(
+        "h-10 px-4 text-left align-middle text-xs font-medium tracking-[0.01em] whitespace-nowrap text-muted-foreground first:rounded-l-md last:rounded-r-md",
+        numeric && "text-right",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+export function Td({ className, numeric, ...props }: React.ComponentProps<"td"> & { numeric?: boolean }) {
+  return <td className={cn("h-11 px-4 py-2.5 align-middle whitespace-nowrap tabular-nums", numeric && "text-right", className)} {...props} />
+}

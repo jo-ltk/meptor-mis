@@ -1,5 +1,5 @@
 import { HeroChip } from "@/components/page-hero"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Hint } from "@/components/sdk/hint"
 import { daysBetween, formatDate, type ISODate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 
@@ -15,15 +15,9 @@ export function DataFreshness({ imports, today }: { imports: Freshness; today: I
   const age = daysBetween(latest, today)
   const stale = age > 8
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button type="button" className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-hero" />
-        }
-      >
-        <HeroChip label={stale ? "Data is old · as of" : "Data as of"} value={formatDate(latest)} tone={stale ? "warning" : "success"} />
-      </TooltipTrigger>
-      <TooltipContent>
+    <Hint
+      className="focus-visible:ring-hero-foreground focus-visible:ring-offset-hero"
+      content={
         <div className="grid gap-1 text-xs">
           <span className="font-medium">Last successful import per data type</span>
           {imports.map((i) => (
@@ -33,7 +27,9 @@ export function DataFreshness({ imports, today }: { imports: Freshness; today: I
           ))}
           {stale && <span>The newest data is {age} days old – snapshot figures may be out of date.</span>}
         </div>
-      </TooltipContent>
-    </Tooltip>
+      }
+    >
+      <HeroChip label={stale ? "Data is old · as of" : "Data as of"} value={formatDate(latest)} tone={stale ? "warning" : "success"} />
+    </Hint>
   )
 }
