@@ -486,6 +486,45 @@ async function _dashboardData() {
     const collected = allocations.filter((x) => x.payment.currency === currency && x.payment.paymentDate === todayDate && !x.payment.reversesPaymentId).reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
     return { currency, invoicedMinor: inv.reduce((sum, x) => sum + x.amountMinor, 0), collectedMinor: collected, outstandingMinor: outstanding }
   })
+  // Chart series: last 6 calendar months (IST), money in major units per currency - currencies are never combined.
+  const months = lastMonths(todayDate, 6)
+  const monthOf = (date: string) => date.slice(0, 7)
+  const sourceName = new Map(sources.map((x) => [x.id, x.name]))
+  const serviceName = new Map(services.map((x) => [x.id, x.name]))
+  const sourceTotals = new Map<string, number>()
+  for (const e of enquiries) { const n = (e.leadSourceId && sourceName.get(e.leadSourceId)) || "Unspecified"; sourceTotals.set(n, (sourceTotals.get(n) ?? 0) + 1) }
+  const rankedSources = [...sourceTotals.entries()].sort((a, b) => b[1] - a[1])
+  const topSources = rankedSources.slice(0, rankedSources.length > 5 ? 4 : 5).map(([n]) => n)
+  const sourceBucket = (e: (typeof enquiries)[number]) => { const n = (e.leadSourceId && sourceName.get(e.leadSourceId)) || "Unspecified"; return topSources.includes(n) ? n : "Other" }
+  const sourceSeries = [...topSources, ...(rankedSources.length > 5 ? ["Other"] : [])].map((label, i) => ({ key: `s${i + 1}`, label }))
+  const enquiryTrend = months.map((m) => {
+    const row: Record<string, string | number> = { label: m.label }
+    for (const s of sourceSeries) row[s.key] = enquiries.filter((e) => monthOf(e.enquiryDate) === m.key && sourceBucket(e) === s.label).length
+    return row
+  })
+  const moneyTrend = months.map((m) => {
+    const row: Record<string, string | number> = { label: m.label }
+    for (const c of currencyList) {
+      row[`invoiced_${c}`] = invoices.filter((x) => x.currency === c && monthOf(x.invoiceDate) === m.key).reduce((a, x) => a + x.amountMinor, 0) / 100
+      row[`collected_${c}`] = allocations.filter((x) => x.payment.currency === c && monthOf(x.payment.paymentDate) === m.key).reduce((a, x) => a + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0) / 100
+    }
+    return row
+  })
+  const nonDraftQuotes = quotes.filter((x) => x.status !== "Draft")
+  const pipeline = [
+    ["Enquiries", enquiries.length],
+    ["Interested or later", enquiries.filter((x) => ["Interested", "Quoted", "Work Confirmed"].includes(x.status)).length],
+    ["Quotes sent", nonDraftQuotes.length],
+    ["Quotes accepted", quotes.filter((x) => x.status === "Accepted").length],
+    ["Work orders", work.length],
+    ["Work completed", work.filter((x) => x.status === "Completed").length],
+    ["Invoices", invoices.length],
+  ].map(([label, total]) => ({ label: label as string, total: total as number, pctOfEnquiries: enquiries.length ? Math.round(((total as number) / enquiries.length) * 100) : null }))
+  const statusBreakdown = ENQUIRY_STATUSES.map((status) => ({ status, enquiries: enquiries.filter((x) => x.status === status).length }))
+  const serviceRows = [...new Set(enquiries.map((e) => (e.serviceTypeId && serviceName.get(e.serviceTypeId)) || "Unspecified"))].map((service) => {
+    const ids = new Set(enquiries.filter((e) => ((e.serviceTypeId && serviceName.get(e.serviceTypeId)) || "Unspecified") === service).map((e) => e.id))
+    return { service, enquiries: ids.size, quoted: new Set(nonDraftQuotes.filter((q) => ids.has(q.enquiryId)).map((q) => q.enquiryId)).size }
+  }).sort((a, b) => b.enquiries - a.enquiries).slice(0, 8)
   return {
     today: todayDate,
     counts: {
@@ -504,7 +543,17 @@ async function _dashboardData() {
     currencies: currencyList,
     services: services.filter((x) => x.active),
     sources: sources.filter((x) => x.active),
+    charts: { enquiryTrend, sourceSeries, sourceTotals: rankedSources.map(([label, value]) => ({ label, value })), moneyTrend, pipeline, statusBreakdown, serviceRows },
   }
+}
+
+/** The last `n` calendar months ending with the month of `isoDate`, oldest first. */
+function lastMonths(isoDate: string, n: number) {
+  const [y, m] = isoDate.split("-").map(Number)
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1))
+    return { key: d.toISOString().slice(0, 7), label: d.toLocaleString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" }) }
+  })
 }
 
 function localDate(date: Date) {
