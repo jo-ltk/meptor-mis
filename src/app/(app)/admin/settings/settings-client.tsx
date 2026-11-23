@@ -10,11 +10,12 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { AppSettings } from "@/lib/config/defaults"
+import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
 import { formatDate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, LEAD_TYPE_LABEL, LEAD_TYPES, LOOKUP_LIST_LABEL, LOOKUP_LISTS, PLATFORM_LABEL, PLATFORMS, STAGE_CATEGORY_LABEL, type DataType, type LeadType, type StageCategory } from "@/lib/domain"
 import {
@@ -28,6 +29,7 @@ import {
   deleteSourceAlias,
   deleteStageAlias,
   moveStage,
+  saveInvoiceIssuer,
   saveReportingSettings,
   saveSource,
   toggleLookup,
@@ -578,6 +580,94 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
   )
 }
 
+type IssuerTextKey = Exclude<keyof InvoiceIssuer, "logo" | "logoWidth">
+const ISSUER_FIELDS: { key: IssuerTextKey; label: string; placeholder?: string; multiline?: boolean; wide?: boolean }[] = [
+  { key: "name", label: "Business name", wide: true },
+  { key: "address", label: "Address", multiline: true, wide: true },
+  { key: "phone", label: "Phone" },
+  { key: "email", label: "Email" },
+  { key: "website", label: "Website" },
+  { key: "gstin", label: "GSTIN", placeholder: "15 characters" },
+  { key: "pan", label: "PAN", placeholder: "ABCDE1234F" },
+  { key: "bankName", label: "Bank name" },
+  { key: "accountName", label: "Account name" },
+  { key: "accountNumber", label: "Account number" },
+  { key: "ifsc", label: "IFSC", placeholder: "HDFC0001234" },
+  { key: "branch", label: "Branch" },
+  { key: "upiId", label: "UPI ID" },
+  { key: "paymentTerms", label: "Payment terms", placeholder: "e.g. Payment due within 15 days of the invoice date.", multiline: true, wide: true },
+  { key: "notes", label: "Notes on every invoice", multiline: true, wide: true },
+]
+
+const LOGO_MAX_BYTES = 300 * 1024
+
+function LogoField({ logo, width, onChange }: { logo: string; width: number; onChange: (logo: string, width: number) => void }) {
+  const pick = (file: File | undefined) => {
+    if (!file) return
+    if (!["image/png", "image/jpeg"].includes(file.type)) return void toast.error("Upload the logo as a PNG or JPEG image.")
+    if (file.size > LOGO_MAX_BYTES) return void toast.error("The logo must be 300 KB or smaller.")
+    const reader = new FileReader()
+    reader.onload = () => typeof reader.result === "string" && onChange(reader.result, width)
+    reader.readAsDataURL(file)
+  }
+  return (
+    <Field className="md:col-span-2">
+      <FieldLabel htmlFor="issuer-logo">Logo</FieldLabel>
+      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-dashed p-4">
+        <div className="flex h-20 min-w-40 items-center justify-center rounded-md bg-white p-2 ring-1 ring-border">
+          {/* eslint-disable-next-line @next/next/no-img-element -- data-URL preview */}
+          {logo ? <img src={logo} alt="Invoice logo" style={{ width: `${width}pt`, maxWidth: "100%", maxHeight: "64pt", objectFit: "contain" }} /> : <span className="px-2 text-center text-xs text-muted-foreground">Built-in Meptor logo</span>}
+        </div>
+        <div className="grid gap-2">
+          <Input id="issuer-logo" type="file" accept="image/png,image/jpeg" className="max-w-72" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = "" }} />
+          {logo ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Label htmlFor="issuer-logo-width" className="font-normal">Width on PDF</Label>
+              <input id="issuer-logo-width" type="range" min={60} max={220} step={5} value={width} onChange={(e) => onChange(logo, Number(e.target.value))} className="w-40 accent-primary" />
+              <span className="text-xs tabular-nums text-muted-foreground">{width} pt</span>
+              <Button size="sm" variant="ghost" onClick={() => onChange("", width)}>Remove</Button>
+            </div>
+          ) : null}
+          <FieldDescription>PNG or JPEG, up to 300 KB. A transparent PNG looks best. With no upload, invoices use the built-in Meptor logo.</FieldDescription>
+        </div>
+      </div>
+    </Field>
+  )
+}
+
+function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
+  const run = useRun()
+  const [v, setV] = useState<InvoiceIssuer>({ ...DEFAULT_INVOICE_ISSUER, ...settings.invoiceIssuer })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Invoice details</CardTitle>
+        <CardDescription>Printed on Business Development invoice PDFs as the sender and payment information. Empty fields are left off the PDF.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
+          <LogoField logo={v.logo} width={v.logoWidth} onChange={(logo, logoWidth) => setV({ ...v, logo, logoWidth })} />
+          {ISSUER_FIELDS.map((f) => (
+            <Field key={f.key} className={f.wide ? "md:col-span-2" : undefined}>
+              <FieldLabel htmlFor={`issuer-${f.key}`}>{f.label}</FieldLabel>
+              {f.multiline ? (
+                <Textarea id={`issuer-${f.key}`} rows={3} placeholder={f.placeholder} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+              ) : (
+                <Input id={`issuer-${f.key}`} placeholder={f.placeholder} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+              )}
+            </Field>
+          ))}
+        </FieldGroup>
+      </CardContent>
+      <CardFooter>
+        <Button disabled={!v.name.trim()} onClick={() => run(saveInvoiceIssuer(v), "Invoice details saved.")}>
+          Save invoice details
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
 export function SettingsTabs(props: {
   stages: Stage[]
   stageAliases: Alias[]
@@ -597,6 +687,7 @@ export function SettingsTabs(props: {
         <TabsTrigger value="currency">Currencies</TabsTrigger>
         <TabsTrigger value="reporting">Reporting rules</TabsTrigger>
         <TabsTrigger value="mappings">Column matching</TabsTrigger>
+        <TabsTrigger value="invoice">Invoice details</TabsTrigger>
       </TabsList>
       <TabsContent value="stages">
         <StagesTab stages={props.stages} aliases={props.stageAliases} />
@@ -615,6 +706,9 @@ export function SettingsTabs(props: {
       </TabsContent>
       <TabsContent value="mappings">
         <MappingsTab mappings={props.mappings} />
+      </TabsContent>
+      <TabsContent value="invoice">
+        <InvoiceIssuerTab settings={props.settings} />
       </TabsContent>
     </Tabs>
   )

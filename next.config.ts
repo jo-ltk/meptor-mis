@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   // PGlite ships WebAssembly + data files; ExcelJS is large – keep both as plain Node packages.
   serverExternalPackages: ["@electric-sql/pglite", "exceljs"],
   // Migrations are read from ./drizzle at runtime (local PGlite / AUTO_MIGRATE).
-  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"] },
+  // Invoice PDFs embed Inter (₹ glyph) and the built-in Meptor logo from ./assets at runtime.
+  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"], "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"], "/invoices/*": ["./assets/brand/*"] },
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },
   },

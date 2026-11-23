@@ -92,6 +92,9 @@ END $$;
 -- bd_invoices / bd_payments are append-only, yet the money code locks rows with SELECT ... FOR UPDATE, which needs an UPDATE
 -- privilege. Grant it on the single column "id" only; the "_lock" RLS policies (WITH CHECK (false)) make real updates impossible.
 GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;
+-- 0015: unpaid invoices can be corrected (number, dates, amount); RLS + the bd_invoices_correction_guard trigger
+-- still block every change once a payment is allocated, and every other column.
+GRANT UPDATE (invoice_number, invoice_date, due_date, amount_minor) ON bd_invoices TO meptor_app;
 -- Auth role (created by add-auth-role.ps1 / setup): Better Auth tables only. No-op if the role does not exist.
 DO $$
 BEGIN

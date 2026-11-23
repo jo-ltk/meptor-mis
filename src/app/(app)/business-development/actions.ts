@@ -125,6 +125,13 @@ export async function createInvoiceAction(form: FormData) {
   revalidatePath("/invoices"); revalidatePath(path); redirect(`/invoices/${result.data.id}?saved=created`)
 }
 
+export async function updateInvoiceAction(form: FormData) {
+  const id=value(form,"invoiceId"), path=`/invoices/${id}`
+  const result=await runAction(()=>bd.updateInvoice({ invoiceId:id, invoiceNumber:value(form,"invoiceNumber"), invoiceDate:value(form,"invoiceDate"), dueDate:value(form,"dueDate"), amount:value(form,"amount") }))
+  if(!result.ok) fail(path,result.error)
+  revalidatePath("/invoices"); revalidatePath(path); revalidatePath(`/work/${result.data.invoice.workOrderId}`); revalidatePath("/business-development"); redirect(`${path}?saved=${result.data.changed?"updated":"unchanged"}`)
+}
+
 export async function createPaymentAction(form: FormData) {
   const companyId=value(form,"companyId"), path=`/payments/new${companyId?`?company=${companyId}`:""}`
   const invoiceIds=form.getAll("invoiceId").map(String), amounts=form.getAll("allocationAmount").map(String)

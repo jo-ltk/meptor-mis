@@ -133,6 +133,50 @@ export type AppSettings = {
   maxUploadMb: number
   maxImportRows: number
   overdueIncludesOnHold: boolean
+  invoiceIssuer: InvoiceIssuer
+}
+
+/** Sender ("from") details and payment instructions printed on Business Development invoice PDFs. Empty fields are omitted. */
+export type InvoiceIssuer = {
+  /** PNG/JPEG data URL (max ~300 KB), or "" to use the built-in Meptor mark (assets/brand/meptor-logo.png). */
+  logo: string
+  /** Logo width on the PDF, in points (60–220). */
+  logoWidth: number
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  gstin: string
+  pan: string
+  bankName: string
+  accountName: string
+  accountNumber: string
+  ifsc: string
+  branch: string
+  upiId: string
+  paymentTerms: string
+  notes: string
+}
+
+export const DEFAULT_INVOICE_ISSUER: InvoiceIssuer = {
+  logo: "",
+  logoWidth: 96,
+  name: "Meptor HR Solutions",
+  address: "",
+  phone: "",
+  email: "",
+  website: "",
+  gstin: "",
+  pan: "",
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  ifsc: "",
+  branch: "",
+  upiId: "",
+  paymentTerms: "",
+  notes: "Thank you for your business.",
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -145,4 +189,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxUploadMb: 10,
   maxImportRows: 20000,
   overdueIncludesOnHold: true,
+  invoiceIssuer: DEFAULT_INVOICE_ISSUER,
 }

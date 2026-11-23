@@ -277,10 +277,30 @@ export function rlsSuite() {
         await expect(as(USERS.viewer.id, row("fin-v"))).rejects.toMatchObject(DENIED)
         await expect(as(USERS.e1.id, row("fin-e"))).rejects.toMatchObject(DENIED)
       })
-      it("financial rows are append-only for everyone (no UPDATE/DELETE policy or privilege)", async () => {
+      it("payments and allocations are append-only for everyone (no UPDATE/DELETE policy or privilege)", async () => {
         await expect(as(USERS.admin.id, (tx) => tx`update bd_payments set amount_minor = 1 where id = ${d.p1}`)).rejects.toMatchObject(DENIED)
         await expect(as(USERS.admin.id, (tx) => tx`update bd_payment_allocations set amount_minor = 1 where id = ${d.al1}`)).rejects.toMatchObject(DENIED)
+      })
+      it("an invoice with an allocated payment can never be changed (0015)", async () => {
         await expect(as(USERS.admin.id, (tx) => tx`update bd_invoices set amount_minor = 1 where id = ${d.i1}`)).rejects.toMatchObject(DENIED)
+        await expect(as(USERS.manager.id, (tx) => tx`update bd_invoices set invoice_number = 'X' where id = ${d.i2}`)).rejects.toMatchObject(DENIED)
+      })
+      it("staff may correct an unpaid invoice's number, dates and amount only (0015)", async () => {
+        const [{ id }] = await owner`insert into bd_invoices (invoice_number, company_id, work_order_id, invoice_date, amount_minor, currency) values ('PGI-EDIT', ${d.c1}, ${d.w1}, '2026-01-10', 30000, 'INR') returning id`
+        const fix = (userId: string) => as(userId, (tx) => tx`update bd_invoices set amount_minor = 25000, invoice_number = 'PGI-EDIT-2', due_date = '2026-02-01' where id = ${id} returning id`)
+        expect(await fix(USERS.manager.id)).toHaveLength(1)
+        expect(await fix(USERS.admin.id)).toHaveLength(1)
+        // Non-staff do not even see the row as updatable.
+        expect(await fix(USERS.viewer.id)).toHaveLength(0)
+        expect(await fix(USERS.e1.id)).toHaveLength(0)
+        // Identity, ownership and currency never change.
+        await expect(as(USERS.admin.id, (tx) => tx`update bd_invoices set company_id = ${d.c2} where id = ${id}`)).rejects.toMatchObject(DENIED)
+        await expect(as(USERS.admin.id, (tx) => tx`update bd_invoices set currency = 'USD' where id = ${id}`)).rejects.toMatchObject(DENIED)
+        // Once a payment is allocated the invoice is final again.
+        await owner`insert into bd_payment_allocations (payment_id, invoice_id, amount_minor) values (${d.p3}, ${id}, 100)`
+        await expect(fix(USERS.admin.id)).rejects.toMatchObject(DENIED)
+        const [row] = await owner`select amount_minor, invoice_number from bd_invoices where id = ${id}`
+        expect(row).toMatchObject({ amount_minor: "25000", invoice_number: "PGI-EDIT-2" })
       })
     })
 

@@ -31,6 +31,9 @@ END $$;
 -- Money code locks invoice/payment rows with SELECT ... FOR UPDATE, which needs an UPDATE privilege. Grant it on the
 -- single column "id" only (row-level policies make real updates impossible).
 GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;
+-- 0015: unpaid invoices can be corrected (number, dates, amount); RLS + the bd_invoices_correction_guard trigger
+-- still block every change once a payment is allocated, and every other column.
+GRANT UPDATE (invoice_number, invoice_date, due_date, amount_minor) ON bd_invoices TO meptor_app;
 
 -- The verified-identity key is never readable by runtime/auth roles, even after this broad grant pass.
 REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;

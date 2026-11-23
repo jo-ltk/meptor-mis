@@ -254,3 +254,39 @@ export async function deleteMapping(id: number) {
     return true
   })
 }
+
+// ───────────────────────────── invoice issuer (Business Development invoice PDFs)
+const issuerText = (max: number) => z.string().trim().max(max)
+/** Logos are stored inline as data URLs so the PDF renderer needs no file access; PNG/JPEG only (react-pdf). */
+const LOGO_MAX_BYTES = 300 * 1024
+const invoiceIssuerSchema = z.object({
+  logo: z.string().max(Math.ceil((LOGO_MAX_BYTES * 4) / 3) + 40, "The logo must be 300 KB or smaller.").regex(/^$|^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/, "Upload the logo as a PNG or JPEG image."),
+  logoWidth: z.coerce.number().int().min(60).max(220),
+  name: issuerText(120).min(1, "Enter the business name printed on invoices."),
+  address: issuerText(500),
+  phone: issuerText(60),
+  email: z.union([z.literal(""), z.email().max(160)]),
+  website: issuerText(160),
+  gstin: z.string().trim().toUpperCase().regex(/^$|^[0-9]{2}[A-Z0-9]{13}$/, "GSTIN must be 15 characters."),
+  pan: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN must look like ABCDE1234F."),
+  bankName: issuerText(120),
+  accountName: issuerText(120),
+  accountNumber: z.string().trim().regex(/^$|^[0-9A-Za-z -]{4,40}$/, "Check the account number."),
+  ifsc: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC must look like HDFC0001234."),
+  branch: issuerText(120),
+  upiId: issuerText(80),
+  paymentTerms: issuerText(1000),
+  notes: issuerText(1000),
+})
+
+export async function saveInvoiceIssuer(input: z.input<typeof invoiceIssuerSchema>) {
+  return runAction(async () => {
+    const me = await requirePermission("settings:manage")
+    const v = invoiceIssuerSchema.parse(input)
+    const before = (await getSettings()).invoiceIssuer
+    await setSetting("invoiceIssuer", v, me.id)
+    await audit({ userId: me.id, userEmail: me.email, action: "settings.invoice_issuer", entity: "settings", details: { before, after: v } })
+    revalidatePath("/", "layout")
+    return true
+  })
+}

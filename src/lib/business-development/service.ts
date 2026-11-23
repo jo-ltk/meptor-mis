@@ -8,6 +8,9 @@ import { today } from "@/lib/dates"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
 import { PermissionError, SessionEndedError, getCurrentUser, getRequestUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
+import { getSettings } from "@/lib/settings"
+import { buildInvoiceDocument } from "./invoice-document"
+import { builtInInvoiceLogo } from "./brand-logo"
 import { BusinessRuleError, computeQuoteTotals, ENQUIRY_STATUSES, normaliseContact, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
 
 const isoToday = () => today("Asia/Kolkata")
@@ -28,6 +31,7 @@ const quoteInput=z.object({enquiryId:z.uuid(),quoteDate:isoDate,validUntil:z.uni
 const decisionInput=z.object({quotationId:z.uuid(),status:z.enum(["Sent","Accepted","Rejected","Expired"]),reason:z.string().max(500).optional()})
 const workInput=z.object({workOrderId:z.uuid(),status:z.enum(["Not Started","In Progress","On Hold","Completed","Cancelled"]),actualEndDate:z.union([z.literal(""),isoDate]).optional()})
 const invoiceInput=z.object({workOrderId:z.uuid(),invoiceNumber:z.string().trim().min(1).max(80),invoiceDate:isoDate,dueDate:z.union([z.literal(""),isoDate]).optional(),amount:z.string().max(32).optional()})
+const invoiceEditInput=z.object({invoiceId:z.uuid(),invoiceNumber:z.string().trim().min(1).max(80),invoiceDate:isoDate,dueDate:z.union([z.literal(""),isoDate]).optional(),amount:z.string().min(1).max(32)})
 const paymentInput=z.object({companyId:z.uuid(),paymentDate:isoDate,amount:z.string().min(1).max(32),currency:z.string().regex(/^[A-Za-z]{3}$/),method:z.string().max(80).optional(),reference:z.string().max(120).optional(),notes:z.string().max(4000).optional(),idempotencyKey:z.string().trim().min(1).max(100),allocations:z.array(z.object({invoiceId:z.uuid(),amount:z.string().min(1).max(32)})).max(20)})
 const audit = (tx: Tx, actor: { id: string; email: string }, action: string, entity: string, entityId: string, details: Record<string, unknown>) =>
   tx.insert(s.auditLogs).values({ userId: actor.id, userEmail: actor.email, action: `bd.${action}`, entity, entityId, details })
@@ -305,6 +309,37 @@ async function _createInvoice(input: { workOrderId: string; invoiceNumber: strin
     const [invoice] = await tx.insert(s.bdInvoices).values({ invoiceNumber, companyId: order.companyId, workOrderId: order.id, invoiceDate: input.invoiceDate, dueDate: input.dueDate || null, amountMinor, currency: order.currency, status: "Issued", createdBy: me.id }).returning()
     await audit(tx, me, "invoice.create", "bd_invoice", invoice.id, { invoiceNumber, amountMinor, currency: order.currency, status: "Issued" })
     return invoice
+  })
+}
+
+/**
+ * Corrects an issued invoice (number, dates, amount) while no payment has ever been allocated to it. Once money is
+ * applied the invoice is final again (corrections go through payment reversals). Serialised with payment allocation:
+ * both lock the invoice row. The database enforces the same rule (migration 0015: RLS check + guard trigger).
+ */
+async function _updateInvoice(input: { invoiceId: string; invoiceNumber: string; invoiceDate: string; dueDate?: string; amount: string }) {
+  const me = await finance()
+  input = invoiceEditInput.parse(input)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, input.invoiceId)).for("update")
+    if (!invoice) throw new BusinessRuleError("Invoice not found.")
+    const [allocated] = await tx.select({ n: count() }).from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.invoiceId, invoice.id))
+    if (Number(allocated.n) > 0) throw new BusinessRuleError("This invoice has payments allocated, so it can no longer be edited. Record a reversal to correct a payment.")
+    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, invoice.workOrderId)).for("update")
+    const others = await tx.select({ amountMinor: s.bdInvoices.amountMinor }).from(s.bdInvoices).where(and(eq(s.bdInvoices.workOrderId, order.id), sql`${s.bdInvoices.id} <> ${invoice.id}`))
+    const invoicedByOthers = others.reduce((sum, x) => sum + x.amountMinor, 0)
+    const amountMinor = parseMinorAmount(input.amount)
+    validateInvoiceTotal(amountMinor, invoicedByOthers, order.agreedAmountMinor)
+    const dueDate = input.dueDate || null
+    if (dueDate && dueDate < input.invoiceDate) throw new BusinessRuleError("The due date cannot be before the invoice date.")
+    const next = { invoiceNumber: input.invoiceNumber.trim().slice(0, 80), invoiceDate: input.invoiceDate, dueDate, amountMinor }
+    const changes: Record<string, { from: unknown; to: unknown }> = {}
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (invoice[k] !== next[k]) changes[k] = { from: invoice[k], to: next[k] }
+    if (!Object.keys(changes).length) return { invoice, changed: false }
+    const [updated] = await tx.update(s.bdInvoices).set(next).where(eq(s.bdInvoices.id, invoice.id)).returning()
+    await audit(tx, me, "invoice.update", "bd_invoice", invoice.id, { invoiceNumber: updated.invoiceNumber, changes })
+    return { invoice: updated, changed: true }
   })
 }
 
@@ -838,6 +873,17 @@ async function _invoiceDetail(invoiceId: string) {
   return { ...row, allocations, allocatedMinor, outstandingMinor, status }
 }
 
+/** Printable invoice (PDF): invoiceDetail's permission checks and balances, plus the quotation lines and issuer details. */
+async function _invoiceDocument(invoiceId: string) {
+  const detail = await _invoiceDetail(invoiceId)
+  if (!detail) return null
+  const db = getUserDb()
+  const [quote] = await db.select().from(s.bdQuotations).where(eq(s.bdQuotations.id, detail.work.quotationId))
+  const items = quote ? await db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quote.id)).orderBy(asc(s.bdQuotationItems.lineNo)) : []
+  const settings = await getSettings(db)
+  return buildInvoiceDocument({ ...detail, quote: quote ?? null, items, issuer: { ...settings.invoiceIssuer, logo: settings.invoiceIssuer.logo || builtInInvoiceLogo() } })
+}
+
 async function _quotationDetail(quotationId: string) {
   const me = await requirePermission("bd:view")
   quotationId = z.uuid().parse(quotationId)
@@ -967,6 +1013,7 @@ export const createQuotation = bd(_createQuotation)
 export const decideQuotation = bd(_decideQuotation)
 export const updateWorkStatus = bd(_updateWorkStatus)
 export const createInvoice = bd(_createInvoice)
+export const updateInvoice = bd(_updateInvoice)
 export const recordPayment = bd(_recordPayment)
 export const reversePayment = bd(_reversePayment)
 export const listInvoices = bd(_listInvoices)
@@ -989,6 +1036,7 @@ export const allocatePayment = bd(_allocatePayment)
 export const paymentRegister = bd(_paymentRegister)
 export const invoiceDetail = bd(_invoiceDetail)
 export const quotationDetail = bd(_quotationDetail)
+export const invoiceDocument = bd(_invoiceDocument)
 export const companyHistory = bd(_companyHistory)
 export const enquiryHistory = bd(_enquiryHistory)
 export const workHistory = bd(_workHistory)
