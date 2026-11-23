@@ -22,10 +22,11 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
   const rows = [...imports].sort((a, b) => String(b.reportingDate).localeCompare(String(a.reportingDate)))
   return (
     <Card>
-      <CardHeader>
+      {/* Phones: the history button drops below the description instead of squeezing it. */}
+      <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>Latest imports</CardTitle>
         <CardDescription>The newest saved file for each data type – the reports above are built from these.</CardDescription>
-        <CardAction>
+        <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/imports/history" />}>
             Import history
             <ArrowUpRightIcon />
@@ -34,7 +35,23 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
       </CardHeader>
       <CardContent>
         {rows.length ? (
-          <Table>
+          <>
+          {/* Phones: one compact row per data type (type + date left, status right) instead of a clipped table. */}
+          <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Latest imports">
+            {rows.map((r) => {
+              const stale = daysBetween(r.reportingDate, today) > 8
+              return (
+                <li key={r.dataType} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-label font-medium text-foreground">{DATA_TYPE_LABEL[r.dataType as DataType] ?? r.dataType}</p>
+                    <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">Data as of {formatDate(r.reportingDate)}</p>
+                  </div>
+                  {stale ? <StatusBadge tone="warning">Out of date</StatusBadge> : <StatusBadge tone="success">Imported</StatusBadge>}
+                </li>
+              )
+            })}
+          </ul>
+          <Table className="hidden sm:table">
             <TableHeader>
               <TableRow>
                 <TableHead>Data type</TableHead>
@@ -59,6 +76,7 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
               })}
             </TableBody>
           </Table>
+          </>
         ) : (
           <EmptyState
             bordered={false}

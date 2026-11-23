@@ -43,20 +43,20 @@ function Compared({ value, previous, noun }: { value: number; previous: number; 
 
 function PlatformCard({ label, platform, f, noun, quiet = false }: { label: string; platform?: Platform; f: PlatformFigures; noun: Noun; quiet?: boolean }) {
   return (
-    <article className={cn("flex min-w-0 flex-col gap-3 rounded-xl border p-5", quiet ? "bg-muted/40" : "bg-card shadow-card")}>
+    <article className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border p-4 sm:gap-3 sm:p-5", quiet ? "bg-muted/40" : "bg-card shadow-card")}>
       <h3 className={cn("text-label font-semibold", quiet ? "text-muted-foreground" : "text-foreground")}>{platform ? <PlatformLabel platform={platform} label={label} /> : label}</h3>
       <div className="grid gap-1">
         <p className={cn("tabular-nums", quiet ? "text-kpi-sm" : "text-kpi")}>
           {formatInt(f.enquiries.value)}
-          <span className="ml-2 text-body-sm font-normal text-muted-foreground">enquiries</span>
+          <span className="ml-2 text-body-sm font-normal text-muted-foreground max-sm:mt-0.5 max-sm:ml-0 max-sm:block">enquiries</span>
         </p>
         <Compared value={f.enquiries.value} previous={f.enquiries.previous} noun={noun} />
       </div>
-      <dl className="mt-auto grid grid-cols-2 gap-3 border-t pt-3 text-sm">
+      <dl className="mt-auto grid gap-2.5 border-t pt-3 text-sm sm:grid-cols-2 sm:gap-3">
         <div className="grid gap-0.5">
           <dt className="text-caption text-muted-foreground">Converted</dt>
           <dd className="font-semibold tabular-nums">
-            {formatInt(f.converted.value)} <span className="font-normal text-muted-foreground">({formatInt(f.converted.previous)} {LAST[noun]})</span>
+            {formatInt(f.converted.value)} <span className="font-normal text-muted-foreground max-sm:block">({formatInt(f.converted.previous)} {LAST[noun]})</span>
           </dd>
         </div>
         <div className="grid gap-0.5">
@@ -64,7 +64,7 @@ function PlatformCard({ label, platform, f, noun, quiet = false }: { label: stri
           <dd className="font-semibold tabular-nums">{f.conversionRate.value === null ? "—" : formatPct(f.conversionRate.value)}</dd>
         </div>
         {f.overdueFollowUps > 0 && (
-          <div className="col-span-2 text-caption font-medium text-destructive">
+          <div className="col-span-full text-caption font-medium text-destructive">
             {formatInt(f.overdueFollowUps)} overdue follow-up{f.overdueFollowUps === 1 ? "" : "s"}
           </div>
         )}
@@ -77,7 +77,7 @@ function PlatformCard({ label, platform, f, noun, quiet = false }: { label: stri
 export function PlatformHeadline({ summary, noun }: { summary: PlatformSummary; noun: Noun }) {
   const by = Object.fromEntries(summary.platforms.map((p) => [p.platform, p])) as Record<Platform, PlatformSummary["platforms"][number]>
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,0.85fr)_minmax(0,0.85fr)]">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,0.85fr)_minmax(0,0.85fr)]">
       <PlatformCard platform="google" label={by.google.label} f={by.google} noun={noun} />
       <PlatformCard platform="meta" label={by.meta.label} f={by.meta} noun={noun} />
       <PlatformCard platform="other" label="Other sources" f={by.other} noun={noun} quiet />
@@ -98,6 +98,16 @@ export function PlatformSectionTable({ section, title, description }: { section:
   const split = splitSheetTitle(section.title)
   return (
     <Panel title={title ?? split.title} code={split.code} description={description ?? section.note} className="break-inside-avoid">
+      {platform && (
+        <ul aria-hidden className="-mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground sm:hidden">
+          {PLATFORM_ORDER.map((p) => (
+            <li key={p} className="inline-flex items-center gap-1.5">
+              <PlatformDot platform={p} className="size-2" />
+              {p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}
+            </li>
+          ))}
+        </ul>
+      )}
       <Table>
         <THead>
           <Tr>
@@ -106,8 +116,8 @@ export function PlatformSectionTable({ section, title, description }: { section:
               PLATFORM_ORDER.map((p) => (
                 <Th key={p} numeric>
                   <span className="inline-flex items-center gap-1.5">
-                    <PlatformDot platform={p} className="size-2" />
-                    {p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}
+                    <PlatformDot platform={p} className="size-2.5 sm:size-2" />
+                    <span className="sr-only sm:not-sr-only">{p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}</span>
                   </span>
                 </Th>
               ))}
@@ -117,7 +127,7 @@ export function PlatformSectionTable({ section, title, description }: { section:
         <TBody>
           {section.rows.map((r: PlatformRow, i) => (
             <Tr key={i}>
-              <Td className={r.indent ? "pl-8 whitespace-normal text-muted-foreground" : "font-medium whitespace-normal"}>{r.label}</Td>
+              <Td className={r.indent ? "pl-5 whitespace-normal text-muted-foreground sm:pl-8" : "font-medium whitespace-normal"}>{r.label}</Td>
               {platform && (
                 <>
                   <Td numeric className="font-medium">{formatValue(r.google, r.fmt)}</Td>

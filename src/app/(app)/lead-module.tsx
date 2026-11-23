@@ -103,7 +103,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
         }
         filters={<PeriodFilter preset={ctx.preset} range={r} weekStartsOn={ctx.settings.weekStartDay} />}
         action={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-md:basis-full max-md:*:h-10 max-md:*:min-w-0 max-md:*:flex-1 max-md:*:justify-center">
             {type === "candidate" && ctx.canImport && (
               <Button nativeButton={false} size="lg" variant="outline" render={<Link href="/candidates/new" />}>
                 Add candidate
@@ -128,7 +128,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
       ) : (
         <>
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{meta.description}</p>
-          <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
             <KpiCard
               label="Google enquiries"
@@ -227,10 +227,10 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
           </Card>
           {type === "hr_service" && <HrExtras ctx={ctx} />}
           <Card>
-            <CardHeader>
+            <CardHeader className="max-sm:grid-cols-1!">
               <CardTitle className="text-section-title">{meta.title}</CardTitle>
               <CardDescription>Select a name to see its details and stage history.</CardDescription>
-              <CardAction>
+              <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
                 <Tabs value={scope}>
                   <TabsList aria-label="Which leads to list">
                     <TabsTrigger nativeButton={false} value="period" render={<Link href={q({ scope: "period" })} />}>

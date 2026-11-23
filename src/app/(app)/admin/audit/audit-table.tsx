@@ -15,5 +15,14 @@ const columns: ColumnDef<AuditRow, unknown>[] = [
 ]
 
 export function AuditTable({ data }: { data: AuditRow[] }) {
-  return <DataTable columns={columns} data={data} searchPlaceholder="Search action, user, details…" pageSize={25} initialSorting={[{ id: "at", desc: true }]} emptyMessage="Nothing recorded yet" facets={[{ columnId: "action", title: "Action" }]} mobileHidden={["entity", "details", "user"]} initialHidden={{ details: false }} />
+  return <DataTable columns={columns} data={data} searchPlaceholder="Search action, user, details…" pageSize={25} initialSorting={[{ id: "at", desc: true }]} emptyMessage="Nothing recorded yet" facets={[{ columnId: "action", title: "Action" }]} mobileHidden={["entity", "details", "user"]} mobileRow={(r) => (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <Badge variant="outline" className="max-w-full font-mono"><span className="truncate">{r.action}</span></Badge>
+        <span className="text-xs whitespace-nowrap text-muted-foreground">{new Date(r.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
+      </div>
+      <p className="text-sm">{r.user ?? <span className="text-muted-foreground">System</span>}{r.entity && <span className="font-mono text-xs text-muted-foreground"> · {r.entity}</span>}</p>
+      {r.details && <code className="line-clamp-2 text-xs break-all text-muted-foreground">{r.details}</code>}
+    </div>
+  )} initialHidden={{ details: false }} />
 }

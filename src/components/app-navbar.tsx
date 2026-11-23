@@ -213,7 +213,7 @@ function Logo() {
     <Link href="/" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}>
       <BrandMark />
       <span className="text-[15px] leading-none tracking-tight text-foreground">
-        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
       </span>
     </Link>
   )

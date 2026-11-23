@@ -29,7 +29,7 @@ export function Th({ className, numeric, ...props }: React.ComponentProps<"th"> 
     <th
       scope="col"
       className={cn(
-        "h-10 px-4 text-left align-middle text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md",
+        "h-10 px-2 text-left align-middle sm:px-4 text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md",
         numeric && "text-right",
         className
       )}
@@ -39,5 +39,5 @@ export function Th({ className, numeric, ...props }: React.ComponentProps<"th"> 
 }
 
 export function Td({ className, numeric, ...props }: React.ComponentProps<"td"> & { numeric?: boolean }) {
-  return <td className={cn("h-11 px-4 py-2.5 align-middle whitespace-nowrap tabular-nums", numeric && "text-right", className)} {...props} />
+  return <td className={cn("h-10 px-2 py-2 align-middle sm:h-11 sm:px-4 sm:py-2.5 whitespace-nowrap tabular-nums", numeric && "text-right", className)} {...props} />
 }

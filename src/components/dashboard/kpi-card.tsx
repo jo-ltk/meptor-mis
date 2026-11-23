@@ -56,56 +56,78 @@ export function KpiCard({
 }) {
   const empty = value === null || value === undefined
   return (
-    <Card className={cn("@container/kpi gap-0 px-5", className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          {Icon && (
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <Icon aria-hidden className="size-3.5" />
-            </span>
-          )}
-          <h3 className="truncate text-label text-muted-foreground">{label}</h3>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {meta && <span className="text-caption text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">{meta}</span>}
-          {href && (
-            <Link
-              href={href}
-              aria-label={`Open ${label}`}
-              className="-m-1 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    // Narrow cards (< 200px, i.e. the two-up grid on phones) render as a compact stat tile via the @kpi container query:
+    // label + small icon chip (or the actions) on top, a large value, the context line, and any footer stats in an inset
+    // panel pinned to the bottom so the tiles in one row end together. Wider cards (tablet / desktop) are unchanged.
+    <Card className={cn("@container/kpi gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
+      <div className="relative flex flex-1 flex-col px-3.5 @[200px]/kpi:px-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            {Icon && (
+              <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground @[200px]/kpi:flex">
+                <Icon aria-hidden className="size-3.5" />
+              </span>
+            )}
+            <h3
+              className={cn(
+                "line-clamp-2 text-caption font-medium text-muted-foreground @[200px]/kpi:line-clamp-none @[200px]/kpi:truncate @[200px]/kpi:text-label @[200px]/kpi:font-normal",
+                meta || href ? "pr-12 @[200px]/kpi:pr-0" : Icon && "pr-8 @[200px]/kpi:pr-0"
+              )}
             >
-              <ArrowUpRightIcon className="size-4" />
-            </Link>
-          )}
+              {label}
+            </h3>
+          </div>
+          <div className="absolute top-0 right-3.5 flex shrink-0 items-center gap-2 @[200px]/kpi:static">
+            {meta && <span className="text-caption text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">{meta}</span>}
+            {href && (
+              <Link
+                href={href}
+                aria-label={`Open ${label}`}
+                className="-m-1 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <ArrowUpRightIcon className="size-4" />
+              </Link>
+            )}
+            {/* Compact tiles without actions show the icon top-right instead of beside the label. */}
+            {Icon && !meta && !href && (
+              <span aria-hidden className="-mt-0.5 flex size-6 items-center justify-center rounded-full bg-primary/10 text-primary @[200px]/kpi:hidden">
+                <Icon className="size-3.5" />
+              </span>
+            )}
+          </div>
         </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @[200px]/kpi:mt-4">
+          <p className="text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi">
+            {empty ? "—" : value}
+          </p>
+          {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}
+        </div>
+        <p className="mt-1 text-caption text-muted-foreground @[200px]/kpi:mt-1.5 @[200px]/kpi:text-body-sm [&_b]:font-semibold [&_b]:text-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
+          {empty ? emptyText : comparison}
+        </p>
+
+        {!empty && target && target.target > 0 && <TargetBar {...target} />}
+
+        {!!footer?.length && (
+          <dl
+            className={cn(
+              // Phones: one short inline line ("Lost 0 · Open now 3") so the tile stays compact. Wider: the original columns.
+              "mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5",
+              "@[200px]/kpi:mt-5 @[200px]/kpi:grid @[200px]/kpi:gap-3",
+              footer.length === 1 ? "@[200px]/kpi:grid-cols-1" : footer.length === 2 ? "@[200px]/kpi:grid-cols-2" : "@[200px]/kpi:grid-cols-3",
+              footerInset && "@[200px]/kpi:rounded-lg @[200px]/kpi:bg-muted @[200px]/kpi:p-4"
+            )}
+          >
+            {footer.slice(0, 3).map((s) => (
+              <div key={s.label} className="flex min-w-0 items-baseline gap-1 @[200px]/kpi:block">
+                <dt className="text-caption text-muted-foreground @[200px]/kpi:truncate">{s.label}</dt>
+                <dd className="shrink-0 text-caption font-semibold tabular-nums text-foreground @[200px]/kpi:mt-0.5 @[200px]/kpi:truncate @[200px]/kpi:text-sm">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <p className="text-kpi-sm tabular-nums text-foreground @[260px]/kpi:text-kpi">{empty ? "—" : value}</p>
-        {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}
-      </div>
-      <p className="mt-1.5 text-body-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
-        {empty ? emptyText : comparison}
-      </p>
-
-      {!empty && target && target.target > 0 && <TargetBar {...target} />}
-
-      {!!footer?.length && (
-        <dl
-          className={cn(
-            "mt-5 grid gap-3",
-            footer.length === 1 ? "grid-cols-1" : footer.length === 2 ? "grid-cols-2" : "grid-cols-3",
-            footerInset && "rounded-lg bg-muted p-4"
-          )}
-        >
-          {footer.slice(0, 3).map((s) => (
-            <div key={s.label} className="min-w-0">
-              <dt className="truncate text-caption text-muted-foreground">{s.label}</dt>
-              <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-foreground">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
     </Card>
   )
 }

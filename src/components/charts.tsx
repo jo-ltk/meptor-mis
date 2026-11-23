@@ -7,6 +7,7 @@
  * Google/Income 1 · Meta/comparison 2 · Target 3 (gold) · other/neutral 4 · emphasis 5.
  */
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, LineChart, Pie, PieChart, XAxis, YAxis, type PieLabelRenderProps } from "recharts"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { ChartCard, HatchPattern } from "@/components/dashboard/chart-card"
 import type { ChartColorIndex } from "@/components/dashboard/chart-colors"
 import { ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
@@ -129,6 +130,7 @@ export function BarsChart({
   labels?: boolean
 } & ChartCardProps) {
   const animate = !useReducedMotion()
+  const narrow = useIsMobile()
   const config = configOf(series)
   const fmt = (v: unknown) => (currency ? formatMoney(Number(v), currency) : formatInt(Number(v)))
   const last = series.length - 1
@@ -142,7 +144,7 @@ export function BarsChart({
         {horizontal ? (
           <>
             <XAxis type="number" hide allowDecimals={false} />
-            <YAxis type="category" dataKey={xKey} tickLine={false} axisLine={false} width={150} tick={TICK} interval={0} />
+            <YAxis type="category" dataKey={xKey} tickLine={false} axisLine={false} width={narrow ? 96 : 150} tick={narrow ? { ...TICK, fontSize: 11 } : TICK} interval={0} />
           </>
         ) : (
           <>
@@ -164,6 +166,7 @@ export function BarsChart({
 /** Stage funnel as a horizontal bar chart (a funnel shape adds nothing a sorted bar does not show). */
 export function FunnelChart({ rows, ...card }: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
   const animate = !useReducedMotion()
+  const narrow = useIsMobile()
   const config: ChartConfig = { total: { label: "Leads", color: "var(--chart-1)" } }
   const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries }))
   return (
@@ -175,9 +178,9 @@ export function FunnelChart({ rows, ...card }: { rows: { label: string; total: n
       state={rows.some((r) => r.total) ? "ready" : "empty"}
       emptyMessage={card.emptyMessage ?? "No stage movements recorded for this period"}
     >
-      <BarChart data={data} layout="vertical" margin={{ left: 4, right: 56, top: 4 }} accessibilityLayer>
+      <BarChart data={data} layout="vertical" margin={{ left: 0, right: narrow ? 32 : 56, top: 4 }} accessibilityLayer>
         <XAxis type="number" hide allowDecimals={false} />
-        <YAxis type="category" dataKey="label" tickLine={false} axisLine={false} width={170} interval={0} tick={TICK} />
+        <YAxis type="category" dataKey="label" tickLine={false} axisLine={false} width={narrow ? 104 : 170} interval={0} tick={narrow ? { ...TICK, fontSize: 11 } : TICK} />
         <ChartTooltip
           cursor={{ fill: "var(--muted)" }}
           content={

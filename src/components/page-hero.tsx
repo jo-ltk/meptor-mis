@@ -50,13 +50,33 @@ export function PageHero({
         className
       )}
     >
+      {/* Phone-only depth: a second soft aqua glow (bottom-left) and a hairline highlight on the top edge. */}
+      <span
+        aria-hidden
+        data-print="hide"
+        className="pointer-events-none absolute -bottom-20 -left-16 -z-10 size-56 rounded-full bg-aqua/20 blur-3xl md:hidden"
+      />
+      <span
+        aria-hidden
+        data-print="hide"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-hero-foreground/35 to-transparent md:hidden"
+      />
+
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          {eyebrow && <p className="text-body-sm text-hero-muted">{eyebrow}</p>}
-          <h1 id="page-hero-title" className="mt-1.5 text-section-title text-hero-foreground text-balance md:text-hero-title">
+          {eyebrow && (
+            <p className="flex items-center gap-2 text-overline text-hero-muted uppercase md:text-body-sm md:font-normal md:tracking-normal md:normal-case">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-aqua shadow-[0_0_8px_var(--aqua)] md:hidden" />
+              <span className="min-w-0 truncate md:whitespace-normal">{eyebrow}</span>
+            </p>
+          )}
+          <h1
+            id="page-hero-title"
+            className="mt-2.5 text-[1.75rem] leading-9 font-semibold tracking-tight text-hero-foreground text-balance md:mt-1.5 md:text-hero-title"
+          >
             {title}
             {subtitle && (
-              <span className="block font-normal text-hero-muted">
+              <span className="mt-1 block text-base leading-6 font-normal tracking-normal text-hero-muted md:mt-0 md:text-[1em] md:leading-[inherit] md:tracking-[inherit]">
                 <span className="sr-only"> – </span>
                 {subtitle}
               </span>
@@ -97,7 +117,14 @@ export function PageHero({
             <span className="hidden md:block" />
           )}
           {(filters || action) && (
-            <div data-print="hide" className={cn("flex flex-wrap items-center gap-2 md:justify-end", tabs?.length && "md:pb-3")}>
+            <div
+              data-print="hide"
+              className={cn(
+                // Phone: controls share the row equally (one control fills it); md+: natural width, right-aligned.
+                "flex flex-wrap items-center gap-2 *:flex-1 *:justify-center max-md:[&>a]:h-10 max-md:[&>button]:h-10 md:justify-end md:*:flex-none",
+                tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-4 md:border-0 md:pt-0"
+              )}
+            >
               {filters && (
                 <>
                   <div className="hidden flex-wrap items-center gap-2 md:flex">{filters}</div>

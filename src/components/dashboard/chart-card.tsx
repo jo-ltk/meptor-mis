@@ -68,11 +68,12 @@ export function ChartCard({
   const hStyle = typeof height === "number" ? { height } : undefined
   return (
     <Card className={cn("min-w-0", className)}>
-      <CardHeader>
+      {/* Phones: the action / period control drops below the title and description instead of squeezing them. */}
+      <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
         {(period || action) && (
-          <CardAction className="flex items-center gap-2">
+          <CardAction className="flex items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:w-full max-sm:justify-self-stretch">
             {action}
             {period && (
               <Select value={period.value} onValueChange={(v) => period.onValueChange(v as string)}>

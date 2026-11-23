@@ -23,7 +23,7 @@ export function HeroFiltersSheet({ children, count, className }: { children: Rea
   const [open, setOpen] = useState(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="outline" size="sm" className={className} />}>
+      <SheetTrigger render={<Button variant="outline" size="sm" className={cn("justify-center", className)} />}>
         <SlidersHorizontalIcon />
         Filters
         {!!count && (

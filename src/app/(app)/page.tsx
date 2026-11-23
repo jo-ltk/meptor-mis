@@ -149,7 +149,7 @@ async function Dashboard({ searchParams }: Props) {
                 }
               />
             </SectionHeading>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <KpiCard
                 label="Candidate enquiries"
                 icon={UsersIcon}
@@ -199,7 +199,7 @@ async function Dashboard({ searchParams }: Props) {
               description="Joins, placements and money collected by payment date"
               badge={<Takeaway kind="outcome" value={k.candidatesJoined.value + k.employerPlacements.value} previous={k.candidatesJoined.previous + k.employerPlacements.previous} />}
             />
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <KpiCard
                 label="Candidates joined"
                 icon={UserCheckIcon}
@@ -217,6 +217,7 @@ async function Dashboard({ searchParams }: Props) {
                 comparison={diffSentence(k.employerPlacements.value, k.employerPlacements.previous)}
               />
               <KpiCard
+                className="col-span-2 sm:col-span-1"
                 label="Collected income"
                 icon={WalletIcon}
                 href="/income"
@@ -238,6 +239,7 @@ async function Dashboard({ searchParams }: Props) {
                 footerInset
               />
               <KpiCard
+                className="col-span-2 sm:col-span-1"
                 label="Target achievement"
                 icon={TargetIcon}
                 meta={

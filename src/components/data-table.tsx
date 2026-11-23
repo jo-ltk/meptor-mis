@@ -68,6 +68,7 @@ export function DataTable<T>({
   initialHidden = {},
   facets = [],
   mobileHidden = [],
+  mobileRow,
   action,
   initialSearch = "",
 }: {
@@ -84,6 +85,8 @@ export function DataTable<T>({
   facets?: TableFacet[]
   /** Column ids hidden below 768px (keep identifier + status + value visible). */
   mobileHidden?: string[]
+  /** Optional phone layout (< 768px): render each row as a compact card instead of table cells. */
+  mobileRow?: (row: T) => React.ReactNode
   /** One primary action, right of the toolbar. */
   action?: React.ReactNode
   /** Starting text for the search box (e.g. from a `?q=` link). */
@@ -201,7 +204,15 @@ export function DataTable<T>({
         ) : null}
       </FilterToolbar>
 
-      {rows.length ? (
+      {rows.length && isMobile && mobileRow ? (
+        <ul className="divide-y divide-border">
+          {rows.map((r) => (
+            <li key={r.id} className="py-3">
+              {mobileRow(r.original)}
+            </li>
+          ))}
+        </ul>
+      ) : rows.length ? (
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((hg) => (

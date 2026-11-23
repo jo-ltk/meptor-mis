@@ -183,7 +183,25 @@ async function Content({ searchParams }: Props) {
                 <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
                   <Panel title="HR service enquiries received" code="C2" description="Employer, location, service and current status">
                     {rep.hrDetails.length ? (
-                      <Table>
+                      <>
+                      <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="HR service enquiries received">
+                        {rep.hrDetails.map((h, i) => (
+                          <li key={i} className="py-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-label font-medium text-foreground">{h.name}</p>
+                                {h.location && <p className="text-caption text-muted-foreground">{h.location}</p>}
+                              </div>
+                              <Badge variant="outline" className="shrink-0">{h.stage}</Badge>
+                            </div>
+                            <p className="mt-1 text-caption text-muted-foreground">
+                              {formatDate(h.date)} · {h.service ?? "—"} · {h.platform}
+                            </p>
+                            {h.reason && <p className="mt-1 text-caption text-muted-foreground">{h.reason}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                      <Table containerClassName="hidden sm:block">
                         <THead>
                           <Tr>
                             <Th>Employer</Th>
@@ -213,6 +231,7 @@ async function Content({ searchParams }: Props) {
                           ))}
                         </TBody>
                       </Table>
+                      </>
                     ) : (
                       <EmptyState bordered={false} className="py-8" title="No HR service enquiries this week" description="New HR service enquiries appear here once they are imported." />
                     )}
@@ -243,7 +262,31 @@ async function Content({ searchParams }: Props) {
                   </Panel>
                   <Panel title="Team performance" code="G" description="By the “assigned to” value in the CRM export" className="xl:col-span-2">
                     {rep.people.length ? (
-                      <Table>
+                      <>
+                      <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Team performance">
+                        {rep.people.map((p, i) => (
+                          <li key={i} className="py-3">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="min-w-0 truncate text-label font-medium text-foreground">{p.person}</span>
+                              <span className="shrink-0 text-caption text-muted-foreground">{p.team}</span>
+                            </div>
+                            <dl className="mt-2 grid grid-cols-4 gap-2">
+                              {[
+                                ["New", p.newLeads, false],
+                                ["Conv.", p.conversions, false],
+                                ["Open", p.open, false],
+                                ["Overdue", p.overdue, p.overdue > 0],
+                              ].map(([label, value, bad]) => (
+                                <div key={String(label)} className="min-w-0">
+                                  <dt className="truncate text-caption text-muted-foreground">{label}</dt>
+                                  <dd className={`text-sm font-semibold tabular-nums ${bad ? "text-destructive" : "text-foreground"}`}>{formatInt(Number(value))}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </li>
+                        ))}
+                      </ul>
+                      <Table containerClassName="hidden sm:block">
                         <THead>
                           <Tr>
                             <Th>Person</Th>
@@ -269,6 +312,7 @@ async function Content({ searchParams }: Props) {
                           ))}
                         </TBody>
                       </Table>
+                      </>
                     ) : (
                       <EmptyState
                         bordered={false}

@@ -89,6 +89,11 @@ function InlineAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (v: str
   )
 }
 
+/** Phones: stack each table row's cells vertically, with the column name above its field (cells carry data-label). */
+const STACK =
+  "max-sm:[&_thead]:hidden max-sm:[&_tbody_tr]:block max-sm:[&_tbody_tr]:py-3 max-sm:[&_td]:block max-sm:[&_td]:h-auto max-sm:[&_td]:w-full max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-border max-sm:[&_tbody_tr:last-child]:border-0 max-sm:[&_td]:border-0 max-sm:[&_td]:px-0 max-sm:[&_td]:py-1.5 max-sm:[&_td]:whitespace-normal " +
+  "max-sm:[&_td[data-label]]:before:mb-1 max-sm:[&_td[data-label]]:before:block max-sm:[&_td[data-label]]:before:text-xs max-sm:[&_td[data-label]]:before:text-muted-foreground max-sm:[&_td[data-label]]:before:content-[attr(data-label)]"
+
 function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; first: boolean; last: boolean }) {
   const run = useRun()
   const [label, setLabel] = useState(s.label)
@@ -96,7 +101,7 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
   const dirty = label !== s.label || reportLabel !== (s.reportLabel ?? "")
   return (
     <TableRow className={s.isActive ? "" : "opacity-60"}>
-      <TableCell className="w-20 align-top">
+      <TableCell data-label="Order" className="w-20 align-top">
         {s.rank ? (
           <div className="flex items-center gap-1">
             <span className="w-5 tabular-nums">{s.rank}</span>
@@ -111,14 +116,14 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
           <span className="text-xs text-muted-foreground">side</span>
         )}
       </TableCell>
-      <TableCell className="align-top">
+      <TableCell data-label="Stage name" className="align-top">
         <Input className="min-w-40" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Stage name" />
         <div className="mt-1 text-xs text-muted-foreground">{STAGE_CATEGORY_LABEL[s.category as StageCategory]}{s.dateField ? ` · date column: ${s.dateField}` : ""}</div>
       </TableCell>
-      <TableCell className="align-top">
+      <TableCell data-label="Row label in Weekly / Monthly MIS" className="align-top">
         <Input className="min-w-40" value={reportLabel} placeholder="(not a report row)" onChange={(e) => setReportLabel(e.target.value)} aria-label="Report row label" disabled={!s.rank} />
       </TableCell>
-      <TableCell className="space-y-2 align-top">
+      <TableCell data-label="Other names in CRM exports" className="space-y-2 align-top">
         <AliasChips aliases={aliases} onDelete={(id) => run(deleteStageAlias(id), "Alternative name removed.")} />
         <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addStageAlias({ stageId: s.id, alias: v }), "Alternative name added.")} />
       </TableCell>
@@ -158,7 +163,7 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
       </CardHeader>
       <CardContent className="space-y-4">
         <Tabs value={type} onValueChange={(v) => setType(v as LeadType)}>
-          <TabsList>
+          <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:*:shrink-0 sm:w-fit">
             {LEAD_TYPES.map((t) => (
               <TabsTrigger key={t} value={t}>
                 {LEAD_TYPE_LABEL[t]}
@@ -167,7 +172,7 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
           </TabsList>
         </Tabs>
         <div>
-          <Table>
+          <Table className={STACK}>
             <TableHeader className="bg-muted/50">
               <TableRow>
                 <TableHead>Order</TableHead>
@@ -248,7 +253,7 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
         <CardDescription>Each source belongs to Google, Meta or Other for the Google-versus-Meta reports. Add the spellings your CRM uses (e.g. “FB”, “Insta”).</CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
-        <Table>
+        <Table className={STACK}>
           <TableHeader>
             <TableRow>
               <TableHead>Source</TableHead>
@@ -260,8 +265,8 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
           <TableBody>
             {sources.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="font-medium">{s.name}</TableCell>
-                <TableCell>
+                <TableCell data-label="Source" className="font-medium">{s.name}</TableCell>
+                <TableCell data-label="Reported as">
                   <Select value={s.platform} onValueChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: v as string, isActive: s.isActive }))}>
                     <SelectTrigger size="sm" className="w-28">
                       <SelectValue>{PLATFORM_LABEL[s.platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
@@ -275,11 +280,11 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
                     </SelectContent>
                   </Select>
                 </TableCell>
-                <TableCell className="space-y-2">
+                <TableCell data-label="Other names in CRM exports" className="space-y-2">
                   <AliasChips aliases={aliases.filter((a) => a.sourceId === s.id)} onDelete={(id) => run(deleteSourceAlias(id), "Removed.")} />
                   <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addSourceAlias({ sourceId: s.id, alias: v }), "Added.")} />
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Active">
                   <Checkbox checked={s.isActive} aria-label="Active" onCheckedChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: s.platform, isActive: !!v }))} />
                 </TableCell>
               </TableRow>
@@ -361,7 +366,7 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Table>
+        <Table className={STACK}>
           <TableHeader>
             <TableRow>
               <TableHead>From</TableHead>
@@ -376,12 +381,12 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
           <TableBody>
             {fx.map((r) => (
               <TableRow key={r.id}>
-                <TableCell>{r.fromCurrency}</TableCell>
-                <TableCell>{r.toCurrency}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.rate}</TableCell>
-                <TableCell>{formatDate(r.effectiveFrom)}</TableCell>
-                <TableCell>{r.source ?? "—"}</TableCell>
-                <TableCell>{r.verified ? <Badge variant="success">Verified</Badge> : <Badge variant="neutral">Not used</Badge>}</TableCell>
+                <TableCell data-label="From">{r.fromCurrency}</TableCell>
+                <TableCell data-label="To">{r.toCurrency}</TableCell>
+                <TableCell data-label="Rate" className="text-right tabular-nums">{r.rate}</TableCell>
+                <TableCell data-label="Applies from">{formatDate(r.effectiveFrom)}</TableCell>
+                <TableCell data-label="Source">{r.source ?? "—"}</TableCell>
+                <TableCell data-label="Verified">{r.verified ? <Badge variant="success">Verified</Badge> : <Badge variant="neutral">Not used</Badge>}</TableCell>
                 <TableCell>
                   <Button size="icon-sm" variant="ghost" aria-label="Delete rate" onClick={() => run(deleteExchangeRate(r.id), "Rate deleted.")}>
                     <XIcon />
@@ -542,7 +547,7 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
         <CardDescription>Created from the import screen. When a file has the same columns, its saved matching is applied automatically.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table>
+        <Table className={STACK}>
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
@@ -555,10 +560,10 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
           <TableBody>
             {mappings.map((m) => (
               <TableRow key={m.id}>
-                <TableCell className="font-medium">{m.name}</TableCell>
-                <TableCell>{DATA_TYPE_LABEL[m.dataType as DataType] ?? m.dataType}</TableCell>
-                <TableCell>{m.columns}</TableCell>
-                <TableCell>{new Date(m.updatedAt).toLocaleDateString("en-IN")}</TableCell>
+                <TableCell data-label="Name" className="font-medium">{m.name}</TableCell>
+                <TableCell data-label="Data">{DATA_TYPE_LABEL[m.dataType as DataType] ?? m.dataType}</TableCell>
+                <TableCell data-label="Columns">{m.columns}</TableCell>
+                <TableCell data-label="Updated">{new Date(m.updatedAt).toLocaleDateString("en-IN")}</TableCell>
                 <TableCell>
                   <Button size="icon-sm" variant="ghost" aria-label="Delete mapping" onClick={() => run(deleteMapping(m.id), "Deleted.")}>
                     <XIcon />
@@ -680,7 +685,7 @@ export function SettingsTabs(props: {
 }) {
   return (
     <Tabs defaultValue="stages" className="gap-4">
-      <TabsList className="flex h-auto flex-wrap rounded-2xl" aria-label="Settings sections">
+      <TabsList className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap max-sm:*:shrink-0 sm:w-fit sm:flex-wrap" aria-label="Settings sections">
         <TabsTrigger value="stages">Stages</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="lists">Lists</TabsTrigger>

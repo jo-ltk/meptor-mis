@@ -154,14 +154,14 @@ const TREND_VIEWS: { value: TrendView; label: string }[] = [
 /** Small segmented switch for a chart card's action slot. */
 function ViewSwitch<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-full border border-border bg-card p-0.5">
+    <div role="group" aria-label={label} className="flex w-full rounded-full border border-border bg-card p-0.5 sm:inline-flex sm:w-auto">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className="h-7 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          className="h-8 min-w-0 flex-1 rounded-full px-2 sm:h-7 sm:flex-none sm:px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
         >
           {o.label}
         </button>
