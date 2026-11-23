@@ -511,7 +511,7 @@ function UserAvatar({ name, className }: { name: string; className?: string }) {
 
 const DEMO_ROLE_ICON: Record<Role, LucideIcon> = { admin: ShieldIcon, manager: BriefcaseBusinessIcon, employee: CircleUserRoundIcon, viewer: EyeIcon }
 
-/** demoRole: current role of the demo preview switcher, or null when it is hidden (not demo mode / not an admin). */
+/** demoRole: current role of the role preview switcher, or null when it is hidden (not an administrator). */
 function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | null }) {
   const router = useRouter()
   const { theme, setTheme } = useTheme()
@@ -566,7 +566,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
         {demoRole && (
           <>
             <MenuRadioGroup value={demoRole} onValueChange={(value) => void viewAs(value as Role)}>
-              <MenuGroupLabel className={MENU_LABEL}>Demo: view as</MenuGroupLabel>
+              <MenuGroupLabel className={MENU_LABEL}>View as role</MenuGroupLabel>
               {ROLES.map((role) => {
                 const Icon = DEMO_ROLE_ICON[role]
                 return (

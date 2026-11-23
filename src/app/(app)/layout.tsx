@@ -31,7 +31,7 @@ async function UserMenu() {
 async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
-  const demoRole = user.role === "admin" || user.impersonatedBy ? demoSwitcherRole({ dataMode: await getDataMode(), role: user.role, impersonatedBy: user.impersonatedBy }) : null
+  const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
   return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} />
 }
 

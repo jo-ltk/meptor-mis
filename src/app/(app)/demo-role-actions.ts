@@ -12,9 +12,8 @@ import { getAuth } from "@/lib/auth"
 import { demoRoleEmail, demoRoleName } from "@/lib/demo-roles"
 import { ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { getCurrentUser, PermissionError, requirePermission } from "@/lib/session"
-import { getDataMode } from "@/lib/settings"
 
-/** Ends a demo role preview and restores the administrator's own session. No-op when not previewing. */
+/** Ends a role preview and restores the administrator's own session. No-op when not previewing. */
 export async function leaveDemoRole() {
   return runAction(async () => {
     const user = await getCurrentUser()
@@ -25,15 +24,14 @@ export async function leaveDemoRole() {
 }
 
 /**
- * Switches an administrator (on their own session) to the demo account of `role`. Demo mode only, and only the
- * fixed demo-<role>@example.com accounts – never a real user. "admin" means: stay on the administrator's own account.
+ * Switches an administrator (on their own session) to the preview account of `role` (live or demo mode). Only the
+ * fixed preview-<role>@example.com accounts – never a real user. "admin" means: stay on the administrator's own account.
  */
 export async function viewAsDemoRole(input: { role: string }) {
   return runAction(async () => {
     const role = z.enum(ROLES).parse(input.role)
     const me = await requirePermission("users:manage")
     if (me.impersonatedBy) throw new PermissionError("Return to your own account first.")
-    if ((await getDataMode()) !== "demo") throw new PermissionError("Role preview is only available in demo mode.")
     if (role === "admin") return true
 
     const email = demoRoleEmail(role)

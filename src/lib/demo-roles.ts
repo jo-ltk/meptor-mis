@@ -1,24 +1,24 @@
 /**
- * Demo role preview: in demo mode an administrator can switch the whole app to a demo account of another role
- * (Better Auth impersonation) to show what that role sees. Pure helpers, shared by the layout, the action and tests.
+ * Role preview: an administrator can switch the whole app to a fixed preview account of another role
+ * (Better Auth impersonation) to show what that role sees. Works in live and demo mode.
+ * Pure helpers, shared by the layout, the action and tests.
  */
-import type { Role } from "@/lib/permissions"
+import { ROLE_LABEL, type Role } from "@/lib/permissions"
 
-/** The demo account used for each role (created by `pnpm demo:seed`, or on first switch). */
+/** The preview account used for each role (created on the first switch; nobody signs in to it with a password). */
 export function demoRoleEmail(role: Role) {
-  return `demo-${role}@example.com`
+  return `preview-${role}@example.com`
 }
 
 export function demoRoleName(role: Role) {
-  return `Demo ${role[0].toUpperCase()}${role.slice(1)} (DEMO)`
+  return `Role preview – ${ROLE_LABEL[role]}`
 }
 
 /**
- * The role the "Demo: view as" switcher should mark as current, or null when the switcher must be hidden.
- * Shown only in demo mode, to an administrator on their own account or to a session an administrator started.
+ * The role the "View as role" switcher should mark as current, or null when the switcher must be hidden.
+ * Shown to an administrator on their own account, or to a preview session an administrator started.
  */
-export function demoSwitcherRole(input: { dataMode: "live" | "demo"; role: Role; impersonatedBy: string | null }): Role | null {
-  if (input.dataMode !== "demo") return null
+export function demoSwitcherRole(input: { role: Role; impersonatedBy: string | null }): Role | null {
   if (input.impersonatedBy) return input.role
   return input.role === "admin" ? "admin" : null
 }
