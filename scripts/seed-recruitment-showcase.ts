@@ -119,7 +119,38 @@ const labelOf = (type: LeadType, key: string) => DEFAULT_STAGES[type].find((x) =
 const fmt = (d: ISODate | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : null)
 const CLOSED = ["Joined", "Joining Confirmed", "Rejected", "Lost", "Not Interested", "Converted", "Not Converted"]
 
+/** True when a showcase file with exactly this name was already committed (lets an interrupted run resume). */
+async function alreadyCommitted(userId: string, filename: string) {
+  return withUserContext(userId, async () => {
+    const found = await getDb()
+      .select({ id: s.importBatches.id })
+      .from(s.importBatches)
+      .where(and(eq(s.importBatches.originalFilename, filename), eq(s.importBatches.status, "committed")))
+      .limit(1)
+    return found.length > 0
+  })
+}
+
+/**
+ * One weekly export. Large exports are split into parts of PART_SIZE rows: each part is committed in one transaction under
+ * a 2-minute identity token, and from a laptop to the remote pooler a 120+ row export can outlast it.
+ */
+const PART_SIZE = 40
 async function importExport(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, userId: string, label: string) {
+  if (await alreadyCommitted(userId, `${filePrefix}${label}.xlsx`)) return console.log(`  ${filePrefix}${label}.xlsx: already imported, skipped`)
+  const parts = Math.ceil(rows.length / PART_SIZE)
+  if (parts <= 1) return importPart(type, rows, asOf, userId, label)
+  for (let i = 0; i < parts; i++) {
+    const partLabel = `${label} part ${i + 1} of ${parts}`
+    if (await alreadyCommitted(userId, `${filePrefix}${partLabel}.xlsx`)) {
+      console.log(`  ${filePrefix}${partLabel}.xlsx: already imported, skipped`)
+      continue
+    }
+    await importPart(type, rows.slice(i * PART_SIZE, (i + 1) * PART_SIZE), asOf, userId, partLabel)
+  }
+}
+
+async function importPart(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, userId: string, label: string) {
   const cols = [...new Set([...templateColumns(type), ...(type === "hr_service" ? ["contact_person"] : ["next_follow_up_date"]), "non_conversion_reason"])]
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet("Export")
@@ -178,7 +209,17 @@ async function main() {
   const blocker = await withUserContext(admin.id, async () => {
     if ((await getSettings()).dataMode === "demo") return "Refusing: the app is in demo data mode; showcase data is meant to be live data."
     const [{ existing }] = await getDb().select({ existing: sql<number>`count(*)::int` }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))
-    return existing ? `Showcase run ${runId} already exists (${existing} leads). Run --cleanup first to rebuild it.` : null
+    if (!existing) return null
+    // Resume only on the same day: the weekly snapshot dates are derived from today, so another day would not line up.
+    const first = `${filePrefix}Candidates CRM export ${fmt(addDays(todayFn("Asia/Kolkata"), -63))!.replaceAll("/", "-")}`
+    const [started] = await getDb()
+      .select({ id: s.importBatches.id })
+      .from(s.importBatches)
+      .where(and(like(s.importBatches.originalFilename, `${first}%`), eq(s.importBatches.status, "committed")))
+      .limit(1)
+    if (!started) return `Showcase run ${runId} already exists (${existing} leads) from another day. Run --cleanup first to rebuild it.`
+    console.log(`Resuming run ${runId}: ${existing} showcase leads already imported; finished files are skipped.`)
+    return null
   })
   if (blocker) {
     console.error(blocker)
