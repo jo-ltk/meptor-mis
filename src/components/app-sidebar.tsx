@@ -54,6 +54,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { BrandMark } from "@/components/brand-mark"
 import { authClient } from "@/lib/auth-client"
 import { NAV } from "@/lib/nav"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
@@ -101,9 +102,10 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
         <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
           <Link
             href="/"
-            className="truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
+            className="flex min-w-0 items-center gap-2 truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
           >
-            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+            <BrandMark />
+            <span><span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span></span>
           </Link>
           <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
         </div>

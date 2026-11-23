@@ -52,6 +52,7 @@ import { authClient } from "@/lib/auth-client"
 import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
+import { BrandMark } from "@/components/brand-mark"
 
 export type NavbarUser = { name: string; email: string; role: Role }
 
@@ -206,14 +207,12 @@ export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRol
   )
 }
 
-/** Brand mark; the word mark only shows below 1024px, where the sidebar (which carries it) is hidden. */
+/** Logo + word mark; only below 1024px, where the sidebar (which carries both) is hidden. */
 function Logo() {
   return (
-    <Link href="/" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md", FOCUS)}>
-      <span aria-hidden className="grid size-7 place-items-center rounded-lg bg-primary text-[13px] font-bold text-primary-foreground">
-        M
-      </span>
-      <span className="text-[15px] leading-none tracking-tight text-foreground lg:hidden">
+    <Link href="/" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}>
+      <BrandMark />
+      <span className="text-[15px] leading-none tracking-tight text-foreground">
         <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
       </span>
     </Link>
