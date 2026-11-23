@@ -62,6 +62,13 @@
   --color-hero-muted: var(--hero-muted);
   --color-hero-chip: var(--hero-chip);
   --color-hero-line: var(--hero-line);
+  /* Data tables and form controls */
+  --color-table-head: var(--table-head);
+  --color-table-head-foreground: var(--table-head-foreground);
+  --color-row-border: var(--row-border);
+  --color-row-hover: var(--row-hover);
+  --color-input-hover: var(--input-hover);
+  --color-input-background: var(--input-background);
   /* Radius scale is fixed (not derived from --radius): sm 6 · md 10 · lg 14 · xl 20 · 2xl 24 */
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -115,7 +122,7 @@
   /* Meptor brand. Values marked "kept" are the codebase's existing brand values, which take
      precedence over the design-system defaults (warm off-white #fdfcf9, light aqua #e7f3f2). */
   --radius: 1.25rem;
-  --background: oklch(0.99 0.003 85); /* kept: warm off-white #fdfcf9 (DS default #f4f3ef) */
+  --background: #f2f1ec; /* warm light grey so white cards/sidebar separate from the page (was #fdfcf9) */
   --foreground: #0c2328;
   --card: #ffffff;
   --card-foreground: #0c2328;
@@ -124,17 +131,23 @@
   --primary: #26565d;
   --primary-foreground: #ffffff;
   --primary-strong: #1b444b;
-  --secondary: oklch(0.955 0.013 191); /* kept: light aqua #e7f3f2 (DS default #e2efed) */
+  --secondary: #ddecea; /* light aqua, one step deeper than --accent so secondary buttons read on white */
   --secondary-foreground: #1b444b;
-  --muted: #f3f2ee;
-  --muted-foreground: #566669;
+  --muted: #ebe9e3;
+  --muted-foreground: #4f5f62;
   --accent: oklch(0.955 0.013 191); /* kept: light aqua #e7f3f2 (DS default #eef4f3) */
   --accent-foreground: #0c2328;
   --destructive: #b42d24;
   --destructive-foreground: #ffffff;
   --destructive-soft: #fbe6e4;
-  --border: #e3e1da;
+  --border: #d4d1c7;
   --input: #8b9799;
+  --input-hover: #66767a;
+  --input-background: #ffffff;
+  --table-head: #f5f4f0;
+  --table-head-foreground: #3d4f53;
+  --row-border: #e6e3db;
+  --row-hover: #f1f7f6;
   --ring: #26565d;
   --aqua: #7dbdb8;
   --gold: #c9a04a;
@@ -158,13 +171,13 @@
   --chart-5: #1b444b;
   --sidebar: #ffffff;
   --sidebar-foreground: #33464a;
-  --sidebar-primary: #0c2328;
+  --sidebar-primary: #26565d;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: oklch(0.955 0.013 191); /* kept light aqua */
   --sidebar-accent-foreground: #0c2328;
-  --sidebar-border: #e3e1da;
+  --sidebar-border: #d4d1c7;
   --sidebar-ring: #26565d;
-  --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.05);
+  --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.06), 0 1px 3px rgba(12, 35, 40, 0.04);
   --shadow-pop: 0 12px 32px rgba(12, 35, 40, 0.12);
 }
 
@@ -189,6 +202,12 @@
   --destructive-soft: #3f1f1d;
   --border: #22403f;
   --input: #5e7a7d;
+  --input-hover: var(--input);
+  --input-background: var(--background);
+  --table-head: var(--muted);
+  --table-head-foreground: var(--muted-foreground);
+  --row-border: var(--border);
+  --row-hover: color-mix(in oklab, var(--accent) 60%, transparent);
   --ring: #7cc3c1;
   --aqua: #3f8f8f;
   --gold: #d8b566;

@@ -39,7 +39,7 @@ const CATEGORY_VARIANT: Record<string, "success" | "destructive" | "warning" | "
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
-export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean }) {
+export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false, initialSearch }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean; initialSearch?: string }) {
   const router = useRouter()
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
@@ -142,6 +142,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         columns={columns}
         data={data}
         searchPlaceholder="Search name, ID, stage, source…"
+        initialSearch={initialSearch}
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
         facets={[

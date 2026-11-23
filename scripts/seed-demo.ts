@@ -160,7 +160,7 @@ async function main() {
   // Demo users (one per role). Password from DEMO_ADMIN_PASSWORD or generated and printed once.
   const password = process.env.DEMO_ADMIN_PASSWORD || crypto.randomBytes(12).toString("base64url")
   const users: Record<string, string> = {}
-  for (const role of ["admin", "manager", "viewer"] as const) {
+  for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     const email = `demo-${role}@example.com`
     const [u] = await db.select().from(s.user).where(sql`${s.user.email} = ${email}`)
     if (u) users[role] = u.id
@@ -320,7 +320,7 @@ async function main() {
 
   console.log("\nDEMO environment ready (separate database, every record labelled DEMO).")
   console.log("Sign in at http://localhost:3001 after `pnpm dev:demo` with:")
-  for (const role of ["admin", "manager", "viewer"]) console.log(`  demo-${role}@example.com`)
+  for (const role of ["admin", "manager", "employee", "viewer"]) console.log(`  demo-${role}@example.com`)
   if (!process.env.DEMO_ADMIN_PASSWORD) console.log(`  password (all three, shown once): ${password}`)
   await closeDb()
 }

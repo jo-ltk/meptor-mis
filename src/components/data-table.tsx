@@ -69,6 +69,7 @@ export function DataTable<T>({
   facets = [],
   mobileHidden = [],
   action,
+  initialSearch = "",
 }: {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -85,9 +86,11 @@ export function DataTable<T>({
   mobileHidden?: string[]
   /** One primary action, right of the toolbar. */
   action?: React.ReactNode
+  /** Starting text for the search box (e.g. from a `?q=` link). */
+  initialSearch?: string
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
-  const [globalFilter, setGlobalFilter] = useState("")
+  const [globalFilter, setGlobalFilter] = useState(initialSearch)
   const [visibility, setVisibility] = useState<VisibilityState>(initialHidden)
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const isMobile = useIsMobile()

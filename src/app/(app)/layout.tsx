@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
+import { AppNavbar } from "@/components/app-navbar"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
+import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { getDataMode } from "@/lib/settings"
@@ -23,6 +25,19 @@ async function UserMenu() {
   const user = await getCurrentUser()
   if (!user) return null
   return <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+}
+
+/** Global top navbar (Recruitment · Business Development · Quick links · theme · account), filtered by role. */
+async function TopNavbar() {
+  const user = await getCurrentUser()
+  if (!user) return null
+  const demoRole = user.role === "admin" || user.impersonatedBy ? demoSwitcherRole({ dataMode: await getDataMode(), role: user.role, impersonatedBy: user.impersonatedBy }) : null
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} />
+}
+
+/** Same height as the navbar so the page does not jump when it streams in. */
+function NavbarFallback() {
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-background/85 print:hidden" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
@@ -77,6 +92,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           }
         />
         <SidebarInset className="min-w-0">
+          <Suspense fallback={<NavbarFallback />}>
+            <TopNavbar />
+          </Suspense>
           <Suspense fallback={null}>
             <DemoBanner />
           </Suspense>

@@ -45,5 +45,5 @@ export function buttonClass({ variant = "default", size = "default", className }
 }
 
 export const INPUT =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-destructive " +
+  "h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 hover:border-input-hover text-sm text-foreground transition-colors placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-destructive " +
   FOCUS

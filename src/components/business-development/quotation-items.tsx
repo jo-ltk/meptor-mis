@@ -5,7 +5,7 @@ import { computeQuoteLine, formatMinorAmount, parseNonNegativeMinorAmount, parse
 
 type Row = { key: number; description: string; quantity: string; unitPrice: string; discount: string; taxRate: string }
 const blank = (key: number, description = ""): Row => ({ key, description, quantity: "1", unitPrice: "", discount: "", taxRate: "" })
-const cell = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const cell = "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
 
 /**
  * Quotation line-item editor. Live totals use the same integer minor-unit rules as the server (rules.ts); the server

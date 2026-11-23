@@ -11,7 +11,8 @@ import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 
-export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean }
+/** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
+export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null }
 const requestUser = new AsyncLocalStorage<CurrentUser>()
 
 export function withRequestUser<T>(user: CurrentUser, fn: () => Promise<T>): Promise<T> {
@@ -44,7 +45,8 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   if (!session?.user) return null
   const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null; twoFactorEnabled?: boolean }
   if (u.banned) return null
-  return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true }
+  const impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? null
+  return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy }
 })
 
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */

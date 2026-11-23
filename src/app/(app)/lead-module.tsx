@@ -244,7 +244,8 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               </CardAction>
             </CardHeader>
             <CardContent>
-      <LeadsTable data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} />
+              {/* `?q=` (navbar search) pre-fills the table search; the key resets it when a new search arrives. */}
+              <LeadsTable key={first(ctx.sp.q) ?? ""} data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} initialSearch={first(ctx.sp.q) ?? ""} />
             </CardContent>
           </Card>
         </>

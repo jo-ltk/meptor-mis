@@ -13,7 +13,7 @@ export function Table({ className, containerClassName, ...props }: React.Compone
 }
 
 export function THead({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead className={cn("[&_tr]:border-0 [&_tr]:bg-muted [&_tr]:hover:bg-muted", className)} {...props} />
+  return <thead className={cn("[&_tr]:border-0 [&_tr]:bg-table-head [&_tr]:hover:bg-table-head", className)} {...props} />
 }
 
 export function TBody({ className, ...props }: React.ComponentProps<"tbody">) {
@@ -21,7 +21,7 @@ export function TBody({ className, ...props }: React.ComponentProps<"tbody">) {
 }
 
 export function Tr({ className, ...props }: React.ComponentProps<"tr">) {
-  return <tr className={cn("border-b transition-colors duration-150 hover:bg-accent/60", className)} {...props} />
+  return <tr className={cn("border-b border-row-border transition-colors duration-150 hover:bg-row-hover", className)} {...props} />
 }
 
 export function Th({ className, numeric, ...props }: React.ComponentProps<"th"> & { numeric?: boolean }) {
@@ -29,7 +29,7 @@ export function Th({ className, numeric, ...props }: React.ComponentProps<"th"> 
     <th
       scope="col"
       className={cn(
-        "h-10 px-4 text-left align-middle text-xs font-medium tracking-[0.01em] whitespace-nowrap text-muted-foreground first:rounded-l-md last:rounded-r-md",
+        "h-10 px-4 text-left align-middle text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md",
         numeric && "text-right",
         className
       )}

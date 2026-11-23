@@ -20,11 +20,11 @@ export function BdLink({ href, children }: { href: string; children: React.React
   return <Link className="text-primary underline-offset-4 hover:underline" href={href}>{children}</Link>
 }
 
-export const inputClass="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+export const inputClass="h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
 export const buttonClass="inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-export const secondaryButtonClass="inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-muted"
+export const secondaryButtonClass="inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-input-background px-4 py-2 text-sm font-medium hover:bg-muted"
 export const labelClass="grid gap-1.5 text-sm font-medium"
-export const tableClass="w-full text-left text-sm [&_td]:border-t [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-muted-foreground"
+export const tableClass="w-full text-left text-sm [&_td]:border-t [&_td]:border-row-border [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-table-head-foreground"
 
 const SAVED: Record<string, string> = {
   created: "Saved. The record was created.", updated: "Changes saved and recorded in the history.", unchanged: "No changes to save.",

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   ArchiveIcon,
+  BanknoteIcon,
   BriefcaseBusinessIcon,
   Building2Icon,
   CalendarDaysIcon,
@@ -23,6 +24,7 @@ import {
   SettingsIcon,
   ShieldIcon,
   SunIcon,
+  UserPlusIcon,
   UsersIcon,
   WalletIcon,
   type LucideIcon,
@@ -56,7 +58,8 @@ import { authClient } from "@/lib/auth-client"
 import { NAV } from "@/lib/nav"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
 
-const ICONS: Record<string, LucideIcon> = {
+/** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
+export const ICONS: Record<string, LucideIcon> = {
   "layout-dashboard": LayoutDashboardIcon,
   "calendar-days": CalendarDaysIcon,
   "chart-column": ChartColumnIcon,
@@ -75,6 +78,8 @@ const ICONS: Record<string, LucideIcon> = {
   settings: SettingsIcon,
   "file-text": FileTextIcon,
   archive: ArchiveIcon,
+  "user-plus": UserPlusIcon,
+  banknote: BanknoteIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }
