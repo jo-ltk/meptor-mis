@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Settings" }
 
 export default function SettingsPage() {
   return (
-    <Suspense fallback={<PageSkeleton cards={0} charts={1} />}>
+    <Suspense fallback={<PageSkeleton variant="form" />}>
       <Content />
     </Suspense>
   )

@@ -11,7 +11,7 @@ import { createCompanyAction } from "../business-development/actions"
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Companies"}
 export default function CompaniesPage({searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="table" />}><Content searchParams={searchParams}/></Suspense>
 }
 
 async function Content({searchParams}:Props){

@@ -9,7 +9,7 @@ import type { SearchParams } from "@/lib/period"
 type Props={searchParams:Promise<SearchParams>}
 export const metadata={title:"Business Development · Settings"}
 export default function BdSettingsPage({searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="form" />}><Content searchParams={searchParams}/></Suspense>
 }
 
 async function Content({searchParams}:Props){

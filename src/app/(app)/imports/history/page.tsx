@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Import history" }
 
 export default function HistoryPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   return (
-    <Suspense fallback={<PageSkeleton cards={0} charts={1} />}>
+    <Suspense fallback={<PageSkeleton variant="table" />}>
       <Content searchParams={searchParams} />
     </Suspense>
   )

@@ -13,7 +13,7 @@ type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})
 export const metadata={title:"Business Development · Record payment"}
 export default function NewPaymentPage({searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="form" />}><Content searchParams={searchParams}/></Suspense>
 }
 
 async function Content({searchParams}:Props){

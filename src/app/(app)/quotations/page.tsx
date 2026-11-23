@@ -12,7 +12,7 @@ import { can } from "@/lib/permissions"
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Quotations"}
 export default function QuotationsPage({searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="table" />}><Content searchParams={searchParams}/></Suspense>
 }
 
 async function Content({searchParams}:Props){

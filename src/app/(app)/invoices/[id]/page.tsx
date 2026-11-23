@@ -10,7 +10,7 @@ import { requirePage } from "@/lib/session"
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Invoice"}
 export default function InvoicePage({params,searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content params={params} searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="detail" />}><Content params={params} searchParams={searchParams}/></Suspense>
 }
 
 async function Content({params,searchParams}:Props){

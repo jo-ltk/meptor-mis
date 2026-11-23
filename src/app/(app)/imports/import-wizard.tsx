@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { BlockingOverlay } from "@/components/blocking-overlay"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
@@ -281,13 +282,7 @@ export function ImportWizard({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {busy && (
-        <Alert variant="info" aria-live="polite">
-          <Spinner />
-          <AlertTitle>{busy}</AlertTitle>
-          <AlertDescription>This can take a few seconds for large files.</AlertDescription>
-        </Alert>
-      )}
+      <BlockingOverlay open={!!busy} title={busy || ""} description="This can take a few seconds for large files. Please keep this page open." />
 
       {step === 0 && (
         <Card>

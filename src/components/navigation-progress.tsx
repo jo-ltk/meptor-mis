@@ -2,7 +2,6 @@
 
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
-import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
 /** Only show the indicator when a navigation takes longer than this – fast clicks never flash it. */
@@ -113,16 +112,12 @@ function NavigationIndicator({ visible }: { visible: boolean }) {
         visible ? "opacity-100" : "opacity-0",
       )}
     >
-      <div className="relative h-0.5 w-full overflow-hidden bg-primary/15">
-        <div className="nav-progress-bar absolute inset-y-0 w-1/3 rounded-full bg-primary" />
+      {/* Thin bar only (GitHub/Vercel style); page content shows its own skeletons underneath. */}
+      <div className="relative h-[3px] w-full overflow-hidden bg-primary/10">
+        <div className="nav-progress-bar absolute inset-y-0 w-1/3 rounded-full bg-primary shadow-[0_0_8px_var(--color-primary)]" />
       </div>
       {visible && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-popover px-3 py-1.5 text-xs font-medium text-popover-foreground shadow-md"
-        >
-          <Spinner className="size-3.5 text-primary" />
+        <div role="status" aria-live="polite" className="sr-only">
           Loading…
         </div>
       )}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useFormStatus } from "react-dom"
+import { Spinner } from "@/components/ui/spinner"
 
 /**
  * Submit button that disables itself while its form's server action is running, so a double click cannot submit
@@ -21,7 +22,14 @@ export function SubmitButton({ children, className, confirm, pendingText = "Savi
         if (confirm && !window.confirm(confirm)) event.preventDefault()
       }}
     >
-      {pending ? pendingText : children}
+      {pending ? (
+        <span className="inline-flex items-center justify-center gap-2">
+          <Spinner className="size-3.5" aria-hidden />
+          {pendingText}
+        </span>
+      ) : (
+        children
+      )}
     </button>
   )
 }

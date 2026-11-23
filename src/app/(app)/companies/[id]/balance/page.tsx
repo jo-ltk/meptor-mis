@@ -9,7 +9,7 @@ import { companyDetail, invoiceRegister, unallocatedPayments } from "@/lib/busin
 type Props={params:Promise<{id:string}>}
 export const metadata={title:"Business Development · Company balance"}
 export default function CompanyBalancePage({params}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content params={params}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="detail" />}><Content params={params}/></Suspense>
 }
 
 async function Content({params}:Props){

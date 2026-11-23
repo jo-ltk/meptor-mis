@@ -11,7 +11,7 @@ import { allocatePaymentAction, reversePaymentAction } from "../business-develop
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Payments"}
 export default function PaymentsPage({searchParams}:Props){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content searchParams={searchParams}/></Suspense>
+  return <Suspense fallback={<PageSkeleton variant="table" />}><Content searchParams={searchParams}/></Suspense>
 }
 
 async function Content({searchParams}:Props){

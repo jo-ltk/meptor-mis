@@ -9,7 +9,7 @@ import { formatMinorAmount } from "@/lib/business-development/rules"
 export const metadata={title:"Business Development"}
 
 export default function BusinessDevelopmentPage(){
-  return <Suspense fallback={<PageSkeleton cards={0} charts={0} />}><Content /></Suspense>
+  return <Suspense fallback={<PageSkeleton cards={4} charts={2} />}><Content /></Suspense>
 }
 
 async function Content(){

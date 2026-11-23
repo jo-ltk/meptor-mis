@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Audit logs" }
 
 export default function AuditPage() {
   return (
-    <Suspense fallback={<PageSkeleton cards={0} charts={1} />}>
+    <Suspense fallback={<PageSkeleton variant="table" />}>
       <Content />
     </Suspense>
   )
