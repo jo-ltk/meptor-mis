@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { HeroFiltersSheet, HeroMenuButton } from "@/components/page-hero-client"
+import { HeroFiltersSheet } from "@/components/page-hero-client"
 import { cn } from "@/lib/utils"
 
 export type HeroTab = { label: string; href: string; active?: boolean }
@@ -51,7 +51,6 @@ export function PageHero({
       )}
     >
       <div className="flex items-start gap-3">
-        <HeroMenuButton className="-ml-1 shrink-0" />
         <div className="min-w-0 flex-1">
           {eyebrow && <p className="text-body-sm text-hero-muted">{eyebrow}</p>}
           <h1 id="page-hero-title" className="mt-1.5 text-section-title text-hero-foreground text-balance md:text-hero-title">

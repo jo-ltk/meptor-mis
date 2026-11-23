@@ -1,4 +1,3 @@
-import { HeroMenuButton } from "@/components/page-hero-client"
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -53,7 +52,6 @@ function HeroSkeleton() {
   return (
     <div className="hero-surface hero-scope rounded-2xl px-5 pt-6 pb-6 sm:px-6 lg:pt-8">
       <div className="flex items-start gap-3">
-        <HeroMenuButton className="-ml-1" />
         <div className="flex-1 space-y-3">
           <Skeleton className="h-3.5 w-40 bg-hero-chip" />
           <Skeleton className="h-9 w-64 max-w-full bg-hero-chip" />

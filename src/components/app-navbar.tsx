@@ -46,6 +46,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/demo-role-actions"
 import { ICONS } from "@/components/app-sidebar"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { HeroMenuButton } from "@/components/page-hero-client"
 import { buttonClass, FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
 import { authClient } from "@/lib/auth-client"
 import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
@@ -187,6 +188,7 @@ export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRol
     >
       <div className="flex h-14 items-center gap-2 px-4 sm:gap-3 md:px-6 lg:px-3">
         <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:basis-0">
+          <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
           <Logo />
           <Breadcrumb />
         </div>
