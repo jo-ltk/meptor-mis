@@ -396,6 +396,11 @@ export const hrServiceLeads = pgTable("hr_service_leads", {
   agreementDate: day("agreement_date"),
   followUpDate: day("follow_up_date"),
   conversionStatus: text("conversion_status"),
+  /** Structured status fields (0016). Vocabularies: HR_CONSULTATION_STATUSES etc. in src/lib/domain.ts. */
+  consultationStatus: text("consultation_status"),
+  commercialDetails: text("commercial_details"),
+  proposalAgreementStatus: text("proposal_agreement_status"),
+  followUpStatus: text("follow_up_status"),
 })
 
 /** The state of a lead as seen in one import (as-of the batch reporting date). */
@@ -464,6 +469,8 @@ export const incomeEntries = pgTable(
     currency: text("currency").notNull(),
     invoiceDate: day("invoice_date"),
     notes: text("notes"),
+    /** The consultant (a real user) the income is assigned to, mainly for HR-service income (0016). */
+    consultantId: text("consultant_id").references(() => user.id, { onDelete: "set null" }),
     extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
     isDemo: boolean("is_demo").notNull().default(false),
     createdBatchId: uuid("created_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
@@ -471,7 +478,7 @@ export const incomeEntries = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("income_external_uq").on(t.externalId), index("income_type_date_idx").on(t.incomeType, t.incomeDate)]
+  (t) => [uniqueIndex("income_external_uq").on(t.externalId), index("income_type_date_idx").on(t.incomeType, t.incomeDate), index("income_consultant_idx").on(t.consultantId).where(sql`${t.consultantId} is not null`)]
 )
 
 /** Actual money received. Collected income is ALWAYS calculated from these rows by payment_date. */
@@ -504,6 +511,9 @@ export const targets = pgTable(
     targetAmount: money("target_amount").notNull(),
     currency: text("currency").notNull(),
     notes: text("notes"),
+    /** Why the target was (or may not be) reached, and what would help (0016). Entered by hand, never generated. */
+    shortfallReason: text("shortfall_reason"),
+    improvementSuggestion: text("improvement_suggestion"),
     isDemo: boolean("is_demo").notNull().default(false),
     batchId: uuid("batch_id").references(() => importBatches.id, { onDelete: "set null" }),
     updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
@@ -511,6 +521,25 @@ export const targets = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("target_uq").on(t.periodType, t.periodStart, t.incomeType, t.currency)]
+)
+
+/** Budget, feedback and suggestions per consultant (a real user), month and currency (0016). The budget is entered by hand. */
+export const consultantBudgets = pgTable(
+  "consultant_budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    consultantId: text("consultant_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    periodStart: day("period_start").notNull(),
+    currency: text("currency").notNull(),
+    budgetAmount: numeric("budget_amount", { precision: 16, scale: 2, mode: "number" }),
+    feedback: text("feedback"),
+    improvementSuggestions: text("improvement_suggestions"),
+    isDemo: boolean("is_demo").notNull().default(false),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("consultant_budget_uq").on(t.consultantId, t.periodStart, t.currency), index("consultant_budget_period_idx").on(t.periodStart)]
 )
 
 // ───────────────────────────────────────────── Audit

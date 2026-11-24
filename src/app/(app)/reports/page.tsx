@@ -7,6 +7,7 @@ import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { clientProfile } from "@/lib/client-profile"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
@@ -70,6 +71,13 @@ async function Content() {
     },
     {
       icon: FileSpreadsheetIcon,
+      title: "Targets, reasons and suggestions",
+      desc: "Income targets per period and income type, with the recorded reason for not achieving them and the suggestion for facing the barrier.",
+      view: "/income",
+      downloads: [["Targets (Excel)", "/api/exports/targets?format=xlsx"]],
+    },
+    {
+      icon: FileSpreadsheetIcon,
       title: "Business Development balances",
       desc: "Every BD invoice with paid and outstanding amounts today, plus every payment with its allocated and unapplied amounts.",
       view: "/invoices",
@@ -83,6 +91,8 @@ async function Content() {
       downloads: [["Recruitment balances (Excel)", "/api/exports/recruitment-balances?format=xlsx"]],
     },
   ] as const
+  // The recruitment-client profile has no Business Development module, so its balances report is not offered either.
+  const shown = clientProfile() === "recruitment" ? cards.filter((c) => c.title !== "Business Development balances") : cards
   return (
     <PageContainer>
       <PageHero
@@ -105,7 +115,7 @@ async function Content() {
         Download reports as Excel or CSV. For PDF, open the Weekly or Monthly MIS and use Export, then Print / PDF (choose “Save as PDF”).
       </p>
       <div className="grid gap-4 *:min-w-0 md:grid-cols-2">
-        {cards.map((c) => (
+        {shown.map((c) => (
           <Card key={c.title}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

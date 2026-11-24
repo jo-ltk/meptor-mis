@@ -28,7 +28,7 @@ export function previousRange(r: Range): Range {
   return { from: addDays(r.from, -len), to: addDays(r.from, -1) }
 }
 
-function change(cur: number | null, prev: number | null) {
+export function change(cur: number | null, prev: number | null) {
   if (cur === null || prev === null) return { change: null, changePct: null }
   return { change: Math.round((cur - prev) * 100) / 100, changePct: pct(cur - prev, prev) }
 }

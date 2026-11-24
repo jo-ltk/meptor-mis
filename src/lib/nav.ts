@@ -1,3 +1,4 @@
+import type { ClientProfile } from "@/lib/client-profile"
 import { can, type Permission, type Role } from "@/lib/permissions"
 
 export type NavItem = { title: string; href: string; icon: string; permission: Permission; hideFor?: Role[] }
@@ -58,6 +59,42 @@ export const NAV: NavGroup[] = [
   },
 ]
 
+const ADMIN_GROUP = (): NavGroup => NAV.find((g) => g.label === "Administration")!
+
+/** Navigation of the recruitment-client profile (MEPTOR_CLIENT_PROFILE=recruitment): the eight client modules + administration. */
+export const RECRUITMENT_NAV: NavGroup[] = [
+  { label: "Overview", items: [{ title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" }] },
+  {
+    label: "Leads",
+    items: [
+      { title: "Candidate Leads", href: "/candidates", icon: "users", permission: "reports:view" },
+      { title: "Employer Leads", href: "/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "HR Services", href: "/hr-services", icon: "handshake", permission: "reports:view" },
+    ],
+  },
+  {
+    label: "Income and reports",
+    items: [
+      { title: "Income Generation", href: "/income", icon: "wallet", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/weekly", icon: "calendar-days", permission: "reports:view" },
+      { title: "Monthly MIS", href: "/monthly", icon: "chart-column", permission: "reports:view" },
+    ],
+  },
+  {
+    label: "Data",
+    items: [
+      { title: "Excel Imports / Exports", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
+      { title: "Import history", href: "/imports/history", icon: "history", permission: "reports:view" },
+      { title: "Reports and exports", href: "/reports", icon: "file-down", permission: "reports:export" },
+    ],
+  },
+  ADMIN_GROUP(),
+]
+
+export function navFor(profile: ClientProfile = "full"): NavGroup[] {
+  return profile === "recruitment" ? RECRUITMENT_NAV : NAV
+}
+
 export type NavModule = "recruitment" | "business-development"
 
 /** The two business modules, as the top navbar names them. */
@@ -98,12 +135,12 @@ export function navItemVisible(item: Pick<NavItem, "permission" | "hideFor">, ro
   return can(role, item.permission) && !item.hideFor?.includes(role)
 }
 
-export function actionsForRole(role: Role): NavAction[] {
-  return NAV_ACTIONS.filter((a) => navItemVisible(a, role))
+export function actionsForRole(role: Role, profile: ClientProfile = "full"): NavAction[] {
+  return NAV_ACTIONS.filter((a) => navItemVisible(a, role) && (profile !== "recruitment" || a.module === "recruitment"))
 }
 
-export function searchTargetsForRole(role: Role): SearchTarget[] {
-  return SEARCH_TARGETS.filter((t) => navItemVisible(t, role))
+export function searchTargetsForRole(role: Role, profile: ClientProfile = "full"): SearchTarget[] {
+  return SEARCH_TARGETS.filter((t) => navItemVisible(t, role) && (profile !== "recruitment" || t.module === "recruitment"))
 }
 
 const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = { "Business Development": "business-development", Administration: "admin" }

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
+import { assistantEnabled, clientProfile } from "@/lib/client-profile"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
@@ -18,7 +19,7 @@ import { getDataMode } from "@/lib/settings"
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  return <SidebarNav role={user.role} />
+  return <SidebarNav role={user.role} profile={clientProfile()} />
 }
 
 async function UserMenu() {
@@ -32,7 +33,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} />
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} />
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */
@@ -43,7 +44,7 @@ function NavbarFallback() {
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
 async function Assistant() {
   const user = await getCurrentUser()
-  if (!user || !can(user.role, "reports:view")) return null
+  if (!user || !assistantEnabled(clientProfile()) || !can(user.role, "reports:view")) return null
   return <AssistantWidget userName={user.name} />
 }
 

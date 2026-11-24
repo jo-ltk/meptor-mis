@@ -46,6 +46,11 @@ export type RLead = {
   positionsRequired: number | null
   conversionStatus: string | null
   jobRole?: string | null
+  recruitmentStatus?: string | null
+  placementStatus?: string | null
+  consultationStatus?: string | null
+  proposalAgreementStatus?: string | null
+  followUpStatus?: string | null
 }
 
 export type REvent = { leadId: string; stageId: number; source: EventSource; date: ISODate; observedFrom: ISODate | null }
@@ -60,9 +65,19 @@ export type RIncome = {
   incomeDate: ISODate
   invoiceDate: ISODate | null
   relatedLeadId: string | null
+  /** Assigned consultant (a user id), mainly for HR-service income. */
+  consultantId?: string | null
 }
 export type RPayment = { entryId: string; date: ISODate; amount: number; currency: string }
-export type RTarget = { periodType: "month" | "quarter" | "year"; periodStart: ISODate; incomeType: IncomeType | "all"; amount: number; currency: string }
+export type RTarget = {
+  periodType: "month" | "quarter" | "year"
+  periodStart: ISODate
+  incomeType: IncomeType | "all"
+  amount: number
+  currency: string
+  shortfallReason?: string | null
+  improvementSuggestion?: string | null
+}
 export type RFxRate = { from: string; to: string; rate: number; effectiveFrom: ISODate; verified: boolean; source: string | null }
 
 export type EngineSettings = { baseCurrency: string; currencies: string[]; overdueIncludesOnHold: boolean; weekStartDay: number; fyStartMonth: number }

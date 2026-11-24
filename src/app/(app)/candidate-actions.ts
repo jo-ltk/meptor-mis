@@ -11,6 +11,9 @@ import { getDataMode } from "@/lib/settings"
 import { requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { withUserContext } from "@/db/rls"
+import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
+import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
+import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
 import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
 
 const candidateInput = z.object({
@@ -22,6 +25,7 @@ const candidateInput = z.object({
   email: z.union([z.literal(""), z.string().trim().email("Enter a valid email address.")]).pipe(z.string().max(254)),
   jobRole: z.string().trim().max(180),
   location: z.string().trim().max(180),
+  assignedTo: z.string().trim().max(180),
   notes: z.string().trim().max(4000),
 })
 
@@ -39,11 +43,15 @@ export async function createCandidateAction(form: FormData) {
     email: formValue(form, "email"),
     jobRole: formValue(form, "jobRole"),
     location: formValue(form, "location"),
+    assignedTo: formValue(form, "assignedTo"),
     notes: formValue(form, "notes"),
   })
   if (!parsed.success) {
     redirect(`/candidates/new?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form fields.")}`)
   }
+  const dates = readLeadDates("candidate", (k) => formValue(form, k))
+  const dateProblem = checkLeadDates("candidate", dates, parsed.data.enquiryDate, today())
+  if (dateProblem) redirect(`/candidates/new?error=${encodeURIComponent(dateProblem)}`)
 
   const db = getDb()
   const [stage] = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, parsed.data.stageId))
@@ -80,9 +88,10 @@ export async function createCandidateAction(form: FormData) {
       email: parsed.data.email || null,
       jobRole: parsed.data.jobRole || null,
       location: parsed.data.location || null,
+      assignedTo: parsed.data.assignedTo || null,
       notes: parsed.data.notes || null,
       isDemo,
-      milestoneDates: {},
+      milestoneDates: dates,
       extra: {},
     }).returning({ id: s.leads.id })
 
@@ -96,6 +105,7 @@ export async function createCandidateAction(form: FormData) {
       eventSource: entryStage ? "confirmed" : "baseline",
       eventDate: entryStage ? parsed.data.enquiryDate : today(),
     }).onConflictDoNothing()
+    await recordMilestoneEvents(tx, lead.id, "candidate", {}, dates)
     await audit({
       userId: user.id,
       userEmail: user.email,
@@ -121,6 +131,9 @@ const leadCreateSchema = z.object({
   location: z.string().trim().max(180), notes: z.string().trim().max(4000), positionsRequired: z.string().trim().max(9).regex(/^\d*$/),
   paymentModel: z.string().trim().max(100), feeDiscussion: z.string().trim().max(1000), serviceType: z.string().trim().max(180),
   conversionStatus: z.string().trim().max(100), followUpDate: z.union([z.literal(""),z.string().refine(isISODate)]), confirmDuplicate: z.boolean(),
+  assignedTo: z.string().trim().max(180), recruitmentStatus: z.string().trim().max(200), placementStatus: z.string().trim().max(200),
+  consultationStatus: z.enum(["", ...HR_CONSULTATION_STATUSES]), commercialDetails: z.string().trim().max(2000),
+  proposalAgreementStatus: z.enum(["", ...HR_PROPOSAL_AGREEMENT_STATUSES]), followUpStatus: z.enum(["", ...HR_FOLLOW_UP_STATUSES]),
 })
 
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
@@ -128,13 +141,17 @@ export async function createRecruitmentLeadAction(form: FormData) {
   const user = await requirePermission("imports:manage")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
   const id = await withUserContext(user.id, async () => {
-  const raw = Object.fromEntries(["leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","positionsRequired","paymentModel","feeDiscussion","serviceType","conversionStatus","followUpDate"].map((k)=>[k,String(form.get(k)??"")]))
+  const raw = Object.fromEntries(["leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","positionsRequired","paymentModel","feeDiscussion","serviceType","conversionStatus","followUpDate","assignedTo","recruitmentStatus","placementStatus","consultationStatus","commercialDetails","proposalAgreementStatus","followUpStatus"].map((k)=>[k,String(form.get(k)??"")]))
   const p = leadCreateSchema.safeParse({...raw,confirmDuplicate:form.get("confirmDuplicate")==="yes"})
   if(!p.success) redirect(`/leads/new?type=${raw.leadType}&error=${encodeURIComponent(p.error.issues[0]?.message??"Check the form fields.")}`)
   const db=getDb()
   const [stage]=await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id,p.data.stageId))
   const [source]=await db.select().from(s.leadSources).where(eq(s.leadSources.id,p.data.sourceId))
   if(!stage?.isActive||stage.leadType!==p.data.leadType||!source?.isActive) redirect(`/leads/new?type=${p.data.leadType}&error=${encodeURIComponent("Choose an active source and stage.")}`)
+  if(p.data.leadType==="hr_service"&&p.data.conversionStatus&&!(HR_CONVERSION_STATUSES as readonly string[]).includes(p.data.conversionStatus)) redirect(`/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(`Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.`)}`)
+  const dates=readLeadDates(p.data.leadType,(k)=>String(form.get(k)??""))
+  const dateProblem=checkLeadDates(p.data.leadType,dates,p.data.enquiryDate,today())
+  if(dateProblem) redirect(`/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(dateProblem)}`)
   const phone=phoneKey(p.data.phone); const email=emailKey(p.data.email)
   await lockContacts(db,contactLockKeys(p.data.leadType,phone,email))
   if(!p.data.confirmDuplicate&&(phone||email)){
@@ -143,9 +160,10 @@ export async function createRecruitmentLeadAction(form: FormData) {
   }
   const demo=(await getDataMode(db))==="demo"
   const id=await db.transaction(async(tx)=>{
-    const [lead]=await tx.insert(s.leads).values({leadType:p.data.leadType,name:p.data.name,enquiryDate:p.data.enquiryDate,sourceRaw:source.name,sourceId:source.id,platform:source.platform,stageId:stage.id,contactPerson:p.data.contactPerson||null,phone:p.data.phone||null,email:p.data.email||null,location:p.data.location||null,notes:p.data.notes||null,positionsRequired:p.data.leadType==="employer"&&p.data.positionsRequired?Number(p.data.positionsRequired):null,paymentModel:p.data.paymentModel||null,feeDiscussion:p.data.feeDiscussion||null,isDemo:demo,milestoneDates:{},extra:{}}).returning({id:s.leads.id})
-    if(p.data.leadType==="hr_service") await tx.insert(s.hrServiceLeads).values({leadId:lead.id,serviceType:p.data.serviceType||null,conversionStatus:p.data.conversionStatus||null,followUpDate:p.data.followUpDate||null})
+    const [lead]=await tx.insert(s.leads).values({leadType:p.data.leadType,name:p.data.name,enquiryDate:p.data.enquiryDate,sourceRaw:source.name,sourceId:source.id,platform:source.platform,stageId:stage.id,contactPerson:p.data.contactPerson||null,phone:p.data.phone||null,email:p.data.email||null,location:p.data.location||null,notes:p.data.notes||null,positionsRequired:p.data.leadType==="employer"&&p.data.positionsRequired?Number(p.data.positionsRequired):null,paymentModel:p.data.paymentModel||null,feeDiscussion:p.data.feeDiscussion||null,assignedTo:p.data.assignedTo||null,recruitmentStatus:p.data.leadType==="employer"?(p.data.recruitmentStatus||null):null,placementStatus:p.data.leadType==="employer"?(p.data.placementStatus||null):null,isDemo:demo,milestoneDates:p.data.leadType==="hr_service"?{}:dates,extra:{}}).returning({id:s.leads.id})
+    if(p.data.leadType==="hr_service") await tx.insert(s.hrServiceLeads).values({leadId:lead.id,serviceType:p.data.serviceType||null,conversionStatus:p.data.conversionStatus||null,followUpDate:p.data.followUpDate||null,consultationStatus:p.data.consultationStatus||null,commercialDetails:p.data.commercialDetails||null,proposalAgreementStatus:p.data.proposalAgreementStatus||null,followUpStatus:p.data.followUpStatus||null,consultationDate:dates.consultation_date??null,commercialDiscussionDate:dates.commercial_discussion_date??null,proposalDate:dates.proposal_date??null,agreementDate:dates.agreement_date??null})
     await tx.insert(s.leadStageEvents).values({leadId:lead.id,stageId:stage.id,eventSource:stage.rank===1?"confirmed":"baseline",eventDate:stage.rank===1?p.data.enquiryDate:today()}).onConflictDoNothing()
+    await recordMilestoneEvents(tx,lead.id,p.data.leadType,{},dates)
     await audit({userId:user.id,userEmail:user.email,action:`${p.data.leadType}.create.manual`,entity:"lead",entityId:lead.id,details:{leadType:p.data.leadType,stage:stage.label,source:source.name}},tx)
     return lead.id
   })

@@ -74,6 +74,10 @@ const HR_COLUMNS: Record<string, keyof typeof s.hrServiceLeads.$inferInsert> = {
   agreement_date: "agreementDate",
   follow_up_date: "followUpDate",
   conversion_status: "conversionStatus",
+  consultation_status: "consultationStatus",
+  commercial_details: "commercialDetails",
+  proposal_agreement_status: "proposalAgreementStatus",
+  follow_up_status: "followUpStatus",
 }
 const MILESTONE_FIELDS = ["cv_shared_date", "interview_date", "selection_date", "joining_date", "proposal_date", "agreement_date"]
 
@@ -148,7 +152,9 @@ type StagedRow = {
 
 export async function buildContext(db: DbOrTx, dataType: DataType, dateFormat: DateFormat, defaultCurrency: string | null): Promise<ValidationContext> {
   const [cfg, settings] = await Promise.all([getConfig(db), getSettings(db)])
+  const consultants = dataType === "income" ? new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.email.trim().toLowerCase(), u.id])) : undefined
   return {
+    consultants,
     dataType,
     dateFormat,
     defaultCurrency: defaultCurrency && settings.currencies.includes(defaultCurrency) ? defaultCurrency : null,
@@ -260,7 +266,8 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
     for (const r of results) {
       if (r.status === "invalid" || !r.externalId) continue
       const n = r.normalized
-      const entry = { income_date: n.income_date, income_type: n.income_type, status: n.status, amount: n.amount, currency: n.currency, invoice_date: n.invoice_date ?? null, related_record_external_id: n.related_record_external_id ?? null }
+      const entry: Record<string, unknown> = { income_date: n.income_date, income_type: n.income_type, status: n.status, amount: n.amount, currency: n.currency, invoice_date: n.invoice_date ?? null, related_record_external_id: n.related_record_external_id ?? null }
+      if (columnMapHas(columnMap, "consultant_email")) entry.consultant_id = n.consultant_id ?? null
       const pk = paymentKey(n)
       const first = firstRow.get(r.externalId)
       if (first) {
@@ -286,7 +293,7 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
           r.issues.push({ field: "currency", severity: "error", code: "currency_changed", message: `Currency ${String(n.currency)} differs from the existing record (${match.currency}). Currencies are never converted automatically.` })
           continue
         }
-        const prev = { income_date: match.incomeDate, income_type: match.incomeType, status: match.status, amount: match.amount, currency: match.currency, invoice_date: match.invoiceDate, related_record_external_id: match.relatedExternalId }
+        const prev: Record<string, unknown> = { income_date: match.incomeDate, income_type: match.incomeType, status: match.status, amount: match.amount, currency: match.currency, invoice_date: match.invoiceDate, related_record_external_id: match.relatedExternalId, consultant_id: match.consultantId }
         const ch = first ? {} : diff(entry, prev)
         const newPayment = !!pk && !payKeys.has(`${match.id}|${pk}`)
         if (newPayment) ch.payment = { from: null, to: `${n.paid_amount} on ${n.paid_date}` }
@@ -315,8 +322,11 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
       const match = byKey.get(k)
       if (match) {
         r.matchedRecordId = match.id
-        const ch = diff({ target_amount: n.target_amount, notes: n.notes ?? null }, { target_amount: match.targetAmount, notes: match.notes })
-        if (!columnMapHas(columnMap, "notes")) delete ch.notes
+        const ch = diff(
+          { target_amount: n.target_amount, notes: n.notes ?? null, shortfall_reason: n.shortfall_reason ?? null, improvement_suggestion: n.improvement_suggestion ?? null },
+          { target_amount: match.targetAmount, notes: match.notes, shortfall_reason: match.shortfallReason, improvement_suggestion: match.improvementSuggestion }
+        )
+        for (const k of ["notes", "shortfall_reason", "improvement_suggestion"]) if (!columnMapHas(columnMap, k)) delete ch[k]
         r.changes = Object.keys(ch).length ? ch : null
         r.status = r.changes ? "update" : "unchanged"
       }
@@ -720,6 +730,7 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
       relatedExternalId: relatedExt,
       relatedLeadId,
       ...(mapped.has("notes") ? { notes: (n.notes as string | null) ?? null } : {}),
+      ...(mapped.has("consultant_email") ? { consultantId: (n.consultant_id as string | null) ?? null } : {}),
     }
     let [entry] = await tx.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, r.externalId!)).limit(1)
     let result: string
@@ -779,7 +790,11 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
       incomeType: n.income_type as string,
       currency: n.currency as string,
     }
-    const notes = mapped.has("notes") ? { notes: (n.notes as string | null) ?? null } : {}
+    const notes = {
+      ...(mapped.has("notes") ? { notes: (n.notes as string | null) ?? null } : {}),
+      ...(mapped.has("shortfall_reason") ? { shortfallReason: (n.shortfall_reason as string | null) ?? null } : {}),
+      ...(mapped.has("improvement_suggestion") ? { improvementSuggestion: (n.improvement_suggestion as string | null) ?? null } : {}),
+    }
     const [row] = await tx
       .insert(s.targets)
       .values({ ...key, targetAmount: n.target_amount as number, ...notes, isDemo: batch.isDemo, batchId: batch.id, updatedBy: userId })

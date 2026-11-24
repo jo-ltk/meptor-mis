@@ -37,6 +37,8 @@ export type IncomeRow = {
   paid: number
   lastPayment: string | null
   related: string | null
+  consultantId?: string | null
+  consultant?: string | null
 }
 export type TargetRow = { id: string; periodType: string; periodStart: string; incomeType: string; currency: string; amount: number; notes: string | null }
 
@@ -99,12 +101,13 @@ const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
   { accessorKey: "lastPayment", header: "Last payment", cell: ({ row }) => formatDate(row.original.lastPayment), meta: { label: "Last payment" } },
   { accessorKey: "invoiceDate", header: "Invoice date", cell: ({ row }) => formatDate(row.original.invoiceDate), meta: { label: "Invoice date" } },
   { accessorKey: "related", header: "Related lead", cell: ({ row }) => row.original.related ?? "—", meta: { label: "Related lead" } },
+  { accessorKey: "consultant", header: "Consultant", cell: ({ row }) => row.original.consultant ?? "—", meta: { label: "Consultant" } },
 ]
 
 /** Paid → success · partly paid / invoiced → warning (money still due) · cancelled → destructive · proposed / expected → neutral. */
 const STATUS_TONE: Record<string, StatusTone> = { paid: "success", partly_paid: "warning", invoiced: "warning", cancelled: "destructive", proposed: "neutral", expected: "neutral" }
 
-export function IncomeTable({ data, canManage = false, currencies = ["INR"] }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[] }) {
+export function IncomeTable({ data, canManage = false, currencies = ["INR"], consultants = [] }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[]; consultants?: { id: string; name: string }[] }) {
   const router=useRouter()
   const [record,setRecord]=useState<IncomeRow|null>(null)
   const [creating,setCreating]=useState(false)
@@ -112,7 +115,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"] }: {
   const columns:ColumnDef<IncomeRow,unknown>[]=[...incomeColumns,...(canManage?[{id:"actions",header:"",enableHiding:false,cell:({row}: {row:{original:IncomeRow}})=><Button size="icon-sm" variant="ghost" aria-label={`Edit income ${row.original.externalId}`} onClick={()=>setRecord(row.original)}><PencilIcon/></Button>} as ColumnDef<IncomeRow,unknown>]:[])]
   async function submit(form:FormData){
     setBusy(true)
-    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:Number(form.get("amount")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),notes:String(form.get("notes")??"")})
+    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:Number(form.get("amount")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),consultantId:String(form.get("consultantId")??""),notes:String(form.get("notes")??"")})
     setBusy(false)
     if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false);router.refresh()}else toast.error(res.error)
   }
@@ -141,6 +144,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"] }: {
         <label className="grid gap-1">Currency<select className="h-9 rounded-md border bg-card px-3" name="currency" defaultValue={record?.currency??currencies[0]}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>
         <label className="grid gap-1">Invoice date<Input name="invoiceDate" type="date" defaultValue={record?.invoiceDate??""}/></label>
         <label className="grid gap-1 sm:col-span-2">Related candidate/employer ID<Input name="relatedExternalId" maxLength={180} defaultValue={record?.related??""}/></label>
+        <label className="grid gap-1 sm:col-span-2">Consultant (HR service income only)<select className="h-9 rounded-md border bg-card px-3" name="consultantId" defaultValue={record?.consultantId??""}><option value="">No consultant assigned</option>{consultants.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="grid gap-1 sm:col-span-2">Notes<Textarea name="notes" maxLength={4000}/></label>
         <DialogFooter className="sm:col-span-2"><Button type="submit" disabled={busy}>{busy?<Spinner/>:null}{record?"Save changes":"Create record"}</Button></DialogFooter>
       </form></DialogContent></Dialog>}

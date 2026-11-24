@@ -12,6 +12,20 @@ import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
 import { withUserContext } from "@/db/rls"
 import { BusinessRuleError } from "@/lib/business-development/rules"
+import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
+import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
+import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
+
+/** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
+function recordedDates(type: "candidate" | "employer" | "hr_service", milestoneDates: Record<string, string> | null, hr: typeof s.hrServiceLeads.$inferSelect | null | undefined): Record<string, string | null> {
+  if (type !== "hr_service") return { ...(milestoneDates ?? {}) }
+  return { consultation_date: hr?.consultationDate ?? null, commercial_discussion_date: hr?.commercialDiscussionDate ?? null, proposal_date: hr?.proposalDate ?? null, agreement_date: hr?.agreementDate ?? null }
+}
+
+/** A structured status must come from its vocabulary; a legacy value already on the record may stay as it is. */
+function checkStatus(label: string, value: string, allowed: readonly string[], current: string | null | undefined) {
+  if (value && !allowed.includes(value) && value !== (current ?? "")) throw new BusinessRuleError(`${label} must be one of: ${allowed.join(", ")}.`)
+}
 
 /** Lead details + stage history (for the side sheet on the lead pages). */
 export async function getLeadDetail(id: string) {
@@ -61,6 +75,10 @@ export async function getLeadDetail(id: string) {
         positionsRequired: lead.positionsRequired,
         paymentModel: lead.paymentModel,
         feeDiscussion: lead.feeDiscussion,
+        recruitmentStatus: lead.recruitmentStatus,
+        placementStatus: lead.placementStatus,
+        /** Milestone dates by stage date field (cv_shared_date, proposal_date, consultation_date …). */
+        dates: recordedDates(lead.leadType as "candidate" | "employer" | "hr_service", lead.milestoneDates, hr),
         nonConversionReason: lead.nonConversionReason,
         notes: lead.notes,
         milestoneDates: lead.milestoneDates,
@@ -90,6 +108,11 @@ const editLeadSchema = z.object({
   positionsRequired: z.string().trim().max(9).regex(/^\d*$/,"Positions must be a whole number."), paymentModel: z.string().trim().max(100), feeDiscussion: z.string().trim().max(1000),
   nonConversionReason: z.string().trim().max(500), serviceType: z.string().trim().max(180), conversionStatus: z.string().trim().max(100),
   followUpDate: z.union([z.literal(""), z.string().refine(isISODate)]),
+  assignedTo: z.string().trim().max(180),
+  recruitmentStatus: z.string().trim().max(200), placementStatus: z.string().trim().max(200),
+  consultationStatus: z.string().trim().max(100), commercialDetails: z.string().trim().max(2000),
+  proposalAgreementStatus: z.string().trim().max(100), followUpStatus: z.string().trim().max(100),
+  stageDate: z.union([z.literal(""), z.string().refine(isISODate)]),
   version: z.iso.datetime({ message: "This form is out of date. Reload the record and make your change again." }),
 })
 
@@ -98,7 +121,7 @@ export async function updateRecruitmentLead(form: FormData) {
  return runAction(async()=>{
   const user = await requirePermission("imports:manage")
   return withUserContext(user.id, async () => {
-  const keys = ["id","leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","jobRole","positionsRequired","paymentModel","feeDiscussion","nonConversionReason","serviceType","conversionStatus","followUpDate","version"] as const
+  const keys = ["id","leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","jobRole","positionsRequired","paymentModel","feeDiscussion","nonConversionReason","serviceType","conversionStatus","followUpDate","assignedTo","recruitmentStatus","placementStatus","consultationStatus","commercialDetails","proposalAgreementStatus","followUpStatus","stageDate","version"] as const
   const parsed = editLeadSchema.safeParse(Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? "")])) )
   if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Please check the record fields.")
   const p = parsed.data
@@ -111,6 +134,16 @@ export async function updateRecruitmentLead(form: FormData) {
   const [stage] = await db.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.id,p.stageId),eq(s.stageDefinitions.leadType,p.leadType),eq(s.stageDefinitions.isActive,true)))
   const [source] = await db.select().from(s.leadSources).where(and(eq(s.leadSources.id,p.sourceId),eq(s.leadSources.isActive,true)))
   if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
+  const [hrBefore] = p.leadType === "hr_service" ? await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : []
+  const dates = readLeadDates(p.leadType, (k) => String(form.get(k) ?? ""))
+  const dateProblem = checkLeadDates(p.leadType, dates, p.enquiryDate, today(), [{ label: "Stage change date", value: p.stageDate }])
+  if (dateProblem) throw new BusinessRuleError(dateProblem)
+  if (p.leadType === "hr_service") {
+    checkStatus("Consultation status", p.consultationStatus, HR_CONSULTATION_STATUSES, hrBefore?.consultationStatus)
+    checkStatus("Proposal / agreement status", p.proposalAgreementStatus, HR_PROPOSAL_AGREEMENT_STATUSES, hrBefore?.proposalAgreementStatus)
+    checkStatus("Follow-up status", p.followUpStatus, HR_FOLLOW_UP_STATUSES, hrBefore?.followUpStatus)
+    checkStatus("Conversion status", p.conversionStatus, HR_CONVERSION_STATUSES, hrBefore?.conversionStatus)
+  }
   // Duplicate gate only when the phone or e-mail is being changed: records knowingly saved as duplicates (confirmed on
   // entry, or imported) must stay editable, e.g. to move their stage.
   const phone = phoneKey(p.phone), email = emailKey(p.email)
@@ -124,7 +157,7 @@ export async function updateRecruitmentLead(form: FormData) {
     ))).limit(1)
     if (dup.length) throw new BusinessRuleError(`Duplicate ${p.leadType} record detected (${dup[0].name}): another record already has this phone number or email.`)
   }
-  const before = { name: lead.name, enquiryDate: lead.enquiryDate, sourceId: lead.sourceId, stageId: lead.stageId, phone: lead.phone, email: lead.email, location: lead.location, notes: lead.notes, jobRole: lead.jobRole, positionsRequired: lead.positionsRequired, paymentModel: lead.paymentModel, feeDiscussion: lead.feeDiscussion, nonConversionReason: lead.nonConversionReason }
+  const before = { name: lead.name, enquiryDate: lead.enquiryDate, sourceId: lead.sourceId, stageId: lead.stageId, phone: lead.phone, email: lead.email, location: lead.location, notes: lead.notes, jobRole: lead.jobRole, positionsRequired: lead.positionsRequired, paymentModel: lead.paymentModel, feeDiscussion: lead.feeDiscussion, nonConversionReason: lead.nonConversionReason, assignedTo: lead.assignedTo, recruitmentStatus: lead.recruitmentStatus, placementStatus: lead.placementStatus, dates: recordedDates(p.leadType, lead.milestoneDates, hrBefore), hr: hrBefore ? { serviceType: hrBefore.serviceType, consultationStatus: hrBefore.consultationStatus, commercialDetails: hrBefore.commercialDetails, proposalAgreementStatus: hrBefore.proposalAgreementStatus, followUpStatus: hrBefore.followUpStatus, conversionStatus: hrBefore.conversionStatus, followUpDate: hrBefore.followUpDate } : null }
   await db.transaction(async (tx) => {
     await tx.update(s.leads).set({
       name:p.name,enquiryDate:p.enquiryDate,sourceRaw:source.name,sourceId:source.id,platform:source.platform,stageId:stage.id,
@@ -133,10 +166,20 @@ export async function updateRecruitmentLead(form: FormData) {
       positionsRequired:p.leadType==="employer"?(p.positionsRequired?Number(p.positionsRequired):null):lead.positionsRequired,
       paymentModel:p.leadType==="employer"?(p.paymentModel||null):lead.paymentModel,
       feeDiscussion:p.leadType==="employer"?(p.feeDiscussion||null):lead.feeDiscussion,
+      assignedTo:p.assignedTo||null,
+      recruitmentStatus:p.leadType==="employer"?(p.recruitmentStatus||null):lead.recruitmentStatus,
+      placementStatus:p.leadType==="employer"?(p.placementStatus||null):lead.placementStatus,
+      // A blank date field never clears a date that is already recorded; a typed date replaces it (and is audited).
+      milestoneDates:p.leadType==="hr_service"?lead.milestoneDates:{...lead.milestoneDates,...dates},
       nonConversionReason:p.nonConversionReason||null,updatedAt:new Date(),
     }).where(eq(s.leads.id,p.id))
-    if (p.leadType === "hr_service") await tx.insert(s.hrServiceLeads).values({leadId:p.id,serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null}).onConflictDoUpdate({target:s.hrServiceLeads.leadId,set:{serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null}})
-    if (lead.stageId !== stage.id) await tx.insert(s.leadStageEvents).values({leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:today()}).onConflictDoNothing()
+    if (p.leadType === "hr_service") {
+      const hrValues = {serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null,consultationStatus:p.consultationStatus||null,commercialDetails:p.commercialDetails||null,proposalAgreementStatus:p.proposalAgreementStatus||null,followUpStatus:p.followUpStatus||null,
+        ...(dates.consultation_date?{consultationDate:dates.consultation_date}:{}),...(dates.commercial_discussion_date?{commercialDiscussionDate:dates.commercial_discussion_date}:{}),...(dates.proposal_date?{proposalDate:dates.proposal_date}:{}),...(dates.agreement_date?{agreementDate:dates.agreement_date}:{})}
+      await tx.insert(s.hrServiceLeads).values({leadId:p.id,...hrValues}).onConflictDoUpdate({target:s.hrServiceLeads.leadId,set:hrValues})
+    }
+    const touched = await recordMilestoneEvents(tx, p.id, p.leadType, recordedDates(p.leadType, lead.milestoneDates, hrBefore), dates)
+    if (lead.stageId !== stage.id && !touched.has(stage.id)) await tx.insert(s.leadStageEvents).values({leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:p.stageDate||today()}).onConflictDoNothing()
     await audit({userId:user.id,userEmail:user.email,action:`${p.leadType}.update.manual`,entity:"lead",entityId:p.id,details:{before,after:{...p,version:undefined}}},tx)
   })
   revalidatePath("/candidates"); revalidatePath("/employers"); revalidatePath("/hr-services"); revalidatePath("/weekly"); revalidatePath("/monthly"); revalidatePath("/income")

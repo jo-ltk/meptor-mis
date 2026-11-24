@@ -13,11 +13,13 @@ import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
-import { NAV } from "@/lib/nav"
+import { clientProfile } from "@/lib/client-profile"
+import { navFor } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
 import type { SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboard } from "@/lib/reporting/reports"
+import { ClientDashboardView } from "./client-dashboard"
 import { DashboardCharts } from "./dashboard-charts"
 
 type Props = { searchParams: Promise<SearchParams> }
@@ -49,7 +51,7 @@ const QUICK_LINKS = new Set(["/weekly", "/monthly", "/candidates", "/employers",
 
 /** Shortcuts for the hero menu, filtered exactly like the sidebar (pages still check permissions on the server). */
 function quickActions(role: Role): QuickActionGroup[] {
-  return NAV.map((g) => ({
+  return navFor(clientProfile()).map((g) => ({
     label: g.label,
     items: g.items
       .filter((i) => QUICK_LINKS.has(i.href) && can(role, i.permission) && !i.hideFor?.includes(role))
@@ -86,6 +88,7 @@ function SectionHeading({ id, title, description, badge, children }: { id: strin
 
 async function Dashboard({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
+  if (clientProfile() === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
   const d = dashboard(ctx.engine, ctx.range)
   const k = d.kpis
   const denied = ctx.sp.denied === "1"

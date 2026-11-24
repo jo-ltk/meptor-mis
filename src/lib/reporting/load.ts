@@ -6,6 +6,7 @@ import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 import { getDataMode, getSettings } from "@/lib/settings"
 import { MisEngine, type RLead } from "./engine"
+import type { ConsultantBudgetInput } from "./client"
 
 export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } = {}) {
   const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
@@ -45,6 +46,11 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
       positionsRequired: l.positionsRequired,
       conversionStatus: h?.conversionStatus ?? null,
       jobRole: l.jobRole,
+      recruitmentStatus: l.recruitmentStatus,
+      placementStatus: l.placementStatus,
+      consultationStatus: h?.consultationStatus ?? null,
+      proposalAgreementStatus: h?.proposalAgreementStatus ?? null,
+      followUpStatus: h?.followUpStatus ?? null,
     }
   })
   return new MisEngine({
@@ -71,6 +77,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
       incomeDate: i.incomeDate,
       invoiceDate: i.invoiceDate,
       relatedLeadId: i.relatedLeadId,
+      consultantId: i.consultantId,
     })),
     payments: payments.map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
     targets: targets.map((t) => ({
@@ -79,6 +86,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
       incomeType: t.incomeType as IncomeType | "all",
       amount: Number(t.targetAmount),
       currency: t.currency,
+      shortfallReason: t.shortfallReason,
+      improvementSuggestion: t.improvementSuggestion,
     })),
     fxRates: fx.map((r) => ({ from: r.fromCurrency, to: r.toCurrency, rate: Number(r.rate), effectiveFrom: r.effectiveFrom, verified: r.verified, source: r.source })),
     settings: {
@@ -91,4 +100,15 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
     today: opts.today ?? todayFn(settings.timeZone),
     lastImportDate: last?.d ?? null,
   })
+}
+
+/** Consultant budgets, feedback and suggestions (hand-entered), with the consultant's name, for the active data mode. */
+export async function loadConsultantBudgets(db: DbOrTx = getDb()): Promise<ConsultantBudgetInput[]> {
+  const demoFlag = (await getDataMode(db)) === "demo"
+  const rows = await db
+    .select({ b: s.consultantBudgets, name: s.user.name })
+    .from(s.consultantBudgets)
+    .leftJoin(s.user, eq(s.user.id, s.consultantBudgets.consultantId))
+    .where(eq(s.consultantBudgets.isDemo, demoFlag))
+  return rows.map(({ b, name }) => ({ consultantId: b.consultantId, consultantName: name ?? "Former user", periodStart: b.periodStart, currency: b.currency, budget: b.budgetAmount, feedback: b.feedback, suggestions: b.improvementSuggestions }))
 }

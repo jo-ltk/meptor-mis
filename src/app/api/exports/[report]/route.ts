@@ -7,13 +7,16 @@ import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
-import { formatDate, monthRange, today as todayFn } from "@/lib/dates"
+import { formatDate, formatMonth, monthRange, today as todayFn } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, isLeadType, LEAD_TYPE_LABEL, PLATFORM_LABEL, type IncomeStatus, type IncomeType, type Platform } from "@/lib/domain"
 import { fileResponse, toCsv, toXlsx, type SheetSpec } from "@/lib/export"
+import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
-import { monthlySheets, weeklySheets } from "@/lib/reporting/exports"
-import { loadEngine } from "@/lib/reporting/load"
-import { monthly, weekly } from "@/lib/reporting/reports"
+import { clientProfile } from "@/lib/client-profile"
+import { clientSheets, monthlySheets, weeklySheets } from "@/lib/reporting/exports"
+import { clientBlocks } from "@/lib/reporting/client"
+import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
+import { monthly, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requirePermission } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
@@ -36,16 +39,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     const stamp = `Generated ${new Date().toLocaleString("en-IN", { timeZone: settings.timeZone })} by ${user.name}${demo ? " – DEMO DATA (synthetic)" : ""}`
     let sheets: SheetSpec[]
     let name: string
+    // Recruitment-client profile: no Business Development content in any export.
+    const client = clientProfile() === "recruitment"
+    if (client && report === "bd-balances") return Response.json({ error: "Unknown report." }, { status: 404 })
 
     if (report === "weekly") {
       const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
-      const [engine,bd]=await Promise.all([loadEngine(getDb(),{today}),bdReport(w.range.from,w.range.to)])
-      sheets = weeklySheets(weekly(engine,w.range), stamp,bd)
+      const [engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(w.range.from,w.range.to)])
+      const prevWeek=previousRange(w.range)
+      sheets = weeklySheets(weekly(engine,w.range), stamp,bd,client?clientSheets(clientBlocks(engine,w.range,prevWeek),{current:`${w.range.from}`,previous:`${prevWeek.from}`}):undefined)
       name = `Meptor Weekly MIS ${w.range.from}`
     } else if (report === "monthly") {
       const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
-      const month=monthRange(m.month),[engine,bd]=await Promise.all([loadEngine(getDb(),{today}),bdReport(month.from,month.to)])
-      sheets = monthlySheets(monthly(engine,m.month), stamp,bd)
+      const month=monthRange(m.month),[engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(month.from,month.to)])
+      const rep=monthly(engine,m.month)
+      const budgets=client?await loadConsultantBudgets(getDb()):[]
+      sheets = monthlySheets(rep, stamp,bd,client?clientSheets(clientBlocks(engine,month,rep.previous,budgets),{current:formatMonth(rep.month.from),previous:formatMonth(rep.previous.from)},{targets:true}):undefined)
       name = `Meptor Monthly MIS ${m.month.slice(0, 7)}`
     } else if (report === "leads") {
       const type = url.searchParams.get("type") ?? ""
@@ -78,6 +87,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             { key: "conversion", header: "Conversion" },
             { key: "reason", header: "Non-conversion reason", width: 28 },
             { key: "followUp", header: "Next follow-up" },
+            { key: "recruitmentStatus", header: "Recruitment status", width: 24 },
+            { key: "placementStatus", header: "Placement status", width: 24 },
+            { key: "consultationStatus", header: "Consultation status" },
+            { key: "commercialDetails", header: "Commercial details", width: 32 },
+            { key: "proposalAgreementStatus", header: "Proposal / agreement status", width: 24 },
+            { key: "followUpStatus", header: "Follow-up status" },
+            ...LEAD_DATE_FIELDS[type].map((f) => ({ key: f.key, header: `${f.label} date` })),
+            { key: "notes", header: type === "hr_service" ? "Remarks" : "Other / notes", width: 36 },
           ],
           rows: rows.map(({ l, stage, source, hr }) => ({
             externalId: l.externalId,
@@ -94,6 +111,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             conversion: hr?.conversionStatus ?? null,
             reason: l.nonConversionReason,
             followUp: l.nextFollowUpDate ?? hr?.followUpDate ? formatDate(l.nextFollowUpDate ?? hr?.followUpDate) : null,
+            recruitmentStatus: l.recruitmentStatus,
+            placementStatus: l.placementStatus,
+            consultationStatus: hr?.consultationStatus ?? null,
+            commercialDetails: hr?.commercialDetails ?? null,
+            proposalAgreementStatus: hr?.proposalAgreementStatus ?? null,
+            followUpStatus: hr?.followUpStatus ?? null,
+            ...Object.fromEntries(
+              LEAD_DATE_FIELDS[type].map((f) => {
+                const v = type === "hr_service" ? ({ consultation_date: hr?.consultationDate, commercial_discussion_date: hr?.commercialDiscussionDate, proposal_date: hr?.proposalDate, agreement_date: hr?.agreementDate } as Record<string, string | null | undefined>)[f.key] : l.milestoneDates?.[f.key]
+                return [f.key, v ? formatDate(v) : null]
+              })
+            ),
+            notes: l.notes,
           })),
         },
       ]
@@ -101,6 +131,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     } else if (report === "income") {
       const db = getDb()
       const entries = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.isDemo, demoFilter)).orderBy(asc(s.incomeEntries.incomeDate))
+      const consultantNames = new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.id, u.email]))
       const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
       const byEntry = new Map<string, typeof pays>()
       for (const p of pays) byEntry.set(p.incomeEntryId, [...(byEntry.get(p.incomeEntryId) ?? []), p])
@@ -120,6 +151,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             { key: "collected", header: "Collected", numFmt: "#,##0.00" },
             { key: "invoiceDate", header: "Invoice date" },
             { key: "related", header: "Related lead ID" },
+            { key: "consultant", header: "Consultant (user e-mail)", width: 30 },
           ],
           rows: entries.map((e) => ({
             externalId: e.externalId,
@@ -132,6 +164,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             collected: (byEntry.get(e.id) ?? []).reduce((a, p) => a + Math.round(Number(p.amount) * 100), 0) / 100,
             invoiceDate: e.invoiceDate ? formatDate(e.invoiceDate) : null,
             related: e.relatedExternalId,
+            consultant: e.consultantId ? (consultantNames.get(e.consultantId) ?? null) : null,
           })),
         },
         {
@@ -147,6 +180,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         },
       ]
       name = `Meptor income ${today}`
+    } else if (report === "targets") {
+      const rows = await getDb().select().from(s.targets).where(eq(s.targets.isDemo, demoFilter)).orderBy(asc(s.targets.periodStart), asc(s.targets.incomeType))
+      sheets = [
+        {
+          name: "Targets",
+          title: "Income targets",
+          notes: [stamp, "Reason and suggestion are entered by the team on Income Generation."],
+          columns: [
+            { key: "periodType", header: "Period type" },
+            { key: "periodStart", header: "Period start" },
+            { key: "incomeType", header: "Income type", width: 22 },
+            { key: "currency", header: "Currency" },
+            { key: "target", header: "Target amount", numFmt: "#,##0.00" },
+            { key: "reason", header: "Reason for not achieving target", width: 44 },
+            { key: "suggestion", header: "Suggestion for facing the barrier", width: 44 },
+            { key: "notes", header: "Notes", width: 30 },
+          ],
+          rows: rows.map((t) => ({ periodType: t.periodType, periodStart: t.periodStart, incomeType: t.incomeType, currency: t.currency, target: Number(t.targetAmount), reason: t.shortfallReason, suggestion: t.improvementSuggestion, notes: t.notes })),
+        },
+      ]
+      name = `Meptor targets ${today}`
     } else if (report === "recruitment-balances") {
       const db = getDb()
       const entries = await db.select({ entry: s.incomeEntries, lead: s.leads, hr: s.hrServiceLeads })

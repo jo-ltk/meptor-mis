@@ -10,12 +10,14 @@ import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
+import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock } from "@/components/client-mis-blocks"
 import { Badge } from "@/components/sdk/badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
 import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
 import { bdReport } from "@/lib/business-development/service"
+import { clientProfile } from "@/lib/client-profile"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
@@ -23,7 +25,8 @@ import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import { resolveWeek } from "@/lib/report-periods"
-import { basisNote, platformSummary, weekly, type ReportSection } from "@/lib/reporting/reports"
+import { clientBlocks } from "@/lib/reporting/client"
+import { basisNote, platformSummary, previousRange, weekly, type ReportSection } from "@/lib/reporting/reports"
 
 export const metadata: Metadata = { title: "Weekly MIS" }
 
@@ -58,8 +61,14 @@ async function Content({ searchParams }: Props) {
   const rep = weekly(ctx.engine, w.range)
   const summary = platformSummary(ctx.engine, w.range)
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
-  const bd = await bdReport(w.range.from, w.range.to)
-  const hasBd = bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0
+  // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
+  const client = clientProfile() === "recruitment"
+  const bd = client ? null : await bdReport(w.range.from, w.range.to)
+  const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
+  const prevWeek = previousRange(w.range)
+  const cb = client ? clientBlocks(ctx.engine, w.range, prevWeek) : null
+  const thisWeek = `Week ${isoWeekNumber(addDays(w.range.from, 3))}`
+  const lastWeek = `Week ${isoWeekNumber(addDays(prevWeek.from, 3))}`
   const section = (id: string) => rep.sections.find((s) => s.id === id)
   const leadSections = ["candidate", "employer", "hr_service", "performance"].map(section).filter((s): s is ReportSection => !!s)
   const otherSections = ["followups", "income"].map(section).filter((s): s is ReportSection => !!s)
@@ -72,7 +81,7 @@ async function Content({ searchParams }: Props) {
       <PageHero
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
-        subtitle="Google and Meta leads this week"
+        subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Google and Meta leads this week"}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
         action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}`} canExport={ctx.canExport} />}
@@ -104,6 +113,15 @@ async function Content({ searchParams }: Props) {
                 </SectionHeading>
                 <PlatformHeadline summary={summary} noun="week" />
               </section>
+
+              {cb && (
+                <section aria-labelledby="weekly-client" className="flex flex-col gap-3">
+                  <SectionHeading id="weekly-client" title="Week at a glance" description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance`} />
+                  <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
+                  <PaidAdsBlock paid={cb.paid} previousLabel={lastWeek} />
+                  <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
+                </section>
+              )}
 
               <section aria-labelledby="weekly-attention" className="flex flex-col gap-3">
                 <SectionHeading id="weekly-attention" title="Needs attention" />
@@ -332,7 +350,7 @@ async function Content({ searchParams }: Props) {
               </Disclosure>
             </>
           )}
-          <BdMISBlock report={bd} />
+          {bd && <BdMISBlock report={bd} />}
         </>
       )}
     </PageContainer>

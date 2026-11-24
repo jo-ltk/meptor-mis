@@ -15,7 +15,7 @@ import { getConfig, getSettings } from "@/lib/settings"
 import { ImportWizard } from "./import-wizard"
 import { withUserContext } from "@/db/rls"
 
-export const metadata: Metadata = { title: "Excel imports" }
+export const metadata: Metadata = { title: "Excel imports and exports" }
 
 type Props = { searchParams: Promise<SearchParams> }
 

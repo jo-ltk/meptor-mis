@@ -5,6 +5,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server"
 import { getSessionCookie } from "better-auth/cookies"
+import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 
 const PUBLIC = ["/login", "/setup", "/api/auth", "/api/storage/local"]
 
@@ -16,6 +17,11 @@ export function proxy(request: NextRequest) {
     const url = new URL("/login", request.url)
     if (pathname !== "/") url.searchParams.set("next", pathname)
     return NextResponse.redirect(url)
+  }
+  // Recruitment-client profile: the modules this client does not use are not offered at all (data and roles are untouched).
+  if (pathHiddenForProfile(clientProfile(), pathname)) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not found." }, { status: 404 })
+    return NextResponse.redirect(new URL("/?denied=1", request.url))
   }
   return NextResponse.next()
 }

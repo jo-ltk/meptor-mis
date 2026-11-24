@@ -12,6 +12,8 @@ import { formatDate } from "@/lib/dates"
 import { toast } from "sonner"
 import { EVENT_SOURCE_LABEL, type EventSource, type LeadType } from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
+import { EmployerStatusInputs, HrStatusInputs, LeadDateInputs } from "@/components/lead-form-fields"
+import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 
 export type LeadRow = {
@@ -101,7 +103,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
     { accessorKey: "enquiryDate", header: ({ column }) => <SortHeader column={column} title="Enquiry" />, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.enquiryDate)}</span>, meta: { label: "Enquiry date" } },
     {
       accessorKey: "platform",
-      header: "Source",
+      header: "Ad platform",
       cell: ({ row }) => (
         <div className="flex flex-col items-start gap-0.5">
           <Badge variant={row.original.platform === "Google" ? "secondary" : "outline"}>{row.original.platform}</Badge>
@@ -146,7 +148,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
         facets={[
-          { columnId: "platform", title: "Source" },
+          { columnId: "platform", title: "Ad platform" },
           { columnId: "stage", title: "Stage" },
         ]}
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
@@ -183,10 +185,18 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                       ["Positions", detail.lead.positionsRequired],
                       ["Payment model", detail.lead.paymentModel],
                       ["Fee discussion", detail.lead.feeDiscussion],
+                      ["Recruitment status", detail.lead.recruitmentStatus],
+                      ["Placement status", detail.lead.placementStatus],
                       ["Service type", detail.lead.hr?.serviceType],
+                      ["Consultation status", detail.lead.hr?.consultationStatus],
+                      ["Commercial details", detail.lead.hr?.commercialDetails],
+                      ["Proposal / agreement", detail.lead.hr?.proposalAgreementStatus],
+                      ["Follow-up status", detail.lead.hr?.followUpStatus],
+                      ["Follow-up date", detail.lead.hr?.followUpDate ? formatDate(detail.lead.hr.followUpDate) : null],
                       ["Conversion", detail.lead.hr?.conversionStatus],
+                      ...LEAD_DATE_FIELDS[detail.lead.leadType as LeadType].map((f): [string, unknown] => [`${f.label} date`, detail.lead.dates[f.key] ? formatDate(detail.lead.dates[f.key]) : null]),
                       ["Non-conversion reason", detail.lead.nonConversionReason],
-                      ["Notes", detail.lead.notes],
+                      [detail.lead.leadType === "hr_service" ? "Remarks" : "Other / notes", detail.lead.notes],
                     ] as [string, unknown][]
                   )
                     .filter(([, v]) => v !== null && v !== undefined && v !== "")
@@ -215,10 +225,13 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                     <label className="grid gap-1">Email<input className="h-9 rounded-md border bg-card px-3" type="email" name="email" defaultValue={detail.lead.email ?? ""} maxLength={254}/></label>
                     <label className="grid gap-1">Location<input className="h-9 rounded-md border bg-card px-3" name="location" defaultValue={detail.lead.location ?? ""} maxLength={180}/></label>
                     {type === "candidate" && <label className="grid gap-1">Job role<input className="h-9 rounded-md border bg-card px-3" name="jobRole" defaultValue={detail.lead.jobRole ?? ""} maxLength={180}/></label>}
-                    {type === "employer" && <><label className="grid gap-1">Positions required<input className="h-9 rounded-md border bg-card px-3" name="positionsRequired" defaultValue={detail.lead.positionsRequired ?? ""} maxLength={100}/></label><label className="grid gap-1">Payment model<input className="h-9 rounded-md border bg-card px-3" name="paymentModel" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/></label><label className="grid gap-1">Fee discussion<input className="h-9 rounded-md border bg-card px-3" name="feeDiscussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/></label></>}
-                    {type === "hr_service" && <><label className="grid gap-1">Service type<input className="h-9 rounded-md border bg-card px-3" name="serviceType" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/></label><label className="grid gap-1">Conversion status<input className="h-9 rounded-md border bg-card px-3" name="conversionStatus" defaultValue={detail.lead.hr?.conversionStatus ?? ""} maxLength={100}/></label><label className="grid gap-1">Follow-up date<input className="h-9 rounded-md border bg-card px-3" type="date" name="followUpDate" defaultValue={detail.lead.hr?.followUpDate ?? ""}/></label></>}
+                    {type === "employer" && <><label className="grid gap-1">Positions required<input className="h-9 rounded-md border bg-card px-3" name="positionsRequired" defaultValue={detail.lead.positionsRequired ?? ""} maxLength={100}/></label><label className="grid gap-1">Payment model<input className="h-9 rounded-md border bg-card px-3" name="paymentModel" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/></label><label className="grid gap-1">Fee discussion<input className="h-9 rounded-md border bg-card px-3" name="feeDiscussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/></label><EmployerStatusInputs recruitmentStatus={detail.lead.recruitmentStatus} placementStatus={detail.lead.placementStatus}/></>}
+                    {type === "hr_service" && <><label className="grid gap-1">Service type<input className="h-9 rounded-md border bg-card px-3" name="serviceType" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/></label><label className="grid gap-1">Follow-up date<input className="h-9 rounded-md border bg-card px-3" type="date" name="followUpDate" defaultValue={detail.lead.hr?.followUpDate ?? ""}/></label><HrStatusInputs values={detail.lead.hr}/></>}
+                    <label className="grid gap-1">Assigned to<input className="h-9 rounded-md border bg-card px-3" name="assignedTo" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180}/></label>
+                    <label className="grid gap-1">Date of a stage change <span className="text-xs text-muted-foreground">(only if you change the stage above; empty = today)</span><input className="h-9 rounded-md border bg-card px-3" type="date" name="stageDate" max={new Date().toISOString().slice(0, 10)}/></label>
+                    <LeadDateInputs type={type} values={detail.lead.dates}/>
                     <label className="grid gap-1">Non-conversion reason<input className="h-9 rounded-md border bg-card px-3" name="nonConversionReason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/></label>
-                    <label className="grid gap-1">Notes<textarea className="min-h-20 rounded-md border bg-card px-3 py-2" name="notes" defaultValue={detail.lead.notes ?? ""} maxLength={4000}/></label>
+                    <label className="grid gap-1">{type === "hr_service" ? "Remarks" : "Other / notes"}<textarea className="min-h-20 rounded-md border bg-card px-3 py-2" name="notes" defaultValue={detail.lead.notes ?? ""} maxLength={4000}/></label>
                     <Button type="submit" disabled={saving} aria-busy={saving}>{saving ? "Saving…" : "Save changes"}</Button>
                   </form>
                 </details>}

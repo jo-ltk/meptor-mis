@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest"
+import { assistantEnabled, clientProfile, pathHiddenForProfile, RECRUITMENT_HIDDEN_PREFIXES } from "@/lib/client-profile"
+import { actionsForRole, navFor, NAV, RECRUITMENT_NAV, searchTargetsForRole } from "@/lib/nav"
+import { can, ROLES } from "@/lib/permissions"
+
+describe("client profile switch", () => {
+  it("only MEPTOR_CLIENT_PROFILE=recruitment turns the focused experience on; everything else keeps the full app", () => {
+    expect(clientProfile({})).toBe("full")
+    expect(clientProfile({ MEPTOR_CLIENT_PROFILE: "" })).toBe("full")
+    expect(clientProfile({ MEPTOR_CLIENT_PROFILE: "something-else" })).toBe("full")
+    expect(clientProfile({ MEPTOR_CLIENT_PROFILE: " Recruitment " })).toBe("recruitment")
+  })
+
+  it("hides Business Development, quotations, work orders, invoices, payments and the assistant only in the recruitment profile", () => {
+    for (const p of RECRUITMENT_HIDDEN_PREFIXES) {
+      expect(pathHiddenForProfile("recruitment", p)).toBe(true)
+      expect(pathHiddenForProfile("recruitment", `${p}/anything`)).toBe(true)
+      expect(pathHiddenForProfile("full", p)).toBe(false)
+    }
+    expect(assistantEnabled("recruitment")).toBe(false)
+    expect(assistantEnabled("full")).toBe(true)
+  })
+
+  it("never hides a client module, login, account, administration or an unrelated path that merely starts like a hidden one", () => {
+    for (const ok of ["/", "/candidates", "/employers", "/hr-services", "/income", "/weekly", "/monthly", "/imports", "/imports/history", "/reports", "/leads/new", "/account/security", "/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
+      expect(pathHiddenForProfile("recruitment", ok), ok).toBe(false)
+    }
+  })
+})
+
+describe("recruitment-client navigation", () => {
+  const items = RECRUITMENT_NAV.flatMap((g) => g.items)
+
+  it("offers the eight client modules in the agreed order", () => {
+    const main = items.filter((i) => !i.href.startsWith("/admin") && i.href !== "/imports/history" && i.href !== "/reports").map((i) => i.title)
+    expect(main).toEqual(["Dashboard", "Candidate Leads", "Employer Leads", "HR Services", "Income Generation", "Weekly MIS", "Monthly MIS", "Excel Imports / Exports"])
+  })
+
+  it("links only to pages the profile lets through, and keeps every permission of the original item", () => {
+    const original = new Map(NAV.flatMap((g) => g.items).map((i) => [i.href, i.permission]))
+    for (const i of items) {
+      expect(pathHiddenForProfile("recruitment", i.href), i.href).toBe(false)
+      expect(i.permission, i.href).toBe(original.get(i.href))
+    }
+  })
+
+  it("keeps administration (users, settings, audit, archive) so login and security tooling stay reachable", () => {
+    expect(items.map((i) => i.href)).toEqual(expect.arrayContaining(["/admin/users", "/admin/settings", "/admin/audit", "/admin/archived"]))
+  })
+
+  it("leaves the original navigation untouched for other deployments", () => {
+    expect(navFor("full")).toBe(NAV)
+    expect(navFor()).toBe(NAV)
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/business-development", "/quotations", "/invoices", "/payments", "/work", "/companies", "/enquiries"]))
+  })
+
+  it("shortcuts and search never point to Business Development in the recruitment profile, and never exceed the role's permission", () => {
+    for (const role of ROLES) {
+      for (const a of actionsForRole(role, "recruitment")) {
+        expect(a.module, a.href).toBe("recruitment")
+        expect(pathHiddenForProfile("recruitment", a.href.split("?")[0].split("#")[0]), a.href).toBe(false)
+        expect(can(role, a.permission)).toBe(true)
+      }
+      for (const t of searchTargetsForRole(role, "recruitment")) {
+        expect(pathHiddenForProfile("recruitment", t.path), t.path).toBe(false)
+        expect(can(role, t.permission)).toBe(true)
+      }
+    }
+    expect(actionsForRole("admin", "full").some((a) => a.module === "business-development")).toBe(true)
+  })
+})

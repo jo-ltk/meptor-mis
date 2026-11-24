@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { EmployerStatusInputs, HrStatusInputs, LeadDateInputs } from "@/components/lead-form-fields"
 import { PendingSubmit } from "@/components/pending-submit"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -32,8 +33,10 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
         <label className="grid gap-1">Source<select name="sourceId" className="h-9 rounded-md border bg-card px-3" required defaultValue=""><option value="" disabled>Choose source</option>{config.sourceRows.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <label className="grid gap-1">Stage<select name="stageId" className="h-9 rounded-md border bg-card px-3" required defaultValue=""><option value="" disabled>Choose stage</option>{stages.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
         <label className="grid gap-1">Contact person<Input name="contactPerson" maxLength={180}/></label><label className="grid gap-1">Phone<Input name="phone" type="tel" maxLength={80}/></label><label className="grid gap-1">Email<Input name="email" type="email" maxLength={254}/></label><label className="grid gap-1">Location<Input name="location" maxLength={180}/></label>
-        {type==="employer"?<><label className="grid gap-1">Positions required<Input name="positionsRequired" type="number" min="0" step="1"/></label><label className="grid gap-1">Payment model<Input name="paymentModel" maxLength={100}/></label><label className="grid gap-1 sm:col-span-2">Fee discussion<Input name="feeDiscussion" maxLength={1000}/></label></>:<><label className="grid gap-1">Service type<Input name="serviceType" maxLength={180}/></label><label className="grid gap-1">Conversion status<Input name="conversionStatus" maxLength={100}/></label><label className="grid gap-1">Follow-up date<Input name="followUpDate" type="date"/></label></>}
-        <label className="grid gap-1 sm:col-span-2">Notes<textarea className="min-h-24 rounded-md border bg-card px-3 py-2" name="notes" maxLength={4000}/></label>
+        {type==="employer"?<><label className="grid gap-1">Positions required<Input name="positionsRequired" type="number" min="0" step="1"/></label><label className="grid gap-1">Payment model<Input name="paymentModel" maxLength={100}/></label><label className="grid gap-1 sm:col-span-2">Fee discussion<Input name="feeDiscussion" maxLength={1000}/></label><EmployerStatusInputs/></>:<><label className="grid gap-1">Service type<Input name="serviceType" maxLength={180}/></label><label className="grid gap-1">Follow-up date<Input name="followUpDate" type="date"/></label><HrStatusInputs/></>}
+        <label className="grid gap-1">Assigned to<Input name="assignedTo" maxLength={180}/></label>
+        <LeadDateInputs type={type} max={today("Asia/Kolkata")}/>
+        <label className="grid gap-1 sm:col-span-2">{type==="hr_service"?"Remarks":"Other / notes"}<textarea className="min-h-24 rounded-md border bg-card px-3 py-2" name="notes" maxLength={4000}/></label>
         <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="confirmDuplicate" value="yes"/><span>Save as a separate record even if the same phone or email exists</span></label>
         <div className="flex gap-2 sm:col-span-2"><PendingSubmit>Save record</PendingSubmit><Button nativeButton={false} variant="outline" render={<Link href={type==="employer"?"/employers":"/hr-services"}/>}>Cancel</Button></div>
       </form></CardContent></Card>

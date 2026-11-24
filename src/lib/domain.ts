@@ -32,6 +32,16 @@ export const PLATFORMS = ["google", "meta", "other"] as const
 export type Platform = (typeof PLATFORMS)[number]
 export const PLATFORM_LABEL: Record<Platform, string> = { google: "Google", meta: "Meta", other: "Other" }
 
+/** Paid-ads platforms of the client MIS: the two values of the shared platform field that count as Paid Ads. */
+export const PAID_PLATFORMS = ["google", "meta"] as const satisfies readonly Platform[]
+export const PAID_PLATFORM_LABEL: Record<(typeof PAID_PLATFORMS)[number], string> = { google: "Google Ads", meta: "Meta Ads" }
+
+/** Structured HR-service status vocabularies (forms, imports and reports share these). */
+export const HR_CONSULTATION_STATUSES = ["Not started", "Scheduled", "Completed", "Not required"] as const
+export const HR_PROPOSAL_AGREEMENT_STATUSES = ["Not started", "Proposal sent", "Agreement pending", "Agreement signed", "Declined"] as const
+export const HR_FOLLOW_UP_STATUSES = ["Not required", "Pending", "In progress", "Completed"] as const
+export const HR_CONVERSION_STATUSES = ["Pending", "Converted", "Not Converted"] as const
+
 export const STAGE_CATEGORIES = ["open", "won", "lost", "on_hold"] as const
 export type StageCategory = (typeof STAGE_CATEGORIES)[number]
 export const STAGE_CATEGORY_LABEL: Record<StageCategory, string> = {

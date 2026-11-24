@@ -56,7 +56,8 @@ import {
 } from "@/components/ui/sidebar"
 import { BrandMark } from "@/components/brand-mark"
 import { authClient } from "@/lib/auth-client"
-import { NAV } from "@/lib/nav"
+import type { ClientProfile } from "@/lib/client-profile"
+import { navFor } from "@/lib/nav"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
@@ -118,7 +119,8 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role }: { role: Role }) {
+export function SidebarNav({ role, profile = "full" }: { role: Role; profile?: ClientProfile }) {
+  const NAV = navFor(profile)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"))

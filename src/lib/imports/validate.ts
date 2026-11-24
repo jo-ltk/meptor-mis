@@ -31,6 +31,8 @@ export type ValidationContext = {
   lookups: Record<LookupList, string[]>
   today: ISODate
   fyStartMonth: number
+  /** Income imports only: normalised user e-mail → user id (assigned consultants). */
+  consultants?: Map<string, string>
 }
 
 export type NormalisedRow = Record<string, unknown> & { extra: Record<string, unknown> }
@@ -287,6 +289,11 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     if (paid !== null && amount !== null && paid > amount) add(null, "warning", "overpaid", `Amount paid (${paid}) is more than the income amount (${amount}).`)
     if ((out.status === "paid" || out.status === "partly_paid") && paid === null) {
       add(null, "warning", "paid_without_payment", "Status says paid, but no payment amount/date is given. Collected income is only counted from payments.")
+    }
+    if (out.consultant_email) {
+      const id = ctx.consultants?.get(String(out.consultant_email))
+      if (!id) add(fields.find((f) => f.key === "consultant_email") ?? null, "error", "unknown_consultant", `Consultant "${String(out.consultant_email)}" is not a Meptor MIS user. Use the e-mail address of an existing user, or leave the cell empty.`, out.consultant_email)
+      else out.consultant_id = id
     }
     if (out.status === "invoiced" && !out.invoice_date) add(null, "warning", "missing_invoice_date", "Invoiced, but no invoice date. The income date will be used as the invoice date.")
   }

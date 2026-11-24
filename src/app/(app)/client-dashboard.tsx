@@ -1,0 +1,354 @@
+import Link from "next/link"
+import { BriefcaseBusinessIcon, CircleCheckIcon, HandshakeIcon, MegaphoneIcon, TargetIcon, UsersIcon, WalletIcon } from "lucide-react"
+import { KpiCard } from "@/components/dashboard/kpi-card"
+import { NoDataEmpty } from "@/components/empty-state"
+import { DataFreshness } from "@/components/data-freshness"
+import { PageContainer } from "@/components/page-header"
+import { PageHero } from "@/components/page-hero"
+import { PeriodFilter } from "@/components/period-filter"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { formatDate, formatLongDate, formatRangeShort } from "@/lib/dates"
+import { INCOME_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
+import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
+import type { reportContext } from "@/lib/page-context"
+import { clientDashboard } from "@/lib/reporting/client"
+import { ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
+
+type Ctx = Awaited<ReturnType<typeof reportContext>>
+
+const LEAD_PATH = { candidate: "/candidates", employer: "/employers", hr_service: "/hr-services" } as const
+
+function Section({ id, title, description, href, linkLabel, children }: { id: string; title: string; description: string; href?: string; linkLabel?: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2 id={id} className="text-section-title text-foreground">
+            {title}
+          </h2>
+          <p className="text-body-sm text-muted-foreground">{description}</p>
+        </div>
+        {href && (
+          <Link href={href} className="text-body-sm font-medium text-primary hover:underline">
+            {linkLabel ?? "Open"}
+          </Link>
+        )}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Counts({ rows, empty }: { rows: { label: string; count: number }[]; empty: string }) {
+  if (!rows.length) return <p className="text-body-sm text-muted-foreground">{empty}</p>
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <Badge variant={r.label === "Not recorded" ? "outline" : "secondary"}>
+            {r.label} · {formatInt(r.count)}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The recruitment-client dashboard (MEPTOR_CLIENT_PROFILE=recruitment): only Candidate / Employer / HR service leads, Paid Ads and income. */
+export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean }) {
+  const d = clientDashboard(ctx.engine, ctx.range)
+  const k = d.kpis
+  const periodName = formatRangeShort(ctx.range)
+  // Money stays per currency. The base currency leads; the others are listed beside it, never added together.
+  const base = d.money.find((m) => m.currency === d.baseCurrency) ?? d.money[0]
+  const withTarget = d.money.find((m) => m.currency === d.baseCurrency && m.target) ?? d.money.find((m) => m.target)
+  const vs = (cur: number, prev: number) => (
+    <>
+      <b>
+        {cur - prev > 0 ? "+" : cur - prev < 0 ? "−" : ""}
+        {formatInt(Math.abs(cur - prev))}
+      </b>{" "}
+      vs previous period
+    </>
+  )
+
+  return (
+    <PageContainer>
+      <PageHero
+        eyebrow={formatLongDate(ctx.today)}
+        title="Dashboard"
+        subtitle={periodName}
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+        filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
+      />
+      {denied && (
+        <Alert variant="info">
+          <AlertDescription>That page is not part of this MIS, or your role does not have access to it.</AlertDescription>
+        </Alert>
+      )}
+      {!d.hasData ? (
+        <NoDataEmpty canImport={ctx.canImport} />
+      ) : (
+        <>
+          <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <KpiCard label="Candidate enquiries" icon={UsersIcon} href="/candidates" value={formatInt(k.cand)} delta={pctChange(k.cand, k.previous.cand)} comparison={vs(k.cand, k.previous.cand)} />
+            <KpiCard label="Employer enquiries" icon={BriefcaseBusinessIcon} href="/employers" value={formatInt(k.emp)} delta={pctChange(k.emp, k.previous.emp)} comparison={vs(k.emp, k.previous.emp)} />
+            <KpiCard label="HR service enquiries" icon={HandshakeIcon} href="/hr-services" value={formatInt(k.hr)} delta={pctChange(k.hr, k.previous.hr)} comparison={vs(k.hr, k.previous.hr)} />
+            <KpiCard
+              label="Total conversions"
+              icon={CircleCheckIcon}
+              value={formatInt(k.converted)}
+              delta={pctChange(k.converted, k.previous.converted)}
+              comparison={
+                <>
+                  <b>{formatPct(k.total ? Math.round((1000 * k.converted) / k.total) / 10 : null)}</b> of {formatInt(k.total)} enquiries
+                </>
+              }
+            />
+            <KpiCard
+              label="Paid Ads enquiries"
+              icon={MegaphoneIcon}
+              value={formatInt(k.paid)}
+              delta={pctChange(k.paid, k.previous.paid)}
+              comparison={
+                <>
+                  Google Ads <b>{formatInt(d.paid.platforms[0].enquiries)}</b> · Meta Ads <b>{formatInt(d.paid.platforms[1].enquiries)}</b>
+                </>
+              }
+            />
+            <KpiCard
+              className="col-span-2 sm:col-span-1"
+              label="Income generated"
+              icon={WalletIcon}
+              href="/income"
+              meta={base?.currency}
+              value={base ? formatMoney(base.collected, base.currency) : null}
+              delta={base ? pctChange(base.collected, base.previousCollected) : null}
+              comparison={<>By payment date, all three income types</>}
+              footer={d.money.filter((m) => m !== base).slice(0, 3).map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
+              footerInset
+            />
+            <KpiCard
+              className="col-span-2 sm:col-span-1"
+              label="Target achievement"
+              icon={TargetIcon}
+              meta={withTarget?.currency}
+              value={withTarget ? formatPct(withTarget.achievement) : null}
+              emptyText="No target set for this period. Targets are added on Income Generation."
+              comparison={
+                withTarget && (
+                  <>
+                    <b>{formatMoney(withTarget.collected, withTarget.currency)}</b> of {formatMoney(withTarget.target, withTarget.currency)}
+                  </>
+                )
+              }
+              target={withTarget?.target ? { actual: withTarget.collected, target: withTarget.target, format: (n) => formatMoney(n, withTarget.currency, { compact: true }) } : null}
+            />
+          </section>
+
+          <Section id="d-leads" title="Lead performance" description="How far each business progressed in the period: candidates, employers and HR services are kept apart" href="/candidates" linkLabel="Open Candidate Leads">
+            <ClientFunnels funnels={d.funnels} periodName={periodName} />
+            <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Employer leads</CardTitle>
+                  <CardDescription>
+                    <Link href="/employers" className="text-primary hover:underline">
+                      Open Employer Leads
+                    </Link>{" "}
+                    · {formatInt(d.employers.enquiries)} enquiries · {formatInt(d.employers.positionsRequired)} positions required · {formatInt(d.employers.placements)} placements in the period
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div>
+                    <p className="mb-1 text-label font-medium">Recruitment status</p>
+                    <Counts rows={d.employers.recruitmentStatus} empty="No employer enquiries in this period." />
+                  </div>
+                  <div>
+                    <p className="mb-1 text-label font-medium">Placement status</p>
+                    <Counts rows={d.employers.placementStatus} empty="No employer enquiries in this period." />
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>HR services</CardTitle>
+                  <CardDescription>
+                    <Link href="/hr-services" className="text-primary hover:underline">
+                      Open HR Services
+                    </Link>{" "}
+                    · {formatInt(d.hr.enquiries)} enquiries · {formatInt(d.hr.converted)} converted ({formatPct(d.hr.conversionRate)}) · {formatInt(d.hr.followUpsOverdue)} follow-ups overdue
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div>
+                    <p className="mb-1 text-label font-medium">Consultation</p>
+                    <Counts rows={d.hr.consultation} empty="No HR service enquiries in this period." />
+                  </div>
+                  <div>
+                    <p className="mb-1 text-label font-medium">Proposal / agreement</p>
+                    <Counts rows={d.hr.proposalAgreement} empty="No HR service enquiries in this period." />
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </Section>
+
+          <Section id="d-paid" title="Google Ads vs Meta Ads" description="Paid Ads use the same candidate, employer and HR service leads; the platform comes from the lead source">
+            <ClientPaidAdsChart
+              platforms={d.paid.platforms.map((p, i) => ({ key: p.platform, label: p.label, value: p.enquiries, color: (i === 0 ? 1 : 2) as 1 | 2 }))}
+              byType={d.paid.platforms[0].types.map((t, i) => ({ type: t.label, google: d.paid.platforms[0].types[i].enquiries, meta: d.paid.platforms[1].types[i].enquiries }))}
+              periodName={periodName}
+            />
+            <Card>
+              <CardContent className="pt-4">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Platform</TableHead>
+                      <TableHead className="text-right">Enquiries</TableHead>
+                      <TableHead className="text-right">Candidates</TableHead>
+                      <TableHead className="text-right">Employers</TableHead>
+                      <TableHead className="text-right">HR services</TableHead>
+                      <TableHead className="text-right">Conversions</TableHead>
+                      <TableHead className="text-right">Conversion</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {d.paid.platforms.map((p) => (
+                      <TableRow key={p.platform}>
+                        <TableCell className="font-medium">{p.label}</TableCell>
+                        <TableCell className="text-right font-semibold">{formatInt(p.enquiries)}</TableCell>
+                        {p.types.map((t) => (
+                          <TableCell key={t.type} className="text-right">
+                            {formatInt(t.enquiries)}
+                            <span className="text-muted-foreground"> · {formatInt(t.converted)} conv.</span>
+                          </TableCell>
+                        ))}
+                        <TableCell className="text-right">{formatInt(p.converted)}</TableCell>
+                        <TableCell className="text-right font-semibold">{formatPct(p.conversionRate)}</TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow>
+                      <TableCell className="text-muted-foreground">Other sources (not paid ads)</TableCell>
+                      <TableCell className="text-right">{formatInt(d.paid.otherEnquiries)}</TableCell>
+                      <TableCell colSpan={5} />
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </Section>
+
+          <Section id="d-income" title="Income" description="Collected by payment date, per currency. Currencies are never added together." href="/income" linkLabel="Open Income Generation">
+            {d.money.length === 0 ? (
+              <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
+            ) : (
+              d.money.map((m) => (
+                <div key={m.currency} className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Recruitment income ({m.currency})</CardTitle>
+                      <CardDescription>Candidate and employer income</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Income type</TableHead>
+                            <TableHead className="text-right">Collected</TableHead>
+                            <TableHead className="text-right">Target</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          <TableRow>
+                            <TableCell>{INCOME_TYPE_LABEL.candidate}</TableCell>
+                            <TableCell className="text-right">{formatMoney(m.recruitment.candidate.collected, m.currency)}</TableCell>
+                            <TableCell className="text-right">{m.recruitment.candidate.target ? formatMoney(m.recruitment.candidate.target, m.currency) : "—"}</TableCell>
+                          </TableRow>
+                          <TableRow>
+                            <TableCell>{INCOME_TYPE_LABEL.employer}</TableCell>
+                            <TableCell className="text-right">{formatMoney(m.recruitment.employer.collected, m.currency)}</TableCell>
+                            <TableCell className="text-right">{m.recruitment.employer.target ? formatMoney(m.recruitment.employer.target, m.currency) : "—"}</TableCell>
+                          </TableRow>
+                          <TableRow className="font-semibold">
+                            <TableCell>Recruitment total</TableCell>
+                            <TableCell className="text-right">{formatMoney(m.recruitment.collected, m.currency)}</TableCell>
+                            <TableCell className="text-right">{m.recruitment.target ? formatMoney(m.recruitment.target, m.currency) : "—"}</TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>HR service income ({m.currency})</CardTitle>
+                      <CardDescription>Income from HR service companies, kept separate from recruitment</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="text-kpi-sm font-semibold tabular-nums">{formatMoney(m.hr.collected, m.currency)}</p>
+                      <p className="text-body-sm text-muted-foreground">
+                        {m.hr.target ? (
+                          <>
+                            <b>{formatPct(m.hr.target ? Math.round((1000 * m.hr.collected) / m.hr.target) / 10 : null)}</b> of the {formatMoney(m.hr.target, m.currency)} target
+                          </>
+                        ) : (
+                          "No HR service target set for this period."
+                        )}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+              ))
+            )}
+            {d.money.map((m) => (
+              <ClientIncomeChart key={m.currency} data={d.incomeTrend} currency={m.currency} periodName={periodName} />
+            ))}
+          </Section>
+
+          <Section id="d-recent" title="Recent enquiries" description="The latest enquiries dated in the period; select a name to open the record">
+            <Card>
+              <CardContent className="pt-4">
+                {d.recent.length ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Enquiry</TableHead>
+                        <TableHead>Source</TableHead>
+                        <TableHead>Stage</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {d.recent.map((l) => (
+                        <TableRow key={l.id}>
+                          <TableCell className="max-w-56 truncate font-medium">
+                            <Link href={`${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`} className="hover:underline">
+                              {l.name}
+                            </Link>
+                          </TableCell>
+                          <TableCell>{l.typeLabel}</TableCell>
+                          <TableCell className="whitespace-nowrap">{formatDate(l.date)}</TableCell>
+                          <TableCell>
+                            <Badge variant={l.platform === "other" ? "outline" : "secondary"}>{l.platform === "google" ? "Google Ads" : l.platform === "meta" ? "Meta Ads" : (l.source ?? PLATFORM_LABEL.other)}</Badge>
+                          </TableCell>
+                          <TableCell>{l.stage}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="text-body-sm text-muted-foreground">No enquiries dated in this period.</p>
+                )}
+              </CardContent>
+            </Card>
+          </Section>
+        </>
+      )}
+    </PageContainer>
+  )
+}

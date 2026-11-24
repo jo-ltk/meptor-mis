@@ -49,6 +49,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
 import { buttonClass, FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
 import { authClient } from "@/lib/auth-client"
+import type { ClientProfile } from "@/lib/client-profile"
 import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -173,14 +174,14 @@ function timeAgo(at: number) {
  */
 const noSubscribe = () => () => {}
 
-export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRole?: Role | null }) {
+export function AppNavbar({ user, demoRole = null, profile = "full" }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false)
   const recent = useRecentPages(recentKey(user.email))
   const pathname = usePathname()
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
-  const actions = actionsForRole(user.role)
+  const actions = actionsForRole(user.role, profile)
   return (
     <header
       data-slot="app-navbar"
@@ -194,7 +195,7 @@ export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRol
           <Breadcrumb />
         </div>
         <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
-          <SearchPalette role={user.role} actions={actions} recent={others} />
+          <SearchPalette role={user.role} profile={profile} actions={actions} recent={others} />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
@@ -271,11 +272,11 @@ function AreaTag({ area }: { area: Area }) {
 }
 
 /** One search box for the whole app: type a name, phone or company and pick where to look. Also runs quick actions. */
-function SearchPalette({ role, actions, recent }: { role: Role; actions: NavAction[]; recent: RecentPage[] }) {
+function SearchPalette({ role, profile, actions, recent }: { role: Role; profile: ClientProfile; actions: NavAction[]; recent: RecentPage[] }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const targets = searchTargetsForRole(role)
+  const targets = searchTargetsForRole(role, profile)
   const q = query.trim()
 
   const run = (value: string) => {

@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ArrowLeftIcon } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { LeadDateInputs } from "@/components/lead-form-fields"
 import { PendingSubmit } from "@/components/pending-submit"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -96,8 +97,13 @@ async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ e
               Location <span className="font-normal text-muted-foreground">(optional)</span>
               <Input name="location" maxLength={180} />
             </label>
+            <label className="grid gap-2 text-sm font-medium">
+              Assigned to <span className="font-normal text-muted-foreground">(optional)</span>
+              <Input name="assignedTo" maxLength={180} />
+            </label>
+            <LeadDateInputs type="candidate" max={today("Asia/Kolkata")} />
             <label className="grid gap-2 text-sm font-medium sm:col-span-2">
-              Notes <span className="font-normal text-muted-foreground">(optional)</span>
+              Other / notes <span className="font-normal text-muted-foreground">(optional)</span>
               <textarea name="notes" rows={4} maxLength={4000} className="rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             </label>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">

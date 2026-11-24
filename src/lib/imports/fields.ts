@@ -6,7 +6,7 @@
  * Only a few fields are required. Any file column that is not mapped is kept in the record's
  * `extra` data – never silently dropped.
  */
-import { normaliseKey, type DataType } from "@/lib/domain"
+import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES, normaliseKey, type DataType } from "@/lib/domain"
 
 export type FieldType = "text" | "date" | "number" | "integer" | "email" | "phone" | "stage" | "source" | "currency" | "lookup" | "enum"
 
@@ -119,7 +119,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     common.phone,
     common.email,
     common.source,
-    { key: "positions_required", label: "Positions required", type: "integer", aliases: ["positions", "no of positions", "vacancies", "openings", "headcount"], template: true },
+    { key: "positions_required", label: "Positions required", type: "integer", aliases: ["positions", "no of positions", "vacancies", "openings", "headcount", "requirement positions", "requirement position"], template: true },
     common.current_stage,
     { key: "fee_discussion", label: "Fee discussion", type: "text", aliases: ["fee", "fees", "fee discussed"], template: true },
     { key: "payment_model", label: "Payment model", type: "lookup", lookup: "payment_model", aliases: ["payment terms", "fee model", "billing model"], template: true },
@@ -142,7 +142,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     { key: "employer_name", label: "Employer name", type: "text", required: true, aliases: ["company", "company name", "organisation", "organization", "client"], template: true },
     common.location,
     common.source,
-    { key: "service_type", label: "HR service type", type: "lookup", lookup: "hr_service_type", aliases: ["service", "service type", "hr service", "type of service"], template: true },
+    { key: "service_type", label: "HR service type", type: "lookup", lookup: "hr_service_type", aliases: ["service", "service type", "hr service", "type of service", "type of hr service needed", "type of hr service", "hr service needed"], template: true },
     common.current_stage,
     { key: "consultation_date", label: "Consultation date", type: "date", aliases: ["consultation", "consultation on"], template: true },
     { key: "commercial_discussion_date", label: "Commercial discussion date", type: "date", aliases: ["commercial discussion", "commercials"], template: true },
@@ -150,10 +150,35 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     { key: "agreement_date", label: "Agreement date", type: "date", aliases: ["agreement signed", "agreement"], template: true },
     { key: "follow_up_date", label: "Follow-up date", type: "date", aliases: ["follow up", "follow-up", "next follow up", "followup date"], template: true },
     {
+      key: "consultation_status",
+      label: "Consultation status",
+      type: "enum",
+      options: [...HR_CONSULTATION_STATUSES],
+      aliases: ["consultation state", "consultation done"],
+      template: true,
+    },
+    { key: "commercial_details", label: "Commercial details", type: "text", aliases: ["commercials", "commercial", "fee details", "pricing", "quote details"], template: true },
+    {
+      key: "proposal_agreement_status",
+      label: "Proposal / agreement status",
+      type: "enum",
+      options: [...HR_PROPOSAL_AGREEMENT_STATUSES],
+      aliases: ["proposal status", "agreement status", "proposal agreement status", "proposal/agreement", "proposal/agreement status"],
+      template: true,
+    },
+    {
+      key: "follow_up_status",
+      label: "Follow-up status",
+      type: "enum",
+      options: [...HR_FOLLOW_UP_STATUSES],
+      aliases: ["follow up status", "followup status"],
+      template: true,
+    },
+    {
       key: "conversion_status",
       label: "Conversion status",
       type: "enum",
-      options: ["Pending", "Converted", "Not Converted"],
+      options: [...HR_CONVERSION_STATUSES],
       aliases: ["conversion", "converted"],
       template: true,
     },
@@ -195,6 +220,14 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     { key: "paid_date", label: "Payment date", type: "date", aliases: ["payment date", "paid on", "received on", "receipt date"], template: true },
     { key: "paid_amount", label: "Amount paid", type: "number", aliases: ["payment amount", "received amount", "amount received"], template: true },
     { key: "payment_reference", label: "Payment reference", type: "text", aliases: ["receipt no", "transaction id", "utr", "payment ref"], template: true },
+    {
+      key: "consultant_email",
+      label: "Consultant (user e-mail)",
+      type: "email",
+      aliases: ["consultant", "consultant email", "assigned consultant", "consultant e-mail"],
+      help: "Optional. The e-mail of an existing Meptor MIS user; used to assign HR-service income to a consultant.",
+      template: true,
+    },
     common.notes,
   ],
   targets: [
@@ -219,6 +252,8 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     },
     { key: "target_amount", label: "Target amount", type: "number", required: true, aliases: ["target", "amount"], template: true },
     { key: "currency", label: "Currency", type: "currency", aliases: ["curr", "ccy"], template: true },
+    { key: "shortfall_reason", label: "Reason for not achieving target", type: "text", aliases: ["shortfall reason", "reason for shortfall", "reason for not achieving", "barrier"], template: true },
+    { key: "improvement_suggestion", label: "Suggestion to overcome the barrier", type: "text", aliases: ["suggestion", "suggestions", "improvement suggestion", "how to improve"], template: true },
     common.notes,
   ],
 }

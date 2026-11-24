@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { NoDataEmpty } from "@/components/empty-state"
+import { ComparisonBlock, ConsultantBlock, EmployerHrBlock, PaidAdsBlock, ShortfallBlock } from "@/components/client-mis-blocks"
 import { MonthlySections } from "@/components/monthly-sections"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
@@ -11,11 +12,15 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
 import { SectionHeading } from "@/components/sdk/surface"
+import { withUserContext } from "@/db/rls"
 import { bdReport } from "@/lib/business-development/service"
+import { clientProfile } from "@/lib/client-profile"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
 import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import { resolveMonth } from "@/lib/report-periods"
+import { clientBlocks } from "@/lib/reporting/client"
+import { loadConsultantBudgets } from "@/lib/reporting/load"
 import { monthly, platformSummary } from "@/lib/reporting/reports"
 
 export const metadata: Metadata = { title: "Monthly MIS" }
@@ -37,8 +42,12 @@ async function Content({ searchParams }: Props) {
   const summary = platformSummary(ctx.engine, rep.month, rep.previous)
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   const currentMonth = monthRange(sel.month)
-  const bd = await bdReport(currentMonth.from, currentMonth.to)
-  const hasBd = bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0
+  // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
+  const client = clientProfile() === "recruitment"
+  const bd = client ? null : await bdReport(currentMonth.from, currentMonth.to)
+  const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
+  const budgets = client ? await withUserContext(ctx.user.id, () => loadConsultantBudgets()) : []
+  const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null
   const fy = fiscalYearLabel(sel.month, ctx.settings.fyStartMonth)
   const monthName = formatMonth(sel.month)
   const prevName = formatMonth(rep.previous.from)
@@ -80,13 +89,24 @@ async function Content({ searchParams }: Props) {
                 <PlatformHeadline summary={summary} noun="month" />
               </section>
 
+              {cb && (
+                <section aria-labelledby="monthly-client" className="flex flex-col gap-3">
+                  <SectionHeading id="monthly-client" title="Month at a glance" description={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`} />
+                  <ComparisonBlock rows={cb.comparison} currentLabel={monthName} previousLabel={prevName} />
+                  <PaidAdsBlock paid={cb.paid} previousLabel={prevName} />
+                  <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
+                  <ShortfallBlock targets={cb.targets} />
+                  <ConsultantBlock consultants={cb.consultants} />
+                </section>
+              )}
+
               <section aria-labelledby="monthly-detail" className="flex flex-col gap-3">
                 <SectionHeading id="monthly-detail" title="Month in detail" description="Each figure for this month, last month, the quarter and the financial year so far" />
                 <MonthlySections rows={rep.rows} labels={{ current: monthName, previous: prevName }} />
               </section>
             </>
           )}
-          <BdMISBlock report={bd} />
+          {bd && <BdMISBlock report={bd} />}
         </>
       )}
     </PageContainer>

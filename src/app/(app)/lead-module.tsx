@@ -17,6 +17,7 @@ import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, PRESETS, type SearchParams } from "@/lib/period"
 import { pct } from "@/lib/reporting/engine"
+import { employerPerformance, hrServiceStatus } from "@/lib/reporting/client"
 import { basisNote, bucketRanges, funnel, hrServicePerformance, nonConversion } from "@/lib/reporting/reports"
 import { LeadModuleCharts } from "./lead-module-charts"
 import { LeadsTable, type LeadRow } from "./leads-table"
@@ -131,7 +132,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
           <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
             <KpiCard
-              label="Google enquiries"
+              label="Google Ads enquiries"
               value={formatInt(f.enquiries.google)}
               comparison={
                 <>
@@ -140,7 +141,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               }
             />
             <KpiCard
-              label="Meta enquiries"
+              label="Meta Ads enquiries"
               value={formatInt(f.enquiries.meta)}
               comparison={
                 <>
@@ -186,8 +187,8 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                 <TableHeader>
                   <TableRow>
                     <TableHead>Stage</TableHead>
-                    <TableHead className="text-right">Google</TableHead>
-                    <TableHead className="text-right">Meta</TableHead>
+                    <TableHead className="text-right">Google Ads</TableHead>
+                    <TableHead className="text-right">Meta Ads</TableHead>
                     <TableHead className="text-right">Other</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                     <TableHead className="text-right">% of enquiries</TableHead>
@@ -225,6 +226,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               </Table>
             </CardContent>
           </Card>
+          {type === "employer" && <EmployerExtras ctx={ctx} />}
           {type === "hr_service" && <HrExtras ctx={ctx} />}
           <Card>
             <CardHeader className="max-sm:grid-cols-1!">
@@ -254,9 +256,92 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
   )
 }
 
+function CountBadges({ rows, empty }: { rows: { label: string; count: number }[]; empty: string }) {
+  if (!rows.length) return <p className="text-body-sm text-muted-foreground">{empty}</p>
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {rows.map((x) => (
+        <li key={x.label}>
+          <Badge variant={x.label === "Not recorded" ? "outline" : "secondary"}>
+            {x.label} · {formatInt(x.count)}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Positions required, recruitment / placement status and the largest requirements of the employers enquired in the period. */
+function EmployerExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
+  const e = employerPerformance(ctx.engine, ctx.range)
+  return (
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Positions and status</CardTitle>
+          <CardDescription>
+            {formatInt(e.enquiries)} employer enquiries in the period · <b>{formatInt(e.positionsRequired)}</b> positions required ({formatInt(e.withPositions)} employers stated a number) · {formatInt(e.placements)} placements
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div>
+            <p className="mb-1 text-label font-medium">Recruitment status</p>
+            <CountBadges rows={e.recruitmentStatus} empty="No employer enquiries in this period." />
+          </div>
+          <div>
+            <p className="mb-1 text-label font-medium">Placement status</p>
+            <CountBadges rows={e.placementStatus} empty="No employer enquiries in this period." />
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Employer performance</CardTitle>
+          <CardDescription>The ten largest requirements enquired in the period, with stage and status</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {e.employers.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employer</TableHead>
+                  <TableHead className="text-right">Positions</TableHead>
+                  <TableHead>Stage</TableHead>
+                  <TableHead>Recruitment</TableHead>
+                  <TableHead>Placement</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {e.employers.map((x) => (
+                  <TableRow key={x.id}>
+                    <TableCell className="max-w-48 truncate font-medium">
+                      <Link href={`/employers?scope=all&lead=${x.id}`} className="hover:underline">
+                        {x.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-right">{x.positions === null ? "—" : formatInt(x.positions)}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{x.stage}</Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">{x.recruitmentStatus ?? "—"}</TableCell>
+                    <TableCell className="whitespace-normal">{x.placementStatus ?? "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState bordered={false} className="py-8" title="No employer enquiries in this period" />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
 function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
   const m = ctx.engine
   const r = ctx.range
+  const status = hrServiceStatus(m, r)
   const services = hrServicePerformance(m, r)
   const reasons = nonConversion(m, r, "hr_service")
   const due = m.followUpsDue(r, { type: "hr_service" })
@@ -269,6 +354,32 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
   })
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>Status overview</CardTitle>
+          <CardDescription>
+            {formatInt(status.enquiries)} enquiries in the period · {formatInt(status.converted)} converted ({formatPct(status.conversionRate)}) · {formatInt(status.followUpsDue)} follow-ups due · {formatInt(status.followUpsOverdue)} overdue · {formatInt(status.followUpsCompleted)} marked completed
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <p className="mb-1 text-label font-medium">Consultation</p>
+            <CountBadges rows={status.consultation} empty="None" />
+          </div>
+          <div>
+            <p className="mb-1 text-label font-medium">Proposal / agreement</p>
+            <CountBadges rows={status.proposalAgreement} empty="None" />
+          </div>
+          <div>
+            <p className="mb-1 text-label font-medium">Follow-up</p>
+            <CountBadges rows={status.followUpStatus} empty="None" />
+          </div>
+          <div>
+            <p className="mb-1 text-label font-medium">Conversion</p>
+            <CountBadges rows={status.conversion} empty="None" />
+          </div>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Service-wise performance</CardTitle>
@@ -314,7 +425,7 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Source</TableHead>
+                <TableHead>Ad platform</TableHead>
                 <TableHead className="text-right">Enquiries</TableHead>
                 <TableHead className="text-right">Converted</TableHead>
                 <TableHead className="text-right">Conversion</TableHead>
@@ -377,6 +488,7 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
               <TableRow>
                 <TableHead>Employer</TableHead>
                 <TableHead>Follow-up</TableHead>
+                <TableHead>Follow-up status</TableHead>
                 <TableHead>Stage</TableHead>
               </TableRow>
             </TableHeader>
@@ -388,6 +500,7 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
                   <TableRow key={l.id}>
                     <TableCell className="max-w-48 truncate font-medium">{l.name}</TableCell>
                     <TableCell className="font-medium whitespace-nowrap text-destructive">{formatDate(l.nextFollowUp)} (overdue)</TableCell>
+                    <TableCell>{l.followUpStatus ?? "—"}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{m.currentStage(l)?.label}</Badge>
                     </TableCell>
