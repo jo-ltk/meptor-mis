@@ -290,7 +290,9 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     if ((out.status === "paid" || out.status === "partly_paid") && paid === null) {
       add(null, "warning", "paid_without_payment", "Status says paid, but no payment amount/date is given. Collected income is only counted from payments.")
     }
-    if (out.consultant_email) {
+    if (out.consultant_email && out.income_type && out.income_type !== "hr_service") {
+      add(fields.find((f) => f.key === "consultant_email") ?? null, "error", "consultant_not_hr_service", "A consultant can only be assigned to HR service income. Clear this cell or change the income type.", out.consultant_email)
+    } else if (out.consultant_email) {
       const id = ctx.consultants?.get(String(out.consultant_email))
       if (!id) add(fields.find((f) => f.key === "consultant_email") ?? null, "error", "unknown_consultant", `Consultant "${String(out.consultant_email)}" is not a Meptor MIS user. Use the e-mail address of an existing user, or leave the cell empty.`, out.consultant_email)
       else out.consultant_id = id

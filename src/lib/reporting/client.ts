@@ -156,12 +156,15 @@ export type ConsultantBudgetInput = { consultantId: string; consultantName: stri
 export function consultantSummary(m: MisEngine, budgets: ConsultantBudgetInput[], r: Range) {
   const inPeriod = budgets.filter((b) => inRange(b.periodStart, r))
   const names = new Map(budgets.map((b) => [b.consultantId, b.consultantName]))
-  const income = m.income.filter((i) => !!i.consultantId && i.status !== "cancelled")
-  const ids = new Set<string>([...inPeriod.map((b) => b.consultantId), ...income.filter((i) => m.collected(r, null, i.currency, (x) => x.id === i.id) > 0).map((i) => i.consultantId!)])
+  // HR-service income only: candidate and employer income are never credited to a consultant.
+  const income = m.income.filter((i) => !!i.consultantId && i.type === "hr_service" && i.status !== "cancelled")
+  const paidInRange = new Set<string>()
+  for (const i of income) if (m.paymentsOf(i.id).some((p) => inRange(p.date, r))) paidInRange.add(i.consultantId!)
+  const ids = new Set<string>([...inPeriod.map((b) => b.consultantId), ...paidInRange])
   const rows = [...ids].flatMap((id) =>
     m.currencies().flatMap((currency) => {
       const mine = inPeriod.filter((b) => b.consultantId === id && b.currency === currency)
-      const collected = m.collected(r, null, currency, (i) => i.consultantId === id)
+      const collected = m.collected(r, "hr_service", currency, (i) => i.consultantId === id)
       if (!mine.length && !collected) return []
       const budgetSet = mine.filter((b) => b.budget !== null)
       const budget = budgetSet.length ? Math.round(budgetSet.reduce((a, b) => a + (b.budget ?? 0), 0) * 100) / 100 : null

@@ -31,6 +31,7 @@ vi.mock("@/lib/session", async () => {
 import { actionsSuite } from "./actions.suite"
 import { bdQa50Suite } from "./bd-qa50.suite"
 import { archiveSuite } from "./archive.suite"
+import { clientMisSuite } from "./client-mis.suite"
 import { appUrl, checkTargets, ensureVerified, ownerUrl } from "./env"
 import { legacySuite } from "./legacy.suite"
 import { migrationSuite } from "./migrations.suite"
@@ -75,6 +76,7 @@ if (problems.length) {
     legacySuite()
     actionsSuite()
     recruitmentSuite()
+    clientMisSuite()
     archiveSuite()
     bdQa50Suite()
   })

@@ -5,7 +5,7 @@ import { appClient, ensureVerified, ownerClient } from "./env"
 import { USERS, seedBusinessData, type Seed } from "./seed"
 
 const BD_TABLES = ["bd_companies", "bd_company_history", "bd_service_types", "bd_lead_sources", "bd_enquiries", "bd_enquiry_history", "bd_follow_ups", "bd_followup_tasks", "bd_quotations", "bd_quotation_items", "bd_quotation_history", "bd_work_orders", "bd_work_history", "bd_invoices", "bd_payments", "bd_payment_allocations"]
-const RECRUITMENT_TABLES = ["settings", "stage_definitions", "stage_aliases", "lead_sources", "source_aliases", "lookup_values", "exchange_rates", "import_mappings", "import_batches", "import_rows", "import_row_issues", "leads", "hr_service_leads", "lead_snapshots", "lead_stage_events", "income_entries", "income_payments", "targets"]
+const RECRUITMENT_TABLES = ["settings", "stage_definitions", "stage_aliases", "lead_sources", "source_aliases", "lookup_values", "exchange_rates", "import_mappings", "import_batches", "import_rows", "import_row_issues", "leads", "hr_service_leads", "lead_snapshots", "lead_stage_events", "income_entries", "income_payments", "targets", "consultant_budgets"]
 const DENIED = { code: "42501" } // insufficient_privilege / row-level security violation
 
 export function rlsSuite() {
@@ -90,6 +90,31 @@ export function rlsSuite() {
         expect(rows.every((r) => r.relrowsecurity)).toBe(true)
         const policyRows = await owner`select distinct tablename from pg_policies where schemaname='public' and tablename = any(${RECRUITMENT_TABLES})`
         expect(policyRows.map((r) => r.tablename).sort()).toEqual([...RECRUITMENT_TABLES].sort())
+      })
+
+      it("consultant_budgets (0016): staff write, viewers read only, employees and banned users see nothing, the grant is limited to data access", async () => {
+        const row = { c: USERS.e1.id }
+        await owner`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount, feedback) values (${row.c}, '2026-01-01', 'INR', 1000, 'seed')`
+        const count = (who: string) => as(who, async (tx) => Number((await tx`select count(*)::int as n from consultant_budgets`)[0].n))
+        expect(await count(USERS.admin.id)).toBeGreaterThan(0)
+        expect(await count(USERS.manager.id)).toBeGreaterThan(0)
+        expect(await count(USERS.viewer.id)).toBeGreaterThan(0)
+        expect(await count(USERS.e1.id)).toBe(0)
+        expect(await count(USERS.banned.id)).toBe(0)
+        await expect(as(USERS.viewer.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency) values (${row.c}, '2026-02-01', 'INR')`)).rejects.toMatchObject(DENIED)
+        await expect(as(USERS.e1.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency) values (${row.c}, '2026-02-01', 'INR')`)).rejects.toMatchObject(DENIED)
+        await as(USERS.manager.id, async (tx) => {
+          await tx`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount) values (${row.c}, '2026-03-01', 'INR', 500)`
+          const upd = await tx`update consultant_budgets set feedback = 'ok' where period_start = '2026-03-01' returning id`
+          expect(upd).toHaveLength(1)
+        })
+        // a viewer's update/delete silently affects no rows
+        expect(await as(USERS.viewer.id, (tx) => tx`update consultant_budgets set feedback = 'x' returning id`)).toHaveLength(0)
+        expect(await as(USERS.viewer.id, (tx) => tx`delete from consultant_budgets returning id`)).toHaveLength(0)
+        await expect(as(USERS.manager.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount) values (${row.c}, '2026-04-01', 'INR', -1)`)).rejects.toBeTruthy()
+        await as(USERS.manager.id, (tx) => tx`delete from consultant_budgets where period_start = '2026-03-01'`)
+        await expect(app`truncate consultant_budgets`).rejects.toBeTruthy()
+        await owner`delete from consultant_budgets where consultant_id = ${row.c}`
       })
 
       it("attempts to bypass RLS fail: row_security=off, forged role settings, forged context after the fact", async () => {

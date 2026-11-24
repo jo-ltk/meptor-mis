@@ -126,6 +126,13 @@ describe("income with an assigned consultant, targets with reasons", () => {
     expect(await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, "HI2"))).toHaveLength(0)
   })
 
+  it("a consultant can only be assigned to HR service income (same rule as the manual form)", async () => {
+    const res = await stage("income", [IH, ["CI1", "10/11/2026", "candidate", "expected", "900", "INR", "", "", "", "priya@example.com"]], "2026-11-30", "cand-inc.csv")
+    const row = (await review(res.batchId))[0]
+    expect(row.status).toBe("invalid")
+    expect(row.issues.some((i) => i.code === "consultant_not_hr_service")).toBe(true)
+  })
+
   it("target reasons and suggestions are imported, preserved when a later file omits them, and reported", async () => {
     const TH = ["period_type", "period_start", "income_type", "target_amount", "currency", "shortfall_reason", "improvement_suggestion"]
     const a = await stage("targets", [TH, ["month", "01/11/2026", "hr_service", "4000", "INR", "Two proposals slipped", "Follow up weekly"]], "2026-11-30", "t1.csv")

@@ -135,7 +135,10 @@ export async function updateRecruitmentLead(form: FormData) {
   const [source] = await db.select().from(s.leadSources).where(and(eq(s.leadSources.id,p.sourceId),eq(s.leadSources.isActive,true)))
   if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
   const [hrBefore] = p.leadType === "hr_service" ? await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : []
-  const dates = readLeadDates(p.leadType, (k) => String(form.get(k) ?? ""))
+  // The form pre-fills the dates already on the record. Only dates the user actually changed are validated and recorded, so
+  // an older or imported record with an unusual date can still be edited for something else.
+  const recorded = recordedDates(p.leadType, lead.milestoneDates, hrBefore)
+  const dates = Object.fromEntries(Object.entries(readLeadDates(p.leadType, (k) => String(form.get(k) ?? ""))).filter(([k, v]) => recorded[k] !== v))
   const dateProblem = checkLeadDates(p.leadType, dates, p.enquiryDate, today(), [{ label: "Stage change date", value: p.stageDate }])
   if (dateProblem) throw new BusinessRuleError(dateProblem)
   if (p.leadType === "hr_service") {

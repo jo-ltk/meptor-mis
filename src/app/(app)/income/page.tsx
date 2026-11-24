@@ -47,14 +47,17 @@ async function Content({ searchParams }: Props) {
   const m = ctx.engine
   const sum = incomeSummary(m, ctx.range)
   const targetRows = await withUserContext(ctx.user.id, () => getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart)))
-  const [consultantUsers, budgetRows] = await withUserContext(ctx.user.id, async () => {
+  const [allUsers, budgetRows] = await withUserContext(ctx.user.id, async () => {
     const db = getDb()
     return Promise.all([
-      db.select({ id: s.user.id, name: s.user.name }).from(s.user).where(eq(s.user.banned, false)).orderBy(asc(s.user.name)),
+      db.select({ id: s.user.id, name: s.user.name, banned: s.user.banned }).from(s.user).orderBy(asc(s.user.name)),
       db.select().from(s.consultantBudgets).where(eq(s.consultantBudgets.isDemo, ctx.settings.dataMode === "demo")).orderBy(desc(s.consultantBudgets.periodStart)),
     ])
   })
-  const userName = new Map(consultantUsers.map((u) => [u.id, u.name]))
+  // A banned user stays selectable only where income is already assigned to them, so editing that record never drops the link.
+  const assignedIds = new Set(m.income.map((i) => i.consultantId).filter(Boolean) as string[])
+  const consultantUsers = allUsers.filter((u) => !u.banned || assignedIds.has(u.id)).map((u) => ({ id: u.id, name: u.banned ? `${u.name} (inactive)` : u.name }))
+  const userName = new Map(allUsers.map((u) => [u.id, u.name]))
   const budgets = budgetRows.map((b) => ({ id: b.id, consultantId: b.consultantId, consultant: userName.get(b.consultantId) ?? "Former user", periodStart: b.periodStart, currency: b.currency, budget: b.budgetAmount, feedback: b.feedback, suggestions: b.improvementSuggestions }))
   const consultants = consultantSummary(m, budgets.map((b) => ({ consultantId: b.consultantId, consultantName: b.consultant, periodStart: b.periodStart, currency: b.currency, budget: b.budget, feedback: b.feedback, suggestions: b.suggestions })), ctx.range).map((c) => ({ consultantId: c.consultantId, consultant: userName.get(c.consultantId) ?? c.consultant, currency: c.currency, collected: c.collected, budget: c.budget, budgetUsedPct: c.budgetUsedPct }))
   const shownBudgets = budgets.filter((b) => inRange(b.periodStart, ctx.range))
