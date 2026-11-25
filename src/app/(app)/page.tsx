@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { BriefcaseBusinessIcon, ChartLineIcon, CircleCheckIcon, HandshakeIcon, InfoIcon, TargetIcon, UserCheckIcon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
+import { GlassStage } from "@/components/dashboard/glass-surface"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
 import { LatestImports } from "@/components/dashboard/latest-imports"
@@ -102,6 +103,7 @@ async function Dashboard({ searchParams }: Props) {
 
   return (
     <PageContainer>
+      <GlassStage className="gap-6">
       <PageHero
         eyebrow={formatLongDate(ctx.today)}
         title="Dashboard"
@@ -275,6 +277,7 @@ async function Dashboard({ searchParams }: Props) {
           <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />
         </>
       )}
+      </GlassStage>
     </PageContainer>
   )
 }

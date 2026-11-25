@@ -3,7 +3,8 @@
 import { CircleAlertIcon, RotateCwIcon } from "lucide-react"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { SurfaceCard } from "@/components/dashboard/glass-surface"
+import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -67,7 +68,7 @@ export function ChartCard({
   const hClass = typeof height === "string" ? height : undefined
   const hStyle = typeof height === "number" ? { height } : undefined
   return (
-    <Card className={cn("min-w-0", className)}>
+    <SurfaceCard className={cn("min-w-0", className)}>
       {/* Phones: the action / period control drops below the title and description instead of squeezing them. */}
       <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>{title}</CardTitle>
@@ -121,7 +122,7 @@ export function ChartCard({
         )}
         {footer}
       </CardContent>
-    </Card>
+    </SurfaceCard>
   )
 }
 
