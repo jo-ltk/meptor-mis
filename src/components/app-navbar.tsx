@@ -187,7 +187,7 @@ export function AppNavbar({ user, demoRole = null, profile = "full" }: { user: N
     <header
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
-      className="sticky top-0 z-40 border-b border-border/70 print:hidden"
+      className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
       {/* Full-width liquid glass bar (vendored GlassCard, mostly opaque); keeps a frosted CSS look without WebGL2. */}
       <GlassCard tint={0.2} blur={4} live optics={{ borderAlpha: 0 }} className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3">
