@@ -53,6 +53,7 @@ import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTarget
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand-mark"
+import { GlassCard } from "@/components/liquid-glass/glass-card"
 
 export type NavbarUser = { name: string; email: string; role: Role }
 
@@ -185,9 +186,10 @@ export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRol
     <header
       data-slot="app-navbar"
       data-hydrated={hydrated ? "" : undefined}
-      className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 print:hidden"
+      className="sticky top-0 z-40 border-b border-border/70 print:hidden"
     >
-      <div className="flex h-14 items-center gap-2 px-4 sm:gap-3 md:px-6 lg:px-3">
+      {/* Full-width liquid glass bar (vendored GlassCard, mostly opaque); keeps a frosted CSS look without WebGL2. */}
+      <GlassCard tint={0.2} blur={4} live optics={{ borderAlpha: 0 }} className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3">
         <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
           <Logo />
@@ -202,7 +204,7 @@ export function AppNavbar({ user, demoRole = null }: { user: NavbarUser; demoRol
           <ThemeToggle />
           <ProfileMenu user={user} demoRole={demoRole} />
         </div>
-      </div>
+      </GlassCard>
     </header>
   )
 }

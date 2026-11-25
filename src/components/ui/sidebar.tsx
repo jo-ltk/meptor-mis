@@ -24,6 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
+import { GlassCard } from "@/components/liquid-glass/glass-card"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -241,13 +242,19 @@ function Sidebar({
         )}
         {...props}
       >
-        <div
+        {/* Liquid glass (vendored, see src/components/liquid-glass). Keeps the CSS frosted look without WebGL2.
+            Floating: a rounded glass panel. Flush: a full-height glass column that meets the navbar edge to edge. */}
+        <GlassCard
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-xl group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-card"
+          tint={0.2}
+          blur={4}
+          live
+          optics={variant === "floating" ? { borderColor: "#d9f0ee" } : { borderAlpha: 0 }}
+          className={cn("flex size-full flex-col text-sidebar-foreground", variant === "floating" ? "rounded-3xl" : "rounded-none")}
         >
           {children}
-        </div>
+        </GlassCard>
       </div>
     </div>
   )

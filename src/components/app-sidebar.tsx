@@ -55,6 +55,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { BrandMark } from "@/components/brand-mark"
+import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import { authClient } from "@/lib/auth-client"
 import { NAV } from "@/lib/nav"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
@@ -97,8 +98,9 @@ function initials(name: string) {
 /** Sidebar shell: rendered immediately (no Suspense) so mobile/desktop hydration always matches. */
 export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode }) {
   return (
-    <Sidebar collapsible="icon" variant="floating" {...props}>
-      <SidebarHeader className="px-3 pt-4 pb-2">
+    <Sidebar collapsible="icon" variant="sidebar" {...props}>
+      {/* Same height and bottom line as the top navbar (h-14 + border-b), so the two read as one bar. */}
+      <SidebarHeader className="h-14 shrink-0 justify-center border-b border-border/70 px-3 py-0">
         <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
           <Link
             href="/"
@@ -111,7 +113,10 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
         </div>
       </SidebarHeader>
       <SidebarContent>{nav}</SidebarContent>
-      <SidebarFooter>{footer}</SidebarFooter>
+      <SidebarFooter>
+        <SidebarGlassWidget />
+        {footer}
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )

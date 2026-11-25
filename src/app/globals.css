@@ -391,3 +391,66 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer::after { animation: none; display: none; }
 }
+
+/* Dashboard liquid-glass backdrop: Meptor teal light for the glass to bend (gradients, not CSS blur, so the glass can read them). */
+.glass-backdrop {
+  background:
+    radial-gradient(38rem 32rem at 12% 8%, rgba(38, 86, 93, 0.55), transparent 70%),
+    radial-gradient(34rem 30rem at 88% 24%, rgba(95, 163, 163, 0.5), transparent 70%),
+    radial-gradient(36rem 30rem at 30% 62%, rgba(185, 164, 122, 0.4), transparent 70%),
+    radial-gradient(30rem 26rem at 80% 92%, rgba(27, 68, 75, 0.45), transparent 70%);
+  background-size: 160% 160%;
+  animation: glass-drift 18s ease-in-out infinite alternate;
+}
+.dark .glass-backdrop {
+  background:
+    radial-gradient(38rem 32rem at 12% 8%, rgba(124, 195, 193, 0.28), transparent 70%),
+    radial-gradient(34rem 30rem at 88% 24%, rgba(47, 122, 128, 0.5), transparent 70%),
+    radial-gradient(36rem 30rem at 30% 62%, rgba(38, 86, 93, 0.55), transparent 70%),
+    radial-gradient(30rem 26rem at 80% 92%, rgba(124, 195, 193, 0.22), transparent 70%);
+  background-size: 160% 160%;
+  animation: glass-drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes glass-drift {
+  from { background-position: 0% 0%; }
+  to { background-position: 100% 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-backdrop { animation: none; }
+}
+
+/* Sidebar "glass pebble": a slow teal aurora for the liquid-glass clock to bend (gradients only, see sidebar-glass-widget.tsx). */
+.glass-aurora {
+  background:
+    radial-gradient(60% 90% at 15% 20%, rgba(38, 86, 93, 0.85), transparent 70%),
+    radial-gradient(55% 80% at 85% 75%, rgba(95, 163, 163, 0.8), transparent 70%),
+    radial-gradient(45% 70% at 55% 10%, rgba(185, 164, 122, 0.6), transparent 70%),
+    linear-gradient(135deg, #dcebea, #f2f1ec);
+  background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
+  animation: glass-aurora 14s ease-in-out infinite alternate;
+}
+.dark .glass-aurora {
+  background:
+    radial-gradient(60% 90% at 15% 20%, rgba(124, 195, 193, 0.55), transparent 70%),
+    radial-gradient(55% 80% at 85% 75%, rgba(47, 122, 128, 0.85), transparent 70%),
+    radial-gradient(45% 70% at 55% 10%, rgba(38, 86, 93, 0.9), transparent 70%),
+    linear-gradient(135deg, #0d2227, #10272c);
+  background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
+}
+.glass-aurora-ribbon {
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0 6px, transparent 6px 18px);
+  background-size: 36px 100%;
+  animation: glass-ribbon 3s linear infinite;
+}
+@keyframes glass-aurora {
+  0% { background-position: 0% 0%, 100% 100%, 50% 0%, 0 0; }
+  50% { background-position: 100% 40%, 0% 60%, 0% 100%, 0 0; }
+  100% { background-position: 40% 100%, 60% 0%, 100% 50%, 0 0; }
+}
+@keyframes glass-ribbon {
+  to { background-position: 36px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-aurora, .glass-aurora-ribbon { animation: none; }
+}
