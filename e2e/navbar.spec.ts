@@ -123,7 +123,9 @@ test("theme toggle and profile menu", async ({ page }) => {
   await bar.getByRole("button", { name: "Account menu" }).click()
   const menu = page.getByRole("menu")
   await expect(menu.getByText(ADMIN.email)).toBeVisible()
-  await expect(menu.getByText("Administrator")).toBeVisible()
+  // "Administrator" appears twice by design: the role badge in the profile header and the demo role switcher radio.
+  await expect(menu.locator("span.rounded-full").filter({ hasText: /^Administrator$/ })).toBeVisible()
+  await expect(menu.getByRole("menuitemradio", { name: "Administrator" })).toBeVisible()
   await menu.getByRole("menuitemradio", { name: "Dark" }).click()
   await expect(html).toHaveClass(/\bdark\b/)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/profile-dark.png` })

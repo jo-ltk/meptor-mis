@@ -88,6 +88,14 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
   ])
     if (env[k]) err(k, "Test/demo/development variable: must not be set in production.")
 
+  // Deployment profile --------------------------------------------------------------------------------------------
+  // "recruitment" switches ONE deployment to the focused client MIS; anything else (or unset) is the full application.
+  const profile = env.MEPTOR_CLIENT_PROFILE?.trim()
+  if (profile && profile.toLowerCase() !== "recruitment")
+    warn("MEPTOR_CLIENT_PROFILE", "Unknown value: the app silently runs as the full application. Use exactly \"recruitment\" for the client deployment, or leave it unset.")
+  else if (profile)
+    warn("MEPTOR_CLIENT_PROFILE", "recruitment: this deployment will hide Business Development, quotations, work orders, invoices, payments and the AI assistant. Set it on the client deployment only, never on the original Meptor application.")
+
   // AI assistant (optional) -----------------------------------------------------------------------------------------
   if (!env.OPENROUTER_API_KEY) warn("OPENROUTER_API_KEY", "Not set: the assistant answers from MIS data without AI wording (this is allowed).")
   else {

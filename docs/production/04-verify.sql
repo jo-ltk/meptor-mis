@@ -7,7 +7,8 @@
 SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
 FROM pg_roles WHERE rolname IN ('meptor_migrator','meptor_app','meptor_auth') ORDER BY rolname;
 
--- 2) Every table has row-level security on.   Expected: 0 rows
+-- 2) Every table has row-level security on.   Expected: exactly one row, identity_verification_keys (0013): that table is
+--    protected by revoked privileges + a SECURITY DEFINER verifier instead of RLS (check 10 proves nobody but the owner can read it).
 SELECT c.relname AS table_without_rls
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
@@ -34,5 +35,21 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '
 --    Expected: 0 for all three
 -- SELECT (SELECT count(*) FROM "session") AS sessions, (SELECT count(*) FROM "account") AS accounts, (SELECT count(*) FROM "verification") AS tokens;
 
--- 8) Migrations applied.   Expected: 10 rows (0000 ... 0009)
+-- 8) Migrations applied.   Expected: 17 rows (0000 ... 0016) after the client MIS release; 15 before it (production was at 0014).
 SELECT count(*) AS migrations_applied FROM drizzle.__drizzle_migrations;
+
+-- 9) consultant_budgets (0016): RLS on and exactly four policies.   Expected: rls_enabled = true, policies = 4
+SELECT c.relrowsecurity AS rls_enabled,
+       (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = 'consultant_budgets') AS policies
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname = 'consultant_budgets';
+
+-- 10) The runtime/auth roles cannot read the identity key table.   Expected: false, false
+SELECT has_table_privilege('meptor_app', 'public.identity_verification_keys', 'SELECT') AS app_can_read_key,
+       has_table_privilege('meptor_auth', 'public.identity_verification_keys', 'SELECT') AS auth_can_read_key;
+
+-- 11) The runtime role has data access on the new table but no TRUNCATE; the auth role has none.   Expected: true, true, false, false
+SELECT has_table_privilege('meptor_app', 'public.consultant_budgets', 'SELECT') AS app_select,
+       has_table_privilege('meptor_app', 'public.consultant_budgets', 'INSERT') AS app_insert,
+       has_table_privilege('meptor_app', 'public.consultant_budgets', 'TRUNCATE') AS app_truncate,
+       has_table_privilege('meptor_auth', 'public.consultant_budgets', 'SELECT') AS auth_select;

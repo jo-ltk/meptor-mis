@@ -4,12 +4,16 @@ Nothing here has been run against Supabase, Vercel or production. Follow the pro
 (`CLAUDE.md`, `docs/DEPLOYMENT.md`, `docs/PRODUCTION_CHECKLIST.md`): **backup → build `--skip-domain` → migrate + grants → promote**,
 deploying only from a clean worktree of the reviewed commit, never the shared main folder.
 
-## 0. Decide first
-- [ ] Which deployment gets `MEPTOR_CLIENT_PROFILE=recruitment`: a dedicated client deployment (recommended: other users keep the
-      full app) or the existing one. The switch is a runtime environment variable; it changes navigation and pages only.
-- [ ] Client answers to the open decisions (see the review report): consultant feedback entry, clearing milestone dates, HR status
-      lists, "Other" field, Paid Ads definition, conversion definition.
-- [ ] Review approved; branch merged or a release commit chosen. Deploy from a clean worktree of that commit.
+## 0. Decisions (approved by the client)
+- [x] Consultant feedback is entered only by Administrator and MIS Manager (`targets:manage`); Viewers read, Employees have no access.
+- [x] A blank milestone date keeps the recorded date (no clear-date action); a typed date replaces it and is audited.
+- [x] HR status lists stay as configured (`HR_*_STATUSES`), with the "Not recorded" fallback.
+- [x] "Other" uses the existing Notes / Remarks field; no extra field.
+- [x] Paid Ads = Google Ads + Meta Ads only; every other source stays under Other.
+- [x] A conversion = the lead reaches its final configured outcome: Candidate **Joined**, Employer **Joining confirmed**, HR Service **Converted**.
+- [ ] Still yours to decide: which deployment gets `MEPTOR_CLIENT_PROFILE=recruitment` (a dedicated client deployment is recommended so
+      other users keep the full app; the switch is a runtime variable that changes navigation and pages only), and the release commit
+      to deploy (always from a clean worktree of that commit).
 
 ## 1. Migrations that will be applied
 Production is recorded at **0014** (lead archive). Deploying this branch therefore applies **both**:

@@ -7,8 +7,8 @@ import { defineConfig, devices } from "@playwright/test"
  */
 export default defineConfig({
   testDir: "./e2e",
-  // real-PostgreSQL specs run via playwright.pg.config.ts; staging and production specs require separate explicit configs.
-  testIgnore: ["pg-*.spec.ts", "production/**", "staging/**"],
+  // real-PostgreSQL specs run via playwright.pg.config.ts; client-profile (needs MEPTOR_CLIENT_PROFILE), qa50, staging and production specs each have their own explicit config.
+  testIgnore: ["pg-*.spec.ts", "client-profile.spec.ts", "production/**", "staging/**", "qa50/**"],
   timeout: 180_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

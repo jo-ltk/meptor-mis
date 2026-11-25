@@ -430,7 +430,8 @@ test("employee sees only assigned Business Development records (UI and direct UR
   ] as const) {
     await login(page, who)
     await page.goto("/companies")
-    await expect(page.getByText(sees).first()).toBeVisible()
+    // the companies page renders a phone list and a desktop table; exactly one of them is visible at this viewport
+    await expect(page.getByText(sees).filter({ visible: true })).toHaveCount(1)
     await expect(page.getByText(hides)).toHaveCount(0)
     const mine = sees.startsWith("RLS Alpha") ? "RLS Alpha" : "RLS Beta"
     const other = mine === "RLS Alpha" ? "RLS Beta" : "RLS Alpha"
@@ -462,8 +463,8 @@ test("employee sees only assigned Business Development records (UI and direct UR
   for (const who of [U.manager, U.viewer, U.admin]) {
     await login(page, who)
     await page.goto("/companies")
-    await expect(page.getByText("RLS Alpha Co (PG)").first()).toBeVisible()
-    await expect(page.getByText("RLS Beta Co (PG)").first()).toBeVisible()
+    await expect(page.getByText("RLS Alpha Co (PG)").filter({ visible: true })).toHaveCount(1)
+    await expect(page.getByText("RLS Beta Co (PG)").filter({ visible: true })).toHaveCount(1)
     await logoutViaApi(page)
   }
   // Viewer cannot write follow-ups even by direct form post to a known enquiry page.
@@ -496,7 +497,8 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
   await page.goto("/employers?period=last_12_months")
-  await expect(page.getByText("Fictional Employer One (PG)")).toBeVisible()
+  // list pages render a desktop table and phone cards: assert on the copy that is actually visible at this viewport
+  await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()
 
   // HR services
   await importCsv(page, "Other HR Services", ["enquiry_date,employer_name,source,current_stage,external_id", `${d(2)},Fictional HR Client (PG),Google,New Enquiry,PGH1`].join("\n"), "hr.csv")
@@ -504,7 +506,7 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
   await page.goto("/hr-services?period=last_12_months")
-  await expect(page.getByText("Fictional HR Client (PG)")).toBeVisible()
+  await expect(page.getByText("Fictional HR Client (PG)").filter({ visible: true }).first()).toBeVisible()
 
   // Income (one valid row, one rejected row with a negative amount) -> rejected-rows download
   await importCsv(page, "Income & Payments", ["external_id,income_date,income_type,status,amount,currency", `PGI1,${d(1)},employer,invoiced,25000,INR`, `PGI2,${d(1)},employer,invoiced,-5,INR`].join("\n"), "income.csv")
@@ -528,12 +530,12 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.locator("#ps").fill(today.slice(0, 8) + "01")
   await page.locator("#amt").fill("123456")
   await page.getByRole("button", { name: "Save target" }).click()
-  await expect(page.getByText(/1,23,456|123,456/).first()).toBeVisible()
+  await expect(page.getByText(/1,23,456|123,456/).filter({ visible: true }).first()).toBeVisible()
 
   // Import history shows uploader names (user table read under signed-in context) and the rejected-rows count.
   await page.goto("/imports/history")
   await expect(page.getByRole("link", { name: "income.csv" })).toBeVisible()
-  await expect(page.getByText("PG Manager").first()).toBeVisible()
+  await expect(page.getByText("PG Manager").filter({ visible: true }).first()).toBeVisible()
   await page.getByRole("link", { name: "income.csv" }).click()
   await expect(page.getByText("by PG Manager")).toBeVisible()
 
@@ -558,7 +560,7 @@ test("legacy modules: viewer reads reports, cannot import/target; employee canno
   await page.goto("/income")
   await expect(page.getByRole("button", { name: "Set target" })).toHaveCount(0)
   await page.goto("/employers?period=last_12_months")
-  await expect(page.getByText("Fictional Employer One (PG)")).toBeVisible()
+  await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()
   await page.goto("/imports")
   await expect(page).toHaveURL(/denied=1/)
   await logoutViaApi(page)

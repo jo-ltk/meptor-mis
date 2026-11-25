@@ -36,6 +36,7 @@ import { appUrl, checkTargets, ensureVerified, ownerUrl } from "./env"
 import { legacySuite } from "./legacy.suite"
 import { migrationSuite } from "./migrations.suite"
 import { recruitmentSuite } from "./recruitment.suite"
+import { rehearsalSuite } from "./rehearsal.suite"
 import { rlsSuite } from "./rls.suite"
 
 const problems = checkTargets(ownerUrl, appUrl)
@@ -72,6 +73,7 @@ if (problems.length) {
       await ensureVerified()
     })
     migrationSuite()
+    rehearsalSuite()
     rlsSuite()
     legacySuite()
     actionsSuite()

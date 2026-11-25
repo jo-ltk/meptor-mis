@@ -366,6 +366,9 @@ test("AI assistant on a phone: full-screen sheet, input reachable, no sideways s
 })
 
 test("Business Development: no-response closure, duplicate gate, edit history, itemised quote, work order, invoice, partial payment, later allocation", async ({ page }) => {
+  // One long serial journey (companies -> enquiries -> quotation -> work order -> invoice -> payments -> balances); on the dev server every
+  // route compiles on first visit, so it needs more than the 180 s default. The assertions are unchanged.
+  test.setTimeout(600_000)
   await login(page, ADMIN)
   const kochiDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
   const idFromUrl = () => new URL(page.url()).pathname.split("/").at(-1)!

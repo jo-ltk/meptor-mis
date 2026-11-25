@@ -314,7 +314,7 @@ async function main() {
   }
 
   console.log(`Importing 10 weekly showcase exports per lead type (prefix ${idPrefix})…`)
-  for (const [i, asOf] of snapshots.entries()) {
+  for (const asOf of snapshots) {
     for (const type of ["candidate", "employer", "hr_service"] as LeadType[]) {
       const rows = leads.filter((l) => l.type === type).map((l) => exportRow(l, asOf)).filter(Boolean) as Record<string, unknown>[]
       const name = type === "candidate" ? "Candidates" : type === "employer" ? "Employers" : "HR Services"

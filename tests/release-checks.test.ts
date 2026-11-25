@@ -40,6 +40,13 @@ describe("production environment audit", () => {
     expect(errors({ ...good, NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: "x" })).toContain("NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY")
     expect(errors({ ...good, MIS_ENVIRONMENT: "demo", E2E_SETUP_TOKEN: "x" })).toEqual(expect.arrayContaining(["MIS_ENVIRONMENT", "E2E_SETUP_TOKEN"]))
   })
+  it("flags the client profile switch without failing a valid configuration", () => {
+    const names = (env: Record<string, string | undefined>) => auditProductionEnv(env).filter((f) => f.name === "MEPTOR_CLIENT_PROFILE")
+    expect(names(good)).toEqual([])
+    expect(names({ ...good, MEPTOR_CLIENT_PROFILE: " Recruitment " }).map((f) => f.level)).toEqual(["warn"])
+    expect(names({ ...good, MEPTOR_CLIENT_PROFILE: "recruiter" }).map((f) => f.message)[0]).toMatch(/silently runs as the full application/)
+    expect(errors({ ...good, MEPTOR_CLIENT_PROFILE: "recruitment" })).toEqual([])
+  })
   it("never echoes secret values", () => {
     const text = JSON.stringify(auditProductionEnv({ ...good, SETUP_TOKEN: "super-secret-token", BETTER_AUTH_SECRET: "short-secret-xyz" }))
     expect(text).not.toMatch(/super-secret-token|short-secret-xyz|Pw1|Pw2|service-key-value/)
