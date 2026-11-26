@@ -26,7 +26,8 @@ function bdSheets(report:BDReport):SheetSpec[] {
 }
 
 /** Sheets of the recruitment-client MIS blocks (comparison, Paid Ads, HR statuses, shortfall reasons, consultants). */
-export function clientSheets(cb: ClientBlocks, labels: { current: string; previous: string }, opts: { targets?: boolean } = {}): SheetSpec[] {
+export function clientSheets(cb: ClientBlocks, labels: { current: string; previous: string }, opts: { targets?: boolean; ads?: "google" | "meta" | null } = {}): SheetSpec[] {
+  const paidPlatforms = opts.ads ? cb.paid.platforms.filter((p) => p.platform === opts.ads) : cb.paid.platforms
   const num = (fmt: string, v: number | null) => (fmt === "pct" || fmt === "money" || fmt === "int" ? v : null)
   const sheets: SheetSpec[] = [
     {
@@ -44,7 +45,7 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
     },
     {
       name: "Paid Ads",
-      title: "Google Ads vs Meta Ads",
+      title: opts.ads && paidPlatforms[0] ? paidPlatforms[0].label : "Google Ads vs Meta Ads",
       notes: ["Both platforms use the same candidate, employer and HR service leads; the platform comes from the lead source. Stage counts are leads that first reached the stage in the period."],
       columns: [
         { key: "platform", header: "Platform", width: 14 },
@@ -52,7 +53,7 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
         { key: "stage", header: "Stage", width: 36 },
         { key: "count", header: "Leads", width: 12 },
       ],
-      rows: cb.paid.platforms.flatMap((p) =>
+      rows: paidPlatforms.flatMap((p) =>
         p.types.flatMap((t) => [
           { platform: p.label, type: t.label, stage: "Total enquiries", count: t.enquiries },
           ...t.stages.map((s) => ({ platform: p.label, type: t.label, stage: s.label, count: s.total })),

@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, formatValue } from "@/lib/format"
-import type { ClientBlocks, ComparisonRow } from "@/lib/reporting/client"
+import { parseAdsFilter, type AdsFilter, type ClientBlocks, type ComparisonRow } from "@/lib/reporting/client"
 
 /** Server-rendered blocks shared by the Weekly and Monthly MIS of the recruitment client (all numbers come from `clientBlocks`). */
 
@@ -66,61 +66,43 @@ export function ComparisonBlock({ rows, currentLabel, previousLabel }: { rows: C
   )
 }
 
-export function PaidAdsBlock({ paid, previousLabel }: { paid: ClientBlocks["paid"]; previousLabel: string }) {
+export { parseAdsFilter }
+
+type PaidPlatform = ClientBlocks["paid"]["platforms"][number]
+
+function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Google Ads vs Meta Ads</CardTitle>
+        <CardTitle>{p.label}</CardTitle>
         <CardDescription>
-          {formatInt(paid.paidEnquiries)} Paid Ads enquiries ({formatInt(paid.previousPaidEnquiries)} in {previousLabel}) · {formatInt(paid.otherEnquiries)} from other sources. Stage-wise counts are leads that first reached the stage in the period.
+          {formatInt(p.enquiries)} enquiries ({formatInt(p.previousEnquiries)} in {previousLabel}) · {formatInt(p.converted)} conversions · {formatPct(p.conversionRate)} conversion. Stage-wise counts are leads that first reached the stage in the period.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Platform</TableHead>
-              <TableHead className="text-right">Enquiries</TableHead>
-              <TableHead className="text-right">{previousLabel}</TableHead>
-              <TableHead className="text-right">Conversions</TableHead>
-              <TableHead className="text-right">Conversion</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {paid.platforms.map((p) => (
-              <TableRow key={p.platform}>
-                <TableCell className="font-medium">{p.label}</TableCell>
-                <TableCell className="text-right font-semibold tabular-nums">{formatInt(p.enquiries)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatInt(p.previousEnquiries)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatInt(p.converted)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatPct(p.conversionRate)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <CardContent>
         <div className="grid gap-4 *:min-w-0 lg:grid-cols-3">
-          {paid.platforms[0].types.map((t, i) => (
+          {p.types.map((t) => (
             <div key={t.type}>
-              <h3 className="mb-1 text-label font-semibold">{t.label} stage-wise</h3>
+              <h3 className="mb-1 text-label font-semibold">{t.label}</h3>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Stage</TableHead>
-                    <TableHead className="text-right">Google Ads</TableHead>
-                    <TableHead className="text-right">Meta Ads</TableHead>
+                    <TableHead className="text-right">Leads</TableHead>
+                    <TableHead className="text-right">% of enquiries</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   <TableRow className="font-semibold">
                     <TableCell>Total enquiries</TableCell>
                     <TableCell className="text-right tabular-nums">{formatInt(t.enquiries)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatInt(paid.platforms[1].types[i].enquiries)}</TableCell>
+                    <TableCell className="text-right tabular-nums">—</TableCell>
                   </TableRow>
-                  {t.stages.map((s, j) => (
+                  {t.stages.map((s) => (
                     <TableRow key={s.key}>
                       <TableCell className="pl-6 whitespace-normal text-muted-foreground">{s.label}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatInt(s.total)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatInt(paid.platforms[1].types[i].stages[j]?.total ?? 0)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatPct(s.pctOfEnquiries)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -130,6 +112,72 @@ export function PaidAdsBlock({ paid, previousLabel }: { paid: ClientBlocks["paid
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/** Paid Ads: an overview card (total + one row per platform + Both / Google / Meta filter), then a separate section for Google Ads and for Meta Ads. `hrefFor` builds the filter link and keeps the period. */
+export function PaidAdsBlock({ paid, previousLabel, filter = null, hrefFor }: { paid: ClientBlocks["paid"]; previousLabel: string; filter?: AdsFilter; hrefFor?: (ads: AdsFilter) => string }) {
+  const shown = filter ? paid.platforms.filter((p) => p.platform === filter) : paid.platforms
+  const options: { value: AdsFilter; label: string }[] = [{ value: null, label: "Both" }, ...paid.platforms.map((p) => ({ value: p.platform as AdsFilter, label: p.label }))]
+  const totalConverted = shown.reduce((a, p) => a + p.converted, 0)
+  const totalEnquiries = shown.reduce((a, p) => a + p.enquiries, 0)
+  const totalPrevious = shown.reduce((a, p) => a + p.previousEnquiries, 0)
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Paid Ads</CardTitle>
+          <CardDescription>
+            {formatInt(paid.paidEnquiries)} Paid Ads enquiries ({formatInt(paid.previousPaidEnquiries)} in {previousLabel}) · {formatInt(paid.otherEnquiries)} from other sources.
+          </CardDescription>
+          {hrefFor && (
+            <nav aria-label="Paid Ads platform" className="flex flex-wrap gap-2 pt-1">
+              {options.map((o) => (
+                <Link key={o.label} href={hrefFor(o.value)} scroll={false} aria-current={filter === o.value ? "true" : undefined}>
+                  <Badge variant={filter === o.value ? "secondary" : "outline"}>{o.label}</Badge>
+                </Link>
+              ))}
+            </nav>
+          )}
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Platform</TableHead>
+                <TableHead className="text-right">Enquiries</TableHead>
+                <TableHead className="text-right">{previousLabel}</TableHead>
+                <TableHead className="text-right">Conversions</TableHead>
+                <TableHead className="text-right">Conversion</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((p) => (
+                <TableRow key={p.platform}>
+                  <TableCell className="font-medium">{p.label}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{formatInt(p.enquiries)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatInt(p.previousEnquiries)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatInt(p.converted)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPct(p.conversionRate)}</TableCell>
+                </TableRow>
+              ))}
+              {!filter && (
+                <TableRow className="font-semibold">
+                  <TableCell>Total Paid Ads</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatInt(totalEnquiries)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatInt(totalPrevious)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatInt(totalConverted)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPct(totalEnquiries ? (totalConverted / totalEnquiries) * 100 : null)}</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      {shown.map((p) => (
+        <PlatformSection key={p.platform} p={p} previousLabel={previousLabel} />
+      ))}
+    </div>
   )
 }
 

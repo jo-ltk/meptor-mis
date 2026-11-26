@@ -14,7 +14,7 @@ import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { clientProfile } from "@/lib/client-profile"
 import { clientSheets, monthlySheets, weeklySheets } from "@/lib/reporting/exports"
-import { clientBlocks } from "@/lib/reporting/client"
+import { clientBlocks, parseAdsFilter } from "@/lib/reporting/client"
 import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { monthly, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
@@ -43,18 +43,20 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     const client = clientProfile() === "recruitment"
     if (client && report === "bd-balances") return Response.json({ error: "Unknown report." }, { status: 404 })
 
+    const ads = parseAdsFilter(url.searchParams.get("ads"))
+
     if (report === "weekly") {
       const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
       const [engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(w.range.from,w.range.to)])
       const prevWeek=previousRange(w.range)
-      sheets = weeklySheets(weekly(engine,w.range), stamp,bd,client?clientSheets(clientBlocks(engine,w.range,prevWeek),{current:`${w.range.from}`,previous:`${prevWeek.from}`}):undefined)
+      sheets = weeklySheets(weekly(engine,w.range), stamp,bd,client?clientSheets(clientBlocks(engine,w.range,prevWeek),{current:`${w.range.from}`,previous:`${prevWeek.from}`},{ads}):undefined)
       name = `Meptor Weekly MIS ${w.range.from}`
     } else if (report === "monthly") {
       const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
       const month=monthRange(m.month),[engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(month.from,month.to)])
       const rep=monthly(engine,m.month)
       const budgets=client?await loadConsultantBudgets(getDb()):[]
-      sheets = monthlySheets(rep, stamp,bd,client?clientSheets(clientBlocks(engine,month,rep.previous,budgets),{current:formatMonth(rep.month.from),previous:formatMonth(rep.previous.from)},{targets:true}):undefined)
+      sheets = monthlySheets(rep, stamp,bd,client?clientSheets(clientBlocks(engine,month,rep.previous,budgets),{current:formatMonth(rep.month.from),previous:formatMonth(rep.previous.from)},{targets:true,ads}):undefined)
       name = `Meptor Monthly MIS ${m.month.slice(0, 7)}`
     } else if (report === "leads") {
       const type = url.searchParams.get("type") ?? ""

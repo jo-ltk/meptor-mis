@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { NoDataEmpty } from "@/components/empty-state"
-import { ComparisonBlock, ConsultantBlock, EmployerHrBlock, PaidAdsBlock, ShortfallBlock } from "@/components/client-mis-blocks"
+import { ComparisonBlock, ConsultantBlock, EmployerHrBlock, PaidAdsBlock, ShortfallBlock, parseAdsFilter } from "@/components/client-mis-blocks"
 import { MonthlySections } from "@/components/monthly-sections"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
@@ -50,6 +50,7 @@ async function Content({ searchParams }: Props) {
   const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null
   const fy = fiscalYearLabel(sel.month, ctx.settings.fyStartMonth)
   const monthName = formatMonth(sel.month)
+  const adsFilter = parseAdsFilter(first(ctx.sp.ads))
   const prevName = formatMonth(rep.previous.from)
   return (
     <PageContainer>
@@ -64,7 +65,7 @@ async function Content({ searchParams }: Props) {
           </>
         }
         filters={<PeriodStepper param="month" kind="month" value={sel.month.slice(0, 7)} prev={sel.prev} next={sel.next} />}
-        action={<ExportButtons base={`/api/exports/monthly?month=${sel.month.slice(0, 7)}`} canExport={ctx.canExport} />}
+        action={<ExportButtons base={`/api/exports/monthly?month=${sel.month.slice(0, 7)}${adsFilter ? `&ads=${adsFilter}` : ""}`} canExport={ctx.canExport} />}
       />
       {!hasRecruitment && !hasBd ? (
         <NoDataEmpty canImport={ctx.canImport} />
@@ -93,7 +94,7 @@ async function Content({ searchParams }: Props) {
                 <section aria-labelledby="monthly-client" className="flex flex-col gap-3">
                   <SectionHeading id="monthly-client" title="Month at a glance" description={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`} />
                   <ComparisonBlock rows={cb.comparison} currentLabel={monthName} previousLabel={prevName} />
-                  <PaidAdsBlock paid={cb.paid} previousLabel={prevName} />
+                  <PaidAdsBlock paid={cb.paid} previousLabel={prevName} filter={adsFilter} hrefFor={(ads) => `?month=${sel.month.slice(0, 7)}${ads ? `&ads=${ads}` : ""}`} />
                   <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
                   <ShortfallBlock targets={cb.targets} />
                   <ConsultantBlock consultants={cb.consultants} />

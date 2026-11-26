@@ -1,6 +1,7 @@
 "use client"
 
-import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart } from "@/components/charts"
+import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, TrendChart } from "@/components/charts"
+import { SERIES } from "@/components/dashboard/chart-colors"
 import type { FunnelRow } from "@/lib/reporting/reports"
 
 type Funnels = { candidate: { rows: FunnelRow[]; enquiries: { total: number } }; employer: { rows: FunnelRow[]; enquiries: { total: number } }; hr_service: { rows: FunnelRow[]; enquiries: { total: number } } }
@@ -54,4 +55,43 @@ export function ClientPaidAdsChart({
 
 export function ClientIncomeChart({ data, currency, periodName }: { data: Record<string, string | number>[]; currency: string; periodName: string }) {
   return <IncomeVsTargetChart title={`Income vs target (${currency})`} description="Collected by payment date against the monthly target" data={data} currency={currency} periodName={periodName} />
+}
+
+/** Enquiries over time: by lead type, and Google Ads against Meta Ads. */
+export function ClientEnquiryTrends({
+  byType,
+  paid,
+  periodName,
+}: {
+  byType: Record<string, string | number>[]
+  paid: Record<string, string | number>[]
+  periodName: string
+}) {
+  return (
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+      <TrendChart
+        title="Enquiry trend by lead type"
+        description="Candidate, employer and HR service enquiries per period"
+        kind="line"
+        data={byType}
+        series={[
+          { key: "candidate", label: "Candidates", color: 1 },
+          { key: "employer", label: "Employers", color: 2 },
+          { key: "hr_service", label: "HR services", color: 4 },
+        ]}
+        periodName={periodName}
+      />
+      <TrendChart
+        title="Google Ads vs Meta Ads trend"
+        description="Paid Ads enquiries per period"
+        data={paid}
+        series={[
+          { key: "google", label: "Google Ads", color: SERIES.google },
+          { key: "meta", label: "Meta Ads", color: SERIES.meta },
+        ]}
+        stacked
+        periodName={periodName}
+      />
+    </div>
+  )
 }

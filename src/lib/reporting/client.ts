@@ -6,7 +6,7 @@
 import { addDays, addMonths, daysBetween, formatMonth, inRange, monthRange, monthsBetween, monthStart, type ISODate, type Range } from "@/lib/dates"
 import { INCOME_TYPE_LABEL, LEAD_TYPES, LEAD_TYPE_LABEL, PAID_PLATFORMS, PAID_PLATFORM_LABEL, type IncomeType, type LeadType } from "@/lib/domain"
 import { pct, type MisEngine, type RLead, type RTarget } from "./engine"
-import { change, funnel, previousRange, type Fmt } from "./reports"
+import { bucketRanges, change, funnel, previousRange, type Fmt } from "./reports"
 
 const INCOME_TYPES: IncomeType[] = ["candidate", "employer", "hr_service"]
 
@@ -14,6 +14,12 @@ const INCOME_TYPES: IncomeType[] = ["candidate", "employer", "hr_service"]
 export function conversions(m: MisEngine, r: Range, platform: "google" | "meta" | null = null, type?: LeadType) {
   const types: readonly LeadType[] = type ? [type] : LEAD_TYPES
   return types.reduce<number>((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t)!, { platform }).length : 0), 0)
+}
+
+/** Paid Ads platform filter of the Weekly / Monthly MIS (`?ads=google|meta`); anything else means both platforms. */
+export type AdsFilter = "google" | "meta" | null
+export function parseAdsFilter(v: string | null | undefined): AdsFilter {
+  return v === "google" || v === "meta" ? v : null
 }
 
 // ───────────────────────────── Paid Ads (Google Ads and Meta Ads share one lead structure)
@@ -263,6 +269,19 @@ export function clientDashboard(m: MisEngine, r: Range) {
     }
     return row
   })
+  // Enquiries per week (or month for long ranges): by lead type, and Google Ads against Meta Ads.
+  const buckets = bucketRanges(r, m.settings.weekStartDay)
+  const enquiryTrend = buckets.map((b) => ({
+    label: b.label,
+    candidate: m.enquiries(b.range, { type: "candidate" }).length,
+    employer: m.enquiries(b.range, { type: "employer" }).length,
+    hr_service: m.enquiries(b.range, { type: "hr_service" }).length,
+  }))
+  const paidTrend = buckets.map((b) => ({
+    label: b.label,
+    google: m.enquiries(b.range, { platform: "google" }).length,
+    meta: m.enquiries(b.range, { platform: "meta" }).length,
+  }))
   const recent = m
     .leads.filter((l) => inRange(l.enquiryDate, r))
     .sort((a, b) => (a.enquiryDate < b.enquiryDate ? 1 : a.enquiryDate > b.enquiryDate ? -1 : a.id < b.id ? -1 : 1))
@@ -278,6 +297,8 @@ export function clientDashboard(m: MisEngine, r: Range) {
     paid: paidAds(m, r, prev),
     money,
     incomeTrend,
+    enquiryTrend,
+    paidTrend,
     targets: targetProgress(m, r),
     recent,
     hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,

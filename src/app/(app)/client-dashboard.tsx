@@ -15,7 +15,7 @@ import { INCOME_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { reportContext } from "@/lib/page-context"
 import { clientDashboard } from "@/lib/reporting/client"
-import { ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
+import { ClientEnquiryTrends, ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
 
@@ -151,6 +151,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
 
           <Section id="d-leads" title="Lead performance" description="How far each business progressed in the period: candidates, employers and HR services are kept apart" href="/candidates" linkLabel="Open Candidate Leads">
             <ClientFunnels funnels={d.funnels} periodName={periodName} />
+            <ClientEnquiryTrends byType={d.enquiryTrend} paid={d.paidTrend} periodName={periodName} />
             <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
               <Card>
                 <CardHeader>

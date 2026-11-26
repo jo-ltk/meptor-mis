@@ -10,7 +10,7 @@ import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
-import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock } from "@/components/client-mis-blocks"
+import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock, parseAdsFilter } from "@/components/client-mis-blocks"
 import { Badge } from "@/components/sdk/badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
@@ -66,6 +66,7 @@ async function Content({ searchParams }: Props) {
   const bd = client ? null : await bdReport(w.range.from, w.range.to)
   const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
   const prevWeek = previousRange(w.range)
+  const adsFilter = parseAdsFilter(first(ctx.sp.ads))
   const cb = client ? clientBlocks(ctx.engine, w.range, prevWeek) : null
   const thisWeek = `Week ${isoWeekNumber(addDays(w.range.from, 3))}`
   const lastWeek = `Week ${isoWeekNumber(addDays(prevWeek.from, 3))}`
@@ -84,7 +85,7 @@ async function Content({ searchParams }: Props) {
         subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Google and Meta leads this week"}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
-        action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}`} canExport={ctx.canExport} />}
+        action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}${adsFilter ? `&ads=${adsFilter}` : ""}`} canExport={ctx.canExport} />}
       />
       {!hasRecruitment && !hasBd ? (
         <NoDataEmpty canImport={ctx.canImport} />
@@ -118,7 +119,7 @@ async function Content({ searchParams }: Props) {
                 <section aria-labelledby="weekly-client" className="flex flex-col gap-3">
                   <SectionHeading id="weekly-client" title="Week at a glance" description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance`} />
                   <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
-                  <PaidAdsBlock paid={cb.paid} previousLabel={lastWeek} />
+                  <PaidAdsBlock paid={cb.paid} previousLabel={lastWeek} filter={adsFilter} hrefFor={(ads) => `?week=${w.range.from}${ads ? `&ads=${ads}` : ""}`} />
                   <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
                 </section>
               )}
@@ -145,8 +146,8 @@ async function Content({ searchParams }: Props) {
                               {formatInt(p.overdueFollowUps)}
                             </span>
                           ))}
-                          <Link href="/candidates" className="underline underline-offset-4">
-                            Open the lead lists
+                          <Link href={client ? "/follow-ups" : "/candidates"} className="underline underline-offset-4">
+                            {client ? "Open the follow-up list" : "Open the lead lists"}
                           </Link>
                         </span>
                       </Notice>
