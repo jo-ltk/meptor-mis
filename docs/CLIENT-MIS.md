@@ -14,7 +14,7 @@ application. The profile only changes what is offered:
 - Weekly / Monthly MIS: Business Development blocks are dropped, the client blocks are added
 - exports: no BD sheets, `bd-balances` returns 404
 - `src/proxy.ts` redirects the hidden modules (BD, companies, enquiries, quotations, work orders, invoices, payments) and
-  `/api/business-development`, `/api/assistant` is refused; the AI assistant widget is not rendered
+  `/api/business-development` is refused. The AI assistant (floating chat widget, `/api/assistant`) stays available
 
 No data, table, permission or RLS policy is touched, and no source is deleted.
 

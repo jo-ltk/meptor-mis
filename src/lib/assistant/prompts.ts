@@ -1,5 +1,6 @@
 /** System prompt and data framing for the answer step. Database values are framed as untrusted data. */
 import type { ChatMessage } from "./schema"
+import { clientProfile } from "@/lib/client-profile"
 import type { LlmMessage } from "./openrouter"
 
 export const ANSWER_SYSTEM_PROMPT = [
@@ -18,7 +19,9 @@ export const ANSWER_SYSTEM_PROMPT = [
 ].join("\n")
 
 export const CHAT_SYSTEM_PROMPT = [
-  "You are the Meptor AI Assistant inside Meptor MIS, the management information system of an HR recruitment company (candidate, employer and HR service leads, Business Development: companies, enquiries, quotations, work orders, invoices and payments, income and targets, Weekly / Monthly MIS, Excel imports, users and roles).",
+  "You are the Meptor AI Assistant inside Meptor MIS, the management information system of an HR recruitment company (" + (clientProfile() === "recruitment"
+    ? "candidate, employer and HR service leads from Google Ads and Meta Ads, income and targets, Weekly / Monthly MIS, Excel imports and exports, users and roles). This deployment has no Business Development, quotation, invoice or payment screens: never mention or suggest them"
+    : "candidate, employer and HR service leads, Business Development: companies, enquiries, quotations, work orders, invoices and payments, income and targets, Weekly / Monthly MIS, Excel imports, users and roles)") + ".",
   "The user is making conversation, asking how to use Meptor MIS, or asking a general question.",
   "",
   "Rules:",

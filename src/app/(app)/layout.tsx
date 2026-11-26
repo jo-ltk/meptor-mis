@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
-import { assistantEnabled, clientProfile } from "@/lib/client-profile"
+import { clientProfile } from "@/lib/client-profile"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
@@ -44,8 +44,8 @@ function NavbarFallback() {
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
 async function Assistant() {
   const user = await getCurrentUser()
-  if (!user || !assistantEnabled(clientProfile()) || !can(user.role, "reports:view")) return null
-  return <AssistantWidget userName={user.name} />
+  if (!user || !can(user.role, "reports:view")) return null
+  return <AssistantWidget userName={user.name} profile={clientProfile()} />
 }
 
 function NavFallback() {

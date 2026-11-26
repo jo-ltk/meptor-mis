@@ -15,7 +15,7 @@ export function clientProfile(env: Record<string, string | undefined> = process.
   return env.MEPTOR_CLIENT_PROFILE?.trim().toLowerCase() === "recruitment" ? "recruitment" : "full"
 }
 
-/** Modules this client does not use: the full BD CRM, quotations, work orders, invoices, payments and the AI assistant. */
+/** Modules this client does not use: the full BD CRM, quotations, work orders, invoices and payments. The AI assistant stays available. */
 export const RECRUITMENT_HIDDEN_PREFIXES = [
   "/business-development",
   "/companies",
@@ -25,15 +25,9 @@ export const RECRUITMENT_HIDDEN_PREFIXES = [
   "/invoices",
   "/payments",
   "/api/business-development",
-  "/api/assistant",
 ] as const
 
 export function pathHiddenForProfile(profile: ClientProfile, pathname: string): boolean {
   if (profile !== "recruitment") return false
   return RECRUITMENT_HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))
-}
-
-/** The AI assistant is not part of the recruitment-client MIS. */
-export function assistantEnabled(profile: ClientProfile): boolean {
-  return profile !== "recruitment"
 }

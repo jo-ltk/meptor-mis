@@ -20,7 +20,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { answerFromKnowledge, formatKnowledgeAnswer, linksForRole } from "@/lib/assistant/knowledge"
+import type { ClientProfile } from "@/lib/client-profile"
+import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeVisible, linksForRole } from "@/lib/assistant/knowledge"
 import { isApprovedHref } from "@/lib/assistant/links"
 import type { Role } from "@/lib/permissions"
 import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_QUESTION_CHARS, StreamEventSchema, type AssistantLink, type RecordCard } from "@/lib/assistant/schema"
@@ -56,7 +57,7 @@ const SUGGESTIONS = [
 let seq = 0
 const uid = () => `m${Date.now().toString(36)}${(seq++).toString(36)}`
 
-export function AssistantWidget({ userName, role }: { userName: string; role?: Role }) {
+export function AssistantWidget({ userName, role, profile = "full" }: { userName: string; role?: Role; profile?: ClientProfile }) {
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<UiMessage[]>([])
@@ -149,13 +150,13 @@ export function AssistantWidget({ userName, role }: { userName: string; role?: R
   function answerOffline(replyId: string, question: string, history: { role: string; content: string }[]) {
     const previous = history.slice(0, -1).findLast((m) => m.role === "user")?.content
     const hit = answerFromKnowledge(question, previous)
-    if (!hit) return false
+    if (!hit || !knowledgeVisible(hit.entry, profile)) return false
     patch(replyId, (m) => ({
       ...m,
       status: "done",
       content: formatKnowledgeAnswer(hit, role),
       guide: hit.entry.title,
-      links: linksForRole(hit.entry.links, role),
+      links: linksForRole(hit.entry.links, role, profile),
       notices: ["You appear to be offline, so this answer comes from the built-in help guide. Live MIS data needs a connection."],
     }))
     return true

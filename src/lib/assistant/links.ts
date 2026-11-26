@@ -4,6 +4,7 @@
  * Links are ALWAYS built here on the server from validated record ids and known routes – never taken
  * from model output. The client re-checks every href with `isApprovedHref` before rendering it.
  */
+import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 import type { Range } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import type { Preset } from "@/lib/period"
@@ -55,7 +56,7 @@ export function isApprovedHref(href: unknown): href is string {
   }
   if (url.origin !== "http://mis.local" || url.hash) return false
   const allowed = ROUTES[url.pathname]
-  if (!allowed) return false
+  if (!allowed || pathHiddenForProfile(clientProfile(), url.pathname)) return false
   for (const [k, v] of url.searchParams) {
     if (!allowed.includes(k)) return false
     if (k === "lead" ? !UUID.test(v) : !SAFE_VALUE.test(v)) return false

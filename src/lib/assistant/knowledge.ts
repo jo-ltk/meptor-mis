@@ -11,6 +11,7 @@
  *
  * To add or change an answer, edit knowledge-base.json – no code change needed.
  */
+import { clientProfile, pathHiddenForProfile, type ClientProfile } from "@/lib/client-profile"
 import { NAV } from "@/lib/nav"
 import { can, type Permission, type Role } from "@/lib/permissions"
 import data from "./knowledge-base.json"
@@ -31,7 +32,12 @@ export type KnowledgeEntry = {
   permission?: Permission
 }
 
-export const KNOWLEDGE: KnowledgeEntry[] = (data as { entries: KnowledgeEntry[] }).entries
+/** The recruitment-client profile has no Business Development module, so its guides are not offered there. */
+export function knowledgeVisible(e: Pick<KnowledgeEntry, "id" | "category">, profile: ClientProfile = clientProfile()): boolean {
+  return profile !== "recruitment" || (e.category !== "Business Development" && e.id !== "bd-flow")
+}
+
+export const KNOWLEDGE: KnowledgeEntry[] = (data as { entries: KnowledgeEntry[] }).entries.filter((e) => knowledgeVisible(e))
 
 // ───────────────────────────── text normalisation
 const PHRASES: [RegExp, string][] = [
@@ -249,9 +255,10 @@ const PAGE_PERMISSION: Record<string, Permission> = {
 }
 
 /** Guide links this role may open (the sidebar's rule for each page); unknown pages are dropped. */
-export function linksForRole(links: KnowledgeLink[] | undefined, role: Role | null | undefined): KnowledgeLink[] {
+export function linksForRole(links: KnowledgeLink[] | undefined, role: Role | null | undefined, profile: ClientProfile = clientProfile()): KnowledgeLink[] {
   return (links ?? []).filter((l) => {
     const path = l.href.split("?")[0]
+    if (pathHiddenForProfile(profile, path)) return false
     let permission: Permission | undefined = PAGE_PERMISSION[path]
     if (!permission) {
       let best = -1
