@@ -271,7 +271,7 @@ async function main() {
     }
   }
 
-  // Income: employer agreements, HR conversions, candidate fees. INR only.
+  // Income: employer agreements, HR conversions, candidate fees. Mostly INR, a few AED.
   console.log("Importing DEMO income and targets…")
   const income: Record<string, unknown>[] = []
   let inc = 0
@@ -281,8 +281,8 @@ async function main() {
     if (!agreed && !proposed) continue
     if (l.type === "candidate" && !chance(0.6)) continue
     inc++
-    const currency = "INR"
-    const amount = l.type === "candidate" ? int(5, 15) * 1000 : int(40, 220) * 1000
+    const currency = l.data.location === "Dubai" || l.data.location === "Abu Dhabi" ? "AED" : "INR"
+    const amount = currency === "AED" ? int(3, 15) * 1000 : l.type === "candidate" ? int(5, 15) * 1000 : int(40, 220) * 1000
     const id = `INC-${String(5000 + inc)}`
     const base = { external_id: id, income_type: l.type, related_record_external_id: l.id, amount, currency, notes: "Synthetic DEMO income" }
     if (!agreed) {
@@ -314,6 +314,7 @@ async function main() {
     targets.push({ period_type: "month", period_start: fmt(m), income_type: "candidate", target_amount: 60000, currency: "INR", notes: "DEMO target" })
     targets.push({ period_type: "month", period_start: fmt(m), income_type: "employer", target_amount: 450000, currency: "INR", notes: "DEMO target" })
     targets.push({ period_type: "month", period_start: fmt(m), income_type: "hr_service", target_amount: 300000, currency: "INR", notes: "DEMO target" })
+    targets.push({ period_type: "month", period_start: fmt(m), income_type: "employer", target_amount: 20000, currency: "AED", notes: "DEMO target" })
   }
   await importFile("targets", targets, T, importer, "targets")
 
