@@ -184,7 +184,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fyStartMonth: 4,
   timeZone: "Asia/Kolkata",
   baseCurrency: "INR",
-  currencies: ["INR"],
+  currencies: ["INR", "AED", "USD", "SGD"],
   dataMode: "live",
   maxUploadMb: 10,
   maxImportRows: 20000,

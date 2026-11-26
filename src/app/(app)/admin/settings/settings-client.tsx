@@ -499,7 +499,7 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
           <Field>
             <FieldLabel htmlFor="curs">Enabled currencies</FieldLabel>
             <Input id="curs" value={v.currencies} onChange={(e) => setV({ ...v, currencies: e.target.value.toUpperCase() })} />
-            <FieldDescription>Comma-separated ISO codes, e.g. INR.</FieldDescription>
+            <FieldDescription>Comma-separated ISO codes, e.g. INR, AED, USD, SGD.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="mb">Largest upload (MB) / rows per import</FieldLabel>
