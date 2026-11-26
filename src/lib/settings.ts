@@ -2,6 +2,7 @@
 import { asc, eq } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
+import { clientProfile } from "@/lib/client-profile"
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
 import { LOOKUP_LISTS, normaliseKey, type LookupList } from "@/lib/domain"
 import type { SourceInfo, StageInfo } from "@/lib/imports/validate"
@@ -10,6 +11,11 @@ export async function getSettings(db: DbOrTx = getDb()): Promise<AppSettings> {
   const rows = await db.select().from(s.settings)
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value
+  // The recruitment client works in Indian rupees only: other currencies are not offered (stored data is untouched).
+  if (clientProfile() === "recruitment") {
+    out.baseCurrency = "INR"
+    out.currencies = ["INR"]
+  }
   return out as AppSettings
 }
 
