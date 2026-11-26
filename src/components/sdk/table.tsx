@@ -4,9 +4,10 @@ import { cn } from "@/lib/utils"
  * Plain-HTML data table with Meptor tokens. Wide tables scroll inside their own container so the page never
  * scrolls sideways. Server-safe. `numeric` right-aligns figures.
  */
-export function Table({ className, containerClassName, ...props }: React.ComponentProps<"table"> & { containerClassName?: string }) {
+/** `framed` puts the table on a white card (border, radius, soft shadow) so it stands out from the page ground; leave it off inside an existing card. */
+export function Table({ className, containerClassName, framed, ...props }: React.ComponentProps<"table"> & { containerClassName?: string; framed?: boolean }) {
   return (
-    <div className={cn("relative w-full overflow-x-auto", containerClassName)}>
+    <div className={cn("relative w-full overflow-x-auto", framed && "rounded-md border border-border bg-card p-1 shadow-sm [&_th:first-child]:rounded-l-sm [&_th:last-child]:rounded-r-sm", containerClassName)}>
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   )

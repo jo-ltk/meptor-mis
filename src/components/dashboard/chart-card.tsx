@@ -37,7 +37,7 @@ export function ChartCard({
   errorMessage = "The chart data could not be loaded.",
   onRetry,
   legend,
-  height = "h-[200px] md:h-[240px]",
+  height = "h-[180px] md:h-[220px]",
   className,
   contentClassName,
   footer,
@@ -66,9 +66,11 @@ export function ChartCard({
 }) {
   const legendKeys = legend === false ? [] : (legend ?? Object.keys(config))
   const hClass = typeof height === "string" ? height : undefined
+  // String heights become a minimum so a chart stretched by a taller neighbour grows into the space instead of leaving it blank.
+  const growClass = hClass?.replace(/(^|\s)((?:[a-z]+:)?)h-/g, "$1$2min-h-") ?? ""
   const hStyle = typeof height === "number" ? { height } : undefined
   return (
-    <SurfaceCard className={cn("min-w-0", className)}>
+    <SurfaceCard className={cn("h-full min-w-0", className)}>
       {/* Phones: the action / period control drops below the title and description instead of squeezing them. */}
       <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>{title}</CardTitle>
@@ -93,7 +95,7 @@ export function ChartCard({
           </CardAction>
         )}
       </CardHeader>
-      <CardContent className={cn("min-w-0", contentClassName)}>
+      <CardContent className={cn("flex min-h-0 min-w-0 flex-1 flex-col", contentClassName)}>
         {state === "loading" ? (
           <Skeleton className={cn("w-full rounded-lg", hClass)} style={hStyle ?? undefined} aria-label="Loading chart" />
         ) : state === "error" ? (
@@ -111,10 +113,10 @@ export function ChartCard({
             )}
           </Alert>
         ) : state === "empty" ? (
-          <ChartEmpty message={emptyMessage} periodName={periodName} className={hClass ?? "h-[200px]"} />
+          <ChartEmpty message={emptyMessage} periodName={periodName} className={hClass ?? "h-[180px]"} />
         ) : (
           <>
-            <ChartContainer config={config} className={cn("aspect-auto w-full", hClass)} style={hStyle}>
+            <ChartContainer config={config} className={cn("aspect-auto w-full", hClass ? "flex-1 " + growClass : "shrink-0")} style={hStyle}>
               {children}
             </ChartContainer>
             {legendKeys.length > 1 && <ChartLegendList config={config} keys={legendKeys} />}
@@ -139,7 +141,7 @@ export function ChartEmpty({ message = "No data for this period", periodName, cl
 export function ChartLegendList({ config, keys }: { config: ChartConfig; keys?: string[] }) {
   const entries = (keys ?? Object.keys(config)).filter((k) => config[k])
   return (
-    <ul className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label="Legend">
+    <ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Legend">
       {entries.map((k) => {
         const c = config[k]
         const color = "color" in c ? c.color : undefined

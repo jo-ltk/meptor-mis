@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
+import { OverdueBadge, overdueStrip } from "@/components/sdk/overdue-badge"
+import { StageBadge } from "@/components/sdk/stage-badge"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,14 +31,13 @@ export type LeadRow = {
   location: string | null
   nextFollowUp: string | null
   overdue: boolean
+  /** Days past the follow-up date when overdue (null otherwise). */
+  overdueDays: number | null
   extra1: string | number | null
   extra2: string | null
 }
 
 type Detail = Extract<Awaited<ReturnType<typeof getLeadDetail>>, { ok: true }>["data"]
-
-/** Stage badges carry the stage name verbatim; the category only tints it (won / lost / on hold). */
-const CATEGORY_VARIANT: Record<string, "success" | "destructive" | "warning" | "outline"> = { won: "success", lost: "destructive", on_hold: "warning", open: "outline" }
 
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
@@ -115,7 +116,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
     {
       accessorKey: "stage",
       header: ({ column }) => <SortHeader column={column} title="Current stage" />,
-      cell: ({ row }) => <Badge variant={CATEGORY_VARIANT[row.original.stageCategory] ?? "outline"}>{row.original.stage}</Badge>,
+      cell: ({ row }) => <StageBadge label={row.original.stage} category={row.original.stageCategory} />,
       meta: { label: "Stage" },
     },
     { accessorKey: "extra1", header: extra1, cell: ({ row }) => row.original.extra1 ?? "—", meta: { label: extra1 } },
@@ -127,9 +128,9 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
       header: ({ column }) => <SortHeader column={column} title="Follow-up" />,
       cell: ({ row }) =>
         row.original.nextFollowUp ? (
-          <span className={row.original.overdue ? "font-medium whitespace-nowrap text-destructive" : "whitespace-nowrap"}>
+          <span className="whitespace-nowrap">
             {formatDate(row.original.nextFollowUp)}
-            {row.original.overdue && " (overdue)"}
+            {row.original.overdue && (row.original.overdueDays ? <OverdueBadge className="ml-2" days={row.original.overdueDays} /> : <span className="ml-1 font-medium text-destructive">(overdue)</span>)}
           </span>
         ) : (
           "—"
@@ -151,6 +152,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
           { columnId: "platform", title: "Ad platform" },
           { columnId: "stage", title: "Stage" },
         ]}
+        rowAccent={(r) => overdueStrip(r.overdueDays)}
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
       <Sheet open={!!open} onOpenChange={(o) => !o && closeSheet()}>

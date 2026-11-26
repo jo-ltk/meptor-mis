@@ -290,7 +290,7 @@ export function clientDashboard(m: MisEngine, r: Range) {
   return {
     range: r,
     previous: prev,
-    kpis: { ...c, previous: p },
+    kpis: { ...c, previous: p, followUps: { due: m.followUpsDue(r).length, overdue: m.followUpsOverdue(r).length } },
     funnels: { candidate: funnel(m, r, "candidate"), employer: funnel(m, r, "employer"), hr_service: funnel(m, r, "hr_service") },
     employers: employerPerformance(m, r),
     hr: hrServiceStatus(m, r),

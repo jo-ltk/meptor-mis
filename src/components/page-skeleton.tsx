@@ -36,7 +36,7 @@ export function PageSkeleton({ cards = 4, charts = 2, variant = "dashboard", row
                     <Skeleton className="h-3.5 w-56" />
                   </CardHeader>
                   <CardContent>
-                    <Skeleton className="h-[200px] w-full rounded-lg md:h-[240px]" />
+                    <Skeleton className="h-[180px] w-full rounded-lg md:h-[220px]" />
                   </CardContent>
                 </Card>
               ))}

@@ -174,7 +174,7 @@ export function FunnelChart({ rows, ...card }: { rows: { label: string; total: n
       {...card}
       config={config}
       legend={false}
-      height={Math.max(200, rows.length * 34 + 24)}
+      height={Math.max(160, rows.length * 30 + 20)}
       state={rows.some((r) => r.total) ? "ready" : "empty"}
       emptyMessage={card.emptyMessage ?? "No stage movements recorded for this period"}
     >
@@ -215,7 +215,7 @@ export function DonutChart({
   const config: ChartConfig = Object.fromEntries(data.map((d) => [d.key, { label: d.label, color: `var(--chart-${d.color})` }]))
   const chartData = data.filter((d) => d.value > 0).map((d) => ({ key: d.key, label: d.label, value: d.value, fill: `var(--color-${d.key})` }))
   return (
-    <ChartCard {...card} config={config} state={total ? "ready" : "empty"} height="h-[240px] md:h-[260px]">
+    <ChartCard {...card} config={config} state={total ? "ready" : "empty"} height="h-[200px] md:h-[240px]">
       <PieChart accessibilityLayer margin={{ top: 16, bottom: 16 }}>
         <ChartTooltip
           content={

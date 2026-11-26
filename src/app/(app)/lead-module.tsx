@@ -7,11 +7,14 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PeriodFilter } from "@/components/period-filter"
 import { Badge } from "@/components/ui/badge"
+import { OverdueBadge, overdueStrip } from "@/components/sdk/overdue-badge"
+import { cn } from "@/lib/utils"
+import { StageBadge } from "@/components/sdk/stage-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { formatDate, formatRangeShort, inRange } from "@/lib/dates"
+import { daysBetween, formatDate, formatRangeShort, inRange } from "@/lib/dates"
 import { LEAD_TYPE_LABEL, PLATFORM_LABEL, PLATFORMS, type LeadType } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
@@ -67,6 +70,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
       location: l.location,
       nextFollowUp: l.nextFollowUp,
       overdue: overdue.has(l.id),
+      overdueDays: overdue.has(l.id) && l.nextFollowUp ? daysBetween(l.nextFollowUp, m.today) : null,
       extra1: type === "candidate" ? (l.jobRole ?? null) : type === "employer" ? l.positionsRequired : l.serviceType,
       extra2: type === "hr_service" ? l.conversionStatus : null,
     }
@@ -321,7 +325,7 @@ function EmployerExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>
                     </TableCell>
                     <TableCell className="text-right">{x.positions === null ? "—" : formatInt(x.positions)}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{x.stage}</Badge>
+                      <StageBadge label={x.stage} />
                     </TableCell>
                     <TableCell className="whitespace-normal">{x.recruitmentStatus ?? "—"}</TableCell>
                     <TableCell className="whitespace-normal">{x.placementStatus ?? "—"}</TableCell>
@@ -498,11 +502,11 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
                 .slice(0, 8)
                 .map((l) => (
                   <TableRow key={l.id}>
-                    <TableCell className="max-w-48 truncate font-medium">{l.name}</TableCell>
-                    <TableCell className="font-medium whitespace-nowrap text-destructive">{formatDate(l.nextFollowUp)} (overdue)</TableCell>
+                    <TableCell className={cn("max-w-48 truncate font-medium", l.nextFollowUp && overdueStrip(daysBetween(l.nextFollowUp, m.today)))}>{l.name}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatDate(l.nextFollowUp)}{l.nextFollowUp && <OverdueBadge className="ml-2" days={daysBetween(l.nextFollowUp, m.today)} />}</TableCell>
                     <TableCell>{l.followUpStatus ?? "—"}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{m.currentStage(l)?.label}</Badge>
+                      <StageBadge label={m.currentStage(l)?.label ?? "?"} category={m.currentStage(l)?.category} />
                     </TableCell>
                   </TableRow>
                 ))}

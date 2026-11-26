@@ -71,6 +71,7 @@ export function DataTable<T>({
   mobileRow,
   action,
   initialSearch = "",
+  rowAccent,
 }: {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -87,6 +88,8 @@ export function DataTable<T>({
   mobileHidden?: string[]
   /** Optional phone layout (< 768px): render each row as a compact card instead of table cells. */
   mobileRow?: (row: T) => React.ReactNode
+  /** Optional class for the first cell of a row (e.g. a coloured left strip for overdue rows). */
+  rowAccent?: (row: T) => string | undefined
   /** One primary action, right of the toolbar. */
   action?: React.ReactNode
   /** Starting text for the search box (e.g. from a `?q=` link). */
@@ -226,8 +229,8 @@ export function DataTable<T>({
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.id}>
-                {r.getVisibleCells().map((c) => (
-                  <TableCell key={c.id} className="align-middle">
+                {r.getVisibleCells().map((c, i) => (
+                  <TableCell key={c.id} className={cn("align-middle", i === 0 && rowAccent?.(r.original))}>
                     {flexRender(c.column.columnDef.cell, c.getContext())}
                   </TableCell>
                 ))}

@@ -21,7 +21,7 @@ export function GlassPanel({ className, children, ...rest }: HTMLAttributes<HTML
       live
       optics={{ borderColor: "#d9f0ee" }}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(5)]",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]",
         className
       )}
       {...rest}

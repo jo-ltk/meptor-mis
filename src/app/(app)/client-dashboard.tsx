@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { BriefcaseBusinessIcon, CircleCheckIcon, HandshakeIcon, MegaphoneIcon, TargetIcon, UsersIcon, WalletIcon } from "lucide-react"
+import { BriefcaseBusinessIcon, CalendarClockIcon, CircleCheckIcon, HandshakeIcon, MegaphoneIcon, TargetIcon, UsersIcon, WalletIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { NoDataEmpty } from "@/components/empty-state"
 import { DataFreshness } from "@/components/data-freshness"
@@ -147,6 +147,18 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               }
               target={withTarget?.target ? { actual: withTarget.collected, target: withTarget.target, format: (n) => formatMoney(n, withTarget.currency, { compact: true }) } : null}
             />
+            <KpiCard
+              className="col-span-2 sm:col-span-1"
+              label="Overdue follow-ups"
+              icon={CalendarClockIcon}
+              href="/follow-ups"
+              value={formatInt(k.followUps.overdue)}
+              comparison={
+                <>
+                  <b>{formatInt(k.followUps.due)}</b> due in this period, all lead types
+                </>
+              }
+            />
           </section>
 
           <Section id="d-leads" title="Lead performance" description="How far each business progressed in the period: candidates, employers and HR services are kept apart" href="/candidates" linkLabel="Open Candidate Leads">
@@ -249,7 +261,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
             ) : (
               d.money.map((m) => (
-                <div key={m.currency} className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+                <div key={m.currency} className="grid gap-4 *:min-w-0 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                   <Card>
                     <CardHeader>
                       <CardTitle>Recruitment income ({m.currency})</CardTitle>
@@ -289,7 +301,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                       <CardTitle>HR service income ({m.currency})</CardTitle>
                       <CardDescription>Income from HR service companies, kept separate from recruitment</CardDescription>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="flex flex-1 flex-col justify-center">
                       <p className="text-kpi-sm font-semibold tabular-nums">{formatMoney(m.hr.collected, m.currency)}</p>
                       <p className="text-body-sm text-muted-foreground">
                         {m.hr.target ? (

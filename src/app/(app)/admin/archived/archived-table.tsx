@@ -6,10 +6,9 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import { confirmDialog } from "@/components/confirm-dialog"
-import { Badge } from "@/components/ui/badge"
+import { TypeBadge } from "@/components/sdk/type-badge"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
-import { LEAD_TYPE_LABEL, isLeadType } from "@/lib/domain"
 import { restoreLead } from "../../leads-actions"
 
 export type ArchivedRow = {
@@ -66,7 +65,7 @@ const columns: ColumnDef<ArchivedRow, unknown>[] = [
     ),
     meta: { label: "Record" },
   },
-  { accessorKey: "leadType", header: "Type", cell: ({ row }) => <Badge variant="outline">{isLeadType(row.original.leadType) ? LEAD_TYPE_LABEL[row.original.leadType] : row.original.leadType}</Badge>, meta: { label: "Type" } },
+  { accessorKey: "leadType", header: "Type", cell: ({ row }) => <TypeBadge type={row.original.leadType} />, meta: { label: "Type" } },
   { accessorKey: "stage", header: "Stage", meta: { label: "Stage" } },
   { accessorKey: "archivedAt", header: "Archived", cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt?.slice(0, 10))}</span>, meta: { label: "Archived" } },
   { accessorKey: "archivedBy", header: "By", cell: ({ row }) => row.original.archivedBy ?? "—", meta: { label: "By" } },

@@ -12,6 +12,8 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock, parseAdsFilter } from "@/components/client-mis-blocks"
 import { Badge } from "@/components/sdk/badge"
+import { StageBadge } from "@/components/sdk/stage-badge"
+import { TypeBadge } from "@/components/sdk/type-badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
 import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
@@ -19,7 +21,6 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
-import { LEAD_TYPE_LABEL } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
@@ -211,7 +212,7 @@ async function Content({ searchParams }: Props) {
                                 <p className="text-label font-medium text-foreground">{h.name}</p>
                                 {h.location && <p className="text-caption text-muted-foreground">{h.location}</p>}
                               </div>
-                              <Badge variant="outline" className="shrink-0">{h.stage}</Badge>
+                              <StageBadge label={h.stage} className="shrink-0" />
                             </div>
                             <p className="mt-1 text-caption text-muted-foreground">
                               {formatDate(h.date)} · {h.service ?? "—"} · {h.platform}
@@ -243,7 +244,7 @@ async function Content({ searchParams }: Props) {
                                 <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
                               </Td>
                               <Td className="whitespace-normal">
-                                <Badge variant="outline">{h.stage}</Badge>
+                                <StageBadge label={h.stage} />
                                 {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
                               </Td>
                             </Tr>
@@ -268,7 +269,7 @@ async function Content({ searchParams }: Props) {
                         <TBody>
                           {rep.nonConversion.map((r, i) => (
                             <Tr key={i}>
-                              <Td>{LEAD_TYPE_LABEL[r.type]}</Td>
+                              <Td><TypeBadge type={r.type} /></Td>
                               <Td className="whitespace-normal">{r.reason}</Td>
                               <Td numeric className="font-medium">{formatInt(r.count)}</Td>
                             </Tr>
