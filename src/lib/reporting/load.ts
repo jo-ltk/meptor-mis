@@ -1,5 +1,6 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
 import { and, eq, isNull, max } from "drizzle-orm"
+import { clientProfile } from "@/lib/client-profile"
 import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
@@ -53,6 +54,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
       followUpStatus: h?.followUpStatus ?? null,
     }
   })
+  // The recruitment client reports in INR only: rows stored in any other currency are left out of every report.
+  const inBase = (r: { currency: string }) => clientProfile() !== "recruitment" || r.currency === settings.baseCurrency
   return new MisEngine({
     stages: stages.map((x) => ({
       id: x.id,
@@ -67,7 +70,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
     })),
     leads,
     events: events.map((e) => ({ leadId: e.leadId, stageId: e.stageId, source: e.eventSource as EventSource, date: e.eventDate, observedFrom: e.observedFrom })),
-    income: income.map((i) => ({
+    income: income.filter(inBase).map((i) => ({
       id: i.id,
       externalId: i.externalId,
       type: i.incomeType as IncomeType,
@@ -79,8 +82,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } 
       relatedLeadId: i.relatedLeadId,
       consultantId: i.consultantId,
     })),
-    payments: payments.map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
-    targets: targets.map((t) => ({
+    payments: payments.filter(inBase).map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
+    targets: targets.filter(inBase).map((t) => ({
       periodType: t.periodType as "month" | "quarter" | "year",
       periodStart: t.periodStart,
       incomeType: t.incomeType as IncomeType | "all",

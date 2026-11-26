@@ -25,6 +25,8 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
+  // The default is INR only; these tests exercise the multi-currency rules of the full profile.
+  await db.insert(s.settings).values({ key: "currencies", value: ["INR", "AED"] }).onConflictDoUpdate({ target: s.settings.key, set: { value: ["INR", "AED"] } })
   await db.insert(s.user).values({ id: USER, name: "Tester", email: "t@example.com", role: "manager" })
 })
 afterAll(async () => {
