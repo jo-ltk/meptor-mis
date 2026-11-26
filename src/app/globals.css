@@ -454,3 +454,82 @@
 @media (prefers-reduced-motion: reduce) {
   .glass-aurora, .glass-aurora-ribbon { animation: none; }
 }
+
+/* ---- Liquid-glass popups: selects, menus, popovers, dialogs, sheets, tooltips ----
+   Frosted translucent teal-tinted glass with a bright rim + specular highlight.
+   Pure CSS (backdrop-filter) so it stays cheap; the WebGL engine is reserved for hero widgets. */
+:root {
+  --glass-pop-bg: rgba(255, 255, 255, 0.42);
+  --glass-pop-rim: rgba(255, 255, 255, 0.65);
+  --glass-pop-edge: rgba(38, 86, 93, 0.18);
+  --glass-pop-item: rgba(38, 86, 93, 0.10);
+  --glass-pop-shadow: 0 18px 48px rgba(12, 35, 40, 0.22), 0 2px 8px rgba(12, 35, 40, 0.08);
+}
+.dark {
+  --glass-pop-bg: rgba(16, 39, 44, 0.38);
+  --glass-pop-rim: rgba(255, 255, 255, 0.16);
+  --glass-pop-edge: rgba(124, 195, 193, 0.22);
+  --glass-pop-item: rgba(124, 195, 193, 0.16);
+  --glass-pop-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+[data-slot="select-content"],
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="combobox-content"],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="drawer-popup"],
+[data-slot="tooltip-content"] {
+  background-color: var(--glass-pop-bg) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.9) brightness(1.06);
+  backdrop-filter: blur(18px) saturate(1.9) brightness(1.06);
+  border: 1px solid var(--glass-pop-edge) !important;
+  box-shadow:
+    var(--glass-pop-shadow),
+    inset 0 1px 0 var(--glass-pop-rim),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 -18px 28px -22px rgba(38, 86, 93, 0.25) !important;
+  border-radius: 1rem;
+}
+[data-slot="tooltip-content"] { border-radius: 0.6rem; }
+[data-slot="sheet-content"] { border-radius: 0; }
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="combobox-content"] { padding: 0.3rem; }
+[data-slot="select-item"],
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"],
+[data-slot="dropdown-menu-radio-item"],
+[data-slot="combobox-item"] {
+  border-radius: 0.65rem !important;
+  padding-block: 0.45rem !important;
+  transition: background-color 120ms ease;
+}
+[data-slot="select-item"]:focus,
+[data-slot="select-item"][data-highlighted],
+[data-slot="dropdown-menu-item"][data-highlighted],
+[data-slot="dropdown-menu-checkbox-item"][data-highlighted],
+[data-slot="dropdown-menu-radio-item"][data-highlighted],
+[data-slot="combobox-item"][data-highlighted] {
+  background-color: var(--glass-pop-item) !important;
+}
+[data-slot="select-item"][data-selected] { font-weight: 600; }
+[data-slot="select-scroll-up-button"],
+[data-slot="select-scroll-down-button"] { background: transparent !important; }
+/* Dimmed, softly blurred scrim behind modal surfaces */
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="sheet-overlay"],
+[data-slot="drawer-overlay"] {
+  background: radial-gradient(ellipse at 50% 30%, rgba(38, 86, 93, 0.22), rgba(6, 20, 24, 0.45)) !important;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-slot="select-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"], [data-slot="combobox-content"], [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"],
+  [data-slot="tooltip-content"] { background-color: var(--popover) !important; backdrop-filter: none; }
+}
