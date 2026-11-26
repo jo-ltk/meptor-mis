@@ -9,10 +9,10 @@
  *   - recruitment: candidate / employer / HR-service leads imported as WEEKLY CRM exports through the real import
  *     pipeline (validation, identity keys, snapshots, confirmed + observed stage history, follow-ups, lost reasons),
  *     including rejected rows, possible duplicates, one export awaiting review and one cancelled export
- *   - recruitment income (proposed → collected, INR + a little AED) per month and monthly targets for the whole FY
+ *   - recruitment income (proposed → collected, INR only) per month and monthly targets for the whole FY
  *   - Business Development: companies → enquiries → follow-ups/tasks → itemised quotations → work orders →
  *     staged invoices → payments/allocations (full, partial, multi-invoice, unapplied, reversal), with history + audit
- *   - settings: invoice issuer, verified AED→INR rate, saved import mappings, extra BD sources/services
+ *   - settings: invoice issuer, saved import mappings, extra BD sources/services
  *   - archived records and a realistic audit trail
  *
  * Repeatable: committed import files are skipped by name, BD/extra sections are skipped when already present, and
@@ -367,7 +367,6 @@ async function configure(users: Record<PersonKey, U>) {
     },
     admin.id
   )
-  await db.insert(s.exchangeRates).values({ fromCurrency: "AED", toCurrency: "INR", rate: 22.7, effectiveFrom: START, verified: true, source: "DEMO: RBI reference rate, 1 Apr 2026", createdBy: users.finance.id }).onConflictDoNothing()
   // Extra BD settings: two more active sources, one retired source, one extra service type.
   await db.insert(s.bdLeadSources).values([{ name: "LinkedIn", sortOrder: 7 }, { name: "Trade Expo", sortOrder: 8 }, { name: "Newspaper", sortOrder: 9, active: false }]).onConflictDoNothing()
   await db.insert(s.bdServiceTypes).values([{ name: "Executive Search", sortOrder: 7 }, { name: "Background Verification", sortOrder: 8 }]).onConflictDoNothing()
@@ -441,9 +440,8 @@ async function seedIncome(users: Record<PersonKey, U>, leads: SimLead[]) {
     const proposed = l.type !== "candidate" ? reachedOn(l.path, "proposal_sent", T) : null
     if (!agreed && !proposed) continue
     if (l.type === "candidate" && !r.chance(0.7)) continue
-    const gulf = l.data.location === "Dubai" || l.data.location === "Abu Dhabi"
-    const currency = gulf ? "AED" : "INR"
-    const amount = gulf ? r.int(3, 14) * 1000 : l.type === "candidate" ? r.int(8, 25) * 1000 : l.type === "employer" ? r.int(60, 240) * 1000 : r.int(40, 180) * 1000
+    const currency = "INR"
+    const amount = l.type === "candidate" ? r.int(8, 25) * 1000 : l.type === "employer" ? r.int(60, 240) * 1000 : r.int(40, 180) * 1000
     const what = l.type === "candidate" ? `Placement fee – ${l.data.job_role} (${l.data.name})` : l.type === "employer" ? `Recruitment agreement – ${l.data.name}` : `${l.data.service} – ${l.data.name}`
     const base = { income_type: l.type, related_record_external_id: l.id, amount, currency, notes: `${what}. ${NOTE}` }
     if (!agreed) {
@@ -530,7 +528,6 @@ async function seedIncome(users: Record<PersonKey, U>, leads: SimLead[]) {
       const basis = m <= T && actual > 0 ? actual * (0.8 + r.next() * 0.45) : floors[type] * (1 + (r.next() - 0.3) * 0.4)
       targets.push({ period_type: "month", period_start: fmt(m), income_type: type, target_amount: Math.max(Math.round(basis / 5000) * 5000, floors[type] / 2), currency: "INR", notes: "DEMO DATA – monthly collection target" })
     }
-    targets.push({ period_type: "month", period_start: fmt(m), income_type: "employer", target_amount: 3000, currency: "AED", notes: "DEMO DATA – Gulf placements target" })
   }
   // Targets register as last re-saved by the manager (keeps the "data as of" freshness check green).
   await importFile("targets", targets, T, users.manager, "DEMO Targets FY 2026-27.xlsx")
@@ -564,8 +561,8 @@ const BD_COMPANIES = [
   ["Sapphire EduTech", "Education", "Nisha Varghese", "Infopark, Kochi, Kerala", "INR"],
   ["Bharat Agro Machinery", "Manufacturing", "Gurpreet Sandhu", "Focal Point, Ludhiana, Punjab", "INR"],
   ["Coromandel Chemicals", "Chemicals", "Venkatesh Iyer", "Manali, Chennai, Tamil Nadu", "INR"],
-  ["Gulf Horizon Contracting LLC", "Construction", "Mohammed Saleem", "Al Quoz, Dubai, UAE", "AED"],
-  ["Al Noor Facilities Management LLC", "Facility Services", "Fazil Rahman", "Mussafah, Abu Dhabi, UAE", "AED"],
+  ["Gulf Horizon Contracting LLC", "Construction", "Mohammed Saleem", "Al Quoz, Dubai, UAE", "INR"],
+  ["Al Noor Facilities Management LLC", "Facility Services", "Fazil Rahman", "Mussafah, Abu Dhabi, UAE", "INR"],
 ] as const
 
 type Line = [string, number, number] // description, quantity, unit price (rupees)
@@ -621,7 +618,7 @@ async function seedBD(users: Record<PersonKey, U>) {
     const created = c < 4 ? "2026-03-28" : addDays(START, Math.floor((c / BD_COMPANIES.length) * Math.max(days(START, T) - 20, 30)))
     const slug = name.toLowerCase().replace(/[^a-z]+/g, "").slice(0, 16)
     const by = managers[c % 2]
-    companies.push({ id, name, industry, contact, phone: `+91 00000 ${String(40000 + c * 37).slice(-5)}`, email: `${contact.toLowerCase().replace(/^dr\. |^captain /, "").split(" ")[0]}@${slug}.example.com`, address, notes: `${currency === "AED" ? "Gulf client – billed in AED. " : ""}${NOTE}`, createdBy: by.id, createdAt: at(created, "11:00"), updatedAt: at(created, "11:00") })
+    companies.push({ id, name, industry, contact, phone: `+91 00000 ${String(40000 + c * 37).slice(-5)}`, email: `${contact.toLowerCase().replace(/^dr\. |^captain /, "").split(" ")[0]}@${slug}.example.com`, address, notes: `${NOTE}`, createdBy: by.id, createdAt: at(created, "11:00"), updatedAt: at(created, "11:00") })
     companyHistory.push({ id: did("company-history", c), companyId: id, changes: { name: { from: null, to: name } }, actorId: by.id, changedAt: at(created, "11:00") })
     log(by, "company.create", "bd_company", id, at(created, "11:00"), { name })
     if (c % 5 === 2 && addDays(created, 40) <= T) {
@@ -715,7 +712,7 @@ async function seedBD(users: Record<PersonKey, U>) {
       for (const [v, outcome] of versions.entries()) {
         const qid = did("quotation", `${e}-${v}`)
         const factor = outcome === "accepted" && v > 0 ? 0.92 : 1
-        const aed = currency === "AED"
+        const aed = false
         const raw = svc.lines(r2).map(([desc, qty, price]) => ({ description: desc, quantityMilli: qty * 1000, unitPriceMinor: Math.round((aed ? Math.max(50, Math.round(price / 22.7 / 50) * 50) : price) * factor) * 100, discountMinor: 0, taxRateBp: aed ? 500 : 1800 }))
         if (r2.chance(0.3)) raw[0].discountMinor = Math.round((raw[0].quantityMilli / 1000) * raw[0].unitPriceMinor * (r2.chance(0.5) ? 0.05 : 0.1))
         const totals = computeQuoteTotals(raw)
@@ -958,7 +955,6 @@ async function seedGovernance(users: Record<PersonKey, U>) {
   a(users.admin, "user.ban", "user", users.former.id, at("2026-09-30", "18:10"), { reason: "Left the organisation" })
   a(users.admin, "settings.reporting", "settings", "reporting", at("2026-03-30", "12:00"), { weekStartsOn: "Monday", fiscalYearStartMonth: 4 })
   a(users.admin, "settings.invoice_issuer", "settings", "invoiceIssuer", at("2026-04-02", "12:20"), { fields: ["name", "address", "bank details"] })
-  a(users.finance, "settings.fx_add", "exchange_rate", "AED-INR", at("2026-04-01", "16:00"), { from: "AED", to: "INR", rate: 22.7, verified: true })
   a(users.manager, "mapping.columns", "import_mapping", "Zoho CRM – candidate export", at("2026-04-03", "10:30"), { dataType: "candidate" })
   a(users.manager, "target.save", "target", null, at("2026-04-02", "11:00"), { period: "2026-04", incomeType: "employer", currency: "INR" })
 
