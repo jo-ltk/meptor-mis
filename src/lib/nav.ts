@@ -61,9 +61,15 @@ export const NAV: NavGroup[] = [
 
 const ADMIN_GROUP = (): NavGroup => NAV.find((g) => g.label === "Administration")!
 
-/** Navigation of the recruitment-client profile (MEPTOR_CLIENT_PROFILE=recruitment): the eight client modules + administration. */
+/** Navigation of the recruitment-client profile (MEPTOR_CLIENT_PROFILE=recruitment): the client modules + follow-ups + administration. */
 export const RECRUITMENT_NAV: NavGroup[] = [
-  { label: "Overview", items: [{ title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" }] },
+  {
+    label: "Overview",
+    items: [
+      { title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" },
+      { title: "Follow-ups", href: "/follow-ups", icon: "history", permission: "reports:view" },
+    ],
+  },
   {
     label: "Leads",
     items: [
