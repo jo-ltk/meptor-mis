@@ -508,6 +508,13 @@
 }
 [data-slot="tooltip-content"] { border-radius: 0.6rem; }
 [data-slot="sheet-content"] { border-radius: 0; }
+/* Modal dialogs hold forms and long text, so they stay solid (white in light mode) instead of glass. */
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"] {
+  background-color: var(--popover) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 [data-slot="select-content"],
 [data-slot="dropdown-menu-content"],
 [data-slot="combobox-content"] { padding: 0.3rem; }
