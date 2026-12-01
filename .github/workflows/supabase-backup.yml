@@ -70,7 +70,8 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: ${{ vars.SUPABASE_CLI_VERSION || 'latest' }}
+          # Pinned: "latest" moved to CLI 3.x mid-flight (config.toml -> config.jsonc) and broke the restore test.
+          version: ${{ vars.SUPABASE_CLI_VERSION || '3.5.0' }}
 
       - name: Dump roles, schema and data
         env:
@@ -128,7 +129,17 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/disposable" && cd "$RUNNER_TEMP/disposable"
           supabase init < /dev/null > /dev/null
-          sed -i "s/^major_version = .*/major_version = ${{ vars.SUPABASE_PG_MAJOR || '17' }}/" supabase/config.toml
+          major="${{ vars.SUPABASE_PG_MAJOR || '17' }}"
+          # CLI 1.x/2.x write supabase/config.toml; CLI 3.x writes supabase/config.jsonc.
+          if [ -f supabase/config.jsonc ]; then
+            sed -i -E "s/(\"major_version\": *)[0-9]+/\1$major/" supabase/config.jsonc
+            grep -qE "\"major_version\": *$major\b" supabase/config.jsonc || { echo "::error::Could not set major_version in config.jsonc"; exit 1; }
+          elif [ -f supabase/config.toml ]; then
+            sed -i "s/^major_version = .*/major_version = $major/" supabase/config.toml
+            grep -q "^major_version = $major$" supabase/config.toml || { echo "::error::Could not set major_version in config.toml"; exit 1; }
+          else
+            echo "::error::supabase init created no config file"; ls -la supabase || true; exit 1
+          fi
           supabase db start
 
       - name: Restore test against the disposable database
