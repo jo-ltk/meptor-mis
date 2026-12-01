@@ -62,7 +62,7 @@ Storage job is separate.
    | `BACKUP_STORAGE_ENABLED` | on | `false` skips the Storage job |
    | `BACKUP_RETENTION_DAYS` | `30` | Artifact retention, 1 to 90. A manual run can override it. |
    | `BACKUP_MIN_TABLES` | `20` | Validation threshold; raise it as the schema grows |
-   | `SUPABASE_CLI_VERSION` | `latest` | Pin to a tested version (for example `2.x.y`) for repeatable runs |
+   | `SUPABASE_CLI_VERSION` | `3.5.0` | Supabase CLI version. It is pinned because `latest` changed the local config format (`config.toml` → `config.jsonc` in 3.x). Test a newer version with a manual run before raising it. |
    | `SUPABASE_PG_MAJOR` | `17` | Must match the production PostgreSQL major version |
    | `SUPABASE_STORAGE_BUCKET` | `mis-imports` | Bucket to back up |
 
@@ -145,5 +145,6 @@ Do this on Linux, macOS or Git Bash. You need `gpg`, `sha256sum` and `psql`, plu
 | `Secret ... is not set` | Add the secret to the `production-backup` environment (setup step 2). |
 | Connection refused or timeout during the dump | Use the session pooler on port 5432, not the direct host (IPv6) or the transaction pooler on 6543. |
 | `VALIDATION FAILED: ... public tables` | The dump is incomplete, or `BACKUP_MIN_TABLES` is set too high. |
+| Restore test: `can't read supabase/config.toml` | The CLI was upgraded to 3.x, which writes `config.jsonc`. The workflow handles both formats; pin `SUPABASE_CLI_VERSION` to a version you have tested. |
 | Restore test: `role ... does not exist` or permission errors | The disposable image's major version differs from production (`SUPABASE_PG_MAJOR`), or the CLI changed its dump format. Pin `SUPABASE_CLI_VERSION`. |
 | Restore test: `MISMATCH` | A table lost rows during the restore. Treat that backup as unusable and investigate before the next run. |
