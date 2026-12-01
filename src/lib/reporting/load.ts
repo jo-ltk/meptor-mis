@@ -5,11 +5,13 @@ import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
 import { getDataMode, getSettings } from "@/lib/settings"
+import type { AppSettings } from "@/lib/config/defaults"
 import { MisEngine, type RLead } from "./engine"
 import type { ConsultantBudgetInput } from "./client"
 
-export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string } = {}) {
-  const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; settings?: AppSettings; dataMode?: "live" | "demo" } = {}) {
+  // Callers that already read the settings pass them in: two fewer queries before the main batch.
+  const [settings, dataMode] = await Promise.all([opts.settings ?? getSettings(db), opts.dataMode ?? getDataMode(db)])
   // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
   const demoFlag = dataMode === "demo"
   const [stages, leadRows, hrRows, sources, events, income, payments, targets, fx, [last]] = await Promise.all([

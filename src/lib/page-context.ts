@@ -6,7 +6,7 @@ import { can, type Permission } from "@/lib/permissions"
 import { rangeFromParams, type Preset, type SearchParams } from "@/lib/period"
 import { loadEngine } from "@/lib/reporting/load"
 import { requirePage } from "@/lib/session"
-import { getSettings } from "@/lib/settings"
+import { getDataMode, getSettings } from "@/lib/settings"
 import { withUserContext } from "@/db/rls"
 
 /** Shared loader for report pages: auth check → settings → period → engine → freshness. */
@@ -15,10 +15,10 @@ export async function reportContext(searchParams: Promise<SearchParams>, opts: {
   return withUserContext(user.id, async () => {
     const sp = await searchParams
     const db = getDb()
-    const settings = await getSettings(db)
+    const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
     const today = todayFn(settings.timeZone)
     const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
-    const [engine, imports] = await Promise.all([loadEngine(db, { today }), lastImports(db)])
+    const [engine, imports] = await Promise.all([loadEngine(db, { today, settings, dataMode }), lastImports(db)])
     return { user, sp, settings, today, preset, range, engine, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
   })
 }
