@@ -1,0 +1,279 @@
+# Daily encrypted backup of the production Supabase database (roles / schema / data) and Storage bucket.
+# Based on github.com/slowfound/supabase-database-backup, changed so that dumps are NEVER committed:
+# they are validated, checksummed, compressed, GPG-encrypted and kept only as private workflow artifacts.
+# Setup, secrets and the restore procedure: docs/AUTOMATED_BACKUPS.md
+name: Supabase backup
+
+on:
+  schedule:
+    - cron: "17 20 * * *" # daily 20:17 UTC (01:47 IST); off the hour to avoid scheduler congestion
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: "Artifact retention in days (1-90). Empty = repository variable BACKUP_RETENTION_DAYS or 30."
+        required: false
+        default: ""
+      include_storage:
+        description: "Also back up the Supabase Storage bucket"
+        type: boolean
+        default: true
+      restore_test:
+        description: "Restore the encrypted database backup into a disposable database and compare it"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_PREFIX: meptor
+
+jobs:
+  database:
+    name: Database backup
+    if: vars.BACKUP_ENABLED != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production-backup
+    outputs:
+      artifact: ${{ steps.config.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure run
+        id: config
+        env:
+          INPUT_RETENTION: ${{ inputs.retention_days }}
+          VAR_RETENTION: ${{ vars.BACKUP_RETENTION_DAYS }}
+          HAS_DB_URL: ${{ secrets.SUPABASE_DB_URL != '' }}
+          HAS_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE != '' }}
+        run: |
+          [ "$HAS_DB_URL" = "true" ] || { echo "::error::Secret SUPABASE_DB_URL is not set."; exit 1; }
+          [ "$HAS_PASSPHRASE" = "true" ] || { echo "::error::Secret BACKUP_ENCRYPTION_PASSPHRASE is not set."; exit 1; }
+          retention="${INPUT_RETENTION:-${VAR_RETENTION:-30}}"
+          case "$retention" in ''|*[!0-9]*) echo "::error::Retention '$retention' is not a number."; exit 1;; esac
+          if [ "$retention" -lt 1 ] || [ "$retention" -gt 90 ]; then echo "::error::Retention must be 1-90 days."; exit 1; fi
+          stamp=$(date -u +%Y-%m-%dT%H%MZ)
+          {
+            echo "stamp=$stamp"
+            echo "retention=$retention"
+            echo "name=$BACKUP_PREFIX-db-$stamp"
+            echo "work=$RUNNER_TEMP/backup-work"
+            echo "out=$RUNNER_TEMP/backup-out"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ vars.SUPABASE_CLI_VERSION || 'latest' }}
+
+      - name: Dump roles, schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: bash scripts/backup/db-dump.sh "${{ steps.config.outputs.work }}/db"
+
+      - name: Validate dump
+        env:
+          MIN_TABLES: ${{ vars.BACKUP_MIN_TABLES || '20' }}
+        run: bash scripts/backup/db-validate.sh "${{ steps.config.outputs.work }}/db"
+
+      - name: Checksum, compress and encrypt
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          work="${{ steps.config.outputs.work }}"
+          out="${{ steps.config.outputs.out }}"
+          name="${{ steps.config.outputs.name }}"
+          bash scripts/backup/pack.sh "$work/db" "$out" "$name"
+          source "$work/db/validation.env"
+          # Non-sensitive metadata only (counts and hashes); the SQL itself stays inside the encrypted archive.
+          jq -n \
+            --arg createdAt "$(date -u +%FT%TZ)" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+            --arg cli "$(supabase --version)" --arg archive "$name.tar.gz.gpg" \
+            --arg sha256 "$(cut -d' ' -f1 "$out/$name.tar.gz.gpg.sha256")" \
+            --argjson bytes "$(wc -c < "$out/$name.tar.gz.gpg")" \
+            --argjson publicTables "$PUBLIC_TABLES" --argjson policies "$PUBLIC_POLICIES" \
+            --argjson dataTables "$DATA_TABLES" --argjson rows "$DATA_ROWS" \
+            '{kind:"database", format:"supabase-cli roles/schema/data, tar.gz, gpg AES256", createdAt:$createdAt, commit:$commit, runId:$run,
+              supabaseCli:$cli, archive:$archive, sha256:$sha256, bytes:$bytes,
+              publicTables:$publicTables, publicPolicies:$policies, dataTables:$dataTables, rows:$rows}' \
+            > "$out/$name.manifest.json"
+          rm -rf "$work/db"
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.config.outputs.name }}
+          path: ${{ steps.config.outputs.out }}/
+          retention-days: ${{ steps.config.outputs.retention }}
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Decrypt the uploaded archive and verify checksums
+        if: github.event_name == 'schedule' || inputs.restore_test
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          bash scripts/backup/unpack.sh \
+            "${{ steps.config.outputs.out }}/${{ steps.config.outputs.name }}.tar.gz.gpg" \
+            "${{ steps.config.outputs.work }}/restore-check"
+
+      - name: Start disposable Supabase Postgres
+        if: github.event_name == 'schedule' || inputs.restore_test
+        run: |
+          mkdir -p "$RUNNER_TEMP/disposable" && cd "$RUNNER_TEMP/disposable"
+          supabase init < /dev/null > /dev/null
+          sed -i "s/^major_version = .*/major_version = ${{ vars.SUPABASE_PG_MAJOR || '17' }}/" supabase/config.toml
+          supabase db start
+
+      - name: Restore test against the disposable database
+        if: github.event_name == 'schedule' || inputs.restore_test
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          bash scripts/backup/db-restore.sh \
+            "${{ steps.config.outputs.work }}/restore-check" \
+            "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+
+      - name: Stop disposable database
+        if: always() && (github.event_name == 'schedule' || inputs.restore_test)
+        run: cd "$RUNNER_TEMP/disposable" 2>/dev/null && supabase stop --no-backup || true
+
+      - name: Summary
+        if: success()
+        run: |
+          out="${{ steps.config.outputs.out }}"
+          name="${{ steps.config.outputs.name }}"
+          {
+            echo "### Database backup \`$name\`"
+            echo "- Retention: ${{ steps.config.outputs.retention }} days (private artifact, GPG AES-256)"
+            echo "- Archive SHA-256: \`$(cut -d' ' -f1 "$out/$name.tar.gz.gpg.sha256")\`"
+            jq -r '"- Public tables: \(.publicTables), policies: \(.publicPolicies), data tables: \(.dataTables), rows: \(.rows)"' "$out/$name.manifest.json"
+            if [ -f "${{ steps.config.outputs.work }}/restore-check/restore-result.env" ]; then
+              echo "- Restore test: PASSED (row counts and policy count match the dump)"
+            else
+              echo "- Restore test: skipped"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove plaintext files
+        if: always()
+        run: rm -rf "${{ steps.config.outputs.work }}"
+
+  storage:
+    name: Storage backup
+    if: vars.BACKUP_ENABLED != 'false' && vars.BACKUP_STORAGE_ENABLED != 'false' && (github.event_name == 'schedule' || inputs.include_storage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production-backup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure run
+        id: config
+        env:
+          INPUT_RETENTION: ${{ inputs.retention_days }}
+          VAR_RETENTION: ${{ vars.BACKUP_RETENTION_DAYS }}
+          HAS_URL: ${{ secrets.SUPABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+          HAS_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE != '' }}
+        run: |
+          [ "$HAS_URL" = "true" ] && [ "$HAS_KEY" = "true" ] || { echo "::error::Secrets SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required (or set variable BACKUP_STORAGE_ENABLED=false)."; exit 1; }
+          [ "$HAS_PASSPHRASE" = "true" ] || { echo "::error::Secret BACKUP_ENCRYPTION_PASSPHRASE is not set."; exit 1; }
+          retention="${INPUT_RETENTION:-${VAR_RETENTION:-30}}"
+          case "$retention" in ''|*[!0-9]*) echo "::error::Retention '$retention' is not a number."; exit 1;; esac
+          if [ "$retention" -lt 1 ] || [ "$retention" -gt 90 ]; then echo "::error::Retention must be 1-90 days."; exit 1; fi
+          {
+            echo "retention=$retention"
+            echo "name=$BACKUP_PREFIX-storage-$(date -u +%Y-%m-%dT%H%MZ)"
+            echo "work=$RUNNER_TEMP/backup-work"
+            echo "out=$RUNNER_TEMP/backup-out"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Download every file from the bucket
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET || 'mis-imports' }}
+        run: |
+          umask 077
+          pnpm storage:backup "${{ steps.config.outputs.work }}/files"
+
+      - name: Validate files against the manifest
+        run: node scripts/backup/verify-storage-manifest.mjs "${{ steps.config.outputs.work }}/files"
+
+      - name: Checksum, compress and encrypt
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: bash scripts/backup/pack.sh "${{ steps.config.outputs.work }}/files" "${{ steps.config.outputs.out }}" "${{ steps.config.outputs.name }}"
+
+      - name: Decrypt round trip and re-verify
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          check="${{ steps.config.outputs.work }}/files-check"
+          bash scripts/backup/unpack.sh "${{ steps.config.outputs.out }}/${{ steps.config.outputs.name }}.tar.gz.gpg" "$check"
+          node scripts/backup/verify-storage-manifest.mjs "$check"
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.config.outputs.name }}
+          path: ${{ steps.config.outputs.out }}/
+          retention-days: ${{ steps.config.outputs.retention }}
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Remove plaintext files
+        if: always()
+        run: rm -rf "${{ steps.config.outputs.work }}"
+
+  notify-failure:
+    name: Notify on failure
+    needs: [database, storage]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update a GitHub issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DB_RESULT: ${{ needs.database.result }}
+          STORAGE_RESULT: ${{ needs.storage.result }}
+        run: |
+          body="Backup run failed: $RUN_URL (database: $DB_RESULT, storage: $STORAGE_RESULT, $(date -u +%FT%TZ))."
+          gh label create backup-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "Automated backup failed" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label backup-failure --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label backup-failure --title "Automated Supabase backup failed" \
+              --body "$body See docs/AUTOMATED_BACKUPS.md (troubleshooting). Close this issue once a backup run succeeds."
+          fi
+
+      - name: Post to alert webhook (optional)
+        env:
+          WEBHOOK: ${{ secrets.BACKUP_ALERT_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "No BACKUP_ALERT_WEBHOOK_URL secret; skipped."; exit 0; }
+          msg="Meptor MIS: automated Supabase backup FAILED - $RUN_URL"
+          jq -n --arg m "$msg" '{text:$m, content:$m}' \
+            | curl --fail --silent --show-error --max-time 20 -H 'Content-Type: application/json' --data @- "$WEBHOOK" >/dev/null
