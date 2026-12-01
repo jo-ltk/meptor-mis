@@ -155,7 +155,7 @@ export function SidebarNav({ role, profile = "full" }: { role: Role; profile?: C
                       isActive={item.href === activeHref}
                       tooltip={item.title}
                       render={
-                        <Link href={item.href} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
+                        <Link href={item.href} prefetch={false} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
                       }
                     >
                       <Icon />

@@ -136,7 +136,7 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
               return (
                 <MenuItem
                   key={item.href}
-                  render={<Link href={item.href} />}
+                  render={<Link href={item.href} prefetch={false} />}
                   className="flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-hero-foreground outline-none select-none data-highlighted:bg-hero-chip"
                 >
                   {Icon && (

@@ -424,7 +424,7 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
               {g.items.map((a) => {
                 const Icon = iconFor(a.icon)
                 return (
-                  <MenuItem key={a.href} render={<Link href={a.href} />} className={cn(MENU_ITEM, "items-start py-2")}>
+                  <MenuItem key={a.href} render={<Link href={a.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start py-2")}>
                     <Icon aria-hidden className="mt-0.5" />
                     <span className="grid min-w-0 leading-snug">
                       <span className="font-medium text-foreground">{a.title}</span>
@@ -455,7 +455,7 @@ function RecentMenu({ recent, onClear }: { recent: RecentPage[]; onClear: () => 
           {recent.map((r) => {
             const Icon = AREA_ICON[r.area] ?? HistoryIcon
             return (
-              <MenuItem key={r.href} render={<Link href={r.href} />} className={cn(MENU_ITEM, "items-start py-2")}>
+              <MenuItem key={r.href} render={<Link href={r.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start py-2")}>
                 <Icon aria-hidden className="mt-0.5" />
                 <span className="grid min-w-0 flex-1 leading-snug">
                   <span className="truncate font-medium text-foreground">{r.title}</span>
