@@ -31,6 +31,9 @@ Backups from the drill are kept outside the repository in the local secrets fold
 password hash and must be encrypted or deleted once a password manager / encrypted store is in place. The throw-away cluster is
 stopped but its folder is not deleted (deletion awaits approval).
 
+## 0. Automated daily backups (GitHub Actions)
+A nightly GitHub Actions workflow dumps roles/schema/data, encrypts them, keeps them as private artifacts and test-restores them into a disposable database; it also backs up the Storage bucket separately. Setup, secrets and the restore-from-artifact steps: [AUTOMATED_BACKUPS.md](AUTOMATED_BACKUPS.md). The manual procedures below remain valid (e.g. before a migration).
+
 ## 1. Automatic backups (Supabase)
 1. Use a paid plan. Settings -> Database -> Backups: confirm **daily backups** are listed.
 2. Recommended: enable **Point-in-Time Recovery** (restore to any minute, not just the last night).

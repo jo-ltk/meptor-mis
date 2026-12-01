@@ -1,7 +1,7 @@
 # Meptor MIS – shared agent instructions
 
 Read `AGENTS.md` first: this is a recent Next.js with breaking changes; check `node_modules/next/dist/docs/` before writing Next code.
-Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATABASE, DEPLOYMENT, PRODUCTION_CHECKLIST, BACKUP_RESTORE, USER-MANUAL).
+Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATABASE, DEPLOYMENT, PRODUCTION_CHECKLIST, BACKUP_RESTORE, AUTOMATED_BACKUPS, USER-MANUAL).
 
 ## Architecture
 - Next.js 16 App Router (Cache Components), React 19, TypeScript, pnpm.

@@ -62,3 +62,9 @@ next-env.d.ts
 # machine-specific agent instructions
 CLAUDE.local.md
 .headroom/
+
+# database / storage backups (never commit; see docs/AUTOMATED_BACKUPS.md)
+*.dump
+*.tar.gz.gpg
+*.tar.gz.gpg.sha256
+/backups/

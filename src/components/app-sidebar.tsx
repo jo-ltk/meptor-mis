@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   ArchiveIcon,
+  DatabaseIcon,
   BanknoteIcon,
   MegaphoneIcon,
   TargetIcon,
@@ -83,6 +84,7 @@ export const ICONS: Record<string, LucideIcon> = {
   settings: SettingsIcon,
   "file-text": FileTextIcon,
   archive: ArchiveIcon,
+  database: DatabaseIcon,
   "user-plus": UserPlusIcon,
   banknote: BanknoteIcon,
   megaphone: MegaphoneIcon,

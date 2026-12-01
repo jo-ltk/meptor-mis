@@ -85,6 +85,7 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     "E2E_BASE_URL", "E2E_SETUP_TOKEN", "E2E_CHANNEL", "E2E_REUSE",
     "TEST_DATABASE_URL", "TEST_DATABASE_APP_URL", "TEST_DATABASE_AUTH_URL", "TEST_DATABASE_ALLOW_REMOTE",
     "NEXT_DIST_DIR", "MIGRATIONS_DIR", "OPENROUTER_RETRY_DELAY_MS",
+    "LOCAL_BACKUP_ENABLED", "BACKUP_DATABASE_URL", "BACKUP_ENCRYPTION_PASSPHRASE",
   ])
     if (env[k]) err(k, "Test/demo/development variable: must not be set in production.")
 
