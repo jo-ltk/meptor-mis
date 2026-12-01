@@ -34,10 +34,30 @@ existing=$(q "select count(*) from pg_tables where schemaname = 'public'")
 # Expected counts come from the dump itself (re-derived, so a tampered table-counts.tsv cannot hide anything).
 MIN_TABLES=${MIN_TABLES:-1} bash "$(dirname "$0")/db-validate.sh" "$dir" >/dev/null
 
+# schema.sql hands objects to the restored roles (e.g. ALTER TABLE ... OWNER TO "meptor_migrator"). Since PostgreSQL 16
+# that needs membership in the role, and Supabase's "postgres" is not a superuser, so it fails with
+# "must be able to SET ROLE". The restoring user created these roles in roles.sql (and so holds ADMIN on them):
+# grant itself membership between the roles and the schema, inside the same transaction.
+me=$(q "select current_user")
+grants=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/restore-grants.XXXXXX")
+trap 'rm -f "$grants"' EXIT
+restored_roles=$(sed -nE 's/^CREATE ROLE "?([^" ;]+)"?.*/\1/p' "$dir/roles.sql")
+# Owners of objects in schema public (e.g. meptor_migrator) need CREATE there before the OWNER TO lines run; pg_dump
+# restores schema privileges only at the end. Only these restored owner roles get it, exactly as in production
+# (01-create-roles-supabase.sql); app roles never do.
+# (|| true: dumps made with --no-owner, e.g. by the local "Back up now" button, have no OWNER TO lines at all.)
+public_owners=$({ grep -E '^ALTER [A-Z ]+ "?public"?\.[^ ]+ OWNER TO ' "$dir/schema.sql" || true; } | sed -nE 's/.* OWNER TO "?([^" ;]+)"?;.*/\1/p' | sort -u)
+for role in $restored_roles; do
+  [ "$role" = "$me" ] && continue
+  printf 'GRANT "%s" TO CURRENT_USER;\n' "$role"
+  if printf '%s\n' "$public_owners" | grep -qx "$role"; then printf 'GRANT USAGE, CREATE ON SCHEMA "public" TO "%s";\n' "$role"; fi
+done > "$grants"
+
 echo "Restoring roles, schema and data into the target (single transaction)..."
 start=$(date +%s)
 psql "$target" --no-psqlrc --quiet --single-transaction --set ON_ERROR_STOP=1 \
   --file "$dir/roles.sql" \
+  --file "$grants" \
   --file "$dir/schema.sql" \
   --command 'SET session_replication_role = replica' \
   --file "$dir/data.sql" >/dev/null
