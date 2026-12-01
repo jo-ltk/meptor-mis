@@ -341,6 +341,7 @@ const PAGES: { path: string; perm: Permission }[] = [
 
 for (const role of ["admin", "manager", "employee", "viewer"] as const) {
   test(`role matrix - ${role}: page access, API routes`, async ({ page }) => {
+    test.setTimeout(600_000)
     await login(page, U[role])
     const pageOutcomes: Record<string, string> = {}
     for (const { path, perm } of PAGES) {

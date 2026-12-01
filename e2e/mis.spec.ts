@@ -634,8 +634,11 @@ test("slow navigation shows the global loading indicator, then hides it", async 
   // skeleton (not this indicator) is the feedback, so the click must hit an uncached, slow navigation.
   await page.route("**/*", async (route) => {
     const headers = route.request().headers()
+    const url = new URL(route.request().url())
     if (headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]) return route.abort().catch(() => {})
-    if (headers["rsc"] === "1") await new Promise((r) => setTimeout(r, 4_000))
+    if (url.pathname === "/weekly" && (headers["rsc"] === "1" || headers["next-router-state-tree"] !== undefined)) {
+      await new Promise((r) => setTimeout(r, 4_000))
+    }
     await route.continue().catch(() => {})
   })
   await page.goto("/")

@@ -20,5 +20,43 @@
       "verification"
     ]
   },
-  "passwordFormat": "salt:scrypt hash (hex), plaintext absent from account + audit_logs"
+  "passwordFormat": "salt:scrypt hash (hex), plaintext absent from account + audit_logs",
+  "matrix.admin": {
+    "pages": {
+      "/": "ok",
+      "/weekly": "ok",
+      "/monthly": "ok",
+      "/candidates": "ok",
+      "/employers": "ok",
+      "/hr-services": "ok",
+      "/business-development": "ok",
+      "/companies": "ok",
+      "/enquiries": "ok",
+      "/quotations": "ok",
+      "/work": "ok",
+      "/invoices": "ok",
+      "/payments": "ok",
+      "/income": "ok",
+      "/imports": "ok",
+      "/imports/history": "ok",
+      "/reports": "ok",
+      "/admin/users": "ok",
+      "/admin/settings": "ok",
+      "/admin/audit": "ok",
+      "/admin/archived": "ok",
+      "/candidates/new": "ok",
+      "/payments/new": "ok",
+      "/business-development/settings": "ok"
+    },
+    "api": {
+      "GET /api/exports/weekly": 200,
+      "GET /api/template": 200,
+      "GET /api/imports/:id/file": 404,
+      "GET /api/imports/:id/rejected": 404,
+      "POST /api/assistant": 200,
+      "POST /api/business-development/companies": 201,
+      "GET /api/business-development/invoices/:id/balance": 404,
+      "POST /api/auth/admin/create-user": 200
+    }
+  }
 }
