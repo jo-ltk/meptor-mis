@@ -37,8 +37,10 @@ Each artifact contains the following, and nothing in plaintext SQL:
 
 The disposable database is deleted with the runner. Production is only read: by `pg_dump` and by the Storage download.
 
-Storage file **contents** are not in the database dump. The dump has only the `storage.objects` metadata rows, so the
-Storage job is separate.
+The database data dump holds only the app's schemas (`public` and `drizzle`). Supabase-managed schemas such as
+`storage` and `auth` are left out on purpose: their tables belong to platform roles, so a restore would be refused, and
+`storage.objects` rows without their files would make the Storage restore skip every file. Uploaded files, together with
+their records, are covered by the separate Storage job and restored with `pnpm storage:backup --restore`.
 
 ## One-time setup (repository owner)
 
