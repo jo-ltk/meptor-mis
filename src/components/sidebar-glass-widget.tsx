@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
-import { GlassCard } from "@/components/liquid-glass/glass-card"
+import { FrostedCard } from "@/components/frosted-card"
 
 /* A live clock: re-renders every 15 s; the server renders placeholders (the time is only known in the browser). */
 function subscribeClock(onChange: () => void) {
@@ -15,8 +15,7 @@ const LENS_H = 64
 
 /**
  * The "glass pebble": a slow Meptor-teal aurora drifts inside a small pane at the foot of the sidebar,
- * and a liquid-glass lens with the time and date floats over it. Drag the lens around to watch it bend
- * the colour beneath. Purely decorative; hidden when the sidebar is collapsed to icons.
+ * and a frosted-glass lens with the time and date floats over it (drag it around). Purely decorative; hidden when the sidebar is collapsed to icons.
  */
 export function SidebarGlassWidget() {
   const minute = useSyncExternalStore(subscribeClock, minuteNow, () => null)
@@ -49,11 +48,10 @@ export function SidebarGlassWidget() {
       <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60">
         {/* Teal ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
-        <GlassCard
-          live
+        <FrostedCard
           tint={0.12}
           blur={1.5}
-          optics={{ borderColor: "#e6f5f3" }}
+          rim={{ color: "#e6f5f3" }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -73,7 +71,7 @@ export function SidebarGlassWidget() {
           <span className="mt-1 text-[11px] leading-none opacity-75" suppressHydrationWarning>
             {date}
           </span>
-        </GlassCard>
+        </FrostedCard>
       </div>
     </div>
   )

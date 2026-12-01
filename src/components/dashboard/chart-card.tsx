@@ -1,11 +1,12 @@
 "use client"
 
+import { cloneElement } from "react"
 import { CircleAlertIcon, RotateCwIcon } from "lucide-react"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { SurfaceCard } from "@/components/dashboard/glass-surface"
 import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
+import type { ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -45,8 +46,8 @@ export function ChartCard({
   title: string
   description?: React.ReactNode
   config: ChartConfig
-  /** A single Recharts chart element (BarChart, AreaChart …) – rendered inside ChartContainer. */
-  children: React.ReactElement
+  /** The plot: an element that takes the container's className/style (see Plot in components/charts). */
+  children: React.ReactElement<{ className?: string; style?: React.CSSProperties }>
   period?: ChartPeriod
   /** Alternative to `period` – any compact control (currency select …). */
   action?: React.ReactNode
@@ -66,8 +67,10 @@ export function ChartCard({
 }) {
   const legendKeys = legend === false ? [] : (legend ?? Object.keys(config))
   const hClass = typeof height === "string" ? height : undefined
-  // String heights become a minimum so a chart stretched by a taller neighbour grows into the space instead of leaving it blank.
-  const growClass = hClass?.replace(/(^|\s)((?:[a-z]+:)?)h-/g, "$1$2min-h-") ?? ""
+  // The plot needs a real height: Recharts' ResponsiveContainer draws nothing in a 0px box. Class heights are used as the
+  // flex basis and may grow, so a chart stretched by a taller neighbour fills the space instead of leaving it blank.
+  // (Never derive class names at runtime, e.g. h- -> min-h-: Tailwind only generates classes written out in source.)
+  const plotClass = height === undefined ? "h-[240px]" : hClass
   const hStyle = typeof height === "number" ? { height } : undefined
   return (
     <SurfaceCard className={cn("h-full min-w-0", className)}>
@@ -97,7 +100,7 @@ export function ChartCard({
       </CardHeader>
       <CardContent className={cn("flex min-h-0 min-w-0 flex-1 flex-col", contentClassName)}>
         {state === "loading" ? (
-          <Skeleton className={cn("w-full rounded-lg", hClass)} style={hStyle ?? undefined} aria-label="Loading chart" />
+          <Skeleton className={cn("w-full rounded-lg", plotClass)} style={hStyle ?? undefined} aria-label="Loading chart" />
         ) : state === "error" ? (
           <Alert variant="destructive">
             <CircleAlertIcon />
@@ -116,9 +119,7 @@ export function ChartCard({
           <ChartEmpty message={emptyMessage} periodName={periodName} className={hClass ?? "h-[180px]"} />
         ) : (
           <>
-            <ChartContainer config={config} className={cn("aspect-auto w-full", hClass ? "flex-1 " + growClass : "shrink-0")} style={hStyle}>
-              {children}
-            </ChartContainer>
+            {cloneElement(children, { className: cn("aspect-auto w-full shrink-0", plotClass && cn("grow", plotClass)), style: hStyle })}
             {legendKeys.length > 1 && <ChartLegendList config={config} keys={legendKeys} />}
           </>
         )}

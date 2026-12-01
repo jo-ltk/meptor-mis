@@ -2,38 +2,37 @@
 
 import { createContext, useContext, type ComponentProps, type HTMLAttributes } from "react"
 import { Card } from "@/components/ui/card"
-import { GlassCard } from "@/components/liquid-glass/glass-card"
+import { FrostedCard } from "@/components/frosted-card"
 import { cn } from "@/lib/utils"
 
 const GlassContext = createContext(false)
 
 /**
- * Meptor liquid-glass surface: the vendored GlassCard (see src/components/liquid-glass, MIT, copied verbatim)
- * with the same layout contract as the shadcn Card (gap / padding from --card-spacing) and a subtle teal tint.
- * Without WebGL2 it keeps its CSS frosted look, so it never renders worse than a plain card.
+ * Meptor frosted-glass surface (CSS backdrop blur, see components/frosted-card) with the same layout contract as
+ * the shadcn Card (gap / padding from --card-spacing) and a subtle teal rim.
  */
-export function GlassPanel({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function GlassPanel({ className, children, tint = 0.15, ...rest }: HTMLAttributes<HTMLDivElement> & { tint?: number }) {
   return (
-    <GlassCard
+    <FrostedCard
       data-slot="card"
-      tint={0.15}
+      tint={tint}
       blur={3}
-      live
-      optics={{ borderColor: "#d9f0ee" }}
+      rim={{ color: "#d9f0ee" }}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]",
+        // Solid white (card colour in dark mode) so dashboard cards stand out from the tinted backdrop; callers may override.
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl bg-white py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] dark:bg-card md:[--card-spacing:--spacing(5)]",
         className
       )}
       {...rest}
     >
       {children}
-    </GlassCard>
+    </FrostedCard>
   )
 }
 
 /**
- * Wraps the dashboard: turns every SurfaceCard inside into glass and lays Meptor-teal light behind the page
- * (a fixed layer, so it also sits behind the glass sidebar). Glass only looks like glass when there is colour to bend.
+ * Wraps the dashboard: turns every SurfaceCard inside into frosted glass and lays Meptor-teal light behind the page
+ * (a fixed layer, so it also sits behind the glass sidebar). Frosted glass only reads as glass with colour behind it.
  */
 export function GlassStage({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -46,8 +45,8 @@ export function GlassStage({ children, className }: { children: React.ReactNode;
   )
 }
 
-/** A shadcn Card everywhere, liquid glass when rendered inside a GlassStage (the dashboard). */
-export function SurfaceCard(props: ComponentProps<typeof Card>) {
+/** A shadcn Card everywhere, frosted glass when rendered inside a GlassStage (the dashboard). */
+export function SurfaceCard({ tint, ...props }: ComponentProps<typeof Card> & { /** Glass tint (0–1) when inside a GlassStage. */ tint?: number }) {
   const glass = useContext(GlassContext)
-  return glass ? <GlassPanel {...(props as HTMLAttributes<HTMLDivElement>)} /> : <Card {...props} />
+  return glass ? <GlassPanel tint={tint} {...(props as HTMLAttributes<HTMLDivElement>)} /> : <Card {...props} />
 }

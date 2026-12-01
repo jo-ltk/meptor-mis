@@ -43,7 +43,8 @@ function Compared({ value, previous, noun }: { value: number; previous: number; 
 
 function PlatformCard({ label, platform, f, noun, quiet = false }: { label: string; platform?: Platform; f: PlatformFigures; noun: Noun; quiet?: boolean }) {
   return (
-    <article className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border p-4 sm:gap-3 sm:p-5", quiet ? "bg-muted/40" : "bg-card shadow-card")}>
+    // Every card is white; "quiet" (Other, All sources) only softens the heading and value size, never the background.
+    <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-4 shadow-card sm:gap-3 sm:p-5">
       <h3 className={cn("text-label font-semibold", quiet ? "text-muted-foreground" : "text-foreground")}>{platform ? <PlatformLabel platform={platform} label={label} /> : label}</h3>
       <div className="grid gap-1">
         <p className={cn("tabular-nums", quiet ? "text-kpi-sm" : "text-kpi")}>
