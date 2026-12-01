@@ -20,8 +20,34 @@ No data, table, permission or RLS policy is touched, and no source is deleted.
 
 ## Navigation
 
-Dashboard · Candidate Leads · Employer Leads · HR Services · Income Generation · Weekly MIS · Monthly MIS ·
-Excel Imports / Exports (+ import history, reports, Administration).
+Dashboard · Weekly MIS · Monthly MIS · Candidate Leads · Employer Leads · Other HR Services · Income Generation ·
+Meta Ads · Google Ads · Excel Imports · Import history · Reports and exports · Administration (User management,
+Settings, Audit logs, Archived records).
+
+BD dashboard, Companies, Enquiries, Follow-ups, Quotations, Work orders, Invoices and Payments are left out of this menu
+only. Their code, routes (the proxy still refuses the BD ones in this profile) and records are untouched.
+
+## Income Generation: two sections (`?section=recruitment|hr`)
+
+- **Recruitment Income**: candidate and employer income, income / invoice / payment dates, targets, shortfall reasons and suggestions.
+- **HR Service Income**: company income, payment details, consultant budgets, feedback and suggestions.
+
+`incomeSummary(m, range, types)` scopes every figure of a section to its own income types; the Excel export takes `&section=`.
+
+## Meta Ads and Google Ads (`/meta-ads`, `/google-ads`)
+
+One shared module (`ads-module.tsx` + `LeadModule platform=…`), tabs Candidate Leads / Employer Leads / HR Services
+(`LinkTabs`, a ui-sdk Tabs wrapper in `src/components/sdk/`). Separation is structural: `loadEngine({ platform })` hands the
+reporting engine only that platform's leads and stage history (no income), so counts, conversion rates, stages,
+follow-ups, charts and filters cannot include the other platform or Other. Exports take `&platform=`; imports opened from
+a module (`/imports?platform=meta|google`) refuse rows whose source belongs to another platform (`wrong_platform`).
+**Other** (Website, Referral, Walk-in, Other…) stays its own category, visible next to Google and Meta in the Candidate /
+Employer / HR lead pages and Weekly / Monthly MIS, and is part of neither Ads module.
+
+## Notes / Remarks
+
+The workbook's "Other" column maps to the editable Notes field (`leads.notes`; labelled Remarks for HR services); the import
+also accepts "Other" / "Other notes" as a header for it.
 
 ## What was added (migration `0016_client_mis`, additive)
 

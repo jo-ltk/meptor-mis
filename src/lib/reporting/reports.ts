@@ -549,33 +549,45 @@ export function monthly(m: MisEngine, month: ISODate) {
 export type MonthlyReport = ReturnType<typeof monthly>
 
 // ───────────────────────────── income module
-export function incomeSummary(m: MisEngine, r: Range) {
-  const byCurrency = m.currencies().map((c) => ({
-    currency: c,
-    proposed: m.byStatus("proposed", r, null, c),
-    expected: m.byStatus("expected", r, null, c),
-    invoiced: m.invoiced(r, null, c),
-    collected: m.collected(r, null, c),
-    outstanding: m.outstanding(m.refDate(r), null, c),
-    target: m.target(r, null, c),
-    achievement: pct(m.collected(r, null, c), m.target(r, null, c)),
-    shortfall: m.target(r, null, c) ? Math.max(m.target(r, null, c) - m.collected(r, null, c), 0) : null,
-    byType: INCOME_TYPES.map((t) => ({
-      type: t,
-      label: INCOME_TYPE_LABEL[t],
-      collected: m.collected(r, t, c),
-      invoiced: m.invoiced(r, t, c),
-      target: m.target(r, t, c),
-      achievement: pct(m.collected(r, t, c), m.target(r, t, c)),
-    })),
-  }))
+/**
+ * Income figures per currency. `types` limits every number (headline, by type, trends) to those income types: the
+ * Income Generation page uses it for its Recruitment Income (candidate + employer) and HR Service Income sections, so a
+ * section never includes the other's money. Omitted = all income, exactly as before.
+ */
+export function incomeSummary(m: MisEngine, r: Range, types?: readonly IncomeType[]) {
+  const scoped = types && types.length ? [...types] : null
+  const sum = (fn: (t: IncomeType | null) => number) => Math.round((scoped ? scoped.reduce((a, t) => a + fn(t), 0) : fn(null)) * 100) / 100
+  const currencies = m.currencies().filter((c) => !scoped || m.income.some((i) => scoped.includes(i.type) && i.currency === c) || m.targets.some((x) => x.currency === c && x.incomeType !== "all" && scoped.includes(x.incomeType)))
+  const byCurrency = currencies.map((c) => {
+    const collected = sum((t) => m.collected(r, t, c))
+    const target = sum((t) => m.target(r, t, c))
+    return {
+      currency: c,
+      proposed: sum((t) => m.byStatus("proposed", r, t, c)),
+      expected: sum((t) => m.byStatus("expected", r, t, c)),
+      invoiced: sum((t) => m.invoiced(r, t, c)),
+      collected,
+      outstanding: sum((t) => m.outstanding(m.refDate(r), t, c)),
+      target,
+      achievement: pct(collected, target),
+      shortfall: target ? Math.max(target - collected, 0) : null,
+      byType: (scoped ?? INCOME_TYPES).map((t) => ({
+        type: t,
+        label: INCOME_TYPE_LABEL[t],
+        collected: m.collected(r, t, c),
+        invoiced: m.invoiced(r, t, c),
+        target: m.target(r, t, c),
+        achievement: pct(m.collected(r, t, c), m.target(r, t, c)),
+      })),
+    }
+  })
   const months = monthsBetween(r.from, r.to)
   const monthly = months.map((ms) => {
     const mr = monthRange(ms)
     const row: Record<string, string | number> = { label: formatMonth(ms) }
-    for (const c of m.currencies()) {
-      row[`collected_${c}`] = m.collected(mr, null, c)
-      row[`target_${c}`] = m.target(mr, null, c)
+    for (const c of currencies) {
+      row[`collected_${c}`] = sum((t) => m.collected(mr, t, c))
+      row[`target_${c}`] = sum((t) => m.target(mr, t, c))
     }
     return row
   })
@@ -583,10 +595,10 @@ export function incomeSummary(m: MisEngine, r: Range) {
     .slice(-26)
     .map((w) => {
       const row: Record<string, string | number> = { label: formatDate(w.from).slice(0, 6) }
-      for (const c of m.currencies()) row[`collected_${c}`] = m.collected(w, null, c)
+      for (const c of currencies) row[`collected_${c}`] = sum((t) => m.collected(w, t, c))
       return row
     })
-  return { byCurrency, monthly, weekly: weeklyRows, currencies: m.currencies() }
+  return { byCurrency, monthly, weekly: weeklyRows, currencies }
 }
 
 export function isInPeriod(d: ISODate | null, r: Range) {

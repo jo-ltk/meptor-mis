@@ -9,7 +9,7 @@ import type { AppSettings } from "@/lib/config/defaults"
 import { MisEngine, type RLead } from "./engine"
 import type { ConsultantBudgetInput } from "./client"
 
-export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; settings?: AppSettings; dataMode?: "live" | "demo" } = {}) {
+export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; settings?: AppSettings; dataMode?: "live" | "demo"; platform?: Platform } = {}) {
   // Callers that already read the settings pass them in: two fewer queries before the main batch.
   const [settings, dataMode] = await Promise.all([opts.settings ?? getSettings(db), opts.dataMode ?? getDataMode(db)])
   // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
@@ -27,9 +27,12 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
     db.select().from(s.exchangeRates),
     db.select({ d: max(s.importBatches.reportingDate) }).from(s.importBatches).where(and(eq(s.importBatches.status, "committed"), eq(s.importBatches.isDemo, demoFlag))),
   ])
+  // Scoped load (Meta Ads / Google Ads modules): only that platform's leads and stage history reach the engine, and no
+  // income, so no figure of one ad platform can include another's. Other stays a separate category.
+  const scope = opts.platform ?? null
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
-  const leads: RLead[] = leadRows.map((l) => {
+  const leads: RLead[] = leadRows.filter((l) => !scope || l.platform === scope).map((l) => {
     const h = hr.get(l.id)
     return {
       id: l.id,
@@ -55,6 +58,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
       followUpStatus: h?.followUpStatus ?? null,
     }
   })
+  const leadIds = new Set(leads.map((l) => l.id))
   return new MisEngine({
     stages: stages.map((x) => ({
       id: x.id,
@@ -68,8 +72,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
       isActive: x.isActive,
     })),
     leads,
-    events: events.map((e) => ({ leadId: e.leadId, stageId: e.stageId, source: e.eventSource as EventSource, date: e.eventDate, observedFrom: e.observedFrom })),
-    income: income.map((i) => ({
+    events: events.filter((e) => !scope || leadIds.has(e.leadId)).map((e) => ({ leadId: e.leadId, stageId: e.stageId, source: e.eventSource as EventSource, date: e.eventDate, observedFrom: e.observedFrom })),
+    income: (scope ? [] : income).map((i) => ({
       id: i.id,
       externalId: i.externalId,
       type: i.incomeType as IncomeType,
@@ -81,8 +85,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
       relatedLeadId: i.relatedLeadId,
       consultantId: i.consultantId,
     })),
-    payments: payments.map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
-    targets: targets.map((t) => ({
+    payments: (scope ? [] : payments).map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
+    targets: (scope ? [] : targets).map((t) => ({
       periodType: t.periodType as "month" | "quarter" | "year",
       periodStart: t.periodStart,
       incomeType: t.incomeType as IncomeType | "all",

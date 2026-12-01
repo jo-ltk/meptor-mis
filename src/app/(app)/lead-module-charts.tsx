@@ -12,6 +12,7 @@ export function LeadModuleCharts({
   distribution,
   title,
   periodName,
+  adsLabel = null,
 }: {
   funnelRows: FunnelRow[]
   enquiries: number
@@ -20,6 +21,8 @@ export function LeadModuleCharts({
   distribution: { label: string; count: number }[]
   title: string
   periodName?: string
+  /** Set on the Meta Ads / Google Ads pages: one platform only, split by lead source instead of by platform. */
+  adsLabel?: string | null
 }) {
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -29,17 +32,21 @@ export function LeadModuleCharts({
         rows={funnelRows}
         periodName={periodName}
       />
-      <DonutChart title="Google versus Meta" description="Enquiries in the period by source" centerLabel="enquiries" data={platforms} periodName={periodName} />
+      <DonutChart title={adsLabel ? `${adsLabel} sources` : "Google versus Meta"} description={adsLabel ? "Enquiries in the period by lead source" : "Enquiries in the period by source"} centerLabel="enquiries" data={platforms} periodName={periodName} />
       <BarsChart
         title="Enquiry trend"
-        description="By enquiry date and source"
+        description={adsLabel ? "By enquiry date" : "By enquiry date and source"}
         stacked
         data={trend}
-        series={[
-          { key: "google", label: "Google", color: 1 },
-          { key: "meta", label: "Meta", color: 2 },
-          { key: "other", label: "Other", color: 4 },
-        ]}
+        series={
+          adsLabel
+            ? [{ key: "count", label: adsLabel, color: 1 }]
+            : [
+                { key: "google", label: "Google", color: 1 },
+                { key: "meta", label: "Meta", color: 2 },
+                { key: "other", label: "Other", color: 4 },
+              ]
+        }
         periodName={periodName}
       />
       <BarsChart

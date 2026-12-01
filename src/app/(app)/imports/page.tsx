@@ -32,6 +32,7 @@ async function Content({ searchParams }: Props) {
   const sp = await searchParams
   const [cfg, settings] = await withUserContext(user.id, () => Promise.all([getConfig(), getSettings()]))
   const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"
+  const platformScope = sp.platform === "meta" || sp.platform === "google" ? sp.platform : null
   return (
     <PageContainer>
       <PageHero
@@ -56,6 +57,7 @@ async function Content({ searchParams }: Props) {
       <ImportWizard
         today={todayFn(settings.timeZone)}
         initialType={type}
+        platformScope={platformScope}
         canMapValues={can(user.role, "mappings:manage")}
         stages={cfg.stageRows.filter((s) => s.isActive).map((s) => ({ id: s.id, leadType: s.leadType, label: s.label }))}
         sources={cfg.sourceRows.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name }))}

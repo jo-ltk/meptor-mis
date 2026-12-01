@@ -15,7 +15,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { daysBetween, formatDate, formatRangeShort, inRange } from "@/lib/dates"
-import { LEAD_TYPE_LABEL, PLATFORM_LABEL, PLATFORMS, type LeadType } from "@/lib/domain"
+import { LEAD_TYPE_LABEL, PAID_PLATFORM_LABEL, PLATFORM_LABEL, PLATFORMS, type LeadType, type Platform } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, PRESETS, type SearchParams } from "@/lib/period"
@@ -43,12 +43,20 @@ const META: Record<LeadType, { title: string; description: string; plural: strin
   },
 }
 
-export async function LeadModule({ type, searchParams, path }: { type: LeadType; searchParams: Promise<SearchParams>; path: string }) {
-  const ctx = await reportContext(searchParams)
+type AdsPlatform = Exclude<Platform, "other">
+
+/**
+ * One lead list + analytics page. Without `platform` it covers every source (Google, Meta and Other side by side).
+ * With `platform` ("meta" | "google") the engine itself only receives that platform's leads, so every count, rate,
+ * chart, filter and export on the page belongs to that ad platform alone; nothing of the other platform or of Other
+ * can leak in. `intro` renders under the hero (the Ads pages put their lead-type tabs there).
+ */
+export async function LeadModule({ type, searchParams, path, platform, intro }: { type: LeadType; searchParams: Promise<SearchParams>; path: string; platform?: AdsPlatform; intro?: React.ReactNode }) {
+  const ctx = await reportContext(searchParams, { platform })
   const m = ctx.engine
   const r = ctx.range
   const meta = META[type]
-  const f = funnel(m, r, type)
+  const f = funnel(m, r, type, { platform })
   const won = m.wonStage(type)
   const wonCount = won ? m.reached(r, won).length : 0
   const scope = first(ctx.sp.scope) === "all" ? "all" : "period"
@@ -76,12 +84,22 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
     }
   })
 
-  const trend = bucketRanges(r, ctx.settings.weekStartDay).map((b) => ({
-    label: b.label,
-    google: m.enquiries(b.range, { type, platform: "google" }).length,
-    meta: m.enquiries(b.range, { type, platform: "meta" }).length,
-    other: m.enquiries(b.range, { type, platform: "other" }).length,
-  }))
+  const trend: Record<string, string | number>[] = bucketRanges(r, ctx.settings.weekStartDay).map((b): Record<string, string | number> =>
+    platform
+      ? { label: b.label, count: m.enquiries(b.range, { type, platform }).length }
+      : {
+          label: b.label,
+          google: m.enquiries(b.range, { type, platform: "google" }).length,
+          meta: m.enquiries(b.range, { type, platform: "meta" }).length,
+          other: m.enquiries(b.range, { type, platform: "other" }).length,
+        },
+  )
+  // Within one ad platform the split that matters is the lead source (e.g. Facebook, Instagram).
+  const sourceCounts = new Map<string, number>()
+  if (platform) for (const l of m.enquiries(r, { type, platform })) sourceCounts.set(l.sourceName ?? "Source not recorded", (sourceCounts.get(l.sourceName ?? "Source not recorded") ?? 0) + 1)
+  const sourceRows = [...sourceCounts].sort((a, b) => b[1] - a[1]).map(([label, value], i) => ({ key: label, label, value, color: ((i % 5) + 1) as 1 | 2 | 3 | 4 | 5 }))
+  const adsLabel = platform ? PAID_PLATFORM_LABEL[platform] : null
+  const importHref = platform ? `/imports?platform=${platform}` : "/imports"
   const distribution = m.stageDistribution(type).map((d) => ({ label: d.stage.label, count: d.count }))
   const hasAny = m.leadsOf({ type }).length > 0
   const q = (extra: Record<string, string>) => {
@@ -99,7 +117,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
     <PageContainer>
       <PageHero
         eyebrow={periodName}
-        title={meta.title}
+        title={adsLabel ? `${adsLabel} · ${meta.title}` : meta.title}
         chips={
           <>
             <DataFreshness imports={ctx.imports} today={ctx.today} />
@@ -119,8 +137,13 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                 Add {type === "employer" ? "employer" : "HR service"}
               </Button>
             )}
+            {platform && ctx.canImport && (
+              <Button nativeButton={false} size="lg" variant="outline" render={<Link href={importHref} />}>
+                Import Excel
+              </Button>
+            )}
             {ctx.canExport && hasAny && (
-              <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}&format=xlsx`} />}>
+              <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}${platform ? `&platform=${platform}` : ""}&format=xlsx`} />}>
                 <DownloadIcon />
                 Export Excel
               </Button>
@@ -128,11 +151,20 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
           </div>
         }
       />
+      {intro}
       {!hasAny ? (
-        <NoDataEmpty canImport={ctx.canImport} what={meta.plural} />
+        <NoDataEmpty canImport={ctx.canImport} what={adsLabel ? `${adsLabel} ${meta.plural}` : meta.plural} />
       ) : (
         <>
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{meta.description}</p>
+          {platform ? (
+            <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <KpiCard label={`${adsLabel} enquiries`} icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
+              <KpiCard label={won ? `${won.label} in period` : "Conversions"} icon={CircleCheckIcon} value={formatInt(wonCount)} comparison={<>Reached the final stage</>} />
+              <KpiCard label="Conversion rate" value={formatPct(pct(wonCount, total))} comparison={<>Conversions ÷ enquiries, {adsLabel} only</>} footer={[{ label: "Lost", value: formatInt(f.lost) }, { label: "Open now", value: formatInt(f.open) }]} />
+              <KpiCard label="Overdue follow-ups" value={formatInt(overdue.size)} comparison={<>{adsLabel} leads, latest data</>} />
+            </section>
+          ) : (
           <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
             <KpiCard
@@ -168,6 +200,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               ]}
             />
           </section>
+          )}
           <p className="-mt-2 text-caption text-muted-foreground">
             <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
             {basisNote(f.basis)}
@@ -177,24 +210,29 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
             funnelRows={f.rows}
             enquiries={f.enquiries.total}
             trend={trend}
-            platforms={PLATFORMS.map((p) => ({ key: p, label: PLATFORM_LABEL[p], value: f.enquiries[p], color: p === "google" ? 1 : p === "meta" ? 2 : 4 }))}
+            platforms={platform ? sourceRows : PLATFORMS.map((p) => ({ key: p, label: PLATFORM_LABEL[p], value: f.enquiries[p], color: p === "google" ? 1 : p === "meta" ? 2 : 4 }))}
+            adsLabel={adsLabel}
             distribution={distribution}
             periodName={periodName}
           />
           <Card>
             <CardHeader>
               <CardTitle>Stage-wise counts and conversion</CardTitle>
-              <CardDescription>Counts by source; conversion % compares each stage with enquiries and with the stage before.</CardDescription>
+              <CardDescription>{platform ? `${adsLabel} leads only; conversion % compares each stage with enquiries and with the stage before.` : "Counts by source; conversion % compares each stage with enquiries and with the stage before."}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Stage</TableHead>
-                    <TableHead className="text-right">Google Ads</TableHead>
-                    <TableHead className="text-right">Meta Ads</TableHead>
-                    <TableHead className="text-right">Other</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
+                    {!platform && (
+                      <>
+                        <TableHead className="text-right">Google Ads</TableHead>
+                        <TableHead className="text-right">Meta Ads</TableHead>
+                        <TableHead className="text-right">Other</TableHead>
+                      </>
+                    )}
+                    <TableHead className="text-right">{adsLabel ?? "Total"}</TableHead>
                     <TableHead className="text-right">% of enquiries</TableHead>
                     <TableHead className="text-right">% of previous stage</TableHead>
                   </TableRow>
@@ -202,9 +240,13 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                 <TableBody>
                   <TableRow className="font-semibold">
                     <TableCell>Total enquiries</TableCell>
-                    <TableCell className="text-right">{formatInt(f.enquiries.google)}</TableCell>
-                    <TableCell className="text-right">{formatInt(f.enquiries.meta)}</TableCell>
-                    <TableCell className="text-right">{formatInt(f.enquiries.other)}</TableCell>
+                    {!platform && (
+                      <>
+                        <TableCell className="text-right">{formatInt(f.enquiries.google)}</TableCell>
+                        <TableCell className="text-right">{formatInt(f.enquiries.meta)}</TableCell>
+                        <TableCell className="text-right">{formatInt(f.enquiries.other)}</TableCell>
+                      </>
+                    )}
                     <TableCell className="text-right">{formatInt(f.enquiries.total)}</TableCell>
                     <TableCell className="text-right">100.0%</TableCell>
                     <TableCell className="text-right text-muted-foreground">—</TableCell>
@@ -212,9 +254,13 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                   {f.rows.map((row) => (
                     <TableRow key={row.stageId}>
                       <TableCell className="pl-8 whitespace-normal text-muted-foreground">{row.label}</TableCell>
-                      <TableCell className="text-right">{formatInt(row.google)}</TableCell>
-                      <TableCell className="text-right">{formatInt(row.meta)}</TableCell>
-                      <TableCell className="text-right">{formatInt(row.other)}</TableCell>
+                      {!platform && (
+                        <>
+                          <TableCell className="text-right">{formatInt(row.google)}</TableCell>
+                          <TableCell className="text-right">{formatInt(row.meta)}</TableCell>
+                          <TableCell className="text-right">{formatInt(row.other)}</TableCell>
+                        </>
+                      )}
                       <TableCell className="text-right font-semibold">{formatInt(row.total)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatPct(row.pctOfEnquiries)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatPct(row.pctOfPrevious)}</TableCell>
@@ -222,7 +268,7 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
                   ))}
                   <TableRow>
                     <TableCell className="pl-8 text-muted-foreground">Lost / not converted</TableCell>
-                    <TableCell colSpan={3} />
+                    {!platform && <TableCell colSpan={3} />}
                     <TableCell className="text-right font-semibold">{formatInt(f.lost)}</TableCell>
                     <TableCell colSpan={2} />
                   </TableRow>
@@ -230,8 +276,8 @@ export async function LeadModule({ type, searchParams, path }: { type: LeadType;
               </Table>
             </CardContent>
           </Card>
-          {type === "employer" && <EmployerExtras ctx={ctx} />}
-          {type === "hr_service" && <HrExtras ctx={ctx} />}
+          {type === "employer" && <EmployerExtras ctx={ctx} path={path} ads={Boolean(platform)} />}
+          {type === "hr_service" && <HrExtras ctx={ctx} platform={platform} />}
           <Card>
             <CardHeader className="max-sm:grid-cols-1!">
               <CardTitle className="text-section-title">{meta.title}</CardTitle>
@@ -276,7 +322,7 @@ function CountBadges({ rows, empty }: { rows: { label: string; count: number }[]
 }
 
 /** Positions required, recruitment / placement status and the largest requirements of the employers enquired in the period. */
-function EmployerExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
+function EmployerExtras({ ctx, path, ads }: { ctx: Awaited<ReturnType<typeof reportContext>>; path: string; ads: boolean }) {
   const e = employerPerformance(ctx.engine, ctx.range)
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -319,7 +365,7 @@ function EmployerExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>
                 {e.employers.map((x) => (
                   <TableRow key={x.id}>
                     <TableCell className="max-w-48 truncate font-medium">
-                      <Link href={`/employers?scope=all&lead=${x.id}`} className="hover:underline">
+                      <Link href={`${path}?${ads ? "tab=employer&" : ""}scope=all&lead=${x.id}`} className="hover:underline">
                         {x.name}
                       </Link>
                     </TableCell>
@@ -342,7 +388,7 @@ function EmployerExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>
   )
 }
 
-function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
+function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportContext>>; platform?: AdsPlatform }) {
   const m = ctx.engine
   const r = ctx.range
   const status = hrServiceStatus(m, r)
@@ -350,7 +396,7 @@ function HrExtras({ ctx }: { ctx: Awaited<ReturnType<typeof reportContext>> }) {
   const reasons = nonConversion(m, r, "hr_service")
   const due = m.followUpsDue(r, { type: "hr_service" })
   const over = m.followUpsOverdue(r, { type: "hr_service" })
-  const sources = PLATFORMS.map((p) => {
+  const sources = (platform ? [platform] : [...PLATFORMS]).map((p) => {
     const e = m.enquiries(r, { type: "hr_service", platform: p }).length
     const won = m.wonStage("hr_service")
     const c = won ? m.reached(r, won, { platform: p }).length : 0

@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   ArchiveIcon,
   BanknoteIcon,
+  MegaphoneIcon,
+  TargetIcon,
   BriefcaseBusinessIcon,
   Building2Icon,
   CalendarDaysIcon,
@@ -83,6 +85,8 @@ export const ICONS: Record<string, LucideIcon> = {
   archive: ArchiveIcon,
   "user-plus": UserPlusIcon,
   banknote: BanknoteIcon,
+  megaphone: MegaphoneIcon,
+  target: TargetIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }

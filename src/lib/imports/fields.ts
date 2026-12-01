@@ -86,7 +86,7 @@ const common = {
     lookup: "non_conversion_reason",
     aliases: ["lost reason", "reason", "reason for non conversion", "drop reason"],
   },
-  notes: { key: "notes", label: "Notes", type: "text", aliases: ["remarks", "comments", "comment", "note"], template: true },
+  notes: { key: "notes", label: "Notes", type: "text", aliases: ["remarks", "comments", "comment", "note", "other", "others", "other notes", "other / notes", "other/notes"], template: true },
 } satisfies Record<string, FieldDef>
 
 export const FIELDS: Record<DataType, FieldDef[]> = {

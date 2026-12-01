@@ -2,13 +2,13 @@
  * Report exports: /api/exports/weekly?week=…, /monthly?month=…, /leads?type=…, /income, /bd-balances
  * format=xlsx (default) | csv. Requires the reports:export permission. Every export is audit-logged.
  */
-import { and, asc, eq, isNull, or } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { formatDate, formatMonth, monthRange, today as todayFn } from "@/lib/dates"
-import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, isLeadType, LEAD_TYPE_LABEL, PLATFORM_LABEL, type IncomeStatus, type IncomeType, type Platform } from "@/lib/domain"
+import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, isLeadType, LEAD_TYPE_LABEL, PAID_PLATFORM_LABEL, PLATFORM_LABEL, type IncomeStatus, type IncomeType, type Platform } from "@/lib/domain"
 import { fileResponse, toCsv, toXlsx, type SheetSpec } from "@/lib/export"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
@@ -61,18 +61,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     } else if (report === "leads") {
       const type = url.searchParams.get("type") ?? ""
       if (!isLeadType(type)) return Response.json({ error: "Unknown lead type." }, { status: 400 })
+      // Meta Ads / Google Ads modules export only their own platform's leads; no platform = every source.
+      const platformParam = url.searchParams.get("platform")
+      const platform = platformParam === "meta" || platformParam === "google" ? platformParam : null
+      if (platformParam && !platform) return Response.json({ error: "Unknown platform." }, { status: 400 })
       const rows = await getDb()
         .select({ l: s.leads, stage: s.stageDefinitions.label, source: s.leadSources.name, hr: s.hrServiceLeads })
         .from(s.leads)
         .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
         .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
         .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter), isNull(s.leads.archivedAt)))
+        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter), isNull(s.leads.archivedAt), platform ? eq(s.leads.platform, platform) : undefined))
         .orderBy(asc(s.leads.enquiryDate))
       sheets = [
         {
           name: LEAD_TYPE_LABEL[type],
-          title: `${LEAD_TYPE_LABEL[type]} leads`,
+          title: `${platform ? `${PAID_PLATFORM_LABEL[platform]} – ` : ""}${LEAD_TYPE_LABEL[type]} leads`,
           notes: [stamp],
           columns: [
             { key: "externalId", header: "Record ID" },
@@ -129,10 +133,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
           })),
         },
       ]
-      name = `Meptor ${LEAD_TYPE_LABEL[type]} leads ${today}`
+      name = `Meptor ${platform ? `${PAID_PLATFORM_LABEL[platform]} ` : ""}${LEAD_TYPE_LABEL[type]} leads ${today}`
     } else if (report === "income") {
       const db = getDb()
-      const entries = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.isDemo, demoFilter)).orderBy(asc(s.incomeEntries.incomeDate))
+      // ?section=recruitment (candidate + employer income) or hr (HR service income): the two Income Generation sections.
+      const sectionParam = url.searchParams.get("section")
+      const sectionTypes = sectionParam === "recruitment" ? ["candidate", "employer"] : sectionParam === "hr" ? ["hr_service"] : null
+      if (sectionParam && !sectionTypes) return Response.json({ error: "Unknown income section." }, { status: 400 })
+      const entries = await db.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.isDemo, demoFilter), sectionTypes ? inArray(s.incomeEntries.incomeType, sectionTypes) : undefined)).orderBy(asc(s.incomeEntries.incomeDate))
       const consultantNames = new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.id, u.email]))
       const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
       const byEntry = new Map<string, typeof pays>()

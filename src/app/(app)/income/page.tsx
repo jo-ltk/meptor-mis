@@ -4,7 +4,8 @@ import { asc, desc, eq } from "drizzle-orm"
 import { DownloadIcon, InfoIcon, WalletIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { DataFreshness } from "@/components/data-freshness"
-import { NoDataEmpty } from "@/components/empty-state"
+import { EmptyState, NoDataEmpty } from "@/components/empty-state"
+import { LinkTabs } from "@/components/sdk/link-tabs"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -17,12 +18,12 @@ import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { formatRangeShort, inRange } from "@/lib/dates"
-import { INCOME_TYPE_LABEL } from "@/lib/domain"
+import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { can } from "@/lib/permissions"
-import { PRESETS, type SearchParams } from "@/lib/period"
+import { first, PRESETS, type SearchParams } from "@/lib/period"
 import { incomeSummary } from "@/lib/reporting/reports"
 import { withUserContext } from "@/db/rls"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
@@ -33,6 +34,12 @@ export const metadata: Metadata = { title: "Income and targets" }
 const TITLE = () => (clientProfile() === "recruitment" ? "Income Generation" : "Income and targets")
 
 type Props = { searchParams: Promise<SearchParams> }
+
+/** The client workbook has two income sections; each one only ever contains its own income types. */
+const SECTIONS = {
+  recruitment: { label: "Recruitment Income", types: ["candidate", "employer"] as const satisfies readonly IncomeType[] },
+  hr: { label: "HR Service Income", types: ["hr_service"] as const satisfies readonly IncomeType[] },
+}
 
 export default function IncomePage(props: Props) {
   return (
@@ -45,8 +52,19 @@ export default function IncomePage(props: Props) {
 async function Content({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
   const m = ctx.engine
-  const sum = incomeSummary(m, ctx.range)
-  const targetRows = await withUserContext(ctx.user.id, () => getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart)))
+  const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
+  const types: readonly IncomeType[] = SECTIONS[section].types
+  const sum = incomeSummary(m, ctx.range, types)
+  const tabHref = (value: string) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string" && k !== "section") p.set(k, v)
+    p.set("section", value)
+    return `/income?${p}`
+  }
+  // A target for "all income" belongs to both sections; typed targets only to their own.
+  const inSection = (t: string) => t === "all" || (types as readonly string[]).includes(t)
+  const allTargetRows = await withUserContext(ctx.user.id, () => getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart)))
+  const targetRows = allTargetRows.filter((t) => inSection(t.incomeType))
   const [allUsers, budgetRows] = await withUserContext(ctx.user.id, async () => {
     const db = getDb()
     return Promise.all([
@@ -63,12 +81,13 @@ async function Content({ searchParams }: Props) {
   const shownBudgets = budgets.filter((b) => inRange(b.periodStart, ctx.range))
   const leadExt = new Map(m.leads.map((l) => [l.id, l.externalId ?? l.name]))
   const consultantOf = new Map(m.income.map((i) => [i.id, i.consultantId ?? null]))
-  const progressRows = targetProgress(m, ctx.range).map((p, i) => ({ ...p, id: targetRows.find((t) => t.periodStart === p.periodStart && t.periodType === p.periodType && t.incomeType === p.incomeType && t.currency === p.currency)?.id ?? String(i) }))
+  const progressRows = targetProgress(m, ctx.range).filter((p) => inSection(p.incomeType)).map((p, i) => ({ ...p, id: targetRows.find((t) => t.periodStart === p.periodStart && t.periodType === p.periodType && t.incomeType === p.incomeType && t.currency === p.currency)?.id ?? String(i) }))
   const openIncome = m.income
-    .filter((i) => i.status !== "cancelled")
+    .filter((i) => i.status !== "cancelled" && types.includes(i.type))
     .map((i) => ({ id: i.id, externalId: i.externalId ?? i.id.slice(0, 8), typeLabel: INCOME_TYPE_LABEL[i.type], currency: i.currency, amount: i.amount, paid: Math.round(m.paymentsOf(i.id).reduce((a, p) => a + p.amount, 0) * 100) / 100, related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null }))
     .filter((i) => i.amount - i.paid > 0.004)
   const rows: IncomeRow[] = m.income
+    .filter((i) => types.includes(i.type))
     .filter((i) => inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range))
     .map((i) => {
       const pays = m.paymentsOf(i.id)
@@ -108,8 +127,7 @@ async function Content({ searchParams }: Props) {
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
         action={
           ctx.canExport && hasData ? (
-            // eslint-disable-next-line @next/next/no-html-link-for-pages -- file download from an API route, not page navigation
-            <Button nativeButton={false} size="lg" render={<a href="/api/exports/income?format=xlsx" />}>
+            <Button nativeButton={false} size="lg" render={<a href={`/api/exports/income?format=xlsx&section=${section}`} />}>
               <DownloadIcon />
               Export Excel
             </Button>
@@ -117,10 +135,18 @@ async function Content({ searchParams }: Props) {
         }
       />
       {!hasData ? (
-        <><NoDataEmpty canImport={ctx.canImport} what="income records" />{ctx.canImport&&<IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers}/>}</>
+        <><NoDataEmpty canImport={ctx.canImport} what="income records" />{ctx.canImport&&<IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types}/>}</>
       ) : (
         <>
+          <LinkTabs
+            value={section}
+            label="Income sections"
+            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({ value: k, label: SECTIONS[k].label, href: tabHref(k) }))}
+          />
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
+            {section === "hr"
+              ? "Company income for HR services: income records with their payment details, the consultant budgets, feedback and suggestions. "
+              : "Candidate and employer recruitment income: income and invoice dates, payments, targets, and the reasons and suggestions behind any shortfall. "}
             Collected income is counted on the actual payment date. Expected, proposed and invoiced amounts are shown separately and never counted as collected. Each currency is reported on its own.
           </p>
           {sum.byCurrency.length > 1 && (
@@ -131,6 +157,7 @@ async function Content({ searchParams }: Props) {
               </AlertDescription>
             </Alert>
           )}
+          {sum.byCurrency.length === 0 && <EmptyState title={`No ${SECTIONS[section].label} yet`} description="Add an income record below, or import income from Excel." />}
           {sum.byCurrency.map((c) => (
             <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
               <KpiCard
@@ -190,7 +217,7 @@ async function Content({ searchParams }: Props) {
           <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
           <Card>
             <CardHeader>
-              <CardTitle className="text-section-title">Income records</CardTitle>
+              <CardTitle className="text-section-title">{section === "hr" ? "Company income and payment details" : "Candidate and employer income"}</CardTitle>
               <CardDescription>Records dated, invoiced or paid in the period. Multiple payments per record are supported.</CardDescription>
               {ctx.canImport && (
                 <CardAction>
@@ -199,19 +226,21 @@ async function Content({ searchParams }: Props) {
               )}
             </CardHeader>
             <CardContent>
-              <IncomeTable data={rows} canManage={ctx.canImport} currencies={ctx.settings.currencies} consultants={consultantUsers} />
+              <IncomeTable key={section} data={rows} canManage={ctx.canImport} currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types} />
             </CardContent>
           </Card>
           <TargetReasonsCard canManage={can(ctx.user.role, "targets:manage")} rows={progressRows} />
-          <ConsultantsCard
+          {section === "hr" && <ConsultantsCard
             canManage={can(ctx.user.role, "targets:manage")}
             summary={consultants}
             budgets={shownBudgets}
             consultants={consultantUsers}
             currencies={ctx.settings.currencies}
             defaultMonth={ctx.range.to.slice(0, 7)}
-          />
+          />}
           <TargetsCard
+            key={section}
+            allowedTypes={types}
             canManage={can(ctx.user.role, "targets:manage")}
             currencies={ctx.settings.currencies}
             data={targetRows.map((t) => ({ id: t.id, periodType: t.periodType, periodStart: t.periodStart, incomeType: t.incomeType, currency: t.currency, amount: Number(t.targetAmount), notes: t.notes }))}

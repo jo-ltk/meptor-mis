@@ -17,7 +17,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzl
 import type { Db, DbOrTx, Tx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn, type DateFormat, type ISODate } from "@/lib/dates"
-import { isLeadType, normaliseKey, type DataType, type LeadType } from "@/lib/domain"
+import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
 import { audit } from "@/lib/audit"
 import { FIELDS } from "./fields"
@@ -133,6 +133,8 @@ export type StageParams = {
   columnMap: Record<string, string>
   dateFormat: DateFormat
   defaultCurrency: string | null
+  /** Import started from the Meta Ads / Google Ads module: refuse rows of any other platform. */
+  platformScope?: Platform | null
   reportingDate: ISODate
   userId: string
   /** Re-check an existing staged batch (e.g. after mapping unknown values). */
@@ -150,11 +152,12 @@ type StagedRow = {
   issues: Issue[]
 }
 
-export async function buildContext(db: DbOrTx, dataType: DataType, dateFormat: DateFormat, defaultCurrency: string | null): Promise<ValidationContext> {
+export async function buildContext(db: DbOrTx, dataType: DataType, dateFormat: DateFormat, defaultCurrency: string | null, platformScope: Platform | null = null): Promise<ValidationContext> {
   const [cfg, settings] = await Promise.all([getConfig(db), getSettings(db)])
   const consultants = dataType === "income" ? new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.email.trim().toLowerCase(), u.id])) : undefined
   return {
     consultants,
+    platformScope: isLeadType(dataType) ? platformScope : null,
     dataType,
     dateFormat,
     defaultCurrency: defaultCurrency && settings.currencies.includes(defaultCurrency) ? defaultCurrency : null,
@@ -366,7 +369,7 @@ export async function stageImport(db: Db, p: StageParams) {
   const missing = fields.filter((f) => f.required && !columnMap[f.key] && !(f.type === "currency" && p.defaultCurrency))
   if (missing.length) throw new ImportError(`Please choose a column for: ${missing.map((f) => f.label).join(", ")}.`)
 
-  const ctx = await buildContext(db, p.dataType, p.dateFormat, p.defaultCurrency)
+  const ctx = await buildContext(db, p.dataType, p.dateFormat, p.defaultCurrency, p.platformScope ?? null)
   const staged = await classifyRows(db, ctx, columnMap, sheet.rows)
   const counts = countStatuses(staged)
   const usedHeaders = new Set(Object.values(columnMap))

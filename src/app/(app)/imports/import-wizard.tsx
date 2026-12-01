@@ -61,12 +61,15 @@ export function ImportWizard({
   sources,
   canMapValues,
   initialType,
+  platformScope = null,
 }: {
   today: string
   stages: StageOpt[]
   sources: SourceOpt[]
   canMapValues: boolean
   initialType: DataType
+  /** Opened from Meta Ads / Google Ads: only that platform's leads can be imported. */
+  platformScope?: "meta" | "google" | null
 }) {
   const router = useRouter()
   const [step, setStep] = useState(0)
@@ -188,6 +191,7 @@ export function ImportWizard({
         columnMap,
         dateFormat,
         defaultCurrency,
+        platformScope: isLeadType(dataType) ? platformScope : null,
         reportingDate,
       })
       if (!res.ok) throw new Error(res.error)
@@ -278,7 +282,10 @@ export function ImportWizard({
         <Card>
           <CardHeader>
             <CardTitle>Upload your Excel file</CardTitle>
-            <CardDescription>We will check the data before saving it. Nothing changes in the MIS until you confirm.</CardDescription>
+            <CardDescription>
+              We will check the data before saving it. Nothing changes in the MIS until you confirm.
+              {platformScope && ` This import is for ${platformScope === "meta" ? "Meta" : "Google"} Ads only: rows from any other source are refused.`}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup>

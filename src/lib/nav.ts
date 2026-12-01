@@ -25,6 +25,13 @@ export const NAV: NavGroup[] = [
     items: [{ title: "Other HR services", href: "/hr-services", icon: "handshake", permission: "reports:view" }],
   },
   {
+    label: "Ads",
+    items: [
+      { title: "Meta Ads", href: "/meta-ads", icon: "megaphone", permission: "reports:view" },
+      { title: "Google Ads", href: "/google-ads", icon: "target", permission: "reports:view" },
+    ],
+  },
+  {
     label: "Business Development",
     items: [
       { title: "BD dashboard", href: "/business-development", icon: "briefcase-business", permission: "bd:view" },
@@ -61,13 +68,17 @@ export const NAV: NavGroup[] = [
 
 const ADMIN_GROUP = (): NavGroup => NAV.find((g) => g.label === "Administration")!
 
-/** Navigation of the recruitment-client profile (MEPTOR_CLIENT_PROFILE=recruitment): the client modules + follow-ups + administration. */
+/**
+ * Navigation of the recruitment-client profile (MEPTOR_CLIENT_PROFILE=recruitment): only the client modules + administration.
+ * The BD modules and Follow-ups are left out of the menu only; their routes, code and records are untouched.
+ */
 export const RECRUITMENT_NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" },
-      { title: "Follow-ups", href: "/follow-ups", icon: "history", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/weekly", icon: "calendar-days", permission: "reports:view" },
+      { title: "Monthly MIS", href: "/monthly", icon: "chart-column", permission: "reports:view" },
     ],
   },
   {
@@ -75,21 +86,24 @@ export const RECRUITMENT_NAV: NavGroup[] = [
     items: [
       { title: "Candidate Leads", href: "/candidates", icon: "users", permission: "reports:view" },
       { title: "Employer Leads", href: "/employers", icon: "briefcase-business", permission: "reports:view" },
-      { title: "HR Services", href: "/hr-services", icon: "handshake", permission: "reports:view" },
+      { title: "Other HR Services", href: "/hr-services", icon: "handshake", permission: "reports:view" },
     ],
   },
   {
-    label: "Income and reports",
+    label: "Income",
+    items: [{ title: "Income Generation", href: "/income", icon: "wallet", permission: "reports:view" }],
+  },
+  {
+    label: "Ads",
     items: [
-      { title: "Income Generation", href: "/income", icon: "wallet", permission: "reports:view" },
-      { title: "Weekly MIS", href: "/weekly", icon: "calendar-days", permission: "reports:view" },
-      { title: "Monthly MIS", href: "/monthly", icon: "chart-column", permission: "reports:view" },
+      { title: "Meta Ads", href: "/meta-ads", icon: "megaphone", permission: "reports:view" },
+      { title: "Google Ads", href: "/google-ads", icon: "target", permission: "reports:view" },
     ],
   },
   {
     label: "Data",
     items: [
-      { title: "Excel Imports / Exports", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
+      { title: "Excel Imports", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
       { title: "Import history", href: "/imports/history", icon: "history", permission: "reports:view" },
       { title: "Reports and exports", href: "/reports", icon: "file-down", permission: "reports:export" },
     ],

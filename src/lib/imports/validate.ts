@@ -4,7 +4,7 @@
  * Errors block the row; warnings are shown but the row can be imported.
  */
 import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate } from "@/lib/dates"
-import { isLeadType, normaliseKey, type DataType, type LeadType, type LookupList, type Platform, type StageCategory } from "@/lib/domain"
+import { isLeadType, normaliseKey, PLATFORM_LABEL, type DataType, type LeadType, type LookupList, type Platform, type StageCategory } from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
 import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS } from "@/lib/contact-keys"
 
@@ -31,6 +31,8 @@ export type ValidationContext = {
   lookups: Record<LookupList, string[]>
   today: ISODate
   fyStartMonth: number
+  /** Meta Ads / Google Ads imports: every lead row must come from this platform; rows from any other source are refused. */
+  platformScope?: Platform | null
   /** Income imports only: normalised user e-mail → user id (assigned consultants). */
   consultants?: Map<string, string>
 }
@@ -237,6 +239,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
           out.source_id = src.id
           out.source_name = src.name
           out.platform = src.platform
+          if (ctx.platformScope && src.platform !== ctx.platformScope)
+            add(f, "error", "wrong_platform", `Lead source "${s}" belongs to ${PLATFORM_LABEL[src.platform]}, but this import is for ${PLATFORM_LABEL[ctx.platformScope]} Ads only. Import it from the matching module.`, s)
         }
         break
       }

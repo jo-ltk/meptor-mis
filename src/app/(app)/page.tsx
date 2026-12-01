@@ -48,7 +48,7 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
   )
 }
 
-const QUICK_LINKS = new Set(["/weekly", "/monthly", "/candidates", "/employers", "/hr-services", "/income", "/imports", "/imports/history", "/reports", "/business-development"])
+const QUICK_LINKS = new Set(["/weekly", "/monthly", "/candidates", "/employers", "/hr-services", "/income", "/meta-ads", "/google-ads", "/imports", "/imports/history", "/reports", "/business-development"])
 
 /** Shortcuts for the hero menu, filtered exactly like the sidebar (pages still check permissions on the server). */
 function quickActions(role: Role): QuickActionGroup[] {

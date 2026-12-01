@@ -107,7 +107,8 @@ const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
 /** Paid → success · partly paid / invoiced → warning (money still due) · cancelled → destructive · proposed / expected → neutral. */
 const STATUS_TONE: Record<string, StatusTone> = { paid: "success", partly_paid: "warning", invoiced: "warning", cancelled: "destructive", proposed: "neutral", expected: "neutral" }
 
-export function IncomeTable({ data, canManage = false, currencies = ["INR"], consultants = [] }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[]; consultants?: { id: string; name: string }[] }) {
+export function IncomeTable({ data, canManage = false, currencies = ["INR"], consultants = [], allowedTypes }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[]; consultants?: { id: string; name: string }[]; allowedTypes?: readonly IncomeType[] }) {
+  const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const router=useRouter()
   const [record,setRecord]=useState<IncomeRow|null>(null)
   const [creating,setCreating]=useState(false)
@@ -130,7 +131,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
       emptyMessage="No income records in this period."
       facets={[
         { columnId: "status", title: "Status", options: Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-        { columnId: "type", title: "Income type", options: Object.entries(INCOME_TYPE_LABEL).filter(([v]) => v !== "all").map(([value, label]) => ({ value, label })) },
+        { columnId: "type", title: "Income type", options: Object.entries(INCOME_TYPE_LABEL).filter(([v]) => v !== "all" && (!allowedTypes || (allowedTypes as readonly string[]).includes(v))).map(([value, label]) => ({ value, label })) },
       ]}
       mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
     />
@@ -138,7 +139,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
       <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2">
         <label className="grid gap-1 sm:col-span-2">Record ID<Input name="externalId" required maxLength={180} defaultValue={record?.externalId??""}/></label>
         <label className="grid gap-1">Income date<Input name="incomeDate" type="date" required defaultValue={record?.incomeDate??""}/></label>
-        <label className="grid gap-1">Type<select className="h-9 rounded-md border bg-card px-3" name="incomeType" defaultValue={record?.type??"candidate"}>{(["candidate","employer","hr_service"] as const).map(t=><option key={t} value={t}>{INCOME_TYPE_LABEL[t]}</option>)}</select></label>
+        <label className="grid gap-1">Type<select className="h-9 rounded-md border bg-card px-3" name="incomeType" defaultValue={record?.type??typeOptions[0]}>{typeOptions.map(t=><option key={t} value={t}>{INCOME_TYPE_LABEL[t]}</option>)}</select></label>
         <label className="grid gap-1">Status<select className="h-9 rounded-md border bg-card px-3" name="status" defaultValue={record?.status??"proposed"}>{Object.entries(INCOME_STATUS_LABEL).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="grid gap-1">Total amount<Input name="amount" type="number" min="0.01" step="0.01" required defaultValue={record?.amount??""}/></label>
         <label className="grid gap-1">Currency<select className="h-9 rounded-md border bg-card px-3" name="currency" defaultValue={record?.currency??currencies[0]}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>
@@ -162,12 +163,13 @@ const targetForm = z.object({
 })
 type TargetForm = z.infer<typeof targetForm>
 
-export function TargetsCard({ data, currencies, canManage }: { data: TargetRow[]; currencies: string[]; canManage: boolean }) {
+export function TargetsCard({ data, currencies, canManage, allowedTypes }: { data: TargetRow[]; currencies: string[]; canManage: boolean; allowedTypes?: readonly IncomeType[] }) {
+  const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter((t) => t === "all" || !allowedTypes || allowedTypes.includes(t))
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const form = useForm<TargetForm>({
     resolver: zodResolver(targetForm),
-    defaultValues: { periodType: "month", periodStart: "", incomeType: "employer", currency: currencies[0] ?? "INR", targetAmount: "", notes: "" },
+    defaultValues: { periodType: "month", periodStart: "", incomeType: targetTypes[0] === "all" ? "employer" : targetTypes[0], currency: currencies[0] ?? "INR", targetAmount: "", notes: "" },
   })
   const columns: ColumnDef<TargetRow, unknown>[] = [
     { accessorKey: "periodStart", header: ({ column }) => <SortHeader column={column} title="Period" />, cell: ({ row }) => (row.original.periodType === "month" ? formatMonth(row.original.periodStart) : `${row.original.periodType} from ${formatDate(row.original.periodStart)}`), meta: { label: "Period" } },
@@ -279,7 +281,7 @@ export function TargetsCard({ data, currencies, canManage }: { data: TargetRow[]
                                 <SelectValue>{INCOME_TYPE_LABEL[field.value]}</SelectValue>
                               </SelectTrigger>
                               <SelectContent>
-                                {(["candidate", "employer", "hr_service", "all"] as const).map((t) => (
+                                {targetTypes.map((t) => (
                                   <SelectItem key={t} value={t}>
                                     {INCOME_TYPE_LABEL[t]}
                                   </SelectItem>

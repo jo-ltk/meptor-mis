@@ -90,6 +90,7 @@ const validateSchema = z.object({
   columnMap: z.record(z.string(), z.string()),
   dateFormat: z.enum(["DMY", "MDY", "YMD"]),
   defaultCurrency: z.string().nullable(),
+  platformScope: z.enum(["meta", "google"]).nullable().optional(),
   reportingDate: z.string().refine(isISODate, "Choose the date of the export."),
 })
 
@@ -122,6 +123,7 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       columnMap: p.columnMap,
       dateFormat: p.dateFormat,
       defaultCurrency: p.defaultCurrency,
+      platformScope: p.platformScope ?? null,
       reportingDate: p.reportingDate,
       userId: user.id,
       batchId: p.batchId,

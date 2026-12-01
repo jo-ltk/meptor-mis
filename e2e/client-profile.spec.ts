@@ -24,11 +24,11 @@ test("recruitment profile: focused navigation, client pages render, hidden modul
   await login(page)
 
   const nav = page.getByRole("navigation").first()
-  for (const t of ["Dashboard", "Candidate Leads", "Employer Leads", "HR Services", "Income Generation", "Weekly MIS", "Monthly MIS", "Excel Imports / Exports"]) await expect(page.getByRole("link", { name: t, exact: true }).first()).toBeVisible()
-  for (const t of ["Quotations", "Work orders", "Invoices", "Payments", "BD dashboard"]) await expect(page.getByRole("link", { name: t, exact: true })).toHaveCount(0)
+  for (const t of ["Dashboard", "Candidate Leads", "Employer Leads", "Other HR Services", "Income Generation", "Weekly MIS", "Monthly MIS", "Meta Ads", "Google Ads", "Excel Imports", "User management"]) await expect(page.getByRole("link", { name: t, exact: true }).first()).toBeVisible()
+  for (const t of ["Quotations", "Work orders", "Invoices", "Payments", "BD dashboard", "Companies", "Enquiries", "Follow-ups"]) await expect(page.getByRole("link", { name: t, exact: true })).toHaveCount(0)
   void nav
 
-  for (const [path, heading] of [["/", "Dashboard"], ["/candidates", "Candidate leads"], ["/employers", "Employer leads"], ["/hr-services", "Other HR services"], ["/income", "Income Generation"], ["/weekly", "Weekly MIS"], ["/monthly", "Monthly MIS"], ["/imports", "Excel imports"]] as const) {
+  for (const [path, heading] of [["/", "Dashboard"], ["/candidates", "Candidate leads"], ["/employers", "Employer leads"], ["/hr-services", "Other HR services"], ["/income", "Income Generation"], ["/weekly", "Weekly MIS"], ["/monthly", "Monthly MIS"], ["/imports", "Excel imports"], ["/meta-ads", "Meta Ads"], ["/google-ads", "Google Ads"]] as const) {
     const r = await page.goto(path)
     expect(r?.status(), path).toBeLessThan(400)
     await expect(page.getByRole("heading", { name: heading }).first(), path).toBeVisible()

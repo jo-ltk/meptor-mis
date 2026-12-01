@@ -20,7 +20,7 @@ describe("client profile switch", () => {
   })
 
   it("never hides a client module, login, account, administration or an unrelated path that merely starts like a hidden one", () => {
-    for (const ok of ["/", "/candidates", "/employers", "/hr-services", "/income", "/weekly", "/monthly", "/imports", "/imports/history", "/reports", "/leads/new", "/account/security", "/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
+    for (const ok of ["/", "/candidates", "/employers", "/hr-services", "/income", "/meta-ads", "/google-ads", "/weekly", "/monthly", "/imports", "/imports/history", "/reports", "/leads/new", "/account/security", "/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
       expect(pathHiddenForProfile("recruitment", ok), ok).toBe(false)
     }
   })
@@ -29,9 +29,21 @@ describe("client profile switch", () => {
 describe("recruitment-client navigation", () => {
   const items = RECRUITMENT_NAV.flatMap((g) => g.items)
 
-  it("offers the eight client modules in the agreed order", () => {
-    const main = items.filter((i) => !i.href.startsWith("/admin") && i.href !== "/imports/history" && i.href !== "/reports" && i.href !== "/follow-ups").map((i) => i.title)
-    expect(main).toEqual(["Dashboard", "Candidate Leads", "Employer Leads", "HR Services", "Income Generation", "Weekly MIS", "Monthly MIS", "Excel Imports / Exports"])
+  it("offers exactly the client modules in the agreed order", () => {
+    const titles = items.map((i) => i.title)
+    expect(titles).toEqual(["Dashboard", "Weekly MIS", "Monthly MIS", "Candidate Leads", "Employer Leads", "Other HR Services", "Income Generation", "Meta Ads", "Google Ads", "Excel Imports", "Import history", "Reports and exports", "User management", "Settings", "Audit logs", "Archived records"])
+  })
+
+  it("hides the Business Development modules and Follow-ups from the client menu only", () => {
+    const hrefs = items.map((i) => i.href)
+    for (const h of ["/business-development", "/companies", "/enquiries", "/follow-ups", "/quotations", "/work", "/invoices", "/payments"]) expect(hrefs, h).not.toContain(h)
+    // The full navigation (other deployments) still has them: routes and code are not deleted.
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/business-development", "/companies", "/enquiries", "/quotations", "/work", "/invoices", "/payments", "/meta-ads", "/google-ads"]))
+  })
+
+  it("Meta Ads and Google Ads are separate entries, not hidden by the profile", () => {
+    expect(items.filter((i) => i.href === "/meta-ads" || i.href === "/google-ads")).toHaveLength(2)
+    for (const p of ["/meta-ads", "/google-ads"]) expect(pathHiddenForProfile("recruitment", p), p).toBe(false)
   })
 
   it("links only to pages the profile lets through, and keeps every permission of the original item", () => {
