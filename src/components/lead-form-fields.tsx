@@ -2,7 +2,7 @@
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES, type LeadType } from "@/lib/domain"
 import { dateInputName, LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 
-const CONTROL = "h-9 rounded-md border border-input bg-card px-3 text-sm"
+const CONTROL = "h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm"
 
 function StatusSelect({ name, label, options, value }: { name: string; label: string; options: readonly string[]; value?: string | null }) {
   // A legacy value that is not in the list stays selectable so editing the record never silently drops it.
