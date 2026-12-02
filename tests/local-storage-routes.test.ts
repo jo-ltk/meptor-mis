@@ -7,14 +7,25 @@ const state = vi.hoisted(() => ({
   writes: [] as { key: string; bytes: number }[],
   content: new Uint8Array([97, 44, 98, 10, 49, 44, 50]),
   maxUploadMb: 1,
+  forbidden: false,
 }))
 
-vi.mock("@/lib/session", () => ({
-  requirePermission: async () => {
-    if (!state.user) throw new Error("Unauthenticated")
-    return state.user
-  },
-}))
+vi.mock("@/lib/session", () => {
+  class PermissionError extends Error {
+    constructor(message = "You do not have permission to do this.") {
+      super(message)
+      this.name = "PermissionError"
+    }
+  }
+  return {
+    PermissionError,
+    requirePermission: async () => {
+      if (!state.user) throw new Error("Unauthenticated")
+      if (state.forbidden) throw new PermissionError()
+      return state.user
+    },
+  }
+})
 vi.mock("@/db/bootstrap", () => ({ ensureDatabase: async () => {} }))
 vi.mock("@/lib/settings", () => ({ getSettings: async () => ({ maxUploadMb: state.maxUploadMb }) }))
 vi.mock("@/db/rls", () => ({ withUserContext: async (_userId: string, fn: () => Promise<unknown>) => fn() }))
@@ -68,6 +79,7 @@ beforeEach(() => {
   state.writes.length = 0
   state.content = new Uint8Array([97, 44, 98, 10, 49, 44, 50])
   state.maxUploadMb = 1
+  state.forbidden = false
 })
 
 describe("local private storage routes", () => {
