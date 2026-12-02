@@ -5,12 +5,12 @@ import { checkSupabaseStorage } from "@/lib/release/storage-check"
 import { backupBucket, restoreBucket, sha256Hex, verifyBucket } from "@/lib/release/storage-backup"
 
 const good = {
-  DATABASE_URL: "postgresql://meptor_app.abcdefghij:Pw1@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
+  DATABASE_URL: "postgresql://meptor_app.abcdefghij:Pw1@aws-0-ap-south-1.pooler.supabase.com:5432/postgres",
   DATABASE_PREPARE: "false",
   DATABASE_POOL_MAX: "5",
   DATABASE_IDENTITY_HMAC_KEY: "a".repeat(64),
   DATABASE_IDENTITY_KEY_ID: "v1",
-  AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
+  AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:5432/postgres",
   BETTER_AUTH_SECRET: "k3Jf9sL0pQwErTyUiOpAsDfGhJkLzXcVbNm1234567=",
   BETTER_AUTH_URL: "https://mis.meptor.com",
   STORAGE_DRIVER: "supabase",
@@ -31,7 +31,8 @@ describe("production environment audit", () => {
     expect(errors({ ...good, DATABASE_IDENTITY_HMAC_KEY: "short" })).toContain("DATABASE_IDENTITY_HMAC_KEY")
     expect(errors({ ...good, AUTH_DATABASE_URL: good.DATABASE_URL })).toContain("AUTH_DATABASE_URL")
     expect(errors({ ...good, AUTH_DATABASE_URL: undefined })).toContain("AUTH_DATABASE_URL")
-    expect(errors({ ...good, DATABASE_PREPARE: undefined })).toContain("DATABASE_PREPARE")
+    expect(errors({ ...good, DATABASE_URL: "postgresql://meptor_app.abcdefghij:Pw1@aws-0-ap-south-1.pooler.supabase.com:6543/postgres", DATABASE_PREPARE: "false" })).toContain("DATABASE_URL")
+    expect(errors({ ...good, AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:6543/postgres" })).toContain("AUTH_DATABASE_URL")
     expect(errors({ ...good, BETTER_AUTH_SECRET: "short" })).toContain("BETTER_AUTH_SECRET")
     expect(errors({ ...good, BETTER_AUTH_URL: "http://mis.meptor.com" })).toContain("BETTER_AUTH_URL")
     expect(errors({ ...good, BETTER_AUTH_URL: "https://localhost:3000" })).toContain("BETTER_AUTH_URL")

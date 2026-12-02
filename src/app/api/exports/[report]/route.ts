@@ -3,7 +3,6 @@
  * format=xlsx (default) | csv. Requires the reports:export permission. Every export is audit-logged.
  */
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm"
-import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -26,7 +25,7 @@ import { withRequestUser } from "@/lib/session"
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
     const user = await requirePermission("reports:export")
-    return await withRequestUser(user, () => withUserContext(user.id, async () => {
+    return await withRequestUser(user, () => withUserContext(user.id, async (tx) => {
     const { report } = await params
     const url = new URL(req.url)
     const format = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"
@@ -47,15 +46,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
 
     if (report === "weekly") {
       const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
-      const [engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(w.range.from,w.range.to)])
+      const engine=await loadEngine(tx,{today,settings,dataMode:demo?"demo":"live"})
+      const bd=client?null:await bdReport(w.range.from,w.range.to)
       const prevWeek=previousRange(w.range)
       sheets = weeklySheets(weekly(engine,w.range), stamp,bd,client?clientSheets(clientBlocks(engine,w.range,prevWeek),{current:`${w.range.from}`,previous:`${prevWeek.from}`},{ads}):undefined)
       name = `Meptor Weekly MIS ${w.range.from}`
     } else if (report === "monthly") {
       const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
-      const month=monthRange(m.month),[engine,bd]=await Promise.all([loadEngine(getDb(),{today}),client?Promise.resolve(null):bdReport(month.from,month.to)])
+      const month=monthRange(m.month)
+      const engine=await loadEngine(tx,{today,settings,dataMode:demo?"demo":"live"})
+      const bd=client?null:await bdReport(month.from,month.to)
       const rep=monthly(engine,m.month)
-      const budgets=client?await loadConsultantBudgets(getDb()):[]
+      const budgets=client?await loadConsultantBudgets(tx):[]
       sheets = monthlySheets(rep, stamp,bd,client?clientSheets(clientBlocks(engine,month,rep.previous,budgets),{current:formatMonth(rep.month.from),previous:formatMonth(rep.previous.from)},{targets:true,ads}):undefined)
       name = `Meptor Monthly MIS ${m.month.slice(0, 7)}`
     } else if (report === "leads") {
@@ -65,7 +67,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       const platformParam = url.searchParams.get("platform")
       const platform = platformParam === "meta" || platformParam === "google" ? platformParam : null
       if (platformParam && !platform) return Response.json({ error: "Unknown platform." }, { status: 400 })
-      const rows = await getDb()
+      const rows = await tx
         .select({ l: s.leads, stage: s.stageDefinitions.label, source: s.leadSources.name, hr: s.hrServiceLeads })
         .from(s.leads)
         .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
@@ -135,7 +137,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       ]
       name = `Meptor ${platform ? `${PAID_PLATFORM_LABEL[platform]} ` : ""}${LEAD_TYPE_LABEL[type]} leads ${today}`
     } else if (report === "income") {
-      const db = getDb()
+      const db = tx
       // ?section=recruitment (candidate + employer income) or hr (HR service income): the two Income Generation sections.
       const sectionParam = url.searchParams.get("section")
       const sectionTypes = sectionParam === "recruitment" ? ["candidate", "employer"] : sectionParam === "hr" ? ["hr_service"] : null
@@ -191,7 +193,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       ]
       name = `Meptor income ${today}`
     } else if (report === "targets") {
-      const rows = await getDb().select().from(s.targets).where(eq(s.targets.isDemo, demoFilter)).orderBy(asc(s.targets.periodStart), asc(s.targets.incomeType))
+      const rows = await tx.select().from(s.targets).where(eq(s.targets.isDemo, demoFilter)).orderBy(asc(s.targets.periodStart), asc(s.targets.incomeType))
       sheets = [
         {
           name: "Targets",
@@ -212,7 +214,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       ]
       name = `Meptor targets ${today}`
     } else if (report === "recruitment-balances") {
-      const db = getDb()
+      const db = tx
       const entries = await db.select({ entry: s.incomeEntries, lead: s.leads, hr: s.hrServiceLeads })
         .from(s.incomeEntries)
         .leftJoin(s.leads, eq(s.leads.id, s.incomeEntries.relatedLeadId))
@@ -237,7 +239,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     } else if (report === "bd-balances") {
       // Business Development receivables: every invoice with its balance today, and every payment with its allocation.
       // Row-level security scopes the data to what this user may see (bd:view); amounts converted from minor units once.
-      const [invoices, payments] = await Promise.all([invoicePage({ all: true }), paymentRegister({ all: true })])
+      const invoices = await invoicePage({ all: true })
+      const payments = await paymentRegister({ all: true })
       const major = (minor: number) => minor / 100
       const invoiceRows = invoices.rows.map((r) => ({ invoice: r.invoice.invoiceNumber, company: r.company.name, invoiceDate: formatDate(r.invoice.invoiceDate), dueDate: r.invoice.dueDate ? formatDate(r.invoice.dueDate) : null, currency: r.invoice.currency, amount: major(r.invoice.amountMinor), allocated: major(r.allocatedMinor), outstanding: major(r.outstandingMinor), status: r.status }))
       const invoiceTotals = [...new Set(invoices.rows.map((r) => r.invoice.currency))].sort().map((currency) => {

@@ -1,4 +1,5 @@
 /** Reads application settings (merged with defaults) and configuration lists. Server only. */
+import { revalidateTag, unstable_cache } from "next/cache"
 import { asc, eq } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
@@ -7,7 +8,7 @@ import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
 import { LOOKUP_LISTS, normaliseKey, type LookupList } from "@/lib/domain"
 import type { SourceInfo, StageInfo } from "@/lib/imports/validate"
 
-export async function getSettings(db: DbOrTx = getDb()): Promise<AppSettings> {
+async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
   const rows = await db.select().from(s.settings)
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value
@@ -19,11 +20,30 @@ export async function getSettings(db: DbOrTx = getDb()): Promise<AppSettings> {
   return out as AppSettings
 }
 
+const getCachedSettings = unstable_cache(() => fetchSettings(getDb()), ["app-settings"], {
+  tags: ["app-settings"],
+  revalidate: 60,
+})
+
+export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
+  if (db) return fetchSettings(db)
+  try {
+    return await getCachedSettings()
+  } catch {
+    return fetchSettings(getDb())
+  }
+}
+
 export async function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K], userId: string | null, db: DbOrTx = getDb()) {
   await db
     .insert(s.settings)
     .values({ key, value: value as never, updatedBy: userId })
     .onConflictDoUpdate({ target: s.settings.key, set: { value: value as never, updatedAt: new Date(), updatedBy: userId } })
+  try {
+    revalidateTag("app-settings", "max")
+  } catch {
+    // Outside Next.js request/cache context (e.g. CLI scripts or unit tests)
+  }
 }
 
 export async function getStages(db: DbOrTx = getDb()) {
@@ -65,7 +85,21 @@ export async function getConfig(db: DbOrTx = getDb()) {
   }
 }
 
-export async function getDataMode(db: DbOrTx = getDb()) {
+async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
   const [row] = await db.select().from(s.settings).where(eq(s.settings.key, "dataMode"))
   return (row?.value as "live" | "demo" | undefined) ?? "live"
+}
+
+const getCachedDataMode = unstable_cache(() => fetchDataMode(getDb()), ["app-data-mode"], {
+  tags: ["app-settings"],
+  revalidate: 60,
+})
+
+export async function getDataMode(db?: DbOrTx) {
+  if (db) return fetchDataMode(db)
+  try {
+    return await getCachedDataMode()
+  } catch {
+    return fetchDataMode(getDb())
+  }
 }

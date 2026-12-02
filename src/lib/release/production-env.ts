@@ -24,13 +24,13 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
 
   // Database (runtime role) ---------------------------------------------------------------------------------------
   const db = parseUrl(env.DATABASE_URL)
-  if (!env.DATABASE_URL) err("DATABASE_URL", "Missing. Use the Supabase transaction-pooler URL for the role meptor_app.")
+  if (!env.DATABASE_URL) err("DATABASE_URL", "Missing. Use a PostgreSQL URL for the restricted role meptor_app.")
   else if (env.DATABASE_URL.startsWith("pglite:") || !db || !/^postgres(ql)?:$/.test(db.protocol)) err("DATABASE_URL", "Must be a postgresql:// URL (PGlite is for local development only).")
   else {
     if (roleOf(db) !== "meptor_app") err("DATABASE_URL", `Must connect as the restricted role meptor_app (found "${roleOf(db)}"). Never use postgres or the owner role.`)
     if (PLACEHOLDER.test(env.DATABASE_URL)) err("DATABASE_URL", "Still contains a placeholder value.")
-    if (db.port === "6543" && env.DATABASE_PREPARE !== "false") err("DATABASE_PREPARE", "Must be false with the Supabase transaction pooler (port 6543).")
-    if (db.port !== "6543") warn("DATABASE_URL", `Port ${db.port || "5432"}: the transaction pooler (6543) is recommended on Vercel to avoid running out of connections.`)
+    if (db.port === "6543") err("DATABASE_URL", "Port 6543 is transaction-pooling mode and is not supported by this runtime: Postgres.js pipelines queries used by Drizzle transactions. Use the session pooler on port 5432 until the runtime driver is changed and verified.")
+    else warn("DATABASE_URL", `Port ${db.port || "5432"}: keep the current Postgres.js runtime on a direct or session-mode connection; do not use transaction-pooling mode until a compatible driver is deployed.`)
   }
   const auth = parseUrl(env.AUTH_DATABASE_URL)
   if (!env.AUTH_DATABASE_URL) err("AUTH_DATABASE_URL", "Missing. Better Auth must use the separate role meptor_auth.")
@@ -39,6 +39,7 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     if (roleOf(auth) !== "meptor_auth") err("AUTH_DATABASE_URL", `Must connect as meptor_auth (found "${roleOf(auth)}").`)
     if (env.AUTH_DATABASE_URL === env.DATABASE_URL) err("AUTH_DATABASE_URL", "Must differ from DATABASE_URL (separate role).")
     if (PLACEHOLDER.test(env.AUTH_DATABASE_URL)) err("AUTH_DATABASE_URL", "Still contains a placeholder value.")
+    if (auth.port === "6543") err("AUTH_DATABASE_URL", "Port 6543 is transaction-pooling mode and is not supported by the current Better Auth Postgres.js client. Use a direct or session-mode connection until a compatible auth client is deployed and verified.")
   }
   if (env.DATABASE_MIGRATION_URL) err("DATABASE_MIGRATION_URL", "Must NOT be set on the web server. The owner password belongs only on the machine that runs `pnpm db:migrate`.")
   if (!env.DATABASE_IDENTITY_HMAC_KEY || !/^[a-fA-F0-9]{64,}$/.test(env.DATABASE_IDENTITY_HMAC_KEY) || env.DATABASE_IDENTITY_HMAC_KEY.length % 2 !== 0)
@@ -50,7 +51,8 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
   if (pool && !(Number(pool) >= 1 && Number(pool) <= 10)) warn("DATABASE_POOL_MAX", "Use a small value (1-10) on serverless; each instance opens its own pool.")
   const authPool = env.AUTH_DATABASE_POOL_MAX
   if (authPool && !(Number(authPool) >= 1 && Number(authPool) <= 3)) warn("AUTH_DATABASE_POOL_MAX", "Use 1-3: Better Auth runs few queries per request, and on the session pooler every pooled socket pins a server connection.")
-  if (Number(pool || 3) + Number(authPool || 2) > 6) warn("DATABASE_POOL_MAX", "App + auth pools exceed 6 connections per instance; with several warm instances this can exhaust the Supabase session pool.")
+  if (Number(pool || 1) + Number(authPool || 1) > 2) warn("DATABASE_POOL_MAX", "App + auth pools exceed the 1+1 per-instance budget; with several warm instances this can exhaust Supavisor's shared pool.")
+  warn("DATABASE_POOL_MAX", "Supavisor pool_size is 15 across all clients. At one app + one auth socket per instance, no more than 7 instances fit even if no other clients connect; reserve capacity for other clients and set a Vercel project-level instance limit.")
 
   // Authentication --------------------------------------------------------------------------------------------------
   const secret = env.BETTER_AUTH_SECRET

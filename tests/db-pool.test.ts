@@ -3,13 +3,14 @@ import { poolMax } from "@/db"
 import { auditProductionEnv } from "@/lib/release/production-env"
 
 describe("database pool sizing for the session pooler", () => {
-  it("defaults to 3 app and 2 auth connections per instance and clamps invalid values", () => {
-    expect(poolMax("app", {})).toBe(3)
-    expect(poolMax("auth", {})).toBe(2)
+  it("defaults to one app and one auth connection and caps Vercel instances", () => {
+    expect(poolMax("app", {})).toBe(1)
+    expect(poolMax("auth", {})).toBe(1)
     expect(poolMax("app", { DATABASE_POOL_MAX: "2" })).toBe(2)
     expect(poolMax("auth", { AUTH_DATABASE_POOL_MAX: "1", DATABASE_POOL_MAX: "9" })).toBe(1)
-    expect(poolMax("auth", { DATABASE_POOL_MAX: "9" })).toBe(2) // the auth pool no longer inherits the app size
-    for (const bad of ["0", "-1", "abc", "1000"]) expect(poolMax("app", { DATABASE_POOL_MAX: bad })).toBe(3)
+    expect(poolMax("auth", { DATABASE_POOL_MAX: "9" })).toBe(1)
+    expect(poolMax("app", { VERCEL: "1", DATABASE_POOL_MAX: "9" })).toBe(1)
+    for (const bad of ["0", "-1", "abc", "1000"]) expect(poolMax("app", { DATABASE_POOL_MAX: bad })).toBe(1)
   })
   it("env audit warns when the combined per-instance pools are large", () => {
     const findings = auditProductionEnv({ DATABASE_POOL_MAX: "8", AUTH_DATABASE_POOL_MAX: "6" })

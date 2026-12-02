@@ -22,14 +22,7 @@
 | Migrations | 10 applied (0000–0009) | PASS |
 | Supabase backups / PITR | not visible without dashboard access | NOT TESTED |
 
-**The transaction pooler issue (6543) — re-confirmed design decision.** The report pages issue 5–8 parallel queries per request.
-On Supavisor's transaction mode those queries were dropped or mis-delivered (reproduced outside the app, DEPLOYMENT_RECORD.md
-problem 2), so runtime uses the session pooler. Session mode pins one server connection per client connection, so
-`DATABASE_POOL_MAX Ã— concurrent function instances Ã— 2 roles` must stay under the pooler's pool size (Supabase → Database →
-Connection pooling). This explains why the remaining intermittent errors look like pool pressure rather than the original
-6543 defect. Next steps (need approval, not done): check the pool size and Supavisor logs in the dashboard; consider
-`DATABASE_POOL_MAX=2`; add `idle_in_transaction_session_timeout` for the runtime roles; on Vercel Pro, enable
-Observability to catch recurrences.
+**Transaction-pooling compatibility.** The runtime and Better Auth currently use Postgres.js through Drizzle. Postgres.js pipelines queries, and Supabase documents that query pipelining is incompatible with its transaction poolers; its documented `max_pipeline: 0` workaround breaks transactions. Keep both runtime URLs on a direct or session-mode connection (Supabase shared session pooler port 5432) until both clients are replaced with a compatible driver and validated against an isolated transaction pooler. The environment audit rejects port 6543 for both URLs. See `docs/audits/NODE_POSTGRES_TRANSACTION_POOLING_EVALUATION.md` for the driver evaluation.
 
 Choose paid plans suitable for a commercial client (backups, uptime, support, commercial-use terms). Free tiers pause
 inactive projects and have limited backups; Vercel Hobby is personal / non-commercial only.
@@ -62,12 +55,12 @@ Set them in **Vercel -> Settings -> Environment Variables -> Production only**. 
 
 | Variable | Required | Value / rule | Read in |
 |---|---|---|---|
-| `DATABASE_URL` | **yes** | Supabase **session pooler**, port **5432**, user `meptor_app.<project-ref>`. **Not 6543**: through the transaction pooler the app's report pages hung (see DEPLOYMENT_RECORD.md). Secret. | `src/db/index.ts` |
-| `DATABASE_PREPARE` | **yes** | `false` (the pooler has no prepared statements) | `src/db/index.ts` |
+| `DATABASE_URL` | **yes** | Supabase **session pooler**, port **5432**, user `meptor_app.<project-ref>`. **Not 6543** with the current Postgres.js runtime: transaction mode does not support query pipelining used by Drizzle transactions. Secret. | `src/db/index.ts` |
+| `DATABASE_PREPARE` | **yes** | `false` (current driver setting; optional for session mode, but it does not make transaction mode safe) | `src/db/index.ts` |
 | DATABASE_IDENTITY_HMAC_KEY | **yes** | Random server-only hex, at least 32 bytes. Also install the matching bytes in the owner-only PostgreSQL verification-key table. | src/db/rls.ts |
 | DATABASE_IDENTITY_KEY_ID | optional | 1 by default; must match the verification key row. | src/db/rls.ts |
 | `DATABASE_POOL_MAX` | recommended | `3` (each serverless instance opens its own pool on the session pooler; keep it small) | `src/db/index.ts` |
-| `AUTH_DATABASE_URL` | **yes** | Same pooler, user `meptor_auth.<project-ref>`. Must differ from `DATABASE_URL`. Secret. | `src/db/index.ts`, `src/lib/auth.ts` |
+| `AUTH_DATABASE_URL` | **yes** | Same direct/session-mode pooler, user `meptor_auth.<project-ref>`. Must differ from `DATABASE_URL`; port 6543 is rejected while Better Auth uses Postgres.js. Secret. | `src/db/index.ts`, `src/lib/auth.ts` |
 | `BETTER_AUTH_SECRET` | **yes** | 32+ random characters: `openssl rand -base64 32`. Signs sessions **and** storage links. Changing it signs everyone out. Secret. | `src/lib/auth.ts`, `src/lib/storage.ts` |
 | `BETTER_AUTH_URL` | **yes** | Exact public address, `https://mis.<your-domain>`. The app **refuses to start** in production if it is http:// (localhost excepted). | `src/lib/auth.ts` |
 | `AUTH_COOKIE_PREFIX` | optional | Default `mis`. Cookie becomes `__Secure-mis.session_token`. Change only if two environments share a domain. | `src/lib/auth.ts`, `src/proxy.ts` |
@@ -103,7 +96,7 @@ previews. A preview that points at the production database would expose real dat
 1. Create the project in Mumbai (`ap-south-1`) for latency and data residency. Paid plan with daily backups and
    (recommended) Point-in-Time Recovery.
 2. Settings -> Database: note the **project ref** and region host. You need two address forms:
-   - **Session pooler** (port 5432) - runtime AND migrations. (The transaction pooler, 6543, drops queries when more than the pool size run at once; do not use it for this app.)
+   - **Session pooler** (port 5432) - runtime AND migrations. Do not use transaction-pooling mode (6543) with the current Postgres.js runtime; Supabase documents that query pipelining is unsupported there.
    - **Session pooler** (port 5432, same host, IPv4 friendly) - migrations and backups from your computer.
    (The direct address `db.<ref>.supabase.co:5432` also works if your network has IPv6.)
    Pooler user names carry the project ref: `meptor_app.<project-ref>`.
@@ -240,9 +233,9 @@ document, source control, browser bundles, screenshots, or console logs.
 
 | Variable | Demo setting |
 |---|---|
-| `DATABASE_URL` | Separate demo PostgreSQL transaction-pooler URL; server-only |
+| `DATABASE_URL` | Separate demo PostgreSQL direct or session-mode URL; server-only (do not use transaction mode with the current Postgres.js runtime) |
 | `DATABASE_POOL_MAX` | `5` to start; tune after load checks |
-| `DATABASE_PREPARE` | `false` for a Supabase transaction pooler |
+| `DATABASE_PREPARE` | `false` (current setting; by itself it does not make the Postgres.js runtime transaction-pooler compatible) |
 | `BETTER_AUTH_SECRET` | Unique random secret for this demo environment |
 | `BETTER_AUTH_URL` | Exact HTTPS demo origin |
 | `AUTH_COOKIE_PREFIX` | Unique prefix such as `mis-demo` |

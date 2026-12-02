@@ -1,16 +1,12 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import { desc } from "drizzle-orm"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { getDb } from "@/db"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
-import { getSettings } from "@/lib/settings"
-import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
-import { withUserContext } from "@/db/rls"
+import { loadAuditPageData, AUDIT_LOG_LIMIT } from "@/lib/page-data"
 
 export const metadata: Metadata = { title: "Audit logs" }
 
@@ -24,9 +20,7 @@ export default function AuditPage() {
 
 async function Content() {
   const user = await requirePage("audit:view")
-  const [settings, rows] = await withUserContext(user.id, () => Promise.all([
-    getSettings(), getDb().select().from(s.auditLogs).orderBy(desc(s.auditLogs.createdAt)).limit(2000),
-  ]))
+  const { settings, rows } = await loadAuditPageData(user.id)
   return (
     <PageContainer>
       <PageHero
@@ -35,7 +29,7 @@ async function Content() {
         chips={
           <>
             <HeroChip label="Entries shown" value={rows.length.toLocaleString("en-IN")} />
-            <HeroChip label="Limit" value="Latest 2,000" />
+            <HeroChip label="Limit" value={`Latest ${AUDIT_LOG_LIMIT.toLocaleString("en-IN")}`} />
           </>
         }
       />

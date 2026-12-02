@@ -3,7 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { BdCard, BdError, BdPage, BdPager, BdSaved, buttonClass, inputClass, labelClass, money, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
-import { invoicePage, paymentRegister } from "@/lib/business-development/service"
+import { paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
 import { allocatePaymentAction, reversePaymentAction } from "../business-development/actions"
@@ -20,7 +20,7 @@ async function Content({searchParams}:Props){
   const result=await paymentRegister({page:Number(str(sp.page))||1})
   const finance=can(user.role,"bd:finance")
   const companies=[...new Set(result.rows.filter((r)=>r.unallocatedMinor>0).map((r)=>r.payment.companyId))]
-  const openInvoices=finance?Object.fromEntries(await Promise.all(companies.map(async(c)=>[c,(await invoicePage({companyId:c,status:"Unpaid"})).rows] as const))):{}
+  const openInvoices=finance?await unpaidInvoicesByCompany(companies):{}
   return <BdPage title="Payments" subtitle="Receipts, allocations to invoices, and reversals">
     <BdError message={str(sp.error)||undefined}/>
     <BdSaved saved={sp.saved}/>

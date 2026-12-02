@@ -2,10 +2,19 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 import { buildCsp } from "@/lib/release/csp"
 import { sanitizeAuthLog } from "@/lib/auth"
+import { sentryDsn, DEFAULT_SENTRY_DSN } from "@/lib/sentry-dsn"
+
+describe("Sentry DSN profile handling", () => {
+  it("uses the configured default unless a profile explicitly disables telemetry", () => {
+    expect(sentryDsn({})).toBe(DEFAULT_SENTRY_DSN)
+    expect(sentryDsn({ NEXT_PUBLIC_SENTRY_DSN: "" })).toBe("")
+    expect(sentryDsn({ NEXT_PUBLIC_SENTRY_DSN: "https://key@example.ingest.sentry.io/1" })).toBe("https://key@example.ingest.sentry.io/1")
+  })
+})
 
 describe("Content-Security-Policy", () => {
   it("production policy locks framing, plugins, base URI and form targets; no eval", () => {
-    const csp = buildCsp({ NODE_ENV: "production", SUPABASE_URL: "https://abc.supabase.co" })
+    const csp = buildCsp({ NODE_ENV: "production", SUPABASE_URL: "https://abc.supabase.co", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })
     expect(csp).toContain("default-src 'self'")
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).toContain("object-src 'none'")
@@ -17,7 +26,8 @@ describe("Content-Security-Policy", () => {
     expect(csp).not.toContain("ws:")
   })
   it("ignores a malformed storage URL and allows dev tooling only in development", () => {
-    expect(buildCsp({ NODE_ENV: "production", SUPABASE_URL: "not a url" })).toContain("connect-src 'self';")
+    expect(buildCsp({ NODE_ENV: "production", SUPABASE_URL: "not a url", NEXT_PUBLIC_SENTRY_DSN: "" })).toContain("connect-src 'self';")
+    expect(buildCsp({ NODE_ENV: "production", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })).toContain("connect-src 'self' https://o123.ingest.sentry.io")
     const dev = buildCsp({ NODE_ENV: "development" })
     expect(dev).toContain("'unsafe-eval'")
     expect(dev).not.toContain("upgrade-insecure-requests")

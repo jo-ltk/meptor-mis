@@ -42,31 +42,28 @@ export async function updateStage(input: { id: number; label: string; reportLabe
 }
 
 export async function addStage(input: { leadType: string; label: string; category: string; afterStageId: number | null }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.stage_add", input)
     const leadType = z.enum(LEAD_TYPES).parse(input.leadType)
     const category = z.enum(STAGE_CATEGORIES).parse(input.category)
     const label = z.string().trim().min(1).max(60).parse(input.label)
-    const db = getDb()
-    await db.transaction(async (tx) => {
-      const key = slug(label) || `stage_${Date.now()}`
-      const [dup] = await tx.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.leadType, leadType), eq(s.stageDefinitions.key, key)))
-      if (dup) throw new PermissionError("A stage with this name already exists.")
-      let rank: number | null = null
-      if (category === "open" || category === "won") {
-        const [after] = input.afterStageId ? await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.afterStageId)) : []
-        const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${s.stageDefinitions.rank}), 0)::int` }).from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
-        rank = after?.rank ? after.rank + 1 : max + 1
-        // Shift later stages down one place. Reports always use the current order.
-        await tx
-          .update(s.stageDefinitions)
-          .set({ rank: sql`${s.stageDefinitions.rank} + 1` })
-          .where(and(eq(s.stageDefinitions.leadType, leadType), isNotNull(s.stageDefinitions.rank), gt(s.stageDefinitions.rank, rank - 1)))
-      }
-      const [{ maxOrder }] = await tx.select({ maxOrder: sql<number>`coalesce(max(${s.stageDefinitions.sortOrder}), 0)::int` }).from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
-      await tx.insert(s.stageDefinitions).values({ leadType, key, label, category, rank, sortOrder: maxOrder + 1, reportLabel: rank ? label : null })
-      await resortStages(tx, leadType)
-    })
+    const key = slug(label) || `stage_${Date.now()}`
+    const [dup] = await tx.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.leadType, leadType), eq(s.stageDefinitions.key, key)))
+    if (dup) throw new PermissionError("A stage with this name already exists.")
+    let rank: number | null = null
+    if (category === "open" || category === "won") {
+      const [after] = input.afterStageId ? await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.afterStageId)) : []
+      const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${s.stageDefinitions.rank}), 0)::int` }).from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
+      rank = after?.rank ? after.rank + 1 : max + 1
+      // Shift later stages down one place. Reports always use the current order.
+      await tx
+        .update(s.stageDefinitions)
+        .set({ rank: sql`${s.stageDefinitions.rank} + 1` })
+        .where(and(eq(s.stageDefinitions.leadType, leadType), isNotNull(s.stageDefinitions.rank), gt(s.stageDefinitions.rank, rank - 1)))
+    }
+    const [{ maxOrder }] = await tx.select({ maxOrder: sql<number>`coalesce(max(${s.stageDefinitions.sortOrder}), 0)::int` }).from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
+    await tx.insert(s.stageDefinitions).values({ leadType, key, label, category, rank, sortOrder: maxOrder + 1, reportLabel: rank ? label : null })
+    await resortStages(tx, leadType)
     await done()
     return true
   })
@@ -74,22 +71,20 @@ export async function addStage(input: { leadType: string; label: string; categor
 
 /** Move a pipeline stage one place up or down (swaps ranks). */
 export async function moveStage(input: { id: number; direction: "up" | "down" }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.stage_move", input)
-    const db = getDb()
-    await db.transaction(async (tx) => {
-      const [st] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.id))
-      if (!st?.rank) throw new PermissionError("Only pipeline stages can be moved.")
-      const [other] = await tx
-        .select()
-        .from(s.stageDefinitions)
-        .where(and(eq(s.stageDefinitions.leadType, st.leadType), eq(s.stageDefinitions.rank, input.direction === "up" ? st.rank - 1 : st.rank + 1)))
-      if (!other) return
+    const [st] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.id))
+    if (!st?.rank) throw new PermissionError("Only pipeline stages can be moved.")
+    const [other] = await tx
+      .select()
+      .from(s.stageDefinitions)
+      .where(and(eq(s.stageDefinitions.leadType, st.leadType), eq(s.stageDefinitions.rank, input.direction === "up" ? st.rank - 1 : st.rank + 1)))
+    if (other) {
       await tx.update(s.stageDefinitions).set({ rank: -1 }).where(eq(s.stageDefinitions.id, st.id))
       await tx.update(s.stageDefinitions).set({ rank: st.rank }).where(eq(s.stageDefinitions.id, other.id))
       await tx.update(s.stageDefinitions).set({ rank: other.rank }).where(eq(s.stageDefinitions.id, st.id))
       await resortStages(tx, st.leadType)
-    })
+    }
     await done()
     return true
   })

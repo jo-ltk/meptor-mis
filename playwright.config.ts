@@ -11,8 +11,8 @@ process.env.E2E_BASE_URL = baseURL
  */
 export default defineConfig({
   testDir: "./e2e",
-  // real-PostgreSQL specs run via playwright.pg.config.ts; client-profile (needs MEPTOR_CLIENT_PROFILE), qa50, staging and production specs each have their own explicit config.
-  testIgnore: ["pg-*.spec.ts", "client-profile.spec.ts", "production/**", "staging/**", "qa50/**"],
+  // Specs with their own environment, seed data, or credentials run via their explicit config.
+  testIgnore: ["pg-*.spec.ts", "client-profile.spec.ts", "ui-audit/**", "production/**", "staging/**", "qa50/**"],
   timeout: 180_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

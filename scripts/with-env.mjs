@@ -90,8 +90,10 @@ if (profile === "demo") {
 if (profile === "pg" || profile === "e2e") {
   for (const k of ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "VERCEL_OIDC_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
-    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL"])
+    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL", "NEXT_PUBLIC_SENTRY_DSN"])
     if (env[k] === undefined) env[k] = ""
+  // Never send local test/development errors to the configured Sentry project.
+  env.NEXT_PUBLIC_SENTRY_DSN = ""
   if (profile === "e2e") env.AUTH_DATABASE_URL ??= ""
 }
 

@@ -15,7 +15,7 @@ function isoDaysAgo(n: number) {
   const d = new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000)
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`
 }
-const workbookDate = (iso:string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+const workbookDate = (iso:string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
 
 async function login(page: Page, who: { email: string; password: string }) {
   await page.goto("/login")

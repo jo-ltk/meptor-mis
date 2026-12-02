@@ -47,10 +47,11 @@ import {
   companyDetail, enquiryDetail, workDetail, invoiceBalance,
   dashboardData, bdReport, updateEnquiry,
   addWorkNote, paymentRegister, invoiceRegister, unallocatedPayments,
-  findCompanyDuplicates,
+  findCompanyDuplicates, invoicePage, unpaidInvoicesByCompany,
 } from "@/lib/business-development/service"
 import { computeQuoteTotals, parseMinorAmount } from "@/lib/business-development/rules"
 import { PermissionError } from "@/lib/session"
+import { withUserContext } from "@/db/rls"
 
 let client: PGlite
 let db: Db
@@ -592,6 +593,36 @@ describe("BD Payments - Allocations and Reversals", () => {
 })
 
 describe("BD Complete Workflows A-E", () => {
+  it("loads unpaid payment allocation options for many companies in one verified transaction", async () => {
+    actAs("manager")
+    const companyIds = seed.companies.map((company) => company.id)
+    const transaction = vi.spyOn(db, "transaction")
+    const batched = await unpaidInvoicesByCompany(companyIds)
+    expect(transaction).toHaveBeenCalledTimes(1)
+    transaction.mockRestore()
+
+    expect(Object.keys(batched).length).toBeGreaterThan(1)
+    expect(Object.values(batched).every((rows) => rows.length <= 50)).toBe(true)
+    const companyId = seed.invoices[0].companyId
+    const expected = (await invoicePage({ companyId, status: "Unpaid" })).rows
+    expect(batched[companyId]?.map((row) => ({
+      id: row.invoice.id, invoiceNumber: row.invoice.invoiceNumber, currency: row.invoice.currency, outstandingMinor: row.outstandingMinor,
+    }))).toEqual(expected.map((row) => ({
+      id: row.invoice.id, invoiceNumber: row.invoice.invoiceNumber, currency: row.invoice.currency, outstandingMinor: row.outstandingMinor,
+    })))
+  })
+
+  it("reuses one verified transaction for nested export service contexts", async () => {
+    actAs("manager")
+    const transaction = vi.spyOn(db, "transaction")
+    await withUserContext("qa-manager", async () => {
+      await invoicePage({ all: true })
+      await paymentRegister({ all: true })
+    })
+    expect(transaction).toHaveBeenCalledTimes(1)
+    transaction.mockRestore()
+  })
+
   it("Workflow A: Company → Enquiry → Follow-up → Quotation → Accepted → Work Order → Invoice → Payment → Completed", async () => {
     actAs("manager")
     const { company } = await createCompany({

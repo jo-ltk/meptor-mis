@@ -53,6 +53,7 @@
     ".next-codex-release-e2e-4/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "docs/audits/prototypes"
   ]
 }

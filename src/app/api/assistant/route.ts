@@ -90,6 +90,18 @@ export async function POST(req: Request) {
       const enc = new TextEncoder()
       const send = (ev: StreamEvent) => controller.enqueue(enc.encode(JSON.stringify(StreamEventSchema.parse(ev)) + "\n"))
       try {
+        // Staging-only AI mock: requires server-side STAGING_AI_MOCK=true AND MEPTOR_ENV=staging AND VERCEL_ENV!==production.
+        // Impossible to activate from any client request or in production.
+        if (
+          process.env.STAGING_AI_MOCK === "true" &&
+          process.env.MEPTOR_ENV === "staging" &&
+          process.env.VERCEL_ENV !== "production"
+        ) {
+          send({ t: "delta", text: "[STAGING_MOCK] Deterministic capacity-test response (no external AI provider called)." })
+          send({ t: "done" })
+          return
+        }
+
         const aiConfigured = !!openRouterConfig()
         let aiError: unknown = aiConfigured ? null : new OpenRouterError("config")
 
