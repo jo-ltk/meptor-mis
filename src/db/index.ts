@@ -69,7 +69,9 @@ export function poolMax(kind: "app" | "auth", env: Record<string, string | undef
   const fallback = 1
   const n = Math.floor(Number(raw))
   const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
-  return env.VERCEL === "1" ? Math.min(requested, 1) : requested
+  // Default stays 1; an operator may raise it to at most 3 so concurrent requests on one warm instance stop queueing
+  // behind a single socket. Total sessions = instances x pool, so size it against the pooler limit (docs/performance).
+  return env.VERCEL === "1" ? Math.min(requested, 3) : requested
 }
 
 function createHolder(url: string, kind: "app" | "auth" = "app"): Holder {
