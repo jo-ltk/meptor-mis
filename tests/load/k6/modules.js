@@ -1,5 +1,6 @@
 import http from "k6/http";
 import { check, sleep } from "k6";
+import exec from "k6/execution";
 import { BASE_URL, credentialsForRole } from "./config.js";
 
 /**
@@ -7,6 +8,15 @@ import { BASE_URL, credentialsForRole } from "./config.js";
  * Note: Better Auth rate-limits /api/auth/sign-in/email to 5 req/min per IP in production mode.
  * Call login() in setup() for normal workload tests, or use MODULE=auth for rate-limit-aware auth tests.
  */
+/** Warm-up traffic is tagged module:"warmup" so per-module numbers and the pass/fail p95 cover the measured phase only. */
+function tagFor(moduleTag) {
+  try {
+    return exec.scenario.name === "warmup" ? "warmup" : moduleTag;
+  } catch (_e) {
+    return moduleTag; // setup()/teardown() have no scenario
+  }
+}
+
 export function login(role = "admin") {
   const { email, password } = credentialsForRole(role);
   const res = http.post(
@@ -27,7 +37,7 @@ export function login(role = "admin") {
 
 export function getPage(path, moduleTag, cookieHeader = "") {
   const headers = cookieHeader ? { Cookie: cookieHeader } : {};
-  const res = http.get(`${BASE_URL}${path}`, { headers, tags: { module: moduleTag } });
+  const res = http.get(`${BASE_URL}${path}`, { headers, tags: { module: tagFor(moduleTag), phase: tagFor("measure") } });
   check(res, {
     [`${moduleTag} status 200`]: (r) => r.status === 200,
     [`${moduleTag} not redirected to login`]: (r) => !String(r.url).includes("/login"),
@@ -100,7 +110,7 @@ export function runAiAssistant(cookieHeader) {
     JSON.stringify({
       messages: [{ role: "user", content: "Summarize candidate leads this week." }],
     }),
-    { headers, tags: { module: "ai_assistant" } }
+    { headers, tags: { module: tagFor("ai_assistant"), phase: tagFor("measure") } }
   );
   check(res, { "ai assistant 200": (r) => r.status === 200 });
   sleep(1);

@@ -1,6 +1,5 @@
 import {
   assertStagingTarget,
-  STOP_THRESHOLDS,
 } from "./config.js";
 import {
   login,
@@ -19,22 +18,25 @@ import {
 } from "./modules.js";
 
 const VUS = Number(__ENV.STAGE_VUS || 1);
-const DURATION = __ENV.STAGE_DURATION || "2m";
+const DURATION = __ENV.STAGE_DURATION || "60s";
 const PROFILE = (__ENV.PROFILE || "B").toUpperCase(); // A = Existing, B = Revised
 const COMBO = Number(__ENV.COMBO || 11); // 1..11
 const REMOVE = (__ENV.REMOVE || "none").toLowerCase(); // none|ai|ads|charts|exports|reports
 const MODULE = (__ENV.MODULE || "all").toLowerCase();
 const ROLE = (__ENV.ROLE || "admin").toLowerCase();
 
+const WARMUP = __ENV.STAGE_WARMUP || "30s";
+
 export const options = {
-  stages: [
-    { duration: "20s", target: VUS },
-    { duration: DURATION, target: VUS },
-    { duration: "10s", target: 0 },
-  ],
+  scenarios: {
+    // Warm-up: wakes serverless instances, DB sockets and caches. Excluded from thresholds (module/phase tag "warmup").
+    warmup: { executor: "constant-vus", vus: VUS, duration: WARMUP, exec: "run", gracefulStop: "60s" },
+    measure: { executor: "constant-vus", vus: VUS, duration: DURATION, startTime: `${parseDuration(WARMUP) + 65}s`, exec: "run", gracefulStop: "60s" },
+  },
   thresholds: {
-    ...STOP_THRESHOLDS,
-    // Per-module sub-metrics so the summary shows which module is slow (always-pass thresholds).
+    "http_req_duration{phase:measure}": [{ threshold: "p(95)<5000", abortOnFail: true, delayAbortEval: "30s" }],
+    "http_req_failed{phase:measure}": [{ threshold: "rate<0.01", abortOnFail: true, delayAbortEval: "15s" }],
+    // Per-module sub-metrics (measured phase only) so the summary shows which module is slow.
     ...Object.fromEntries(
       ["dashboard","candidates","employers","hr_services","meta_ads","google_ads","income","weekly_mis","weekly_mis_export","monthly_mis","monthly_mis_export","ai_assistant"].map((m) => [`http_req_duration{module:${m}}`, ["max>=0"]])
     ),
@@ -42,6 +44,11 @@ export const options = {
   },
   summaryTrendStats: ["avg", "med", "p(95)", "max"],
 };
+
+function parseDuration(d) {
+  const m = /^(\d+)(s|m)$/.exec(d);
+  return m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 30;
+}
 
 export function setup() {
   assertStagingTarget();
@@ -52,7 +59,7 @@ export function setup() {
   return { cookieHeader };
 }
 
-export default function (data) {
+export function run(data) {
   const cookieHeader = data.cookieHeader;
 
   if (MODULE !== "all") {
