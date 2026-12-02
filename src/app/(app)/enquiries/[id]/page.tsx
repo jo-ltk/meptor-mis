@@ -26,7 +26,9 @@ async function Content({params,searchParams}:Props){
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const detail=await enquiryDetail(id)
   if(!detail) notFound()
-  const [settings,employees,history]=await Promise.all([withUserContext(user.id,()=>getSettings()),assignableEmployees(),enquiryHistory(id)])
+  const [settings, employees, history] = await withUserContext(user.id, () =>
+    Promise.all([getSettings(), assignableEmployees(), enquiryHistory(id)]),
+  )
   const e=detail.enquiry
   const closed=["Closed - No Response","Not Interested"].includes(e.status)
   const today=dateInKochi()

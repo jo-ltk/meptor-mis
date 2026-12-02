@@ -58,7 +58,7 @@ function tool(name: "pg_dump" | "pg_dumpall", env: Env) {
 }
 function gpgPath(env: Env) {
   if (env.BACKUP_GPG_PATH) return env.BACKUP_GPG_PATH
-  const git = "C:\\Program Files\\Git\\usr\\bin\\gpg.exe"
+  const git = path.join(/*turbopackIgnore: true*/ env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "gpg.exe")
   return process.platform === "win32" && existsSync(git) ? git : "gpg"
 }
 // Windows' own bsdtar: Git's GNU tar would read "C:\..." as a remote host.

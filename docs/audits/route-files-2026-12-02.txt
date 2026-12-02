@@ -1,0 +1,11 @@
+src/app\api\template\route.ts
+src/app\api\storage\upload\route.ts
+src/app\api\storage\local\route.ts
+src/app\api\assistant\route.ts
+src/app\api\auth\[...all]\route.ts
+src/app\api\exports\[report]\route.ts
+src/app\api\imports\[id]\rejected\route.ts
+src/app\api\imports\[id]\file\route.ts
+src/app\api\business-development\invoices\[id]\pdf\route.ts
+src/app\api\business-development\companies\route.ts
+src/app\api\business-development\invoices\[id]\balance\route.ts
