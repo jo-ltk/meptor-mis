@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
-const BASE = process.env.E2E_BASE_URL || "http://localhost:3199"
-const PASS = "AuditPass!2026"
+const BASE = process.env.E2E_BASE_URL || "http://localhost:3002"
+const PASS = process.env.E2E_AUDIT_PASSWORD ?? ""
 const ADMIN = { email: "audit2-admin@meptor.local", password: PASS }
 const VIEWER = { email: "audit2-viewer@meptor.local", password: PASS }
 const EMPLOYEE = { email: "audit2-employee@meptor.local", password: PASS }
@@ -13,6 +13,8 @@ async function login(page: Page, who: { email: string; password: string }) {
   await page.click("button[type=submit]")
   await page.waitForURL((u) => !u.pathname.startsWith("/login"))
 }
+
+test.skip(!PASS, "Set E2E_AUDIT_PASSWORD to the throwaway audit2-* users password")
 
 test.describe("API Actions via UI", () => {
   test("Admin: Viewer and Employee are denied /admin/users, /admin/settings, /admin/backups", async ({ page }) => {
