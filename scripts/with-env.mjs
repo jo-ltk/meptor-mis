@@ -39,7 +39,7 @@ if (profile === "demo") {
   env.STORAGE_LOCAL_DIR = uploadPath
   env.NEXT_DIST_DIR = process.env.MIS_E2E_DIST_DIR || ".next-e2e"
   env.AUTH_COOKIE_PREFIX = "mis-e2e"
-  env.BETTER_AUTH_URL = "http://localhost:3002"
+  env.BETTER_AUTH_URL = env.E2E_BASE_URL || "http://localhost:3004"
   env.BETTER_AUTH_SECRET = "e2e-test-only-secret-not-used-in-production-0123456789"
   env.DATABASE_IDENTITY_HMAC_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
   env.DATABASE_IDENTITY_KEY_ID = "v1"

@@ -7,6 +7,8 @@
  * down: no plugins, no framing, no foreign form targets, no foreign base URI. Browser uploads go straight to the
  * Supabase Storage signed URL, so that single origin is allowed for fetch().
  */
+import { SENTRY_INGEST_ORIGIN } from "../sentry-dsn"
+
 export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string } = process.env): string {
   const dev = env.NODE_ENV !== "production"
   let storageOrigin = ""
@@ -21,7 +23,8 @@ export function buildCsp(env: { NODE_ENV?: string; SUPABASE_URL?: string } = pro
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:"],
     "font-src": ["'self'", "data:"],
-    "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : []), ...(dev ? ["ws:"] : [])],
+    // Sentry event ingest (browser and server SDKs post events directly to this origin).
+    "connect-src": ["'self'", ...(storageOrigin ? [storageOrigin] : []), SENTRY_INGEST_ORIGIN, ...(dev ? ["ws:"] : [])],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],

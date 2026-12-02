@@ -48,7 +48,7 @@ export function localBackupStatus(env: Env = process.env, host?: string | null):
   return { enabled: missing.length === 0, missing, dir: backupDir(env), storage }
 }
 
-export const backupDir = (env: Env = process.env) => path.resolve(env.BACKUP_LOCAL_DIR || path.join(os.homedir(), "meptor-backups"))
+export const backupDir = (env: Env = process.env) => path.resolve(/*turbopackIgnore: true*/ env.BACKUP_LOCAL_DIR || path.join(os.homedir(), "meptor-backups"))
 
 function tool(name: "pg_dump" | "pg_dumpall", env: Env) {
   const exe = process.platform === "win32" ? `${name}.exe` : name

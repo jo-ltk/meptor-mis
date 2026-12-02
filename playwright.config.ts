@@ -1,8 +1,12 @@
 import { defineConfig, devices } from "@playwright/test"
 
+const port = Number(process.env.E2E_PORT || 3004)
+const baseURL = process.env.E2E_BASE_URL || `http://localhost:${port}`
+process.env.E2E_BASE_URL = baseURL
+
 /**
- * Browser tests run against an isolated server (port 3002) with a throw-away database
- * (.data/pglite-e2e, recreated each run). They never touch the dev, demo or production data.
+ * Browser tests run against an isolated server (default port 3004, configurable via E2E_PORT)
+ * with a throw-away database (.data/pglite-e2e, recreated each run). They never touch dev, demo or production data.
  * Uses the locally installed Microsoft Edge (no browser download); set E2E_CHANNEL=chrome to change.
  */
 export default defineConfig({
@@ -15,7 +19,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:3004",
+    baseURL,
     channel: process.env.E2E_CHANNEL || "msedge",
     trace: "retain-on-failure",
   },
@@ -23,9 +27,9 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Edge"], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
-    command: "node scripts/with-env.mjs e2e next dev --port 3004",
-    url: "http://localhost:3004/login",
-    env: { E2E_BASE_URL: "http://localhost:3004" },
+    command: `node scripts/with-env.mjs e2e next dev --port ${port}`,
+    port,
+    env: { E2E_BASE_URL: baseURL },
     timeout: 240_000,
     reuseExistingServer: false,
   },

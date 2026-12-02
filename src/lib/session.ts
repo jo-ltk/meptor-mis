@@ -40,8 +40,9 @@ export class SessionEndedError extends PermissionError {
 
 /** Cached per request (React cache) so several components can ask for the user. */
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
+  const hdrs = await headers()
   await ensureDatabase()
-  const session = await getAuth().api.getSession({ headers: await headers() })
+  const session = await getAuth().api.getSession({ headers: hdrs })
   if (!session?.user) return null
   const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null; twoFactorEnabled?: boolean }
   if (u.banned) return null
