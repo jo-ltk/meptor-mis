@@ -15,7 +15,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:3002",
+    baseURL: "http://localhost:3004",
     channel: process.env.E2E_CHANNEL || "msedge",
     trace: "retain-on-failure",
   },
@@ -23,8 +23,9 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Edge"], viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
-    command: "node scripts/with-env.mjs e2e next dev --port 3002",
-    url: "http://localhost:3002/login",
+    command: "node scripts/with-env.mjs e2e next dev --port 3004",
+    url: "http://localhost:3004/login",
+    env: { E2E_BASE_URL: "http://localhost:3004" },
     timeout: 240_000,
     reuseExistingServer: false,
   },
