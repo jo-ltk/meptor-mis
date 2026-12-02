@@ -3,14 +3,17 @@ import { NextResponse } from "next/server"
 import { ensureDatabase } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { checkDeclaredMime, detectKind, FileRejectedError } from "@/lib/imports/parse"
-import { requirePermission } from "@/lib/session"
+import { PermissionError, requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { getStorage, verifyUploadToken } from "@/lib/storage"
 
 export async function PUT(req: Request) {
   let user: Awaited<ReturnType<typeof requirePermission>>
   try { user = await requirePermission("imports:manage") }
-  catch { return NextResponse.json({ error: "Sign in and try again." }, { status: 401 }) }
+  catch (e) {
+    if (e instanceof PermissionError) return NextResponse.json({ error: e.message }, { status: 403 })
+    return NextResponse.json({ error: "Sign in and try again." }, { status: 401 })
+  }
 
   const url = new URL(req.url)
   const key = url.searchParams.get("key") ?? ""
