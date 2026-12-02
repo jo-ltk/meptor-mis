@@ -294,6 +294,11 @@ describe("POST /api/assistant", () => {
     auth.role = "viewer"
     // Fresh per-user rate-limit window for every test (the limiter itself is tested above).
     ;(globalThis as { __misAssistantHits?: Map<string, number[]> }).__misAssistantHits?.clear()
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
   const configure = () => {
     vi.stubEnv("OPENROUTER_RETRY_DELAY_MS", "0")

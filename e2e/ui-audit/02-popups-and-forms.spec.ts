@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { loginAs, PASSWORD } from "./helpers"
+import { loginAs } from "./helpers"
 
 test.describe("3. Popups & 4. Forms", () => {
   test("Popups: candidate, employer, HR record checks + two-tab conflict", async ({ browser }) => {
