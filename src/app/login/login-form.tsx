@@ -35,11 +35,17 @@ export function LoginForm() {
       setError(detail)
       return
     }
-    // With MFA enabled the two-factor client plugin navigates to /login/two-factor; pushing "/" here would race it
-    // and bounce the pending sign-in back to /login.
-    if (data && typeof data === "object" && "twoFactorRedirect" in data) return
     const next = params.get("next")
-    router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/")
+    const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/"
+    // With MFA enabled the two-factor client plugin navigates to /login/two-factor; pushing "/" here would race it
+    // and bounce the pending sign-in back to /login. Stash the destination so the verify step can return to it.
+    if (data && typeof data === "object" && "twoFactorRedirect" in data) {
+      try {
+        sessionStorage.setItem("mis.post-2fa.next", dest)
+      } catch {}
+      return
+    }
+    router.push(dest)
     router.refresh()
   }
 

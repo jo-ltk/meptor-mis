@@ -12,7 +12,10 @@ export function TwoFactorVerifyForm(){
     try {
       const result=backup?await authClient.twoFactor.verifyBackupCode({code,disableSession:false}):await authClient.twoFactor.verifyTotp({code,trustDevice:false})
       if(result.error){setError("That code was not accepted. Check it and try again.");return}
-      router.replace("/");router.refresh()
+      let dest="/"
+      try{dest=sessionStorage.getItem("mis.post-2fa.next")||"/";sessionStorage.removeItem("mis.post-2fa.next")}catch{}
+      if(!dest.startsWith("/")||dest.startsWith("//"))dest="/"
+      router.replace(dest);router.refresh()
     } catch {
       setError("That code was not accepted. Check it and try again.")
     } finally {
