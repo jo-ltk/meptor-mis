@@ -8,6 +8,8 @@ import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { OrganisationSwitcher } from "@/components/organisation-switcher"
+import { listUserOrganisations, resolveActiveOrganisation } from "@/lib/organisation-context"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
 import { clientProfile } from "@/lib/client-profile"
@@ -25,7 +27,19 @@ async function NavForUser() {
 async function UserMenu() {
   const user = await getCurrentUser()
   if (!user) return null
-  return <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+  const [organisations, active] = await Promise.all([
+    listUserOrganisations(user.id),
+    resolveActiveOrganisation(user.id, user.activeOrganisationId),
+  ])
+  return (
+    <div className="space-y-2">
+      <OrganisationSwitcher
+        organisations={organisations}
+        activeOrganisationId={active?.organisationId ?? null}
+      />
+      <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+    </div>
+  )
 }
 
 /** Global top navbar (Recruitment · Business Development · Quick links · theme · account), filtered by role. */

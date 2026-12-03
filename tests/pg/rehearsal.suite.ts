@@ -119,7 +119,7 @@ export function rehearsalSuite() {
       await migrate(dbOf(), { migrationsFolder: migrationsDir })
       const [{ n }] = await owner`select count(*)::int as n from drizzle.__drizzle_migrations`
       expect(n).toBe(journal.entries.length)
-      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults"])
+      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults", "0022_organisation_invitations"])
     })
 
     it("re-runs the production grants script after the migration", async () => {

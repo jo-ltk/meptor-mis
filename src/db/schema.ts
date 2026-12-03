@@ -186,6 +186,30 @@ export const organisationSettings = pgTable(
   (t) => [uniqueIndex("organisation_settings_org_unique").on(t.organisationId)]
 )
 
+export const organisationInvitations = pgTable(
+  "organisation_invitations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").notNull().default("viewer"),
+    tokenHash: text("token_hash").notNull(),
+    invitedByUserId: text("invited_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"),
+    expiresAt: ts("expires_at").notNull(),
+    acceptedAt: ts("accepted_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("organisation_invitations_token_unique").on(t.tokenHash),
+    index("organisation_invitations_org_email_idx").on(t.organisationId, t.email),
+  ]
+)
+
 // ───────────────────────────────────────────── Configuration
 /** Key/value application settings (reporting rules, currencies, data mode…). */
 export const settings = pgTable("settings", {
