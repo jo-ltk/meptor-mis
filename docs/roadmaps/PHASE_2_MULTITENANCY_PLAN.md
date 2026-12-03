@@ -139,3 +139,16 @@
   - `src/lib/settings.ts`: `getCachedSettings` and `getCachedDataMode` include `getCurrentOrgId() ?? "global"` in `unstable_cache` keys and tags.
 - **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (346/346), `pnpm test:pg` (137/137 including 4 new M2.2 PostgreSQL security tests), `pnpm build` (51/51 static pages).
 - **Remaining Risks:** PostgreSQL RLS policies (`M2.4`) and existing data backfill (`M2.3`) are not yet applied; full multi-tenant isolation is not complete until M2.3 and M2.4 land.
+
+---
+
+## 12. M2.3 Implementation Record
+
+- **Status:** Implemented & verified
+- **Branch:** `feature/phase-2c-organisation-backfill` (from `main` @ `f350d45`)
+- **Migration:** `drizzle/0019_organisation_backfill.sql` (107 statements)
+- **Original Organisation:** Deterministic ID `00000000-0000-4000-8000-000000000001` (`slug: 'meptor'`, `name: 'Meptor'`, `status: 'active'`, `plan: 'enterprise'`), with `organisation_settings` provisioned and all existing `user` rows linked in `organisation_members` (`is_default: true`, preserving `user.role`).
+- **Backfill & Constraints:**
+  - All 35 tenant-owned tables backfilled (`UPDATE ... WHERE organisation_id IS NULL`).
+  - All 34 business tenant-owned tables enforce `organisation_id NOT NULL` (with phased `DEFAULT '00000000-0000-4000-8000-000000000001'` until Phase 5 explicit org-scoped writes). `audit_logs.organisation_id` remains nullable for platform-level events.
+- **Verification:** `pnpm typecheck` passed; `pnpm test:pg` **140/140 passed** (including 3 new tests in `tests/pg/m23-organisation-backfill.pg.test.ts`).
