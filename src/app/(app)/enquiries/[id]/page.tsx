@@ -10,7 +10,7 @@ import { assignableEmployees, enquiryDetail, enquiryHistory } from "@/lib/busine
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { addFollowUpAction, createQuotationAction, reopenEnquiryAction, updateEnquiryAction } from "../../business-development/actions"
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -26,7 +26,7 @@ async function Content({params,searchParams}:Props){
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const detail=await enquiryDetail(id)
   if(!detail) notFound()
-  const [settings, employees, history] = await withUserContext(user.id, () =>
+  const [settings, employees, history] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
     Promise.all([getSettings(), assignableEmployees(), enquiryHistory(id)]),
   )
   const e=detail.enquiry

@@ -19,13 +19,13 @@ import { monthly, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requirePermission } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { withRequestUser } from "@/lib/session"
 
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
     const user = await requirePermission("reports:export")
-    const generated = await withRequestUser(user, () => withUserContext(user.id, async (tx) => {
+    const generated = await withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const { report } = await params
     const url = new URL(req.url)
     const format = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"

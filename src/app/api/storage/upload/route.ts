@@ -1,7 +1,7 @@
 /** Authenticated, user-bound upload endpoint for local and private Supabase storage. */
 import { NextResponse } from "next/server"
 import { ensureDatabase } from "@/db/bootstrap"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { checkDeclaredMime, detectKind, FileRejectedError } from "@/lib/imports/parse"
 import { PermissionError, requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -23,7 +23,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "This upload link has expired or is invalid. Please choose the file again." }, { status: 403 })
 
   await ensureDatabase()
-  const maxBytes = (await withUserContext(user.id, () => getSettings())).maxUploadMb * 1024 * 1024
+  const maxBytes = (await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getSettings())).maxUploadMb * 1024 * 1024
   const contentLength = Number(req.headers.get("content-length") ?? 0)
   if (contentLength > maxBytes) return NextResponse.json({ error: "The file is too large." }, { status: 413 })
 

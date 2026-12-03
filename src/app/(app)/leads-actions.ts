@@ -10,7 +10,8 @@ import { requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
-import { withUserContext } from "@/db/rls"
+import { getCurrentOrgId } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
@@ -31,7 +32,7 @@ function checkStatus(label: string, value: string, allowed: readonly string[], c
 export async function getLeadDetail(id: string) {
   return runAction(async () => {
     const user = await requirePermission("reports:view")
-    return withUserContext(user.id, async () => {
+    return withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const parsedId = z.uuid().safeParse(String(id ?? ""))
     if (!parsedId.success) throw new BusinessRuleError("This recruitment record could not be found.")
     const leadId = parsedId.data
@@ -120,7 +121,7 @@ const editLeadSchema = z.object({
 export async function updateRecruitmentLead(form: FormData) {
  return runAction(async()=>{
   const user = await requirePermission("imports:manage")
-  return withUserContext(user.id, async () => {
+  return withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
   const keys = ["id","leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","jobRole","positionsRequired","paymentModel","feeDiscussion","nonConversionReason","serviceType","conversionStatus","followUpDate","assignedTo","recruitmentStatus","placementStatus","consultationStatus","commercialDetails","proposalAgreementStatus","followUpStatus","stageDate","version"] as const
   const parsed = editLeadSchema.safeParse(Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? "")])) )
   if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Please check the record fields.")
@@ -179,10 +180,10 @@ export async function updateRecruitmentLead(form: FormData) {
     if (p.leadType === "hr_service") {
       const hrValues = {serviceType:p.serviceType||null,conversionStatus:p.conversionStatus||null,followUpDate:p.followUpDate||null,consultationStatus:p.consultationStatus||null,commercialDetails:p.commercialDetails||null,proposalAgreementStatus:p.proposalAgreementStatus||null,followUpStatus:p.followUpStatus||null,
         ...(dates.consultation_date?{consultationDate:dates.consultation_date}:{}),...(dates.commercial_discussion_date?{commercialDiscussionDate:dates.commercial_discussion_date}:{}),...(dates.proposal_date?{proposalDate:dates.proposal_date}:{}),...(dates.agreement_date?{agreementDate:dates.agreement_date}:{})}
-      await tx.insert(s.hrServiceLeads).values({leadId:p.id,...hrValues}).onConflictDoUpdate({target:s.hrServiceLeads.leadId,set:hrValues})
+      await tx.insert(s.hrServiceLeads).values({organisationId:getCurrentOrgId()!,leadId:p.id,...hrValues}).onConflictDoUpdate({target:s.hrServiceLeads.leadId,set:hrValues})
     }
     const touched = await recordMilestoneEvents(tx, p.id, p.leadType, recordedDates(p.leadType, lead.milestoneDates, hrBefore), dates)
-    if (lead.stageId !== stage.id && !touched.has(stage.id)) await tx.insert(s.leadStageEvents).values({leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:p.stageDate||today()}).onConflictDoNothing()
+    if (lead.stageId !== stage.id && !touched.has(stage.id)) await tx.insert(s.leadStageEvents).values({organisationId:getCurrentOrgId()!,leadId:p.id,stageId:stage.id,eventSource:"confirmed",eventDate:p.stageDate||today()}).onConflictDoNothing()
     await audit({userId:user.id,userEmail:user.email,action:`${p.leadType}.update.manual`,entity:"lead",entityId:p.id,details:{before,after:{...p,version:undefined}}},tx)
   })
   revalidatePath("/candidates"); revalidatePath("/employers"); revalidatePath("/hr-services"); revalidatePath("/weekly"); revalidatePath("/monthly"); revalidatePath("/income")

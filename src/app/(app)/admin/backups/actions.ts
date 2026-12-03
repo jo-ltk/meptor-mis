@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers"
 import { revalidatePath } from "next/cache"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { friendlyError, type ActionResult } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { LocalBackupError, runLocalBackup, type LocalBackupResult } from "@/lib/backup/local-backup"
@@ -18,7 +18,7 @@ export async function runLocalBackupAction(input: { includeStorage: boolean }): 
     const host = (await headers()).get("host")
     try {
       const result = await runLocalBackup({ includeStorage: input.includeStorage === true, host })
-      await withUserContext(me.id, () =>
+      await withActiveOrganisationContext(me.id, me.activeOrganisationId, () =>
         audit({
           userId: me.id,
           userEmail: me.email,
@@ -31,7 +31,7 @@ export async function runLocalBackupAction(input: { includeStorage: boolean }): 
       return { ok: true, data: result }
     } catch (e) {
       const message = e instanceof LocalBackupError ? e.message : "The backup failed."
-      await withUserContext(me.id, () => audit({ userId: me.id, userEmail: me.email, action: "backup.local_failed", entity: "backup", details: { message } })).catch(() => {})
+      await withActiveOrganisationContext(me.id, me.activeOrganisationId, () => audit({ userId: me.id, userEmail: me.email, action: "backup.local_failed", entity: "backup", details: { message } })).catch(() => {})
       return { ok: false, error: message }
     }
   } catch (e) {

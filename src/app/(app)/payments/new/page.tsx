@@ -8,7 +8,7 @@ import { companyDetail, invoicePage, listCompanies } from "@/lib/business-develo
 import { getSettings } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
 import { createPaymentAction } from "../../business-development/actions"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})
@@ -20,7 +20,7 @@ export default function NewPaymentPage({searchParams}:Props){
 async function Content({searchParams}:Props){
   const user=await requirePage("bd:finance")
   const sp=await searchParams, companyId=/^[0-9a-f-]{36}$/i.test(str(sp.company))?str(sp.company):"", preselect=str(sp.invoice)
-  const settings=await withUserContext(user.id,()=>getSettings())
+  const settings=await withActiveOrganisationContext(user.id, user.activeOrganisationId, ()=>getSettings())
   if(!companyId){
     const q=str(sp.q), companies=await listCompanies(q)
     return <BdPage title="Record payment" subtitle="Step 1 · choose the paying company">

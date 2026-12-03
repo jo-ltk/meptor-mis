@@ -7,13 +7,13 @@ import { fileResponse } from "@/lib/export"
 import { FIELDS, TEMPLATE_SHEETS } from "@/lib/imports/fields"
 import { requirePermission } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export async function GET() {
   await connection() // per-request: depends on the signed-in user and current settings
   try {
     const user = await requirePermission("reports:view")
-    const [cfg, settings] = await withUserContext(user.id, () => Promise.all([getConfig(), getSettings()]))
+    const [cfg, settings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => Promise.all([getConfig(), getSettings()]))
     const wb = new ExcelJS.Workbook()
     wb.creator = "Meptor MIS"
 

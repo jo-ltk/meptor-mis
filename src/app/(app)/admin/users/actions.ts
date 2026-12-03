@@ -4,7 +4,7 @@ import { and, eq, ne, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { z } from "zod"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -21,7 +21,7 @@ const createSchema = z.object({
 
 // The user table is read under the signed-in administrator's verified context (RLS policy user_directory_select).
 async function otherActiveAdmins(meId: string, exceptId: string) {
-  const [{ n }] = await withUserContext(meId, (tx) =>
+  const [{ n }] = await withActiveOrganisationContext(meId, null, (tx) =>
     tx
       .select({ n: sql<number>`count(*)::int` })
       .from(s.user)
@@ -34,7 +34,7 @@ export async function createUser(input: z.infer<typeof createSchema>) {
   return runAction(async () => {
     const me = await requirePermission("users:manage")
     const v = createSchema.parse(input)
-    const [exists] = await withUserContext(me.id, (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, v.email.toLowerCase())))
+    const [exists] = await withActiveOrganisationContext(me.id, me.activeOrganisationId, (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, v.email.toLowerCase())))
     if (exists) throw new PermissionError("A user with this email already exists.")
     const res = await getAuth().api.createUser({ body: { name: v.name, email: v.email.toLowerCase(), password: v.password, role: v.role }, headers: await headers() })
     await audit({ userId: me.id, userEmail: me.email, action: "user.create", entity: "user", entityId: res.user.id, details: { email: v.email, role: v.role } })
@@ -61,7 +61,7 @@ export async function setActive(input: { userId: string; active: boolean }) {
     if (input.userId === me.id) throw new PermissionError("You cannot deactivate your own account.")
     if (input.active) await getAuth().api.unbanUser({ body: { userId: input.userId }, headers: await headers() })
     else {
-      const [target] = await withUserContext(me.id, (tx) => tx.select().from(s.user).where(eq(s.user.id, input.userId)))
+      const [target] = await withActiveOrganisationContext(me.id, me.activeOrganisationId, (tx) => tx.select().from(s.user).where(eq(s.user.id, input.userId)))
       if (target?.role === "admin" && (await otherActiveAdmins(me.id, input.userId)) === 0) throw new PermissionError("At least one active administrator is required.")
       await getAuth().api.banUser({ body: { userId: input.userId, banReason: "Deactivated by administrator" }, headers: await headers() })
     }

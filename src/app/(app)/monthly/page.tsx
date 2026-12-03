@@ -12,7 +12,7 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
 import { SectionHeading } from "@/components/sdk/surface"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
@@ -46,7 +46,7 @@ async function Content({ searchParams }: Props) {
   const client = clientProfile() === "recruitment"
   const bd = client ? null : await bdReport(currentMonth.from, currentMonth.to)
   const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
-  const budgets = client ? await withUserContext(ctx.user.id, () => loadConsultantBudgets()) : []
+  const budgets = client ? await withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets()) : []
   const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null
   const fy = fiscalYearLabel(sel.month, ctx.settings.fyStartMonth)
   const monthName = formatMonth(sel.month)

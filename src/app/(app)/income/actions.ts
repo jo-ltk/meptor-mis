@@ -3,6 +3,7 @@
 import { and, eq, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import { getCurrentOrgId } from "@/db/rls"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
@@ -79,7 +80,7 @@ export async function saveIncomeRecord(input:z.input<typeof incomeRecordSchema>)
       await db.update(s.incomeEntries).set({...values,updatedAt:new Date()}).where(eq(s.incomeEntries.id,p.id))
       await audit({userId:user.id,userEmail:user.email,action:"income.update.manual",entity:"income_entry",entityId:p.id,details:{before:old,after:values}})
     }else{
-      const demo=await getSettings();const [created]=await db.insert(s.incomeEntries).values({...values,isDemo:demo.dataMode==="demo",extra:{}}).returning({id:s.incomeEntries.id})
+      const demo=await getSettings();const [created]=await db.insert(s.incomeEntries).values({...values,organisationId:getCurrentOrgId()!,isDemo:demo.dataMode==="demo",extra:{}}).returning({id:s.incomeEntries.id})
       await audit({userId:user.id,userEmail:user.email,action:"income.create.manual",entity:"income_entry",entityId:created.id,details:values})
     }
     revalidatePath("/income");revalidatePath("/reports")
@@ -121,6 +122,7 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
     const status = receivedCents + cents >= Math.round(Number(entry.amount) * 100) ? "paid" : "partly_paid"
     await db.transaction(async (tx) => {
       await tx.insert(s.incomePayments).values({
+        organisationId: getCurrentOrgId()!,
         incomeEntryId: entry.id,
         paymentDate: p.paymentDate,
         amount: p.amount,
@@ -184,7 +186,7 @@ export async function saveConsultantBudget(input: z.input<typeof consultantSchem
     if (!consultant) throw new Error("Choose an existing user as the consultant.")
     const budget = p.budgetAmount === "" || p.budgetAmount === null || p.budgetAmount === undefined ? null : Number(p.budgetAmount)
     if (budget === null && !p.feedback && !p.improvementSuggestions) throw new Error("Enter a budget, feedback or a suggestion.")
-    const values = { consultantId: consultant.id, periodStart: monthStart(p.periodStart), currency: p.currency, budgetAmount: budget, feedback: p.feedback || null, improvementSuggestions: p.improvementSuggestions || null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
+    const values = { organisationId: getCurrentOrgId()!, consultantId: consultant.id, periodStart: monthStart(p.periodStart), currency: p.currency, budgetAmount: budget, feedback: p.feedback || null, improvementSuggestions: p.improvementSuggestions || null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
     await getDb()
       .insert(s.consultantBudgets)
       .values(values)

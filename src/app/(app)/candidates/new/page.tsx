@@ -14,7 +14,7 @@ import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
 import { createCandidateAction } from "../../candidate-actions"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export const metadata = { title: "Add candidate" }
 
@@ -28,7 +28,7 @@ export default function NewCandidatePage({ searchParams }: { searchParams: Promi
 
 async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const user = await requirePage("imports:manage")
-  const [{ error }, config] = await withUserContext(user.id, () => Promise.all([searchParams, getConfig(getDb())]))
+  const [{ error }, config] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => Promise.all([searchParams, getConfig(getDb())]))
   const stages = config.stageRows.filter((stage) => stage.leadType === "candidate" && stage.isActive)
   const sources = config.sourceRows.filter((source) => source.isActive)
   const message = Array.isArray(error) ? error[0] : error

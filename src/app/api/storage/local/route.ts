@@ -8,7 +8,7 @@ import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { getLocalStorage, verifySignature } from "@/lib/storage"
 import { PermissionError, requirePermission } from "@/lib/session"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { eq } from "drizzle-orm"
 
 function check(url: URL) {
@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Sign in and try again." }, { status: 401 })
   }
   await ensureDatabase()
-  const batch = await withUserContext(user.id, async () => {
+  const batch = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const [row] = await getDb().select({ id: s.importBatches.id }).from(s.importBatches).where(eq(s.importBatches.storageKey, ok.key)).limit(1)
     return row
   })

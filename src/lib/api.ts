@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { ImportError } from "@/lib/imports/service"
 import { FileRejectedError } from "@/lib/imports/parse"
 import { PermissionError, SessionEndedError, getCurrentUser, withRequestUser } from "@/lib/session"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import type { Tx } from "@/db"
@@ -33,7 +33,7 @@ export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionRe
   try {
     const user = await getCurrentUser()
     if (!user) throw new SessionEndedError()
-    return { ok: true, data: await withRequestUser(user, () => withUserContext(user.id, fn)) }
+    return { ok: true, data: await withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, fn)) }
   } catch (e) {
     return { ok: false, error: friendlyError(e) }
   }

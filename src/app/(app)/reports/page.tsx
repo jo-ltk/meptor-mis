@@ -12,7 +12,7 @@ import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export const metadata: Metadata = { title: "Reports and exports" }
 
@@ -26,7 +26,7 @@ export default function ReportsPage() {
 
 async function Content() {
   const user = await requirePage("reports:export")
-  const settings = await withUserContext(user.id, () => getSettings())
+  const settings = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getSettings())
   const today = todayFn(settings.timeZone)
   const w = resolveWeek(undefined, today, settings.weekStartDay)
   const m = resolveMonth(undefined, today)
