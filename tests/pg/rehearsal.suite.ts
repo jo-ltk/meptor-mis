@@ -119,7 +119,7 @@ export function rehearsalSuite() {
       await migrate(dbOf(), { migrationsFolder: migrationsDir })
       const [{ n }] = await owner`select count(*)::int as n from drizzle.__drizzle_migrations`
       expect(n).toBe(journal.entries.length)
-      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis"])
+      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation"])
     })
 
     it("re-runs the production grants script after the migration", async () => {
@@ -147,13 +147,18 @@ export function rehearsalSuite() {
       const pol = await owner`select cmd from pg_policies where schemaname='public' and tablename='consultant_budgets' order by cmd`
       expect(pol.map((p) => p.cmd)).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"])
       const fks = await owner`select confrelid::regclass::text as t from pg_constraint where contype='f' and conrelid='public.consultant_budgets'::regclass order by 1`
-      expect(fks.map((f) => f.t)).toEqual(['"user"', '"user"'])
+      expect(fks.map((f) => f.t)).toEqual(['"user"', '"user"', "organisations"])
       const [g] = await owner`select has_table_privilege('meptor_app','public.consultant_budgets','SELECT') s, has_table_privilege('meptor_app','public.consultant_budgets','INSERT') i,
         has_table_privilege('meptor_app','public.consultant_budgets','UPDATE') u, has_table_privilege('meptor_app','public.consultant_budgets','DELETE') d,
         has_table_privilege('meptor_app','public.consultant_budgets','TRUNCATE') t, has_table_privilege('meptor_auth','public.consultant_budgets','SELECT') a`
       expect(g).toEqual({ s: true, i: true, u: true, d: true, t: false, a: false })
       const noRls = await owner`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`
-      expect(noRls.map((r) => r.relname)).toEqual(["identity_verification_keys"]) // 04-verify.sql check 2: privilege-protected, no RLS by design (0013)
+      expect(noRls.map((r) => r.relname).sort()).toEqual([
+        "identity_verification_keys",
+        "organisation_members",
+        "organisation_settings",
+        "organisations",
+      ]) // 04-verify.sql check 2: privilege-protected, no RLS by design (0013)
       const owners = await owner`select distinct tableowner from pg_tables where schemaname='public'`
       expect(owners.map((o) => o.tableowner)).toEqual(["meptor_migrator"]) // 04-verify.sql check 3
       const keyRead = await owner`select has_table_privilege('meptor_app','public.identity_verification_keys','SELECT') a, has_table_privilege('meptor_auth','public.identity_verification_keys','SELECT') b`

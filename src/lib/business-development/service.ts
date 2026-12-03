@@ -1050,7 +1050,7 @@ async function _unpaidInvoicesByCompany(companyIds: string[]) {
   const result: Record<string, { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]> = {}
   for (const row of rows) {
     const invoice: typeof s.bdInvoices.$inferSelect = {
-      id: row.invoiceId, invoiceNumber: row.invoiceNumber, companyId: row.companyId, workOrderId: row.workOrderId,
+      id: row.invoiceId, organisationId: null, invoiceNumber: row.invoiceNumber, companyId: row.companyId, workOrderId: row.workOrderId,
       invoiceDate: row.invoiceDate, dueDate: row.dueDate, amountMinor: row.amountMinor, currency: row.currency,
       status: row.invoiceStatus, createdBy: row.createdBy, createdAt: row.createdAt,
     }

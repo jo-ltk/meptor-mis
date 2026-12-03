@@ -129,6 +129,62 @@ export const rateLimit = pgTable(
   (t) => [uniqueIndex("rate_limit_key_unique").on(t.key)]
 )
 
+// ───────────────────────────────────────────── Organisations (Multi-Tenancy)
+export const organisations = pgTable(
+  "organisations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    status: text("status").notNull().default("active"),
+    plan: text("plan").notNull().default("free"),
+    region: text("region"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("organisations_slug_unique").on(t.slug),
+    index("organisations_status_idx").on(t.status),
+  ]
+)
+
+export const organisationMembers = pgTable(
+  "organisation_members",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("viewer"),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("organisation_members_org_user_unique").on(t.organisationId, t.userId),
+    index("organisation_members_user_idx").on(t.userId),
+  ]
+)
+
+export const organisationSettings = pgTable(
+  "organisation_settings",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    currency: text("currency").notNull().default("INR"),
+    fiscalYearStart: integer("fiscal_year_start").notNull().default(4),
+    dataMode: text("data_mode").notNull().default("live"),
+    aiEnabled: boolean("ai_enabled").notNull().default(true),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("organisation_settings_org_unique").on(t.organisationId)]
+)
+
 // ───────────────────────────────────────────── Configuration
 /** Key/value application settings (reporting rules, currencies, data mode…). */
 export const settings = pgTable("settings", {
@@ -145,6 +201,7 @@ export const settings = pgTable("settings", {
 export const stageDefinitions = pgTable(
   "stage_definitions",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: serial("id").primaryKey(),
     leadType: text("lead_type").notNull(),
     key: text("key").notNull(),
@@ -165,6 +222,7 @@ export const stageDefinitions = pgTable(
 export const stageAliases = pgTable(
   "stage_aliases",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: serial("id").primaryKey(),
     leadType: text("lead_type").notNull(),
     alias: text("alias").notNull(), // normalised (lower-case, trimmed, single spaces)
@@ -178,6 +236,7 @@ export const stageAliases = pgTable(
 
 /** Lead sources. `platform` groups them for reporting: google | meta | other. */
 export const leadSources = pgTable("lead_sources", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   platform: text("platform").notNull().default("other"),
@@ -186,6 +245,7 @@ export const leadSources = pgTable("lead_sources", {
 })
 
 export const sourceAliases = pgTable("source_aliases", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: serial("id").primaryKey(),
   alias: text("alias").notNull().unique(), // normalised
   sourceId: integer("source_id")
@@ -198,6 +258,7 @@ export const sourceAliases = pgTable("source_aliases", {
 export const lookupValues = pgTable(
   "lookup_values",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: serial("id").primaryKey(),
     list: text("list").notNull(),
     value: text("value").notNull(),
@@ -211,6 +272,7 @@ export const lookupValues = pgTable(
 export const exchangeRates = pgTable(
   "exchange_rates",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: serial("id").primaryKey(),
     fromCurrency: text("from_currency").notNull(),
     toCurrency: text("to_currency").notNull(),
@@ -228,6 +290,7 @@ export const exchangeRates = pgTable(
 export const importMappings = pgTable(
   "import_mappings",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: serial("id").primaryKey(),
     dataType: text("data_type").notNull(),
     name: text("name").notNull(),
@@ -245,6 +308,7 @@ export const importMappings = pgTable(
 export const importBatches = pgTable(
   "import_batches",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     dataType: text("data_type").notNull(),
     /** staged → committing → committed | cancelled | failed */
@@ -291,6 +355,7 @@ export const importBatches = pgTable(
 export const importRows = pgTable(
   "import_rows",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: bigserial("id", { mode: "number" }).primaryKey(),
     batchId: uuid("batch_id")
       .notNull()
@@ -311,6 +376,7 @@ export const importRows = pgTable(
 export const importRowIssues = pgTable(
   "import_row_issues",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: bigserial("id", { mode: "number" }).primaryKey(),
     batchId: uuid("batch_id")
       .notNull()
@@ -332,6 +398,7 @@ export const importRowIssues = pgTable(
 export const leads = pgTable(
   "leads",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     leadType: text("lead_type").notNull(),
     externalId: text("external_id"),
@@ -386,6 +453,7 @@ export const leads = pgTable(
 
 /** HR-service specific fields (1:1 with leads where lead_type = hr_service). */
 export const hrServiceLeads = pgTable("hr_service_leads", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   leadId: uuid("lead_id")
     .primaryKey()
     .references(() => leads.id, { onDelete: "cascade" }),
@@ -407,6 +475,7 @@ export const hrServiceLeads = pgTable("hr_service_leads", {
 export const leadSnapshots = pgTable(
   "lead_snapshots",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: bigserial("id", { mode: "number" }).primaryKey(),
     leadId: uuid("lead_id")
       .notNull()
@@ -434,6 +503,7 @@ export const leadSnapshots = pgTable(
 export const leadStageEvents = pgTable(
   "lead_stage_events",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: bigserial("id", { mode: "number" }).primaryKey(),
     leadId: uuid("lead_id")
       .notNull()
@@ -458,6 +528,7 @@ export const leadStageEvents = pgTable(
 export const incomeEntries = pgTable(
   "income_entries",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     externalId: text("external_id").notNull(),
     incomeDate: day("income_date").notNull(),
@@ -485,6 +556,7 @@ export const incomeEntries = pgTable(
 export const incomePayments = pgTable(
   "income_payments",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     incomeEntryId: uuid("income_entry_id")
       .notNull()
@@ -504,6 +576,7 @@ export const incomePayments = pgTable(
 export const targets = pgTable(
   "targets",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     periodType: text("period_type").notNull().default("month"),
     periodStart: day("period_start").notNull(),
@@ -527,6 +600,7 @@ export const targets = pgTable(
 export const consultantBudgets = pgTable(
   "consultant_budgets",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
     id: uuid("id").primaryKey().defaultRandom(),
     consultantId: text("consultant_id").notNull().references(() => user.id, { onDelete: "cascade" }),
     periodStart: day("period_start").notNull(),
@@ -546,6 +620,7 @@ export const consultantBudgets = pgTable(
 export const auditLogs = pgTable(
   "audit_logs",
   {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "set null" }),
     id: bigserial("id", { mode: "number" }).primaryKey(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     userEmail: text("user_email"),
@@ -564,6 +639,7 @@ const bdMoney = (name: string) => bigint(name, { mode: "number" })
 const bdDate = (name: string) => date(name, { mode: "string" })
 
 export const bdCompanies = pgTable("bd_companies", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   industry: text("industry"),
@@ -578,6 +654,7 @@ export const bdCompanies = pgTable("bd_companies", {
 }, (t) => [index("bd_companies_name_idx").on(t.name), index("bd_companies_phone_idx").on(t.phone), index("bd_companies_email_idx").on(t.email)])
 
 export const bdServiceTypes = pgTable("bd_service_types", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   active: boolean("active").notNull().default(true),
@@ -585,6 +662,7 @@ export const bdServiceTypes = pgTable("bd_service_types", {
 })
 
 export const bdLeadSources = pgTable("bd_lead_sources", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: serial("id").primaryKey(),
   name: text("name").notNull().unique(),
   active: boolean("active").notNull().default(true),
@@ -592,6 +670,7 @@ export const bdLeadSources = pgTable("bd_lead_sources", {
 })
 
 export const bdEnquiries = pgTable("bd_enquiries", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
   contact: text("contact"),
@@ -611,6 +690,7 @@ export const bdEnquiries = pgTable("bd_enquiries", {
 }, (t) => [index("bd_enquiries_company_idx").on(t.companyId), index("bd_enquiries_date_idx").on(t.enquiryDate), index("bd_enquiries_status_idx").on(t.status), index("bd_enquiries_assignee_idx").on(t.assigneeId)])
 
 export const bdFollowUps = pgTable("bd_follow_ups", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
   attemptNumber: integer("attempt_number").notNull(),
@@ -624,6 +704,7 @@ export const bdFollowUps = pgTable("bd_follow_ups", {
 }, (t) => [uniqueIndex("bd_followup_attempt_uq").on(t.enquiryId, t.attemptNumber), index("bd_followup_scheduled_idx").on(t.scheduledDate), index("bd_followup_actual_idx").on(t.actualDate)])
 
 export const bdFollowUpTasks = pgTable("bd_followup_tasks", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
   scheduledDate: bdDate("scheduled_date").notNull(),
@@ -636,6 +717,7 @@ export const bdFollowUpTasks = pgTable("bd_followup_tasks", {
 }, (t) => [index("bd_followup_tasks_enquiry_idx").on(t.enquiryId), index("bd_followup_tasks_queue_idx").on(t.status, t.scheduledDate)])
 
 export const bdQuotations = pgTable("bd_quotations", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   quoteNumber: text("quote_number").notNull().unique(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
@@ -657,6 +739,7 @@ export const bdQuotations = pgTable("bd_quotations", {
 }, (t) => [index("bd_quotes_company_idx").on(t.companyId), index("bd_quotes_date_idx").on(t.quoteDate), index("bd_quotes_status_idx").on(t.status)])
 
 export const bdQuotationItems = pgTable("bd_quotation_items", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   quotationId: uuid("quotation_id").notNull().references(() => bdQuotations.id, { onDelete: "restrict" }),
   lineNo: integer("line_no").notNull(),
@@ -672,6 +755,7 @@ export const bdQuotationItems = pgTable("bd_quotation_items", {
 }, (t) => [uniqueIndex("bd_quote_item_line_uq").on(t.quotationId, t.lineNo), index("bd_quote_items_quote_idx").on(t.quotationId)])
 
 export const bdCompanyHistory = pgTable("bd_company_history", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
   changes: jsonb("changes").$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
@@ -680,6 +764,7 @@ export const bdCompanyHistory = pgTable("bd_company_history", {
 }, (t) => [index("bd_company_history_company_idx").on(t.companyId, t.changedAt)])
 
 export const bdEnquiryHistory = pgTable("bd_enquiry_history", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   enquiryId: uuid("enquiry_id").notNull().references(() => bdEnquiries.id, { onDelete: "restrict" }),
   changes: jsonb("changes").$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
@@ -688,6 +773,7 @@ export const bdEnquiryHistory = pgTable("bd_enquiry_history", {
 }, (t) => [index("bd_enquiry_history_enquiry_idx").on(t.enquiryId, t.changedAt)])
 
 export const bdQuotationHistory = pgTable("bd_quotation_history", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   quotationId: uuid("quotation_id").notNull().references(() => bdQuotations.id, { onDelete: "restrict" }),
   fromStatus: text("from_status"),
@@ -698,6 +784,7 @@ export const bdQuotationHistory = pgTable("bd_quotation_history", {
 }, (t) => [index("bd_quote_history_quote_idx").on(t.quotationId), index("bd_quote_history_date_idx").on(t.changedAt)])
 
 export const bdWorkOrders = pgTable("bd_work_orders", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   orderNumber: text("order_number").notNull().unique(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
@@ -717,6 +804,7 @@ export const bdWorkOrders = pgTable("bd_work_orders", {
 }, (t) => [index("bd_work_company_idx").on(t.companyId), index("bd_work_status_idx").on(t.status)])
 
 export const bdWorkHistory = pgTable("bd_work_history", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   workOrderId: uuid("work_order_id").notNull().references(() => bdWorkOrders.id, { onDelete: "restrict" }),
   fromStatus: text("from_status"),
@@ -727,6 +815,7 @@ export const bdWorkHistory = pgTable("bd_work_history", {
 }, (t) => [index("bd_work_history_order_idx").on(t.workOrderId), index("bd_work_history_date_idx").on(t.changedAt)])
 
 export const bdInvoices = pgTable("bd_invoices", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   invoiceNumber: text("invoice_number").notNull().unique(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
@@ -741,6 +830,7 @@ export const bdInvoices = pgTable("bd_invoices", {
 }, (t) => [index("bd_invoices_company_idx").on(t.companyId), index("bd_invoices_work_idx").on(t.workOrderId), index("bd_invoices_date_idx").on(t.invoiceDate), index("bd_invoices_due_idx").on(t.dueDate)])
 
 export const bdPayments = pgTable("bd_payments", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: uuid("company_id").notNull().references(() => bdCompanies.id, { onDelete: "restrict" }),
   paymentDate: bdDate("payment_date").notNull(),
@@ -756,6 +846,7 @@ export const bdPayments = pgTable("bd_payments", {
 }, (t) => [uniqueIndex("bd_payment_reference_company_uq").on(t.companyId, t.reference).where(sql`${t.reference} is not null`), uniqueIndex("bd_payment_reversal_uq").on(t.reversesPaymentId).where(sql`${t.reversesPaymentId} is not null`), index("bd_payment_date_idx").on(t.paymentDate), index("bd_payment_company_idx").on(t.companyId)])
 
 export const bdPaymentAllocations = pgTable("bd_payment_allocations", {
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "cascade" }),
   id: uuid("id").primaryKey().defaultRandom(),
   paymentId: uuid("payment_id").notNull().references(() => bdPayments.id, { onDelete: "restrict" }),
   invoiceId: uuid("invoice_id").notNull().references(() => bdInvoices.id, { onDelete: "restrict" }),
