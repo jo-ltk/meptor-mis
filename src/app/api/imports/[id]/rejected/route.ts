@@ -11,7 +11,7 @@ import { withUserContext } from "@/db/rls"
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requirePermission("reports:view")
-    return await withUserContext(user.id, async () => {
+    const result = await withUserContext(user.id, async () => {
     const id = z.uuid().parse((await params).id)
     const db = getDb()
     const [batch] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, id))
@@ -39,9 +39,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         .join(" | "),
       ...Object.fromEntries(headers.map((h) => [`c:${h}`, r.raw[h] ?? null])),
     }))
-    const buf = await toXlsx([{ name: "Rows not imported", columns, rows: data }])
-    return fileResponse(buf, `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx`, "xlsx")
+    return { sheets: [{ name: "Rows not imported", columns, rows: data }], filename: `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx` }
     })
+    // Build the workbook after the verified transaction closes so ExcelJS does not hold a pooled connection.
+    if (result instanceof Response) return result
+    return fileResponse(await toXlsx(result.sheets), result.filename, "xlsx")
   } catch (e) {
     return apiError(e)
   }

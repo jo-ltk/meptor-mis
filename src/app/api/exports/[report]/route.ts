@@ -25,7 +25,7 @@ import { withRequestUser } from "@/lib/session"
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
     const user = await requirePermission("reports:export")
-    return await withRequestUser(user, () => withUserContext(user.id, async (tx) => {
+    const generated = await withRequestUser(user, () => withUserContext(user.id, async (tx) => {
     const { report } = await params
     const url = new URL(req.url)
     const format = url.searchParams.get("format") === "csv" ? "csv" : "xlsx"
@@ -292,9 +292,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     }
 
     await audit({ userId: user.id, userEmail: user.email, action: "report.export", entity: report, details: { format, query: Object.fromEntries(url.searchParams) } })
-    if (format === "csv") return fileResponse(toCsv(sheets[0].columns, sheets[0].rows), `${name}.csv`, "csv")
-    return fileResponse(await toXlsx(sheets), `${name}.xlsx`, "xlsx")
+    return { sheets, name, format }
     }))
+    // Assemble the workbook/CSV after the verified transaction closes: ExcelJS is CPU-heavy and must not pin a pooled
+    // connection while it builds the file.
+    if (generated instanceof Response) return generated
+    if (generated.format === "csv") return fileResponse(toCsv(generated.sheets[0].columns, generated.sheets[0].rows), `${generated.name}.csv`, "csv")
+    return fileResponse(await toXlsx(generated.sheets), `${generated.name}.xlsx`, "xlsx")
   } catch (e) {
     return apiError(e)
   }
