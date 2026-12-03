@@ -74,8 +74,9 @@ export const session = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     impersonatedBy: text("impersonated_by"),
+    activeOrganisationId: uuid("active_organisation_id").references(() => organisations.id, { onDelete: "set null" }),
   },
-  (t) => [index("session_user_idx").on(t.userId)]
+  (t) => [index("session_user_idx").on(t.userId), index("session_active_org_idx").on(t.activeOrganisationId)]
 )
 
 export const account = pgTable(

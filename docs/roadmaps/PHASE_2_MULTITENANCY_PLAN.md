@@ -122,3 +122,20 @@
 - **Global Tables Unchanged:** `user`, `session`, `account`, `verification`, `two_factor`, `rate_limit`, `settings`.
 - **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (346/346), `pnpm test:pg` (133/133 including 6 new M2.1 PostgreSQL tests).
 - **Known Limitations & Remaining Work:** `organisation_id` is nullable and RLS is not yet enabled on the new organisation tables; M2.2 (`withUserContext` + `org_id` JWT claim), M2.3 (Meptor backfill + `NOT NULL`), and M2.4 (RLS policies) remain.
+
+---
+
+## 11. M2.2 Implementation Record
+
+- **Status:** Implemented (PR pending review)
+- **Branch:** `feature/phase-2b-organisation-context` (from `main` @ `4d811d3`)
+- **Migration:** `drizzle/0018_session_active_org.sql` (adds nullable `session.active_organisation_id` FK -> `organisations.id` `ON DELETE SET NULL` + `session_active_org_idx`)
+- **Session & Membership Validation:**
+  - `src/lib/organisation-context.ts`: `validateOrganisationMembership`, `resolveActiveOrganisation`, `switchActiveOrganisation` (server-side membership validation against `organisation_members` + `organisations.status = 'active'`; never trusts client-supplied `organisation_id`), and `withOrganisationContext`.
+  - `src/lib/session.ts`: `CurrentUser` includes `activeOrganisationId` resolved from `session.session`.
+- **JWT & Transaction Context:**
+  - `src/db/rls.ts`: `withUserContext` overloaded to accept `(userId, orgId, fn)`, signing `org_id` into `app.identity_token` (HS256) and setting it transaction-locally (`set_config(..., true)`). `getCurrentOrgId()` exposes the active org in `AsyncLocalStorage`.
+- **Cache Isolation:**
+  - `src/lib/settings.ts`: `getCachedSettings` and `getCachedDataMode` include `getCurrentOrgId() ?? "global"` in `unstable_cache` keys and tags.
+- **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (346/346), `pnpm test:pg` (137/137 including 4 new M2.2 PostgreSQL security tests), `pnpm build` (51/51 static pages).
+- **Remaining Risks:** PostgreSQL RLS policies (`M2.4`) and existing data backfill (`M2.3`) are not yet applied; full multi-tenant isolation is not complete until M2.3 and M2.4 land.

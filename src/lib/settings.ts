@@ -2,7 +2,7 @@
 import { revalidateTag, unstable_cache } from "next/cache"
 import { asc, eq } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
-import { getUserDb, hasVerifiedContext } from "@/db/rls"
+import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
@@ -23,16 +23,17 @@ async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
 
 // Only reads made under a verified user context may populate this shared entry: outside withUserContext the
 // settings SELECT policy returns no rows, and caching that empty result would serve defaults to everyone.
-const getCachedSettings = unstable_cache(() => fetchSettings(getUserDb()), ["app-settings"], {
-  tags: ["app-settings"],
-  revalidate: 60,
-})
+const getCachedSettings = (orgKey: string) =>
+  unstable_cache(() => fetchSettings(getUserDb()), ["app-settings", orgKey], {
+    tags: ["app-settings", `app-settings:${orgKey}`],
+    revalidate: 60,
+  })()
 
 export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
   if (db) return fetchSettings(db)
   if (!hasVerifiedContext()) return fetchSettings(getDb())
   try {
-    return await getCachedSettings()
+    return await getCachedSettings(getCurrentOrgId() ?? "global")
   } catch {
     return fetchSettings(getDb())
   }
@@ -94,16 +95,17 @@ async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
   return (row?.value as "live" | "demo" | undefined) ?? "live"
 }
 
-const getCachedDataMode = unstable_cache(() => fetchDataMode(getUserDb()), ["app-data-mode"], {
-  tags: ["app-settings"],
-  revalidate: 60,
-})
+const getCachedDataMode = (orgKey: string) =>
+  unstable_cache(() => fetchDataMode(getUserDb()), ["app-data-mode", orgKey], {
+    tags: ["app-settings", `app-settings:${orgKey}`],
+    revalidate: 60,
+  })()
 
 export async function getDataMode(db?: DbOrTx) {
   if (db) return fetchDataMode(db)
   if (!hasVerifiedContext()) return fetchDataMode(getDb())
   try {
-    return await getCachedDataMode()
+    return await getCachedDataMode(getCurrentOrgId() ?? "global")
   } catch {
     return fetchDataMode(getDb())
   }
