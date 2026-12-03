@@ -12,12 +12,15 @@ import { withUserContext } from "@/db/rls"
 
 /** Shared loader for report pages: auth check → settings → period → engine → freshness. */
 export async function reportContext(searchParams: Promise<SearchParams>, opts: { permission?: Permission; fallback?: Preset; platform?: Platform } = {}) {
-  const [user, sp, settings, dataMode] = await Promise.all([
+  const [user, sp] = await Promise.all([
     requirePage(opts.permission ?? "reports:view"),
     searchParams,
-    getSettings(),
-    getDataMode(),
   ])
+  // Settings are RLS-protected: they can only be read inside a verified user context.
+  const { settings, dataMode } = await withUserContext(user.id, async (tx) => ({
+    settings: await getSettings(tx),
+    dataMode: await getDataMode(tx),
+  }))
   const today = todayFn(settings.timeZone)
   const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
   return withUserContext(user.id, async () => {

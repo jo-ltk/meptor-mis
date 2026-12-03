@@ -2,6 +2,7 @@
 import { revalidateTag, unstable_cache } from "next/cache"
 import { asc, eq } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
+import { getUserDb, hasVerifiedContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
@@ -20,13 +21,16 @@ async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
   return out as AppSettings
 }
 
-const getCachedSettings = unstable_cache(() => fetchSettings(getDb()), ["app-settings"], {
+// Only reads made under a verified user context may populate this shared entry: outside withUserContext the
+// settings SELECT policy returns no rows, and caching that empty result would serve defaults to everyone.
+const getCachedSettings = unstable_cache(() => fetchSettings(getUserDb()), ["app-settings"], {
   tags: ["app-settings"],
   revalidate: 60,
 })
 
 export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
   if (db) return fetchSettings(db)
+  if (!hasVerifiedContext()) return fetchSettings(getDb())
   try {
     return await getCachedSettings()
   } catch {
@@ -90,13 +94,14 @@ async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
   return (row?.value as "live" | "demo" | undefined) ?? "live"
 }
 
-const getCachedDataMode = unstable_cache(() => fetchDataMode(getDb()), ["app-data-mode"], {
+const getCachedDataMode = unstable_cache(() => fetchDataMode(getUserDb()), ["app-data-mode"], {
   tags: ["app-settings"],
   revalidate: 60,
 })
 
 export async function getDataMode(db?: DbOrTx) {
   if (db) return fetchDataMode(db)
+  if (!hasVerifiedContext()) return fetchDataMode(getDb())
   try {
     return await getCachedDataMode()
   } catch {
