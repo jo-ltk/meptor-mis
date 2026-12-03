@@ -37,7 +37,7 @@ vi.mock("@/lib/session", async () => {
   }
 })
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`) } }))
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 
 beforeAll(async () => {
   await ensureVerified()
