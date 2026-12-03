@@ -68,3 +68,14 @@ Cairn (`cairn-framework/cairn`) is an **architecture memory and drift-detection 
 2. **Every PR Gate:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:pg` (disposable DB with restricted roles), `cairn scan --strict` (once adopted).
 3. **Pre-Release Gate:** Production-mode `pnpm test:e2e:pg`, `pnpm test:e2e:staging`, k6 load suite.
 4. **GA Gate:** Phase 9 independent security assessment sign-off.
+
+
+## Phase 4 — Organisation Onboarding, Management, Switching & RBAC
+
+Implemented on `feature/phase-4-org-onboarding-access`:
+
+- **Organisation Onboarding**: `/onboarding` and `POST /api/organisations` atomically create the organisation, assign the creator as `owner`, create default `organisation_settings`, and activate the organisation on the session.
+- **Organisation Switching**: `OrganisationSwitcher` in the sidebar and `POST /api/organisations/switch` validate active membership and organisation status via `switchActiveOrganisation()`, update `session.activeOrganisationId`, and revalidate layout caches.
+- **Organisation-Scoped RBAC**: `src/lib/organisation-permissions.ts` defines `ORG_ROLES` (`owner`, `admin`, `manager`, `employee`, `viewer`), `ORG_PERMISSIONS`, `canOrg()`, `requireOrganisationPermission()`, and `requireOrganisationPage()`.
+- **Organisation Management & Invitations**: `/admin/organisation`, `/invitations/accept`, and `/api/organisations/current/*` endpoints support updating organisation details/settings, managing member roles (protecting the last owner), removing members, and creating/revoking/accepting hashed expiring invitations (with Resend email delivery when configured).
+- **Database Migration**: `drizzle/0022_organisation_invitations.sql` adds `organisation_invitations` with RLS enabled.

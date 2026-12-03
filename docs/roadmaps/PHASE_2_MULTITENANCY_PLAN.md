@@ -182,3 +182,11 @@
 - **Call-Site Migration:** Migrated all 28 `src/lib/` and `src/app/` `withUserContext(userId, fn)` call sites to `withActiveOrganisationContext(userId, activeOrganisationId, fn)` (zero legacy 2-argument call sites remain in `src/`).
 - **Explicit `organisationId` Writes:** Updated `src/db/bootstrap.ts`, `src/lib/audit.ts`, `src/lib/business-development/service.ts`, `src/app/(app)/candidate-actions.ts`, `src/app/(app)/leads-actions.ts`, and `src/app/(app)/income/actions.ts` to pass `getCurrentOrgId()!` explicitly.
 - **Verification:** `pnpm typecheck` passed; `pnpm lint` passed; `pnpm build` passed (51/51 static pages). Legacy test fixtures in `tests/` and `tests/pg/` that insert raw SQL without `organisation_id` or `organisation_members` are being updated incrementally.
+
+
+## Phase 4 Update — Onboarding, Switching, RBAC & Invitations
+
+- Added `src/lib/organisation-permissions.ts` with `requireOrganisationPermission()` and `requireOrganisationPage()` scoped to `organisation_members.role`.
+- Added `listUserOrganisations()` and `createOrganisationForUser()` in `src/lib/organisation-context.ts`.
+- Added `organisation_invitations` table (`drizzle/0022_organisation_invitations.sql`) with SHA-256 token hashing, 7-day expiry, email-match enforcement, and RLS.
+- Added `/onboarding`, `/admin/organisation`, `/invitations/accept`, and `OrganisationSwitcher` in `src/app/(app)/layout.tsx`.

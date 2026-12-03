@@ -2,7 +2,7 @@ import "server-only"
 import { and, eq, sql } from "drizzle-orm"
 import { getDb, type Tx } from "@/db"
 import { withUserContext } from "@/db/rls"
-import { organisationMembers, organisations, session } from "@/db/schema"
+import { organisationMembers, organisations, organisationSettings, session } from "@/db/schema"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -135,4 +135,121 @@ export async function withActiveOrganisationContext<T>(
     throw new OrganisationAccessError("No active organisation membership found for this user.")
   }
   return withUserContext(userId, membership.organisationId, fn)
+}
+
+/**
+ * Lists all active organisations the user belongs to, ordered by default first then name.
+ */
+export async function listUserOrganisations(userId: string): Promise<ValidatedMembership[]> {
+  if (!userId?.trim()) return []
+  const rows = await getDb()
+    .select({
+      organisationId: organisations.id,
+      slug: organisations.slug,
+      name: organisations.name,
+      role: organisationMembers.role,
+      isDefault: organisationMembers.isDefault,
+    })
+    .from(organisationMembers)
+    .innerJoin(organisations, eq(organisationMembers.organisationId, organisations.id))
+    .where(and(eq(organisationMembers.userId, userId), eq(organisations.status, "active")))
+
+  return rows.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
+}
+
+export class OrganisationConflictError extends Error {
+  constructor(message = "An organisation with this slug already exists.") {
+    super(message)
+    this.name = "OrganisationConflictError"
+  }
+}
+
+export function normalizeOrganisationSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+}
+
+/**
+ * Atomically creates a new organisation, assigns `userId` as `owner`,
+ * creates default `organisation_settings`, and optionally activates it on `sessionId`.
+ */
+export async function createOrganisationForUser(input: {
+  userId: string
+  sessionId?: string | null
+  name: string
+  slug?: string
+}): Promise<ValidatedMembership> {
+  const name = input.name.trim()
+  if (name.length < 2 || name.length > 100) {
+    throw new Error("Organisation name must be between 2 and 100 characters.")
+  }
+
+  const slug = normalizeOrganisationSlug(input.slug?.trim() || name)
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(slug) || slug.length < 2) {
+    throw new Error("Organisation slug must be 2-60 lowercase letters, numbers, or hyphens.")
+  }
+
+  return getDb().transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: organisations.id })
+      .from(organisations)
+      .where(eq(organisations.slug, slug))
+      .limit(1)
+
+    if (existing) {
+      throw new OrganisationConflictError()
+    }
+
+    const existingMemberships = await tx
+      .select({ id: organisationMembers.id })
+      .from(organisationMembers)
+      .where(eq(organisationMembers.userId, input.userId))
+      .limit(1)
+
+    const isDefault = existingMemberships.length === 0
+
+    const [org] = await tx
+      .insert(organisations)
+      .values({
+        name,
+        slug,
+        status: "active",
+        plan: "free",
+      })
+      .returning({ id: organisations.id, name: organisations.name, slug: organisations.slug })
+
+    await tx.insert(organisationMembers).values({
+      organisationId: org.id,
+      userId: input.userId,
+      role: "owner",
+      isDefault,
+    })
+
+    await tx.insert(organisationSettings).values({
+      organisationId: org.id,
+      currency: "INR",
+      fiscalYearStart: 4,
+      dataMode: "live",
+      aiEnabled: true,
+    })
+
+    if (input.sessionId) {
+      await tx
+        .update(session)
+        .set({ activeOrganisationId: org.id, updatedAt: new Date() })
+        .where(and(eq(session.id, input.sessionId), eq(session.userId, input.userId)))
+    }
+
+    return {
+      organisationId: org.id,
+      slug: org.slug,
+      name: org.name,
+      role: "owner",
+      isDefault,
+    }
+  })
 }
