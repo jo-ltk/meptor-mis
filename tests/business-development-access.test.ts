@@ -34,6 +34,7 @@ import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { addFollowUp, bdReport, companyDetail, createCompany, dashboardData, enquiryDetail, invoiceBalance, listCompanies, listEnquiries, listInvoices, listQuotes, listWork, recordPayment, unallocatedPayments, updateWorkStatus, workDetail } from "@/lib/business-development/service"
 import { PermissionError } from "@/lib/session"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import { apiError } from "@/lib/api"
 
 let client: PGlite
@@ -65,21 +66,21 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.user).values([...users])
+  for (const u of users) await ensureTestUserWithOrg(db, u)
 
-  ;[companyA] = await db.insert(s.bdCompanies).values({ name: "DEMO Assigned Company A", createdBy: users[0].id }).returning()
-  ;[companyB] = await db.insert(s.bdCompanies).values({ name: "DEMO Assigned Company B", createdBy: users[0].id }).returning()
-  ;[enquiryA] = await db.insert(s.bdEnquiries).values({ companyId: companyA.id, enquiryDate: "2026-11-19", description: "Assigned to Employee A", status: "Interested", assigneeId: users[2].id, createdBy: users[0].id }).returning()
-  ;[enquiryB] = await db.insert(s.bdEnquiries).values({ companyId: companyB.id, enquiryDate: "2026-11-19", description: "Assigned to Employee B", status: "New", assigneeId: users[3].id, createdBy: users[0].id }).returning()
+  ;[companyA] = await db.insert(s.bdCompanies).values({ organisationId: TEST_ORG_ID, name: "DEMO Assigned Company A", createdBy: users[0].id }).returning()
+  ;[companyB] = await db.insert(s.bdCompanies).values({ organisationId: TEST_ORG_ID, name: "DEMO Assigned Company B", createdBy: users[0].id }).returning()
+  ;[enquiryA] = await db.insert(s.bdEnquiries).values({ organisationId: TEST_ORG_ID, companyId: companyA.id, enquiryDate: "2026-11-19", description: "Assigned to Employee A", status: "Interested", assigneeId: users[2].id, createdBy: users[0].id }).returning()
+  ;[enquiryB] = await db.insert(s.bdEnquiries).values({ organisationId: TEST_ORG_ID, companyId: companyB.id, enquiryDate: "2026-11-19", description: "Assigned to Employee B", status: "New", assigneeId: users[3].id, createdBy: users[0].id }).returning()
 
-  const [quoteA] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QA", companyId: companyA.id, enquiryId: enquiryA.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
-  const [quoteB] = await db.insert(s.bdQuotations).values({ quoteNumber: "ACCESS-QB", companyId: companyB.id, enquiryId: enquiryB.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
-  ;[workA] = await db.insert(s.bdWorkOrders).values({ orderNumber: "ACCESS-WA", companyId: companyA.id, enquiryId: enquiryA.id, quotationId: quoteA.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[2].id, status: "In Progress", createdBy: users[0].id }).returning()
-  ;[workB] = await db.insert(s.bdWorkOrders).values({ orderNumber: "ACCESS-WB", companyId: companyB.id, enquiryId: enquiryB.id, quotationId: quoteB.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[3].id, status: "In Progress", createdBy: users[0].id }).returning()
-  ;[invoiceA] = await db.insert(s.bdInvoices).values({ invoiceNumber: "ACCESS-IA", companyId: companyA.id, workOrderId: workA.id, invoiceDate: "2026-11-19", amountMinor: 100000, currency: "INR", createdBy: users[0].id }).returning()
-  ;[invoiceB] = await db.insert(s.bdInvoices).values({ invoiceNumber: "ACCESS-IB", companyId: companyB.id, workOrderId: workB.id, invoiceDate: "2026-11-19", amountMinor: 100000, currency: "INR", createdBy: users[0].id }).returning()
-  const [payment] = await db.insert(s.bdPayments).values({ companyId: companyB.id, paymentDate: "2026-11-19", amountMinor: 50000, currency: "INR", idempotencyKey: "access-payment-b", recordedBy: users[0].id }).returning()
-  await db.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: invoiceB.id, amountMinor: 25000, createdBy: users[0].id })
+  const [quoteA] = await db.insert(s.bdQuotations).values({ organisationId: TEST_ORG_ID, quoteNumber: "ACCESS-QA", companyId: companyA.id, enquiryId: enquiryA.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
+  const [quoteB] = await db.insert(s.bdQuotations).values({ organisationId: TEST_ORG_ID, quoteNumber: "ACCESS-QB", companyId: companyB.id, enquiryId: enquiryB.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
+  ;[workA] = await db.insert(s.bdWorkOrders).values({ organisationId: TEST_ORG_ID, orderNumber: "ACCESS-WA", companyId: companyA.id, enquiryId: enquiryA.id, quotationId: quoteA.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[2].id, status: "In Progress", createdBy: users[0].id }).returning()
+  ;[workB] = await db.insert(s.bdWorkOrders).values({ organisationId: TEST_ORG_ID, orderNumber: "ACCESS-WB", companyId: companyB.id, enquiryId: enquiryB.id, quotationId: quoteB.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[3].id, status: "In Progress", createdBy: users[0].id }).returning()
+  ;[invoiceA] = await db.insert(s.bdInvoices).values({ organisationId: TEST_ORG_ID, invoiceNumber: "ACCESS-IA", companyId: companyA.id, workOrderId: workA.id, invoiceDate: "2026-11-19", amountMinor: 100000, currency: "INR", createdBy: users[0].id }).returning()
+  ;[invoiceB] = await db.insert(s.bdInvoices).values({ organisationId: TEST_ORG_ID, invoiceNumber: "ACCESS-IB", companyId: companyB.id, workOrderId: workB.id, invoiceDate: "2026-11-19", amountMinor: 100000, currency: "INR", createdBy: users[0].id }).returning()
+  const [payment] = await db.insert(s.bdPayments).values({ organisationId: TEST_ORG_ID, companyId: companyB.id, paymentDate: "2026-11-19", amountMinor: 50000, currency: "INR", idempotencyKey: "access-payment-b", recordedBy: users[0].id }).returning()
+  await db.insert(s.bdPaymentAllocations).values({ organisationId: TEST_ORG_ID, paymentId: payment.id, invoiceId: invoiceB.id, amountMinor: 25000, createdBy: users[0].id })
 })
 
 afterAll(async () => {
@@ -146,6 +147,7 @@ describe("Business Development employee record isolation", () => {
     // 300 newer enquiries owned by another employee fill the old post-limit window.
     await db.insert(s.bdEnquiries).values(
       Array.from({ length: 300 }, (_, i) => ({
+        organisationId: TEST_ORG_ID,
         companyId: companyA.id,
         enquiryDate: "2026-12-01",
         description: `Bulk enquiry ${i}`,
@@ -155,6 +157,7 @@ describe("Business Development employee record isolation", () => {
       }))
     )
     const [needle] = await db.insert(s.bdEnquiries).values({
+      organisationId: TEST_ORG_ID,
       companyId: companyA.id,
       enquiryDate: "2024-01-01",
       description: "Unique needle beyond cap",

@@ -2,6 +2,7 @@ import "server-only"
 import { and, eq } from "drizzle-orm"
 import * as s from "@/db/schema"
 import type { DbOrTx } from "@/db"
+import { requireCurrentOrgId } from "@/db/rls"
 import type { LeadType } from "@/lib/domain"
 
 /**
@@ -19,7 +20,7 @@ export async function recordMilestoneEvents(db: DbOrTx, leadId: string, leadType
     if (old && old !== date) {
       await db.delete(s.leadStageEvents).where(and(eq(s.leadStageEvents.leadId, leadId), eq(s.leadStageEvents.stageId, stage.id), eq(s.leadStageEvents.eventSource, "confirmed"), eq(s.leadStageEvents.eventDate, old)))
     }
-    await db.insert(s.leadStageEvents).values({ leadId, stageId: stage.id, eventSource: "confirmed", eventDate: date }).onConflictDoNothing()
+    await db.insert(s.leadStageEvents).values({ organisationId: requireCurrentOrgId(), leadId, stageId: stage.id, eventSource: "confirmed", eventDate: date }).onConflictDoNothing()
     touched.add(stage.id)
   }
   return touched

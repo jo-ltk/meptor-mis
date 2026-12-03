@@ -1,5 +1,5 @@
 import "server-only"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { getDb, type Tx } from "@/db"
 import { withUserContext } from "@/db/rls"
 import { organisationMembers, organisations, session } from "@/db/schema"
@@ -23,6 +23,29 @@ export type ValidatedMembership = {
  * Validates that `userId` has a membership in `organisationId` and that the
  * organisation is currently active. Throws `OrganisationAccessError` otherwise.
  */
+async function queryUserOrg(userId: string, orgId: string | null): Promise<ValidatedMembership | null> {
+  const res = await getDb().execute(
+    sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
+  )
+  type OrgRow = {
+    organisation_id: string
+    slug: string
+    name: string
+    role: string
+    is_default: boolean
+  }
+  const rows = Array.isArray(res) ? (res as unknown as OrgRow[]) : ((res as unknown as { rows?: OrgRow[] }).rows ?? [])
+  const row = rows[0]
+  if (!row) return null
+  return {
+    organisationId: row.organisation_id,
+    slug: row.slug,
+    name: row.name,
+    role: row.role,
+    isDefault: row.is_default,
+  }
+}
+
 export async function validateOrganisationMembership(
   userId: string,
   organisationId: string,
@@ -31,37 +54,11 @@ export async function validateOrganisationMembership(
     throw new OrganisationAccessError("A valid user and organisation are required.")
   }
 
-  const rows = await getDb()
-    .select({
-      organisationId: organisations.id,
-      slug: organisations.slug,
-      name: organisations.name,
-      status: organisations.status,
-      role: organisationMembers.role,
-      isDefault: organisationMembers.isDefault,
-    })
-    .from(organisationMembers)
-    .innerJoin(organisations, eq(organisations.id, organisationMembers.organisationId))
-    .where(
-      and(
-        eq(organisationMembers.userId, userId),
-        eq(organisationMembers.organisationId, organisationId),
-      ),
-    )
-    .limit(1)
-
-  const match = rows[0]
-  if (!match || match.status !== "active") {
+  const match = await queryUserOrg(userId, organisationId)
+  if (!match) {
     throw new OrganisationAccessError()
   }
-
-  return {
-    organisationId: match.organisationId,
-    slug: match.slug,
-    name: match.name,
-    role: match.role,
-    isDefault: match.isDefault,
-  }
+  return match
 }
 
 /**
@@ -84,28 +81,7 @@ export async function resolveActiveOrganisation(
     }
   }
 
-  const rows = await getDb()
-    .select({
-      organisationId: organisations.id,
-      slug: organisations.slug,
-      name: organisations.name,
-      status: organisations.status,
-      role: organisationMembers.role,
-      isDefault: organisationMembers.isDefault,
-    })
-    .from(organisationMembers)
-    .innerJoin(organisations, eq(organisations.id, organisationMembers.organisationId))
-    .where(and(eq(organisationMembers.userId, userId), eq(organisations.status, "active")))
-
-  if (rows.length === 0) return null
-  const preferred = rows.find((r) => r.isDefault) ?? rows[0]
-  return {
-    organisationId: preferred.organisationId,
-    slug: preferred.slug,
-    name: preferred.name,
-    role: preferred.role,
-    isDefault: preferred.isDefault,
-  }
+  return queryUserOrg(userId, null)
 }
 
 /**
@@ -141,4 +117,22 @@ export async function withOrganisationContext<T>(
 ): Promise<T> {
   await validateOrganisationMembership(userId, organisationId)
   return withUserContext(userId, organisationId, fn)
+}
+
+/**
+ * Resolves the user's active organisation from `sessionActiveOrgId` (or their
+ * default active membership in `organisation_members`) and executes `fn` inside
+ * `withUserContext(userId, resolvedOrgId, fn)`. Fails closed if the user has
+ * no active organisation membership.
+ */
+export async function withActiveOrganisationContext<T>(
+  userId: string,
+  sessionActiveOrgId: string | null | undefined,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+  if (!membership) {
+    throw new OrganisationAccessError("No active organisation membership found for this user.")
+  }
+  return withUserContext(userId, membership.organisationId, fn)
 }

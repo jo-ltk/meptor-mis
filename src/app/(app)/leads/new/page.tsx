@@ -12,7 +12,7 @@ import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
 import { createRecruitmentLeadAction } from "../../candidate-actions"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export const metadata = { title: "Add recruitment record" }
 export const instant = false
@@ -20,7 +20,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
   const user=await requirePage("imports:manage")
   const query=await searchParams
   const type=query.type==="employer"?"employer":"hr_service"
-  const config=await withUserContext(user.id,()=>getConfig(getDb()))
+  const config=await withActiveOrganisationContext(user.id, user.activeOrganisationId, ()=>getConfig(getDb()))
   const stages=config.stageRows.filter(x=>x.leadType===type&&x.isActive)
   const error=Array.isArray(query.error)?query.error[0]:query.error
   const title=type==="employer"?"Add an employer":"Add an HR service enquiry"

@@ -48,8 +48,10 @@ beforeAll(async () => {
   process.env.DATABASE_IDENTITY_KEY_ID = keyId
   await owner`insert into identity_verification_keys (key_id, secret) values (${keyId}, ${Buffer.from(keyHex, "hex")}) on conflict (key_id) do update set secret = excluded.secret`
   await owner`insert into "user" (id, name, email, role, banned) values (${identityId}, 'Pool cap admin', 'pool-cap-admin@example.test', 'admin', false) on conflict (id) do update set role = 'admin', banned = false`
-  const [stage] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${stageKey}, ${stageKey}, 1, 'open') returning id`
-  const [source] = await owner`insert into lead_sources (name, platform) values (${sourceName}, 'google') returning id`
+  await owner`insert into organisations (id, name, slug, status) values ('00000000-0000-4000-8000-000000000001', 'Pool Cap Org', 'pool-cap-org', 'active') on conflict (id) do nothing`
+  await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${identityId}, 'admin', true) on conflict (organisation_id, user_id) do nothing`
+  const [stage] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${stageKey}, ${stageKey}, 1, 'open') returning id`
+  const [source] = await owner`insert into lead_sources (organisation_id, name, platform) values ('00000000-0000-4000-8000-000000000001', ${sourceName}, 'google') returning id`
   stageId = Number(stage.id)
   sourceId = Number(source.id)
   expect(getDb()).toBeDefined()
@@ -77,7 +79,7 @@ describe("local PostgreSQL pool cap", () => {
   it("queues 30 simultaneous verified reads through one app connection without failures", async () => {
     expect((await import("@/db")).poolMax("app")).toBe(1)
     const results = await Promise.allSettled(Array.from({ length: 30 }, async () =>
-      withUserContext(identityId, async (tx) => {
+      withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) => {
         const rows = await tx.select({ key: s.settings.key }).from(s.settings).limit(1)
         return rows.length
       })
@@ -86,7 +88,7 @@ describe("local PostgreSQL pool cap", () => {
     expect(results).toHaveLength(30)
     const failures = results.filter((r) => r.status === "rejected")
     expect(failures).toEqual([])
-    const afterBurst = await withUserContext(identityId, async (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, identityId)))
+    const afterBurst = await withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, identityId)))
     expect(afterBurst).toHaveLength(1)
   })
 

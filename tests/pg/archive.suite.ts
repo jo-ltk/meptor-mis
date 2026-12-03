@@ -28,9 +28,9 @@ export function archiveSuite() {
     const ids: Record<string, string> = {}
 
     const newLead = async (key: string, extra: { email?: string; phone?: string } = {}) => {
-      const [l] = await owner`insert into leads (lead_type, name, enquiry_date, source_id, stage_id, email, phone)
-        values ('candidate', ${`PG Archive ${key} ${run}`}, ${today}, ${sourceId}, ${stageId}, ${extra.email ?? null}, ${extra.phone ?? null}) returning id`
-      await owner`insert into lead_stage_events (lead_id, stage_id, event_source, event_date) values (${l.id}, ${stageId}, 'confirmed', ${today})`
+      const [l] = await owner`insert into leads (organisation_id, lead_type, name, enquiry_date, source_id, stage_id, email, phone)
+        values ('00000000-0000-4000-8000-000000000001', 'candidate', ${`PG Archive ${key} ${run}`}, ${today}, ${sourceId}, ${stageId}, ${extra.email ?? null}, ${extra.phone ?? null}) returning id`
+      await owner`insert into lead_stage_events (organisation_id, lead_id, stage_id, event_source, event_date) values ('00000000-0000-4000-8000-000000000001', ${l.id}, ${stageId}, 'confirmed', ${today})`
       ids[key] = String(l.id)
       return ids[key]
     }
@@ -44,10 +44,12 @@ export function archiveSuite() {
       leads = await import("@/app/(app)/leads-actions")
       rls = await import("@/db/rls")
       load = await import("@/lib/reporting/load")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      const [st] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_arch_${run}`}, 'PG archive stage', 1, 'open') returning id`
-      const [src] = await owner`insert into lead_sources (name) values (${`PG archive source ${run}`}) returning id`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      const [st] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${`pg_arch_${run}`}, 'PG archive stage', 1, 'open') returning id`
+      const [src] = await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', ${`PG archive source ${run}`}) returning id`
       stageId = Number(st.id); sourceId = Number(src.id)
       await newLead("a")
       await newLead("b")
@@ -88,7 +90,7 @@ export function archiveSuite() {
       expect(await owner`select 1 from lead_stage_events where lead_id = ${ids.a}`).toHaveLength(1)
       expect(await owner`select user_id, details->>'reason' as reason from audit_logs where action = 'lead.archive' and entity_id = ${ids.a}`)
         .toEqual([{ user_id: USERS.admin.id, reason: "Duplicate entry" }])
-      const engine = await rls.withUserContext(USERS.admin.id, () => load.loadEngine())
+      const engine = await rls.withUserContext(USERS.admin.id, '00000000-0000-4000-8000-000000000001', () => load.loadEngine())
       const visible = engine.leadsOf({ type: "candidate" }).map((l) => l.id)
       expect(visible).not.toContain(ids.a)
       expect(visible).toContain(ids.b)
@@ -118,14 +120,14 @@ export function archiveSuite() {
     })
 
     it("the database refuses archive changes from a verified non-admin, and forged attribution from an admin", async () => {
-      await expect(rls.withUserContext(USERS.manager.id, (tx) => tx.execute(sql`update leads set archived_at = now(), archived_by = ${USERS.manager.id}, archive_reason = 'bypass' where id = ${ids.b}`))).rejects.toThrow()
-      await expect(rls.withUserContext(USERS.manager.id, (tx) => tx.execute(sql`update leads set archived_at = null, archived_by = null, archive_reason = null where id = ${ids.a}`))).rejects.toThrow()
-      await expect(rls.withUserContext(USERS.admin.id, (tx) => tx.execute(sql`update leads set archived_at = now(), archived_by = ${USERS.manager.id}, archive_reason = 'forged' where id = ${ids.b}`))).rejects.toThrow()
-      await expect(rls.withUserContext(USERS.manager.id, (tx) => tx.execute(sql`insert into leads (lead_type, name, enquiry_date, stage_id, archived_at, archived_by) values ('candidate', 'pre-archived', ${today}, ${stageId}, now(), ${USERS.manager.id})`))).rejects.toThrow()
+      await expect(rls.withUserContext(USERS.manager.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`update leads set archived_at = now(), archived_by = ${USERS.manager.id}, archive_reason = 'bypass' where id = ${ids.b}`))).rejects.toThrow()
+      await expect(rls.withUserContext(USERS.manager.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`update leads set archived_at = null, archived_by = null, archive_reason = null where id = ${ids.a}`))).rejects.toThrow()
+      await expect(rls.withUserContext(USERS.admin.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`update leads set archived_at = now(), archived_by = ${USERS.manager.id}, archive_reason = 'forged' where id = ${ids.b}`))).rejects.toThrow()
+      await expect(rls.withUserContext(USERS.manager.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`insert into leads (organisation_id, lead_type, name, enquiry_date, stage_id, archived_at, archived_by) values ('00000000-0000-4000-8000-000000000001', 'candidate', 'pre-archived', ${today}, ${stageId}, now(), ${USERS.manager.id})`))).rejects.toThrow()
       expect((await row(ids.b)).archived_at).toBeNull()
       expect((await row(ids.a)).archived_at).not.toBeNull()
       // Ordinary manager edits of other columns still work under the trigger.
-      await rls.withUserContext(USERS.manager.id, (tx) => tx.execute(sql`update leads set notes = 'manager note' where id = ${ids.b}`))
+      await rls.withUserContext(USERS.manager.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`update leads set notes = 'manager note' where id = ${ids.b}`))
       expect((await owner`select notes from leads where id = ${ids.b}`)[0].notes).toBe("manager note")
     })
 
@@ -154,14 +156,14 @@ export function archiveSuite() {
       expect(await row(ids.a)).toMatchObject({ archived_at: null, archived_by: null, archive_reason: null })
       expect(await leads.restoreLead({ id: ids.a })).toMatchObject({ ok: false, error: expect.stringMatching(/not archived/i) })
       expect(await owner`select user_id from audit_logs where action = 'lead.restore' and entity_id = ${ids.a}`).toEqual([{ user_id: USERS.admin.id }])
-      const engine = await rls.withUserContext(USERS.admin.id, () => load.loadEngine())
+      const engine = await rls.withUserContext(USERS.admin.id, '00000000-0000-4000-8000-000000000001', () => load.loadEngine())
       expect(engine.leadsOf({ type: "candidate" }).map((l) => l.id)).toContain(ids.a)
     })
 
     it("audit entries for archive/restore cannot be altered or deleted by the runtime role", async () => {
       // Refused either by missing privilege (error) or by RLS (zero rows); both leave the trail intact.
-      await rls.withUserContext(USERS.admin.id, (tx) => tx.execute(sql`delete from audit_logs where entity_id = ${ids.a}`)).catch(() => {})
-      await rls.withUserContext(USERS.admin.id, (tx) => tx.execute(sql`update audit_logs set action = 'tampered' where entity_id = ${ids.a}`)).catch(() => {})
+      await rls.withUserContext(USERS.admin.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`delete from audit_logs where entity_id = ${ids.a}`)).catch(() => {})
+      await rls.withUserContext(USERS.admin.id, '00000000-0000-4000-8000-000000000001', (tx) => tx.execute(sql`update audit_logs set action = 'tampered' where entity_id = ${ids.a}`)).catch(() => {})
       const rows = await owner`select action from audit_logs where entity_id = ${ids.a} order by id`
       expect(rows.map((r) => r.action)).toEqual(["lead.archive", "lead.restore"])
     })

@@ -8,7 +8,7 @@ import { rangeFromParams, type Preset, type SearchParams } from "@/lib/period"
 import { loadEngine } from "@/lib/reporting/load"
 import { requirePage } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 /** Shared loader for report pages: auth check → settings → period → engine → freshness. */
 export async function reportContext(searchParams: Promise<SearchParams>, opts: { permission?: Permission; fallback?: Preset; platform?: Platform } = {}) {
@@ -16,14 +16,11 @@ export async function reportContext(searchParams: Promise<SearchParams>, opts: {
     requirePage(opts.permission ?? "reports:view"),
     searchParams,
   ])
-  // Settings are RLS-protected: they can only be read inside a verified user context.
-  const { settings, dataMode } = await withUserContext(user.id, async (tx) => ({
-    settings: await getSettings(tx),
-    dataMode: await getDataMode(tx),
-  }))
-  const today = todayFn(settings.timeZone)
-  const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
-  return withUserContext(user.id, async () => {
+  // Settings are RLS-protected: they can only be read inside a verified user + organisation context.
+  return withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+    const [settings, dataMode] = await Promise.all([getSettings(tx), getDataMode(tx)])
+    const today = todayFn(settings.timeZone)
+    const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
     const db = getDb()
     const [engine, imports] = await Promise.all([loadEngine(db, { today, settings, dataMode, platform: opts.platform }), lastImports(db)])
     return { user, sp, settings, today, preset, range, engine, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }

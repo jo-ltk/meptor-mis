@@ -4,6 +4,7 @@ import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { getDb } from "@/db"
+import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -62,7 +63,7 @@ export async function addStage(input: { leadType: string; label: string; categor
         .where(and(eq(s.stageDefinitions.leadType, leadType), isNotNull(s.stageDefinitions.rank), gt(s.stageDefinitions.rank, rank - 1)))
     }
     const [{ maxOrder }] = await tx.select({ maxOrder: sql<number>`coalesce(max(${s.stageDefinitions.sortOrder}), 0)::int` }).from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
-    await tx.insert(s.stageDefinitions).values({ leadType, key, label, category, rank, sortOrder: maxOrder + 1, reportLabel: rank ? label : null })
+    await tx.insert(s.stageDefinitions).values({ organisationId: requireCurrentOrgId(), leadType, key, label, category, rank, sortOrder: maxOrder + 1, reportLabel: rank ? label : null })
     await resortStages(tx, leadType)
     await done()
     return true

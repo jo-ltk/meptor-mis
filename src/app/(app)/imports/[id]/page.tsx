@@ -11,7 +11,7 @@ import { BATCH_STATUS_LABEL, BatchStatusBadge } from "@/components/status-badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
 import { formatDate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
@@ -38,7 +38,7 @@ async function Content({ params }: Props) {
   const user = await requirePage("reports:view")
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
-  const [row] = await withUserContext(user.id, (tx) =>
+  const [row] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) =>
     tx
       .select({ b: s.importBatches, by: s.user.name })
       .from(s.importBatches)

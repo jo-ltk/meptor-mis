@@ -30,9 +30,11 @@ export function actionsSuite() {
       expect(db.databaseKind()).toBe("postgres")
       svc = await import("@/lib/business-development/service")
       act("admin")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      await owner`insert into bd_service_types (name) values ('Svc') on conflict do nothing`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      await owner`insert into bd_service_types (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'Svc') on conflict do nothing`
     })
     afterAll(async () => {
       const { closeDb } = await import("@/db")
@@ -387,7 +389,7 @@ export function actionsSuite() {
         for (let i = 0; i < 3; i++) await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: `paged ${i}`, assigneeId: USERS.e2.id })
         const e = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "paged queue", assigneeId: USERS.e2.id })
         const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
-        await owner`insert into bd_followup_tasks (enquiry_id, scheduled_date, next_action) values (${e.id}, ${yesterday}, 'Overdue call')`
+        await owner`insert into bd_followup_tasks (organisation_id, enquiry_id, scheduled_date, next_action) values ('00000000-0000-4000-8000-000000000001', ${e.id}, ${yesterday}, 'Overdue call')`
         act("e2")
         const mine = await svc.enquiryPage({ search: `Paged Co ${run}` })
         expect(mine.total).toBe(4)

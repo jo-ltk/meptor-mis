@@ -10,7 +10,7 @@ import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { SettingsTabs } from "./settings-client"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export const metadata: Metadata = { title: "Settings" }
 
@@ -24,7 +24,7 @@ export default function SettingsPage() {
 
 async function Content() {
   const user = await requirePage("settings:manage")
-  const [cfg, settings, fx, mappings] = await withUserContext(user.id, async () => {
+  const [cfg, settings, fx, mappings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const db = getDb()
     return Promise.all([
       getConfig(db), getSettings(db),

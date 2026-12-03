@@ -28,7 +28,7 @@ import { first, PRESETS, rangeFromParams, type SearchParams } from "@/lib/period
 import { incomeSummary } from "@/lib/reporting/reports"
 import { requirePage } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
@@ -57,7 +57,7 @@ async function Content({ searchParams }: Props) {
     requirePage("reports:view"),
     searchParams,
   ])
-  const { settings, today, preset, range, engine: m, imports, extra } = await withUserContext(user.id, async () => {
+  const { settings, today, preset, range, engine: m, imports, extra } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const db = getDb()
     const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
     const today = todayFn(settings.timeZone)

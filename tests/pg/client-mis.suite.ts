@@ -28,13 +28,15 @@ export function clientMisSuite() {
       process.env.DATABASE_URL = appUrl
       leads = await import("@/app/(app)/leads-actions")
       income = await import("@/app/(app)/income/actions")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      const [s1] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('hr_service', ${`pg_cm_new_${run}`}, 'PG cm new', 1, 'open') returning id`
-      const [s2] = await owner`insert into stage_definitions (lead_type, key, label, rank, category, date_field) values ('hr_service', ${`pg_cm_consult_${run}`}, 'PG cm consultation', 2, 'open', 'consultation_date') returning id`
-      const [src] = await owner`insert into lead_sources (name) values (${`PG cm source ${run}`}) returning id`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      const [s1] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'hr_service', ${`pg_cm_new_${run}`}, 'PG cm new', 1, 'open') returning id`
+      const [s2] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category, date_field) values ('00000000-0000-4000-8000-000000000001', 'hr_service', ${`pg_cm_consult_${run}`}, 'PG cm consultation', 2, 'open', 'consultation_date') returning id`
+      const [src] = await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', ${`PG cm source ${run}`}) returning id`
       hrStage = Number(s1.id); hrLaterStage = Number(s2.id); sourceId = Number(src.id)
-      const [l] = await owner`insert into leads (lead_type, name, enquiry_date, stage_id, source_id, source_raw, platform) values ('hr_service', ${`PG HR ${run}`}, '2026-01-10', ${hrStage}, ${sourceId}, 'x', 'other') returning id`
+      const [l] = await owner`insert into leads (organisation_id, lead_type, name, enquiry_date, stage_id, source_id, source_raw, platform) values ('00000000-0000-4000-8000-000000000001', 'hr_service', ${`PG HR ${run}`}, '2026-01-10', ${hrStage}, ${sourceId}, 'x', 'other') returning id`
       hrLead = String(l.id)
     })
     afterAll(async () => {
@@ -93,7 +95,7 @@ export function clientMisSuite() {
     })
 
     it("manual payment: appends to the ledger, status follows, overpayment and future dates are refused, viewer is refused", async () => {
-      const [e] = await owner`insert into income_entries (external_id, income_date, income_type, status, amount, currency, consultant_id) values (${`PG-INC-${run}`}, ${today}, 'hr_service', 'invoiced', 1000, 'INR', ${USERS.e1.id}) returning id`
+      const [e] = await owner`insert into income_entries (organisation_id, external_id, income_date, income_type, status, amount, currency, consultant_id) values ('00000000-0000-4000-8000-000000000001', ${`PG-INC-${run}`}, ${today}, 'hr_service', 'invoiced', 1000, 'INR', ${USERS.e1.id}) returning id`
       const id = String(e.id)
       act("manager")
       expect(await income.recordIncomePayment({ incomeEntryId: id, paymentDate: today, amount: 400, reference: "R1" })).toEqual({ ok: true, data: true })
@@ -120,7 +122,7 @@ export function clientMisSuite() {
       act("e1")
       expect(await income.saveConsultantBudget(base)).toMatchObject({ ok: false })
 
-      const [t] = await owner`insert into targets (period_type, period_start, income_type, target_amount, currency) values ('month', '2026-02-01', 'hr_service', 100, 'INR') returning id`
+      const [t] = await owner`insert into targets (organisation_id, period_type, period_start, income_type, target_amount, currency) values ('00000000-0000-4000-8000-000000000001', 'month', '2026-02-01', 'hr_service', 100, 'INR') returning id`
       act("manager")
       expect(await income.saveTargetReasons({ id: String(t.id), shortfallReason: "Slow proposals", improvementSuggestion: "Weekly follow-up" })).toEqual({ ok: true, data: true })
       expect(await owner`select shortfall_reason, improvement_suggestion from targets where id = ${t.id}`).toEqual([{ shortfall_reason: "Slow proposals", improvement_suggestion: "Weekly follow-up" }])

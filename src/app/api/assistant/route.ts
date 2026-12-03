@@ -18,7 +18,7 @@
  * server from validated ids and approved routes – never from model output. Chat text is not logged.
  */
 import { getDb } from "@/db"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { apiError } from "@/lib/api"
 import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
 import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeContext, knowledgeTopics, linksForRole, type KnowledgeAnswer, type KnowledgeEntry } from "@/lib/assistant/knowledge"
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
 
   const messages = parsed.data.messages
   const question = messages.at(-1)!.content
-  const engine = await withUserContext(user.id, () => loadEngine(getDb()))
+  const engine = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => loadEngine(getDb()))
   const signal = req.signal
 
   const body$ = new ReadableStream<Uint8Array>({
@@ -190,7 +190,7 @@ export async function POST(req: Request) {
         }
 
         // ── retrieve (read-only)
-        const result = await withUserContext(user.id, () => retrieve(getDb(), engine, plan!))
+        const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => retrieve(getDb(), engine, plan!))
 
         // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
         if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {

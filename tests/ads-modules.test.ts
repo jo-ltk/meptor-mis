@@ -17,6 +17,7 @@ import { funnel, incomeSummary } from "@/lib/reporting/reports"
 import { employerPerformance, hrServiceStatus } from "@/lib/reporting/client"
 import { loadEngine } from "@/lib/reporting/load"
 import { sha256 } from "@/lib/storage"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let db: Db
@@ -29,7 +30,7 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.user).values({ id: USER, name: "Manager", email: "mgr@example.com", role: "manager" })
+  await ensureTestUserWithOrg(db, { id: USER, name: "Manager", email: "mgr@example.com", role: "manager" })
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -39,7 +40,7 @@ afterAll(async () => {
 const csv = (rows: (string | number | null)[][]) => new TextEncoder().encode(rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"))
 async function stage(dataType: DataType, rows: (string | number | null)[][], name: string, platformScope: Platform | null = null) {
   const buffer = csv(rows)
-  return stageImport(db, { dataType, filename: name, storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv", buffer, fileHash: sha256(buffer), sheetName: "CSV", columnMap: suggestMapping(dataType, rows[0] as string[]), dateFormat: "DMY", defaultCurrency: null, reportingDate: "2026-11-30", userId: USER, platformScope })
+  return stageImport(db, { organisationId: TEST_ORG_ID, dataType, filename: name, storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv", buffer, fileHash: sha256(buffer), sheetName: "CSV", columnMap: suggestMapping(dataType, rows[0] as string[]), dateFormat: "DMY", defaultCurrency: null, reportingDate: "2026-11-30", userId: USER, platformScope })
 }
 async function rowIssues(batchId: string) {
   const rows = await db.select().from(s.importRows).where(eq(s.importRows.batchId, batchId))

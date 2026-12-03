@@ -4,7 +4,7 @@ import crypto from "node:crypto"
 import { eq } from "drizzle-orm"
 import { headers } from "next/headers"
 import { z } from "zod"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -35,7 +35,7 @@ export async function viewAsDemoRole(input: { role: string }) {
     if (role === "admin") return true
 
     const email = demoRoleEmail(role)
-    const [existing] = await withUserContext(me.id, (tx) => tx.select({ id: s.user.id, role: s.user.role }).from(s.user).where(eq(s.user.email, email)))
+    const [existing] = await withActiveOrganisationContext(me.id, me.activeOrganisationId, (tx) => tx.select({ id: s.user.id, role: s.user.role }).from(s.user).where(eq(s.user.email, email)))
     if (existing && existing.role !== role) throw new PermissionError(`${email} no longer has the ${ROLE_LABEL[role]} role.`)
     let userId = existing?.id
     if (!userId) {

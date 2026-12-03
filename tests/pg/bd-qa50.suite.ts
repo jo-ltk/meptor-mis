@@ -20,7 +20,7 @@ export function bdQa50Suite() {
       viewer: `bdqa-${runId}-viewer`,
     }
 
-    const tokenFor = (subject: string) => new SignJWT({})
+    const tokenFor = (subject: string) => new SignJWT({ org_id: "00000000-0000-4000-8000-000000000001" })
       .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: keyId })
       .setIssuer("meptor-mis")
       .setAudience("meptor-mis-db")
@@ -224,13 +224,13 @@ export function bdQa50Suite() {
         const [payment] = await owner`select * from bd_payments where idempotency_key = ${`${tag}payment-01`}`
         const failures: string[] = []
         try {
-          await owner`insert into bd_invoices (invoice_number, company_id, work_order_id, invoice_date, amount_minor, currency) values (${invoice.invoice_number}, ${invoice.company_id}, ${invoice.work_order_id}, ${invoice.invoice_date}, 1, 'INR')`
+          await owner`insert into bd_invoices (organisation_id, invoice_number, company_id, work_order_id, invoice_date, amount_minor, currency) values (${invoice.organisation_id}, ${invoice.invoice_number}, ${invoice.company_id}, ${invoice.work_order_id}, ${invoice.invoice_date}, 1, 'INR')`
           failures.push("unexpected invoice success")
         } catch (error) {
           failures.push(String((error as { code?: string }).code))
         }
         try {
-          await owner`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${payment.company_id}, ${payment.payment_date}, 1, 'INR', ${payment.idempotency_key})`
+          await owner`insert into bd_payments (organisation_id, company_id, payment_date, amount_minor, currency, idempotency_key) values (${payment.organisation_id}, ${payment.company_id}, ${payment.payment_date}, 1, 'INR', ${payment.idempotency_key})`
           failures.push("unexpected payment success")
         } catch (error) {
           failures.push(String((error as { code?: string }).code))

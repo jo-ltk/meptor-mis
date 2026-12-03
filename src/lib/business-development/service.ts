@@ -1,7 +1,8 @@
 import "server-only"
 import { and, asc, count, desc, eq, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
-import { getUserDb, withUserContext } from "@/db/rls"
+import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
@@ -34,7 +35,7 @@ const invoiceInput=z.object({workOrderId:z.uuid(),invoiceNumber:z.string().trim(
 const invoiceEditInput=z.object({invoiceId:z.uuid(),invoiceNumber:z.string().trim().min(1).max(80),invoiceDate:isoDate,dueDate:z.union([z.literal(""),isoDate]).optional(),amount:z.string().min(1).max(32)})
 const paymentInput=z.object({companyId:z.uuid(),paymentDate:isoDate,amount:z.string().min(1).max(32),currency:z.string().regex(/^[A-Za-z]{3}$/),method:z.string().max(80).optional(),reference:z.string().max(120).optional(),notes:z.string().max(4000).optional(),idempotencyKey:z.string().trim().min(1).max(100),allocations:z.array(z.object({invoiceId:z.uuid(),amount:z.string().min(1).max(32)})).max(20)})
 const audit = (tx: Tx, actor: { id: string; email: string }, action: string, entity: string, entityId: string, details: Record<string, unknown>) =>
-  tx.insert(s.auditLogs).values({ userId: actor.id, userEmail: actor.email, action: `bd.${action}`, entity, entityId, details })
+  tx.insert(s.auditLogs).values({ organisationId: getCurrentOrgId()!, userId: actor.id, userEmail: actor.email, action: `bd.${action}`, entity, entityId, details })
 
 /**
  * Runs a Business Development operation inside a transaction carrying the verified user's RLS context (fail closed).
@@ -46,7 +47,7 @@ function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
   return async (...args: A): Promise<R> => {
     const user = verifiedUser.getStore() ?? getRequestUser() ?? (await getCurrentUser())
     if (!user) throw new SessionEndedError() // API routes answer 401 (not 403) when the session is gone
-    return verifiedUser.run(user, () => withUserContext(user.id, () => fn(...args)))
+    return verifiedUser.run(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, () => fn(...args)))
   }
 }
 
@@ -154,7 +155,7 @@ async function _createCompany(input: { name: string; industry?: string; contact?
     email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
   )).limit(1)
   return db.transaction(async (tx) => {
-    const [company] = await tx.insert(s.bdCompanies).values({ name, industry: clean(input.industry, 120), contact: clean(input.contact, 180), phone, email, address: clean(input.address, 600), notes: clean(input.notes), createdBy: me.id }).returning()
+    const [company] = await tx.insert(s.bdCompanies).values({ organisationId: getCurrentOrgId()!, name, industry: clean(input.industry, 120), contact: clean(input.contact, 180), phone, email, address: clean(input.address, 600), notes: clean(input.notes), createdBy: me.id }).returning()
     await audit(tx, me, "company.create", "bd_company", company.id, { name, possibleDuplicateOf: duplicates?.id ?? null })
     return { company, possibleDuplicate: duplicates?.id ?? null }
   })
@@ -173,7 +174,7 @@ async function _createEnquiry(input: { companyId: string; enquiryDate: string; c
       const [assignee] = await tx.select({ id: s.user.id, banned: s.user.banned }).from(s.user).where(and(eq(s.user.id, input.assigneeId), eq(s.user.role, "employee")))
       if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
     }
-    const [row] = await tx.insert(s.bdEnquiries).values({
+    const [row] = await tx.insert(s.bdEnquiries).values({ organisationId: getCurrentOrgId()!,
       companyId: company.id, enquiryDate: input.enquiryDate, contact: clean(input.contact, 180), phone: clean(input.phone, 80), email: clean(input.email, 180)?.toLowerCase() ?? null,
       leadSourceId: input.leadSourceId ? Number(input.leadSourceId) : null, serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : null,
       description: clean(input.description), assigneeId: clean(input.assigneeId, 64), priority: ["low", "normal", "high"].includes(input.priority ?? "") ? input.priority! : "normal", status: "New", notes: clean(input.notes), createdBy: me.id,
@@ -197,14 +198,14 @@ async function _addFollowUp(input: { enquiryId: string; scheduledDate?: string; 
     const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.bdFollowUps).where(and(eq(s.bdFollowUps.enquiryId, enquiry.id), eq(s.bdFollowUps.outcome, "No Response")))
     if (input.outcome === "No Response" && count.n >= 3) throw new BusinessRuleError("This enquiry already has three no-response attempts.")
     const [attempt] = await tx.select({ n: sql<number>`coalesce(max(${s.bdFollowUps.attemptNumber}), 0)::int + 1` }).from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiry.id))
-    const [followUp] = await tx.insert(s.bdFollowUps).values({ enquiryId: enquiry.id, attemptNumber: attempt.n, scheduledDate: input.scheduledDate || null, actualDate: input.actualDate, outcome: input.outcome, notes: clean(input.notes), nextAction: clean(input.nextAction, 500), performedBy: me.id }).returning()
+    const [followUp] = await tx.insert(s.bdFollowUps).values({ organisationId: getCurrentOrgId()!, enquiryId: enquiry.id, attemptNumber: attempt.n, scheduledDate: input.scheduledDate || null, actualDate: input.actualDate, outcome: input.outcome, notes: clean(input.notes), nextAction: clean(input.nextAction, 500), performedBy: me.id }).returning()
     if (input.taskId) {
       const [task] = await tx.select().from(s.bdFollowUpTasks).where(and(eq(s.bdFollowUpTasks.id, input.taskId), eq(s.bdFollowUpTasks.enquiryId, enquiry.id))).for("update")
       if (!task || task.status !== "Pending") throw new BusinessRuleError("This scheduled follow-up is no longer pending.")
       await tx.update(s.bdFollowUpTasks).set({ status: "Completed", completedAt: new Date(), completedBy: me.id }).where(eq(s.bdFollowUpTasks.id, task.id))
     }
     if (input.scheduledDate && input.nextAction?.trim())
-      await tx.insert(s.bdFollowUpTasks).values({ enquiryId: enquiry.id, scheduledDate: input.scheduledDate, nextAction: input.nextAction.trim().slice(0, 500), createdBy: me.id })
+      await tx.insert(s.bdFollowUpTasks).values({ organisationId: getCurrentOrgId()!, enquiryId: enquiry.id, scheduledDate: input.scheduledDate, nextAction: input.nextAction.trim().slice(0, 500), createdBy: me.id })
     const status = statusAfterFollowUp(input.outcome, count.n + (input.outcome === "No Response" ? 1 : 0))
     await tx.update(s.bdEnquiries).set({ status, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
     await audit(tx, me, "followup.record", "bd_enquiry", enquiry.id, { from: enquiry.status, to: status, followUpId: followUp.id, outcome: followUp.outcome, attemptNumber: followUp.attemptNumber })
@@ -244,9 +245,9 @@ async function _createQuotation(input: { enquiryId: string; quoteDate: string; v
     if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status)) throw new BusinessRuleError("This enquiry cannot receive a quotation.")
     const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-    const [quote] = await tx.insert(s.bdQuotations).values({ quoteNumber, companyId: enquiry.companyId, enquiryId: enquiry.id, serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId, quoteDate: input.quoteDate, validUntil: input.validUntil || null, description: clean(input.description), amountMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, currency, status: "Draft", createdBy: me.id }).returning()
-    await tx.insert(s.bdQuotationItems).values(totals.lines.map((l, i) => ({ quotationId: quote.id, lineNo: i + 1, description: l.description.slice(0, 500), quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: l.discountMinor, taxRateBp: l.taxRateBp, grossMinor: l.grossMinor, taxMinor: l.taxMinor, totalMinor: l.totalMinor })))
-    await tx.insert(s.bdQuotationHistory).values({ quotationId: quote.id, fromStatus: null, toStatus: "Draft", actorId: me.id, reason: "Created" })
+    const [quote] = await tx.insert(s.bdQuotations).values({ organisationId: getCurrentOrgId()!, quoteNumber, companyId: enquiry.companyId, enquiryId: enquiry.id, serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId, quoteDate: input.quoteDate, validUntil: input.validUntil || null, description: clean(input.description), amountMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, currency, status: "Draft", createdBy: me.id }).returning()
+    await tx.insert(s.bdQuotationItems).values(totals.lines.map((l, i) => ({ organisationId: getCurrentOrgId()!, quotationId: quote.id, lineNo: i + 1, description: l.description.slice(0, 500), quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: l.discountMinor, taxRateBp: l.taxRateBp, grossMinor: l.grossMinor, taxMinor: l.taxMinor, totalMinor: l.totalMinor })))
+    await tx.insert(s.bdQuotationHistory).values({ organisationId: getCurrentOrgId()!, quotationId: quote.id, fromStatus: null, toStatus: "Draft", actorId: me.id, reason: "Created" })
     if (enquiry.status !== "Work Confirmed") await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
     await audit(tx, me, "quotation.create", "bd_quotation", quote.id, { quoteNumber, companyId: company?.id, amountMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, items: totals.lines.length, currency })
     return quote
@@ -265,14 +266,14 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
     if (input.status === "Accepted" && quote.validUntil && quote.validUntil < isoToday()) throw new BusinessRuleError("This quotation's validity date has passed. Mark it Expired and issue a new quotation.")
     if ((input.status === "Rejected" || input.status === "Expired") && !input.reason?.trim()) throw new BusinessRuleError("A reason is required to reject or expire a quotation.")
     await tx.update(s.bdQuotations).set({ status: input.status, updatedAt: new Date() }).where(eq(s.bdQuotations.id, quote.id))
-    await tx.insert(s.bdQuotationHistory).values({ quotationId: quote.id, fromStatus: quote.status, toStatus: input.status, reason: clean(input.reason, 500), actorId: me.id })
+    await tx.insert(s.bdQuotationHistory).values({ organisationId: getCurrentOrgId()!, quotationId: quote.id, fromStatus: quote.status, toStatus: input.status, reason: clean(input.reason, 500), actorId: me.id })
     let order: typeof s.bdWorkOrders.$inferSelect | undefined
     if (input.status === "Accepted") {
       const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
       if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
       const orderNumber = `WO-${isoToday().slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-      ;[order] = await tx.insert(s.bdWorkOrders).values({ orderNumber, companyId: quote.companyId, enquiryId: quote.enquiryId, quotationId: quote.id, description: quote.description, agreedAmountMinor: quote.amountMinor, currency: quote.currency, assigneeId: enquiry.assigneeId, status: "Not Started", createdBy: me.id }).returning()
-      await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: null, toStatus: "Not Started", actorId: me.id })
+      ;[order] = await tx.insert(s.bdWorkOrders).values({ organisationId: getCurrentOrgId()!, orderNumber, companyId: quote.companyId, enquiryId: quote.enquiryId, quotationId: quote.id, description: quote.description, agreedAmountMinor: quote.amountMinor, currency: quote.currency, assigneeId: enquiry.assigneeId, status: "Not Started", createdBy: me.id }).returning()
+      await tx.insert(s.bdWorkHistory).values({ organisationId: getCurrentOrgId()!, workOrderId: order.id, fromStatus: null, toStatus: "Not Started", actorId: me.id })
       await tx.update(s.bdEnquiries).set({ status: "Work Confirmed", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
     }
     await audit(tx, me, "quotation.decision", "bd_quotation", quote.id, { from: quote.status, to: input.status, reason: clean(input.reason), workOrderId: order?.id ?? null, paymentCreated: false })
@@ -291,7 +292,7 @@ async function _updateWorkStatus(input: { workOrderId: string; status: (typeof i
     if (order.status === "Cancelled" || order.status === "Completed") throw new BusinessRuleError("Completed or cancelled work cannot be changed.")
     const actualEndDate = input.status === "Completed" ? input.actualEndDate || isoToday() : null
     await tx.update(s.bdWorkOrders).set({ status: input.status, actualEndDate, updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, order.id))
-    await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: order.status, toStatus: input.status, actorId: me.id })
+    await tx.insert(s.bdWorkHistory).values({ organisationId: getCurrentOrgId()!, workOrderId: order.id, fromStatus: order.status, toStatus: input.status, actorId: me.id })
     await audit(tx, me, "work.status", "bd_work_order", order.id, { from: order.status, to: input.status, actualEndDate })
     return true
   })
@@ -313,7 +314,7 @@ async function _createInvoice(input: { workOrderId: string; invoiceNumber: strin
     const invoiceNumber = input.invoiceNumber.trim().slice(0, 80)
     if (!invoiceNumber) throw new BusinessRuleError("Invoice number is required.")
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)) throw new BusinessRuleError("Choose a valid invoice date.")
-    const [invoice] = await tx.insert(s.bdInvoices).values({ invoiceNumber, companyId: order.companyId, workOrderId: order.id, invoiceDate: input.invoiceDate, dueDate: input.dueDate || null, amountMinor, currency: order.currency, status: "Issued", createdBy: me.id }).returning()
+    const [invoice] = await tx.insert(s.bdInvoices).values({ organisationId: getCurrentOrgId()!, invoiceNumber, companyId: order.companyId, workOrderId: order.id, invoiceDate: input.invoiceDate, dueDate: input.dueDate || null, amountMinor, currency: order.currency, status: "Issued", createdBy: me.id }).returning()
     await audit(tx, me, "invoice.create", "bd_invoice", invoice.id, { invoiceNumber, amountMinor, currency: order.currency, status: "Issued" })
     return invoice
   })
@@ -383,13 +384,13 @@ async function _recordPayment(input: { companyId: string; paymentDate: string; a
     }
     const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
     if (!company) throw new BusinessRuleError("Company not found.")
-    const [payment] = await tx.insert(s.bdPayments).values({ companyId: company.id, paymentDate: input.paymentDate, amountMinor, currency, method: clean(input.method, 80), reference: clean(input.reference, 120), notes: clean(input.notes), idempotencyKey, recordedBy: me.id }).returning()
+    const [payment] = await tx.insert(s.bdPayments).values({ organisationId: getCurrentOrgId()!, companyId: company.id, paymentDate: input.paymentDate, amountMinor, currency, method: clean(input.method, 80), reference: clean(input.reference, 120), notes: clean(input.notes), idempotencyKey, recordedBy: me.id }).returning()
     for (const allocation of allocations) {
       const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
       if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency) throw new BusinessRuleError("Each allocation must match this company and currency.")
       const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
       validateAllocation(allocation.amountMinor, amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
-      await tx.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
+      await tx.insert(s.bdPaymentAllocations).values({ organisationId: getCurrentOrgId()!, paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
     }
     await audit(tx, me, "payment.record", "bd_payment", payment.id, { companyId: company.id, amountMinor, currency, allocations: allocations.map((a) => ({ ...a })), unappliedMinor: amountMinor - allocatedTotal })
     return payment
@@ -407,11 +408,11 @@ async function _reversePayment(paymentId: string, reason: string) {
     const [existing] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
     if (existing) throw new BusinessRuleError("This payment has already been reversed.")
     const reversalKey = `reverse-${payment.id}`
-    const [reversal] = await tx.insert(s.bdPayments).values({ companyId: payment.companyId, paymentDate: isoToday(), amountMinor: payment.amountMinor, currency: payment.currency, notes: reason.trim(), idempotencyKey: reversalKey, reversesPaymentId: payment.id, recordedBy: me.id }).returning()
+    const [reversal] = await tx.insert(s.bdPayments).values({ organisationId: getCurrentOrgId()!, companyId: payment.companyId, paymentDate: isoToday(), amountMinor: payment.amountMinor, currency: payment.currency, notes: reason.trim(), idempotencyKey: reversalKey, reversesPaymentId: payment.id, recordedBy: me.id }).returning()
     const allocations = await tx.select().from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.paymentId, payment.id))
     for (const allocation of allocations) {
       const [already] = await tx.select({ id: s.bdPaymentAllocations.id }).from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.reversesAllocationId, allocation.id))
-      if (!already) await tx.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: allocation.invoiceId, amountMinor: allocation.amountMinor, allocatedAt: new Date(), reversesAllocationId: allocation.id, createdBy: me.id })
+      if (!already) await tx.insert(s.bdPaymentAllocations).values({ organisationId: getCurrentOrgId()!, paymentId: payment.id, invoiceId: allocation.invoiceId, amountMinor: allocation.amountMinor, allocatedAt: new Date(), reversesAllocationId: allocation.id, createdBy: me.id })
     }
     await audit(tx, me, "payment.reverse", "bd_payment", payment.id, { reversalId: reversal.id, reason: reason.trim(), amountMinor: payment.amountMinor, currency: payment.currency })
     return reversal
@@ -682,9 +683,9 @@ async function _addSetting(list: "service" | "source", name: string) {
   const value = name.trim().slice(0, 120)
   if (!value) throw new BusinessRuleError("A setting name is required.")
   const db = getUserDb()
-  if (list === "service") await db.insert(s.bdServiceTypes).values({ name: value }).onConflictDoNothing()
-  else await db.insert(s.bdLeadSources).values({ name: value }).onConflictDoNothing()
-  await db.insert(s.auditLogs).values({ userId: me.id, userEmail: me.email, action: `bd.${list}_setting.add`, entity: `bd_${list}_setting`, details: { name: value } })
+  if (list === "service") await db.insert(s.bdServiceTypes).values({ organisationId: getCurrentOrgId()!, name: value }).onConflictDoNothing()
+  else await db.insert(s.bdLeadSources).values({ organisationId: getCurrentOrgId()!, name: value }).onConflictDoNothing()
+  await db.insert(s.auditLogs).values({ organisationId: getCurrentOrgId()!, userId: me.id, userEmail: me.email, action: `bd.${list}_setting.add`, entity: `bd_${list}_setting`, details: { name: value } })
 }
 
 
@@ -724,7 +725,7 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
       email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
     ))).limit(1)
     const [updated] = await tx.update(s.bdCompanies).set({ ...set, updatedAt: new Date() }).where(eq(s.bdCompanies.id, company.id)).returning()
-    await tx.insert(s.bdCompanyHistory).values({ companyId: company.id, changes, actorId: me.id })
+    await tx.insert(s.bdCompanyHistory).values({ organisationId: getCurrentOrgId()!, companyId: company.id, changes, actorId: me.id })
     await audit(tx, me, "company.update", "bd_company", company.id, { changes, possibleDuplicateOf: dup?.id ?? null })
     return { company: updated, changed: true, possibleDuplicate: dup?.id ?? null }
   })
@@ -770,7 +771,7 @@ async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k]]))
     if (p.reason?.trim()) changes.reason = { from: null, to: p.reason.trim().slice(0, 500) }
     await tx.update(s.bdEnquiries).set({ ...set, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
-    await tx.insert(s.bdEnquiryHistory).values({ enquiryId: enquiry.id, changes, actorId: me.id })
+    await tx.insert(s.bdEnquiryHistory).values({ organisationId: getCurrentOrgId()!, enquiryId: enquiry.id, changes, actorId: me.id })
     await audit(tx, me, "enquiry.update", "bd_enquiry", enquiry.id, { changes })
     return { changed: true }
   })
@@ -796,7 +797,7 @@ async function _updateWorkOrder(input: z.input<typeof workUpdateInput>) {
     if (!Object.keys(changes).length) return { changed: false }
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
     await tx.update(s.bdWorkOrders).set({ ...set, updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, order.id))
-    await tx.insert(s.bdWorkHistory).values({ workOrderId: order.id, fromStatus: order.status, toStatus: order.status, note: `Updated: ${Object.keys(changes).join(", ")}`, actorId: me.id })
+    await tx.insert(s.bdWorkHistory).values({ organisationId: getCurrentOrgId()!, workOrderId: order.id, fromStatus: order.status, toStatus: order.status, note: `Updated: ${Object.keys(changes).join(", ")}`, actorId: me.id })
     await audit(tx, me, "work.update", "bd_work_order", order.id, { changes })
     return { changed: true }
   })
@@ -810,7 +811,7 @@ async function _addWorkNote(workOrderId: string, note: string) {
     const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, workOrderId)).for("update")
     if (!order) throw new BusinessRuleError("Work order not found.")
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
-    const [row] = await tx.insert(s.bdWorkHistory).values({ workOrderId, fromStatus: order.status, toStatus: order.status, note, actorId: me.id }).returning()
+    const [row] = await tx.insert(s.bdWorkHistory).values({ organisationId: getCurrentOrgId()!, workOrderId, fromStatus: order.status, toStatus: order.status, note, actorId: me.id }).returning()
     await tx.update(s.bdWorkOrders).set({ updatedAt: new Date() }).where(eq(s.bdWorkOrders.id, workOrderId))
     await audit(tx, me, "work.note", "bd_work_order", workOrderId, { historyId: row.id })
     return row
@@ -834,7 +835,7 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
       if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency) throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
       const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
       validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
-      await tx.insert(s.bdPaymentAllocations).values({ paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
+      await tx.insert(s.bdPaymentAllocations).values({ organisationId: getCurrentOrgId()!, paymentId: payment.id, invoiceId: invoice.id, amountMinor: allocation.amountMinor, allocatedAt: new Date(), createdBy: me.id })
     }
     await audit(tx, me, "payment.allocate", "bd_payment", payment.id, { allocations: allocations.map((a) => ({ ...a })) })
     return true

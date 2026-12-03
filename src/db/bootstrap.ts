@@ -65,6 +65,7 @@ export async function ensureDefaults(db: Db = getDb()) {
         const [row] = await tx
           .insert(s.stageDefinitions)
           .values({
+            organisationId: "00000000-0000-4000-8000-000000000001",
             leadType: type,
             key: st.key,
             label: st.label,
@@ -78,7 +79,7 @@ export async function ensureDefaults(db: Db = getDb()) {
         for (const a of st.aliases ?? []) {
           await tx
             .insert(s.stageAliases)
-            .values({ leadType: type, alias: normaliseKey(a), stageId: row.id })
+            .values({ organisationId: "00000000-0000-4000-8000-000000000001", leadType: type, alias: normaliseKey(a), stageId: row.id })
             .onConflictDoNothing()
         }
       }
@@ -91,10 +92,10 @@ export async function ensureDefaults(db: Db = getDb()) {
       for (const src of DEFAULT_SOURCES) {
         const [row] = await tx
           .insert(s.leadSources)
-          .values({ name: src.name, platform: src.platform, sortOrder: ++order })
+          .values({ organisationId: "00000000-0000-4000-8000-000000000001", name: src.name, platform: src.platform, sortOrder: ++order })
           .returning({ id: s.leadSources.id })
         for (const a of src.aliases) {
-          await tx.insert(s.sourceAliases).values({ alias: normaliseKey(a), sourceId: row.id }).onConflictDoNothing()
+          await tx.insert(s.sourceAliases).values({ organisationId: "00000000-0000-4000-8000-000000000001", alias: normaliseKey(a), sourceId: row.id }).onConflictDoNothing()
         }
       }
     }
@@ -108,17 +109,17 @@ export async function ensureDefaults(db: Db = getDb()) {
       if (nl > 0) continue
       let order = 0
       for (const value of DEFAULT_LOOKUPS[list]) {
-        await tx.insert(s.lookupValues).values({ list, value, sortOrder: ++order }).onConflictDoNothing()
+        await tx.insert(s.lookupValues).values({ organisationId: "00000000-0000-4000-8000-000000000001", list, value, sortOrder: ++order }).onConflictDoNothing()
       }
     }
 
     // Business Development settings are rows so administrators can manage them without UI enums.
     const bdSources = ["Google", "Meta", "Referral", "Direct", "Existing Client", "Other"]
     for (const [i, name] of bdSources.entries())
-      await tx.insert(s.bdLeadSources).values({ name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx.insert(s.bdLeadSources).values({ organisationId: "00000000-0000-4000-8000-000000000001", name, sortOrder: i + 1 }).onConflictDoNothing()
     const bdServices = ["HR Services", "Payroll", "Compliance", "Training", "HR Consultancy", "Other"]
     for (const [i, name] of bdServices.entries())
-      await tx.insert(s.bdServiceTypes).values({ name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx.insert(s.bdServiceTypes).values({ organisationId: "00000000-0000-4000-8000-000000000001", name, sortOrder: i + 1 }).onConflictDoNothing()
   })
 }
 

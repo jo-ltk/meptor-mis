@@ -13,6 +13,7 @@
 
 import { eq } from "drizzle-orm"
 import type { Db } from "@/db"
+import { TEST_ORG_ID } from "./helpers/tenant-fixture"
 import * as s from "@/db/schema"
 import {
   FOLLOW_UP_OUTCOMES,
@@ -100,6 +101,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [company] = await tx
       .insert(s.bdCompanies)
       .values({
+        organisationId: TEST_ORG_ID,
         name,
         industry: INDUSTRIES[i % INDUSTRIES.length],
         contact: `Contact Person ${i + 1}`,
@@ -130,6 +132,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [enquiry] = await tx
       .insert(s.bdEnquiries)
       .values({
+        organisationId: TEST_ORG_ID,
         companyId: company.id,
         contact: `Contact ${i + 1}`,
         phone: `+91 8${String(100000000 + i).padStart(9, "0")}`,
@@ -153,6 +156,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const outcome: FollowUpOutcome = FOLLOW_UP_OUTCOMES[i % FOLLOW_UP_OUTCOMES.length]
     const attemptNo = i % 3 + 1
     await tx.insert(s.bdFollowUps).values({
+      organisationId: TEST_ORG_ID,
       enquiryId: enquiry.id,
       attemptNumber: attemptNo,
       scheduledDate: addDays(TODAY, -(i % 31)),
@@ -164,6 +168,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     })
     // Follow-up tasks
     await tx.insert(s.bdFollowUpTasks).values({
+      organisationId: TEST_ORG_ID,
       enquiryId: enquiry.id,
       scheduledDate: addDays(TODAY, i % 14 + 1),
       nextAction: "Review status",
@@ -189,6 +194,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [quote] = await tx
       .insert(s.bdQuotations)
       .values({
+        organisationId: TEST_ORG_ID,
         quoteNumber: `QT-2026-${String(i + 1).padStart(4, "0")}`,
         companyId: enquiry.companyId,
         enquiryId: enquiry.id,
@@ -209,6 +215,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
 
     // Quotation items (1-3 per quote)
     await tx.insert(s.bdQuotationItems).values({
+      organisationId: TEST_ORG_ID,
       quotationId: quote.id,
       lineNo: 1,
       description: `Item 1 for quotation ${i + 1}`,
@@ -230,6 +237,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [work] = await tx
       .insert(s.bdWorkOrders)
       .values({
+        organisationId: TEST_ORG_ID,
         orderNumber: `WO-2026-${String(i + 1).padStart(4, "0")}`,
         companyId: quote.companyId,
         enquiryId: quote.enquiryId,
@@ -256,6 +264,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [invoice] = await tx
       .insert(s.bdInvoices)
       .values({
+        organisationId: TEST_ORG_ID,
         invoiceNumber: `INV-2026-${String(i + 1).padStart(4, "0")}`,
         companyId: work.companyId,
         workOrderId: work.id,
@@ -279,6 +288,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [payment] = await tx
       .insert(s.bdPayments)
       .values({
+        organisationId: TEST_ORG_ID,
         companyId: invoice.companyId,
         paymentDate: addDays(TODAY, -(i % 31)),
         amountMinor: amount,
@@ -296,6 +306,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const allocAmount = Math.min(amount, invoice.amountMinor)
     if (allocAmount > 0) {
       const [allocation] = await tx.insert(s.bdPaymentAllocations).values({
+        organisationId: TEST_ORG_ID,
         paymentId: payment.id,
         invoiceId: invoice.id,
         amountMinor: allocAmount,
@@ -312,6 +323,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     const [reversal] = await tx
       .insert(s.bdPayments)
       .values({
+        organisationId: TEST_ORG_ID,
         companyId: revPayment.companyId,
         paymentDate: TODAY,
         amountMinor: revPayment.amountMinor,
@@ -327,6 +339,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
 
     const origAlloc = originalAllocations[0]
     await tx.insert(s.bdPaymentAllocations).values({
+      organisationId: TEST_ORG_ID,
       paymentId: revPayment.id,
       invoiceId: invoices[0].id,
       amountMinor: origAlloc.amountMinor,

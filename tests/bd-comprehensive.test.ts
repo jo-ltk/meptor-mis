@@ -39,6 +39,7 @@ import * as s from "@/db/schema"
 import {
   seedComprehensiveData, type SeedData,
 } from "./bd-test-data"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import {
   createCompany, createEnquiry, addFollowUp, reopenEnquiry,
   createQuotation, decideQuotation, updateWorkStatus,
@@ -80,7 +81,7 @@ beforeAll(async () => {
     { id: "qa-emp1", name: "QA Employee 1", email: "qa-emp1@example.com", role: "employee" },
     { id: "qa-emp2", name: "QA Employee 2", email: "qa-emp2@example.com", role: "employee" },
     { id: "qa-viewer", name: "QA Viewer", email: "qa-viewer@example.com", role: "viewer" },
-  ]) await db.insert(s.user).values(u).onConflictDoNothing()
+  ]) await ensureTestUserWithOrg(db, u)
   seed = await seedComprehensiveData(db)
 })
 
@@ -615,7 +616,7 @@ describe("BD Complete Workflows A-E", () => {
   it("reuses one verified transaction for nested export service contexts", async () => {
     actAs("manager")
     const transaction = vi.spyOn(db, "transaction")
-    await withUserContext("qa-manager", async () => {
+    await withUserContext("qa-manager", TEST_ORG_ID, async () => {
       await invoicePage({ all: true })
       await paymentRegister({ all: true })
     })

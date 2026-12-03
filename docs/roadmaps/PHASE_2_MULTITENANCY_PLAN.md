@@ -169,3 +169,16 @@
   - `pnpm test:pg`: **144/144 passed** (including 4 cross-tenant RLS tests in `tests/pg/m24-tenant-rls.pg.test.ts` under restricted `meptor_app` role).
   - `pnpm build`: passed (51/51 static pages).
 - **Remaining Risks:** Phased `DEFAULT '00000000-0000-4000-8000-000000000001'` (including `audit_logs`) and `app_current_org_id()` fallback remain until Phase 5 module-level integration passes explicit `organisationId` on all writes and `withUserContext(userId, orgId, fn)` on all requests.
+
+---
+
+## 14. Phase 3 + Phase 5 Tenant Module Integration Record
+
+- **Branch:** `feature/phase-3-tenant-module-integration` (from `main` @ `613cbb2`)
+- **Migration:** `drizzle/0021_remove_org_fallback_and_defaults.sql` (39 statements)
+  - Removed the temporary `'00000000-0000-4000-8000-000000000001'` fallback from `public.app_current_org_id()` (now fails closed with `NULL` when `org_id` is missing/invalid).
+  - Dropped temporary hardcoded `organisation_id` `DEFAULT`s on all 35 tenant-owned tables.
+  - Added `public.app_resolve_user_org(p_user_id text, p_org_id uuid DEFAULT NULL)` (`SECURITY DEFINER`, `STABLE`, `REVOKE ALL FROM PUBLIC`, `GRANT EXECUTE TO meptor_app`) for pre-token membership resolution.
+- **Call-Site Migration:** Migrated all 28 `src/lib/` and `src/app/` `withUserContext(userId, fn)` call sites to `withActiveOrganisationContext(userId, activeOrganisationId, fn)` (zero legacy 2-argument call sites remain in `src/`).
+- **Explicit `organisationId` Writes:** Updated `src/db/bootstrap.ts`, `src/lib/audit.ts`, `src/lib/business-development/service.ts`, `src/app/(app)/candidate-actions.ts`, `src/app/(app)/leads-actions.ts`, and `src/app/(app)/income/actions.ts` to pass `getCurrentOrgId()!` explicitly.
+- **Verification:** `pnpm typecheck` passed; `pnpm lint` passed; `pnpm build` passed (51/51 static pages). Legacy test fixtures in `tests/` and `tests/pg/` that insert raw SQL without `organisation_id` or `organisation_members` are being updated incrementally.

@@ -8,13 +8,13 @@ import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { requirePermission } from "@/lib/session"
 import { getStorage } from "@/lib/storage"
-import { withUserContext } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     // Original files can contain personal data: only roles that manage imports may download them.
     const user = await requirePermission("imports:manage")
-    return await withUserContext(user.id, async () => {
+    return await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const id = z.uuid().parse((await params).id)
     const [batch] = await getDb().select().from(s.importBatches).where(eq(s.importBatches.id, id))
     if (!batch) return NextResponse.json({ error: "Import not found." }, { status: 404 })
