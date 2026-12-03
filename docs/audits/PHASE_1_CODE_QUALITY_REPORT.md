@@ -126,15 +126,22 @@ Target model: subscription-based SaaS; each customer is an **organisation** (ten
 | Gate | Result |
 |---|---|
 | `pnpm test:pg` (disposable `meptor_mis_test`, restricted roles) | **PASS — 127/127.** Two pg-suite `next/cache` mocks were missing `unstable_cache` (added in `src/lib/settings.ts`); fixed in `1fc0739`. |
-| Playwright pg e2e (`pnpm test:e2e:pg`, real PostgreSQL on :3003) | See "E2E status" below. |
-| Hosted staging auth smoke (`test:e2e:staging` vs preview deployment) | **BLOCKED (config, not code):** Better Auth rejects browser sign-in on preview hostnames with `INVALID_ORIGIN` because `BETTER_AUTH_URL` is pinned to a single deployment URL. API login without an `Origin` header works (verified via curl). k6 unaffected. |
+| Playwright pg e2e (`pnpm test:e2e:pg`, real PostgreSQL) | **PASS — 34/34** in production mode (`next build` + `next start` on :3003, `E2E_REUSE=1`). Dev-mode runs were flaky (on-demand compile stalls); production mode is stable. Two real issues found and fixed: the login form raced the two-factor redirect (`bfe5104`), and production sign-in rate limiting throttled the suite — now overridable via `AUTH_SIGNIN_RATE_LIMIT_MAX`, set only in the isolated pg profile (`11d2344`). |
+| Hosted staging auth smoke (`test:e2e:staging`) | **PASS** against the stable staging domain (see below). |
 | Preview deployment | `https://meptor-mwywla3rs-joels-projects-c6198d5d.vercel.app` (redeploy of `meptor-gq1wm33vx`, built from this branch via `vercel deploy`). |
 | Preview env fix | Generic `Preview` scope lacked `DATABASE_IDENTITY_HMAC_KEY` (it existed only on the `staging` git-branch scope), so every `withUserContext` route returned 500 on the first preview. The key was read from `identity_verification_keys` on `meptor-staging` and added to generic Preview as a secret — value never printed. After redeploy, exports and assistant return 200. |
 | k6 ten-module 2-VU (`MODULE=all PROFILE=B COMBO=11`, 90s measure) | **PASS:** 162/162 checks, 0% HTTP errors, p95 = 4.56s (< 5s threshold), all ten modules + weekly/monthly CSV exports + AI assistant. Earlier run on the same code aborted at p95 = 5.02s during cold start; a third run passed cleanly. |
 
-### E2E status
+### Stable staging domain and trusted origins (resolved)
 
-`pnpm test:e2e:pg` was attempted three times against a freshly prepared disposable database. The suite is serial and timing-sensitive under `next dev` on Windows: run 1 passed 12 tests then timed out in the long Recruitment CRUD spec; run 2 timed out inside the MFA spec (leaving 2FA enabled, cascading skips); run 3 passed 6 tests then timed out in the MFA spec again and later in a session-expiry API check — individual requests to the dev server intermittently hung for minutes (no server-side error logged; `pg_stat_activity` showed no stuck queries after shutdown). Failures are timeouts/hangs, not assertion failures on app logic; unit (346), pg integration (127) and build gates all pass. This flakiness should be re-run in a quieter environment or CI before release. The hosted-staging browser smoke remains blocked by the `BETTER_AUTH_URL` origin pin described above — browser-based staging e2e needs either a stable staging alias in `BETTER_AUTH_URL`/trusted origins or the local pg-profile server.
+- Stable alias: **`https://meptor-mis-staging.vercel.app`** → currently points to `meptor-6ktx7yo67-joels-projects-c6198d5d.vercel.app` (Phase 1 build). Re-point it with `vercel alias set <new-deployment> meptor-mis-staging.vercel.app` after each staging deploy.
+- Vercel Preview env (generic + `staging` branch scope): `BETTER_AUTH_URL=https://meptor-mis-staging.vercel.app`; new `BETTER_AUTH_TRUSTED_ORIGINS=https://meptor-mis.vercel.app,https://meptor-mis-staging.vercel.app` (Better Auth reads this env natively; no wildcard origins).
+- Verified: browser sign-in on the alias succeeds; `Origin: https://evil.example.com` still gets 403; `pnpm test:e2e:staging` passes (1/1).
+- Note: unique per-deployment preview URLs are intentionally NOT trusted origins — use the stable alias for browser testing. API/k6 clients that send no `Origin` header are unaffected.
+
+### E2E status (resolved)
+
+Dev-mode `pnpm test:e2e:pg` was flaky (on-demand Turbopack compiles stalled requests for minutes). In production mode the same suite is fast and deterministic. It exposed two real defects, both fixed on this branch: `bfe5104` (MFA sign-in redirect race) and `11d2344` (rate-limit override for isolated profiles). Final result: **34/34 passed in 20.7m** against `meptor_mis_test` with restricted roles.
 
 ## Definition of done status
 
@@ -150,4 +157,4 @@ Target model: subscription-based SaaS; each customer is an **organisation** (ten
 - [x] Phase 2 SaaS requirements documented
 - [x] This report exists
 
-Not claimed: production readiness. `test:pg` (127/127) and the staging k6 suite now pass on this branch; the pg browser e2e remains flaky in this environment (see addendum) and the hosted-staging browser smoke is blocked by preview-origin config — both must be resolved before release.
+Not claimed: production readiness. All local gates now pass — unit 346, pg integration 127, pg browser e2e 34/34 (production mode), staging k6 162/162, hosted staging auth smoke, typecheck/lint/build. Remaining before release: owner review of the PR, and re-pointing `meptor-mis-staging.vercel.app` after any future staging deploy.
