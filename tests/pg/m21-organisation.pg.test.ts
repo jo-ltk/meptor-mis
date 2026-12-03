@@ -126,7 +126,7 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
     `
     expect(cols).toHaveLength(TENANT_TABLES.length)
     for (const c of cols) {
-      expect(c.is_nullable).toBe("YES")
+      expect(c.is_nullable).toBe(c.table_name === "audit_logs" ? "YES" : "NO")
       expect(c.data_type).toBe("uuid")
     }
 
