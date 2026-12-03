@@ -12,7 +12,7 @@ import { BASE_URL, credentialsForRole } from "./config.js";
 function tagFor(moduleTag) {
   try {
     return exec.scenario.name === "warmup" ? "warmup" : moduleTag;
-  } catch (_e) {
+  } catch {
     return moduleTag; // setup()/teardown() have no scenario
   }
 }

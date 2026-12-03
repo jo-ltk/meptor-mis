@@ -18,7 +18,7 @@ function validateTarget() {
   let url;
   try {
     url = new URL(__ENV.STAGING_BASE_URL);
-  } catch (_) {
+  } catch {
     fail('STAGING_BASE_URL must be a valid absolute URL.');
   }
   const host = normalizedHost(url.hostname);
@@ -132,7 +132,7 @@ export function setup() {
   return { origin: BASE_URL, cookieHeader };
 }
 
-export default function (data) {
+export default function stagingScenario(data) {
   const selected = combinations[profile];
   const feature = selected[Math.floor(Math.random() * selected.length)];
   const route = pages[feature][Math.floor(Math.random() * pages[feature].length)];
