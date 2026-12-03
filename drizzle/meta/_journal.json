@@ -120,6 +120,13 @@
       "when": 1795185000000,
       "tag": "0016_client_mis",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796314931555,
+      "tag": "0017_organisation_foundation",
+      "breakpoints": true
     }
   ]
 }

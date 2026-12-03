@@ -107,3 +107,18 @@
 1. **Subdomain vs. Path/Session Org Routing:** Decide whether SaaS uses session-based org switching only or `<slug>.meptor.com` subdomains.
 2. **Recruitment RLS Parity:** Recruitment tables must be brought to full RLS parity with BD during Phase 4.
 3. **Cache Isolation:** `unstable_cache` / `src/lib/settings.ts` keys must include `organisation_id` to prevent cross-tenant cache poisoning.
+
+---
+
+## 10. M2.1 Implementation Record
+
+- **Branch:** `feature/phase-2a-organisation-schema` (from `main` @ `ae15cb8`)
+- **Migration:** `drizzle/0017_organisation_foundation.sql`
+- **New Tables:**
+  - `organisations` (`id` uuid PK, `name`, `slug` unique, `status` default `'active'`, `plan` default `'free'`, `region`, `created_at`, `updated_at`; indexes `organisations_slug_unique`, `organisations_status_idx`)
+  - `organisation_members` (`id` uuid PK, `organisation_id` FK -> `organisations.id` cascade, `user_id` FK -> `user.id` cascade, `role` default `'viewer'`, `is_default` default `false`, `created_at`, `updated_at`; indexes `organisation_members_org_user_unique`, `organisation_members_user_idx`)
+  - `organisation_settings` (`id` uuid PK, `organisation_id` FK -> `organisations.id` cascade, `currency` default `'INR'`, `fiscal_year_start` default `4`, `data_mode` default `'live'`, `ai_enabled` default `true`, `updated_at`; index `organisation_settings_org_unique`)
+- **Affected Tenant-Owned Tables (35):** `stage_definitions`, `stage_aliases`, `lead_sources`, `source_aliases`, `lookup_values`, `exchange_rates`, `import_mappings`, `import_batches`, `import_rows`, `import_row_issues`, `leads`, `hr_service_leads`, `lead_snapshots`, `lead_stage_events`, `income_entries`, `income_payments`, `targets`, `consultant_budgets`, `audit_logs`, `bd_companies`, `bd_service_types`, `bd_lead_sources`, `bd_enquiries`, `bd_follow_ups`, `bd_followup_tasks`, `bd_quotations`, `bd_quotation_items`, `bd_company_history`, `bd_enquiry_history`, `bd_quotation_history`, `bd_work_orders`, `bd_work_history`, `bd_invoices`, `bd_payments`, `bd_payment_allocations` — each with nullable `organisation_id` (`uuid` FK -> `organisations.id`, `ON DELETE CASCADE` or `ON DELETE SET NULL` for `audit_logs`) and `<table>_org_idx` btree index.
+- **Global Tables Unchanged:** `user`, `session`, `account`, `verification`, `two_factor`, `rate_limit`, `settings`.
+- **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (346/346), `pnpm test:pg` (133/133 including 6 new M2.1 PostgreSQL tests).
+- **Known Limitations & Remaining Work:** `organisation_id` is nullable and RLS is not yet enabled on the new organisation tables; M2.2 (`withUserContext` + `org_id` JWT claim), M2.3 (Meptor backfill + `NOT NULL`), and M2.4 (RLS policies) remain.
