@@ -20,6 +20,15 @@ AS $$
   END
 $$;
 --> statement-breakpoint
+REVOKE ALL ON FUNCTION public.app_current_org_id() FROM PUBLIC;
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_app') THEN
+    GRANT EXECUTE ON FUNCTION public.app_current_org_id() TO meptor_app;
+  END IF;
+END $$;
+--> statement-breakpoint
 ALTER TABLE "organisations" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 CREATE POLICY "organisations_member_select" ON "organisations" FOR SELECT USING (

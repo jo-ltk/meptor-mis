@@ -174,4 +174,28 @@ describe("M2.4 PostgreSQL Row-Level Security tenant isolation (real PostgreSQL)"
       expect(rows).toHaveLength(0)
     })
   })
+
+  it("isolates organisation_settings and organisation_members between Company A and Company B", async () => {
+    await owner`
+      INSERT INTO organisation_settings (organisation_id, currency)
+      VALUES (${orgAId}, 'INR'), (${orgBId}, 'USD')
+      ON CONFLICT (organisation_id) DO NOTHING
+    `
+    const tokenA = await signTestToken(hmacHex, userA, orgAId)
+    await app.begin(async (tx) => {
+      await tx`SELECT set_config('app.identity_token', ${tokenA}, true)`
+      const orgs = await tx<{ id: string }[]>`SELECT id FROM organisations`
+      expect(orgs.map((o) => o.id)).toEqual([orgAId])
+
+      const members = await tx<{ user_id: string }[]>`SELECT user_id FROM organisation_members`
+      expect(members.map((m) => m.user_id)).toEqual([userA])
+
+      const settings = await tx<{ organisation_id: string; currency: string }[]>`
+        SELECT organisation_id, currency FROM organisation_settings
+      `
+      expect(settings).toHaveLength(1)
+      expect(settings[0].organisation_id).toBe(orgAId)
+      expect(settings[0].currency).toBe("INR")
+    })
+  })
 })

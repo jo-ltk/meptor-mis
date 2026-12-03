@@ -160,12 +160,12 @@
 - **Status:** Implemented & verified (PR pending review)
 - **Branch:** `feature/phase-2d-tenant-rls` (from `main` @ `f7c89e3`)
 - **Migration:** `drizzle/0020_tenant_rls_isolation.sql` (78 statements)
-- **PostgreSQL Verification Function:** `public.app_current_org_id()` (`SECURITY DEFINER`, `STABLE`) extracts `org_id` from `app_verified_claims()` and verifies active membership in `organisation_members` + `organisations.status = 'active'` (with phased fallback to original Meptor org `00000000-0000-4000-8000-000000000001` when `org_id` is omitted by legacy Phase 2–4 callers).
-- **RLS Coverage:** `ENABLE ROW LEVEL SECURITY` + `AS RESTRICTIVE` `<table>_tenant_isolation` policy (`FOR ALL USING / WITH CHECK (organisation_id = public.app_current_org_id())`) applied to all **35 tenant-owned tables**, plus `ENABLE ROW LEVEL SECURITY` and member-scoped `SELECT` policies on `organisations`, `organisation_members`, and `organisation_settings`.
+- **PostgreSQL Verification Function:** `public.app_current_org_id()` (`SECURITY DEFINER`, `STABLE`, `SET search_path = public`) extracts `org_id` from `app_verified_claims()`, verifies active membership in `organisation_members` + `organisations.status = 'active'`, and has `REVOKE ALL ... FROM PUBLIC` + `GRANT EXECUTE ... TO meptor_app`. Phased fallback to original Meptor org `00000000-0000-4000-8000-000000000001` remains when `org_id` is omitted by legacy 2-arg `withUserContext(userId, fn)` callers (~30 call sites across `src/app/` and `src/lib/`).
+- **RLS Coverage:** `ENABLE ROW LEVEL SECURITY` + `AS RESTRICTIVE` `<table>_tenant_isolation` policy (`FOR ALL USING / WITH CHECK (organisation_id = public.app_current_org_id())`) applied to all **35 tenant-owned tables**, plus `ENABLE ROW LEVEL SECURITY` and member-scoped `SELECT` policies on `organisations`, `organisation_members`, and `organisation_settings`. (`FORCE ROW LEVEL SECURITY` is intentionally omitted so `meptor_migrator` owner-level migrations/seeds/rehearsal continue to operate without `app.identity_token`, while `meptor_app` has no `BYPASSRLS`.)
 - **Verification:**
   - `pnpm typecheck`: passed.
   - `pnpm lint`: passed.
   - `pnpm test`: **346/346 passed**.
-  - `pnpm test:pg`: **143/143 passed** (including 3 new cross-tenant RLS tests in `tests/pg/m24-tenant-rls.pg.test.ts` under restricted `meptor_app` role).
+  - `pnpm test:pg`: **144/144 passed** (including 4 cross-tenant RLS tests in `tests/pg/m24-tenant-rls.pg.test.ts` under restricted `meptor_app` role).
   - `pnpm build`: passed (51/51 static pages).
-- **Remaining Risks:** Phased `DEFAULT '00000000-0000-4000-8000-000000000001'` and `app_current_org_id()` fallback remain until Phase 5 module-level integration passes explicit `organisationId` on all writes and `withUserContext(userId, orgId, fn)` on all requests.
+- **Remaining Risks:** Phased `DEFAULT '00000000-0000-4000-8000-000000000001'` (including `audit_logs`) and `app_current_org_id()` fallback remain until Phase 5 module-level integration passes explicit `organisationId` on all writes and `withUserContext(userId, orgId, fn)` on all requests.
