@@ -902,3 +902,318 @@ export const bdPaymentAllocations = pgTable("bd_payment_allocations", {
   createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("bd_allocation_reversal_uq").on(t.reversesAllocationId).where(sql`${t.reversesAllocationId} is not null`), index("bd_allocation_payment_idx").on(t.paymentId), index("bd_allocation_invoice_idx").on(t.invoiceId), index("bd_allocation_effective_idx").on(t.allocatedAt, t.createdAt)])
+
+// ───────────────────────────────────────────── SaaS Subscription Billing
+// NOTE: These tables are for SaaS platform subscription billing only.
+// They are completely separate from Business Development (bd_invoices, bd_payments)
+// which track invoices Meptor sends to its clients for services rendered.
+// Amounts use integer minor units (e.g., paise for INR, cents for USD).
+
+const billingMoney = (name: string) => bigint(name, { mode: "number" })
+
+/** Platform-global subscription plans (Free, Basic, Professional, Enterprise). */
+export const subscriptionPlans = pgTable(
+  "subscription_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(), // e.g., "free", "basic", "professional", "enterprise"
+    name: text("name").notNull(),
+    description: text("description"),
+    /** monthly | yearly */
+    interval: text("interval").notNull().default("monthly"),
+    currency: text("currency").notNull().default("INR"),
+    /** Price in minor units (integer). Never use floating-point for money. */
+    priceMinor: billingMoney("price_minor").notNull(),
+    /** Trial period in days, null if no trial */
+    trialDays: integer("trial_days"),
+    /** JSON blob of feature entitlements and limits */
+    featuresJson: text("features_json").notNull().default("{}"),
+    /** active | inactive (plans are soft-deleted, not removed) */
+    status: text("status").notNull().default("active"),
+    /** Version for price history tracking */
+    version: integer("version").notNull().default(1),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("subscription_plans_code_version_uq").on(t.code, t.version),
+    index("subscription_plans_status_idx").on(t.status),
+  ]
+)
+
+/** Organisation's subscription to a plan. One active subscription per organisation. */
+export const organisationSubscriptions = pgTable(
+  "organisation_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => subscriptionPlans.id),
+    /** trialing | active | past_due | cancelled | expired | suspended */
+    status: text("status").notNull().default("trialing"),
+    /** External ID from payment provider (e.g., Stripe subscription ID) */
+    providerSubscriptionId: text("provider_subscription_id"),
+    /** When the trial ends (null if no trial) */
+    trialEndsAt: ts("trial_ends_at"),
+    /** Current billing period start */
+    currentPeriodStart: ts("current_period_start"),
+    /** Current billing period end */
+    currentPeriodEnd: ts("current_period_end"),
+    /** When subscription was cancelled (null if active) */
+    cancelledAt: ts("cancelled_at"),
+    /** When subscription expires (for fixed-term plans) */
+    expiresAt: ts("expires_at"),
+    /** Grace period end for past-due subscriptions */
+    gracePeriodEndsAt: ts("grace_period_ends_at"),
+    /** Snapshot of plan features at subscription time */
+    featuresJson: text("features_json").notNull().default("{}"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("org_subscriptions_org_active_uq").on(t.organisationId).where(sql`${t.status} = 'active'`),
+    index("org_subscriptions_org_idx").on(t.organisationId),
+    index("org_subscriptions_status_idx").on(t.status),
+    index("org_subscriptions_provider_idx").on(t.providerSubscriptionId),
+  ]
+)
+
+/** Subscription items for multi-component plans (e.g., base + add-ons). */
+export const subscriptionItems = pgTable(
+  "subscription_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => organisationSubscriptions.id, { onDelete: "cascade" }),
+    /** External ID from payment provider */
+    providerItemId: text("provider_item_id"),
+    /** SKU or product code */
+    productCode: text("product_code").notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    /** Price in minor units at time of subscription */
+    priceMinor: billingMoney("price_minor").notNull(),
+    currency: text("currency").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("subscription_items_provider_uq").on(t.providerItemId).where(sql`${t.providerItemId} is not null`),
+    index("subscription_items_subscription_idx").on(t.subscriptionId),
+  ]
+)
+
+/** Mapping of organisations to payment provider customer IDs. */
+export const billingCustomers = pgTable(
+  "billing_customers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    /** External customer ID from payment provider */
+    providerCustomerId: text("provider_customer_id").notNull(),
+    /** stripe | razorpay | test */
+    provider: text("provider").notNull(),
+    /** Email for billing communications */
+    email: text("email"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("billing_customers_org_provider_uq").on(t.organisationId, t.provider),
+    uniqueIndex("billing_customers_provider_customer_uq").on(t.provider, t.providerCustomerId),
+  ]
+)
+
+/** SaaS subscription invoices (separate from BD invoices). */
+export const billingInvoices = pgTable(
+  "billing_invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => organisationSubscriptions.id),
+    /** External invoice ID from payment provider */
+    providerInvoiceId: text("provider_invoice_id"),
+    /** Human-readable invoice number */
+    invoiceNumber: text("invoice_number").notNull(),
+    /** draft | open | paid | void | uncollectible */
+    status: text("status").notNull().default("draft"),
+    /** Due date for payment */
+    dueDate: ts("due_date"),
+    /** Subtotal in minor units */
+    subtotalMinor: billingMoney("subtotal_minor").notNull().default(0),
+    /** Tax amount in minor units */
+    taxMinor: billingMoney("tax_minor").notNull().default(0),
+    /** Total amount in minor units */
+    totalMinor: billingMoney("total_minor").notNull().default(0),
+    /** Currency */
+    currency: text("currency").notNull(),
+    /** Invoice PDF URL from provider */
+    invoiceUrl: text("invoice_url"),
+    /** Billing period covered */
+    periodStart: ts("period_start"),
+    periodEnd: ts("period_end"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("billing_invoices_provider_uq").on(t.providerInvoiceId).where(sql`${t.providerInvoiceId} is not null`),
+    uniqueIndex("billing_invoices_number_uq").on(t.invoiceNumber),
+    index("billing_invoices_org_idx").on(t.organisationId),
+    index("billing_invoices_subscription_idx").on(t.subscriptionId),
+    index("billing_invoices_status_idx").on(t.status),
+  ]
+)
+
+/** Payments for SaaS subscription invoices. */
+export const billingPayments = pgTable(
+  "billing_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => billingInvoices.id),
+    /** External payment ID from payment provider */
+    providerPaymentId: text("provider_payment_id").notNull(),
+    /** stripe | razorpay | test */
+    provider: text("provider").notNull(),
+    /** Amount in minor units */
+    amountMinor: billingMoney("amount_minor").notNull(),
+    /** Currency */
+    currency: text("currency").notNull(),
+    /** pending | succeeded | failed | refunded */
+    status: text("status").notNull().default("pending"),
+    /** Payment method used */
+    paymentMethod: text("payment_method"),
+    /** Refunded amount in minor units */
+    refundedMinor: billingMoney("refunded_minor").notNull().default(0),
+    /** Failure reason if applicable */
+    failureReason: text("failure_reason"),
+    /** Idempotency key to prevent duplicate processing */
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("billing_payments_provider_uq").on(t.provider, t.providerPaymentId),
+    index("billing_payments_org_idx").on(t.organisationId),
+    index("billing_payments_invoice_idx").on(t.invoiceId),
+    index("billing_payments_status_idx").on(t.status),
+  ]
+)
+
+/** Audit trail of billing operations (subscriptions, invoices, payments). */
+export const billingEvents = pgTable(
+  "billing_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id").references(() => organisations.id, { onDelete: "set null" }),
+    /** subscription_created | subscription_updated | subscription_cancelled | invoice_created | payment_succeeded | payment_failed */
+    eventType: text("event_type").notNull(),
+    /** Related entity ID */
+    entityId: text("entity_id").notNull(),
+    /** Entity type: subscription | invoice | payment */
+    entityType: text("entity_type").notNull(),
+    /** Event details as JSON */
+    detailsJson: text("details_json").notNull().default("{}"),
+    /** User who triggered the event (null for webhooks) */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("billing_events_org_idx").on(t.organisationId),
+    index("billing_events_entity_idx").on(t.entityType, t.entityId),
+    index("billing_events_type_idx").on(t.eventType),
+    index("billing_events_created_idx").on(t.createdAt),
+  ]
+)
+
+/** Idempotent webhook event processing from payment providers. */
+export const billingWebhookEvents = pgTable(
+  "billing_webhook_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** stripe | razorpay */
+    provider: text("provider").notNull(),
+    /** Webhook event ID from provider */
+    providerEventId: text("provider_event_id").notNull(),
+    /** Event type (e.g., invoice.payment_succeeded) */
+    eventType: text("event_type").notNull(),
+    /** Raw payload (encrypted at rest in production) */
+    payloadJson: text("payload_json").notNull(),
+    /** processed | failed | ignored */
+    status: text("status").notNull().default("processed"),
+    /** Error message if processing failed */
+    errorMessage: text("error_message"),
+    /** When the webhook was received */
+    receivedAt: ts("received_at").notNull().defaultNow(),
+    /** When processing completed */
+    processedAt: ts("processed_at"),
+  },
+  (t) => [
+    uniqueIndex("billing_webhook_provider_event_uq").on(t.provider, t.providerEventId),
+    index("billing_webhook_status_idx").on(t.status),
+    index("billing_webhook_received_idx").on(t.receivedAt),
+  ]
+)
+
+/** Derived entitlements for an organisation (cached from subscription). */
+export const organisationEntitlements = pgTable(
+  "organisation_entitlements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    /** Feature name (e.g., max_users, max_candidates, ai_enabled) */
+    feature: text("feature").notNull(),
+    /** Limit value (null for boolean features) */
+    limitValue: integer("limit_value"),
+    /** Whether the feature is enabled */
+    enabled: boolean("enabled").notNull().default(true),
+    /** Computed from subscription */
+    subscriptionId: uuid("subscription_id").references(() => organisationSubscriptions.id),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("org_entitlements_org_feature_uq").on(t.organisationId, t.feature),
+    index("org_entitlements_org_idx").on(t.organisationId),
+  ]
+)
+
+/** Usage records for metered/usage-based billing. */
+export const usageRecords = pgTable(
+  "usage_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    /** Metric name (e.g., api_calls, storage_gb, ai_tokens) */
+    metricName: text("metric_name").notNull(),
+    /** Quantity consumed */
+    quantity: integer("quantity").notNull(),
+    /** Billing period this record belongs to */
+    periodStart: ts("period_start").notNull(),
+    periodEnd: ts("period_end").notNull(),
+    /** External ID from provider (if already reported) */
+    providerUsageId: text("provider_usage_id"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("usage_records_org_metric_period_uq").on(t.organisationId, t.metricName, t.periodStart, t.periodEnd),
+    index("usage_records_org_idx").on(t.organisationId),
+    index("usage_records_period_idx").on(t.periodStart, t.periodEnd),
+  ]
+)
