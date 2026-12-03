@@ -30,6 +30,7 @@ import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoiceDetail, invoiceDocument, recordPayment, reversePayment, updateInvoice, updateWorkStatus } from "@/lib/business-development/service"
 import { PermissionError } from "@/lib/session"
+import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 const users = [
   { id: "edit-manager", name: "Manager", email: "edit-manager@example.com", role: "manager" },
@@ -64,7 +65,7 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.user).values([...users])
+  for (const u of users) await ensureTestUserWithOrg(db, u)
 })
 afterAll(async () => client?.close())
 

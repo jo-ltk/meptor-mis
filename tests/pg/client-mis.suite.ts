@@ -122,7 +122,7 @@ export function clientMisSuite() {
       act("e1")
       expect(await income.saveConsultantBudget(base)).toMatchObject({ ok: false })
 
-      const [t] = await owner`insert into targets (period_type, period_start, income_type, target_amount, currency) values ('month', '2026-02-01', 'hr_service', 100, 'INR') returning id`
+      const [t] = await owner`insert into targets (organisation_id, period_type, period_start, income_type, target_amount, currency) values ('00000000-0000-4000-8000-000000000001', 'month', '2026-02-01', 'hr_service', 100, 'INR') returning id`
       act("manager")
       expect(await income.saveTargetReasons({ id: String(t.id), shortfallReason: "Slow proposals", improvementSuggestion: "Weekly follow-up" })).toEqual({ ok: true, data: true })
       expect(await owner`select shortfall_reason, improvement_suggestion from targets where id = ${t.id}`).toEqual([{ shortfall_reason: "Slow proposals", improvement_suggestion: "Weekly follow-up" }])

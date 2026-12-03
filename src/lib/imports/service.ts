@@ -15,6 +15,7 @@
  */
 import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm"
 import type { Db, DbOrTx, Tx } from "@/db"
+import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { today as todayFn, type DateFormat, type ISODate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
@@ -124,6 +125,7 @@ function diff(next: Record<string, unknown>, prev: Record<string, unknown>) {
 
 // ───────────────────────────── staging
 export type StageParams = {
+  organisationId?: string
   dataType: DataType
   filename: string
   storageKey: string
@@ -382,7 +384,9 @@ export async function stageImport(db: Db, p: StageParams) {
     .orderBy(desc(s.importBatches.committedAt))
     .limit(1)
 
+  const organisationId = p.organisationId ?? requireCurrentOrgId()
   const batchValues = {
+    organisationId,
     dataType: p.dataType,
     status: "staged",
     originalFilename: p.filename.slice(0, 255),
@@ -429,6 +433,7 @@ export async function stageImport(db: Db, p: StageParams) {
         .insert(s.importRows)
         .values(
           chunk.map((r) => ({
+            organisationId,
             batchId: id!,
             rowNumber: r.rowNumber,
             raw: r.raw,
@@ -442,7 +447,7 @@ export async function stageImport(db: Db, p: StageParams) {
         )
         .returning({ id: s.importRows.id, rowNumber: s.importRows.rowNumber })
       const issueValues = inserted.flatMap((row, j) =>
-        chunk[j].issues.map((iss) => ({ batchId: id!, rowId: row.id, field: iss.field, severity: iss.severity, code: iss.code, message: iss.message, value: iss.value ?? null }))
+        chunk[j].issues.map((iss) => ({ organisationId, batchId: id!, rowId: row.id, field: iss.field, severity: iss.severity, code: iss.code, message: iss.message, value: iss.value ?? null }))
       )
       for (let k = 0; k < issueValues.length; k += 1000) await tx.insert(s.importRowIssues).values(issueValues.slice(k, k + 1000))
     }
@@ -587,6 +592,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       const [ins] = await tx
         .insert(s.leads)
         .values({
+          organisationId: batch.organisationId,
           ...common,
           leadType: type,
           name: (n.name as string) ?? "(no name)",
@@ -634,7 +640,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       if (action === "insert" || action === "update") {
         await tx
           .insert(s.hrServiceLeads)
-          .values({ leadId, ...hr })
+          .values({ organisationId: batch.organisationId, leadId, ...hr })
           .onConflictDoUpdate({ target: s.hrServiceLeads.leadId, set: Object.keys(hr).length ? hr : { leadId } })
       }
     }
@@ -650,6 +656,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     await tx
       .insert(s.leadSnapshots)
       .values({
+        organisationId: batch.organisationId,
         leadId,
         batchId: batch.id,
         asOf,
@@ -666,7 +673,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     }
     if (n.stage_date && (n.stage_date as string) <= asOf && n.stage_id) confirmed.push({ stageId: n.stage_id as number, date: n.stage_date as string })
     for (const c of confirmed) {
-      await tx.insert(s.leadStageEvents).values({ leadId, stageId: c.stageId, eventSource: "confirmed", eventDate: c.date, batchId: batch.id }).onConflictDoNothing()
+      await tx.insert(s.leadStageEvents).values({ organisationId: batch.organisationId, leadId, stageId: c.stageId, eventSource: "confirmed", eventDate: c.date, batchId: batch.id }).onConflictDoNothing()
     }
     const currentConfirmed = confirmed.some((c) => c.stageId === lead.stageId)
 
@@ -675,7 +682,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       if (prevSnap.stageId !== lead.stageId && prevSnap.asOf < asOf && !currentConfirmed) {
         await tx
           .insert(s.leadStageEvents)
-          .values({ leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: prevSnap.asOf, batchId: batch.id })
+          .values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: prevSnap.asOf, batchId: batch.id })
           .onConflictDoNothing()
       }
     } else {
@@ -690,11 +697,11 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
           // Lead appeared after the previous import, so its current stage was reached in between.
           await tx
             .insert(s.leadStageEvents)
-            .values({ leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: lead.enquiryDate, batchId: batch.id })
+            .values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: lead.enquiryDate, batchId: batch.id })
             .onConflictDoNothing()
         } else if (!isNewSinceLastImport) {
           // First time we see this lead: baseline (date unknown, never counted as reached in a period).
-          await tx.insert(s.leadStageEvents).values({ leadId, stageId: lead.stageId, eventSource: "baseline", eventDate: asOf, batchId: batch.id }).onConflictDoNothing()
+          await tx.insert(s.leadStageEvents).values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "baseline", eventDate: asOf, batchId: batch.id }).onConflictDoNothing()
         }
       }
     }
@@ -740,7 +747,7 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
     if (!entry) {
       ;[entry] = await tx
         .insert(s.incomeEntries)
-        .values({ ...values, externalId: r.externalId!, extra: (n.extra as Record<string, unknown>) ?? {}, isDemo: batch.isDemo, createdBatchId: batch.id, updatedBatchId: batch.id })
+        .values({ organisationId: batch.organisationId, ...values, externalId: r.externalId!, extra: (n.extra as Record<string, unknown>) ?? {}, isDemo: batch.isDemo, createdBatchId: batch.id, updatedBatchId: batch.id })
         .returning()
       stats.inserted++
       result = "inserted"
@@ -758,6 +765,7 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
       await tx
         .insert(s.incomePayments)
         .values({
+          organisationId: batch.organisationId,
           incomeEntryId: entry.id,
           paymentDate: n.paid_date as string,
           amount: n.paid_amount as number,
@@ -800,7 +808,7 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
     }
     const [row] = await tx
       .insert(s.targets)
-      .values({ ...key, targetAmount: n.target_amount as number, ...notes, isDemo: batch.isDemo, batchId: batch.id, updatedBy: userId })
+      .values({ organisationId: batch.organisationId, ...key, targetAmount: n.target_amount as number, ...notes, isDemo: batch.isDemo, batchId: batch.id, updatedBy: userId })
       .onConflictDoUpdate({
         target: [s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
         set: { targetAmount: n.target_amount as number, ...notes, batchId: batch.id, updatedBy: userId, updatedAt: new Date() },

@@ -389,7 +389,7 @@ export function actionsSuite() {
         for (let i = 0; i < 3; i++) await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: `paged ${i}`, assigneeId: USERS.e2.id })
         const e = await svc.createEnquiry({ companyId: company.id, enquiryDate: today, description: "paged queue", assigneeId: USERS.e2.id })
         const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
-        await owner`insert into bd_followup_tasks (enquiry_id, scheduled_date, next_action) values (${e.id}, ${yesterday}, 'Overdue call')`
+        await owner`insert into bd_followup_tasks (organisation_id, enquiry_id, scheduled_date, next_action) values ('00000000-0000-4000-8000-000000000001', ${e.id}, ${yesterday}, 'Overdue call')`
         act("e2")
         const mine = await svc.enquiryPage({ search: `Paged Co ${run}` })
         expect(mine.total).toBe(4)

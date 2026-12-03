@@ -13,6 +13,7 @@ import { suggestMapping } from "@/lib/imports/fields"
 import { loadEngine } from "@/lib/reporting/load"
 import { dashboard, weekly } from "@/lib/reporting/reports"
 import { sha256 } from "@/lib/storage"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import type { DataType } from "@/lib/domain"
 
 let client: PGlite
@@ -25,7 +26,7 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.user).values({ id: USER, name: "Tester", email: "t@example.com", role: "manager" })
+  await ensureTestUserWithOrg(db, { id: USER, name: "Tester", email: "t@example.com", role: "manager" })
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -39,6 +40,7 @@ function csv(rows: (string | number | null)[][]) {
 async function stage(dataType: DataType, rows: (string | number | null)[][], reportingDate: string, name = "file.csv") {
   const buffer = csv(rows)
   return stageImport(db, {
+    organisationId: TEST_ORG_ID,
     dataType,
     filename: name,
     storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv",
@@ -246,9 +248,9 @@ describe("configuration", () => {
 describe("Business Development storage invariants",()=>{
   it("accepts the Employee role and enforces payment references per company",async()=>{
     await db.insert(s.user).values({id:"bd-employee",name:"Employee",email:"bd-employee@example.com",role:"employee"})
-    const [company]=await db.insert(s.bdCompanies).values({name:"DEMO Northwind (DEMO)",createdBy:USER}).returning()
-    const [otherCompany]=await db.insert(s.bdCompanies).values({name:"DEMO Southwind (DEMO)",createdBy:USER}).returning()
-    const payment={paymentDate:"2026-11-01",amountMinor:10000,currency:"INR",reference:"DEMO-REF-1",idempotencyKey:"demo-key-1",recordedBy:USER}
+    const [company]=await db.insert(s.bdCompanies).values({organisationId:TEST_ORG_ID,name:"DEMO Northwind (DEMO)",createdBy:USER}).returning()
+    const [otherCompany]=await db.insert(s.bdCompanies).values({organisationId:TEST_ORG_ID,name:"DEMO Southwind (DEMO)",createdBy:USER}).returning()
+    const payment={organisationId:TEST_ORG_ID,paymentDate:"2026-11-01",amountMinor:10000,currency:"INR",reference:"DEMO-REF-1",idempotencyKey:"demo-key-1",recordedBy:USER}
     await db.insert(s.bdPayments).values({...payment,companyId:company.id})
     await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-2",companyId:company.id})).rejects.toThrow()
     await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-3",companyId:otherCompany.id})).resolves.toBeDefined()

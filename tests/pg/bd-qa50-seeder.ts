@@ -57,11 +57,18 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         employee2: { id: `bdqa-${runId}-employee2`, role: "employee" },
         viewer: { id: `bdqa-${runId}-viewer`, role: "viewer" },
       }
+      const QA_ORG_ID = "00000000-0000-4000-8000-000000000001"
+      await tx`insert into organisations (id, name, slug, status) values (${QA_ORG_ID}, 'Meptor QA', 'meptor-qa', 'active') on conflict (id) do nothing`
       for (const [key, user] of Object.entries(users)) {
         await tx`
           insert into "user" (id, name, email, role, banned)
           values (${user.id}, ${`${tag}${key}`}, ${`${user.id}@example.com`}, ${user.role}, false)
           on conflict (id) do nothing
+        `
+        await tx`
+          insert into organisation_members (organisation_id, user_id, role, is_default)
+          values (${QA_ORG_ID}, ${user.id}, ${user.role}, true)
+          on conflict (organisation_id, user_id) do nothing
         `
         const [existing] = await tx`select id, role, email from "user" where id = ${user.id}`
         if (!existing || existing.role !== user.role || existing.email !== `${user.id}@example.com`) {
@@ -75,8 +82,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         const id = rowId(runId, "company", i)
         companyIds.push(id)
         await tx`
-          insert into bd_companies (id, name, industry, contact, phone, email, address, notes, created_by)
-          values (
+          insert into bd_companies (organisation_id, id, name, industry, contact, phone, email, address, notes, created_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${`${tag}Company ${String(i + 1).padStart(2, "0")}`}, ${["Manufacturing", "Technology", "Logistics", "Healthcare"][i % 4]},
             ${`Contact ${i + 1}`}, ${`+91 9${String(100000000 + i).padStart(9, "0")}`},
             ${`bdqa-${runId}-${i + 1}@example.com`}, ${`${i + 1} QA Road`}, ${`${tag}Synthetic QA company ${i + 1}`}, ${users.admin.id}
@@ -84,8 +91,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           on conflict (id) do nothing
         `
         await tx`
-          insert into bd_company_history (id, company_id, changes, actor_id)
-          values (${rowId(runId, "company-history", i)}, ${id}, ${JSON.stringify({ qaRunId: runId, created: { from: null, to: tag } })}::jsonb, ${users.admin.id})
+          insert into bd_company_history (organisation_id, id, company_id, changes, actor_id)
+          values (${QA_ORG_ID}, ${rowId(runId, "company-history", i)}, ${id}, ${JSON.stringify({ qaRunId: runId, created: { from: null, to: tag } })}::jsonb, ${users.admin.id})
           on conflict (id) do nothing
         `
       }
@@ -99,8 +106,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         const id = rowId(runId, "enquiry", i)
         enquiryIds.push(id)
         await tx`
-          insert into bd_enquiries (id, company_id, contact, email, enquiry_date, description, assignee_id, priority, status, notes, created_by)
-          values (
+          insert into bd_enquiries (organisation_id, id, company_id, contact, email, enquiry_date, description, assignee_id, priority, status, notes, created_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${companyIds[i]}, ${`Enquiry contact ${i + 1}`}, ${`enquiry-${runId}-${i + 1}@example.com`},
             ${addDays(today, -(i % 60))}, ${`${tag}Enquiry ${i + 1}`},
             ${i % 2 === 0 ? users.employee1.id : users.employee2.id}, ${["low", "normal", "high"][i % 3]},
@@ -109,19 +116,19 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           on conflict (id) do nothing
         `
         await tx`
-          insert into bd_enquiry_history (id, enquiry_id, changes, actor_id)
-          values (${rowId(runId, "enquiry-history", i)}, ${id}, ${JSON.stringify({ qaRunId: runId, status: { from: null, to: i < 20 ? "Interested" : enquiryStatuses[i % enquiryStatuses.length] } })}::jsonb, ${users.admin.id})
+          insert into bd_enquiry_history (organisation_id, id, enquiry_id, changes, actor_id)
+          values (${QA_ORG_ID}, ${rowId(runId, "enquiry-history", i)}, ${id}, ${JSON.stringify({ qaRunId: runId, status: { from: null, to: i < 20 ? "Interested" : enquiryStatuses[i % enquiryStatuses.length] } })}::jsonb, ${users.admin.id})
           on conflict (id) do nothing
         `
         if (i < 30) {
           await tx`
-            insert into bd_follow_ups (id, enquiry_id, attempt_number, scheduled_date, actual_date, outcome, notes, performed_by)
-            values (${rowId(runId, "follow-up", i)}, ${id}, 1, ${today}, ${today}, ${["Connected", "No Response", "Interested"][i % 3]}, ${`${tag}Follow-up ${i + 1}`}, ${i % 2 === 0 ? users.employee1.id : users.employee2.id})
+            insert into bd_follow_ups (organisation_id, id, enquiry_id, attempt_number, scheduled_date, actual_date, outcome, notes, performed_by)
+            values (${QA_ORG_ID}, ${rowId(runId, "follow-up", i)}, ${id}, 1, ${today}, ${today}, ${["Connected", "No Response", "Interested"][i % 3]}, ${`${tag}Follow-up ${i + 1}`}, ${i % 2 === 0 ? users.employee1.id : users.employee2.id})
             on conflict (id) do nothing
           `
           await tx`
-            insert into bd_followup_tasks (id, enquiry_id, scheduled_date, next_action, status, created_by)
-            values (${rowId(runId, "follow-up-task", i)}, ${id}, ${addDays(today, i % 14 + 1)}, ${`${tag}Review enquiry ${i + 1}`}, 'Pending', ${users.admin.id})
+            insert into bd_followup_tasks (organisation_id, id, enquiry_id, scheduled_date, next_action, status, created_by)
+            values (${QA_ORG_ID}, ${rowId(runId, "follow-up-task", i)}, ${id}, ${addDays(today, i % 14 + 1)}, ${`${tag}Review enquiry ${i + 1}`}, 'Pending', ${users.admin.id})
             on conflict (id) do nothing
           `
         }
@@ -144,8 +151,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         quoteAmounts.push(total)
         const status = quoteStatuses[i]
         await tx`
-          insert into bd_quotations (id, quote_number, company_id, enquiry_id, quote_date, valid_until, description, amount_minor, subtotal_minor, discount_minor, tax_minor, currency, status, created_by)
-          values (
+          insert into bd_quotations (organisation_id, id, quote_number, company_id, enquiry_id, quote_date, valid_until, description, amount_minor, subtotal_minor, discount_minor, tax_minor, currency, status, created_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${`${tag}QT-${String(i + 1).padStart(2, "0")}`}, ${companyIds[i]}, ${enquiryIds[i]},
             ${addDays(today, -(i % 45))}, ${addDays(today, 30)}, ${`${tag}Quotation ${i + 1}`},
             ${total}, ${subtotal}, ${discount}, ${tax}, 'INR', ${status}, ${users.admin.id}
@@ -153,8 +160,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           on conflict (id) do nothing
         `
         await tx`
-          insert into bd_quotation_items (id, quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor)
-          values (${rowId(runId, "quotation-item", i)}, ${id}, 1, ${`${tag}Service line ${i + 1}`}, 1000, ${subtotal}, ${discount}, ${taxRateBp}, ${subtotal}, ${tax}, ${total})
+          insert into bd_quotation_items (organisation_id, id, quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor)
+          values (${QA_ORG_ID}, ${rowId(runId, "quotation-item", i)}, ${id}, 1, ${`${tag}Service line ${i + 1}`}, 1000, ${subtotal}, ${discount}, ${taxRateBp}, ${subtotal}, ${tax}, ${total})
           on conflict (id) do nothing
         `
         const history = status === "Accepted"
@@ -162,8 +169,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           : [{ from: null, to: status }]
         for (let h = 0; h < history.length; h++) {
           await tx`
-            insert into bd_quotation_history (id, quotation_id, from_status, to_status, reason, actor_id)
-            values (${rowId(runId, `quotation-history-${i}`, h)}, ${id}, ${history[h].from}, ${history[h].to}, ${`${tag}History`}, ${users.admin.id})
+            insert into bd_quotation_history (organisation_id, id, quotation_id, from_status, to_status, reason, actor_id)
+            values (${QA_ORG_ID}, ${rowId(runId, `quotation-history-${i}`, h)}, ${id}, ${history[h].from}, ${history[h].to}, ${`${tag}History`}, ${users.admin.id})
             on conflict (id) do nothing
           `
         }
@@ -176,8 +183,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         workIds.push(id)
         const status = workStatuses[i % workStatuses.length]
         await tx`
-          insert into bd_work_orders (id, order_number, company_id, enquiry_id, quotation_id, description, agreed_amount_minor, currency, start_date, expected_end_date, actual_end_date, assignee_id, status, created_by)
-          values (
+          insert into bd_work_orders (organisation_id, id, order_number, company_id, enquiry_id, quotation_id, description, agreed_amount_minor, currency, start_date, expected_end_date, actual_end_date, assignee_id, status, created_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${`${tag}WO-${String(i + 1).padStart(2, "0")}`}, ${companyIds[i]}, ${enquiryIds[i]}, ${quoteIds[i]},
             ${`${tag}Work order ${i + 1}`}, ${quoteAmounts[i]}, 'INR', ${today}, ${addDays(today, 30)},
             ${status === "Completed" ? today : null}, ${i % 2 === 0 ? users.employee1.id : users.employee2.id}, ${status}, ${users.admin.id}
@@ -185,8 +192,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           on conflict (id) do nothing
         `
         await tx`
-          insert into bd_work_history (id, work_order_id, from_status, to_status, note, actor_id)
-          values (${rowId(runId, "work-history", i)}, ${id}, null, ${status}, ${`${tag}Created`}, ${users.admin.id})
+          insert into bd_work_history (organisation_id, id, work_order_id, from_status, to_status, note, actor_id)
+          values (${QA_ORG_ID}, ${rowId(runId, "work-history", i)}, ${id}, null, ${status}, ${`${tag}Created`}, ${users.admin.id})
           on conflict (id) do nothing
         `
       }
@@ -196,8 +203,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         const id = rowId(runId, "invoice", i)
         invoiceIds.push(id)
         await tx`
-          insert into bd_invoices (id, invoice_number, company_id, work_order_id, invoice_date, due_date, amount_minor, currency, status, created_by)
-          values (
+          insert into bd_invoices (organisation_id, id, invoice_number, company_id, work_order_id, invoice_date, due_date, amount_minor, currency, status, created_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${`${tag}INV-${String(i + 1).padStart(2, "0")}`}, ${companyIds[i]}, ${workIds[i]},
             ${today}, ${addDays(today, 30)}, ${Math.floor(quoteAmounts[i] / 2)}, 'INR', 'Issued', ${users.admin.id}
           )
@@ -211,8 +218,8 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         paymentIds.push(id)
         const amount = 10000 + i * 100
         await tx`
-          insert into bd_payments (id, company_id, payment_date, amount_minor, currency, method, reference, notes, idempotency_key, recorded_by)
-          values (
+          insert into bd_payments (organisation_id, id, company_id, payment_date, amount_minor, currency, method, reference, notes, idempotency_key, recorded_by)
+          values (${QA_ORG_ID}, 
             ${id}, ${companyIds[i]}, ${today}, ${amount}, 'INR', ${["Bank Transfer", "Cheque", "UPI", "NEFT"][i % 4]},
             ${`${tag}REF-${String(i + 1).padStart(2, "0")}`}, ${`${tag}Payment ${i + 1}`}, ${`${tag}payment-${String(i + 1).padStart(2, "0")}`}, ${users.admin.id}
           )
@@ -220,22 +227,22 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
         `
         const allocationId = rowId(runId, "allocation", i)
         await tx`
-          insert into bd_payment_allocations (id, payment_id, invoice_id, amount_minor, created_by)
-          values (${allocationId}, ${id}, ${invoiceIds[i]}, ${Math.min(amount, Math.floor(quoteAmounts[i] / 2))}, ${users.admin.id})
+          insert into bd_payment_allocations (organisation_id, id, payment_id, invoice_id, amount_minor, created_by)
+          values (${QA_ORG_ID}, ${allocationId}, ${id}, ${invoiceIds[i]}, ${Math.min(amount, Math.floor(quoteAmounts[i] / 2))}, ${users.admin.id})
           on conflict (id) do nothing
         `
         if (i === 0) {
           await tx`
-            insert into bd_payments (id, company_id, payment_date, amount_minor, currency, method, reference, notes, idempotency_key, reverses_payment_id, recorded_by)
-            values (
+            insert into bd_payments (organisation_id, id, company_id, payment_date, amount_minor, currency, method, reference, notes, idempotency_key, reverses_payment_id, recorded_by)
+            values (${QA_ORG_ID}, 
               ${rowId(runId, "payment-reversal", 0)}, ${companyIds[i]}, ${today}, ${amount}, 'INR', 'Bank Transfer',
               ${`${tag}REV-01`}, ${`${tag}Reversal`}, ${`${tag}reversal-01`}, ${id}, ${users.admin.id}
             )
             on conflict (id) do nothing
           `
           await tx`
-            insert into bd_payment_allocations (id, payment_id, invoice_id, amount_minor, reverses_allocation_id, created_by)
-            values (${rowId(runId, "allocation-reversal", 0)}, ${id}, ${invoiceIds[i]}, ${Math.min(amount, Math.floor(quoteAmounts[i] / 2))}, ${allocationId}, ${users.admin.id})
+            insert into bd_payment_allocations (organisation_id, id, payment_id, invoice_id, amount_minor, reverses_allocation_id, created_by)
+            values (${QA_ORG_ID}, ${rowId(runId, "allocation-reversal", 0)}, ${id}, ${invoiceIds[i]}, ${Math.min(amount, Math.floor(quoteAmounts[i] / 2))}, ${allocationId}, ${users.admin.id})
             on conflict (id) do nothing
           `
           paymentIds.push(rowId(runId, "payment-reversal", 0))
@@ -303,6 +310,7 @@ export async function cleanupBdQa50(runIdValue: string) {
         join pg_attribute pk_attr on pk_attr.attrelid = fk.confrelid and pk_attr.attnum = pk_col.attnum
         where fk.contype = 'f' and fk.confrelid = '"user"'::regclass and pk_attr.attname = 'id' and ns.nspname = 'public'
       `
+      await tx`delete from organisation_members where user_id = any(${qaUserIds})`
       for (const reference of userReferences) {
         const [result] = await tx.unsafe(
           `select count(*)::int as count from ${reference.relation} where ${reference.column} = any($1::text[])`,

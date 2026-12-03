@@ -27,13 +27,15 @@ async function queryUserOrg(userId: string, orgId: string | null): Promise<Valid
   const res = await getDb().execute(
     sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
   )
-  const row = (res as unknown as {
+  type OrgRow = {
     organisation_id: string
     slug: string
     name: string
     role: string
     is_default: boolean
-  }[])[0]
+  }
+  const rows = Array.isArray(res) ? (res as unknown as OrgRow[]) : ((res as unknown as { rows?: OrgRow[] }).rows ?? [])
+  const row = rows[0]
   if (!row) return null
   return {
     organisationId: row.organisation_id,

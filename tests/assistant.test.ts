@@ -36,6 +36,7 @@ import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
 import { ChatRequestSchema, RecordCardSchema, StreamEventSchema, type Plan } from "@/lib/assistant/schema"
 import { loadEngine } from "@/lib/reporting/load"
 import { POST } from "@/app/api/assistant/route"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 const TODAY = "2026-11-19"
 
@@ -145,10 +146,12 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
+  await ensureTestUserWithOrg(db, { id: "user-viewer", role: "viewer" })
+  await ensureTestUserWithOrg(db, { id: "user-admin", role: "admin" })
   const stage = async (type: string, key: string) =>
     (await db.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.leadType, type), eq(s.stageDefinitions.key, key))))[0].id
   const add = async (key: string, v: Partial<typeof s.leads.$inferInsert> & { leadType: string; name: string; stageId: number }) => {
-    const [row] = await db.insert(s.leads).values({ enquiryDate: "2026-11-03", platform: "google", ...v }).returning({ id: s.leads.id })
+    const [row] = await db.insert(s.leads).values({ organisationId: TEST_ORG_ID, enquiryDate: "2026-11-03", platform: "google", ...v }).returning({ id: s.leads.id })
     ids[key] = row.id
   }
   await add("john", { leadType: "candidate", name: "John Mathew", stageId: await stage("candidate", "interview"), jobRole: "Accountant", phone: "+91 90000 00001" })
@@ -163,13 +166,13 @@ beforeAll(async () => {
   })
   await add("abc", { leadType: "employer", name: "ABC Technologies", stageId: await stage("employer", "fee_discussion"), positionsRequired: 4 })
   await add("hr", { leadType: "hr_service", name: "Meta Payroll Co", platform: "meta", stageId: await stage("hr_service", "consultation") })
-  await db.insert(s.hrServiceLeads).values({ leadId: ids.hr, serviceType: "Payroll" })
-  await db.insert(s.leadStageEvents).values({ leadId: ids.johns, stageId: await stage("candidate", "joined"), eventSource: "confirmed", eventDate: "2026-11-05" })
+  await db.insert(s.hrServiceLeads).values({ organisationId: TEST_ORG_ID, leadId: ids.hr, serviceType: "Payroll" })
+  await db.insert(s.leadStageEvents).values({ organisationId: TEST_ORG_ID, leadId: ids.johns, stageId: await stage("candidate", "joined"), eventSource: "confirmed", eventDate: "2026-11-05" })
   const [inc] = await db
     .insert(s.incomeEntries)
-    .values({ externalId: "INC-1", incomeDate: "2026-11-02", incomeType: "candidate", status: "paid", amount: 50000, currency: "INR", relatedLeadId: ids.johns })
+    .values({ organisationId: TEST_ORG_ID, externalId: "INC-1", incomeDate: "2026-11-02", incomeType: "candidate", status: "paid", amount: 50000, currency: "INR", relatedLeadId: ids.johns })
     .returning({ id: s.incomeEntries.id })
-  await db.insert(s.incomePayments).values({ incomeEntryId: inc.id, paymentDate: "2026-11-06", amount: 50000, currency: "INR", dedupeKey: "p1" })
+  await db.insert(s.incomePayments).values({ organisationId: TEST_ORG_ID, incomeEntryId: inc.id, paymentDate: "2026-11-06", amount: 50000, currency: "INR", dedupeKey: "p1" })
 })
 afterAll(async () => {
   setDbForTests(undefined)

@@ -5,6 +5,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import { loadAuditPageData, loadImportHistoryData } from "@/lib/page-data"
 import * as schema from "@/db/schema"
+import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let db: Db
@@ -15,6 +16,7 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
+  await ensureTestUserWithOrg(db, { id: "qa-admin", role: "admin" })
 })
 
 afterAll(async () => {

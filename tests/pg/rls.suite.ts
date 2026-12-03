@@ -19,7 +19,7 @@ export function rlsSuite() {
     const testKey = randomBytes(32)
     const tokenFor = (sub: string, claims: { aud?: string; exp?: number; kid?: string } = {}) => {
       const now = Math.floor(Date.now() / 1000)
-      return new SignJWT({})
+      return new SignJWT({ org_id: "00000000-0000-4000-8000-000000000001" })
         .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: claims.kid ?? "pg-test" })
         .setIssuer("meptor-mis").setAudience(claims.aud ?? "meptor-mis-db").setSubject(sub)
         .setIssuedAt(now).setExpirationTime(claims.exp ?? now + 120).sign(testKey)
@@ -43,10 +43,10 @@ export function rlsSuite() {
       await owner`insert into identity_verification_keys (key_id, secret) values ('pg-test', ${testKey})`
       d = await seedBusinessData(owner)
       await owner`insert into settings (key, value) values ('pg-employee-readable', 'true'::jsonb)`
-      const [stage] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate','pg_identity_test','PG identity test',1,'open') returning id`
+      const [stage] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate','pg_identity_test','PG identity test',1,'open') returning id`
       recruitmentStageId = Number(stage.id)
-      await owner`insert into lead_sources (name) values ('PG identity test')`
-      const [lead] = await owner`insert into leads (lead_type, name, enquiry_date, stage_id, assigned_to) values ('candidate','Legacy assigned name','2026-01-01',${recruitmentStageId},'Employee One') returning id`
+      await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'PG identity test')`
+      const [lead] = await owner`insert into leads (organisation_id, lead_type, name, enquiry_date, stage_id, assigned_to) values ('00000000-0000-4000-8000-000000000001', 'candidate','Legacy assigned name','2026-01-01',${recruitmentStageId},'Employee One') returning id`
       recruitmentLeadId = String(lead.id)
     })
     afterAll(async () => {
@@ -94,7 +94,7 @@ export function rlsSuite() {
 
       it("consultant_budgets (0016): staff write, viewers read only, employees and banned users see nothing, the grant is limited to data access", async () => {
         const row = { c: USERS.e1.id }
-        await owner`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount, feedback) values (${row.c}, '2026-01-01', 'INR', 1000, 'seed')`
+        await owner`insert into consultant_budgets (organisation_id, consultant_id, period_start, currency, budget_amount, feedback) values ('00000000-0000-4000-8000-000000000001', ${row.c}, '2026-01-01', 'INR', 1000, 'seed')`
         const count = (who: string) => as(who, async (tx) => Number((await tx`select count(*)::int as n from consultant_budgets`)[0].n))
         expect(await count(USERS.admin.id)).toBeGreaterThan(0)
         expect(await count(USERS.manager.id)).toBeGreaterThan(0)
@@ -104,7 +104,7 @@ export function rlsSuite() {
         await expect(as(USERS.viewer.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency) values (${row.c}, '2026-02-01', 'INR')`)).rejects.toMatchObject(DENIED)
         await expect(as(USERS.e1.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency) values (${row.c}, '2026-02-01', 'INR')`)).rejects.toMatchObject(DENIED)
         await as(USERS.manager.id, async (tx) => {
-          await tx`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount) values (${row.c}, '2026-03-01', 'INR', 500)`
+          await tx`insert into consultant_budgets (organisation_id, consultant_id, period_start, currency, budget_amount) values ('00000000-0000-4000-8000-000000000001', ${row.c}, '2026-03-01', 'INR', 500)`
           const upd = await tx`update consultant_budgets set feedback = 'ok' where period_start = '2026-03-01' returning id`
           expect(upd).toHaveLength(1)
         })
@@ -172,8 +172,8 @@ export function rlsSuite() {
       it("reads everything and writes pipeline, finance and settings", async () => {
         expect(ids(await as(USERS.admin.id, (tx) => tx`select id from bd_enquiries`))).toEqual([d.en1, d.en2].sort())
         expect(await as(USERS.admin.id, (tx) => tx`select id from bd_payments`)).toHaveLength(3)
-        await as(USERS.admin.id, (tx) => tx`insert into bd_service_types (name) values ('PG Admin Service')`)
-        await as(USERS.admin.id, (tx) => tx`insert into bd_companies (name) values ('Admin Co')`)
+        await as(USERS.admin.id, (tx) => tx`insert into bd_service_types (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'PG Admin Service')`)
+        await as(USERS.admin.id, (tx) => tx`insert into bd_companies (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'Admin Co')`)
       })
       it("can read and modify recruitment records", async () => {
         expect(await as(USERS.admin.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(1)
@@ -184,7 +184,7 @@ export function rlsSuite() {
     describe("Manager", () => {
       it("reads all, writes pipeline and finance, but cannot change settings lists", async () => {
         expect(ids(await as(USERS.manager.id, (tx) => tx`select id from bd_enquiries`))).toEqual([d.en1, d.en2].sort())
-        await as(USERS.manager.id, (tx) => tx`insert into bd_companies (name) values ('Manager Co')`)
+        await as(USERS.manager.id, (tx) => tx`insert into bd_companies (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'Manager Co')`)
         const upd = await as(USERS.manager.id, (tx) => tx`update bd_enquiries set priority = 'high' where id = ${d.en2} returning id`)
         expect(upd).toHaveLength(1)
         await expect(as(USERS.manager.id, (tx) => tx`insert into bd_lead_sources (name) values ('Mgr Source')`)).rejects.toMatchObject(DENIED)
@@ -256,10 +256,10 @@ export function rlsSuite() {
       })
 
       it("can add follow-ups and work history only for assigned records, attributed to themselves", async () => {
-        await as(USERS.e1.id, (tx) => tx`insert into bd_follow_ups (enquiry_id, attempt_number, actual_date, outcome, performed_by) values (${d.en1}, 2, '2026-01-08', 'Connected', ${USERS.e1.id})`)
+        await as(USERS.e1.id, (tx) => tx`insert into bd_follow_ups (organisation_id, enquiry_id, attempt_number, actual_date, outcome, performed_by) values ('00000000-0000-4000-8000-000000000001', ${d.en1}, 2, '2026-01-08', 'Connected', ${USERS.e1.id})`)
         await expect(as(USERS.e1.id, (tx) => tx`insert into bd_follow_ups (enquiry_id, attempt_number, actual_date, outcome, performed_by) values (${d.en2}, 2, '2026-01-08', 'Connected', ${USERS.e1.id})`)).rejects.toMatchObject(DENIED)
         await expect(as(USERS.e1.id, (tx) => tx`insert into bd_follow_ups (enquiry_id, attempt_number, actual_date, outcome, performed_by) values (${d.en1}, 3, '2026-01-08', 'Connected', ${USERS.e2.id})`)).rejects.toMatchObject(DENIED)
-        await as(USERS.e1.id, (tx) => tx`insert into bd_work_history (work_order_id, to_status, actor_id) values (${d.w1}, 'On Hold', ${USERS.e1.id})`)
+        await as(USERS.e1.id, (tx) => tx`insert into bd_work_history (organisation_id, work_order_id, to_status, actor_id) values ('00000000-0000-4000-8000-000000000001', ${d.w1}, 'On Hold', ${USERS.e1.id})`)
         await expect(as(USERS.e1.id, (tx) => tx`insert into bd_work_history (work_order_id, to_status, actor_id) values (${d.w2}, 'On Hold', ${USERS.e1.id})`)).rejects.toMatchObject(DENIED)
       })
 
@@ -296,7 +296,7 @@ export function rlsSuite() {
 
     describe("Finance restrictions", () => {
       it("only Admin and Manager can write invoices, payments and allocations", async () => {
-        const row = (key: string) => (tx: Tx) => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${d.c1}, '2026-01-01', 1, 'INR', ${key}) returning id`
+        const row = (key: string) => (tx: Tx) => tx`insert into bd_payments (organisation_id, company_id, payment_date, amount_minor, currency, idempotency_key) values ('00000000-0000-4000-8000-000000000001', ${d.c1}, '2026-01-01', 1, 'INR', ${key}) returning id`
         expect(await as(USERS.manager.id, row("fin-mgr"))).toHaveLength(1)
         expect(await as(USERS.admin.id, row("fin-adm"))).toHaveLength(1)
         await expect(as(USERS.viewer.id, row("fin-v"))).rejects.toMatchObject(DENIED)
@@ -311,7 +311,7 @@ export function rlsSuite() {
         await expect(as(USERS.manager.id, (tx) => tx`update bd_invoices set invoice_number = 'X' where id = ${d.i2}`)).rejects.toMatchObject(DENIED)
       })
       it("staff may correct an unpaid invoice's number, dates and amount only (0015)", async () => {
-        const [{ id }] = await owner`insert into bd_invoices (invoice_number, company_id, work_order_id, invoice_date, amount_minor, currency) values ('PGI-EDIT', ${d.c1}, ${d.w1}, '2026-01-10', 30000, 'INR') returning id`
+        const [{ id }] = await owner`insert into bd_invoices (organisation_id, invoice_number, company_id, work_order_id, invoice_date, amount_minor, currency) values ('00000000-0000-4000-8000-000000000001', 'PGI-EDIT', ${d.c1}, ${d.w1}, '2026-01-10', 30000, 'INR') returning id`
         const fix = (userId: string) => as(userId, (tx) => tx`update bd_invoices set amount_minor = 25000, invoice_number = 'PGI-EDIT-2', due_date = '2026-02-01' where id = ${id} returning id`)
         expect(await fix(USERS.manager.id)).toHaveLength(1)
         expect(await fix(USERS.admin.id)).toHaveLength(1)
@@ -322,7 +322,7 @@ export function rlsSuite() {
         await expect(as(USERS.admin.id, (tx) => tx`update bd_invoices set company_id = ${d.c2} where id = ${id}`)).rejects.toMatchObject(DENIED)
         await expect(as(USERS.admin.id, (tx) => tx`update bd_invoices set currency = 'USD' where id = ${id}`)).rejects.toMatchObject(DENIED)
         // Once a payment is allocated the invoice is final again.
-        await owner`insert into bd_payment_allocations (payment_id, invoice_id, amount_minor) values (${d.p3}, ${id}, 100)`
+        await owner`insert into bd_payment_allocations (organisation_id, payment_id, invoice_id, amount_minor) values ('00000000-0000-4000-8000-000000000001', ${d.p3}, ${id}, 100)`
         await expect(fix(USERS.admin.id)).rejects.toMatchObject(DENIED)
         const [row] = await owner`select amount_minor, invoice_number from bd_invoices where id = ${id}`
         expect(row).toMatchObject({ amount_minor: "25000", invoice_number: "PGI-EDIT-2" })

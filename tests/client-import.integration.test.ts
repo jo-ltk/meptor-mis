@@ -15,6 +15,7 @@ import { commitBatch, stageImport } from "@/lib/imports/service"
 import { clientDashboard, hrServiceStatus, targetProgress } from "@/lib/reporting/client"
 import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { sha256 } from "@/lib/storage"
+import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let db: Db
@@ -31,6 +32,10 @@ beforeAll(async () => {
     { id: USER, name: "Manager", email: "mgr@example.com", role: "manager" },
     { id: PRIYA, name: "Priya Consultant", email: "priya@example.com", role: "employee" },
   ])
+  await ensureTestOrganisation(db, [
+    { userId: USER, role: "manager" },
+    { userId: PRIYA, role: "employee" },
+  ])
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -40,7 +45,7 @@ afterAll(async () => {
 const csv = (rows: (string | number | null)[][]) => new TextEncoder().encode(rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"))
 async function stage(dataType: DataType, rows: (string | number | null)[][], reportingDate: string, name: string) {
   const buffer = csv(rows)
-  return stageImport(db, { dataType, filename: name, storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv", buffer, fileHash: sha256(buffer), sheetName: "CSV", columnMap: suggestMapping(dataType, rows[0] as string[]), dateFormat: "DMY", defaultCurrency: null, reportingDate, userId: USER })
+  return stageImport(db, { organisationId: TEST_ORG_ID, dataType, filename: name, storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv", buffer, fileHash: sha256(buffer), sheetName: "CSV", columnMap: suggestMapping(dataType, rows[0] as string[]), dateFormat: "DMY", defaultCurrency: null, reportingDate, userId: USER })
 }
 /** Staged rows of a batch with their issues (what the review screen shows). */
 async function review(batchId: string) {
@@ -151,10 +156,10 @@ describe("income with an assigned consultant, targets with reasons", () => {
 
 describe("consultant budgets", () => {
   it("one row per consultant, month and currency; budget optional; non-negative; cascades with the user", async () => {
-    await db.insert(s.consultantBudgets).values({ consultantId: PRIYA, periodStart: "2026-11-01", currency: "INR", budgetAmount: 3000, feedback: "Needs templates", improvementSuggestions: "Standard proposal pack", updatedBy: USER })
-    await db.insert(s.consultantBudgets).values({ consultantId: USER, periodStart: "2026-11-01", currency: "INR", feedback: "No budget yet" })
-    await expect(db.insert(s.consultantBudgets).values({ consultantId: PRIYA, periodStart: "2026-11-01", currency: "INR", budgetAmount: 1 })).rejects.toThrow()
-    await expect(db.insert(s.consultantBudgets).values({ consultantId: PRIYA, periodStart: "2026-12-01", currency: "INR", budgetAmount: -5 })).rejects.toThrow()
+    await db.insert(s.consultantBudgets).values({ organisationId: TEST_ORG_ID, consultantId: PRIYA, periodStart: "2026-11-01", currency: "INR", budgetAmount: 3000, feedback: "Needs templates", improvementSuggestions: "Standard proposal pack", updatedBy: USER })
+    await db.insert(s.consultantBudgets).values({ organisationId: TEST_ORG_ID, consultantId: USER, periodStart: "2026-11-01", currency: "INR", feedback: "No budget yet" })
+    await expect(db.insert(s.consultantBudgets).values({ organisationId: TEST_ORG_ID, consultantId: PRIYA, periodStart: "2026-11-01", currency: "INR", budgetAmount: 1 })).rejects.toThrow()
+    await expect(db.insert(s.consultantBudgets).values({ organisationId: TEST_ORG_ID, consultantId: PRIYA, periodStart: "2026-12-01", currency: "INR", budgetAmount: -5 })).rejects.toThrow()
     const loaded = await loadConsultantBudgets(db)
     expect(loaded.find((b) => b.consultantId === PRIYA)).toMatchObject({ consultantName: "Priya Consultant", budget: 3000, feedback: "Needs templates" })
     expect(loaded.find((b) => b.consultantId === USER)!.budget).toBeNull()

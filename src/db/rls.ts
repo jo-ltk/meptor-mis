@@ -83,6 +83,13 @@ export function getCurrentOrgId(): string | null {
   return als.getStore()?.orgId ?? null
 }
 
+/** Active organisation ID in the current verified database context. Throws when missing. */
+export function requireCurrentOrgId(): string {
+  const orgId = getCurrentOrgId()
+  if (!orgId) throw new Error("No active organisation context: wrap this call with withActiveOrganisationContext().")
+  return orgId
+}
+
 /** The transaction carrying the verified user context. Throws when called outside withUserContext. */
 export function getUserDb(): Tx {
   const store = als.getStore()

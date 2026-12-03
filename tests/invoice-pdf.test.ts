@@ -36,6 +36,7 @@ import { InvoicePreview, invoicePdfFilename, renderInvoicePdf } from "@/lib/busi
 import { createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoiceDetail, invoiceDocument, recordPayment, updateWorkStatus } from "@/lib/business-development/service"
 import { DEFAULT_INVOICE_ISSUER } from "@/lib/config/defaults"
 import { PermissionError } from "@/lib/session"
+import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 import { setSetting } from "@/lib/settings"
 
 const users = [
@@ -67,7 +68,7 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.user).values([...users])
+  for (const u of users) await ensureTestUserWithOrg(db, u)
   await setSetting("invoiceIssuer", { ...DEFAULT_INVOICE_ISSUER, address: "12 Residency Road\nBengaluru 560025", gstin: "29ABCDE1234F1Z5", bankName: "HDFC Bank", accountName: "Meptor HR Solutions", accountNumber: "50200012345678", ifsc: "HDFC0001234", paymentTerms: "Payment due within 15 days." }, "pdf-manager", db)
 })
 afterAll(async () => client?.close())
