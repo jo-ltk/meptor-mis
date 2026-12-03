@@ -1,0 +1,109 @@
+# Phase 2 — Multi-Tenancy Foundation Plan
+
+**Status:** Draft for Review  
+**Date:** 2026-12-03  
+**Target Branch:** `feature/phase-2-multitenancy-foundation` (from updated `origin/main`)  
+**Scope:** Planning & design only. No application code, migrations, or production changes are authorised until this plan is approved.
+
+---
+
+## 1. Existing Architecture Assessment (Verified)
+
+- **Database & ORM:** PostgreSQL + Drizzle ORM (`src/db/schema.ts`, migrations `0000_init.sql` through `0016_client_mis.sql`).
+- **Auth & Session:** Better Auth (`src/lib/auth.ts`) with `admin` and `twoFactor` plugins; `getCurrentUser()` (`src/lib/session.ts`) memoises per-request via `x-vercel-id` + cookie.
+- **Database Context & RLS:** `withUserContext(userId, fn)` (`src/db/rls.ts`) signs an HS256 JWT (`app.identity_token`) verified by PostgreSQL (`drizzle/0013_verified_identity_recruitment_rls.sql`). Outside `withUserContext()`, `getUserDb()` throws and RLS fails closed.
+- **Known Gaps:**
+  - Recruitment-module RLS/context migration is partially pending compared to BD (`docs/audits/PHASE_1_CODE_QUALITY_REPORT.md`).
+  - `settings` / `stage_definitions` / `lead_sources` / `exchange_rates` are currently global single-tenant tables.
+  - List endpoints in `src/lib/business-development/service.ts` use fixed `LIMIT 200–300` caps without cursor pagination.
+
+---
+
+## 2. Full Database Table Inventory & Tenant Classification
+
+| Classification | Tables (`src/db/schema.ts`) | `organisation_id` Required? | Notes |
+|---|---|---|---|
+| **Platform-Global (Auth)** | `user`, `session`, `account`, `verification`, `two_factor`, `rate_limit` | No (except `session` may store `active_organisation_id` nullable) | Better Auth manages global user identity. |
+| **New Tenant Core** | `organisations`, `organisation_members`, `organisation_settings` | N/A (root tenant tables) | Defines tenants, memberships, and per-org config. |
+| **Tenant-Owned: Recruitment & HR** | `leads`, `hr_service_leads`, `lead_snapshots`, `lead_stage_events`, `lead_sources`, `source_aliases` | **Yes (`NOT NULL`)** | Core candidate/employer/HR pipelines. |
+| **Tenant-Owned: Imports** | `import_batches`, `import_rows`, `import_row_issues`, `import_mappings` | **Yes (`NOT NULL`)** | Uploaded spreadsheets and row-level errors. |
+| **Tenant-Owned: Income & MIS** | `income_entries`, `income_payments`, `targets`, `consultant_budgets`, `exchange_rates`, `lookup_values`, `stage_definitions`, `stage_aliases` | **Yes (`NOT NULL`)** | Financial recognition, targets, and org-customisable stages/rates. |
+| **Tenant-Owned: Business Development** | `bd_companies`, `bd_enquiries`, `bd_follow_ups`, `bd_followup_tasks`, `bd_quotations`, `bd_quotation_items`, `bd_work_orders`, `bd_invoices`, `bd_payments`, `bd_payment_allocations`, `bd_service_types`, `bd_lead_sources` | **Yes (`NOT NULL`)** | Full BD CRM, quoting, invoicing, and payment allocation. |
+| **Tenant-Owned: BD History** | `bd_company_history`, `bd_enquiry_history`, `bd_quotation_history`, `bd_work_history` | **Yes (`NOT NULL`)** | Audit history for BD entities. |
+| **Audit / Operational** | `audit_logs` | **Yes (nullable for platform events)** | Records `organisation_id` for all tenant actions. |
+| **Config (Split)** | `settings` | **Split** | Global platform settings stay global; tenant settings move to `organisation_settings`. |
+
+---
+
+## 3. Proposed Organisation Schema
+
+1. **`organisations`**:
+   - `id` (uuid/text PK), `name` (text, not null), `slug` (text, unique, not null), `status` (`active` | `suspended` | `archived`), `plan` (text), `region` (text), `created_at`, `updated_at`.
+2. **`organisation_members`**:
+   - `id` (uuid/text PK), `organisation_id` (FK -> `organisations.id`, onDelete cascade), `user_id` (FK -> `user.id`, onDelete cascade), `role` (`admin` | `manager` | `employee` | `viewer`), `is_default` (boolean), `created_at`.
+   - Unique index on `(organisation_id, user_id)`.
+3. **`organisation_settings`**:
+   - `id` (uuid/text PK), `organisation_id` (FK -> `organisations.id`, unique), `currency`, `fiscal_year_start`, `data_mode`, `ai_enabled`, `updated_at`.
+
+---
+
+## 4. Authentication, Membership & Active Organisation Resolution
+
+- **Global Identity:** Users sign in once via Better Auth (`user` table).
+- **Membership & Roles:** `organisation_members` maps `user_id` <-> `organisation_id` with an org-specific `role`. A user may belong to multiple organisations with different roles in each.
+- **Active Organisation Resolution (Never Trust Client Input):**
+  - The active `organisation_id` is stored on the server-side `session` (or resolved from `organisation_members` where `is_default = true`).
+  - Switching organisations calls a validated server action/API that checks `organisation_members` before updating `session.active_organisation_id`.
+  - Browser-supplied `organisation_id` headers/params are **never** trusted without membership verification.
+
+---
+
+## 5. PostgreSQL RLS Architecture
+
+- **Token Extension:** Extend `createIdentityToken(userId, orgId)` in `src/db/rls.ts` to include `org_id` in the HS256 JWT claims.
+- **PostgreSQL Verification:** Update `app_verified_claims()` to extract `org_id` alongside `sub` (`user_id`), and verify active membership in `organisation_members`.
+- **Policy Coverage:** Every tenant-owned table must have `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` with policies for:
+  - `SELECT`: `organisation_id = app_current_org_id()`
+  - `INSERT`: `WITH CHECK (organisation_id = app_current_org_id())`
+  - `UPDATE`: `USING (organisation_id = app_current_org_id()) WITH CHECK (organisation_id = app_current_org_id())`
+  - `DELETE`: `USING (organisation_id = app_current_org_id())`
+- **Connection Pooling & Jobs:** Transaction-local `set_config('app.identity_token', ..., true)` remains compatible with Supabase transaction pooling. Background jobs/cron must explicitly resolve and pass `(systemUserId, orgId)` per tenant iteration.
+
+---
+
+## 6. Existing Data Migration Strategy (Meptor Original Org)
+
+1. **Additive Migration:** Create `organisations`, `organisation_members`, `organisation_settings`; add nullable `organisation_id` columns to all tenant-owned tables.
+2. **Backfill:** Insert the original Meptor organisation (`slug: 'meptor'`), link all existing `user` rows into `organisation_members` preserving their current roles, and `UPDATE` all existing tenant rows to set `organisation_id = <meptor_org_id>`.
+3. **Constraints & Indexes:** Add `NOT NULL` constraints, foreign keys to `organisations(id)`, and composite indexes `(organisation_id, ...)` on all tenant-owned tables.
+4. **Enable RLS:** Apply `SELECT/INSERT/UPDATE/DELETE` RLS policies and `FORCE ROW LEVEL SECURITY`.
+5. **Validation & Rollback:** Run row-count parity checks (`COUNT(*) WHERE organisation_id IS NULL = 0`). Keep a pre-migration `pg_dump` snapshot; rollback drops new RLS policies/columns if needed before `NOT NULL` cutover.
+
+---
+
+## 7. Affected Modules & Files
+
+- **DB & RLS:** `src/db/schema.ts`, `src/db/rls.ts`, `src/db/index.ts`, `drizzle/0017_*.sql+`.
+- **Auth & Session:** `src/lib/auth.ts`, `src/lib/session.ts`, `src/lib/permissions.ts`.
+- **Services & APIs:** `src/lib/business-development/service.ts`, `src/lib/reporting/load.ts`, `src/lib/settings.ts`, `src/app/api/exports/[report]/route.ts`, `src/app/api/assistant/route.ts`, `src/app/api/storage/**`, `src/app/api/imports/**`.
+
+---
+
+## 8. Implementation Milestones & Test Plan
+
+- **M2.1:** Schema & additive migrations (`organisations`, `organisation_members`, `organisation_settings`, nullable `organisation_id`).
+- **M2.2:** `withUserContext(userId, orgId)` + JWT `org_id` claim + `session.active_organisation_id` resolution.
+- **M2.3:** Meptor data backfill script + `NOT NULL` / FK / index enforcement.
+- **M2.4:** RLS policies (`SELECT/INSERT/UPDATE/DELETE`) + cross-tenant isolation test suite.
+- **Test Cases Required:**
+  - **Unit:** `withUserContext` rejects missing/conflicting `orgId`; cache keys include `orgId`.
+  - **PostgreSQL (`test:pg`):** Org A user cannot `SELECT`, `INSERT`, `UPDATE`, or `DELETE` Org B rows on any tenant table; missing `org_id` claim fails closed.
+  - **E2E (`test:e2e:pg`):** Multi-org user switches orgs and sees isolated data.
+
+---
+
+## 9. Unresolved Questions & Risks
+
+1. **Subdomain vs. Path/Session Org Routing:** Decide whether SaaS uses session-based org switching only or `<slug>.meptor.com` subdomains.
+2. **Recruitment RLS Parity:** Recruitment tables must be brought to full RLS parity with BD during Phase 4.
+3. **Cache Isolation:** `unstable_cache` / `src/lib/settings.ts` keys must include `organisation_id` to prevent cross-tenant cache poisoning.
