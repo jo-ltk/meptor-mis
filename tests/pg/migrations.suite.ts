@@ -90,15 +90,15 @@ export function migrationSuite() {
     it("constraints reject bad data (unique, foreign key)", async () => {
       const result = await owner
         .begin(async (tx) => {
-          const [c] = await tx`insert into bd_companies (name) values ('Mig Co') returning id`
+          const [c] = await tx`insert into bd_companies (name, organisation_id) values ('Mig Co', '00000000-0000-4000-8000-000000000001') returning id`
           await tx.unsafe("savepoint a")
-          await expect(tx`insert into bd_enquiries (company_id, enquiry_date) values (gen_random_uuid(), '2026-01-01')`).rejects.toMatchObject({ code: "23503" })
+          await expect(tx`insert into bd_enquiries (company_id, enquiry_date, organisation_id) values (gen_random_uuid(), '2026-01-01', '00000000-0000-4000-8000-000000000001')`).rejects.toMatchObject({ code: "23503" })
           await tx.unsafe("rollback to savepoint a")
-          await tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, reference) values (${c.id}, '2026-01-01', 100, 'INR', 'k1', 'REF-1')`
+          await tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, reference, organisation_id) values (${c.id}, '2026-01-01', 100, 'INR', 'k1', 'REF-1', '00000000-0000-4000-8000-000000000001')`
           await tx.unsafe("savepoint b")
-          await expect(tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, reference) values (${c.id}, '2026-01-01', 100, 'INR', 'k2', 'REF-1')`).rejects.toMatchObject({ code: "23505" })
+          await expect(tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, reference, organisation_id) values (${c.id}, '2026-01-01', 100, 'INR', 'k2', 'REF-1', '00000000-0000-4000-8000-000000000001')`).rejects.toMatchObject({ code: "23505" })
           await tx.unsafe("rollback to savepoint b")
-          await expect(tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', 100, 'INR', 'k1')`).rejects.toMatchObject({ code: "23505" })
+          await expect(tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, organisation_id) values (${c.id}, '2026-01-01', 100, 'INR', 'k1', '00000000-0000-4000-8000-000000000001')`).rejects.toMatchObject({ code: "23505" })
           throw new Error("rollback")
         })
         .catch((e: Error) => e.message)
@@ -107,19 +107,19 @@ export function migrationSuite() {
 
     it("CHECK constraints reject zero/negative money, malformed currency and unreconciled quotation totals (0010)", async () => {
       const codes = await owner.begin(async (tx) => {
-        const [c] = await tx`insert into bd_companies (name) values ('Check Co') returning id`
-        const [e] = await tx`insert into bd_enquiries (company_id, enquiry_date) values (${c.id}, '2026-01-01') returning id`
+        const [c] = await tx`insert into bd_companies (name, organisation_id) values ('Check Co', '00000000-0000-4000-8000-000000000001') returning id`
+        const [e] = await tx`insert into bd_enquiries (company_id, enquiry_date, organisation_id) values (${c.id}, '2026-01-01', '00000000-0000-4000-8000-000000000001') returning id`
         const out: string[] = []
         const attempt = async (q: () => Promise<unknown>) => { await tx.unsafe("savepoint s"); try { await q(); out.push("ok") } catch (err) { out.push(String((err as { code?: string }).code)) } await tx.unsafe("rollback to savepoint s") }
-        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', 0, 'INR', 'z0')`)
-        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', -5, 'INR', 'z1')`)
-        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key) values (${c.id}, '2026-01-01', 5, 'inr', 'z2')`)
-        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency) values ('Q-BAD', ${c.id}, ${e.id}, '2026-01-01', 1000, 900, 0, 0, 'INR')`)
-        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency) values ('Q-OK', ${c.id}, ${e.id}, '2026-01-01', 1180, 1000, 0, 180, 'INR')`)
-        const [q] = await tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, currency) values ('Q-OK2', ${c.id}, ${e.id}, '2026-01-01', 1000, 1000, 'INR') returning id`
-        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 0, 0, 1000, 0, 999)`)
-        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 2000, 0, 1000, 0, -1000)`)
-        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor) values (${q.id}, 1, 'x', 1000, 1000, 0, 1800, 1000, 180, 1180)`)
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, organisation_id) values (${c.id}, '2026-01-01', 0, 'INR', 'z0', '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, organisation_id) values (${c.id}, '2026-01-01', -5, 'INR', 'z1', '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_payments (company_id, payment_date, amount_minor, currency, idempotency_key, organisation_id) values (${c.id}, '2026-01-01', 5, 'inr', 'z2', '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency, organisation_id) values ('Q-BAD', ${c.id}, ${e.id}, '2026-01-01', 1000, 900, 0, 0, 'INR', '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, discount_minor, tax_minor, currency, organisation_id) values ('Q-OK', ${c.id}, ${e.id}, '2026-01-01', 1180, 1000, 0, 180, 'INR', '00000000-0000-4000-8000-000000000001')`)
+        const [q] = await tx`insert into bd_quotations (quote_number, company_id, enquiry_id, quote_date, amount_minor, subtotal_minor, currency, organisation_id) values ('Q-OK2', ${c.id}, ${e.id}, '2026-01-01', 1000, 1000, 'INR', '00000000-0000-4000-8000-000000000001') returning id`
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor, organisation_id) values (${q.id}, 1, 'x', 1000, 1000, 0, 0, 1000, 0, 999, '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor, organisation_id) values (${q.id}, 1, 'x', 1000, 1000, 2000, 0, 1000, 0, -1000, '00000000-0000-4000-8000-000000000001')`)
+        await attempt(() => tx`insert into bd_quotation_items (quotation_id, line_no, description, quantity_milli, unit_price_minor, discount_minor, tax_rate_bp, gross_minor, tax_minor, total_minor, organisation_id) values (${q.id}, 1, 'x', 1000, 1000, 0, 1800, 1000, 180, 1180, '00000000-0000-4000-8000-000000000001')`)
         throw Object.assign(new Error("rollback"), { out })
       }).catch((err: Error & { out?: string[] }) => err.out)
       expect(codes).toEqual(["23514", "23514", "23514", "23514", "ok", "23514", "23514", "ok"])

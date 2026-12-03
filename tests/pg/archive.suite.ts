@@ -44,10 +44,12 @@ export function archiveSuite() {
       leads = await import("@/app/(app)/leads-actions")
       rls = await import("@/db/rls")
       load = await import("@/lib/reporting/load")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      const [st] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_arch_${run}`}, 'PG archive stage', 1, 'open') returning id`
-      const [src] = await owner`insert into lead_sources (name) values (${`PG archive source ${run}`}) returning id`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      const [st] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${`pg_arch_${run}`}, 'PG archive stage', 1, 'open') returning id`
+      const [src] = await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', ${`PG archive source ${run}`}) returning id`
       stageId = Number(st.id); sourceId = Number(src.id)
       await newLead("a")
       await newLead("b")

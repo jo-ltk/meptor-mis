@@ -49,11 +49,13 @@ export function recruitmentSuite() {
       expect(db.databaseKind()).toBe("postgres")
       candidates = await import("@/app/(app)/candidate-actions")
       leads = await import("@/app/(app)/leads-actions")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      const [s1] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_rec_new_${run}`}, 'PG rec new', 1, 'open') returning id`
-      const [s2] = await owner`insert into stage_definitions (lead_type, key, label, rank, category) values ('candidate', ${`pg_rec_later_${run}`}, 'PG rec later', 2, 'open') returning id`
-      const [src] = await owner`insert into lead_sources (name) values (${`PG rec source ${run}`}) returning id`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      const [s1] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${`pg_rec_new_${run}`}, 'PG rec new', 1, 'open') returning id`
+      const [s2] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${`pg_rec_later_${run}`}, 'PG rec later', 2, 'open') returning id`
+      const [src] = await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', ${`PG rec source ${run}`}) returning id`
       stageId = Number(s1.id); laterStageId = Number(s2.id); sourceId = Number(src.id)
     })
     afterAll(async () => {

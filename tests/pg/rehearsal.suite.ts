@@ -46,7 +46,7 @@ export function rehearsalSuite() {
     const as = <T>(userId: string, fn: (tx: Tx) => Promise<T>) =>
       app.begin(async (tx) => {
         const now = Math.floor(Date.now() / 1000)
-        const token = await new SignJWT({}).setProtectedHeader({ alg: "HS256", typ: "JWT", kid: "pg-rehearsal" }).setIssuer("meptor-mis").setAudience("meptor-mis-db").setSubject(userId).setIssuedAt(now).setExpirationTime(now + 120).sign(key)
+        const token = await new SignJWT({ org_id: "00000000-0000-4000-8000-000000000001" }).setProtectedHeader({ alg: "HS256", typ: "JWT", kid: "pg-rehearsal" }).setIssuer("meptor-mis").setAudience("meptor-mis-db").setSubject(userId).setIssuedAt(now).setExpirationTime(now + 120).sign(key)
         await tx`select set_config('app.identity_token', ${token}, true)`
         return fn(tx)
       }) as Promise<T>
@@ -119,7 +119,7 @@ export function rehearsalSuite() {
       await migrate(dbOf(), { migrationsFolder: migrationsDir })
       const [{ n }] = await owner`select count(*)::int as n from drizzle.__drizzle_migrations`
       expect(n).toBe(journal.entries.length)
-      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation"])
+      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults"])
     })
 
     it("re-runs the production grants script after the migration", async () => {
@@ -171,7 +171,7 @@ export function rehearsalSuite() {
       expect(await as(USERS.viewer.id, (tx) => tx`select id from income_entries where external_id = 'REH-INC-1'`)).toHaveLength(1)
       expect((await as(USERS.admin.id, (tx) => tx`select count(*)::int as n from bd_invoices`))[0].n).toBeGreaterThan(0)
       // admin / manager use the new table and new columns; viewer is read-only; employee and banned see nothing
-      await as(USERS.manager.id, (tx) => tx`insert into consultant_budgets (consultant_id, period_start, currency, budget_amount, feedback) values (${USERS.e1.id}, '2026-11-01', 'INR', 1000, 'ok')`)
+      await as(USERS.manager.id, (tx) => tx`insert into consultant_budgets (organisation_id, consultant_id, period_start, currency, budget_amount, feedback) values ('00000000-0000-4000-8000-000000000001', ${USERS.e1.id}, '2026-11-01', 'INR', 1000, 'ok')`)
       await as(USERS.admin.id, (tx) => tx`update hr_service_leads set consultation_status = 'Completed' where service_type = 'Payroll'`)
       await as(USERS.manager.id, (tx) => tx`update targets set shortfall_reason = 'Fewer leads', improvement_suggestion = 'More ads' where income_type = 'hr_service'`)
       await as(USERS.manager.id, (tx) => tx`update income_entries set consultant_id = ${USERS.e1.id} where external_id = 'REH-INC-1'`)

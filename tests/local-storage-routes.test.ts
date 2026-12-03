@@ -28,6 +28,10 @@ vi.mock("@/lib/session", () => {
 })
 vi.mock("@/db/bootstrap", () => ({ ensureDatabase: async () => {} }))
 vi.mock("@/lib/settings", () => ({ getSettings: async () => ({ maxUploadMb: state.maxUploadMb }) }))
+vi.mock("@/lib/organisation-context", () => ({
+  withActiveOrganisationContext: async (_userId: string, _orgId: string | null | undefined, fn: (tx: unknown) => Promise<unknown>) =>
+    fn({}),
+}))
 vi.mock("@/db/rls", () => ({ withUserContext: async (_userId: string, fn: () => Promise<unknown>) => fn() }))
 vi.mock("@/db", () => ({
   getDb: () => ({

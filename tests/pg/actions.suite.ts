@@ -30,9 +30,11 @@ export function actionsSuite() {
       expect(db.databaseKind()).toBe("postgres")
       svc = await import("@/lib/business-development/service")
       act("admin")
-      for (const [k, u] of Object.entries(USERS))
+      for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
-      await owner`insert into bd_service_types (name) values ('Svc') on conflict do nothing`
+        await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
+      }
+      await owner`insert into bd_service_types (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'Svc') on conflict do nothing`
     })
     afterAll(async () => {
       const { closeDb } = await import("@/db")
