@@ -53,17 +53,16 @@ export default function IncomePage(props: Props) {
 }
 
 async function Content({ searchParams }: Props) {
-  const [user, sp, settings, dataMode] = await Promise.all([
+  const [user, sp] = await Promise.all([
     requirePage("reports:view"),
     searchParams,
-    getSettings(),
-    getDataMode(),
   ])
-  const today = todayFn(settings.timeZone)
-  const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
-  const demoFlag = dataMode === "demo"
-  const { engine: m, imports, extra } = await withUserContext(user.id, async () => {
+  const { settings, today, preset, range, engine: m, imports, extra } = await withUserContext(user.id, async () => {
     const db = getDb()
+    const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+    const today = todayFn(settings.timeZone)
+    const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
+    const demoFlag = dataMode === "demo"
     const [engine, imports, extraRes] = await Promise.all([
       loadEngine(db, { today, settings, dataMode }),
       lastImports(db),
@@ -93,7 +92,7 @@ async function Content({ searchParams }: Props) {
       budgets: (typeof s.consultantBudgets.$inferSelect)[]
     }
     const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
-    return { engine, imports, extra: row }
+    return { settings, today, preset, range, engine, imports, extra: row }
   })
   const ctx = { user, sp, settings, today, preset, range, engine: m, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
   const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"

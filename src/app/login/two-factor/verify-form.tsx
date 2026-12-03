@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
@@ -14,7 +14,7 @@ export function TwoFactorVerifyForm(){
       if(result.error){setError("That code was not accepted. Check it and try again.");return}
       let dest="/"
       try{dest=sessionStorage.getItem("mis.post-2fa.next")||"/";sessionStorage.removeItem("mis.post-2fa.next")}catch{}
-      if(!dest.startsWith("/")||dest.startsWith("//"))dest="/"
+      if(!dest.startsWith("/")||dest.startsWith("//")||dest.includes("\\")||/[\x00-\x1f\x7f]/.test(dest))dest="/"
       router.replace(dest);router.refresh()
     } catch {
       setError("That code was not accepted. Check it and try again.")

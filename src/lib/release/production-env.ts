@@ -47,6 +47,7 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
   if (env.DATABASE_IDENTITY_KEY_ID && !/^[A-Za-z0-9_-]{1,64}$/.test(env.DATABASE_IDENTITY_KEY_ID))
     err("DATABASE_IDENTITY_KEY_ID", "Use 1-64 letters, digits, underscores or hyphens; it must match the provisioned PostgreSQL verification-key row.")
   if (env.AUTO_MIGRATE === "true") err("AUTO_MIGRATE", "Must not be true in production; run migrations from a trusted machine.")
+  if (env.AUTH_SIGNIN_RATE_LIMIT_MAX) err("AUTH_SIGNIN_RATE_LIMIT_MAX", "Must not be set in production; only for isolated test profiles.")
   const pool = env.DATABASE_POOL_MAX
   if (pool && !(Number(pool) >= 1 && Number(pool) <= 10)) warn("DATABASE_POOL_MAX", "Use a small value (1-10) on serverless; each instance opens its own pool.")
   const authPool = env.AUTH_DATABASE_POOL_MAX
