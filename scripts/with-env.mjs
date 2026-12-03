@@ -79,6 +79,8 @@ if (profile === "demo") {
   env.SETUP_TOKEN = "pg-setup-token-not-secret"
   env.AUTO_MIGRATE = "false"
   env.OPENROUTER_API_KEY = ""
+  // The browser suite signs in dozens of times; production-mode rate limiting (5/min) would throttle it.
+  env.AUTH_SIGNIN_RATE_LIMIT_MAX = "1000"
 } else {
   console.error(`Unknown profile "${profile}"`)
   process.exit(1)
