@@ -56,7 +56,23 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  await db.transaction(async (tx) => {
+  const claimed = await db.transaction(async (tx) => {
+    const [updatedInvite] = await tx
+      .update(organisationInvitations)
+      .set({ status: "accepted", acceptedAt: now })
+      .where(
+        and(
+          eq(organisationInvitations.id, invitation.id),
+          eq(organisationInvitations.status, "pending"),
+          gt(organisationInvitations.expiresAt, now),
+        ),
+      )
+      .returning({ id: organisationInvitations.id })
+
+    if (!updatedInvite) {
+      return false
+    }
+
     const [existingMember] = await tx
       .select({ id: organisationMembers.id })
       .from(organisationMembers)
@@ -77,18 +93,18 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    await tx
-      .update(organisationInvitations)
-      .set({ status: "accepted", acceptedAt: now })
-      .where(eq(organisationInvitations.id, invitation.id))
-
     if (user.sessionId) {
       await tx
         .update(session)
         .set({ activeOrganisationId: invitation.organisationId, updatedAt: now })
         .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id)))
     }
+    return true
   })
+
+  if (!claimed) {
+    return NextResponse.json({ error: "This invitation is invalid, expired, or has already been used." }, { status: 404 })
+  }
 
   await audit({
     userId: user.id,

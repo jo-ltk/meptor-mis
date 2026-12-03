@@ -210,6 +210,27 @@ export const organisationInvitations = pgTable(
   ]
 )
 
+export const organisationIntegrations = pgTable(
+  "organisation_integrations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organisationId: uuid("organisation_id")
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    status: text("status").notNull().default("configured"),
+    encryptedSecret: text("encrypted_secret"),
+    secretHint: text("secret_hint"),
+    configJson: text("config_json"),
+    updatedByUserId: text("updated_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("organisation_integrations_org_provider_unique").on(t.organisationId, t.provider),
+  ]
+)
+
 // ───────────────────────────────────────────── Configuration
 /** Key/value application settings (reporting rules, currencies, data mode…). */
 export const settings = pgTable("settings", {

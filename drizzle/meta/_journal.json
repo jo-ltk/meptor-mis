@@ -162,6 +162,20 @@
       "when": 1796319931555,
       "tag": "0022_organisation_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796320931555,
+      "tag": "0023_organisation_integrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796321931555,
+      "tag": "0024_organisation_invitations_permissive_rls",
+      "breakpoints": true
     }
   ]
 }

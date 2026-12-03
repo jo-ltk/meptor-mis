@@ -5,8 +5,18 @@ import { getDb } from "@/db"
 import { organisationInvitations, organisationMembers, user as userTable } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+}
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex")
@@ -24,19 +34,24 @@ function handleError(err: unknown) {
 
 export async function GET() {
   try {
-    const { membership } = await requireOrganisationPermission("org:invitations:manage")
-    const invitations = await getDb()
-      .select({
-        id: organisationInvitations.id,
-        email: organisationInvitations.email,
-        role: organisationInvitations.role,
-        status: organisationInvitations.status,
-        expiresAt: organisationInvitations.expiresAt,
-        createdAt: organisationInvitations.createdAt,
-      })
-      .from(organisationInvitations)
-      .where(eq(organisationInvitations.organisationId, membership.organisationId))
-      .orderBy(desc(organisationInvitations.createdAt))
+    const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
+    const invitations = await withActiveOrganisationContext(
+      user.id,
+      membership.organisationId,
+      (tx) =>
+        tx
+          .select({
+            id: organisationInvitations.id,
+            email: organisationInvitations.email,
+            role: organisationInvitations.role,
+            status: organisationInvitations.status,
+            expiresAt: organisationInvitations.expiresAt,
+            createdAt: organisationInvitations.createdAt,
+          })
+          .from(organisationInvitations)
+          .where(eq(organisationInvitations.organisationId, membership.organisationId))
+          .orderBy(desc(organisationInvitations.createdAt)),
+    )
 
     return NextResponse.json({ invitations })
   } catch (err) {
@@ -47,7 +62,22 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
-    const body = (await req.json()) as { email?: unknown; role?: unknown }
+    const body = (await req.json()) as {
+      email?: unknown
+      role?: unknown
+      expectedOrganisationId?: unknown
+    }
+
+    if (
+      typeof body.expectedOrganisationId === "string" &&
+      body.expectedOrganisationId.trim() &&
+      body.expectedOrganisationId.trim() !== membership.organisationId
+    ) {
+      return NextResponse.json(
+        { error: "Active organisation changed in another tab. Please reload and try again." },
+        { status: 409 },
+      )
+    }
 
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -59,63 +89,75 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Only an organisation owner can invite another owner." }, { status: 403 })
     }
 
-    const db = getDb()
-    const [existingMember] = await db
-      .select({ id: organisationMembers.id })
-      .from(organisationMembers)
-      .innerJoin(userTable, eq(organisationMembers.userId, userTable.id))
-      .where(
-        and(
-          eq(organisationMembers.organisationId, membership.organisationId),
-          eq(userTable.email, email),
-        ),
-      )
-      .limit(1)
-
-    if (existingMember) {
-      return NextResponse.json({ error: "This user is already a member of the organisation." }, { status: 409 })
-    }
-
-    const now = new Date()
-    const [existingInvite] = await db
-      .select({ id: organisationInvitations.id })
-      .from(organisationInvitations)
-      .where(
-        and(
-          eq(organisationInvitations.organisationId, membership.organisationId),
-          eq(organisationInvitations.email, email),
-          eq(organisationInvitations.status, "pending"),
-          gt(organisationInvitations.expiresAt, now),
-        ),
-      )
-      .limit(1)
-
-    if (existingInvite) {
-      return NextResponse.json({ error: "An active invitation already exists for this email." }, { status: 409 })
-    }
-
     const rawToken = randomBytes(32).toString("hex")
     const tokenHash = hashToken(rawToken)
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 
-    const [created] = await db
-      .insert(organisationInvitations)
-      .values({
-        organisationId: membership.organisationId,
-        email,
-        role,
-        tokenHash,
-        invitedByUserId: user.id,
-        status: "pending",
-        expiresAt,
-      })
-      .returning({
-        id: organisationInvitations.id,
-        email: organisationInvitations.email,
-        role: organisationInvitations.role,
-        status: organisationInvitations.status,
-        expiresAt: organisationInvitations.expiresAt,
-      })
+    const result = await withActiveOrganisationContext(
+      user.id,
+      membership.organisationId,
+      async (tx) => {
+        const [existingMember] = await tx
+          .select({ id: organisationMembers.id })
+          .from(organisationMembers)
+          .innerJoin(userTable, eq(organisationMembers.userId, userTable.id))
+          .where(
+            and(
+              eq(organisationMembers.organisationId, membership.organisationId),
+              eq(userTable.email, email),
+            ),
+          )
+          .limit(1)
+
+        if (existingMember) {
+          return { conflict: "This user is already a member of the organisation." as const }
+        }
+
+        const now = new Date()
+        const [existingInvite] = await tx
+          .select({ id: organisationInvitations.id })
+          .from(organisationInvitations)
+          .where(
+            and(
+              eq(organisationInvitations.organisationId, membership.organisationId),
+              eq(organisationInvitations.email, email),
+              eq(organisationInvitations.status, "pending"),
+              gt(organisationInvitations.expiresAt, now),
+            ),
+          )
+          .limit(1)
+
+        if (existingInvite) {
+          return { conflict: "An active invitation already exists for this email." as const }
+        }
+
+        const [created] = await tx
+          .insert(organisationInvitations)
+          .values({
+            organisationId: membership.organisationId,
+            email,
+            role,
+            tokenHash,
+            invitedByUserId: user.id,
+            status: "pending",
+            expiresAt,
+          })
+          .returning({
+            id: organisationInvitations.id,
+            email: organisationInvitations.email,
+            role: organisationInvitations.role,
+            status: organisationInvitations.status,
+            expiresAt: organisationInvitations.expiresAt,
+          })
+
+        return { created }
+      },
+    )
+
+    if ("conflict" in result) {
+      return NextResponse.json({ error: result.conflict }, { status: 409 })
+    }
+    const created = result.created
 
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin
     const acceptUrl = `${baseUrl}/invitations/accept?token=${rawToken}`
@@ -126,7 +168,7 @@ export async function POST(req: NextRequest) {
         to: email,
         subject: `You are invited to join ${membership.name} on Meptor MIS`,
         text: `You have been invited to join ${membership.name} as ${role}.\n\nAccept your invitation:\n${acceptUrl}\n\nThis link expires in 7 days.`,
-        html: `<p>You have been invited to join <strong>${membership.name}</strong> as <strong>${role}</strong>.</p><p><a href="${acceptUrl}">Accept invitation</a> (valid for 7 days).</p>`,
+        html: `<p>You have been invited to join <strong>${escapeHtml(membership.name)}</strong> as <strong>${escapeHtml(role)}</strong>.</p><p><a href="${acceptUrl}">Accept invitation</a> (valid for 7 days).</p>`,
       })
       emailSent = true
     } catch (err) {

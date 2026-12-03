@@ -190,3 +190,9 @@
 - Added `listUserOrganisations()` and `createOrganisationForUser()` in `src/lib/organisation-context.ts`.
 - Added `organisation_invitations` table (`drizzle/0022_organisation_invitations.sql`) with SHA-256 token hashing, 7-day expiry, email-match enforcement, and RLS.
 - Added `/onboarding`, `/admin/organisation`, `/invitations/accept`, and `OrganisationSwitcher` in `src/app/(app)/layout.tsx`.
+
+
+## Phase 6 Update — Platform Admin & Integrations
+
+- Added `organisation_integrations` table (`drizzle/0023_organisation_integrations.sql`) with PostgreSQL RLS (`public.app_current_org_id()`).
+- Added `requirePlatformAdmin()` in `src/lib/platform-admin.ts` and AES-256-GCM secret encryption in `src/lib/integrations.ts`.
