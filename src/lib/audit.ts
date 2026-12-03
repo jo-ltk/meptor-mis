@@ -1,5 +1,6 @@
 import { getDb, type DbOrTx } from "@/db"
-import { withUserContext } from "@/db/rls"
+import { getCurrentOrgId } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { auditLogs } from "@/db/schema"
 
 /**
@@ -8,10 +9,11 @@ import { auditLogs } from "@/db/schema"
  * carrying a signed identity context. A supplied transaction must already be inside withUserContext().
  */
 export async function audit(
-  entry: { userId?: string | null; userEmail?: string | null; action: string; entity?: string; entityId?: string | null; details?: Record<string, unknown> },
+  entry: { organisationId?: string | null; userId?: string | null; userEmail?: string | null; action: string; entity?: string; entityId?: string | null; details?: Record<string, unknown> },
   db?: DbOrTx
 ) {
   const row = {
+    organisationId: entry.organisationId ?? getCurrentOrgId(),
     userId: entry.userId ?? null,
     userEmail: entry.userEmail ?? null,
     action: entry.action,
@@ -26,7 +28,9 @@ export async function audit(
   } else if (db && inTransaction) {
     await db.insert(auditLogs).values(row)
   } else if (row.userId) {
-    await withUserContext(row.userId, (tx) => tx.insert(auditLogs).values(row))
+    await withActiveOrganisationContext(row.userId, row.organisationId, (tx) =>
+      tx.insert(auditLogs).values({ ...row, organisationId: row.organisationId ?? getCurrentOrgId() }),
+    )
   } else {
     await getDb().insert(auditLogs).values(row)
   }
