@@ -8,7 +8,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -87,7 +86,7 @@ export function OrganisationSwitcher({
           </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuLabel>Organisations</DropdownMenuLabel>
+          <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Organisations</div>
           <DropdownMenuSeparator />
           {organisations.length === 0 ? (
             <DropdownMenuItem disabled>No active organisations</DropdownMenuItem>

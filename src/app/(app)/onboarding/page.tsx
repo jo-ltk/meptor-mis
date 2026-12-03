@@ -50,8 +50,7 @@ export default function OnboardingPage() {
         setSubmitting(false)
         return
       }
-      router.push("/")
-      router.refresh()
+      window.location.assign("/")
     } catch {
       setError("Network error while creating organisation.")
       setSubmitting(false)

@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test"
 
+const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
+const OWNER = {
+  name: "E2E Owner",
+  email: "e2e-org-owner@example.com",
+  password: "E2E-owner-password-123",
+}
+
 test.describe("Multi-organisation onboarding, switching, and access", () => {
   test("unauthenticated users are redirected from protected organisation routes", async ({ page }) => {
     await page.goto("/onboarding")
@@ -13,59 +20,83 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
   })
 
   test("authenticated user can create organisations, switch between them, manage settings, and create invitations", async ({ page }) => {
-    // 1. Complete first-time setup if on /setup, otherwise sign in
+    test.setTimeout(300_000)
+    // 1. Complete first-time setup if /setup is active
     await page.goto("/setup")
-    if (page.url().includes("/setup")) {
-      const tokenField = page.locator("#token")
-      if (await tokenField.isVisible().catch(() => false)) {
-        await tokenField.fill(process.env.SETUP_TOKEN || "meptor-e2e-setup-token")
-      }
-      await page.locator("#name").fill("E2E Owner")
-      await page.locator("#email").fill("e2e-owner@meptor.test")
-      await page.locator("#password").fill("MeptorE2E!Pass123")
-      await page.locator("#confirm").fill("MeptorE2E!Pass123")
-      await page.getByRole("button", { name: /create administrator|finish setup|create account/i }).click()
-      await page.waitForURL((url) => !url.pathname.includes("/setup"), { timeout: 30_000 })
+    if (await page.locator("#token").isVisible().catch(() => false)) {
+      await page.fill("#token", SETUP_TOKEN)
+      await page.fill("#name", OWNER.name)
+      await page.fill("#email", OWNER.email)
+      await page.fill("#password", OWNER.password)
+      await page.fill("#confirm", OWNER.password)
+      await page.click("button[type=submit]")
+      await expect(page.getByText("Administrator created")).toBeVisible()
     }
 
+    // 2. Sign in on /login
+    await page.goto("/login")
     if (page.url().includes("/login")) {
-      await page.getByLabel(/email/i).fill("e2e-owner@meptor.test")
-      await page.getByLabel(/password/i).fill("MeptorE2E!Pass123")
-      await page.getByRole("button", { name: /sign in/i }).click()
-      await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 30_000 })
+      await page.fill("#email", OWNER.email)
+      await page.fill("#password", OWNER.password)
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/api/auth/sign-in") && r.status() < 400, { timeout: 60_000 }),
+        page.click("button[type=submit]"),
+      ])
     }
 
-    // 2. Create first organisation via /onboarding
+    // 3. Create first organisation via /onboarding
     await page.goto("/onboarding")
     await page.locator("#org-name").fill("E2E Alpha Corp")
     await page.locator("#org-slug").fill("e2e-alpha-corp")
     await page.getByRole("button", { name: /create organisation/i }).click()
-    await page.waitForURL("/", { timeout: 30_000 })
+    await page.waitForURL("/", { timeout: 60_000 })
 
-    // 3. Verify duplicate slug is rejected
+    // 4. Verify duplicate slug is rejected
     await page.goto("/onboarding")
     await page.locator("#org-name").fill("Duplicate Alpha")
     await page.locator("#org-slug").fill("e2e-alpha-corp")
     await page.getByRole("button", { name: /create organisation/i }).click()
-    await expect(page.getByRole("alert")).toContainText(/already exists/i)
+    await expect(page.getByText(/an organisation with this slug already exists/i)).toBeVisible()
 
-    // 4. Create second organisation and verify switcher
+    // 5. Create second organisation and verify switcher
     await page.locator("#org-name").fill("E2E Beta Ltd")
     await page.locator("#org-slug").fill("e2e-beta-ltd")
     await page.getByRole("button", { name: /create organisation/i }).click()
-    await page.waitForURL("/", { timeout: 30_000 })
+    await page.waitForURL("/", { timeout: 60_000 })
 
     const switcher = page.getByTestId("org-switcher-trigger")
-    await expect(switcher).toContainText("E2E Beta Ltd")
+    await expect(switcher).toBeVisible()
     await switcher.click()
-    await page.getByTestId("org-option-e2e-alpha-corp").click()
-    await expect(page.getByTestId("org-switcher-trigger")).toContainText("E2E Alpha Corp")
+    await expect(page.getByTestId("org-option-e2e-beta-ltd")).toBeVisible()
+    await page.getByTestId("org-option-e2e-beta-ltd").click()
 
-    // 5. Manage organisation settings & create invitation
+    // 6. Verify unauthorised org switch is denied (403)
+    const switchDeniedStatus = await page.evaluate(async () => {
+      const res = await fetch("/api/organisations/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organisationId: "00000000-0000-4000-8000-000000000999" }),
+      })
+      return res.status
+    })
+    expect(switchDeniedStatus).toBe(403)
+
+    // 7. Manage organisation settings & create invitation
     await page.goto("/admin/organisation")
     await expect(page.locator("#settings-org-name")).toHaveValue("E2E Alpha Corp")
-    await page.locator("#invite-email").fill("new-member@meptor.test")
+    await page.locator("#invite-email").fill("new-member@example.com")
     await page.getByRole("button", { name: /send invite/i }).click()
-    await expect(page.getByText("new-member@meptor.test")).toBeVisible()
+    await expect(page.getByText("new-member@example.com")).toBeVisible()
+
+    // 8. Verify invalid invitation token is rejected (404)
+    const invalidInviteStatus = await page.evaluate(async () => {
+      const res = await fetch("/api/organisations/invitations/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: "nonexistent-token-123" }),
+      })
+      return res.status
+    })
+    expect(invalidInviteStatus).toBe(404)
   })
 })

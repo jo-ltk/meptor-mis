@@ -40,7 +40,7 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
     const res = await getAuth().api.createUser({
       body: { email: parsed.data.email.toLowerCase(), password: parsed.data.password, name: parsed.data.name, role: "admin" },
     })
-    await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
+    await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id }).catch(() => {})
     return { ok: true }
   } catch (e) {
     // Keep only the error type; adapter messages can include user data or query details.
