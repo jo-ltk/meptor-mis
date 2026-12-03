@@ -142,17 +142,19 @@ export async function withActiveOrganisationContext<T>(
  */
 export async function listUserOrganisations(userId: string): Promise<ValidatedMembership[]> {
   if (!userId?.trim()) return []
-  const rows = await getDb()
-    .select({
-      organisationId: organisations.id,
-      slug: organisations.slug,
-      name: organisations.name,
-      role: organisationMembers.role,
-      isDefault: organisationMembers.isDefault,
-    })
-    .from(organisationMembers)
-    .innerJoin(organisations, eq(organisationMembers.organisationId, organisations.id))
-    .where(and(eq(organisationMembers.userId, userId), eq(organisations.status, "active")))
+  const rows = await withUserContext(userId, (tx) =>
+    tx
+      .select({
+        organisationId: organisations.id,
+        slug: organisations.slug,
+        name: organisations.name,
+        role: organisationMembers.role,
+        isDefault: organisationMembers.isDefault,
+      })
+      .from(organisationMembers)
+      .innerJoin(organisations, eq(organisationMembers.organisationId, organisations.id))
+      .where(and(eq(organisationMembers.userId, userId), eq(organisations.status, "active"))),
+  )
 
   return rows.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
 }

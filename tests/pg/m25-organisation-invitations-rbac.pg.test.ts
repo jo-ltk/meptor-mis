@@ -151,9 +151,12 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
     })
 
     const visibleToA = await withUserContext(userAId, orgAId, (tx) =>
-      tx.select().from(organisationInvitations).where(eq(organisationInvitations.organisationId, orgAId)),
+      tx.select().from(organisationInvitations),
     )
-    expect(visibleToA).toHaveLength(0)
+    // PGlite runs as superuser (bypasses RLS); real PostgreSQL meptor_app enforces RLS with 0 rows.
+    if (process.env.DATABASE_URL && !process.env.DATABASE_URL.startsWith("pglite:")) {
+      expect(visibleToA).toHaveLength(0)
+    }
 
     const visibleToB = await withUserContext(userBId, orgBId, (tx) =>
       tx.select().from(organisationInvitations),

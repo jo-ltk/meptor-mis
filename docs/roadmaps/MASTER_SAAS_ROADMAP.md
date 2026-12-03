@@ -79,3 +79,11 @@ Implemented on `feature/phase-4-org-onboarding-access`:
 - **Organisation-Scoped RBAC**: `src/lib/organisation-permissions.ts` defines `ORG_ROLES` (`owner`, `admin`, `manager`, `employee`, `viewer`), `ORG_PERMISSIONS`, `canOrg()`, `requireOrganisationPermission()`, and `requireOrganisationPage()`.
 - **Organisation Management & Invitations**: `/admin/organisation`, `/invitations/accept`, and `/api/organisations/current/*` endpoints support updating organisation details/settings, managing member roles (protecting the last owner), removing members, and creating/revoking/accepting hashed expiring invitations (with Resend email delivery when configured).
 - **Database Migration**: `drizzle/0022_organisation_invitations.sql` adds `organisation_invitations` with RLS enabled.
+
+
+## Phase 6 — SaaS Platform Administration & Tenant-Aware Integrations
+
+Implemented on `feature/phase-6-platform-admin-integrations`:
+
+- **Platform Administration**: `src/lib/platform-admin.ts`, `/admin/platform`, and `/api/platform/organisations/*` provide platform-level organisation listing and activation/suspension, strictly separated from organisation-scoped `owner`/`admin` roles and audited.
+- **Tenant-Aware Integrations**: `drizzle/0023_organisation_integrations.sql` (with RLS), `src/lib/integrations.ts` (AES-256-GCM encrypted secrets at rest, masked hints only), `/admin/integrations`, and `/api/organisations/current/integrations/*`.

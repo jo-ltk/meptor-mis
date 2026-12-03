@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { organisationMembers } from "@/db/schema"
+import { organisationMembers, organisations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
@@ -36,44 +36,57 @@ export async function PATCH(
     }
 
     const db = getDb()
-    const [target] = await db
-      .select()
-      .from(organisationMembers)
-      .where(
-        and(
-          eq(organisationMembers.id, memberId),
-          eq(organisationMembers.organisationId, membership.organisationId),
-        ),
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT id FROM public.organisations WHERE id = ${membership.organisationId}::uuid FOR UPDATE`,
       )
-      .limit(1)
 
-    if (!target) {
-      return NextResponse.json({ error: "Member not found." }, { status: 404 })
-    }
-
-    if (target.role === "owner" && membership.role !== "owner") {
-      return NextResponse.json({ error: "Only an organisation owner can modify another owner." }, { status: 403 })
-    }
-
-    if (target.role === "owner" && newRole !== "owner") {
-      const owners = await db
-        .select({ id: organisationMembers.id })
+      const [target] = await tx
+        .select()
         .from(organisationMembers)
         .where(
           and(
+            eq(organisationMembers.id, memberId),
             eq(organisationMembers.organisationId, membership.organisationId),
-            eq(organisationMembers.role, "owner"),
           ),
         )
-      if (owners.length <= 1) {
-        return NextResponse.json({ error: "Cannot demote the last organisation owner." }, { status: 400 })
-      }
-    }
+        .limit(1)
 
-    await db
-      .update(organisationMembers)
-      .set({ role: newRole, updatedAt: new Date() })
-      .where(eq(organisationMembers.id, target.id))
+      if (!target) {
+        return { status: 404 as const, error: "Member not found." }
+      }
+
+      if (target.role === "owner" && membership.role !== "owner") {
+        return { status: 403 as const, error: "Only an organisation owner can modify another owner." }
+      }
+
+      if (target.role === "owner" && newRole !== "owner") {
+        const owners = await tx
+          .select({ id: organisationMembers.id })
+          .from(organisationMembers)
+          .where(
+            and(
+              eq(organisationMembers.organisationId, membership.organisationId),
+              eq(organisationMembers.role, "owner"),
+            ),
+          )
+        if (owners.length <= 1) {
+          return { status: 400 as const, error: "Cannot demote the last organisation owner." }
+        }
+      }
+
+      await tx
+        .update(organisationMembers)
+        .set({ role: newRole, updatedAt: new Date() })
+        .where(eq(organisationMembers.id, target.id))
+
+      return { status: 200 as const, target }
+    })
+
+    if (outcome.status !== 200) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status })
+    }
+    const target = outcome.target
 
     await audit({
       userId: user.id,
@@ -101,41 +114,53 @@ export async function DELETE(
     const { memberId } = await context.params
 
     const db = getDb()
-    const [target] = await db
-      .select()
-      .from(organisationMembers)
-      .where(
-        and(
-          eq(organisationMembers.id, memberId),
-          eq(organisationMembers.organisationId, membership.organisationId),
-        ),
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT id FROM public.organisations WHERE id = ${membership.organisationId}::uuid FOR UPDATE`,
       )
-      .limit(1)
 
-    if (!target) {
-      return NextResponse.json({ error: "Member not found." }, { status: 404 })
-    }
-
-    if (target.role === "owner" && membership.role !== "owner") {
-      return NextResponse.json({ error: "Only an organisation owner can remove another owner." }, { status: 403 })
-    }
-
-    if (target.role === "owner") {
-      const owners = await db
-        .select({ id: organisationMembers.id })
+      const [target] = await tx
+        .select()
         .from(organisationMembers)
         .where(
           and(
+            eq(organisationMembers.id, memberId),
             eq(organisationMembers.organisationId, membership.organisationId),
-            eq(organisationMembers.role, "owner"),
           ),
         )
-      if (owners.length <= 1) {
-        return NextResponse.json({ error: "Cannot remove the last organisation owner." }, { status: 400 })
-      }
-    }
+        .limit(1)
 
-    await db.delete(organisationMembers).where(eq(organisationMembers.id, target.id))
+      if (!target) {
+        return { status: 404 as const, error: "Member not found." }
+      }
+
+      if (target.role === "owner" && membership.role !== "owner") {
+        return { status: 403 as const, error: "Only an organisation owner can remove another owner." }
+      }
+
+      if (target.role === "owner") {
+        const owners = await tx
+          .select({ id: organisationMembers.id })
+          .from(organisationMembers)
+          .where(
+            and(
+              eq(organisationMembers.organisationId, membership.organisationId),
+              eq(organisationMembers.role, "owner"),
+            ),
+          )
+        if (owners.length <= 1) {
+          return { status: 400 as const, error: "Cannot remove the last organisation owner." }
+        }
+      }
+
+      await tx.delete(organisationMembers).where(eq(organisationMembers.id, target.id))
+      return { status: 200 as const, target }
+    })
+
+    if (outcome.status !== 200) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status })
+    }
+    const target = outcome.target
 
     await audit({
       userId: user.id,

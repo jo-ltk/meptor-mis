@@ -135,7 +135,11 @@ export default function OrganisationManagementPage() {
       const res = await fetch("/api/organisations/current", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: orgName.trim(), currency: currency.trim().toUpperCase() }),
+        body: JSON.stringify({
+          name: orgName.trim(),
+          currency: currency.trim().toUpperCase(),
+          expectedOrganisationId: org?.id,
+        }),
       })
       const data = (await res.json()) as { error?: string }
       if (!res.ok) {
@@ -203,7 +207,11 @@ export default function OrganisationManagementPage() {
       const res = await fetch("/api/organisations/current/invitations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          role: inviteRole,
+          expectedOrganisationId: org?.id,
+        }),
       })
       const data = (await res.json()) as { error?: string; emailSent?: boolean; acceptUrl?: string }
       if (!res.ok) {
