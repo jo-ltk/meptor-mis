@@ -1,10 +1,11 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Building2, Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Building2, CreditCard, Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
 
 type PlatformOrg = {
   id: string
@@ -113,7 +114,7 @@ export default function PlatformAdminPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Platform Administration</h1>
           <p className="text-sm text-muted-foreground">
-            Manage tenant organisations, statuses, and platform-level governance.
+            Manage tenant organisations, statuses, billing, and platform-level governance.
           </p>
         </div>
       </div>
@@ -123,6 +124,15 @@ export default function PlatformAdminPage() {
           {error}
         </p>
       )}
+
+      <div className="flex gap-4">
+        <Link href="/admin/platform/billing">
+          <Button variant="outline">
+            <CreditCard className="mr-2 h-4 w-4" />
+            Billing
+          </Button>
+        </Link>
+      </div>
 
       <Card>
         <CardHeader>

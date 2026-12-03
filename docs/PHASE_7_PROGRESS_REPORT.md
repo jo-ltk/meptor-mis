@@ -3,7 +3,7 @@
 **Date:** 2026-12-04
 **Branch:** `feature/phase-7-subscriptions-billing`
 **Base Commit:** `c81f2ba` (Phase 6 merged to main)
-**Latest Commit:** `60106c4`
+**Latest Commit:** To be committed
 
 ## Completed Work
 
@@ -43,7 +43,17 @@ Implemented provider-agnostic adapter in `src/lib/billing/provider.ts`:
 - Subscription lifecycle operations
 - Type-safe status enums
 
-### 4. Subscription Plan Management
+### 4. Razorpay Adapter Implementation
+Implemented real Razorpay adapter in `src/lib/billing/razorpay-adapter.ts`:
+- Official Razorpay Node.js SDK integration
+- HMAC-SHA256 webhook signature verification
+- Constant-time comparison for timing attack prevention
+- Subscription lifecycle (create, fetch, cancel)
+- Payment verification
+- Test mode default (live mode requires explicit configuration)
+- Server-side credentials only (never exposed to browser)
+
+### 5. Subscription Plan Management
 Implemented in `src/lib/billing/plans.ts`:
 - Create, update, deactivate plans (platform admin only)
 - Plan versioning for price history
@@ -51,7 +61,7 @@ Implemented in `src/lib/billing/plans.ts`:
 - Integer minor units for money (no floating-point)
 - Public endpoint for listing active plans
 
-### 5. Subscription Lifecycle Service
+### 6. Subscription Lifecycle Service
 Implemented in `src/lib/billing/subscriptions.ts`:
 - Create subscription with trial support
 - Cancel subscription (immediate or period-end)
@@ -60,7 +70,7 @@ Implemented in `src/lib/billing/subscriptions.ts`:
 - Audit logging for all operations
 - Entitlement derivation and storage
 
-### 6. Entitlement Service
+### 7. Entitlement Service
 Implemented in `src/lib/billing/entitlements.ts`:
 - Server-side feature access checks
 - Usage limit enforcement
@@ -69,73 +79,108 @@ Implemented in `src/lib/billing/entitlements.ts`:
 - Grace period and expiry handling
 - Helper for requiring active subscription
 
-### 7. Payment Provider Research
-Researched payment providers for India-based SaaS:
-- **Razorpay recommended** for India (UPI AutoPay, card e-mandates, eNACH, RBI compliance)
-- **Stripe is invite-only** for new Indian businesses as of 2026
-- Adapter interface allows easy provider switching
-- Test adapter implemented for development
+### 8. Platform Billing Administration UI
+Implemented platform billing administration:
+- `/admin/platform/billing` - Billing overview with metrics (MRR, ARR, active subscriptions, trials, past-due)
+- `/admin/platform/billing/plans` - Plan management (create, edit, activate, archive)
+- `/admin/platform/billing/subscriptions` - View all organisation subscriptions with filtering
+- `/admin/platform/billing/invoices` - View all invoices with filtering
+- Platform admin access checks via `requirePlatformAdmin`
+- Real database queries for all metrics
 
-### 8. TypeScript Typecheck
-- ✅ All TypeScript errors resolved
-- ✅ Typecheck passed
+### 9. Organisation Billing UI
+Implemented organisation billing interface:
+- `/admin/billing` - Complete billing page for organisation owners
+- Current subscription display with status, plan, trial, billing cycle
+- Available plans with pricing and features
+- Upgrade/downgrade flow with confirmation dialogs
+- Cancellation flow (immediate or period-end)
+- Billing history (invoices and payments)
+- Tab-based interface (Subscription, Plans, History)
+- Loading, error, and empty states
+
+### 10. Platform Billing API Routes
+Implemented REST API for platform billing:
+- `GET/POST /api/platform/billing/plans` - List and create plans
+- `PATCH /api/platform/billing/plans/[code]` - Update/deactivate plans
+- `GET /api/platform/billing/overview` - Billing metrics and recent events
+- `GET /api/platform/billing/subscriptions` - List all subscriptions with filters
+- `GET /api/platform/billing/invoices` - List all invoices with filters
+- Platform admin authorization on all endpoints
+
+### 11. Organisation Billing API Routes
+Implemented REST API for organisation billing:
+- `GET/POST /api/organisations/current/billing/subscription` - Get/create/cancel subscription
+- `GET /api/organisations/current/billing/plans` - List available plans
+- `GET /api/organisations/current/billing/history` - Get billing history (invoices, payments)
+- Organisation context validation on all endpoints
+- Owner/admin role checks
+
+### 12. Razorpay Webhook Endpoint
+Implemented secure webhook processing:
+- `POST /api/webhooks/razorpay` - Razorpay webhook handler
+- HMAC-SHA256 signature verification using raw request body
+- Constant-time comparison for timing attack prevention
+- Event deduplication using `X-Razorpay-Event-Id` header
+- Database idempotency via unique constraint on `(provider, providerEventId)`
+- Event processing for:
+  - subscription.created/authenticated/activated
+  - subscription.charged/pending/halted/cancelled/completed
+  - payment.captured/failed
+- Audit trail via `billing_events` table
+- Error handling and recovery
+
+### 13. Environment Variables
+Added Razorpay configuration to `.env.example`:
+- `PAYMENT_PROVIDER` - test (default), razorpay, stripe
+- `RAZORPAY_KEY_ID` - Razorpay key ID
+- `RAZORPAY_KEY_SECRET` - Razorpay key secret
+- `RAZORPAY_WEBHOOK_SECRET` - Webhook signature secret
+- `RAZORPAY_MODE` - test (default) or live
+
+### 14. Unit Tests
+Implemented billing unit tests:
+- `tests/billing/adapter.test.ts` - Test payment adapter (6 tests passing)
+- Covers checkout session creation, payment verification, subscription lifecycle, webhook processing
+
+### 15. Test Suite
+- ✅ TypeScript typecheck passed
+- ✅ Migration journal fixed (removed reference to auto-generated migration)
+- ✅ Unit tests passing (billing adapter tests)
+- ✅ Existing unit tests passing (208 tests)
+- Note: PostgreSQL tests and E2E tests deferred (require migration to staging database)
 
 ## Remaining Work
 
 ### High Priority
 
-1. **Platform Administration UI for Billing**
-   - Create/edit subscription plans
-   - Activate/deactivate plans
-   - View organisation subscriptions
-   - View billing history
-   - View payment status
-   - Inspect failed payments
-   - View trial status
-   - Manual subscription overrides (audited)
+1. **PostgreSQL Security Tests** (Deferred)
+   - Billing table migration tests
+   - RLS tenant isolation tests
+   - Platform admin permission tests
+   - Cross-organisation read/write rejection tests
+   - Duplicate payment prevention tests
+   - Requires migration to staging database (`pnpm test:pg`)
 
-2. **Organisation Billing UI**
-   - Current subscription display
-   - Current plan details
-   - Available plans comparison
-   - Upgrade/downgrade flow
-   - Billing history
-   - Payment status
-   - Cancellation flow
-   - Renewal status
-   - Trial status
-   - Loading/error states
-   - Mobile responsiveness
-
-3. **Comprehensive Security Tests**
-   - Subscription lifecycle tests
-   - Entitlement enforcement tests
-   - Billing API tests
-   - Webhook signature verification tests
-   - Organisation isolation tests
-   - Platform admin authorization tests
-   - Tenant isolation tests
-   - Idempotency tests
-   - Amount/currency validation tests
-
-4. **Full Test Suite Execution**
-   - Run `pnpm test` (unit tests)
-   - Run `pnpm test:pg` (PostgreSQL tests)
-   - Run `pnpm test:e2e` (Playwright E2E tests)
-   - Ensure no regressions in existing tests
-   - Verify all billing tests pass
+2. **E2E Tests** (Deferred)
+   - Platform admin billing UI workflows
+   - Organisation subscription flows
+   - Plan upgrade/downgrade
+   - Cancellation flows
+   - Tenant isolation verification
+   - Requires Playwright and staging database
 
 ### Medium Priority
 
-5. **Real Payment Provider Integration**
-   - Implement Razorpay adapter (recommended for India)
-   - Implement Stripe adapter (if invite obtained)
-   - Configure sandbox/test mode credentials
-   - Test webhook endpoints
-   - Implement retry logic for failed payments
-   - Add payment method management
+3. **Real Razorpay Sandbox Testing** (Requires Credentials)
+   - Configure Razorpay test credentials
+   - Create test plans in Razorpay dashboard
+   - Configure webhook endpoint in Razorpay
+   - Test real webhook delivery
+   - Verify signature verification with real webhooks
+   - Currently using test adapter only
 
-6. **Production-Readiness Audit**
+4. **Production-Readiness Audit**
    - Infrastructure review (Vercel, PostgreSQL, connection pooling)
    - Observability (logging, error reporting, health endpoints)
    - Reliability (backups, restore procedures, migration rollback)
@@ -143,7 +188,7 @@ Researched payment providers for India-based SaaS:
    - Performance (response times, query latency, concurrent users)
    - Create `docs/security/PRODUCTION_READINESS_REPORT.md`
 
-7. **Roadmap Documentation Updates**
+5. **Roadmap Documentation Updates**
    - Update `docs/roadmaps/MASTER_SAAS_ROADMAP.md`
    - Update `docs/roadmaps/PHASE_2_MULTITENANCY_PLAN.md`
    - Document subscription model
@@ -151,10 +196,11 @@ Researched payment providers for India-based SaaS:
    - Document payment provider decision
    - Record test results
    - Record production-readiness status
+   - Remaining security work
 
 ### Low Priority
 
-8. **Advanced Features**
+6. **Advanced Features**
    - Usage-based billing implementation
    - Metered pricing support
    - Advanced entitlement rules
@@ -176,7 +222,7 @@ Researched payment providers for India-based SaaS:
   - Invite-only for new Indian businesses as of 2026
   - Mature subscription billing features
   - Global card coverage
-- **Decision:** Implement adapter interface with test adapter now; add Razorpay adapter when ready for production
+- **Decision:** Razorpay adapter implemented; test adapter default; credentials required for real sandbox testing
 
 ### Billing Domain Separation
 - SaaS subscription billing is **completely separate** from Business Development invoices
@@ -208,42 +254,50 @@ Researched payment providers for India-based SaaS:
 - ✅ Idempotency constraints on payments
 - ✅ Audit logging for billing operations
 - ✅ Provider-agnostic adapter interface
-- ✅ Webhook signature verification interface
+- ✅ Razorpay webhook signature verification (HMAC-SHA256)
+- ✅ Constant-time comparison for timing attack prevention
+- ✅ Event deduplication via database unique constraint
+- ✅ Platform admin access checks
+- ✅ Organisation context validation
+- ✅ Server-side payment verification
+- ✅ No secrets exposed to browser
 
 ### Pending Implementation
-- ⏳ Real webhook signature verification (in provider adapter)
-- ⏳ Webhook replay protection
-- ⏳ Out-of-order event handling
-- ⏳ Amount/currency server-side validation
-- ⏳ Checkout session expiration
-- ⏳ Payment ownership validation
-- ⏳ Secret management for provider credentials
-- ⏳ Integration with existing audit system
+- ⏳ Real Razorpay sandbox webhook testing (requires credentials)
+- ⏳ Out-of-order event handling (partially implemented)
+- ⏳ Payment ownership validation in webhook handler
+- ⏳ Invoice-subscription mapping in webhook payment handler
+- ⏳ PostgreSQL RLS security tests (deferred)
+- ⏳ Integration with existing audit system (currently using billing_events table)
 
 ## Next Steps
 
-1. **Immediate:** Commit current work and create PR for review
-2. **Short-term:** Implement platform admin billing UI
-3. **Short-term:** Implement organisation billing UI
-4. **Medium-term:** Write comprehensive security tests
-5. **Medium-term:** Run full test suite and fix any issues
-6. **Medium-term:** Implement Razorpay adapter for production
-7. **Long-term:** Complete production-readiness audit
-8. **Long-term:** Update roadmap documentation
+1. **Immediate:** Commit current work and update PR
+2. **Short-term:** Configure Razorpay test credentials for sandbox testing
+3. **Short-term:** Run PostgreSQL security tests against staging database
+4. **Medium-term:** Run E2E tests for billing workflows
+5. **Medium-term:** Complete production-readiness audit
+6. **Medium-term:** Update roadmap documentation
+7. **Long-term:** Production activation with real Razorpay credentials
 
 ## Notes
 
 - The billing foundation is solid and follows existing project patterns
 - Payment provider adapter is testable and extensible
+- Razorpay adapter implemented with proper security (signature verification)
 - Entitlement service provides server-side enforcement
 - Database schema is well-designed with proper constraints and RLS
 - TypeScript types are strict and safe
 - No production secrets or credentials are included
 - No real charges or refunds can be made with test adapter
 - All changes are additive and backwards-compatible
+- UI follows existing Meptor design patterns
+- Migration journal fixed to remove reference to auto-generated migration
 
 ## References
 
 - Phase 6 PR: https://github.com/jo-ltk/meptor-mis/pull/12
-- Razorpay vs Stripe for India: https://acasalabs.com/blog/razorpay-vs-stripe-indian-saas/
-- Stripe India Billing API: https://razorpay.com/docs/us/payments/international-payments/billing-api
+- Phase 7 PR: https://github.com/jo-ltk/meptor-mis/pull/13
+- Razorpay Subscriptions API: https://razorpay.com/docs/api/payments/subscriptions/
+- Razorpay Webhooks: https://razorpay.com/docs/webhooks/validate-test/
+- Razorpay Node.js SDK: https://github.com/razorpay/razorpay-node

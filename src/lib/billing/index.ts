@@ -35,6 +35,7 @@ export type {
   WebhookEventOutput,
 } from "./provider"
 export { getPaymentProviderAdapter, TestPaymentAdapter, type PaymentProviderAdapter } from "./provider"
+export { getRazorpayAdapter, RazorpayAdapter } from "./razorpay-adapter"
 
 export * from "./plans"
 export * from "./subscriptions"

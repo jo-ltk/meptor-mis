@@ -235,8 +235,13 @@ export function getPaymentProviderAdapter(): PaymentProviderAdapter {
       // TODO: Implement Stripe adapter when account is available
       throw new Error("Stripe adapter not yet implemented. Stripe is invite-only for new Indian businesses.")
     case "razorpay":
-      // TODO: Implement Razorpay adapter for production
-      throw new Error("Razorpay adapter not yet implemented. Recommended provider for India-based SaaS.")
+      // Dynamically import Razorpay adapter to avoid loading it unless needed
+      const { getRazorpayAdapter } = require("./razorpay-adapter")
+      const razorpayAdapter = getRazorpayAdapter()
+      if (!razorpayAdapter) {
+        throw new Error("Razorpay credentials not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.")
+      }
+      return razorpayAdapter
     default:
       throw new Error(`Unknown payment provider: ${provider}`)
   }
