@@ -10,4 +10,5 @@ export function sentryDsn(env: Record<string, string | undefined> = process.env)
   return env.NEXT_PUBLIC_SENTRY_DSN === undefined ? DEFAULT_SENTRY_DSN : env.NEXT_PUBLIC_SENTRY_DSN
 }
 
-export const SENTRY_DSN = sentryDsn()
+// Direct process.env.NEXT_PUBLIC_* reference: Next.js only inlines these into the browser bundle.
+export const SENTRY_DSN = sentryDsn({ NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN })
