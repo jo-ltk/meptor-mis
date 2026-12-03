@@ -132,6 +132,10 @@ Target model: subscription-based SaaS; each customer is an **organisation** (ten
 | Preview env fix | Generic `Preview` scope lacked `DATABASE_IDENTITY_HMAC_KEY` (it existed only on the `staging` git-branch scope), so every `withUserContext` route returned 500 on the first preview. The key was read from `identity_verification_keys` on `meptor-staging` and added to generic Preview as a secret — value never printed. After redeploy, exports and assistant return 200. |
 | k6 ten-module 2-VU (`MODULE=all PROFILE=B COMBO=11`, 90s measure) | **PASS:** 162/162 checks, 0% HTTP errors, p95 = 4.56s (< 5s threshold), all ten modules + weekly/monthly CSV exports + AI assistant. Earlier run on the same code aborted at p95 = 5.02s during cold start; a third run passed cleanly. |
 
+### PR review fixes (CodeRabbit / CodeAnt, same day)
+
+Automated review raised 15 findings; the valid ones are fixed in `04a9660`, `7e55ebe`, `42481aa`, `ae69f28`: settings/data-mode shared cache could be poisoned by identity-less reads (RLS returns no rows → defaults cached for all callers) and `reportContext` read settings outside a verified context; the login form dropped `next` through MFA; the browser Sentry DSN ignored the env override; staging seed/verify scripts accepted substring URL matches and a default password; the k6 harness could follow redirects off the allowed host and mis-parsed compound durations. Re-verified: typecheck, lint, 346 unit, 127 pg. Skipped as false positives or accepted limitations: k6 `URL` global (supported in current k6), AI-assistant rate limiting under long/high-VU runs (correct app behaviour — capacity runs should keep AI iterations modest).
+
 ### Stable staging domain and trusted origins (resolved)
 
 - Stable alias: **`https://meptor-mis-staging.vercel.app`** → currently points to `meptor-6ktx7yo67-joels-projects-c6198d5d.vercel.app` (Phase 1 build). Re-point it with `vercel alias set <new-deployment> meptor-mis-staging.vercel.app` after each staging deploy.
