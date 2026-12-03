@@ -11,11 +11,14 @@ CREATE TABLE IF NOT EXISTS "organisation_invitations" (
   "accepted_at" timestamp with time zone,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
-
+--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "organisation_invitations_token_unique" ON "organisation_invitations" ("token_hash");
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "organisation_invitations_org_email_idx" ON "organisation_invitations" ("organisation_id", "email");
-
+--> statement-breakpoint
 ALTER TABLE "organisation_invitations" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
 CREATE POLICY "organisation_invitations_tenant_isolation" ON "organisation_invitations"
   AS RESTRICTIVE FOR ALL
-  USING ("organisation_id" = NULLIF(current_setting('app.current_organisation_id', true), '')::uuid);
+  USING ("organisation_id" = public.app_current_org_id())
+  WITH CHECK ("organisation_id" = public.app_current_org_id());
