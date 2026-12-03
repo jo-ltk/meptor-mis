@@ -14,7 +14,7 @@ import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
 import { getDb, withScopedTransaction, type Tx } from "./index"
 
-type Store = { tx: Tx; userId: string }
+type Store = { tx: Tx; userId: string; orgId: string | null }
 const TX_STATEMENT_TIMEOUT = "25s"
 const TX_IDLE_TIMEOUT = "30s"
 const als = new AsyncLocalStorage<Store>()
@@ -35,10 +35,10 @@ export function resolveIdentityKey(env: Record<string, string | undefined> = pro
   throw new Error("DATABASE_IDENTITY_HMAC_KEY must be a server-only hex key of at least 32 bytes.")
 }
 
-async function createIdentityToken(userId: string) {
+async function createIdentityToken(userId: string, orgId?: string | null) {
   const hex = resolveIdentityKey()
   const now = Math.floor(Date.now() / 1000)
-  return new SignJWT({})
+  return new SignJWT(orgId ? { org_id: orgId } : {})
     .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: process.env.DATABASE_IDENTITY_KEY_ID || "v1" })
     .setIssuer("meptor-mis")
     .setAudience("meptor-mis-db")
@@ -48,22 +48,39 @@ async function createIdentityToken(userId: string) {
     .sign(new Uint8Array(Buffer.from(hex, "hex")))
 }
 
-export async function withUserContext<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+export function withUserContext<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T>
+export function withUserContext<T>(userId: string, orgId: string, fn: (tx: Tx) => Promise<T>): Promise<T>
+export async function withUserContext<T>(
+  userId: string,
+  orgIdOrFn: string | ((tx: Tx) => Promise<T>),
+  maybeFn?: (tx: Tx) => Promise<T>,
+): Promise<T> {
   if (typeof userId !== "string" || !userId.trim()) throw new Error("A verified user is required for database access.")
+  const orgId = typeof orgIdOrFn === "string" ? orgIdOrFn : null
+  const fn = typeof orgIdOrFn === "function" ? orgIdOrFn : maybeFn
+  if (typeof orgIdOrFn === "string" && !orgIdOrFn.trim()) throw new Error("A valid organisation ID is required.")
+  if (!fn) throw new Error("A transaction callback is required.")
+
   const current = als.getStore()
   if (current) {
     // Nested call: reuse the open transaction (Drizzle nested transactions become savepoints). Never switch identity.
     if (current.userId !== userId) throw new Error("Database user context conflict.")
+    if (orgId !== null && current.orgId !== orgId) throw new Error("Database organisation context conflict.")
     return fn(current.tx)
   }
-  const token = await createIdentityToken(userId)
+  const token = await createIdentityToken(userId, orgId)
   return getDb().transaction(async (tx) => {
     // Transaction-local (third argument true): identity plus guard rails. If a serverless function is frozen or a query
     // runs away mid-transaction, PostgreSQL ends it instead of holding row locks (invoices/payments FOR UPDATE) and the
     // pinned pooler connection indefinitely. Works with any pooler mode and needs no role-level setting.
     await tx.execute(sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true)`)
-    return withScopedTransaction(tx, () => als.run({ tx, userId }, () => fn(tx)))
+    return withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
   })
+}
+
+/** Active organisation ID in the current verified database context, or null when not bound to an org. */
+export function getCurrentOrgId(): string | null {
+  return als.getStore()?.orgId ?? null
 }
 
 /** The transaction carrying the verified user context. Throws when called outside withUserContext. */
