@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, count, desc, eq, gt, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getUserDb, withUserContext } from "@/db/rls"
 import { z } from "zod"
@@ -72,13 +72,20 @@ async function _listCompanies(search = "") {
 async function _listEnquiries(search = "") {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  const rows = await db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+  const needle = search.trim()
+  // Filter in SQL, before the limit: searching in JavaScript after LIMIT 300 silently dropped valid matches
+  // that were older than the newest 300 enquiries (same for the employee scope).
+  const pattern = needle ? `%${needle.replace(/[\\%_]/g, "\\$&")}%` : null
+  return db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
     .from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
     .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
     .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
-    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId)).orderBy(desc(s.bdEnquiries.enquiryDate)).limit(300)
-  const needle=search.trim().toLowerCase()
-  return rows.filter((x)=>(me.role!=="employee"||x.enquiry.assigneeId===me.id)&&(!needle||`${x.company.name} ${x.enquiry.description??""} ${x.enquiry.status}`.toLowerCase().includes(needle)))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(
+      me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+      pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern)) : undefined,
+    ))
+    .orderBy(desc(s.bdEnquiries.enquiryDate)).limit(300)
 }
 
 async function _companyDetail(companyId: string) {
@@ -414,9 +421,12 @@ async function _reversePayment(paymentId: string, reason: string) {
 async function _listInvoices(companyId?: string) {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  let rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(companyId ? eq(s.bdInvoices.companyId, companyId) : undefined).orderBy(desc(s.bdInvoices.invoiceDate)).limit(200)
-  if (me.role === "employee") rows = rows.filter((x) => x.work.assigneeId === me.id)
-  return rows
+  return db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(and(
+      companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
+      me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+    ))
+    .orderBy(desc(s.bdInvoices.invoiceDate)).limit(200)
 }
 
 async function _workDetail(workOrderId: string) {
@@ -473,18 +483,20 @@ async function _unallocatedPayments() {
 
 async function _listQuotes() {
   const me = await requirePermission("bd:view")
-  const rows = await getUserDb().select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).orderBy(desc(s.bdQuotations.quoteDate)).limit(200)
-  if (me.role !== "employee") return rows
-  const assigned = await getUserDb().select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id))
-  const ids = new Set(assigned.map((x) => x.id))
-  return rows.filter((x) => ids.has(x.quote.enquiryId))
+  const db = getUserDb()
+  const assigned = me.role === "employee"
+    ? db.select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id))
+    : null
+  return db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+    .where(assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined)
+    .orderBy(desc(s.bdQuotations.quoteDate)).limit(200)
 }
 
 async function _listWork() {
   const me = await requirePermission("bd:view")
-  let rows = await getUserDb().select({ work: s.bdWorkOrders, company: s.bdCompanies }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId)).orderBy(desc(s.bdWorkOrders.createdAt)).limit(200)
-  if (me.role === "employee") rows = rows.filter((x) => x.work.assigneeId === me.id)
-  return rows
+  return getUserDb().select({ work: s.bdWorkOrders, company: s.bdCompanies }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+    .where(me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined)
+    .orderBy(desc(s.bdWorkOrders.createdAt)).limit(200)
 }
 
 async function _dashboardData() {
