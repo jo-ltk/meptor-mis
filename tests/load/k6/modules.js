@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check, sleep } from "k6";
 import exec from "k6/execution";
-import { BASE_URL, credentialsForRole } from "./config.js";
+import { BASE_URL, STAGING_ALLOWED_HOSTS, credentialsForRole } from "./config.js";
 
 /**
  * Authenticate via Better Auth email/password endpoint and return session cookie header.
@@ -37,10 +37,14 @@ export function login(role = "admin") {
 
 export function getPage(path, moduleTag, cookieHeader = "") {
   const headers = cookieHeader ? { Cookie: cookieHeader } : {};
+  // k6 follows up to 10 redirects by default; verify the final URL is still an allowed staging host.
   const res = http.get(`${BASE_URL}${path}`, { headers, tags: { module: tagFor(moduleTag), phase: tagFor("measure") } });
+  const hostMatch = /^[a-z]+:\/\/([^/:?#]+)/i.exec(res.url);
+  const finalHost = hostMatch ? hostMatch[1].toLowerCase() : "";
   check(res, {
     [`${moduleTag} status 200`]: (r) => r.status === 200,
     [`${moduleTag} not redirected to login`]: (r) => !String(r.url).includes("/login"),
+    [`${moduleTag} stayed on allowed host`]: () => STAGING_ALLOWED_HOSTS.length === 0 || STAGING_ALLOWED_HOSTS.includes(finalHost),
   });
   return res;
 }

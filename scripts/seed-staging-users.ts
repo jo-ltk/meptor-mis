@@ -10,7 +10,26 @@ import { closeDb, getAuthDb, schema } from "@/db"
 import { getAuth } from "@/lib/auth"
 
 const EXPECTED_REF = "cgswknpladbtlwzfyxby"
-const PASSWORD = process.env.STAGING_QA_PASSWORD || "StagingPassword123!"
+const PASSWORD = process.env.STAGING_QA_PASSWORD
+if (!PASSWORD) {
+  throw new Error("ABORT: STAGING_QA_PASSWORD must be set; staging accounts are never created with a default password.")
+}
+
+/** The Supabase project ref appears in the pooler username (postgres.<ref>) or the direct host (db.<ref>.supabase.co). */
+function assertStagingUrl(name: string, url: string | undefined) {
+  if (!url) throw new Error(`ABORT: ${name} is not set.`)
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    throw new Error(`ABORT: ${name} is not a valid URL.`)
+  }
+  const userOk = u.username === `postgres.${EXPECTED_REF}` || u.username.endsWith(`.${EXPECTED_REF}`)
+  const hostOk = u.hostname === `db.${EXPECTED_REF}.supabase.co` || u.hostname.endsWith(`.${EXPECTED_REF}.supabase.co`)
+  if (!userOk && !hostOk) {
+    throw new Error(`ABORT: ${name} does not point to staging project ${EXPECTED_REF}.`)
+  }
+}
 
 const USERS = [
   { email: "admin@staging.invalid", name: "STAGING Admin", role: "admin" as const },
@@ -20,10 +39,9 @@ const USERS = [
 ]
 
 async function main() {
-  const url = process.env.DATABASE_URL || ""
-  if (!url.includes(EXPECTED_REF)) {
-    throw new Error(`ABORT: DATABASE_URL must point to staging project ${EXPECTED_REF}.`)
-  }
+  // getAuthDb() prefers AUTH_DATABASE_URL: both URLs must point at the staging project.
+  assertStagingUrl("DATABASE_URL", process.env.DATABASE_URL)
+  if (process.env.AUTH_DATABASE_URL) assertStagingUrl("AUTH_DATABASE_URL", process.env.AUTH_DATABASE_URL)
 
   const db = getAuthDb()
   const auth = getAuth()

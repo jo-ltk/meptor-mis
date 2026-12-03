@@ -3,6 +3,13 @@ import { check, fail, group, sleep } from 'k6';
 import exec from 'k6/execution';
 
 const PRODUCTION_HOST = 'meptor-mis.vercel.app';
+// Same production patterns as tests/load/k6/config.js — a production host must fail even if allowlisted.
+const PRODUCTION_PATTERNS = ['app.meptor', 'mis.meptor', 'meptor-mis.vercel.app', 'meptor.com', 'meptor.in'];
+
+function isProductionHost(host) {
+  return PRODUCTION_PATTERNS.some((p) => host === p || host.endsWith('.' + p) || host.includes(p)) ||
+    (host.includes('meptor') && !host.includes('staging') && !host.includes('preview') && !host.includes('localhost'));
+}
 
 function normalizedHost(host) {
   return host.toLowerCase().replace(/\.$/, '');
@@ -26,7 +33,7 @@ function validateTarget() {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
     fail('STAGING_BASE_URL must be a bare HTTPS origin without credentials, path, query, or fragment.');
   }
-  if (host === PRODUCTION_HOST || allowed.includes(PRODUCTION_HOST) || !allowed.includes(host)) {
+  if (isProductionHost(host) || allowed.includes(PRODUCTION_HOST) || !allowed.includes(host)) {
     fail('Target must be a non-production host explicitly listed in STAGING_ALLOWED_HOSTS.');
   }
   if (!__ENV.STAGING_QA_EMAIL || !__ENV.STAGING_QA_PASSWORD) {

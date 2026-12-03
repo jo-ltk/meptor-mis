@@ -46,8 +46,16 @@ export const options = {
 };
 
 function parseDuration(d) {
-  const m = /^(\d+)(s|m)$/.exec(d);
-  return m ? Number(m[1]) * (m[2] === "m" ? 60 : 1) : 30;
+  // Accepts k6 duration syntax including compounds like "2m30s"; falls back to 30s for anything else.
+  if (!/^\d+(?:\.\d+)?(?:ms|s|m|h)(?:\d+(?:\.\d+)?(?:ms|s|m|h))*$/.test(d)) return 30;
+  let total = 0;
+  const re = /(\d+(?:\.\d+)?)(ms|s|m|h)/g;
+  let m;
+  while ((m = re.exec(d)) !== null) {
+    const n = Number(m[1]);
+    total += m[2] === "h" ? n * 3600 : m[2] === "m" ? n * 60 : m[2] === "ms" ? n / 1000 : n;
+  }
+  return total;
 }
 
 export function setup() {

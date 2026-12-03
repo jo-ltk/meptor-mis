@@ -11,6 +11,7 @@ import postgres from "postgres"
 
 const EXPECTED_REF = "cgswknpladbtlwzfyxby"
 
+/** The Supabase project ref appears in the pooler username (postgres.<ref>) or the direct host (db.<ref>.supabase.co). */
 function assertStagingUrl(name: string, url: string | undefined) {
   if (!url) {
     throw new Error(`ABORT: ${name} is not set in .env.staging.local.`)
@@ -18,8 +19,16 @@ function assertStagingUrl(name: string, url: string | undefined) {
   if (url.startsWith("pglite:")) {
     throw new Error(`ABORT: ${name} points to local PGlite, not ${EXPECTED_REF}.`)
   }
-  if (!url.includes(EXPECTED_REF)) {
-    throw new Error(`ABORT: ${name} does not reference staging project ${EXPECTED_REF}.`)
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    throw new Error(`ABORT: ${name} is not a valid URL.`)
+  }
+  const userOk = u.username === `postgres.${EXPECTED_REF}` || u.username.endsWith(`.${EXPECTED_REF}`)
+  const hostOk = u.hostname === `db.${EXPECTED_REF}.supabase.co` || u.hostname.endsWith(`.${EXPECTED_REF}.supabase.co`)
+  if (!userOk && !hostOk) {
+    throw new Error(`ABORT: ${name} does not point to staging project ${EXPECTED_REF}.`)
   }
 }
 
