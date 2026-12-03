@@ -25,6 +25,12 @@ export const authRoles = {
 
 const isLocalHost = (host: string) => host === "localhost" || host === "127.0.0.1" || host === "[::1]"
 
+/** Sign-in attempts per minute per address; isolated e2e profiles raise it so suites are not throttled. */
+function signInRateLimitMax(): number {
+  const n = Number(process.env.AUTH_SIGNIN_RATE_LIMIT_MAX)
+  return Number.isInteger(n) && n > 0 ? n : 5
+}
+
 /**
  * Production must be served over HTTPS so the session cookie can be Secure (cookie name gets the "__Secure-" prefix).
  * Refuse to start with an http:// BETTER_AUTH_URL anywhere except localhost (e.g. `next start` on a laptop).
@@ -113,7 +119,8 @@ function createAuth() {
       window: 60,
       max: 100,
       customRules: {
-        "/sign-in/email": { window: 60, max: 5 }, // password guessing: 5 attempts per minute per address
+        // password guessing: 5 attempts per minute per address. Isolated test profiles raise this via env.
+        "/sign-in/email": { window: 60, max: signInRateLimitMax() },
         "/request-password-reset": { window: 300, max: 3 },
         "/reset-password": { window: 300, max: 5 },
       },

@@ -70,7 +70,8 @@ describe("production login rate limiting (database counters) and Secure cookies"
     const res = await signIn(auth, "A-long-test-password-1", "203.0.113.50")
     expect(res.status).toBe(200)
     const cookie = res.headers.getSetCookie().find((c) => c.includes("session_token"))!
-    expect(cookie).toMatch(/^__Secure-mis\.session_token=/)
+    const prefix = process.env.AUTH_COOKIE_PREFIX || "mis"
+    expect(cookie).toMatch(new RegExp(`^__Secure-${prefix}\\.session_token=`))
     expect(cookie).toMatch(/;\s*Secure/i)
     expect(cookie).toMatch(/;\s*HttpOnly/i)
     expect(cookie).toMatch(/;\s*SameSite=Lax/i)

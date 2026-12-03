@@ -72,3 +72,8 @@ export function getUserDb(): Tx {
   if (!store) throw new Error("No authenticated database context: wrap this call with withUserContext().")
   return store.tx
 }
+
+/** True inside withUserContext. Identity-less reads are denied by RLS and must never populate shared caches. */
+export function hasVerifiedContext(): boolean {
+  return als.getStore() !== undefined
+}

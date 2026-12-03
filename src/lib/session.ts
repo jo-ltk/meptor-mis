@@ -38,9 +38,28 @@ export class SessionEndedError extends PermissionError {
   }
 }
 
-/** Cached per request (React cache) so several components can ask for the user. */
+const lookups = new Map<string, Promise<CurrentUser | null>>()
+
+/**
+ * React cache() did not dedupe across the layout and page render passes: each request looked the session up twice, and every
+ * lookup is two sequential round trips (~190 ms each from Vercel to Supabase). Memoise per request instead. The key is the
+ * platform request id plus the cookie header, so it can never be shared between requests or users; the entry is dropped after 10 s.
+ */
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
   const hdrs = await headers()
+  const rid = hdrs.get("x-vercel-id")
+  if (!rid) return lookupUser(hdrs)
+  const key = `${rid}|${hdrs.get("cookie") ?? ""}`
+  let p = lookups.get(key)
+  if (!p) {
+    p = lookupUser(hdrs)
+    lookups.set(key, p)
+    setTimeout(() => lookups.delete(key), 10_000).unref?.()
+  }
+  return p
+})
+
+async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<CurrentUser | null> {
   await ensureDatabase()
   const session = await getAuth().api.getSession({ headers: hdrs })
   if (!session?.user) return null
@@ -48,7 +67,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   if (u.banned) return null
   const impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? null
   return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy }
-})
+}
 
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {

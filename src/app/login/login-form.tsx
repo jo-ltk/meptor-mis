@@ -26,7 +26,7 @@ export function LoginForm() {
 
   async function onSubmit(values: z.infer<typeof schema>) {
     setError(null)
-    const { error } = await authClient.signIn.email({ email: values.email, password: values.password })
+    const { data, error } = await authClient.signIn.email({ email: values.email, password: values.password })
     if (error) {
       // Show the exact server error so the cause (wrong password, locked account, rate limit, ...) is visible.
       const detail = [error.message || error.statusText || "Sign-in failed.", error.code && `code: ${error.code}`, error.status && `HTTP ${error.status}`]
@@ -36,7 +36,16 @@ export function LoginForm() {
       return
     }
     const next = params.get("next")
-    router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/")
+    const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/"
+    // With MFA enabled the two-factor client plugin navigates to /login/two-factor; pushing "/" here would race it
+    // and bounce the pending sign-in back to /login. Stash the destination so the verify step can return to it.
+    if (data && typeof data === "object" && "twoFactorRedirect" in data) {
+      try {
+        sessionStorage.setItem("mis.post-2fa.next", dest)
+      } catch {}
+      return
+    }
+    router.push(dest)
     router.refresh()
   }
 

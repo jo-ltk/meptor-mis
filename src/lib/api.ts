@@ -6,6 +6,7 @@ import { PermissionError, SessionEndedError, getCurrentUser, withRequestUser } f
 import { withUserContext } from "@/db/rls"
 import { z } from "zod"
 import { BusinessRuleError } from "@/lib/business-development/rules"
+import type { Tx } from "@/db"
 
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
@@ -28,7 +29,7 @@ export function apiError(e: unknown) {
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string }
 
-export async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionResult<T>> {
   try {
     const user = await getCurrentUser()
     if (!user) throw new SessionEndedError()

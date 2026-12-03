@@ -64,9 +64,14 @@ function acquireLock(dir: string) {
 /** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
 export function poolMax(kind: "app" | "auth", env: Record<string, string | undefined> = process.env) {
   const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
-  const fallback = kind === "auth" ? 2 : 3
+  // Supavisor's session pool is shared across all Vercel instances. Keep each
+  // process to one socket per role; project-level instance limits still matter.
+  const fallback = 1
   const n = Math.floor(Number(raw))
-  return Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
+  const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
+  // Default stays 1; an operator may raise it to at most 3 so concurrent requests on one warm instance stop queueing
+  // behind a single socket. Total sessions = instances x pool, so size it against the pooler limit (docs/performance).
+  return env.VERCEL === "1" ? Math.min(requested, 3) : requested
 }
 
 function createHolder(url: string, kind: "app" | "auth" = "app"): Holder {
@@ -97,8 +102,9 @@ function createHolder(url: string, kind: "app" | "auth" = "app"): Holder {
     // Supabase transaction pooler (port 6543) does not support prepared statements.
     prepare: process.env.DATABASE_PREPARE === "true",
     // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
-    // pooler and the next query on one waits until the platform timeout. Do not keep idle connections around.
-    idle_timeout: 5,
+    // pooler and the next query on one waits until the platform timeout. Keep idle_timeout short but long enough
+    // to reuse sockets across back-to-back requests within a warm instance.
+    idle_timeout: 20,
     max_lifetime: 120,
     connect_timeout: 15,
   })

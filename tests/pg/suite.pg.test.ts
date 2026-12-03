@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 // Server actions outside a Next.js request: redirect() surfaces its target, cache revalidation is a no-op.
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`) } }))
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }))
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
   const { auth } = await import("./auth-state")

@@ -1,16 +1,13 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { count, desc, eq } from "drizzle-orm"
 import { FileUpIcon } from "lucide-react"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
-import { withUserContext } from "@/db/rls"
 import { formatDate, formatLongDate, today as todayFn } from "@/lib/dates"
-import { getSettings } from "@/lib/settings"
-import * as s from "@/db/schema"
+import { IMPORT_HISTORY_PAGE_SIZE, loadImportHistoryData } from "@/lib/page-data"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
 import { HistoryTable } from "./history-table"
@@ -25,25 +22,12 @@ export default function HistoryPage({ searchParams }: { searchParams: Promise<{ 
   )
 }
 
-const PAGE_SIZE = 100
-
 async function Content({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const query = await searchParams
   const page = Math.max(1, Math.min(1_000_000, Number.parseInt(query.page ?? "1", 10) || 1))
   const user = await requirePage("reports:view")
-  const settings = await withUserContext(user.id, () => getSettings())
-  const { rows, total } = await withUserContext(user.id, async (tx) => {
-    const [totalRow] = await tx.select({ total: count() }).from(s.importBatches)
-    const rows = await tx
-      .select({ b: s.importBatches, by: s.user.name })
-      .from(s.importBatches)
-      .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
-      .orderBy(desc(s.importBatches.uploadedAt))
-      .limit(PAGE_SIZE)
-      .offset((page - 1) * PAGE_SIZE)
-    return { rows, total: totalRow?.total ?? 0 }
-  })
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const { settings, rows, total } = await loadImportHistoryData(user.id, page)
+  const pages = Math.max(1, Math.ceil(total / IMPORT_HISTORY_PAGE_SIZE))
   return (
     <PageContainer>
       <PageHero

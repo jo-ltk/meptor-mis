@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, count, desc, eq, gt, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getUserDb, withUserContext } from "@/db/rls"
 import { z } from "zod"
@@ -72,13 +72,20 @@ async function _listCompanies(search = "") {
 async function _listEnquiries(search = "") {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  const rows = await db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+  const needle = search.trim()
+  // Filter in SQL, before the limit: searching in JavaScript after LIMIT 300 silently dropped valid matches
+  // that were older than the newest 300 enquiries (same for the employee scope).
+  const pattern = needle ? `%${needle.replace(/[\\%_]/g, "\\$&")}%` : null
+  return db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
     .from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
     .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
     .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
-    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId)).orderBy(desc(s.bdEnquiries.enquiryDate)).limit(300)
-  const needle=search.trim().toLowerCase()
-  return rows.filter((x)=>(me.role!=="employee"||x.enquiry.assigneeId===me.id)&&(!needle||`${x.company.name} ${x.enquiry.description??""} ${x.enquiry.status}`.toLowerCase().includes(needle)))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(
+      me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+      pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern)) : undefined,
+    ))
+    .orderBy(desc(s.bdEnquiries.enquiryDate)).limit(300)
 }
 
 async function _companyDetail(companyId: string) {
@@ -414,9 +421,12 @@ async function _reversePayment(paymentId: string, reason: string) {
 async function _listInvoices(companyId?: string) {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  let rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(companyId ? eq(s.bdInvoices.companyId, companyId) : undefined).orderBy(desc(s.bdInvoices.invoiceDate)).limit(200)
-  if (me.role === "employee") rows = rows.filter((x) => x.work.assigneeId === me.id)
-  return rows
+  return db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(and(
+      companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
+      me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+    ))
+    .orderBy(desc(s.bdInvoices.invoiceDate)).limit(200)
 }
 
 async function _workDetail(workOrderId: string) {
@@ -473,18 +483,20 @@ async function _unallocatedPayments() {
 
 async function _listQuotes() {
   const me = await requirePermission("bd:view")
-  const rows = await getUserDb().select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).orderBy(desc(s.bdQuotations.quoteDate)).limit(200)
-  if (me.role !== "employee") return rows
-  const assigned = await getUserDb().select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id))
-  const ids = new Set(assigned.map((x) => x.id))
-  return rows.filter((x) => ids.has(x.quote.enquiryId))
+  const db = getUserDb()
+  const assigned = me.role === "employee"
+    ? db.select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id))
+    : null
+  return db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+    .where(assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined)
+    .orderBy(desc(s.bdQuotations.quoteDate)).limit(200)
 }
 
 async function _listWork() {
   const me = await requirePermission("bd:view")
-  let rows = await getUserDb().select({ work: s.bdWorkOrders, company: s.bdCompanies }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId)).orderBy(desc(s.bdWorkOrders.createdAt)).limit(200)
-  if (me.role === "employee") rows = rows.filter((x) => x.work.assigneeId === me.id)
-  return rows
+  return getUserDb().select({ work: s.bdWorkOrders, company: s.bdCompanies }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+    .where(me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined)
+    .orderBy(desc(s.bdWorkOrders.createdAt)).limit(200)
 }
 
 async function _dashboardData() {
@@ -1000,6 +1012,55 @@ async function _invoicePage(opts: { status?: string; companyId?: string; page?: 
   return { rows: rows.map((r) => ({ ...r, allocatedMinor: Number(r.allocatedMinor), outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0) })), total: Number(total), page, pageSize: PAGE_SIZE }
 }
 
+/** Load each company's latest unpaid invoices in one verified query for the payment allocation forms. */
+async function _unpaidInvoicesByCompany(companyIds: string[]) {
+  const me = await requirePermission("bd:view")
+  const ids = [...new Set(companyIds.map((id) => z.uuid().parse(id)))]
+  if (!ids.length) return {} as Record<string, { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]>
+  const db = getUserDb(), todayDate = isoToday()
+  const net = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = ${s.bdInvoices.id} and p.payment_date <= ${todayDate}), 0)::bigint`
+  const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
+  const ranked = db.select({
+    invoiceId: s.bdInvoices.id,
+    invoiceNumber: s.bdInvoices.invoiceNumber,
+    companyId: s.bdInvoices.companyId,
+    workOrderId: s.bdInvoices.workOrderId,
+    invoiceDate: s.bdInvoices.invoiceDate,
+    dueDate: s.bdInvoices.dueDate,
+    amountMinor: s.bdInvoices.amountMinor,
+    currency: s.bdInvoices.currency,
+    invoiceStatus: s.bdInvoices.status,
+    createdBy: s.bdInvoices.createdBy,
+    createdAt: s.bdInvoices.createdAt,
+    allocatedMinor: net.as("allocated_minor"),
+    computedStatus: statusSql.as("computed_status"),
+    rowNumber: sql<number>`row_number() over (partition by ${s.bdInvoices.companyId} order by ${s.bdInvoices.invoiceDate} desc, ${s.bdInvoices.createdAt} desc)`.as("row_number"),
+  }).from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(and(
+      inArray(s.bdInvoices.companyId, ids),
+      me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+      sql`${s.bdInvoices.amountMinor} - ${net} > 0`,
+    )).as("ranked_unpaid_invoices")
+  const rows = await db.select()
+    .from(ranked)
+    .where(lte(ranked.rowNumber, PAGE_SIZE))
+    .orderBy(desc(ranked.invoiceDate), desc(ranked.createdAt))
+  const result: Record<string, { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]> = {}
+  for (const row of rows) {
+    const invoice: typeof s.bdInvoices.$inferSelect = {
+      id: row.invoiceId, invoiceNumber: row.invoiceNumber, companyId: row.companyId, workOrderId: row.workOrderId,
+      invoiceDate: row.invoiceDate, dueDate: row.dueDate, amountMinor: row.amountMinor, currency: row.currency,
+      status: row.invoiceStatus, createdBy: row.createdBy, createdAt: row.createdAt,
+    }
+    const allocatedMinor = Number(row.allocatedMinor)
+    const item = { invoice, allocatedMinor, status: row.computedStatus, outstandingMinor: Math.max(invoice.amountMinor - allocatedMinor, 0) }
+    ;(result[invoice.companyId] ??= []).push(item)
+  }
+  return result
+}
+
 export const listCompanies = bd(_listCompanies)
 export const listEnquiries = bd(_listEnquiries)
 export const companyDetail = bd(_companyDetail)
@@ -1047,3 +1108,4 @@ export const followUpQueue = bd(_followUpQueue)
 export const quotePage = bd(_quotePage)
 export const workPage = bd(_workPage)
 export const invoicePage = bd(_invoicePage)
+export const unpaidInvoicesByCompany = bd(_unpaidInvoicesByCompany)

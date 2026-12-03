@@ -141,4 +141,36 @@ describe("Business Development employee record isolation", () => {
     const denied = await createCompany({ name: "Viewer denied" }).catch((e: unknown) => e)
     expect(apiError(denied).status).toBe(403)
   })
+
+  it("applies search and the employee scope before the 300-row cap", async () => {
+    // 300 newer enquiries owned by another employee fill the old post-limit window.
+    await db.insert(s.bdEnquiries).values(
+      Array.from({ length: 300 }, (_, i) => ({
+        companyId: companyA.id,
+        enquiryDate: "2026-12-01",
+        description: `Bulk enquiry ${i}`,
+        status: "New",
+        assigneeId: users[3].id,
+        createdBy: users[0].id,
+      }))
+    )
+    const [needle] = await db.insert(s.bdEnquiries).values({
+      companyId: companyA.id,
+      enquiryDate: "2024-01-01",
+      description: "Unique needle beyond cap",
+      status: "New",
+      assigneeId: users[2].id,
+      createdBy: users[0].id,
+    }).returning()
+
+    // A manager's search must find a match older than the newest 300 rows.
+    actAs(users[0])
+    expect((await listEnquiries("unique needle beyond cap")).map((row) => row.enquiry.id)).toEqual([needle.id])
+
+    // An employee must still see their own records even when 300 newer rows belong to someone else.
+    actAs(users[2])
+    const visible = await listEnquiries()
+    expect(visible.map((row) => row.enquiry.id)).toContain(enquiryA.id)
+    expect(visible.every((row) => row.enquiry.assigneeId === users[2].id)).toBe(true)
+  })
 })

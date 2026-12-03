@@ -79,6 +79,8 @@ if (profile === "demo") {
   env.SETUP_TOKEN = "pg-setup-token-not-secret"
   env.AUTO_MIGRATE = "false"
   env.OPENROUTER_API_KEY = ""
+  // The browser suite signs in dozens of times; production-mode rate limiting (5/min) would throttle it.
+  env.AUTH_SIGNIN_RATE_LIMIT_MAX = "1000"
 } else {
   console.error(`Unknown profile "${profile}"`)
   process.exit(1)
@@ -90,8 +92,10 @@ if (profile === "demo") {
 if (profile === "pg" || profile === "e2e") {
   for (const k of ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "VERCEL_OIDC_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
-    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL"])
+    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL", "NEXT_PUBLIC_SENTRY_DSN"])
     if (env[k] === undefined) env[k] = ""
+  // Never send local test/development errors to the configured Sentry project.
+  env.NEXT_PUBLIC_SENTRY_DSN = ""
   if (profile === "e2e") env.AUTH_DATABASE_URL ??= ""
 }
 

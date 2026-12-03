@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import { asc, desc, eq } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { DownloadIcon, InfoIcon, WalletIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { DataFreshness } from "@/components/data-freshness"
@@ -17,14 +17,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
-import { formatRangeShort, inRange } from "@/lib/dates"
+import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
+import { lastImports } from "@/lib/imports/service"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
-import { reportContext } from "@/lib/page-context"
+import { loadEngine } from "@/lib/reporting/load"
 import { can } from "@/lib/permissions"
-import { first, PRESETS, type SearchParams } from "@/lib/period"
+import { first, PRESETS, rangeFromParams, type SearchParams } from "@/lib/period"
 import { incomeSummary } from "@/lib/reporting/reports"
+import { requirePage } from "@/lib/session"
+import { getDataMode, getSettings } from "@/lib/settings"
 import { withUserContext } from "@/db/rls"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
@@ -50,8 +53,48 @@ export default function IncomePage(props: Props) {
 }
 
 async function Content({ searchParams }: Props) {
-  const ctx = await reportContext(searchParams)
-  const m = ctx.engine
+  const [user, sp] = await Promise.all([
+    requirePage("reports:view"),
+    searchParams,
+  ])
+  const { settings, today, preset, range, engine: m, imports, extra } = await withUserContext(user.id, async () => {
+    const db = getDb()
+    const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+    const today = todayFn(settings.timeZone)
+    const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
+    const demoFlag = dataMode === "demo"
+    const [engine, imports, extraRes] = await Promise.all([
+      loadEngine(db, { today, settings, dataMode }),
+      lastImports(db),
+      db.execute(sql`
+        SELECT
+          (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+            SELECT id, period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
+                   target_amount AS "targetAmount", currency, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
+            FROM targets
+            ORDER BY period_start DESC
+          ) t) AS targets,
+          (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+            SELECT id, name, banned FROM "user" ORDER BY name ASC
+          ) t) AS users,
+          (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+            SELECT id, consultant_id AS "consultantId", period_start AS "periodStart", currency,
+                   budget_amount AS "budgetAmount", feedback, improvement_suggestions AS "improvementSuggestions"
+            FROM consultant_budgets
+            WHERE is_demo = ${demoFlag}
+            ORDER BY period_start DESC
+          ) t) AS budgets
+      `),
+    ])
+    type ExtraRow = {
+      targets: (typeof s.targets.$inferSelect)[]
+      users: { id: string; name: string; banned: boolean | null }[]
+      budgets: (typeof s.consultantBudgets.$inferSelect)[]
+    }
+    const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
+    return { settings, today, preset, range, engine, imports, extra: row }
+  })
+  const ctx = { user, sp, settings, today, preset, range, engine: m, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
   const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
   const types: readonly IncomeType[] = SECTIONS[section].types
   const sum = incomeSummary(m, ctx.range, types)
@@ -63,15 +106,10 @@ async function Content({ searchParams }: Props) {
   }
   // A target for "all income" belongs to both sections; typed targets only to their own.
   const inSection = (t: string) => t === "all" || (types as readonly string[]).includes(t)
-  const allTargetRows = await withUserContext(ctx.user.id, () => getDb().select().from(s.targets).orderBy(desc(s.targets.periodStart)))
+  const allTargetRows = extra.targets
+  const allUsers = extra.users
+  const budgetRows = extra.budgets
   const targetRows = allTargetRows.filter((t) => inSection(t.incomeType))
-  const [allUsers, budgetRows] = await withUserContext(ctx.user.id, async () => {
-    const db = getDb()
-    return Promise.all([
-      db.select({ id: s.user.id, name: s.user.name, banned: s.user.banned }).from(s.user).orderBy(asc(s.user.name)),
-      db.select().from(s.consultantBudgets).where(eq(s.consultantBudgets.isDemo, ctx.settings.dataMode === "demo")).orderBy(desc(s.consultantBudgets.periodStart)),
-    ])
-  })
   // A banned user stays selectable only where income is already assigned to them, so editing that record never drops the link.
   const assignedIds = new Set(m.income.map((i) => i.consultantId).filter(Boolean) as string[])
   const consultantUsers = allUsers.filter((u) => !u.banned || assignedIds.has(u.id)).map((u) => ({ id: u.id, name: u.banned ? `${u.name} (inactive)` : u.name }))

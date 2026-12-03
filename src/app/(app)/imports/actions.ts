@@ -3,7 +3,7 @@
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { getDb } from "@/db"
+import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -20,9 +20,9 @@ const dataType = z.enum(DATA_TYPES)
 
 // ───────────────────────────── 1. upload
 export async function requestUpload(input: { filename: string; size: number; contentType: string }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
-    const settings = await getSettings()
+    const settings = await getSettings(tx)
     const name = String(input.filename ?? "").slice(0, 255)
     const lower = name.toLowerCase()
     const ext = lower.endsWith(".xlsx") ? "xlsx" : lower.endsWith(".csv") ? "csv" : null
@@ -41,25 +41,25 @@ export async function requestUpload(input: { filename: string; size: number; con
   })
 }
 
-async function readUpload(key: string, token: string, expiresAt: number, userId: string) {
+async function readUpload(key: string, token: string, expiresAt: number, userId: string, tx: DbOrTx = getDb()) {
   if (!verifyUploadToken(key, userId, expiresAt, token)) throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
   const buf = await getStorage().read(key)
-  const settings = await getSettings()
+  const settings = await getSettings(tx)
   if (buf.byteLength > settings.maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB.`)
   return buf
 }
 
 // ───────────────────────────── 2. analyse
 export async function analyzeUpload(input: { key: string; token: string; expiresAt: number; filename: string; dataType: string }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
     const dt = dataType.parse(input.dataType)
-    const buf = await readUpload(input.key, input.token, input.expiresAt, user.id)
-    const settings = await getSettings()
+    const buf = await readUpload(input.key, input.token, input.expiresAt, user.id, tx)
+    const settings = await getSettings(tx)
     const sheets = await analyzeFile(input.filename, buf, settings.maxImportRows)
-    const saved = await getDb().select().from(s.importMappings).where(eq(s.importMappings.dataType, dt)).orderBy(desc(s.importMappings.updatedAt))
+    const saved = await tx.select().from(s.importMappings).where(eq(s.importMappings.dataType, dt)).orderBy(desc(s.importMappings.updatedAt))
     const hash = sha256(buf)
-    const [previous] = await getDb()
+    const [previous] = await tx
       .select({ id: s.importBatches.id, committedAt: s.importBatches.committedAt, filename: s.importBatches.originalFilename })
       .from(s.importBatches)
       .where(and(eq(s.importBatches.fileHash, hash), eq(s.importBatches.status, "committed")))

@@ -1,5 +1,5 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
-import { and, eq, isNull, max } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
@@ -14,22 +14,73 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
   const [settings, dataMode] = await Promise.all([opts.settings ?? getSettings(db), opts.dataMode ?? getDataMode(db)])
   // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
   const demoFlag = dataMode === "demo"
-  const [stages, leadRows, hrRows, sources, events, income, payments, targets, fx, [last]] = await Promise.all([
-    db.select().from(s.stageDefinitions),
-    // Archived (soft-deleted) records leave every report, list and KPI; they stay in the database with their history.
-    db.select().from(s.leads).where(and(eq(s.leads.isDemo, demoFlag), isNull(s.leads.archivedAt))),
-    db.select().from(s.hrServiceLeads),
-    db.select().from(s.leadSources),
-    db.select().from(s.leadStageEvents),
-    db.select().from(s.incomeEntries).where(eq(s.incomeEntries.isDemo, demoFlag)),
-    db.select().from(s.incomePayments),
-    db.select().from(s.targets).where(eq(s.targets.isDemo, demoFlag)),
-    db.select().from(s.exchangeRates),
-    db.select({ d: max(s.importBatches.reportingDate) }).from(s.importBatches).where(and(eq(s.importBatches.status, "committed"), eq(s.importBatches.isDemo, demoFlag))),
-  ])
-  // Scoped load (Meta Ads / Google Ads modules): only that platform's leads and stage history reach the engine, and no
-  // income, so no figure of one ad platform can include another's. Other stays a separate category.
+  // Batch all 10 reporting reads into a single SQL round trip inside the caller's RLS transaction.
   const scope = opts.platform ?? null
+  const res = await db.execute(sql`
+    SELECT
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, lead_type AS "leadType", key, label, rank, category, report_label AS "reportLabel", sort_order AS "sortOrder", is_active AS "isActive"
+        FROM stage_definitions
+      ) t) AS stages,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, lead_type AS "leadType", external_id AS "externalId", name, platform, source_id AS "sourceId", source_raw AS "sourceRaw",
+               enquiry_date AS "enquiryDate", stage_id AS "stageId", assigned_to AS "assignedTo", location,
+               non_conversion_reason AS "nonConversionReason", next_follow_up_date AS "nextFollowUpDate",
+               positions_required AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
+        FROM leads
+        WHERE is_demo = ${demoFlag} AND archived_at IS NULL
+      ) t) AS "leadRows",
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT lead_id AS "leadId", service_type AS "serviceType", follow_up_date AS "followUpDate",
+               conversion_status AS "conversionStatus", consultation_status AS "consultationStatus",
+               proposal_agreement_status AS "proposalAgreementStatus", follow_up_status AS "followUpStatus"
+        FROM hr_service_leads
+      ) t) AS "hrRows",
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, name FROM lead_sources
+      ) t) AS sources,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT lead_id AS "leadId", stage_id AS "stageId", event_source AS "eventSource", event_date AS "eventDate", observed_from AS "observedFrom"
+        FROM lead_stage_events
+      ) t) AS events,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, external_id AS "externalId", income_type AS "incomeType", status, amount, currency,
+               income_date AS "incomeDate", invoice_date AS "invoiceDate", related_lead_id AS "relatedLeadId", consultant_id AS "consultantId"
+        FROM income_entries
+        WHERE is_demo = ${demoFlag} AND ${scope === null}
+      ) t) AS income,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT income_entry_id AS "incomeEntryId", payment_date AS "paymentDate", amount, currency
+        FROM income_payments
+        WHERE ${scope === null}
+      ) t) AS payments,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
+               target_amount AS "targetAmount", currency, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
+        FROM targets
+        WHERE is_demo = ${demoFlag} AND ${scope === null}
+      ) t) AS targets,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT from_currency AS "fromCurrency", to_currency AS "toCurrency", rate, effective_from AS "effectiveFrom", verified, source
+        FROM exchange_rates
+      ) t) AS fx,
+      (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate"
+  `)
+  type BatchRow = {
+    stages: (typeof s.stageDefinitions.$inferSelect)[]
+    leadRows: (typeof s.leads.$inferSelect)[]
+    hrRows: (typeof s.hrServiceLeads.$inferSelect)[]
+    sources: (typeof s.leadSources.$inferSelect)[]
+    events: (typeof s.leadStageEvents.$inferSelect)[]
+    income: (typeof s.incomeEntries.$inferSelect)[]
+    payments: (typeof s.incomePayments.$inferSelect)[]
+    targets: (typeof s.targets.$inferSelect)[]
+    fx: (typeof s.exchangeRates.$inferSelect)[]
+    lastImportDate: string | null
+  }
+  const batch = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate } = batch
+  const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
   const leads: RLead[] = leadRows.filter((l) => !scope || l.platform === scope).map((l) => {
