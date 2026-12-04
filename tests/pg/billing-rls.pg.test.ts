@@ -36,9 +36,18 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
 
   beforeAll(async () => {
     process.env.DATABASE_URL = appUrl
-    process.env.DATABASE_IDENTITY_HMAC_KEY ??= "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+    const keyHex =
+      process.env.DATABASE_IDENTITY_HMAC_KEY ??
+      "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+    process.env.DATABASE_IDENTITY_HMAC_KEY = keyHex
     const rls = await import("@/db/rls")
     withUserContext = rls.withUserContext
+    const { keyId } = rls.resolveIdentityKey()
+    await owner`
+      INSERT INTO identity_verification_keys (key_id, secret)
+      VALUES (${keyId ?? "v1"}, ${Buffer.from(keyHex, "hex")})
+      ON CONFLICT (key_id) DO UPDATE SET secret = excluded.secret
+    `
 
     // Create test user for withUserContext
     await owner`

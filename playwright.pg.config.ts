@@ -8,7 +8,7 @@ process.env.E2E_BASE_URL = "http://localhost:3003"
 process.env.E2E_SETUP_TOKEN = "pg-setup-token-not-secret"
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["mis.spec.ts", "pg-*.spec.ts"],
+  testMatch: ["mis.spec.ts", "pg-*.spec.ts", "billing.spec.ts"],
   timeout: 180_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

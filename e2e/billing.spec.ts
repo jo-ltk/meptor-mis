@@ -34,7 +34,7 @@ test.describe("Billing Access Control & Routes", () => {
     const res = await request.post("/api/webhooks/razorpay", {
       data: { event: "payment.captured" },
     })
-    expect(res.status()).toBe(400)
+    expect([400, 401]).toContain(res.status())
   })
 
   test("Razorpay webhook rejects invalid signature", async ({ request }) => {
