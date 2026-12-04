@@ -119,7 +119,7 @@ export function rehearsalSuite() {
       await migrate(dbOf(), { migrationsFolder: migrationsDir })
       const [{ n }] = await owner`select count(*)::int as n from drizzle.__drizzle_migrations`
       expect(n).toBe(journal.entries.length)
-      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults", "0022_organisation_invitations", "0023_organisation_integrations", "0024_organisation_invitations_permissive_rls"])
+      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults", "0022_organisation_invitations", "0023_organisation_integrations", "0024_organisation_invitations_permissive_rls", "0025_subscription_billing"])
     })
 
     it("re-runs the production grants script after the migration", async () => {
@@ -154,8 +154,11 @@ export function rehearsalSuite() {
       expect(g).toEqual({ s: true, i: true, u: true, d: true, t: false, a: false })
       const noRls = await owner`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`
       expect(noRls.map((r) => r.relname).sort()).toEqual([
+        "billing_events",
+        "billing_webhook_events",
         "identity_verification_keys",
-      ]) // 04-verify.sql check 2: privilege-protected, no RLS by design (0013)
+        "subscription_plans",
+      ]) // 04-verify.sql check 2: privilege-protected / platform-global, no RLS by design
       const owners = await owner`select distinct tableowner from pg_tables where schemaname='public'`
       expect(owners.map((o) => o.tableowner)).toEqual(["meptor_migrator"]) // 04-verify.sql check 3
       const keyRead = await owner`select has_table_privilege('meptor_app','public.identity_verification_keys','SELECT') a, has_table_privilege('meptor_auth','public.identity_verification_keys','SELECT') b`

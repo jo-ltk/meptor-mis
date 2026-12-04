@@ -342,3 +342,28 @@ Created E2E test template for billing workflows:
 - Razorpay Subscriptions API: https://razorpay.com/docs/api/payments/subscriptions/
 - Razorpay Webhooks: https://razorpay.com/docs/webhooks/validate-test/
 - Razorpay Node.js SDK: https://github.com/razorpay/razorpay-node
+
+
+---
+
+## Phase 7 Closure Update (2026-12-04)
+
+### PostgreSQL & RLS
+- Fixed `drizzle/0025_subscription_billing.sql` partial index `WHERE` clauses and `subscription_items_tenant_isolation` `EXISTS` policy so all 26 migrations apply cleanly to PostgreSQL 18.7.
+- Updated `tests/pg/rehearsal.suite.ts` for `0025_subscription_billing` and platform-global tables (`billing_events`, `billing_webhook_events`, `subscription_plans`).
+- Added `tests/pg/billing-rls.pg.test.ts` testing `meptor_app` restricted role isolation across all 7 tenant-owned billing tables, missing/invalid org context, cross-org update/delete rejection, concurrent webhook delivery, and payment-to-invoice mapping.
+
+### Out-of-Order Webhook Processing
+- Implemented `src/lib/billing/webhook-processor.ts` with:
+  - Durable `billing_webhook_events` persistence using `ON CONFLICT DO NOTHING` on `(provider, provider_event_id)` for concurrent duplicate safety.
+  - Retryable `failed` status handling (failed events are not prematurely marked `processed`).
+  - Explicit `ALLOWED_WEBHOOK_TRANSITIONS` matrix and `TERMINAL_SUBSCRIPTION_STATES` (`cancelled`, `expired`) so delayed/out-of-order events never reactivate terminal subscriptions or overwrite newer periods.
+  - Transactional `handlePaymentCaptured` and `handlePaymentFailed` with integer minor-unit amount/currency validation and `idempotency_key` enforcement.
+- Added `tests/billing/webhook-transitions.test.ts` (8/8 passing).
+
+### Entitlements & E2E
+- Added `tests/billing/entitlements.test.ts` (6/6 passing) covering free tier, active, trialing, cancelled/expired/suspended, `requireActiveSubscription`, and `isFeatureEnabled`.
+- Updated `e2e/billing.spec.ts` with executable access-control and webhook signature tests.
+
+### Razorpay Sandbox
+- Real Razorpay sandbox transactions remain **pending** (external Razorpay test credentials not configured in this environment). Test mode remains the default.

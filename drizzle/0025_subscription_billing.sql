@@ -168,15 +168,15 @@ ALTER TABLE "usage_records" ADD CONSTRAINT "usage_records_organisation_id_organi
 -- Indexes
 CREATE UNIQUE INDEX "subscription_plans_code_version_uq" ON "subscription_plans" USING btree ("code","version");
 CREATE INDEX "subscription_plans_status_idx" ON "subscription_plans" USING btree ("status");
-CREATE UNIQUE INDEX "org_subscriptions_org_active_uq" ON "organisation_subscriptions" USING btree ("organisation_id") WHERE "organisation_subscriptions"."status" = 'active';
+CREATE UNIQUE INDEX "org_subscriptions_org_active_uq" ON "organisation_subscriptions" USING btree ("organisation_id") WHERE "status" = 'active';
 CREATE INDEX "org_subscriptions_org_idx" ON "organisation_subscriptions" USING btree ("organisation_id");
 CREATE INDEX "org_subscriptions_status_idx" ON "organisation_subscriptions" USING btree ("status");
 CREATE INDEX "org_subscriptions_provider_idx" ON "organisation_subscriptions" USING btree ("provider_subscription_id");
-CREATE UNIQUE INDEX "subscription_items_provider_uq" ON "subscription_items" USING btree ("provider_item_id") WHERE "subscription_items"."provider_item_id" is not null;
+CREATE UNIQUE INDEX "subscription_items_provider_uq" ON "subscription_items" USING btree ("provider_item_id") WHERE "provider_item_id" is not null;
 CREATE INDEX "subscription_items_subscription_idx" ON "subscription_items" USING btree ("subscription_id");
 CREATE UNIQUE INDEX "billing_customers_org_provider_uq" ON "billing_customers" USING btree ("organisation_id","provider");
 CREATE UNIQUE INDEX "billing_customers_provider_customer_uq" ON "billing_customers" USING btree ("provider","provider_customer_id");
-CREATE UNIQUE INDEX "billing_invoices_provider_uq" ON "billing_invoices" USING btree ("provider_invoice_id") WHERE "billing_invoices"."provider_invoice_id" is not null;
+CREATE UNIQUE INDEX "billing_invoices_provider_uq" ON "billing_invoices" USING btree ("provider_invoice_id") WHERE "provider_invoice_id" is not null;
 CREATE UNIQUE INDEX "billing_invoices_number_uq" ON "billing_invoices" USING btree ("invoice_number");
 CREATE INDEX "billing_invoices_org_idx" ON "billing_invoices" USING btree ("organisation_id");
 CREATE INDEX "billing_invoices_subscription_idx" ON "billing_invoices" USING btree ("subscription_id");
@@ -220,10 +220,18 @@ CREATE POLICY "organisation_subscriptions_tenant_isolation" ON "organisation_sub
 CREATE POLICY "subscription_items_tenant_isolation" ON "subscription_items"
   FOR ALL TO meptor_app
   USING (
-    organisation_subscriptions.organisation_id = public.app_current_org_id()
+    EXISTS (
+      SELECT 1 FROM organisation_subscriptions os
+      WHERE os.id = subscription_items.subscription_id
+        AND os.organisation_id = public.app_current_org_id()
+    )
   )
   WITH CHECK (
-    organisation_subscriptions.organisation_id = public.app_current_org_id()
+    EXISTS (
+      SELECT 1 FROM organisation_subscriptions os
+      WHERE os.id = subscription_items.subscription_id
+        AND os.organisation_id = public.app_current_org_id()
+    )
   );
 
 CREATE POLICY "billing_customers_tenant_isolation" ON "billing_customers"
