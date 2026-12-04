@@ -123,8 +123,29 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   await expect(page.getByRole("button",{name:"Set up authenticator"})).toBeVisible()
 })
 
-test("empty database shows a helpful empty state", async ({ page }) => {
+async function ensureAdmin(page: Page) {
+  await page.goto("/setup")
+  if (await page.locator("#token").isVisible().catch(() => false)) {
+    await page.fill("#token", SETUP_TOKEN)
+    await page.fill("#name", "E2E Admin")
+    await page.fill("#email", ADMIN.email)
+    await page.fill("#password", ADMIN.password)
+    await page.fill("#confirm", ADMIN.password)
+    await page.click("button[type=submit]")
+    await expect(page.getByText("Administrator created")).toBeVisible()
+  }
   await login(page, ADMIN)
+  if (!(await page.getByRole("heading", { name: "Dashboard" }).isVisible().catch(() => false))) {
+    await page.goto("/onboarding")
+    await page.locator("#org-name").fill("E2E Default Org")
+    await page.locator("#org-slug").fill("e2e-default-org")
+    await page.getByRole("button", { name: /create organisation/i }).click()
+    await page.waitForURL("/", { timeout: 60_000 })
+  }
+}
+
+test("empty database shows a helpful empty state", async ({ page }) => {
+  await ensureAdmin(page)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   await expect(page.getByText("No data yet")).toBeVisible()
   await expect(page.getByRole("link", { name: "Upload an Excel file" })).toBeVisible()

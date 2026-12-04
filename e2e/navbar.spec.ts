@@ -10,14 +10,23 @@ const SHOTS = process.env.NAVBAR_SHOTS // optional folder for review screenshots
 
 async function ensureAdmin(page: Page) {
   await page.goto("/setup")
-  if (!(await page.locator("#token").isVisible().catch(() => false))) return
-  await page.fill("#token", SETUP_TOKEN)
-  await page.fill("#name", "E2E Admin")
-  await page.fill("#email", ADMIN.email)
-  await page.fill("#password", ADMIN.password)
-  await page.fill("#confirm", ADMIN.password)
-  await page.click("button[type=submit]")
-  await expect(page.getByText("Administrator created")).toBeVisible()
+  if (await page.locator("#token").isVisible().catch(() => false)) {
+    await page.fill("#token", SETUP_TOKEN)
+    await page.fill("#name", "E2E Admin")
+    await page.fill("#email", ADMIN.email)
+    await page.fill("#password", ADMIN.password)
+    await page.fill("#confirm", ADMIN.password)
+    await page.click("button[type=submit]")
+    await expect(page.getByText("Administrator created")).toBeVisible()
+  }
+  await login(page)
+  if (!(await page.getByRole("heading", { name: "Dashboard" }).isVisible().catch(() => false))) {
+    await page.goto("/onboarding")
+    await page.locator("#org-name").fill("E2E Default Org")
+    await page.locator("#org-slug").fill("e2e-default-org")
+    await page.getByRole("button", { name: /create organisation/i }).click()
+    await page.waitForURL("/", { timeout: 60_000 })
+  }
 }
 
 async function login(page: Page) {
@@ -47,6 +56,7 @@ test("breadcrumb shows the module and page", async ({ page }) => {
 })
 
 test("search palette opens with Ctrl+K and sends the query to the chosen list", async ({ page }) => {
+  await ensureAdmin(page)
   await login(page)
   // A lead to find (the lead list shows its table only when there is data).
   await page.goto("/candidates/new")

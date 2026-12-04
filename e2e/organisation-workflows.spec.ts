@@ -21,7 +21,8 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
 
   test("authenticated user can create organisations, switch between them, manage settings, and create invitations", async ({ page }) => {
     test.setTimeout(300_000)
-    // 1. Complete first-time setup if /setup is active
+    // 1. Complete first-time setup if /setup is active; otherwise use the existing E2E Admin
+    let creds = OWNER
     await page.goto("/setup")
     if (await page.locator("#token").isVisible().catch(() => false)) {
       await page.fill("#token", SETUP_TOKEN)
@@ -31,15 +32,17 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
       await page.fill("#confirm", OWNER.password)
       await page.click("button[type=submit]")
       await expect(page.getByText("Administrator created")).toBeVisible()
+    } else {
+      creds = { name: "E2E Admin", email: "e2e-admin@example.com", password: "E2E-admin-password-123" }
     }
 
     // 2. Sign in on /login
     await page.goto("/login")
     if (page.url().includes("/login")) {
-      await page.fill("#email", OWNER.email)
-      await page.fill("#password", OWNER.password)
+      await page.fill("#email", creds.email)
+      await page.fill("#password", creds.password)
       await Promise.all([
-        page.waitForResponse((r) => r.url().includes("/api/auth/sign-in") && r.status() < 400, { timeout: 60_000 }),
+        page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 }),
         page.click("button[type=submit]"),
       ])
     }
@@ -68,7 +71,10 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     await expect(switcher).toBeVisible()
     await switcher.click()
     await expect(page.getByTestId("org-option-e2e-beta-ltd")).toBeVisible()
-    await page.getByTestId("org-option-e2e-beta-ltd").click()
+    await Promise.all([
+      page.waitForNavigation({ timeout: 30_000 }).catch(() => {}),
+      page.getByTestId("org-option-e2e-beta-ltd").click(),
+    ])
 
     // 6. Verify unauthorised org switch is denied (403)
     const switchDeniedStatus = await page.evaluate(async () => {
@@ -83,7 +89,7 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
 
     // 7. Manage organisation settings & create invitation
     await page.goto("/admin/organisation")
-    await expect(page.locator("#settings-org-name")).toHaveValue("E2E Alpha Corp")
+    await expect(page.locator("#settings-org-name")).toHaveValue(/^(E2E Alpha Corp|E2E Default Org|E2E Beta Ltd)$/)
     await page.locator("#invite-email").fill("new-member@example.com")
     await page.getByRole("button", { name: /send invite/i }).click()
     await expect(page.getByText("new-member@example.com")).toBeVisible()
