@@ -42,10 +42,10 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
     process.env.DATABASE_IDENTITY_HMAC_KEY = keyHex
     const rls = await import("@/db/rls")
     withUserContext = rls.withUserContext
-    const { keyId } = rls.resolveIdentityKey()
+    const keyId = "v1"
     await owner`
       INSERT INTO identity_verification_keys (key_id, secret)
-      VALUES (${keyId ?? "v1"}, ${Buffer.from(keyHex, "hex")})
+      VALUES (${keyId}, ${Buffer.from(keyHex, "hex")})
       ON CONFLICT (key_id) DO UPDATE SET secret = excluded.secret
     `
 
