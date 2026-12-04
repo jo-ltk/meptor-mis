@@ -13,6 +13,8 @@ describe("Test Payment Adapter", () => {
       organisationId: "org-123",
       planId: "plan-123",
       customerEmail: "test@example.com",
+      successUrl: "https://example.com/success",
+      cancelUrl: "https://example.com/cancel",
     })
 
     expect(result.sessionId).toBeDefined()
@@ -34,11 +36,9 @@ describe("Test Payment Adapter", () => {
   it("should create a test subscription", async () => {
     adapter = new TestPaymentAdapter()
     const result = await adapter.createSubscription({
-      organisationId: "org-123",
+      customerId: "cust-123",
       planId: "plan-123",
-      planCode: "pro",
       trialDays: 14,
-      metadata: {},
     })
 
     expect(result.subscriptionId).toBeDefined()
@@ -52,7 +52,6 @@ describe("Test Payment Adapter", () => {
     adapter = new TestPaymentAdapter()
     await adapter.cancelSubscription({
       providerSubscriptionId: "sub-123",
-      cancelAtPeriodEnd: true,
     })
 
     // Should not throw
@@ -61,11 +60,7 @@ describe("Test Payment Adapter", () => {
 
   it("should always return true for signature verification in test mode", () => {
     adapter = new TestPaymentAdapter()
-    const result = adapter.verifyWebhookSignature(
-      '{"test": "data"}',
-      "test-signature",
-      {}
-    )
+    const result = adapter.verifyWebhookSignature()
 
     expect(result).toBe(true)
   })

@@ -225,7 +225,7 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
  * Returns a test adapter by default.
  * Production configuration should specify the real provider.
  */
-export function getPaymentProviderAdapter(): PaymentProviderAdapter {
+export async function getPaymentProviderAdapter(): Promise<PaymentProviderAdapter> {
   const provider = (process.env.PAYMENT_PROVIDER as PaymentProvider) || "test"
 
   switch (provider) {
@@ -236,7 +236,7 @@ export function getPaymentProviderAdapter(): PaymentProviderAdapter {
       throw new Error("Stripe adapter not yet implemented. Stripe is invite-only for new Indian businesses.")
     case "razorpay":
       // Dynamically import Razorpay adapter to avoid loading it unless needed
-      const { getRazorpayAdapter } = require("./razorpay-adapter")
+      const { getRazorpayAdapter } = await import("./razorpay-adapter")
       const razorpayAdapter = getRazorpayAdapter()
       if (!razorpayAdapter) {
         throw new Error("Razorpay credentials not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.")

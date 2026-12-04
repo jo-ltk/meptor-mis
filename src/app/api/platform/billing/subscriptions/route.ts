@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const db = getDb()
 
     // Build query with filters
-    let conditions = []
+    const conditions = []
 
     if (status) {
       conditions.push(eq(organisationSubscriptions.status, status))

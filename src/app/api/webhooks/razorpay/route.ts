@@ -21,6 +21,7 @@
  * - payment.captured
  * - payment.failed
  */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server"
 import { getDb } from "@/db"
 import {
@@ -30,7 +31,7 @@ import {
   billingPayments,
   billingInvoices,
 } from "@/db/schema"
-import { eq, desc } from "drizzle-orm"
+import { eq, desc, and } from "drizzle-orm"
 import { getRazorpayAdapter } from "@/lib/billing"
 
 export async function POST(request: NextRequest) {
@@ -302,13 +303,115 @@ async function handleSubscriptionCompleted(db: ReturnType<typeof getDb>, subscri
 }
 
 async function handlePaymentCaptured(db: ReturnType<typeof getDb>, payment: any) {
-  // Find invoice by payment ID (stored in metadata or a separate mapping)
-  // For now, we'll create a payment record without invoice mapping
-  // In production, you would look up the invoice from the subscription
+  // Razorpay payment payload includes subscription_id in the notes or directly
+  // We need to find the internal subscription by provider subscription ID
+  const providerSubscriptionId = payment.subscription_id || payment.notes?.subscription_id
+
+  if (!providerSubscriptionId) {
+    console.error("Payment captured without subscription_id:", payment.id)
+    return
+  }
+
+  // Find the internal subscription
+  const [internalSub] = await db
+    .select()
+    .from(organisationSubscriptions)
+    .where(eq(organisationSubscriptions.providerSubscriptionId, providerSubscriptionId))
+    .limit(1)
+
+  if (!internalSub) {
+    console.error("No internal subscription found for payment:", payment.id, "subscription:", providerSubscriptionId)
+    return
+  }
+
+  // Find the invoice for this subscription and billing period
+  // Razorpay may include invoice_id in the payment payload
+  const providerInvoiceId = payment.invoice_id || payment.notes?.invoice_id
+
+  let invoiceId: string
+  if (providerInvoiceId) {
+    // Try to find existing invoice by provider invoice ID
+    const [existingInvoice] = await db
+      .select()
+      .from(billingInvoices)
+      .where(eq(billingInvoices.providerInvoiceId, providerInvoiceId))
+      .limit(1)
+
+    if (existingInvoice) {
+      invoiceId = existingInvoice.id
+      // Update invoice status to paid
+      await db
+        .update(billingInvoices)
+        .set({ status: "paid", updatedAt: new Date() })
+        .where(eq(billingInvoices.id, invoiceId))
+    } else {
+      // Create a new invoice
+      const [newInvoice] = await db
+        .insert(billingInvoices)
+        .values({
+          organisationId: internalSub.organisationId,
+          subscriptionId: internalSub.id,
+          providerInvoiceId,
+          invoiceNumber: `INV-${Date.now()}`,
+          status: "paid",
+          subtotalMinor: payment.amount,
+          taxMinor: 0,
+          totalMinor: payment.amount,
+          currency: payment.currency,
+          periodStart: internalSub.currentPeriodStart ? new Date(internalSub.currentPeriodStart) : new Date(),
+          periodEnd: internalSub.currentPeriodEnd ? new Date(internalSub.currentPeriodEnd) : new Date(),
+          dueDate: new Date(),
+        })
+        .returning()
+      invoiceId = newInvoice.id
+    }
+  } else {
+    // No invoice ID in payment - try to find or create an invoice for the current period
+    const [existingInvoice] = await db
+      .select()
+      .from(billingInvoices)
+      .where(
+        and(
+          eq(billingInvoices.subscriptionId, internalSub.id),
+          eq(billingInvoices.status, "open")
+        )
+      )
+      .orderBy(desc(billingInvoices.createdAt))
+      .limit(1)
+
+    if (existingInvoice) {
+      invoiceId = existingInvoice.id
+      await db
+        .update(billingInvoices)
+        .set({ status: "paid", updatedAt: new Date() })
+        .where(eq(billingInvoices.id, invoiceId))
+    } else {
+      // Create a new invoice
+      const [newInvoice] = await db
+        .insert(billingInvoices)
+        .values({
+          organisationId: internalSub.organisationId,
+          subscriptionId: internalSub.id,
+          invoiceNumber: `INV-${Date.now()}`,
+          status: "paid",
+          subtotalMinor: payment.amount,
+          taxMinor: 0,
+          totalMinor: payment.amount,
+          currency: payment.currency,
+          periodStart: internalSub.currentPeriodStart ? new Date(internalSub.currentPeriodStart) : new Date(),
+          periodEnd: internalSub.currentPeriodEnd ? new Date(internalSub.currentPeriodEnd) : new Date(),
+          dueDate: new Date(),
+        })
+        .returning()
+      invoiceId = newInvoice.id
+    }
+  }
+
+  // Create the payment record
   await db.insert(billingPayments).values({
     provider: "razorpay",
-    organisationId: "", // Would need to look up from invoice
-    invoiceId: "", // Would need to look up
+    organisationId: internalSub.organisationId,
+    invoiceId,
     providerPaymentId: payment.id,
     amountMinor: payment.amount,
     currency: payment.currency,
@@ -320,10 +423,102 @@ async function handlePaymentCaptured(db: ReturnType<typeof getDb>, payment: any)
 
 async function handlePaymentFailed(db: ReturnType<typeof getDb>, payment: any) {
   // Record failed payment
+  const providerSubscriptionId = payment.subscription_id || payment.notes?.subscription_id
+
+  if (!providerSubscriptionId) {
+    console.error("Payment failed without subscription_id:", payment.id)
+    return
+  }
+
+  // Find the internal subscription
+  const [internalSub] = await db
+    .select()
+    .from(organisationSubscriptions)
+    .where(eq(organisationSubscriptions.providerSubscriptionId, providerSubscriptionId))
+    .limit(1)
+
+  if (!internalSub) {
+    console.error("No internal subscription found for payment:", payment.id, "subscription:", providerSubscriptionId)
+    return
+  }
+
+  // Find or create an invoice for this payment
+  const providerInvoiceId = payment.invoice_id || payment.notes?.invoice_id
+  let invoiceId: string
+
+  if (providerInvoiceId) {
+    const [existingInvoice] = await db
+      .select()
+      .from(billingInvoices)
+      .where(eq(billingInvoices.providerInvoiceId, providerInvoiceId))
+      .limit(1)
+
+    if (existingInvoice) {
+      invoiceId = existingInvoice.id
+      await db
+        .update(billingInvoices)
+        .set({ status: "open", updatedAt: new Date() })
+        .where(eq(billingInvoices.id, invoiceId))
+    } else {
+      const [newInvoice] = await db
+        .insert(billingInvoices)
+        .values({
+          organisationId: internalSub.organisationId,
+          subscriptionId: internalSub.id,
+          providerInvoiceId,
+          invoiceNumber: `INV-${Date.now()}`,
+          status: "open",
+          subtotalMinor: payment.amount,
+          taxMinor: 0,
+          totalMinor: payment.amount,
+          currency: payment.currency,
+          periodStart: internalSub.currentPeriodStart ? new Date(internalSub.currentPeriodStart) : new Date(),
+          periodEnd: internalSub.currentPeriodEnd ? new Date(internalSub.currentPeriodEnd) : new Date(),
+          dueDate: new Date(),
+        })
+        .returning()
+      invoiceId = newInvoice.id
+    }
+  } else {
+    const [existingInvoice] = await db
+      .select()
+      .from(billingInvoices)
+      .where(
+        and(
+          eq(billingInvoices.subscriptionId, internalSub.id),
+          eq(billingInvoices.status, "open")
+        )
+      )
+      .orderBy(desc(billingInvoices.createdAt))
+      .limit(1)
+
+    if (existingInvoice) {
+      invoiceId = existingInvoice.id
+    } else {
+      const [newInvoice] = await db
+        .insert(billingInvoices)
+        .values({
+          organisationId: internalSub.organisationId,
+          subscriptionId: internalSub.id,
+          invoiceNumber: `INV-${Date.now()}`,
+          status: "open",
+          subtotalMinor: payment.amount,
+          taxMinor: 0,
+          totalMinor: payment.amount,
+          currency: payment.currency,
+          periodStart: internalSub.currentPeriodStart ? new Date(internalSub.currentPeriodStart) : new Date(),
+          periodEnd: internalSub.currentPeriodEnd ? new Date(internalSub.currentPeriodEnd) : new Date(),
+          dueDate: new Date(),
+        })
+        .returning()
+      invoiceId = newInvoice.id
+    }
+  }
+
   await db.insert(billingPayments).values({
     provider: "razorpay",
-    organisationId: "", // Would need to look up
-    invoiceId: "", // Would need to look up
+    organisationId: internalSub.organisationId,
+    invoiceId,
     providerPaymentId: payment.id,
     amountMinor: payment.amount,
     currency: payment.currency,

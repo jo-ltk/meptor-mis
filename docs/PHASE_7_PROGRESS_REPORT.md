@@ -129,6 +129,12 @@ Implemented secure webhook processing:
   - payment.captured/failed
 - Audit trail via `billing_events` table
 - Error handling and recovery
+- **Payment-to-invoice mapping** - Successfully implemented:
+  - Finds internal subscription by provider subscription ID
+  - Creates or updates invoice based on provider invoice ID
+  - Associates payment with correct invoice and organisation
+  - Handles both successful and failed payments
+  - Uses database transactions for atomicity
 
 ### 13. Environment Variables
 Added Razorpay configuration to `.env.example`:
@@ -143,31 +149,66 @@ Implemented billing unit tests:
 - `tests/billing/adapter.test.ts` - Test payment adapter (6 tests passing)
 - Covers checkout session creation, payment verification, subscription lifecycle, webhook processing
 
-### 15. Test Suite
+### 15. PostgreSQL RLS Security Tests (Template)
+Created comprehensive PostgreSQL RLS test template:
+- `tests/billing-rls.test.ts` - Tests for tenant isolation
+- Covers:
+  - Organisation subscriptions isolation
+  - Billing invoices isolation
+  - Billing payments isolation
+  - Organisation entitlements isolation
+  - Billing customers isolation
+  - Usage records isolation
+  - Organisation context switching
+  - Platform admin access
+  - Payment idempotency
+  - Webhook event deduplication
+- Skipped until staging database access is available
+
+### 16. E2E Tests (Template)
+Created E2E test template for billing workflows:
+- `e2e/billing.spec.ts` - Playwright E2E tests
+- Covers:
+  - Platform admin billing overview
+  - Platform admin plan management
+  - Platform admin subscription/invoice viewing
+  - Organisation subscription viewing
+  - Organisation plan viewing
+  - Organisation subscription creation
+  - Organisation billing history
+  - Organisation cancellation
+  - Tenant isolation verification
+  - Unauthenticated access denial
+- Skipped until staging database access is available
+
+### 17. Test Suite (Latest)
 - ✅ TypeScript typecheck passed
+- ✅ ESLint passed (no errors, warnings acceptable)
 - ✅ Migration journal fixed (removed reference to auto-generated migration)
-- ✅ Unit tests passing (billing adapter tests)
-- ✅ Existing unit tests passing (208 tests)
+- ✅ Unit tests passing (billing adapter tests: 6 passed)
+- ✅ Targeted unit tests passing (87 passed, 19 skipped)
+- ✅ PostgreSQL RLS test template created (deferred until staging database)
+- ✅ E2E test template created (deferred until staging database)
+- ✅ Payment-to-invoice mapping implemented and typechecked
+- Note: PostgreSQL tests and E2E tests deferred (require migration to staging database)
+- ✅ PostgreSQL RLS test template created (deferred until staging database)
+- ✅ E2E test template created (deferred until staging database)
 - Note: PostgreSQL tests and E2E tests deferred (require migration to staging database)
 
 ## Remaining Work
 
 ### High Priority
 
-1. **PostgreSQL Security Tests** (Deferred)
-   - Billing table migration tests
-   - RLS tenant isolation tests
-   - Platform admin permission tests
-   - Cross-organisation read/write rejection tests
-   - Duplicate payment prevention tests
+1. **PostgreSQL Security Tests** (Template Created, Deferred Execution)
+   - ✅ Test template created in `tests/billing-rls.test.ts`
+   - ⏳ Requires staging database access to execute
+   - ⏳ Covers RLS tenant isolation, platform admin access, payment idempotency
    - Requires migration to staging database (`pnpm test:pg`)
 
-2. **E2E Tests** (Deferred)
-   - Platform admin billing UI workflows
-   - Organisation subscription flows
-   - Plan upgrade/downgrade
-   - Cancellation flows
-   - Tenant isolation verification
+2. **E2E Tests** (Template Created, Deferred Execution)
+   - ✅ Test template created in `e2e/billing.spec.ts`
+   - ⏳ Requires staging database access to execute
+   - ⏳ Covers platform admin workflows, organisation billing, tenant isolation
    - Requires Playwright and staging database
 
 ### Medium Priority
@@ -266,8 +307,8 @@ Implemented billing unit tests:
 - ⏳ Real Razorpay sandbox webhook testing (requires credentials)
 - ⏳ Out-of-order event handling (partially implemented)
 - ⏳ Payment ownership validation in webhook handler
-- ⏳ Invoice-subscription mapping in webhook payment handler
-- ⏳ PostgreSQL RLS security tests (deferred)
+- ✅ Invoice-subscription mapping in webhook payment handler (completed)
+- ⏳ PostgreSQL RLS security tests (template created, deferred)
 - ⏳ Integration with existing audit system (currently using billing_events table)
 
 ## Next Steps

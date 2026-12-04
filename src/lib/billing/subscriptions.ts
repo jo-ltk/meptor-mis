@@ -95,7 +95,7 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
     throw new Error("Plan not found")
   }
 
-  const adapter = getPaymentProviderAdapter()
+  const adapter = await getPaymentProviderAdapter()
 
   // Create or get billing customer
   const customer = await getOrCreateBillingCustomer(orgId, user?.email)
@@ -159,7 +159,7 @@ export async function cancelSubscription(organisationId: string, cancelAtPeriodE
     throw new Error("No active subscription found")
   }
 
-  const adapter = getPaymentProviderAdapter()
+  const adapter = await getPaymentProviderAdapter()
 
   if (subscription.providerSubscriptionId) {
     await adapter.cancelSubscription({
@@ -204,7 +204,7 @@ export async function cancelSubscription(organisationId: string, cancelAtPeriodE
  * Get or create a billing customer for an organisation.
  */
 async function getOrCreateBillingCustomer(organisationId: string, email: string | null | undefined) {
-  const adapter = getPaymentProviderAdapter()
+  const adapter = await getPaymentProviderAdapter()
 
   // Check if customer already exists
   const existing = await getDb()
