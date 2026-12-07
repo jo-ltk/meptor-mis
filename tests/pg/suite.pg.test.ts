@@ -35,6 +35,7 @@ import { clientMisSuite } from "./client-mis.suite"
 import { appUrl, checkTargets, ensureVerified, ownerUrl } from "./env"
 import { legacySuite } from "./legacy.suite"
 import { migrationSuite } from "./migrations.suite"
+import { onboardingSuite } from "./onboarding.suite"
 import { recruitmentSuite } from "./recruitment.suite"
 import { rehearsalSuite } from "./rehearsal.suite"
 import { rlsSuite } from "./rls.suite"
@@ -73,6 +74,7 @@ if (problems.length) {
       await ensureVerified()
     })
     migrationSuite()
+    onboardingSuite()
     rehearsalSuite()
     rlsSuite()
     legacySuite()

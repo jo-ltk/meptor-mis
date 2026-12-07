@@ -13,7 +13,7 @@ import fs from "node:fs"
 
 test.describe.configure({ mode: "serial" })
 
-const ORIGIN = "http://localhost:3003"
+const ORIGIN = process.env.E2E_BASE_URL || "http://localhost:3003"
 const COOKIE = "mis-pg.session_token"
 const PW = (n: string) => `PG-${n}-password-123`
 const U = {
@@ -210,6 +210,12 @@ test("admin creates manager, two employees and a user to ban (real create-user +
   for (const [who, role] of [[U.manager, "manager"], [U.employee, "employee"], [U.employee2, "employee"], [U.banned, "viewer"]] as const) {
     const r = await page.request.post("/api/auth/admin/create-user", { data: { email: who.email, password: who.password, name: who.name, role }, headers: { origin: ORIGIN } })
     expect(r.ok(), `create ${role}`).toBeTruthy()
+    // Creating a sign-in does not place the user in a tenant. Members join the administrator's organisation (the real app does this
+    // through an invitation); without it they are sent to /onboarding, which would make the role-matrix tests below meaningless.
+    await owner`insert into organisation_members (organisation_id, user_id, role, is_default)
+      select m.organisation_id, u.id, ${role}, true
+      from "user" u, (select om.organisation_id from organisation_members om join "user" a on a.id = om.user_id where a.email = ${U.admin.email} limit 1) m
+      where u.email = ${who.email} on conflict do nothing`
   }
   // Whole user directory is visible to the administrator through meptor_app (RLS user_directory_select, signed-in context).
   await page.goto("/admin/users")
@@ -241,6 +247,27 @@ test("User management UI under real roles: add, duplicate, role change, password
     await page.getByRole("button", { name: "Create user" }).click()
   }
   await add(ui.email)
+  // "Add user" creates the sign-in plus a pending invitation; there is no organisation membership until the invitation is accepted.
+  const link = page.locator("#u-link")
+  await expect(link).toBeVisible()
+  const acceptUrl = await link.inputValue()
+  const token = new URL(acceptUrl, ORIGIN).searchParams.get("token")
+  expect(token).toBeTruthy()
+  await page.getByRole("button", { name: "Done" }).click()
+  const inv = await owner`select i.role, i.status from organisation_invitations i where i.email=${ui.email}`
+  expect(inv).toHaveLength(1)
+  expect(inv[0]).toMatchObject({ role: "viewer", status: "pending" })
+  expect(await owner`select m.id from organisation_members m join "user" u on u.id = m.user_id where u.email=${ui.email}`).toHaveLength(0)
+  // The invitee signs in and accepts: that creates the membership with the invited role.
+  await logoutViaApi(page)
+  await login(page, { email: ui.email, password: ui.password })
+  const accepted = await page.request.post("/api/organisations/invitations/accept", { data: { token }, headers: { origin: ORIGIN } })
+  expect(accepted.ok(), "accept invitation").toBeTruthy()
+  const mem = await owner`select m.role from organisation_members m join "user" u on u.id = m.user_id where u.email=${ui.email}`
+  expect(mem).toEqual([{ role: "viewer" }])
+  await logoutViaApi(page)
+  await login(page, U.admin)
+  await page.goto("/admin/users")
   await expect(page.getByText(ui.email, { exact: true })).toBeVisible()
   // Duplicate e-mail is refused (the lookup runs under the admin's verified context).
   await add(ui.email)
@@ -596,4 +623,40 @@ test("financial append-only protection holds through the real role", async () =>
   // UPDATE is refused too (no column privilege other than id; the _lock policy blocks even that).
   await expect(app.unsafe(`update bd_invoices set status='Void'`)).rejects.toThrow()
   await expect(app.unsafe(`update bd_payments set amount_minor = 1`)).rejects.toThrow()
+})
+
+test("onboarding: a signed-in user without an organisation is redirected, can create one, and cannot loop", async ({ page }) => {
+  const newcomer = { email: "pg-newcomer@example.com", password: PW("newcomer"), name: "PG Newcomer" }
+  await login(page, U.admin)
+  const made = await page.request.post("/api/auth/admin/create-user", { data: { ...newcomer, role: "viewer" }, headers: { origin: ORIGIN } })
+  expect(made.ok(), "create newcomer").toBeTruthy()
+  await logoutViaApi(page)
+  await login(page, newcomer)
+  // Every organisation-scoped page sends the user to onboarding instead of an error page.
+  for (const path of ["/", "/candidates", "/business-development", "/invoices"]) {
+    await page.goto(path)
+    await expect(page).toHaveURL(/\/onboarding$/)
+    await expect(page.getByText(/Something went wrong|Application error|Internal Server Error/)).toHaveCount(0)
+  }
+  // Organisation-scoped APIs refuse (no tenant), they do not crash.
+  const api = await page.request.get("/api/imports/00000000-0000-4000-8000-000000000000/file")
+  expect([401, 403, 404]).toContain(api.status())
+  await page.locator("#org-name").fill("Newcomer Org")
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/organisations" && r.request().method() === "POST")
+  await page.getByRole("button", { name: /create organisation/i }).click()
+  const createdRes = await created
+  expect(createdRes.status(), `create organisation: ${(await createdRes.text().catch(() => "")).slice(0, 200)}`).toBe(201)
+  await page.waitForURL((u) => u.pathname === "/", { timeout: 60_000 })
+  // With an organisation, onboarding bounces back to the dashboard (no loop) and the user owns the new organisation with defaults.
+  await page.goto("/onboarding")
+  await expect(page).toHaveURL(/\/$/)
+  const rows = await owner`select om.role, (select count(*)::int from stage_definitions s where s.organisation_id = om.organisation_id) as stages
+    from organisation_members om join "user" u on u.id = om.user_id where u.email = ${newcomer.email}`
+  expect(rows).toHaveLength(1)
+  expect(rows[0].role).toBe("owner")
+  expect(rows[0].stages).toBeGreaterThan(0)
+  // Signed-out visitors go to the sign-in page, not an error (sign-out itself is covered by its own test).
+  await page.context().clearCookies()
+  await page.goto("/onboarding")
+  await expect(page).toHaveURL(/\/login/)
 })

@@ -10,21 +10,7 @@
  * The test file is provided as a template for future security validation.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest"
-import { getDb } from "@/db"
-import {
-  subscriptionPlans,
-  organisationSubscriptions,
-  subscriptionItems,
-  billingCustomers,
-  billingInvoices,
-  billingPayments,
-  billingEvents,
-  billingWebhookEvents,
-  organisationEntitlements,
-  usageRecords,
-} from "@/db/schema"
-import { eq } from "drizzle-orm"
+import { describe, it, beforeAll, afterAll } from "vitest"
 
 describe.skip("Billing RLS Tenant Isolation", () => {
   let orgA: string

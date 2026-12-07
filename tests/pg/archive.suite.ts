@@ -97,7 +97,7 @@ export function archiveSuite() {
       // Archived records stay readable for the detail sheet, flagged as archived.
       const detail = await leads.getLeadDetail(ids.a)
       expect(detail).toMatchObject({ ok: true, data: { lead: { archived: true, archiveReason: "Duplicate entry" } } })
-      expect((await leads.listArchivedLeads()).ok && (await leads.listArchivedLeads() as { ok: true; data: { id: string }[] }).data.map((l) => l.id)).toContain(ids.a)
+      expect((await leads.listArchivedLeads()).ok && (await leads.listArchivedLeads() as { ok: true; data: { rows: { id: string }[] } }).data.rows.map((l) => l.id)).toContain(ids.a)
     })
 
     it("an archived record cannot be archived twice or edited", async () => {

@@ -119,7 +119,7 @@ export function rehearsalSuite() {
       await migrate(dbOf(), { migrationsFolder: migrationsDir })
       const [{ n }] = await owner`select count(*)::int as n from drizzle.__drizzle_migrations`
       expect(n).toBe(journal.entries.length)
-      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults", "0022_organisation_invitations", "0023_organisation_integrations", "0024_organisation_invitations_permissive_rls", "0025_subscription_billing"])
+      expect(journal.entries.slice(PROD_IDX + 1).map((e) => e.tag)).toEqual(["0015_bd_invoice_corrections", "0016_client_mis", "0017_organisation_foundation", "0018_session_active_org", "0019_organisation_backfill", "0020_tenant_rls_isolation", "0021_remove_org_fallback_and_defaults", "0022_organisation_invitations", "0023_organisation_integrations", "0024_organisation_invitations_permissive_rls", "0025_subscription_billing", "0026_organisation_onboarding_functions", "0027_organisation_integrations_permissive_rls", "0028_webhook_privileged_functions", "0029_platform_admin_privileged_functions", "0030_billing_tables_rls_and_least_privilege", "0031_revoke_public_security_definer_execute", "0032_app_rate_limits", "0033_subscription_current_uniqueness", "0034_webhook_apply_subscription_charged_update_period", "0035_org_scoped_config_uniqueness", "0036_keyset_pagination_indexes", "0037_seed_organisation_defaults_function", "0038_org_scoped_business_keys_and_settings", "0039_user_directory_tenant_scope", "0040_foreign_key_lookup_indexes", "0041_organisation_invitations_one_pending_per_email"])
     })
 
     it("re-runs the production grants script after the migration", async () => {
@@ -154,11 +154,10 @@ export function rehearsalSuite() {
       expect(g).toEqual({ s: true, i: true, u: true, d: true, t: false, a: false })
       const noRls = await owner`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`
       expect(noRls.map((r) => r.relname).sort()).toEqual([
-        "billing_events",
         "billing_webhook_events",
         "identity_verification_keys",
         "subscription_plans",
-      ]) // 04-verify.sql check 2: privilege-protected / platform-global, no RLS by design
+      ]) // 04-verify.sql check 2: privilege-protected / platform-global, no RLS by design. billing_events now RLS-isolated (P9-DB-001); billing_webhook_events least-privilege (P9-DB-003); subscription_plans global catalogue + least-privilege (P9-DB-004).
       const owners = await owner`select distinct tableowner from pg_tables where schemaname='public'`
       expect(owners.map((o) => o.tableowner)).toEqual(["meptor_migrator"]) // 04-verify.sql check 3
       const keyRead = await owner`select has_table_privilege('meptor_app','public.identity_verification_keys','SELECT') a, has_table_privilege('meptor_auth','public.identity_verification_keys','SELECT') b`

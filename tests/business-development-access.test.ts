@@ -96,7 +96,7 @@ describe("Business Development employee record isolation", () => {
     expect((await listQuotes()).map((row) => row.quote.id)).toHaveLength(1)
     expect((await listWork()).map((row) => row.work.id)).toEqual([workA.id])
     expect((await listInvoices()).map((row) => row.invoice.id)).toEqual([invoiceA.id])
-    expect(await unallocatedPayments()).toEqual([])
+    expect((await unallocatedPayments()).rows).toEqual([])
     expect((await dashboardData()).counts).toMatchObject({ new: 0, interested: 1 })
     expect((await bdReport("2026-11-01", "2026-11-30")).enquiries.received).toBe(1)
   })

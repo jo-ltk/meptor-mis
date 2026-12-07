@@ -49,11 +49,12 @@ export function legacySuite() {
       await denied(app`insert into session (id, user_id, token, expires_at) values ('x', 'pg-admin', 'forged', now() + interval '1 day')`)
     })
     it("runtime role can use the legacy business tables", async () => {
-      const token = await testIdentityToken(USERS.admin.id)
+      // settings are organisation-scoped (migration 0038): the write needs a verified organisation in the token.
+      const token = await testIdentityToken(USERS.admin.id, { orgId: "00000000-0000-4000-8000-000000000001" })
       await app.begin(async (tx) => {
         await tx`select set_config('app.identity_token', ${token}, true)`
         for (const t of LEGACY) expect(Array.isArray(await tx.unsafe(`select 1 from ${t} limit 1`))).toBe(true)
-        await tx`insert into settings (key, value) values ('pg-legacy-probe', '"1"'::jsonb)`
+        await tx`insert into settings (organisation_id, key, value) values ('00000000-0000-4000-8000-000000000001', 'pg-legacy-probe', '"1"'::jsonb)`
         await tx`delete from settings where key = 'pg-legacy-probe'`
       })
     })

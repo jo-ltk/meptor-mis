@@ -1,27 +1,31 @@
 import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { closeDb, getDb } from "@/db"
+import { closeDb, getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
-import { organisations, user } from "@/db/schema"
+import { ownerClient, ensureVerified } from "./env"
+import { user } from "@/db/schema"
 import {
   deleteOrganisationIntegration,
   listOrganisationIntegrations,
   upsertOrganisationIntegration,
 } from "@/lib/integrations"
-import { createOrganisationForUser } from "@/lib/organisation-context"
+import { createOrganisationForUser, withOrganisationContext } from "@/lib/organisation-context"
 
 describe("M2.6 platform admin & tenant-aware integrations (real PostgreSQL)", () => {
   const userAId = `m26_user_a_${randomUUID()}`
   const userBId = `m26_user_b_${randomUUID()}`
   let orgAId = ""
   let orgBId = ""
+  let owner: ReturnType<typeof ownerClient>
 
   beforeAll(async () => {
     await ensureDatabase()
-    const db = getDb()
+    await ensureVerified()
+    // The auth-owned user rows are seeded through the auth role.
+    const auth = getAuthDb()
     const now = new Date()
-    await db.insert(user).values([
+    await auth.insert(user).values([
       {
         id: userAId,
         name: "M26 User A",
@@ -41,6 +45,11 @@ describe("M2.6 platform admin & tenant-aware integrations (real PostgreSQL)", ()
         updatedAt: now,
       },
     ])
+    owner = ownerClient(1)
+    // Register the signed identity key used by withUserContext for RLS scoping.
+    const hexKey = process.env.DATABASE_IDENTITY_HMAC_KEY
+    if (!hexKey) throw new Error("DATABASE_IDENTITY_HMAC_KEY is required for PostgreSQL tests.")
+    await owner`INSERT INTO identity_verification_keys (key_id, secret) VALUES ('v1', ${Buffer.from(hexKey, "hex")}) ON CONFLICT (key_id) DO UPDATE SET secret = excluded.secret`
     const orgA = await createOrganisationForUser({
       userId: userAId,
       name: "M26 Company A",
@@ -56,38 +65,43 @@ describe("M2.6 platform admin & tenant-aware integrations (real PostgreSQL)", ()
   })
 
   afterAll(async () => {
-    const db = getDb()
-    if (orgAId) await db.delete(organisations).where(eq(organisations.id, orgAId))
-    if (orgBId) await db.delete(organisations).where(eq(organisations.id, orgBId))
-    await db.delete(user).where(eq(user.id, userAId))
-    await db.delete(user).where(eq(user.id, userBId))
+    // Cleanup uses the owner role: tenant tables are not writable by the runtime role.
+    if (orgAId) await owner`DELETE FROM organisations WHERE id = ${orgAId}`
+    if (orgBId) await owner`DELETE FROM organisations WHERE id = ${orgBId}`
+    await getAuthDb().delete(user).where(eq(user.id, userAId))
+    await getAuthDb().delete(user).where(eq(user.id, userBId))
     await closeDb()
   })
 
   it("isolates integration credentials between Company A and Company B and never returns raw secrets", async () => {
-    const savedA = await upsertOrganisationIntegration({
-      organisationId: orgAId,
-      userId: userAId,
-      userEmail: `${userAId}@example.com`,
-      provider: "resend",
-      secret: "re_company_a_secret_1111",
-    })
+    // Tenant-owned integration rows are RLS-protected: every call runs inside the verified org context.
+    const savedA = await withOrganisationContext(userAId, orgAId, () =>
+      upsertOrganisationIntegration({
+        organisationId: orgAId,
+        userId: userAId,
+        userEmail: `${userAId}@example.com`,
+        provider: "resend",
+        secret: "re_company_a_secret_1111",
+      }),
+    )
     expect(savedA.hasSecret).toBe(true)
     expect(savedA.secretHint).toBe("••••1111")
 
-    const listA = await listOrganisationIntegrations(orgAId)
-    const listB = await listOrganisationIntegrations(orgBId)
+    const listA = await withOrganisationContext(userAId, orgAId, () => listOrganisationIntegrations(orgAId))
+    const listB = await withOrganisationContext(userBId, orgBId, () => listOrganisationIntegrations(orgBId))
     expect(listA).toHaveLength(1)
     expect(listB).toHaveLength(0)
     expect(JSON.stringify(listA)).not.toContain("re_company_a_secret_1111")
 
-    const deleted = await deleteOrganisationIntegration({
-      organisationId: orgAId,
-      userId: userAId,
-      userEmail: `${userAId}@example.com`,
-      provider: "resend",
-    })
+    const deleted = await withOrganisationContext(userAId, orgAId, () =>
+      deleteOrganisationIntegration({
+        organisationId: orgAId,
+        userId: userAId,
+        userEmail: `${userAId}@example.com`,
+        provider: "resend",
+      }),
+    )
     expect(deleted).toBe(true)
-    expect(await listOrganisationIntegrations(orgAId)).toHaveLength(0)
+    expect(await withOrganisationContext(userAId, orgAId, () => listOrganisationIntegrations(orgAId))).toHaveLength(0)
   })
 })

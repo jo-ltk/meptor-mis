@@ -16,7 +16,11 @@ function findFreePort(): string {
  * Browser tests against REAL PostgreSQL (meptor_mis_test) with the restricted roles meptor_app / meptor_auth /
  * meptor_migrator. `pnpm test:e2e:pg` wipes and re-migrates that disposable database first.
  */
+// Playwright re-evaluates this file in every worker process (and again after any worker restart). Pick the port
+// once and publish it via the environment, or each worker would choose a different port than the web server uses
+// (symptom: ECONNREFUSED on 127.0.0.1:<random port> for every test).
 const port = process.env.E2E_PG_PORT || findFreePort()
+process.env.E2E_PG_PORT = port
 const baseURL = `http://127.0.0.1:${port}`
 const setupToken = process.env.E2E_SETUP_TOKEN || "pg-setup-token-not-secret"
 process.env.E2E_BASE_URL = baseURL
@@ -37,8 +41,10 @@ export default defineConfig({
     env: {
       E2E_BASE_URL: baseURL,
       E2E_SETUP_TOKEN: setupToken,
+      E2E_ALLOW_HTTP_CREATE_USER: "1", // test fixtures only; production refuses HTTP create-user
     },
     timeout: 240_000,
     reuseExistingServer: false,
   },
+  globalSetup: "./e2e/warmup.ts",
 })

@@ -1,13 +1,12 @@
 import { createHash, randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { closeDb, getDb } from "@/db"
+import { closeDb, getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
+import { ownerClient, ensureVerified } from "./env"
 import {
   organisationInvitations,
-  organisationMembers,
-  organisations,
   organisationSettings,
   session,
   user,
@@ -27,12 +26,15 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
   const slugB = `m25-company-b-${randomUUID().slice(0, 8)}`
   let orgAId = ""
   let orgBId = ""
+  let owner: ReturnType<typeof ownerClient>
 
   beforeAll(async () => {
     await ensureDatabase()
-    const db = getDb()
+    await ensureVerified()
+    // The auth-owned tables (user, session) are seeded through the auth role.
+    const auth = getAuthDb()
     const now = new Date()
-    await db.insert(user).values([
+    await auth.insert(user).values([
       {
         id: userAId,
         name: "M25 User A",
@@ -52,7 +54,7 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
         updatedAt: now,
       },
     ])
-    await db.insert(session).values({
+    await auth.insert(session).values({
       id: sessionAId,
       userId: userAId,
       token: `tok_${sessionAId}`,
@@ -60,14 +62,19 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
       createdAt: now,
       updatedAt: now,
     })
+    owner = ownerClient(1)
+    // Register the signed identity key used by withUserContext for RLS scoping.
+    const hexKey = process.env.DATABASE_IDENTITY_HMAC_KEY
+    if (!hexKey) throw new Error("DATABASE_IDENTITY_HMAC_KEY is required for PostgreSQL tests.")
+    await owner`INSERT INTO identity_verification_keys (key_id, secret) VALUES ('v1', ${Buffer.from(hexKey, "hex")}) ON CONFLICT (key_id) DO UPDATE SET secret = excluded.secret`
   })
 
   afterAll(async () => {
-    const db = getDb()
-    if (orgAId) await db.delete(organisations).where(eq(organisations.id, orgAId))
-    if (orgBId) await db.delete(organisations).where(eq(organisations.id, orgBId))
-    await db.delete(user).where(eq(user.id, userAId))
-    await db.delete(user).where(eq(user.id, userBId))
+    // Cleanup uses the owner role: tenant tables are not writable by the runtime role.
+    if (orgAId) await owner`DELETE FROM organisations WHERE id = ${orgAId}`
+    if (orgBId) await owner`DELETE FROM organisations WHERE id = ${orgBId}`
+    await getAuthDb().delete(user).where(eq(user.id, userAId))
+    await getAuthDb().delete(user).where(eq(user.id, userBId))
     await closeDb()
   })
 
@@ -82,12 +89,13 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
     expect(createdA.role).toBe("owner")
     expect(createdA.isDefault).toBe(true)
 
-    const [settings] = await getDb()
-      .select()
-      .from(organisationSettings)
-      .where(eq(organisationSettings.organisationId, orgAId))
-    expect(settings).toBeDefined()
-    expect(settings.currency).toBe("INR")
+    // The default settings row belongs to the new tenant; read it inside the verified org context.
+    const settings = await withUserContext(userAId, orgAId, (tx) =>
+      tx.select().from(organisationSettings).where(eq(organisationSettings.organisationId, orgAId)),
+    )
+    const [setting] = settings
+    expect(setting).toBeDefined()
+    expect(setting.currency).toBe("INR")
 
     await expect(
       createOrganisationForUser({
@@ -111,27 +119,16 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
       switchActiveOrganisation(sessionAId, userAId, orgBId),
     ).rejects.toThrow(OrganisationAccessError)
 
-    // Add userA to orgB, then deactivate orgB
-    await getDb().insert(organisationMembers).values({
-      organisationId: orgBId,
-      userId: userAId,
-      role: "viewer",
-      isDefault: false,
-    })
-    await getDb()
-      .update(organisations)
-      .set({ status: "suspended" })
-      .where(eq(organisations.id, orgBId))
+    // Add userA to orgB, then deactivate orgB (setup writes use the owner role).
+    await owner`INSERT INTO organisation_members (organisation_id, user_id, role, is_default) VALUES (${orgBId}, ${userAId}, 'viewer', false)`
+    await owner`UPDATE organisations SET status = 'suspended' WHERE id = ${orgBId}`
 
     await expect(
       switchActiveOrganisation(sessionAId, userAId, orgBId),
     ).rejects.toThrow(OrganisationAccessError)
 
     // Restore orgB active status and verify switch succeeds
-    await getDb()
-      .update(organisations)
-      .set({ status: "active" })
-      .where(eq(organisations.id, orgBId))
+    await owner`UPDATE organisations SET status = 'active' WHERE id = ${orgBId}`
 
     const switched = await switchActiveOrganisation(sessionAId, userAId, orgBId)
     expect(switched.organisationId).toBe(orgBId)
@@ -140,15 +137,12 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
 
   it("enforces PostgreSQL RLS on organisation_invitations between Company A and Company B", async () => {
     const tokenHash = createHash("sha256").update(`inv_${randomUUID()}`).digest("hex")
-    await getDb().insert(organisationInvitations).values({
-      organisationId: orgBId,
-      email: "invitee@companyb.test",
-      role: "employee",
-      tokenHash,
-      invitedByUserId: userBId,
-      status: "pending",
-      expiresAt: new Date(Date.now() + 86_400_000),
-    })
+    await owner`
+      INSERT INTO organisation_invitations
+        (organisation_id, email, role, token_hash, invited_by_user_id, status, expires_at)
+      VALUES
+        (${orgBId}, 'invitee@companyb.test', 'employee', ${tokenHash}, ${userBId}, 'pending', now() + interval '1 day')
+    `
 
     const visibleToA = await withUserContext(userAId, orgAId, (tx) =>
       tx.select().from(organisationInvitations),
@@ -165,3 +159,6 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
     expect(visibleToB[0].email).toBe("invitee@companyb.test")
   })
 })
+
+
+
