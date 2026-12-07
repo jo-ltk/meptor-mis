@@ -7,6 +7,7 @@ import {
   OrganisationConflictError,
   resolveActiveOrganisation,
 } from "@/lib/organisation-context"
+import { rateLimitedResponse } from "@/lib/rate-limit"
 import { getCurrentUser } from "@/lib/session"
 
 export async function GET() {
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Your session has ended. Please sign in again." }, { status: 401 })
   }
+
+  const limited = await rateLimitedResponse(`org-create:user:${user.id}`, 5, 3600)
+  if (limited) return limited
 
   let body: { name?: unknown; slug?: unknown }
   try {
@@ -67,7 +71,9 @@ export async function POST(req: NextRequest) {
     if (err instanceof OrganisationConflictError) {
       return NextResponse.json({ error: err.message }, { status: 409 })
     }
-    const message = err instanceof Error ? err.message : "Failed to create organisation."
-    return NextResponse.json({ error: message }, { status: 400 })
+    // Database errors can carry SQL text and parameters; never return them to the browser.
+    console.error("[organisations] create failed:", err instanceof Error ? err.name : "UnknownError")
+    const known = err instanceof Error && /^Organisation (name|slug) /.test(err.message)
+    return NextResponse.json({ error: known ? (err as Error).message : "The organisation could not be created. Please try again." }, { status: known ? 400 : 500 })
   }
 }

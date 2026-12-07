@@ -4,7 +4,7 @@
  * Organisation owners and administrators can:
  * - List available plans for subscription
  */
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import { listActivePlans } from "@/lib/billing"

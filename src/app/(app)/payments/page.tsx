@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdError, BdPage, BdPager, BdSaved, buttonClass, inputClass, labelClass, money, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, labelClass, money, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
@@ -17,7 +17,7 @@ export default function PaymentsPage({searchParams}:Props){
 async function Content({searchParams}:Props){
   const [sp,user]=await Promise.all([searchParams,requirePage("bd:view")])
   if(user.role==="employee") return <BdPage title="Payments"><p className="text-sm text-muted-foreground">The payments register is available to finance staff. Your assigned invoices show their payment history on each invoice.</p></BdPage>
-  const result=await paymentRegister({page:Number(str(sp.page))||1})
+  const result=await paymentRegister({cursor:str(sp.cursor)||undefined})
   const finance=can(user.role,"bd:finance")
   const companies=[...new Set(result.rows.filter((r)=>r.unallocatedMinor>0).map((r)=>r.payment.companyId))]
   const openInvoices=finance?await unpaidInvoicesByCompany(companies):{}
@@ -34,7 +34,7 @@ async function Content({searchParams}:Props){
             <details><summary className="cursor-pointer text-sm text-destructive">Reverse payment…</summary><form action={reversePaymentAction} className="mt-2 grid gap-2"><input type="hidden" name="paymentId" value={x.payment.id}/><label className={labelClass}>Correction reason<input className={inputClass} name="reason" required maxLength={1000}/></label><SubmitButton className={secondaryButtonClass} confirm="Record a reversal for this whole payment? Its allocations are reversed too. This cannot be undone.">Reverse</SubmitButton></form></details>
           </div>}</td>}
         </tr>})}{!result.rows.length&&<tr><td colSpan={finance?10:9} className="py-8 text-center text-muted-foreground">No payments recorded.</td></tr>}</tbody></table></div>
-      <BdPager {...result} params={sp} path="/payments"/>
+      <BdCursorPager total={result.total} shown={result.rows.length} prevCursor={result.prevCursor} nextCursor={result.nextCursor} params={sp} path="/payments"/>
     </BdCard>
   </BdPage>
 }

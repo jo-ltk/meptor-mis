@@ -1,3 +1,4 @@
+import { requirePage } from "@/lib/session"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -14,6 +15,7 @@ export default function BusinessDevelopmentPage(){
 }
 
 async function Content(){
+  await requirePage("bd:view")
   const data=await dashboardData()
   // [label, value, link, what it means, tone when the number needs attention]
   const metrics:[string,number,string,string,"warn"|"alert"|null][]=[

@@ -9,7 +9,6 @@ import { eq, and } from "drizzle-orm"
 import { getDb } from "@/db"
 import { subscriptionPlans } from "@/db/schema"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
-import { getCurrentUser } from "@/lib/session"
 
 export interface PlanFeature {
   enabled: boolean

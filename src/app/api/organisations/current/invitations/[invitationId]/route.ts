@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { and, eq } from "drizzle-orm"
-import { getDb } from "@/db"
 import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
+import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
@@ -14,17 +14,20 @@ export async function DELETE(
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
     const { invitationId } = await context.params
 
-    const [updated] = await getDb()
-      .update(organisationInvitations)
-      .set({ status: "revoked" })
-      .where(
-        and(
-          eq(organisationInvitations.id, invitationId),
-          eq(organisationInvitations.organisationId, membership.organisationId),
-          eq(organisationInvitations.status, "pending"),
-        ),
-      )
-      .returning({ id: organisationInvitations.id })
+    const updated = await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
+      const [row] = await tx
+        .update(organisationInvitations)
+        .set({ status: "revoked" })
+        .where(
+          and(
+            eq(organisationInvitations.id, invitationId),
+            eq(organisationInvitations.organisationId, membership.organisationId),
+            eq(organisationInvitations.status, "pending"),
+          ),
+        )
+        .returning({ id: organisationInvitations.id })
+      return row
+    })
 
     if (!updated) {
       return NextResponse.json({ error: "Pending invitation not found." }, { status: 404 })

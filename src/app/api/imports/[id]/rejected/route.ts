@@ -1,28 +1,36 @@
 /** Download the rows that were not imported (errors, duplicates, undecided) with the reasons, as Excel. */
 import { and, asc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
-import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { fileResponse, toXlsx } from "@/lib/export"
 import { requirePermission } from "@/lib/session"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { withUserContext } from "@/db/rls"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import type { Tx } from "@/db"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requirePermission("reports:view")
-    const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+    const membership = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+    if (!membership) {
+      return Response.json({ error: "No active organisation membership found for this user." }, { status: 403 })
+    }
+
     const id = z.uuid().parse((await params).id)
-    const db = getDb()
-    const [batch] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, id))
+
+    // Use withUserContext with the explicitly resolved organisation ID to force a fresh transaction.
+    // This ensures we don't nest transactions on PGlite's single connection, which was causing the hang.
+    const result = await withUserContext(user.id, membership.organisationId, async (tx: Tx) => {
+    const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, id))
     if (!batch) return Response.json({ error: "Import not found." }, { status: 404 })
-    const rows = await db
+    const rows = await tx
       .select()
       .from(s.importRows)
       .where(and(eq(s.importRows.batchId, id), inArray(s.importRows.status, ["invalid", "duplicate_in_file", "possible_duplicate"])))
       .orderBy(asc(s.importRows.rowNumber))
     const issues = rows.length
-      ? await db.select().from(s.importRowIssues).where(inArray(s.importRowIssues.rowId, rows.map((r) => r.id)))
+      ? await tx.select().from(s.importRowIssues).where(inArray(s.importRowIssues.rowId, rows.map((r) => r.id)))
       : []
     const notImported = rows.filter((r) => r.status !== "possible_duplicate" || r.decision !== "include")
     const headers = [...new Set(notImported.flatMap((r) => Object.keys(r.raw)))]

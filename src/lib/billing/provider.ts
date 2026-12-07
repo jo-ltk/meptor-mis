@@ -227,6 +227,10 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
  */
 export async function getPaymentProviderAdapter(): Promise<PaymentProviderAdapter> {
   const provider = (process.env.PAYMENT_PROVIDER as PaymentProvider) || "test"
+  // P8.7: production must fail closed; never silently use the test adapter.
+  if (process.env.NODE_ENV === "production" && (provider === "test" || !process.env.PAYMENT_PROVIDER)) {
+    throw new Error("PAYMENT_PROVIDER must be explicitly set to a real provider (e.g. razorpay) in production; test adapter is not allowed.")
+  }
 
   switch (provider) {
     case "test":

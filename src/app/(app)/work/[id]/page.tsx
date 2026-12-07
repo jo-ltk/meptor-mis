@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdError, BdPage, BdSaved, buttonClass, inputClass, labelClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdCursorPager, BdError, BdPage, BdSaved, buttonClass, inputClass, labelClass, money, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
@@ -21,7 +21,7 @@ async function Content({params,searchParams}:Props){
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const item=await workDetail(id)
   if(!item)notFound()
-  const [employees,history]=await Promise.all([assignableEmployees(),workHistory(id)])
+  const [employees,history]=await Promise.all([assignableEmployees(),workHistory(id,str(sp.hcursor)||undefined)])
   const w=item.work, closed=["Completed","Cancelled"].includes(w.status)
   const canUpdate=can(user.role,"bd:assigned:write")&&!closed
   const canInvoice=can(user.role,"bd:finance")&&!["Not Started","Cancelled"].includes(w.status)
@@ -38,7 +38,7 @@ async function Content({params,searchParams}:Props){
         </BdCard>
         <BdCard title="Progress and history">
           {canUpdate&&<form action={addWorkNoteAction} className="mb-4 flex flex-wrap items-end gap-2"><input type="hidden" name="workOrderId" value={id}/><label className={`${labelClass} min-w-60 flex-1`}>Progress note<input className={inputClass} name="note" required maxLength={2000}/></label><SubmitButton className={buttonClass}>Add note</SubmitButton></form>}
-          <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead><tbody>{history.map(({h,actor})=><tr key={h.id}><td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T"," ").slice(0,16)} UTC</td><td>{h.fromStatus&&h.fromStatus!==h.toStatus?`${h.fromStatus} → `:""}{h.toStatus}</td><td>{actor??"—"}</td><td>{h.note??"—"}</td></tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>When</th><th>Status</th><th>By</th><th>Note</th></tr></thead><tbody>{history.rows.map(({h,actor})=><tr key={h.id}><td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T"," ").slice(0,16)} UTC</td><td>{h.fromStatus&&h.fromStatus!==h.toStatus?`${h.fromStatus} → `:""}{h.toStatus}</td><td>{actor??"—"}</td><td>{h.note??"—"}</td></tr>)}</tbody></table></div><BdCursorPager shown={history.rows.length} prevCursor={history.prevCursor} nextCursor={history.nextCursor} params={sp} path={`/work/${id}`} cursorParam="hcursor"/>
         </BdCard>
         {can(user.role,"bd:manage")&&<BdCard title="Edit work order"><details><summary className="cursor-pointer text-sm font-medium text-primary">Assignment and schedule</summary><form action={updateWorkOrderAction} className="mt-3 grid gap-3 sm:grid-cols-2"><input type="hidden" name="workOrderId" value={id}/><label className={`${labelClass} sm:col-span-2`}>Assign to employee<select className={inputClass} name="assigneeId" defaultValue={w.assigneeId??""}><option value="">Unassigned</option>{employees.map((x)=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label className={labelClass}>Start date<input className={inputClass} type="date" name="startDate" defaultValue={w.startDate??""}/></label><label className={labelClass}>Expected end<input className={inputClass} type="date" name="expectedEndDate" defaultValue={w.expectedEndDate??""}/></label><label className={`${labelClass} sm:col-span-2`}>Description<textarea className={`${inputClass} min-h-16 py-2`} name="description" maxLength={4000} defaultValue={w.description??""}/></label><SubmitButton className={`${buttonClass} sm:col-span-2`}>Save work order</SubmitButton></form></details></BdCard>}
       </div>

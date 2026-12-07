@@ -12,6 +12,7 @@ import { PermissionError, SessionEndedError, getCurrentUser, getRequestUser, req
 import { getSettings } from "@/lib/settings"
 import { buildInvoiceDocument } from "./invoice-document"
 import { builtInInvoiceLogo } from "./brand-logo"
+import { clampPageSize, decodeCursor, finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, splitCursorPage, stableKey } from "@/lib/pagination"
 import { BusinessRuleError, computeQuoteTotals, ENQUIRY_STATUSES, normaliseContact, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
 
 const isoToday = () => today("Asia/Kolkata")
@@ -469,17 +470,27 @@ async function _invoiceRegister(companyId?: string) {
   })
 }
 
-async function _unallocatedPayments() {
-  const me=await requirePermission("bd:view"), db=getUserDb()
-  let rows=await db.select({payment:s.bdPayments,company:s.bdCompanies}).from(s.bdPayments).innerJoin(s.bdCompanies,eq(s.bdCompanies.id,s.bdPayments.companyId)).orderBy(desc(s.bdPayments.paymentDate)).limit(300)
-  if(me.role==="employee") rows=[]
-  const ids=rows.map((x)=>x.payment.id)
-  const allocations=ids.length?await db.select().from(s.bdPaymentAllocations).where(inArray(s.bdPaymentAllocations.paymentId,ids)):[]
-  return rows.filter((x)=>!x.payment.reversesPaymentId).map((x)=>{
-    const events=allocations.filter((a)=>a.paymentId===x.payment.id)
-    const allocated=events.reduce((sum,a)=>sum+(a.reversesAllocationId?-a.amountMinor:a.amountMinor),0)
-    return { ...x, unallocatedMinor:Math.max(x.payment.amountMinor-allocated,0) }
-  }).filter((x)=>x.unallocatedMinor>0)
+/**
+ * Payments that still have an unallocated balance (not a reversal, not itself reversed), keyset-paged on (payment date, id).
+ * The balance is computed in SQL so filtering happens before paging (the old version filtered the newest 300 rows in memory).
+ */
+async function _unallocatedPayments(opts: { companyId?: string; cursor?: string | null } = {}) {
+  const me = await requirePermission("bd:view"), db = getUserDb()
+  if (me.role === "employee") return { ...finishKeysetPage<{ payment: typeof s.bdPayments.$inferSelect; company: typeof s.bdCompanies.$inferSelect; unallocatedMinor: number }>([], PAGE_SIZE, "next", false, () => "", () => "") }
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const allocated = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is not null then -a.amount_minor else a.amount_minor end) from bd_payment_allocations a where a.payment_id = ${s.bdPayments.id}), 0)`
+  const where = and(
+    sql`${s.bdPayments.reversesPaymentId} is null`,
+    sql`not exists (select 1 from bd_payments r where r.reverses_payment_id = ${s.bdPayments.id})`,
+    sql`${s.bdPayments.amountMinor} - ${allocated} > 0`,
+    opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined,
+  )
+  const size = PAGE_SIZE, back = queryDescending(true, dir)
+  const rows = await db.select({ payment: s.bdPayments, company: s.bdCompanies, allocatedMinor: allocated }).from(s.bdPayments).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+    .where(and(where, keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")))
+    .orderBy(back ? desc(s.bdPayments.paymentDate) : asc(s.bdPayments.paymentDate), back ? desc(s.bdPayments.id) : asc(s.bdPayments.id)).limit(size + 1)
+  const page = finishKeysetPage(rows, size, dir, !!cur, (r) => r.payment.paymentDate, (r) => r.payment.id)
+  return { ...page, rows: page.rows.map((x) => ({ payment: x.payment, company: x.company, unallocatedMinor: Math.max(x.payment.amountMinor - Number(x.allocatedMinor), 0) })) }
 }
 
 async function _listQuotes() {
@@ -692,8 +703,8 @@ async function _addSetting(list: "service" | "source", name: string) {
 // ───────────────────────────── editing, history, pagination and finance registers
 
 export const PAGE_SIZE = 50
+export const HISTORY_PAGE_SIZE = 25
 const EXPORT_LIMIT = 50_000
-const pageOf = (page?: number) => Math.max(1, Math.min(10_000, Math.floor(Number(page) || 1)))
 const like = (search: string) => `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`
 type Changes = Record<string, { from: unknown; to: unknown }>
 function diff(before: Record<string, unknown>, after: Record<string, unknown>): Changes {
@@ -848,15 +859,21 @@ export function paymentStatus(amountMinor: number, allocatedMinor: number, rever
   return allocatedMinor >= amountMinor ? "Applied" : "Partially applied"
 }
 
-async function _paymentRegister(opts: { page?: number; companyId?: string; all?: boolean } = {}) {
+async function _paymentRegister(opts: { page?: number; companyId?: string; all?: boolean; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  if (me.role === "employee") return { rows: [], total: 0, page: 1, pageSize: PAGE_SIZE }
-  const db = getUserDb(), page = pageOf(opts.page)
+  if (me.role === "employee") return { rows: [], total: 0, page: 1, pageSize: PAGE_SIZE, nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false }
+  const db = getUserDb()
+  const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
+  const dir = opts.all ? "next" as const : rawDir, cur = opts.all ? null : rawCur
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")
   const where = and(sql`${s.bdPayments.reversesPaymentId} is null`, opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined)
-  const [[{ total }], rows] = await Promise.all([
+  const [[{ total }], fetched] = await Promise.all([
     db.select({ total: count() }).from(s.bdPayments).where(where),
-    db.select({ payment: s.bdPayments, company: s.bdCompanies }).from(s.bdPayments).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId)).where(where).orderBy(desc(s.bdPayments.paymentDate), desc(s.bdPayments.createdAt)).limit(opts.all ? EXPORT_LIMIT : PAGE_SIZE).offset(opts.all ? 0 : (page - 1) * PAGE_SIZE),
+    db.select({ payment: s.bdPayments, company: s.bdCompanies }).from(s.bdPayments).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId)).where(and(where, keyset)).orderBy(queryDescending(true, dir) ? desc(s.bdPayments.paymentDate) : asc(s.bdPayments.paymentDate), queryDescending(true, dir) ? desc(s.bdPayments.id) : asc(s.bdPayments.id)).limit(opts.all ? EXPORT_LIMIT : size + 1),
   ])
+  const pg = finishKeysetPage(fetched, opts.all ? Number.MAX_SAFE_INTEGER : size, dir, !!cur, (r) => r.payment.paymentDate, (r) => r.payment.id)
+  const rows = pg.rows
   const ids = rows.map((x) => x.payment.id)
   const allocations = ids.length ? await db.select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber }).from(s.bdPaymentAllocations).innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId)).where(inArray(s.bdPaymentAllocations.paymentId, ids)) : []
   const reversals = ids.length ? await db.select().from(s.bdPayments).where(inArray(s.bdPayments.reversesPaymentId, ids)) : []
@@ -867,7 +884,8 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
       const reversal = reversals.find((r) => r.reversesPaymentId === x.payment.id) ?? null
       return { ...x, allocations: mine, allocatedMinor, unallocatedMinor: reversal ? 0 : Math.max(x.payment.amountMinor - allocatedMinor, 0), reversal, status: paymentStatus(x.payment.amountMinor, allocatedMinor, Boolean(reversal)) }
     }),
-    total: Number(total), page, pageSize: PAGE_SIZE,
+    ...{ nextCursor: pg.nextCursor, prevCursor: pg.prevCursor, hasNext: pg.hasNext, hasPrev: pg.hasPrev },
+    total: Number(total), page: 1, pageSize: size,
   }
 }
 
@@ -910,19 +928,34 @@ async function _quotationDetail(quotationId: string) {
   return { ...row, items, history, work: work ?? null }
 }
 
-async function _companyHistory(companyId: string) {
+async function _companyHistory(companyId: string, cursor?: string | null) {
   await requirePermission("bd:view")
-  return getUserDb().select({ h: s.bdCompanyHistory, actor: s.user.name }).from(s.bdCompanyHistory).leftJoin(s.user, eq(s.user.id, s.bdCompanyHistory.actorId)).where(eq(s.bdCompanyHistory.companyId, z.uuid().parse(companyId))).orderBy(desc(s.bdCompanyHistory.changedAt)).limit(100)
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = s.bdCompanyHistory, size = HISTORY_PAGE_SIZE, back = queryDescending(true, dir)
+  const rows = await getUserDb().select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` }).from(t).leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(t.companyId, z.uuid().parse(companyId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id)).limit(size + 1)
+  return finishKeysetPage(rows, size, dir, !!cur, (r) => r.ck, (r) => r.h.id)
 }
 
-async function _enquiryHistory(enquiryId: string) {
+async function _enquiryHistory(enquiryId: string, cursor?: string | null) {
   await requirePermission("bd:view")
-  return getUserDb().select({ h: s.bdEnquiryHistory, actor: s.user.name }).from(s.bdEnquiryHistory).leftJoin(s.user, eq(s.user.id, s.bdEnquiryHistory.actorId)).where(eq(s.bdEnquiryHistory.enquiryId, z.uuid().parse(enquiryId))).orderBy(desc(s.bdEnquiryHistory.changedAt)).limit(100)
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = s.bdEnquiryHistory, size = HISTORY_PAGE_SIZE, back = queryDescending(true, dir)
+  const rows = await getUserDb().select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` }).from(t).leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(t.enquiryId, z.uuid().parse(enquiryId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id)).limit(size + 1)
+  return finishKeysetPage(rows, size, dir, !!cur, (r) => r.ck, (r) => r.h.id)
 }
 
-async function _workHistory(workOrderId: string) {
+async function _workHistory(workOrderId: string, cursor?: string | null) {
   await requirePermission("bd:view")
-  return getUserDb().select({ h: s.bdWorkHistory, actor: s.user.name }).from(s.bdWorkHistory).leftJoin(s.user, eq(s.user.id, s.bdWorkHistory.actorId)).where(eq(s.bdWorkHistory.workOrderId, z.uuid().parse(workOrderId))).orderBy(desc(s.bdWorkHistory.changedAt)).limit(200)
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = s.bdWorkHistory, size = HISTORY_PAGE_SIZE, back = queryDescending(true, dir)
+  const rows = await getUserDb().select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` }).from(t).leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(t.workOrderId, z.uuid().parse(workOrderId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id)).limit(size + 1)
+  return finishKeysetPage(rows, size, dir, !!cur, (r) => r.ck, (r) => r.h.id)
 }
 
 /** Active, non-banned Employee accounts (the only valid assignees). */
@@ -931,21 +964,25 @@ async function _assignableEmployees() {
   return getUserDb().select({ id: s.user.id, name: s.user.name }).from(s.user).where(and(eq(s.user.role, "employee"), sql`coalesce(${s.user.banned}, false) = false`)).orderBy(asc(s.user.name))
 }
 
-async function _companyPage(opts: { search?: string; page?: number } = {}) {
+async function _companyPage(opts: { search?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  const db = getUserDb(), page = pageOf(opts.page), q = opts.search?.trim() ?? ""
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb(), q = opts.search?.trim() ?? ""
   const where = and(
     q ? or(sql`${s.bdCompanies.name} ilike ${like(q)}`, sql`${s.bdCompanies.phone} ilike ${like(q)}`, sql`${s.bdCompanies.email} ilike ${like(q)}`, sql`${s.bdCompanies.contact} ilike ${like(q)}`, sql`${s.bdCompanies.industry} ilike ${like(q)}`) : undefined,
     me.role === "employee" ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})` : undefined,
   )
   const [{ total }] = await db.select({ total: count() }).from(s.bdCompanies).where(where)
-  const rows = await db.select({ company: s.bdCompanies, enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = ${s.bdCompanies.id})` }).from(s.bdCompanies).where(where).orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
-  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdCompanies.name, s.bdCompanies.id, cur, dir, false, "text")
+  const rows = await db.select({ company: s.bdCompanies, enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = ${s.bdCompanies.id})` }).from(s.bdCompanies).where(and(where, keyset)).orderBy(queryDescending(false, dir) ? desc(s.bdCompanies.name) : asc(s.bdCompanies.name), queryDescending(false, dir) ? desc(s.bdCompanies.id) : asc(s.bdCompanies.id)).limit(size + 1)
+  return { ...finishKeysetPage(rows, size, dir, !!cur, (r) => r.company.name, (r) => r.company.id), total: Number(total), page: 1 }
 }
 
-async function _enquiryPage(opts: { search?: string; status?: string; assigneeId?: string; page?: number } = {}) {
+async function _enquiryPage(opts: { search?: string; status?: string; assigneeId?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  const db = getUserDb(), page = pageOf(opts.page), q = opts.search?.trim() ?? ""
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb(), q = opts.search?.trim() ?? ""
   const where = and(
     q ? or(sql`${s.bdCompanies.name} ilike ${like(q)}`, sql`${s.bdEnquiries.description} ilike ${like(q)}`, sql`${s.bdEnquiries.status} ilike ${like(q)}`, sql`${s.bdEnquiries.contact} ilike ${like(q)}`) : undefined,
     opts.status ? eq(s.bdEnquiries.status, opts.status) : undefined,
@@ -953,13 +990,15 @@ async function _enquiryPage(opts: { search?: string; status?: string; assigneeId
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
   const [{ total }] = await db.select({ total: count() }).from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId)).where(where)
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdEnquiries.enquiryDate, s.bdEnquiries.id, cur, dir, true, "date")
   const rows = await db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
     .from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
     .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
     .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
     .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
-    .where(where).orderBy(desc(s.bdEnquiries.enquiryDate), desc(s.bdEnquiries.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
-  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+    .where(and(where, keyset)).orderBy(queryDescending(true, dir) ? desc(s.bdEnquiries.enquiryDate) : asc(s.bdEnquiries.enquiryDate), queryDescending(true, dir) ? desc(s.bdEnquiries.id) : asc(s.bdEnquiries.id)).limit(size + 1)
+  return { ...finishKeysetPage(rows, size, dir, !!cur, (r) => r.enquiry.enquiryDate, (r) => r.enquiry.id), total: Number(total), page: 1 }
 }
 
 export function addDays(isoDay: string, days: number) {
@@ -968,39 +1007,55 @@ export function addDays(isoDay: string, days: number) {
   return d.toISOString().slice(0, 10)
 }
 
-/** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). */
-async function _followUpQueue(kind: "due" | "overdue" | "upcoming") {
+/** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). Keyset-paged on (scheduled date, id). */
+async function _followUpQueue(kind: "due" | "overdue" | "upcoming", cursor?: string | null) {
   const me = await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(cursor)
   const db = getUserDb(), todayDate = isoToday()
   const range = kind === "due" ? eq(s.bdFollowUpTasks.scheduledDate, todayDate) : kind === "overdue" ? lt(s.bdFollowUpTasks.scheduledDate, todayDate) : and(gt(s.bdFollowUpTasks.scheduledDate, todayDate), lte(s.bdFollowUpTasks.scheduledDate, addDays(todayDate, 7)))
-  return db.select({ task: s.bdFollowUpTasks, enquiry: s.bdEnquiries, company: s.bdCompanies, assignee: s.user.name }).from(s.bdFollowUpTasks)
+  const where = and(eq(s.bdFollowUpTasks.status, "Pending"), range, me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined)
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdFollowUpTasks.scheduledDate, s.bdFollowUpTasks.id, cur, dir, false, "date")
+  const back = queryDescending(false, dir)
+  const rows = await db.select({ task: s.bdFollowUpTasks, enquiry: s.bdEnquiries, company: s.bdCompanies, assignee: s.user.name }).from(s.bdFollowUpTasks)
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId)).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId)).leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
-    .where(and(eq(s.bdFollowUpTasks.status, "Pending"), range, me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined))
-    .orderBy(asc(s.bdFollowUpTasks.scheduledDate)).limit(500)
+    .where(and(where, keyset))
+    .orderBy(back ? desc(s.bdFollowUpTasks.scheduledDate) : asc(s.bdFollowUpTasks.scheduledDate), back ? desc(s.bdFollowUpTasks.id) : asc(s.bdFollowUpTasks.id)).limit(size + 1)
+  return finishKeysetPage(rows, size, dir, !!cur, (r) => r.task.scheduledDate, (r) => r.task.id)
 }
 
-async function _quotePage(opts: { status?: string; page?: number } = {}) {
+async function _quotePage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  const db = getUserDb(), page = pageOf(opts.page)
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb()
   const where = and(opts.status ? eq(s.bdQuotations.status, opts.status) : undefined, me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined)
   const [{ total }] = await db.select({ total: count() }).from(s.bdQuotations).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(where)
-  const rows = await db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(where).orderBy(desc(s.bdQuotations.quoteDate), desc(s.bdQuotations.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
-  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdQuotations.quoteDate, s.bdQuotations.id, cur, dir, true, "date")
+  const rows = await db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId)).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId)).where(and(where, keyset)).orderBy(queryDescending(true, dir) ? desc(s.bdQuotations.quoteDate) : asc(s.bdQuotations.quoteDate), queryDescending(true, dir) ? desc(s.bdQuotations.id) : asc(s.bdQuotations.id)).limit(size + 1)
+  return { ...finishKeysetPage(rows, size, dir, !!cur, (r) => r.quote.quoteDate, (r) => r.quote.id), total: Number(total), page: 1 }
 }
 
-async function _workPage(opts: { status?: string; page?: number } = {}) {
+async function _workPage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  const db = getUserDb(), page = pageOf(opts.page)
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb()
   const where = and(opts.status ? eq(s.bdWorkOrders.status, opts.status) : undefined, me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined)
   const [{ total }] = await db.select({ total: count() }).from(s.bdWorkOrders).where(where)
-  const rows = await db.select({ work: s.bdWorkOrders, company: s.bdCompanies, assignee: s.user.name }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId)).leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId)).where(where).orderBy(desc(s.bdWorkOrders.createdAt)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)
-  return { rows, total: Number(total), page, pageSize: PAGE_SIZE }
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdWorkOrders.createdAt, s.bdWorkOrders.id, cur, dir, true, "timestamptz")
+  const rows = await db.select({ work: s.bdWorkOrders, company: s.bdCompanies, assignee: s.user.name, ck: sql<string>`${s.bdWorkOrders.createdAt}::text` }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId)).leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId)).where(and(where, keyset)).orderBy(queryDescending(true, dir) ? desc(s.bdWorkOrders.createdAt) : asc(s.bdWorkOrders.createdAt), queryDescending(true, dir) ? desc(s.bdWorkOrders.id) : asc(s.bdWorkOrders.id)).limit(size + 1)
+  return { ...finishKeysetPage(rows, size, dir, !!cur, (r) => r.ck, (r) => r.work.id), total: Number(total), page: 1 }
 }
 
 /** Paged invoice register with balances as of today (status filter applies to the computed status). */
-async function _invoicePage(opts: { status?: string; companyId?: string; page?: number; all?: boolean } = {}) {
+async function _invoicePage(opts: { status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {}) {
   const me = await requirePermission("bd:view")
-  const db = getUserDb(), page = pageOf(opts.page), todayDate = isoToday()
+  const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
+  const dir = opts.all ? "next" as const : rawDir, cur = opts.all ? null : rawCur
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdInvoices.invoiceDate, s.bdInvoices.id, cur, dir, true, "date")
+  const db = getUserDb(), todayDate = isoToday()
   const net = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = ${s.bdInvoices.id} and p.payment_date <= ${todayDate}), 0)::bigint`
   const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
   const where = and(
@@ -1009,8 +1064,9 @@ async function _invoicePage(opts: { status?: string; companyId?: string; page?: 
     opts.status === "Unpaid" ? sql`${s.bdInvoices.amountMinor} - ${net} > 0` : opts.status ? sql`${statusSql} = ${opts.status}` : undefined,
   )
   const [{ total }] = await db.select({ total: count() }).from(s.bdInvoices).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(where)
-  const rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders, allocatedMinor: net, status: statusSql }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(where).orderBy(desc(s.bdInvoices.invoiceDate), desc(s.bdInvoices.createdAt)).limit(opts.all ? EXPORT_LIMIT : PAGE_SIZE).offset(opts.all ? 0 : (page - 1) * PAGE_SIZE)
-  return { rows: rows.map((r) => ({ ...r, allocatedMinor: Number(r.allocatedMinor), outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0) })), total: Number(total), page, pageSize: PAGE_SIZE }
+  const rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders, allocatedMinor: net, status: statusSql }).from(s.bdInvoices).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId)).where(and(where, keyset)).orderBy(queryDescending(true, dir) ? desc(s.bdInvoices.invoiceDate) : asc(s.bdInvoices.invoiceDate), queryDescending(true, dir) ? desc(s.bdInvoices.id) : asc(s.bdInvoices.id)).limit(opts.all ? EXPORT_LIMIT : size + 1)
+  const pg = finishKeysetPage(rows, opts.all ? Number.MAX_SAFE_INTEGER : size, dir, !!cur, (r) => r.invoice.invoiceDate, (r) => r.invoice.id)
+  return { ...pg, rows: pg.rows.map((r) => ({ ...r, allocatedMinor: Number(r.allocatedMinor), outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0) })), total: Number(total), page: 1, pageSize: size }
 }
 
 /** Load each company's latest unpaid invoices in one verified query for the payment allocation forms. */
@@ -1061,6 +1117,99 @@ async function _unpaidInvoicesByCompany(companyIds: string[]) {
   }
   return result
 }
+
+/* ---- Keyset ("cursor") pagination. Stable unique sort; org/RLS scope re-applied; invalid cursor -> first page. ---- */
+const likePat = (q: string) => `%${q.trim().replace(/[\%_]/g, "\\$&")}%`
+
+async function _listCompaniesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const q = search.trim()
+  const filter = q ? or(sql`${s.bdCompanies.name} ilike ${likePat(q)}`, sql`${s.bdCompanies.phone} ilike ${likePat(q)}`, sql`${s.bdCompanies.email} ilike ${likePat(q)}`) : undefined
+  const scope = me.role === "employee" ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})` : undefined
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy asc name, asc id; keyset: (name,id) > (k,id)
+  const keyset = cur ? or(gt(s.bdCompanies.name, cur.k), and(eq(s.bdCompanies.name, cur.k), gt(s.bdCompanies.id, cur.id))) : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db.select().from(s.bdCompanies).where(and(filter, scope, keyset)).orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id)).limit(size + 1)
+  return splitCursorPage(rows, size, (r) => r.name, (r) => r.id)
+}
+
+async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const q = search.trim()
+  const pattern = q ? likePat(q) : null
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc enquiryDate, desc id; keyset: (enquiryDate,id) < (k,id)
+  const keyset = cur
+    ? or(lt(s.bdEnquiries.enquiryDate, cur.k), and(eq(s.bdEnquiries.enquiryDate, cur.k), lt(s.bdEnquiries.id, cur.id)))
+    : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db.select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .from(s.bdEnquiries).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(
+      me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+      pattern ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern)) : undefined,
+      keyset,
+    ))
+    .orderBy(desc(s.bdEnquiries.enquiryDate), desc(s.bdEnquiries.id)).limit(size + 1)
+  return splitCursorPage(rows, size, (r) => r.enquiry.enquiryDate, (r) => r.enquiry.id)
+}
+
+async function _listInvoicesCursor(companyId: string | undefined, cursorRaw: string | null | undefined, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc invoiceDate, desc id; keyset: (invoiceDate,id) < (k,id)
+  const keyset = cur ? or(lt(s.bdInvoices.invoiceDate, cur.k), and(eq(s.bdInvoices.invoiceDate, cur.k), lt(s.bdInvoices.id, cur.id))) : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db.select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders }).from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId)).innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(and(
+      companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
+      me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+      keyset,
+    ))
+    .orderBy(desc(s.bdInvoices.invoiceDate), desc(s.bdInvoices.id)).limit(size + 1)
+  return splitCursorPage(rows, size, (r) => r.invoice.invoiceDate, (r) => r.invoice.id)
+}
+
+async function _listQuotesCursor(cursorRaw: string | null | undefined, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc quoteDate, desc id; keyset: (quoteDate,id) < (k,id)
+  const keyset = cur ? or(lt(s.bdQuotations.quoteDate, cur.k), and(eq(s.bdQuotations.quoteDate, cur.k), lt(s.bdQuotations.id, cur.id))) : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const assigned = me.role === "employee" ? db.select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id)) : null
+  const rows = await db.select({ quote: s.bdQuotations, company: s.bdCompanies }).from(s.bdQuotations).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+    .where(and(assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined, keyset))
+    .orderBy(desc(s.bdQuotations.quoteDate), desc(s.bdQuotations.id)).limit(size + 1)
+  return splitCursorPage(rows, size, (r) => r.quote.quoteDate, (r) => r.quote.id)
+}
+
+async function _listWorkCursor(cursorRaw: string | null | undefined, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc createdAt, desc id; keyset: (createdAt,id) < (k,id)
+  const keyset = cur ? or(lt(s.bdWorkOrders.createdAt, new Date(cur.k)), and(eq(s.bdWorkOrders.createdAt, new Date(cur.k)), lt(s.bdWorkOrders.id, cur.id))) : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db.select({ work: s.bdWorkOrders, company: s.bdCompanies }).from(s.bdWorkOrders).innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+    .where(and(me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined, keyset))
+    .orderBy(desc(s.bdWorkOrders.createdAt), desc(s.bdWorkOrders.id)).limit(size + 1)
+  return splitCursorPage(rows, size, (r) => stableKey(r.work.createdAt), (r) => r.work.id)
+}
+
+export const listCompaniesCursor = bd(_listCompaniesCursor)
+export const listEnquiriesCursor = bd(_listEnquiriesCursor)
+export const listInvoicesCursor = bd(_listInvoicesCursor)
+export const listQuotesCursor = bd(_listQuotesCursor)
+export const listWorkCursor = bd(_listWorkCursor)
 
 export const listCompanies = bd(_listCompanies)
 export const listEnquiries = bd(_listEnquiries)

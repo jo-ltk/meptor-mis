@@ -30,13 +30,14 @@ const slug = (v: string) =>
 
 // ───────────────────────────── stages
 export async function updateStage(input: { id: number; label: string; reportLabel: string | null; dateField: string | null; isActive: boolean }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.stage_update", input)
+    const organisationId = requireCurrentOrgId()
     const label = z.string().trim().min(1).max(60).parse(input.label)
-    await getDb()
+    await tx
       .update(s.stageDefinitions)
       .set({ label, reportLabel: input.reportLabel?.trim() || null, dateField: input.dateField?.trim() || null, isActive: input.isActive })
-      .where(eq(s.stageDefinitions.id, input.id))
+      .where(and(eq(s.stageDefinitions.id, input.id), eq(s.stageDefinitions.organisationId, organisationId)))
     await done()
     return true
   })
@@ -98,25 +99,28 @@ async function resortStages(tx: Parameters<Parameters<ReturnType<typeof getDb>["
 }
 
 export async function addStageAlias(input: { stageId: number; alias: string }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.stage_alias_add", input)
+    const organisationId = requireCurrentOrgId()
     const alias = normaliseKey(input.alias)
     if (!alias) throw new PermissionError("Enter the name used in your CRM export.")
-    const [st] = await getDb().select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.stageId))
+    const [st] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, input.stageId))
     if (!st) throw new PermissionError("Stage not found.")
-    await getDb()
+    if (st.organisationId !== organisationId) throw new PermissionError("Stage not found.")
+    await tx
       .insert(s.stageAliases)
-      .values({ leadType: st.leadType, alias, stageId: st.id })
-      .onConflictDoUpdate({ target: [s.stageAliases.leadType, s.stageAliases.alias], set: { stageId: st.id } })
+      .values({ organisationId, leadType: st.leadType, alias, stageId: st.id })
+      .onConflictDoUpdate({ target: [s.stageAliases.organisationId, s.stageAliases.leadType, s.stageAliases.alias], set: { stageId: st.id } })
     await done()
     return true
   })
 }
 
 export async function deleteStageAlias(id: number) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.stage_alias_delete", { id })
-    await getDb().delete(s.stageAliases).where(eq(s.stageAliases.id, id))
+    const organisationId = requireCurrentOrgId()
+    await tx.delete(s.stageAliases).where(and(eq(s.stageAliases.id, id), eq(s.stageAliases.organisationId, organisationId)))
     await done()
     return true
   })
@@ -124,35 +128,41 @@ export async function deleteStageAlias(id: number) {
 
 // ───────────────────────────── sources
 export async function saveSource(input: { id: number | null; name: string; platform: string; isActive: boolean }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.source_save", input)
+    const organisationId = requireCurrentOrgId()
     const name = z.string().trim().min(1).max(60).parse(input.name)
     const platform = z.enum(PLATFORMS).parse(input.platform)
-    if (input.id) await getDb().update(s.leadSources).set({ name, platform, isActive: input.isActive }).where(eq(s.leadSources.id, input.id))
-    else await getDb().insert(s.leadSources).values({ name, platform, isActive: true, sortOrder: 100 })
+    if (input.id) await tx.update(s.leadSources).set({ name, platform, isActive: input.isActive }).where(and(eq(s.leadSources.id, input.id), eq(s.leadSources.organisationId, organisationId)))
+    else await tx.insert(s.leadSources).values({ name, platform, isActive: true, sortOrder: 100, organisationId })
     await done()
     return true
   })
 }
 
 export async function addSourceAlias(input: { sourceId: number; alias: string }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.source_alias_add", input)
+    const organisationId = requireCurrentOrgId()
     const alias = normaliseKey(input.alias)
     if (!alias) throw new PermissionError("Enter the value used in your CRM export.")
-    await getDb()
+    const [src] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, input.sourceId))
+    if (!src) throw new PermissionError("Source not found.")
+    if (src.organisationId !== organisationId) throw new PermissionError("Source not found.")
+    await tx
       .insert(s.sourceAliases)
-      .values({ alias, sourceId: input.sourceId })
-      .onConflictDoUpdate({ target: s.sourceAliases.alias, set: { sourceId: input.sourceId } })
+      .values({ organisationId, alias, sourceId: input.sourceId })
+      .onConflictDoUpdate({ target: [s.sourceAliases.organisationId, s.sourceAliases.alias], set: { sourceId: input.sourceId } })
     await done()
     return true
   })
 }
 
 export async function deleteSourceAlias(id: number) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.source_alias_delete", { id })
-    await getDb().delete(s.sourceAliases).where(eq(s.sourceAliases.id, id))
+    const organisationId = requireCurrentOrgId()
+    await tx.delete(s.sourceAliases).where(and(eq(s.sourceAliases.id, id), eq(s.sourceAliases.organisationId, organisationId)))
     await done()
     return true
   })
@@ -160,20 +170,22 @@ export async function deleteSourceAlias(id: number) {
 
 // ───────────────────────────── lookup lists
 export async function addLookup(input: { list: string; value: string }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.list_add", input)
+    const organisationId = requireCurrentOrgId()
     const list = z.enum(LOOKUP_LISTS).parse(input.list)
     const value = z.string().trim().min(1).max(80).parse(input.value)
-    await getDb().insert(s.lookupValues).values({ list, value, sortOrder: 100 }).onConflictDoUpdate({ target: [s.lookupValues.list, s.lookupValues.value], set: { isActive: true } })
+    await tx.insert(s.lookupValues).values({ list, value, sortOrder: 100, organisationId }).onConflictDoUpdate({ target: [s.lookupValues.organisationId, s.lookupValues.list, s.lookupValues.value], set: { isActive: true } })
     await done()
     return true
   })
 }
 
 export async function toggleLookup(input: { id: number; isActive: boolean }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.list_toggle", input)
-    await getDb().update(s.lookupValues).set({ isActive: input.isActive }).where(eq(s.lookupValues.id, input.id))
+    const organisationId = requireCurrentOrgId()
+    await tx.update(s.lookupValues).set({ isActive: input.isActive }).where(and(eq(s.lookupValues.id, input.id), eq(s.lookupValues.organisationId, organisationId)))
     await done()
     return true
   })
@@ -212,19 +224,20 @@ export async function saveReportingSettings(input: z.input<typeof settingsSchema
 }
 
 export async function addExchangeRate(input: { fromCurrency: string; rate: number; effectiveFrom: string; source: string; verified: boolean }) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const me = await requirePermission("settings:manage")
-    const settings = await getSettings()
+    const organisationId = requireCurrentOrgId()
+    const settings = await getSettings(tx)
     const from = z.string().regex(/^[A-Z]{3}$/).parse(input.fromCurrency)
     if (from === settings.baseCurrency) throw new PermissionError("Choose a currency other than the reporting currency.")
     const rate = z.coerce.number().positive().max(1e6).parse(input.rate)
     if (!isISODate(input.effectiveFrom)) throw new PermissionError("Choose the date the rate applies from.")
     if (input.verified && !input.source.trim()) throw new PermissionError("A verified rate needs a source (for example the bank or RBI reference rate).")
-    await getDb()
+    await tx
       .insert(s.exchangeRates)
-      .values({ fromCurrency: from, toCurrency: settings.baseCurrency, rate, effectiveFrom: input.effectiveFrom, verified: input.verified, source: input.source.trim() || null, createdBy: me.id })
+      .values({ organisationId, fromCurrency: from, toCurrency: settings.baseCurrency, rate, effectiveFrom: input.effectiveFrom, verified: input.verified, source: input.source.trim() || null, createdBy: me.id })
       .onConflictDoUpdate({
-        target: [s.exchangeRates.fromCurrency, s.exchangeRates.toCurrency, s.exchangeRates.effectiveFrom],
+        target: [s.exchangeRates.organisationId, s.exchangeRates.fromCurrency, s.exchangeRates.toCurrency, s.exchangeRates.effectiveFrom],
         set: { rate, verified: input.verified, source: input.source.trim() || null, createdBy: me.id },
       })
     await audit({ userId: me.id, userEmail: me.email, action: "settings.fx_add", entity: "exchange_rate", details: { ...input, to: settings.baseCurrency } })
@@ -234,18 +247,20 @@ export async function addExchangeRate(input: { fromCurrency: string; rate: numbe
 }
 
 export async function deleteExchangeRate(id: number) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.fx_delete", { id })
-    await getDb().delete(s.exchangeRates).where(eq(s.exchangeRates.id, id))
+    const organisationId = requireCurrentOrgId()
+    await tx.delete(s.exchangeRates).where(and(eq(s.exchangeRates.id, id), eq(s.exchangeRates.organisationId, organisationId)))
     await done()
     return true
   })
 }
 
 export async function deleteMapping(id: number) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const done = await admin("settings.mapping_delete", { id })
-    await getDb().delete(s.importMappings).where(eq(s.importMappings.id, id))
+    const organisationId = requireCurrentOrgId()
+    await tx.delete(s.importMappings).where(and(eq(s.importMappings.id, id), eq(s.importMappings.organisationId, organisationId)))
     await done()
     return true
   })

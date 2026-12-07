@@ -4,8 +4,8 @@ import { PermissionError, SessionEndedError } from "@/lib/session"
 
 export async function GET() {
   try {
-    await requirePlatformAdmin()
-    const organisations = await listPlatformOrganisations()
+    const admin = await requirePlatformAdmin()
+    const organisations = await listPlatformOrganisations(admin.id)
     return NextResponse.json({ organisations })
   } catch (err) {
     if (err instanceof SessionEndedError) {

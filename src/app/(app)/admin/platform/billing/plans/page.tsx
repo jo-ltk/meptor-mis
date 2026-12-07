@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Loader2, Plus, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -99,10 +99,7 @@ export default function PlatformBillingPlansPage() {
             </p>
           </div>
         </div>
-        <Button>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Plan
-        </Button>
+        {/* Plan creation/editing is not exposed in this read-only build; no dead action buttons. */}
       </div>
 
       {error && (
@@ -133,21 +130,12 @@ export default function PlatformBillingPlansPage() {
                     </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
-                    <code>{plan.code}</code> · ₹{(plan.priceMinor / 100).toLocaleString()} {plan.currency} ·{" "}
+                    <code>{plan.code}</code>  {(plan.priceMinor / 100).toLocaleString()} {plan.currency} {" "}
                     {plan.trialDays ? `${plan.trialDays} day trial` : "No trial"}
                   </p>
                   {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm">
-                    Edit
-                  </Button>
-                  {plan.status === "active" && (
-                    <Button variant="outline" size="sm">
-                      Archive
-                    </Button>
-                  )}
-                </div>
+                {/* Read-only: plan editing/archiving not exposed here (P9-DB-004 / plan versioning not verified). */}
               </div>
             ))}
           </div>

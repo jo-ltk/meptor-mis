@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { deleteOrganisationIntegration, isIntegrationProvider } from "@/lib/integrations"
+import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
@@ -15,12 +16,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Unsupported integration provider." }, { status: 400 })
     }
 
-    const deleted = await deleteOrganisationIntegration({
-      organisationId: membership.organisationId,
-      userId: user.id,
-      userEmail: user.email,
-      provider,
-    })
+    const deleted = await withOrganisationContext(user.id, membership.organisationId, () =>
+      deleteOrganisationIntegration({
+        organisationId: membership.organisationId,
+        userId: user.id,
+        userEmail: user.email,
+        provider,
+      }),
+    )
 
     if (!deleted) {
       return NextResponse.json({ error: "Integration not found." }, { status: 404 })

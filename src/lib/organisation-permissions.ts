@@ -7,19 +7,11 @@
 import "server-only"
 import { redirect } from "next/navigation"
 import { resolveActiveOrganisation, type ValidatedMembership } from "@/lib/organisation-context"
+import { isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { PERMISSIONS } from "@/lib/permissions"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
 
-export const ORG_ROLES = ["owner", "admin", "manager", "employee", "viewer"] as const
-export type OrgRole = (typeof ORG_ROLES)[number]
-
-export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
-  owner: "Owner",
-  admin: "Administrator",
-  manager: "MIS Manager",
-  employee: "Employee",
-  viewer: "Viewer",
-}
+export { ORG_ROLES, ORG_ROLE_LABEL, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 
 export const ORG_PERMISSIONS = [
   ...PERMISSIONS,
@@ -57,10 +49,6 @@ const ORG_GRANTS: Record<OrgRole, readonly OrgPermission[]> = {
   ],
   employee: ["org:view", "bd:view", "bd:assigned:write"],
   viewer: ["org:view", "reports:view", "reports:export", "bd:view"],
-}
-
-export function isOrgRole(v: unknown): v is OrgRole {
-  return typeof v === "string" && (ORG_ROLES as readonly string[]).includes(v)
 }
 
 export function canOrg(role: string | null | undefined, permission: OrgPermission): boolean {

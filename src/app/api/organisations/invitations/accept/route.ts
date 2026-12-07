@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
-import { and, eq, gt } from "drizzle-orm"
-import { getDb } from "@/db"
-import { organisationInvitations, organisationMembers, session } from "@/db/schema"
+import { and, eq, sql } from "drizzle-orm"
+import { getAuthDb, getDb } from "@/db"
+import { session } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getCurrentUser } from "@/lib/session"
 
@@ -30,92 +30,43 @@ export async function POST(req: NextRequest) {
   }
 
   const tokenHash = hashToken(rawToken)
-  const db = getDb()
-  const now = new Date()
 
-  const [invitation] = await db
-    .select()
-    .from(organisationInvitations)
-    .where(
-      and(
-        eq(organisationInvitations.tokenHash, tokenHash),
-        eq(organisationInvitations.status, "pending"),
-        gt(organisationInvitations.expiresAt, now),
-      ),
+  // Accepting an invitation crosses the tenant boundary (the invitee is not a member yet).
+  // The SECURITY DEFINER function verifies the signed-in user's email against the invitation and
+  // atomically claims it; the caller never supplies an organisation id.
+  type AcceptedRow = { organisation_id: string; role: string }
+  let rows: AcceptedRow[]
+  try {
+    const res = await getDb().execute(
+      sql`SELECT organisation_id, role FROM public.app_accept_invitation(${user.id}, ${tokenHash})`,
     )
-    .limit(1)
+    rows = Array.isArray(res) ? (res as unknown as AcceptedRow[]) : ((res as unknown as { rows?: AcceptedRow[] }).rows ?? [])
+  } catch {
+    return NextResponse.json({ error: "This invitation could not be accepted." }, { status: 500 })
+  }
 
-  if (!invitation) {
+  const accepted = rows[0]
+  if (!accepted) {
     return NextResponse.json({ error: "This invitation is invalid, expired, or has already been used." }, { status: 404 })
   }
 
-  if (user.email.toLowerCase() !== invitation.email.toLowerCase()) {
-    return NextResponse.json(
-      { error: "This invitation was issued for a different email address." },
-      { status: 403 },
-    )
-  }
-
-  const claimed = await db.transaction(async (tx) => {
-    const [updatedInvite] = await tx
-      .update(organisationInvitations)
-      .set({ status: "accepted", acceptedAt: now })
-      .where(
-        and(
-          eq(organisationInvitations.id, invitation.id),
-          eq(organisationInvitations.status, "pending"),
-          gt(organisationInvitations.expiresAt, now),
-        ),
-      )
-      .returning({ id: organisationInvitations.id })
-
-    if (!updatedInvite) {
-      return false
-    }
-
-    const [existingMember] = await tx
-      .select({ id: organisationMembers.id })
-      .from(organisationMembers)
-      .where(
-        and(
-          eq(organisationMembers.organisationId, invitation.organisationId),
-          eq(organisationMembers.userId, user.id),
-        ),
-      )
-      .limit(1)
-
-    if (!existingMember) {
-      await tx.insert(organisationMembers).values({
-        organisationId: invitation.organisationId,
-        userId: user.id,
-        role: invitation.role,
-        isDefault: false,
-      })
-    }
-
-    if (user.sessionId) {
-      await tx
-        .update(session)
-        .set({ activeOrganisationId: invitation.organisationId, updatedAt: now })
-        .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id)))
-    }
-    return true
-  })
-
-  if (!claimed) {
-    return NextResponse.json({ error: "This invitation is invalid, expired, or has already been used." }, { status: 404 })
+  if (user.sessionId) {
+    // The session table is owned by Better Auth and has no policy for the runtime role.
+    await getAuthDb()
+      .update(session)
+      .set({ activeOrganisationId: accepted.organisation_id, updatedAt: new Date() })
+      .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id)))
   }
 
   await audit({
     userId: user.id,
     userEmail: user.email,
-    organisationId: invitation.organisationId,
+    organisationId: accepted.organisation_id,
     action: "organisation.invitation_accepted",
     entity: "organisation_invitation",
-    entityId: invitation.id,
-    details: { role: invitation.role },
+    details: { role: accepted.role },
   }).catch(() => {})
 
   revalidatePath("/", "layout")
-  return NextResponse.json({ ok: true, organisationId: invitation.organisationId })
+  return NextResponse.json({ ok: true, organisationId: accepted.organisation_id })
 }

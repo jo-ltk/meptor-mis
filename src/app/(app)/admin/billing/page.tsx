@@ -1,19 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { CreditCard, FileText, Loader2, AlertCircle, CheckCircle, Clock, TrendingUp, X } from "lucide-react"
+import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-
-type SubscriptionStatus = {
-  hasSubscription: boolean
-  status: string | null
-  trialEndsAt: string | null
-  currentPeriodEnd: string | null
-}
 
 type Subscription = {
   id: string
@@ -27,20 +18,6 @@ type Subscription = {
   features: Record<string, boolean | number>
   createdAt: string
   updatedAt: string
-}
-
-type Plan = {
-  id: string
-  code: string
-  name: string
-  description: string | null
-  interval: string
-  currency: string
-  priceMinor: number
-  trialDays: number | null
-  features: Record<string, boolean | number>
-  status: string
-  version: number
 }
 
 type Invoice = {
@@ -71,48 +48,47 @@ type Payment = {
   createdAt: string
 }
 
+/** Integer minor units → localized currency. Never floating-point money. */
+function formatMoney(amountMinor: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR" }).format(amountMinor / 100)
+  } catch {
+    return `${(amountMinor / 100).toLocaleString()} ${currency ?? ""}`.trim()
+  }
+}
+
+/**
+ * Organisation billing (read-only in this build).
+ *
+ * Payment-provider checkout and cancellation are intentionally not exposed here: no payment provider is
+ * configured for this product build, and the core MIS works without billing. We never show a fake payment
+ * success or a dead checkout/cancel action. Provider-independent subscription data is still shown read-only.
+ */
 export default function BillingPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [subscription, setSubscription] = useState<Subscription | null>(null)
-  const [status, setStatus] = useState<SubscriptionStatus | null>(null)
-  const [plans, setPlans] = useState<Plan[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
-  const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false)
-  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null)
 
   const load = useCallback(async () => {
     setError(null)
     try {
-      const [subRes, plansRes, historyRes] = await Promise.all([
+      const [subRes, historyRes] = await Promise.all([
         fetch("/api/organisations/current/billing/subscription"),
-        fetch("/api/organisations/current/billing/plans"),
         fetch("/api/organisations/current/billing/history"),
       ])
 
-      if (!subRes.ok) {
-        throw new Error("Failed to load subscription")
-      }
-      const subData = (await subRes.json()) as { subscription?: Subscription; status?: SubscriptionStatus }
+      if (!subRes.ok) throw new Error("Failed to load subscription")
+      const subData = (await subRes.json()) as { subscription?: Subscription }
       setSubscription(subData.subscription ?? null)
-      setStatus(subData.status ?? null)
 
-      if (!plansRes.ok) {
-        throw new Error("Failed to load plans")
-      }
-      const plansData = (await plansRes.json()) as { plans?: Plan[] }
-      setPlans(plansData.plans ?? [])
-
-      if (!historyRes.ok) {
-        throw new Error("Failed to load billing history")
-      }
+      if (!historyRes.ok) throw new Error("Failed to load billing history")
       const historyData = (await historyRes.json()) as { invoices?: Invoice[]; payments?: Payment[] }
       setInvoices(historyData.invoices ?? [])
       setPayments(historyData.payments ?? [])
     } catch (err) {
-      console.error("Failed to load billing data:", err)
+      console.error("Failed to load billing data:", err instanceof Error ? err.name : "UnknownError")
       setError(err instanceof Error ? err.message : "Failed to load billing data")
     } finally {
       setLoading(false)
@@ -129,56 +105,10 @@ export default function BillingPage() {
     }
   }, [load])
 
-  async function handleCancel(cancelAtPeriodEnd: boolean) {
-    try {
-      const res = await fetch("/api/organisations/current/billing/subscription", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel", cancelAtPeriodEnd }),
-      })
-
-      if (!res.ok) {
-        throw new Error("Failed to cancel subscription")
-      }
-
-      setCancelDialogOpen(false)
-      await load()
-    } catch (err) {
-      console.error("Failed to cancel subscription:", err)
-      setError(err instanceof Error ? err.message : "Failed to cancel subscription")
-    }
-  }
-
-  async function handleUpgrade() {
-    if (!selectedPlan) return
-
-    try {
-      const res = await fetch("/api/organisations/current/billing/subscription", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          planCode: selectedPlan.code,
-          trialDays: selectedPlan.trialDays || undefined,
-        }),
-      })
-
-      if (!res.ok) {
-        throw new Error("Failed to upgrade subscription")
-      }
-
-      setUpgradeDialogOpen(false)
-      setSelectedPlan(null)
-      await load()
-    } catch (err) {
-      console.error("Failed to upgrade subscription:", err)
-      setError(err instanceof Error ? err.message : "Failed to upgrade subscription")
-    }
-  }
-
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+      <div className="flex items-center justify-center p-12 text-sm text-muted-foreground" role="status">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
         Loading billing information...
       </div>
     )
@@ -187,13 +117,21 @@ export default function BillingPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-2">
-        <CreditCard className="h-6 w-6 text-primary" />
+        <CreditCard className="h-6 w-6 text-primary" aria-hidden="true" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage your subscription, view invoices, and payment history
-          </p>
+          <p className="text-sm text-muted-foreground">View your subscription, invoices, and payment history</p>
         </div>
+      </div>
+
+      {/* Honest provider-not-configured notice; no fake checkout, no dead actions. */}
+      <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" role="note">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>
+          Payment-provider billing is not configured in this build. The core Meptor MIS is fully usable without it.
+          Subscription checkout, plan changes, and cancellation through a payment provider are disabled; any data shown
+          below is read-only.
+        </span>
       </div>
 
       {error && (
@@ -205,7 +143,6 @@ export default function BillingPage() {
       <Tabs defaultValue="subscription">
         <TabsList>
           <TabsTrigger value="subscription">Subscription</TabsTrigger>
-          <TabsTrigger value="plans">Plans</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -213,27 +150,23 @@ export default function BillingPage() {
           {subscription ? (
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <CardTitle>Current Subscription</CardTitle>
                     <CardDescription>
-                      Status: <Badge variant={subscription.status === "active" ? "secondary" : "outline"} className="capitalize">
+                      Status:{" "}
+                      <Badge variant={subscription.status === "active" ? "secondary" : "outline"} className="capitalize">
                         {subscription.status}
                       </Badge>
                     </CardDescription>
                   </div>
-                  {subscription.status === "active" && (
-                    <Button variant="outline" onClick={() => setCancelDialogOpen(true)}>
-                      Cancel Subscription
-                    </Button>
-                  )}
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
-                    <p className="text-sm text-muted-foreground">Plan</p>
-                    <p className="font-medium">Plan ID: {subscription.planId}</p>
+                    <p className="text-sm text-muted-foreground">Plan ID</p>
+                    <p className="font-medium">{subscription.planId}</p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">Status</p>
@@ -247,7 +180,7 @@ export default function BillingPage() {
                   )}
                   {subscription.currentPeriodEnd && (
                     <div>
-                      <p className="text-sm text-muted-foreground">Next Billing Date</p>
+                      <p className="text-sm text-muted-foreground">Period End</p>
                       <p className="font-medium">{new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
                     </div>
                   )}
@@ -265,7 +198,7 @@ export default function BillingPage() {
                     <div className="space-y-1">
                       {Object.entries(subscription.features).map(([key, value]) => (
                         <div key={key} className="flex items-center gap-2 text-sm">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
+                          <CheckCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                           <span className="capitalize">{key.replace(/([A-Z])/g, " $1").toLowerCase()}</span>
                           {typeof value === "number" && `: ${value}`}
                         </div>
@@ -278,58 +211,17 @@ export default function BillingPage() {
           ) : (
             <Card>
               <CardHeader>
-                <CardTitle>No Active Subscription</CardTitle>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                  No Active Subscription
+                </CardTitle>
                 <CardDescription>
-                  You are currently on the free plan. Upgrade to access additional features.
+                  You are currently on the free plan. Payment-provider upgrade is not available in this build; the core
+                  MIS remains fully usable.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <Button onClick={() => setUpgradeDialogOpen(true)}>View Available Plans</Button>
-              </CardContent>
             </Card>
           )}
-        </TabsContent>
-
-        <TabsContent value="plans">
-          <Card>
-            <CardHeader>
-              <CardTitle>Available Plans</CardTitle>
-              <CardDescription>Choose a plan that fits your needs</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 md:grid-cols-2">
-                {plans.map((plan) => (
-                  <Card key={plan.id}>
-                    <CardHeader>
-                      <CardTitle>{plan.name}</CardTitle>
-                      <CardDescription>{plan.description}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-3xl font-bold">₹{(plan.priceMinor / 100).toLocaleString()}</span>
-                        <span className="text-muted-foreground">/{plan.interval}</span>
-                      </div>
-                      {plan.trialDays && (
-                        <p className="text-sm text-green-600">
-                          <Clock className="inline h-4 w-4 mr-1" />
-                          {plan.trialDays} day trial
-                        </p>
-                      )}
-                      <Button
-                        className="w-full"
-                        onClick={() => {
-                          setSelectedPlan(plan)
-                          setUpgradeDialogOpen(true)
-                        }}
-                      >
-                        {subscription ? "Change Plan" : "Subscribe"}
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
 
         <TabsContent value="history">
@@ -348,19 +240,11 @@ export default function BillingPage() {
                       <div key={invoice.id} className="flex items-center justify-between py-3">
                         <div>
                           <p className="font-medium">{invoice.invoiceNumber}</p>
-                          <p className="text-sm text-muted-foreground">
-                            ₹{(invoice.totalMinor / 100).toLocaleString()} {invoice.currency}
-                          </p>
+                          <p className="text-sm text-muted-foreground">{formatMoney(invoice.totalMinor, invoice.currency)}</p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={invoice.status === "paid" ? "secondary" : "outline"} className="capitalize">
-                            {invoice.status}
-                          </Badge>
-                          <Button variant="outline" size="sm">
-                            <FileText className="mr-2 h-4 w-4" />
-                            Download
-                          </Button>
-                        </div>
+                        <Badge variant={invoice.status === "paid" ? "secondary" : "outline"} className="capitalize">
+                          {invoice.status}
+                        </Badge>
                       </div>
                     ))}
                   </div>
@@ -381,18 +265,14 @@ export default function BillingPage() {
                     {payments.map((payment) => (
                       <div key={payment.id} className="flex items-center justify-between py-3">
                         <div>
-                          <p className="font-medium">
-                            ₹{(payment.amountMinor / 100).toLocaleString()} {payment.currency}
-                          </p>
+                          <p className="font-medium">{formatMoney(payment.amountMinor, payment.currency)}</p>
                           <p className="text-sm text-muted-foreground">{new Date(payment.createdAt).toLocaleString()}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge variant={payment.status === "succeeded" ? "secondary" : "destructive"} className="capitalize">
                             {payment.status}
                           </Badge>
-                          {payment.failureReason && (
-                            <p className="text-xs text-destructive">{payment.failureReason}</p>
-                          )}
+                          {payment.failureReason && <p className="text-xs text-destructive">{payment.failureReason}</p>}
                         </div>
                       </div>
                     ))}
@@ -403,53 +283,6 @@ export default function BillingPage() {
           </div>
         </TabsContent>
       </Tabs>
-
-      {/* Cancel Dialog */}
-      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Cancel Subscription</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to cancel your subscription? Your access will continue until the end of the current billing period.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelDialogOpen(false)}>
-              Keep Subscription
-            </Button>
-            <Button variant="destructive" onClick={() => handleCancel(true)}>
-              Cancel Subscription
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Upgrade Dialog */}
-      <Dialog open={upgradeDialogOpen} onOpenChange={setUpgradeDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {subscription ? "Change Plan" : "Subscribe to Plan"}
-            </DialogTitle>
-            <DialogDescription>
-              {selectedPlan && (
-                <>
-                  You are about to {subscription ? "change to" : "subscribe to"} the <strong>{selectedPlan.name}</strong> plan at{" "}
-                  ₹{(selectedPlan.priceMinor / 100).toLocaleString()}/{selectedPlan.interval}.
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUpgradeDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleUpgrade}>
-              {subscription ? "Change Plan" : "Subscribe"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

@@ -5,12 +5,11 @@
  * - List invoices
  * - List payments
  */
-import { NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
-import { getDb } from "@/db"
+import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { billingInvoices, billingPayments } from "@/db/schema"
-import { eq, desc } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 
 export async function GET() {
   try {
@@ -24,23 +23,22 @@ export async function GET() {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
     }
 
-    const db = getDb()
+    const { invoices, payments } = await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
+      const invoices = await tx
+        .select()
+        .from(billingInvoices)
+        .where(eq(billingInvoices.organisationId, membership.organisationId))
+        .orderBy(desc(billingInvoices.createdAt))
+        .limit(50)
 
-    // Get invoices
-    const invoices = await db
-      .select()
-      .from(billingInvoices)
-      .where(eq(billingInvoices.organisationId, membership.organisationId))
-      .orderBy(desc(billingInvoices.createdAt))
-      .limit(50)
-
-    // Get payments
-    const payments = await db
-      .select()
-      .from(billingPayments)
-      .where(eq(billingPayments.organisationId, membership.organisationId))
-      .orderBy(desc(billingPayments.createdAt))
-      .limit(50)
+      const payments = await tx
+        .select()
+        .from(billingPayments)
+        .where(eq(billingPayments.organisationId, membership.organisationId))
+        .orderBy(desc(billingPayments.createdAt))
+        .limit(50)
+      return { invoices, payments }
+    })
 
     return NextResponse.json({ invoices, payments })
   } catch (error) {

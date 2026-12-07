@@ -11,7 +11,7 @@
  * - Records all events for audit trail
  */
 import { NextRequest, NextResponse } from "next/server"
-import { getDb } from "@/db"
+import { getWebhookDb } from "@/db"
 import { getRazorpayAdapter } from "@/lib/billing"
 import { processRazorpayWebhookEvent } from "@/lib/billing/webhook-processor"
 
@@ -53,7 +53,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 })
     }
 
-    const db = getDb()
+    // Dedicated webhook role/connection (meptor_webhook). Signature was verified above against the raw body.
+    const db = getWebhookDb()
     const result = await processRazorpayWebhookEvent({
       db,
       eventId,

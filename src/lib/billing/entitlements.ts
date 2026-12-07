@@ -7,7 +7,7 @@
 import "server-only"
 import { eq, and, desc } from "drizzle-orm"
 import { getDb } from "@/db"
-import { organisationEntitlements, organisations, organisationSubscriptions } from "@/db/schema"
+import { organisationEntitlements, organisationSubscriptions } from "@/db/schema"
 import { getCurrentUser } from "@/lib/session"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 

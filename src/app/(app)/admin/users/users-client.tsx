@@ -39,25 +39,33 @@ function randomPassword() {
 export function AddUserDialog() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [acceptUrl, setAcceptUrl] = useState<string | null>(null)
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", role: "viewer", password: "" } })
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setAcceptUrl(null) }}>
       <DialogTrigger render={<Button size="lg" />}>
         <UserPlusIcon />
         Add user
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add a user</DialogTitle>
-          <DialogDescription>Share the temporary password with the person securely. There is no public sign-up.</DialogDescription>
+          <DialogTitle>{acceptUrl ? "Invitation created" : "Add a user"}</DialogTitle>
+          <DialogDescription>{acceptUrl ? "Share the temporary password and this invitation link with the person securely. They join the organisation when they sign in and accept it." : "Creates a sign-in and an invitation. The person joins the organisation, with this role, when they accept the invitation. There is no public sign-up."}</DialogDescription>
         </DialogHeader>
+        {acceptUrl ? (
+          <Field>
+            <FieldLabel htmlFor="u-link">Invitation link</FieldLabel>
+            <Input id="u-link" readOnly value={acceptUrl} onFocus={(e) => e.currentTarget.select()} />
+          </Field>
+        ) : null}
         <form
           id="add-user"
+          hidden={Boolean(acceptUrl)}
           onSubmit={form.handleSubmit(async (v) => {
             const r = await createUser(v)
             if (!r.ok) return toast.error(r.error)
-            toast.success(`${v.email} can now sign in.`)
-            setOpen(false)
+            toast.success(`${v.email} was invited.`)
+            setAcceptUrl(r.data.acceptUrl)
             form.reset()
             router.refresh()
           })}
@@ -118,10 +126,14 @@ export function AddUserDialog() {
           </FieldGroup>
         </form>
         <DialogFooter>
-          <Button type="submit" form="add-user" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Spinner />}
-            Create user
-          </Button>
+          {acceptUrl ? (
+            <Button type="button" onClick={() => { setOpen(false); setAcceptUrl(null) }}>Done</Button>
+          ) : (
+            <Button type="submit" form="add-user" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting && <Spinner />}
+              Create user
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

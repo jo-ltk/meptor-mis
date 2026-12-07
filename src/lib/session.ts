@@ -10,6 +10,7 @@ import { redirect } from "next/navigation"
 import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
 
 /** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
 export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null }
@@ -72,10 +73,14 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
   return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy, activeOrganisationId, sessionId }
 }
 
+const hasActiveOrganisation = cache(async (user: CurrentUser) => !!(await resolveActiveOrganisation(user.id, user.activeOrganisationId)))
+
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
+  // A signed-in user without an organisation has no tenant data to show: send them to onboarding, never to a crashing page.
+  if (!(await hasActiveOrganisation(user))) redirect("/onboarding")
   if (!can(user.role, permission)) {
     // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
     // redirecting them to "/?denied=1" - the dashboard itself - would loop forever.

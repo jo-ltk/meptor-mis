@@ -6,6 +6,7 @@
  *  - Sessions are stored in PostgreSQL (session table).
  */
 import { betterAuth } from "better-auth"
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { nextCookies } from "better-auth/next-js"
 import { admin, twoFactor } from "better-auth/plugins"
@@ -13,7 +14,9 @@ import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
 import { getAuthDb } from "@/db"
 import * as schema from "@/db/schema"
+import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
 
 export const ac = createAccessControl(defaultStatements)
 export const authRoles = {
@@ -124,6 +127,28 @@ function createAuth() {
         "/request-password-reset": { window: 300, max: 3 },
         "/reset-password": { window: 300, max: 5 },
       },
+    },
+    hooks: {
+      // Tenant boundary for the admin plugin (see src/lib/admin-tenant-guard.ts): it authorises by global role only.
+      before: createAuthMiddleware(async (ctx) => {
+        if (!ctx.path.startsWith("/admin/")) return
+        let callerId: string | null = null
+        let orgId: string | null = null
+        if (ctx.path !== "/admin/create-user" && ctx.path !== "/admin/stop-impersonating" && ctx.path !== "/admin/has-permission") {
+          const current = await getSessionFromCtx(ctx).catch(() => null)
+          callerId = current?.user?.id ?? null
+          if (callerId) {
+            const stored = (current?.session as { activeOrganisationId?: string | null } | undefined)?.activeOrganisationId ?? null
+            orgId = (await resolveActiveOrganisation(callerId, stored))?.organisationId ?? null
+          }
+        }
+        try {
+          await assertAdminCallAllowed({ path: ctx.path, body: ctx.body, query: ctx.query, callerId, callerActiveOrganisationId: orgId, viaHttp: Boolean(ctx.request) })
+        } catch (e) {
+          if (e instanceof AdminGuardError) throw new APIError(e.status === 401 ? "UNAUTHORIZED" : e.status === 400 ? "BAD_REQUEST" : "FORBIDDEN", { message: e.message })
+          throw e
+        }
+      }),
     },
     plugins: [
       admin({

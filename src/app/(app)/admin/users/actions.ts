@@ -3,12 +3,15 @@
 import { and, eq, ne, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
+import { createHash, randomBytes } from "node:crypto"
 import { z } from "zod"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
+import { createOrganisationInvitation } from "@/lib/organisation-invitations"
+import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { ROLES } from "@/lib/permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
 
@@ -30,16 +33,40 @@ async function otherActiveAdmins(meId: string, exceptId: string) {
   return n
 }
 
+/**
+ * "Add user": creates the sign-in (there is no public sign-up) AND a pending organisation invitation in one step. Membership and
+ * role in the organisation only exist once the person accepts the invitation, exactly like any other invitee. Creating accounts
+ * over the HTTP admin endpoint is refused (src/lib/admin-tenant-guard.ts), so this is the only path.
+ */
 export async function createUser(input: z.infer<typeof createSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const me = await requirePermission("users:manage")
     const v = createSchema.parse(input)
-    const [exists] = await withActiveOrganisationContext(me.id, me.activeOrganisationId, (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, v.email.toLowerCase())))
+    const email = v.email.toLowerCase()
+    // The session may not store an active organisation: resolve it (and require invitation rights) from the verified membership.
+    const { membership } = await requireOrganisationPermission("org:invitations:manage")
+    const organisationId = membership.organisationId
+    const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
     if (exists) throw new PermissionError("A user with this email already exists.")
-    const res = await getAuth().api.createUser({ body: { name: v.name, email: v.email.toLowerCase(), password: v.password, role: v.role }, headers: await headers() })
-    await audit({ userId: me.id, userEmail: me.email, action: "user.create", entity: "user", entityId: res.user.id, details: { email: v.email, role: v.role } })
+    const [pending] = await tx
+      .select({ id: s.organisationInvitations.id })
+      .from(s.organisationInvitations)
+      .where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.email, email), eq(s.organisationInvitations.status, "pending"), sql`${s.organisationInvitations.expiresAt} > now()`))
+    if (pending) throw new PermissionError("An active invitation already exists for this email.")
+    const rawToken = randomBytes(32).toString("hex")
+    const invited = await createOrganisationInvitation(tx, {
+      organisationId,
+      invitedByUserId: me.id,
+      email,
+      role: v.role,
+      tokenHash: createHash("sha256").update(rawToken).digest("hex"),
+    })
+    if ("conflict" in invited) throw new PermissionError(invited.conflict)
+    const res = await getAuth().api.createUser({ body: { name: v.name, email, password: v.password, role: v.role }, headers: await headers() })
+    await audit({ userId: me.id, userEmail: me.email, action: "user.create", entity: "user", entityId: res.user.id, details: { email, role: v.role, invitationId: invited.created.id } })
     revalidatePath("/admin/users")
-    return true
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || ""
+    return { acceptUrl: `${baseUrl}/invitations/accept?token=${rawToken}` }
   })
 }
 

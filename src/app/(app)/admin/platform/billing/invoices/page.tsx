@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { FileText, Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -165,12 +165,7 @@ export default function PlatformBillingInvoicesPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm">
-                    <FileText className="mr-2 h-4 w-4" />
-                    Download
-                  </Button>
-                </div>
+                {/* No dead download action: no SaaS-invoice PDF route is implemented. */}
               </div>
             ))}
           </div>

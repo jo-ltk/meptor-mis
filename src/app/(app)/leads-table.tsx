@@ -149,8 +149,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
       <DataTable
         columns={columns}
         data={data}
-        searchPlaceholder="Search name, ID, stage, source…"
-        initialSearch={initialSearch}
+        searchPlaceholder={null}
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
         facets={[

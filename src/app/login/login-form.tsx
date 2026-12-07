@@ -1,5 +1,6 @@
 "use client"
 
+import { safeRedirectPath } from "@/lib/safe-redirect"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -36,7 +37,7 @@ export function LoginForm() {
       return
     }
     const next = params.get("next")
-    const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/"
+    const dest = safeRedirectPath(next)
     // With MFA enabled the two-factor client plugin navigates to /login/two-factor; pushing "/" here would race it
     // and bounce the pending sign-in back to /login. Stash the destination so the verify step can return to it.
     if (data && typeof data === "object" && "twoFactorRedirect" in data) {

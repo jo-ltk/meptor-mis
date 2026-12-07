@@ -8,6 +8,7 @@ import { ensureDatabase } from "@/db/bootstrap"
 import { user } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getAuth } from "@/lib/auth"
+import { createOrganisationForUser } from "@/lib/organisation-context"
 
 const schema = z.object({
   token: z.string().min(1),
@@ -40,7 +41,11 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
     const res = await getAuth().api.createUser({
       body: { email: parsed.data.email.toLowerCase(), password: parsed.data.password, name: parsed.data.name, role: "admin" },
     })
-    await audit({ userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id }).catch(() => {})
+    // Every audit row is tenant-scoped (RLS: organisation_id = current org), so the first administrator needs an organisation
+    // before the event can be recorded. Create it through the privileged SECURITY DEFINER boundary, then audit inside it.
+    // Failures propagate: setup must not report success without its audit record.
+    const org = await createOrganisationForUser({ userId: res.user.id, name: "Primary organisation", slug: "primary" })
+    await audit({ organisationId: org.organisationId, userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
     return { ok: true }
   } catch (e) {
     // Keep only the error type; adapter messages can include user data or query details.

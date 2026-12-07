@@ -1,74 +1,34 @@
 /**
  * Platform administration API for organisation subscriptions.
- *
- * Platform administrators can:
- * - List all subscriptions with filtering
- * - View subscription details
+ * Uses narrow SECURITY DEFINER platform function (0029) which independently verifies platform-admin identity.
  */
 import { NextRequest, NextResponse } from "next/server"
-import { requirePlatformAdmin } from "@/lib/platform-admin"
-import { getDb } from "@/db"
-import {
-  organisationSubscriptions,
-  organisations,
-  subscriptionPlans,
-} from "@/db/schema"
-import { eq, and, desc, sql, like, or } from "drizzle-orm"
+import { requirePlatformAdmin, listPlatformSubscriptions } from "@/lib/platform-admin"
 
 export async function GET(request: NextRequest) {
   try {
-    await requirePlatformAdmin()
-
+    const admin = await requirePlatformAdmin()
     const searchParams = request.nextUrl.searchParams
-    const search = searchParams.get("search")
-    const status = searchParams.get("status")
-    const plan = searchParams.get("plan")
-
-    const db = getDb()
-
-    // Build query with filters
-    const conditions = []
-
-    if (status) {
-      conditions.push(eq(organisationSubscriptions.status, status))
-    }
-
-    if (plan) {
-      conditions.push(eq(subscriptionPlans.code, plan))
-    }
-
-    if (search) {
-      conditions.push(
-        or(
-          like(organisations.name, `%${search}%`),
-          like(organisations.slug, `%${search}%`)
-        )
-      )
-    }
-
-    const subscriptions = await db
-      .select({
-        id: organisationSubscriptions.id,
-        organisationId: organisationSubscriptions.organisationId,
-        organisationName: organisations.name,
-        organisationSlug: organisations.slug,
-        planId: organisationSubscriptions.planId,
-        planCode: subscriptionPlans.code,
-        planName: subscriptionPlans.name,
-        status: organisationSubscriptions.status,
-        trialEndsAt: organisationSubscriptions.trialEndsAt,
-        currentPeriodStart: organisationSubscriptions.currentPeriodStart,
-        currentPeriodEnd: organisationSubscriptions.currentPeriodEnd,
-        cancelledAt: organisationSubscriptions.cancelledAt,
-        createdAt: organisationSubscriptions.createdAt,
-      })
-      .from(organisationSubscriptions)
-      .innerJoin(organisations, eq(organisationSubscriptions.organisationId, organisations.id))
-      .innerJoin(subscriptionPlans, eq(organisationSubscriptions.planId, subscriptionPlans.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(organisationSubscriptions.createdAt))
-      .limit(100)
-
+    const rows = await listPlatformSubscriptions(admin.id, {
+      search: searchParams.get("search"),
+      status: searchParams.get("status"),
+      plan: searchParams.get("plan"),
+    })
+    const subscriptions = rows.map((r) => ({
+      id: r["id"],
+      organisationId: r["organisation_id"],
+      organisationName: r["organisation_name"],
+      organisationSlug: r["organisation_slug"],
+      planId: r["plan_id"] ?? null,
+      planCode: r["plan_code"],
+      planName: r["plan_name"],
+      status: r["status"],
+      trialEndsAt: r["trial_ends_at"] ?? null,
+      currentPeriodStart: r["current_period_start"],
+      currentPeriodEnd: r["current_period_end"],
+      cancelledAt: r["cancelled_at"],
+      createdAt: r["created_at"],
+    }))
     return NextResponse.json({ subscriptions })
   } catch (error) {
     if (error instanceof Error && error.message.includes("Platform administrator")) {

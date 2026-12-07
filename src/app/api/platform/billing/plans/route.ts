@@ -9,14 +9,7 @@
  */
 import { NextRequest, NextResponse } from "next/server"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
-import {
-  listActivePlans,
-  createPlan,
-  updatePlan,
-  deactivatePlan,
-  type CreatePlanInput,
-  type UpdatePlanInput,
-} from "@/lib/billing"
+import { listActivePlans, createPlan, type CreatePlanInput } from "@/lib/billing"
 
 export async function GET() {
   try {
@@ -32,6 +25,7 @@ export async function GET() {
     return NextResponse.json({ error: "Failed to list plans" }, { status: 500 })
   }
 }
+
 
 export async function POST(request: NextRequest) {
   try {

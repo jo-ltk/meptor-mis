@@ -8,7 +8,9 @@
  */
 import { NextRequest, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { canOrg } from "@/lib/organisation-permissions"
+import { enforceRateLimit, RateLimitedError } from "@/lib/rate-limit"
+import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import {
   getActiveSubscription,
   createSubscription,
@@ -29,8 +31,14 @@ export async function GET() {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
     }
 
-    const subscription = await getActiveSubscription(membership.organisationId)
-    const status = await getSubscriptionStatus(membership.organisationId)
+    const { subscription, status } = await withOrganisationContext(
+      user.id,
+      membership.organisationId,
+      async () => ({
+        subscription: await getActiveSubscription(membership.organisationId),
+        status: await getSubscriptionStatus(membership.organisationId),
+      }),
+    )
 
     return NextResponse.json({ subscription, status })
   } catch (error) {
@@ -52,6 +60,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json()) as CreateSubscriptionInput & { action?: "cancel"; cancelAtPeriodEnd?: boolean }
+
+    // Owners and admins only for billing changes (P9-RBAC-BILLING-001); organisationId comes from server-side membership, not caller input.
+    if (!canOrg(membership.role, "org:members:manage")) {
+      return NextResponse.json({ error: "Only organisation owners and admins can manage billing." }, { status: 403 })
+    }
+
+    // Phase 9.1 app-wide rate limiting for billing operations (trusted server-side identity + org).
+    try { await enforceRateLimit(`billing:user:${user.id}:org:${membership.organisationId}`, 10, 60) }
+    catch (e) { if (e instanceof RateLimitedError) return NextResponse.json({ error: e.message }, { status: 429, headers: { "retry-after": String(e.retryAfterSeconds) } }); throw e }
 
     if (body.action === "cancel") {
       await cancelSubscription(membership.organisationId, body.cancelAtPeriodEnd ?? true)

@@ -4,6 +4,7 @@ import {
   listOrganisationIntegrations,
   upsertOrganisationIntegration,
 } from "@/lib/integrations"
+import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
@@ -19,8 +20,11 @@ function handleError(err: unknown) {
 
 export async function GET() {
   try {
-    const { membership } = await requireOrganisationPermission("org:settings:manage")
-    const integrations = await listOrganisationIntegrations(membership.organisationId)
+    const { user, membership } = await requireOrganisationPermission("org:settings:manage")
+    // organisation_integrations is tenant-owned and RLS-protected: read it inside the verified org context.
+    const integrations = await withOrganisationContext(user.id, membership.organisationId, () =>
+      listOrganisationIntegrations(membership.organisationId),
+    )
     return NextResponse.json({ integrations })
   } catch (err) {
     return handleError(err)
@@ -40,6 +44,7 @@ export async function PUT(req: NextRequest) {
     if (!isIntegrationProvider(body.provider)) {
       return NextResponse.json({ error: "Unsupported integration provider." }, { status: 400 })
     }
+    const provider = body.provider
 
     const status = body.status === "disabled" ? "disabled" : "configured"
     const config =
@@ -51,15 +56,17 @@ export async function PUT(req: NextRequest) {
           )
         : undefined
 
-    const integration = await upsertOrganisationIntegration({
-      organisationId: membership.organisationId,
-      userId: user.id,
-      userEmail: user.email,
-      provider: body.provider,
-      secret: typeof body.secret === "string" ? body.secret : undefined,
-      config,
-      status,
-    })
+    const integration = await withOrganisationContext(user.id, membership.organisationId, () =>
+      upsertOrganisationIntegration({
+        organisationId: membership.organisationId,
+        userId: user.id,
+        userEmail: user.email,
+        provider,
+        secret: typeof body.secret === "string" ? body.secret : undefined,
+        config,
+        status,
+      }),
+    )
 
     return NextResponse.json({ integration })
   } catch (err) {

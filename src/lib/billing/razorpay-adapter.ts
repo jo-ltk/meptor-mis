@@ -8,7 +8,6 @@
  * - RAZORPAY_KEY_ID: Razorpay key ID
  * - RAZORPAY_KEY_SECRET: Razorpay key secret
  * - RAZORPAY_WEBHOOK_SECRET: Razorpay webhook secret
- * - RAZORPAY_MODE: test (default) or live
  *
  * Documentation:
  * - https://razorpay.com/docs/api/payments/subscriptions/
@@ -22,7 +21,6 @@ import {
   type PaymentProviderAdapter,
   type CheckoutSessionInput,
   type CheckoutSessionOutput,
-  type VerifyPaymentInput,
   type VerifyPaymentOutput,
   type SubscriptionInput,
   type SubscriptionOutput,
@@ -36,7 +34,6 @@ import {
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET
-const RAZORPAY_MODE = process.env.RAZORPAY_MODE || "test"
 
 // Map Razorpay subscription statuses to our internal statuses
 function mapRazorpayStatus(razorpayStatus: string): SubscriptionStatus {
@@ -107,27 +104,13 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
     }
   }
 
-  async verifyPayment(input: VerifyPaymentInput): Promise<VerifyPaymentOutput> {
-    const razorpay = this.getInstance()
-
-    try {
-      // Verify the payment/subscription with Razorpay
-      // For Razorpay, we would fetch the subscription or payment by ID
-      // This is a simplified version - in production, verify the exact payment
-
-      // Fetch subscription by provider subscription ID if available
-      // For now, return success if the session exists
-      return {
-        success: true,
-        subscriptionId: input.sessionId,
-        customerId: input.organisationId,
-      }
-    } catch (error) {
-      console.error("Razorpay payment verification failed:", error)
-      return {
-        success: false,
-        error: "Payment verification failed",
-      }
+  async verifyPayment(): Promise<VerifyPaymentOutput> {
+    // Honest failure: real provider-side payment verification is NOT implemented, and Razorpay is out of scope
+    // for this build. Never report success without verifying amount/currency/org/paid state against the provider.
+    // Entitlements must rely on signed webhooks, not this method. (See docs/production/PHASE_9_5_*.)
+    return {
+      success: false,
+      error: "Payment verification is not implemented; rely on signed provider webhooks.",
     }
   }
 

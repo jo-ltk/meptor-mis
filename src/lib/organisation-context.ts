@@ -1,8 +1,9 @@
 import "server-only"
 import { and, eq, sql } from "drizzle-orm"
-import { getDb, type Tx } from "@/db"
+import { getAuthDb, getDb, type Tx } from "@/db"
+import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
-import { organisationMembers, organisations, organisationSettings, session } from "@/db/schema"
+import { organisationMembers, organisations, session } from "@/db/schema"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -98,7 +99,8 @@ export async function switchActiveOrganisation(
     throw new OrganisationAccessError("A valid session is required.")
   }
   const membership = await validateOrganisationMembership(userId, targetOrganisationId)
-  await getDb()
+  // The session table is owned by Better Auth and has no policy for the runtime role; update it through the auth role.
+  await getAuthDb()
     .update(session)
     .set({ activeOrganisationId: membership.organisationId, updatedAt: new Date() })
     .where(and(eq(session.id, sessionId), eq(session.userId, userId)))
@@ -195,63 +197,41 @@ export async function createOrganisationForUser(input: {
     throw new Error("Organisation slug must be 2-60 lowercase letters, numbers, or hyphens.")
   }
 
-  return getDb().transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: organisations.id })
-      .from(organisations)
-      .where(eq(organisations.slug, slug))
-      .limit(1)
+  // There is no tenant context before the organisation exists: use the privileged, email-checked
+  // SECURITY DEFINER boundary instead of direct inserts that RLS would deny for meptor_app.
+  let rows: Array<{ organisation_id: string; slug: string; name: string; is_default: boolean }>
+  try {
+    const res = await getDb().execute(
+      sql`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${input.userId}, ${name}, ${slug})`,
+    )
+    rows = Array.isArray(res) ? (res as unknown as typeof rows) : ((res as unknown as { rows?: typeof rows }).rows ?? [])
+  } catch (err) {
+    // Drizzle wraps the driver error; unique-violation (23505) is nested under `cause`.
+    const e = err as { code?: string; cause?: { code?: string } }
+    if (e.code === "23505" || e.cause?.code === "23505") throw new OrganisationConflictError()
+    throw err
+  }
 
-    if (existing) {
-      throw new OrganisationConflictError()
-    }
+  const org = rows[0]
+  if (!org) throw new Error("Failed to create organisation.")
 
-    const existingMemberships = await tx
-      .select({ id: organisationMembers.id })
-      .from(organisationMembers)
-      .where(eq(organisationMembers.userId, input.userId))
-      .limit(1)
+  // A new organisation starts empty; without default stages/sources/lists nothing can be imported or reported.
+  // Privileged, owner-checked seeding: the creator's global role may not be allowed to write configuration tables.
+  await getDb().execute(sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${org.organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`)
 
-    const isDefault = existingMemberships.length === 0
+  if (input.sessionId) {
+    // The session table is owned by Better Auth and has no policy for the runtime role.
+    await getAuthDb()
+      .update(session)
+      .set({ activeOrganisationId: org.organisation_id, updatedAt: new Date() })
+      .where(and(eq(session.id, input.sessionId), eq(session.userId, input.userId)))
+  }
 
-    const [org] = await tx
-      .insert(organisations)
-      .values({
-        name,
-        slug,
-        status: "active",
-        plan: "free",
-      })
-      .returning({ id: organisations.id, name: organisations.name, slug: organisations.slug })
-
-    await tx.insert(organisationMembers).values({
-      organisationId: org.id,
-      userId: input.userId,
-      role: "owner",
-      isDefault,
-    })
-
-    await tx.insert(organisationSettings).values({
-      organisationId: org.id,
-      currency: "INR",
-      fiscalYearStart: 4,
-      dataMode: "live",
-      aiEnabled: true,
-    })
-
-    if (input.sessionId) {
-      await tx
-        .update(session)
-        .set({ activeOrganisationId: org.id, updatedAt: new Date() })
-        .where(and(eq(session.id, input.sessionId), eq(session.userId, input.userId)))
-    }
-
-    return {
-      organisationId: org.id,
-      slug: org.slug,
-      name: org.name,
-      role: "owner",
-      isDefault,
-    }
-  })
+  return {
+    organisationId: org.organisation_id,
+    slug: org.slug,
+    name: org.name,
+    role: "owner",
+    isDefault: org.is_default,
+  }
 }

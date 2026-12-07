@@ -4,20 +4,16 @@
  * Handles organisation subscriptions, trials, renewals, cancellations, and state transitions.
  */
 import "server-only"
-import { eq, and, desc } from "drizzle-orm"
+import { eq, and } from "drizzle-orm"
 import { getDb } from "@/db"
 import {
   organisationSubscriptions,
-  subscriptionPlans,
   billingCustomers,
-  billingInvoices,
-  billingPayments,
   billingEvents,
   organisationEntitlements,
 } from "@/db/schema"
 import { getCurrentUser } from "@/lib/session"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
-import { requirePlatformAdmin } from "@/lib/platform-admin"
+import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { getPaymentProviderAdapter, type SubscriptionStatus } from "./provider"
 import { getPlanByCode, type PlanFeatures } from "./plans"
 
@@ -88,8 +84,11 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
   if (!orgId) {
     throw new Error("Organisation ID is required")
   }
+  if (!user) {
+    throw new Error("Authentication required")
+  }
 
-  // Validate plan
+  // Validate plan (subscription_plans is platform-global, not tenant RLS-protected)
   const plan = await getPlanByCode(input.planCode)
   if (!plan) {
     throw new Error("Plan not found")
@@ -97,10 +96,12 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
 
   const adapter = await getPaymentProviderAdapter()
 
-  // Create or get billing customer
-  const customer = await getOrCreateBillingCustomer(orgId, user?.email)
+  // Create or get billing customer inside the verified tenant context.
+  const customer = await withOrganisationContext(user.id, orgId, () =>
+    getOrCreateBillingCustomer(orgId, user.email),
+  )
 
-  // Create subscription in payment provider
+  // Create subscription in the payment provider OUTSIDE the database transaction (no locks/network in a tx).
   const providerSubscription = await adapter.createSubscription({
     customerId: customer.providerCustomerId,
     planId: plan.id,
@@ -108,32 +109,33 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
     metadata: { organisationId: orgId },
   })
 
-  // Record subscription in database
-  const [created] = await getDb()
-    .insert(organisationSubscriptions)
-    .values({
+  // Record subscription, entitlements and the audit event atomically inside the verified context.
+  const created = await withOrganisationContext(user.id, orgId, async () => {
+    const [row] = await getDb()
+      .insert(organisationSubscriptions)
+      .values({
+        organisationId: orgId,
+        planId: plan.id,
+        status: providerSubscription.status,
+        providerSubscriptionId: providerSubscription.providerSubscriptionId,
+        trialEndsAt: providerSubscription.trialEnd,
+        currentPeriodStart: providerSubscription.currentPeriodStart,
+        currentPeriodEnd: providerSubscription.currentPeriodEnd,
+        featuresJson: JSON.stringify(plan.features),
+      })
+      .returning()
+
+    await updateEntitlements(orgId, row.id, plan.features)
+
+    await getDb().insert(billingEvents).values({
       organisationId: orgId,
-      planId: plan.id,
-      status: providerSubscription.status,
-      providerSubscriptionId: providerSubscription.providerSubscriptionId,
-      trialEndsAt: providerSubscription.trialEnd,
-      currentPeriodStart: providerSubscription.currentPeriodStart,
-      currentPeriodEnd: providerSubscription.currentPeriodEnd,
-      featuresJson: JSON.stringify(plan.features),
+      eventType: "subscription_created",
+      entityId: row.id,
+      entityType: "subscription",
+      detailsJson: JSON.stringify({ planCode: input.planCode, trialDays: input.trialDays }),
+      userId: user.id,
     })
-    .returning()
-
-  // Derive and store entitlements
-  await updateEntitlements(orgId, created.id, plan.features)
-
-  // Audit log
-  await getDb().insert(billingEvents).values({
-    organisationId: orgId,
-    eventType: "subscription_created",
-    entityId: created.id,
-    entityType: "subscription",
-    detailsJson: JSON.stringify({ planCode: input.planCode, trialDays: input.trialDays }),
-    userId: user?.id,
+    return row
   })
 
   return parseSubscriptionRow(created)
@@ -153,14 +155,18 @@ export async function cancelSubscription(organisationId: string, cancelAtPeriodE
   if (!orgId) {
     throw new Error("Organisation ID is required")
   }
+  if (!user) {
+    throw new Error("Authentication required")
+  }
 
-  const subscription = await getActiveSubscription(orgId)
+  const subscription = await withOrganisationContext(user.id, orgId, () => getActiveSubscription(orgId))
   if (!subscription) {
     throw new Error("No active subscription found")
   }
 
   const adapter = await getPaymentProviderAdapter()
 
+  // Call the provider outside the database transaction.
   if (subscription.providerSubscriptionId) {
     await adapter.cancelSubscription({
       providerSubscriptionId: subscription.providerSubscriptionId,
@@ -168,35 +174,35 @@ export async function cancelSubscription(organisationId: string, cancelAtPeriodE
     })
   }
 
-  // Update database
-  if (cancelAtPeriodEnd) {
-    await getDb()
-      .update(organisationSubscriptions)
-      .set({
-        cancelledAt: new Date(),
-        gracePeriodEndsAt: subscription.currentPeriodEnd,
-        updatedAt: new Date(),
-      })
-      .where(eq(organisationSubscriptions.id, subscription.id))
-  } else {
-    await getDb()
-      .update(organisationSubscriptions)
-      .set({
-        status: "cancelled",
-        cancelledAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(organisationSubscriptions.id, subscription.id))
-  }
+  await withOrganisationContext(user.id, orgId, async () => {
+    if (cancelAtPeriodEnd) {
+      await getDb()
+        .update(organisationSubscriptions)
+        .set({
+          cancelledAt: new Date(),
+          gracePeriodEndsAt: subscription.currentPeriodEnd,
+          updatedAt: new Date(),
+        })
+        .where(eq(organisationSubscriptions.id, subscription.id))
+    } else {
+      await getDb()
+        .update(organisationSubscriptions)
+        .set({
+          status: "cancelled",
+          cancelledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(organisationSubscriptions.id, subscription.id))
+    }
 
-  // Audit log
-  await getDb().insert(billingEvents).values({
-    organisationId: orgId,
-    eventType: "subscription_cancelled",
-    entityId: subscription.id,
-    entityType: "subscription",
-    detailsJson: JSON.stringify({ cancelAtPeriodEnd }),
-    userId: user?.id,
+    await getDb().insert(billingEvents).values({
+      organisationId: orgId,
+      eventType: "subscription_cancelled",
+      entityId: subscription.id,
+      entityType: "subscription",
+      detailsJson: JSON.stringify({ cancelAtPeriodEnd }),
+      userId: user.id,
+    })
   })
 }
 
