@@ -7,8 +7,7 @@
 SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
 FROM pg_roles WHERE rolname IN ('meptor_migrator','meptor_app','meptor_auth') ORDER BY rolname;
 
--- 2) Every table has row-level security on.   Expected: exactly one row, identity_verification_keys (0013): that table is
---    protected by revoked privileges + a SECURITY DEFINER verifier instead of RLS (check 10 proves nobody but the owner can read it).
+-- 2) Every table has row-level security on.   Expected rows: identity_verification_keys (0013), billing_webhook_events + subscription_plans (0030: privilege-protected / platform-global, no RLS by design); all org-scoped tables incl billing_events have RLS.
 SELECT c.relname AS table_without_rls
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
@@ -16,7 +15,7 @@ WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
 -- 3) Tables are owned by the migration role, not by postgres or the app.   Expected: only meptor_migrator
 SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public';
 
--- 4) What meptor_auth can read.   Expected: account, rate_limit, session, user, verification (nothing else)
+-- 4) What meptor_auth can read.   Expected: account, rate_limit, session, two_factor (0011), user, verification (nothing else)
 SELECT table_name FROM information_schema.tables
 WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND has_table_privilege('meptor_auth', format('public.%I', table_name), 'SELECT')
 ORDER BY 1;
@@ -35,10 +34,10 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '
 --    Expected: 0 for all three
 -- SELECT (SELECT count(*) FROM "session") AS sessions, (SELECT count(*) FROM "account") AS accounts, (SELECT count(*) FROM "verification") AS tokens;
 
--- 8) Migrations applied.   Expected: 17 rows (0000 ... 0016) after the client MIS release; 15 before it (production was at 0014).
+-- 8) Migrations applied.   Expected: 42 rows (0000 ... 0041) after this release candidate; 17 rows (0000 ... 0016) before it.
 SELECT count(*) AS migrations_applied FROM drizzle.__drizzle_migrations;
 
--- 9) consultant_budgets (0016): RLS on and exactly four policies.   Expected: rls_enabled = true, policies = 4
+-- 9) consultant_budgets (0016): RLS on and exactly five policies (four from 0016 + the restrictive tenant policy from 0020).   Expected: rls_enabled = true, policies = 5
 SELECT c.relrowsecurity AS rls_enabled,
        (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = 'consultant_budgets') AS policies
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -53,3 +52,51 @@ SELECT has_table_privilege('meptor_app', 'public.consultant_budgets', 'SELECT') 
        has_table_privilege('meptor_app', 'public.consultant_budgets', 'INSERT') AS app_insert,
        has_table_privilege('meptor_app', 'public.consultant_budgets', 'TRUNCATE') AS app_truncate,
        has_table_privilege('meptor_auth', 'public.consultant_budgets', 'SELECT') AS auth_select;
+
+-- ---- Release candidate (0017-0041) additions. All read-only. ----
+
+-- 12) Invitation and tenant objects exist.   Expected: 6 non-null regclass values, then 3 rows (the three functions)
+SELECT to_regclass('public.organisations') AS organisations, to_regclass('public.organisation_members') AS members,
+       to_regclass('public.organisation_invitations') AS invitations, to_regclass('public.app_rate_limits') AS rate_limits,
+       to_regclass('public.organisation_invitations_one_pending_per_email') AS one_pending_idx,
+       to_regclass('public.org_subscriptions_org_current_uq') AS subscription_current_idx;
+SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+  AND proname IN ('app_accept_invitation', 'app_create_organisation', 'app_seed_organisation_defaults', 'app_is_org_member') ORDER BY 1;
+--   Expected: 4 rows (app_accept_invitation, app_create_organisation, app_is_org_member, app_seed_organisation_defaults)
+
+-- 13) Privileged functions: not executable by PUBLIC, executable by the runtime role where intended (0026, 0031, 0037, 0039).
+--     Expected: every public_exec = false; app_exec = true for onboarding/tenant/platform-admin/0031 helpers; app_exec = false for every app_webhook_*.
+SELECT p.proname, has_function_privilege('public', p.oid, 'EXECUTE') AS public_exec, has_function_privilege('meptor_app', p.oid, 'EXECUTE') AS app_exec
+FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.proname LIKE 'app\_%' ORDER BY 1;
+
+-- 14) Billing/webhook stays inert: the runtime role cannot run any webhook function.   Expected: 0 rows
+SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'app\_webhook\_%'
+  AND has_function_privilege('meptor_app', p.oid, 'EXECUTE');
+--     Razorpay excluded: meptor_webhook should NOT exist.   Expected: 0 rows
+SELECT rolname FROM pg_roles WHERE rolname = 'meptor_webhook';
+--     Platform-admin table is invisible to the runtime and auth roles.   Expected: false, false
+SELECT has_table_privilege('meptor_app', 'public.platform_admins', 'SELECT') AS app_reads_platform_admins,
+       has_table_privilege('meptor_auth', 'public.platform_admins', 'SELECT') AS auth_reads_platform_admins;
+
+-- 15) Rate limit table: runtime role has data access, no TRUNCATE.   Expected: true, true, false
+SELECT has_table_privilege('meptor_app', 'public.app_rate_limits', 'SELECT') AS app_select,
+       has_table_privilege('meptor_app', 'public.app_rate_limits', 'UPDATE') AS app_update,
+       has_table_privilege('meptor_app', 'public.app_rate_limits', 'TRUNCATE') AS app_truncate;
+
+-- 16) User directory is tenant-scoped (0039).   Expected: 1 row, qual mentions app_is_org_member
+SELECT policyname, qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user' AND policyname = 'user_directory_select' AND qual LIKE '%app_is_org_member%';
+
+-- 17) settings is per organisation (0038).   Expected: pk_columns = organisation_id,key ; null_org_rows = 0
+SELECT (SELECT string_agg(a.attname, ',' ORDER BY k.ord) FROM pg_constraint c
+          CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+         WHERE c.conrelid = 'public.settings'::regclass AND c.contype = 'p') AS pk_columns,
+       (SELECT count(*) FROM public.settings WHERE organisation_id IS NULL) AS null_org_rows;
+
+-- 18) One pending invitation per organisation and e-mail (0041).   Expected: 0 rows
+SELECT organisation_id, lower(email), count(*) FROM public.organisation_invitations WHERE status = 'pending'
+GROUP BY 1, 2 HAVING count(*) > 1;
+
+-- 19) At most one live subscription per organisation (0033).   Expected: 0 rows
+SELECT organisation_id, count(*) FROM public.organisation_subscriptions WHERE status IN ('trialing', 'active', 'past_due')
+GROUP BY 1 HAVING count(*) > 1;

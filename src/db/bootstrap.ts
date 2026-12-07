@@ -44,19 +44,30 @@ export async function withOwnerDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   }
 }
 
+/** Settings and the per-organisation configuration (stages, sources, lists, BD lists) are all organisation-scoped; this seeds the original organisation. */
 export async function ensureDefaults(db: Db = getDb()) {
   await db.transaction(async (tx) => {
-    // Settings: insert missing keys only.
+    // Settings: insert missing keys only, for the original organisation (others fall back to DEFAULT_SETTINGS until edited).
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-      await tx.insert(s.settings).values({ key, value: value as never }).onConflictDoNothing()
+      await tx.insert(s.settings).values({ organisationId: "00000000-0000-4000-8000-000000000001", key, value: value as never }).onConflictDoNothing()
     }
+    await seedOrganisationDefaults(tx as never, "00000000-0000-4000-8000-000000000001")
+  })
+}
 
+/**
+ * Loads the default stages, sources, lookup lists and Business Development lists for ONE organisation.
+ * Idempotent and per-organisation: a list that already has rows for that organisation is left alone (admin edits are kept).
+ * Must run inside a transaction that can write the organisation's rows (owner role, or withUserContext for that org).
+ */
+export async function seedOrganisationDefaults(tx: Pick<Db, "select" | "insert">, orgId: string) {
+  {
     // Stages: only for lead types that have none yet (so admin edits are preserved).
     for (const type of LEAD_TYPES) {
       const [{ n }] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(s.stageDefinitions)
-        .where(eq(s.stageDefinitions.leadType, type))
+        .where(and(eq(s.stageDefinitions.organisationId, orgId), eq(s.stageDefinitions.leadType, type)))
       if (n > 0) continue
       let rank = 0
       let order = 0
@@ -65,7 +76,7 @@ export async function ensureDefaults(db: Db = getDb()) {
         const [row] = await tx
           .insert(s.stageDefinitions)
           .values({
-            organisationId: "00000000-0000-4000-8000-000000000001",
+            organisationId: orgId,
             leadType: type,
             key: st.key,
             label: st.label,
@@ -79,23 +90,23 @@ export async function ensureDefaults(db: Db = getDb()) {
         for (const a of st.aliases ?? []) {
           await tx
             .insert(s.stageAliases)
-            .values({ organisationId: "00000000-0000-4000-8000-000000000001", leadType: type, alias: normaliseKey(a), stageId: row.id })
+            .values({ organisationId: orgId, leadType: type, alias: normaliseKey(a), stageId: row.id })
             .onConflictDoNothing()
         }
       }
     }
 
     // Sources
-    const [{ ns }] = await tx.select({ ns: sql<number>`count(*)::int` }).from(s.leadSources)
+    const [{ ns }] = await tx.select({ ns: sql<number>`count(*)::int` }).from(s.leadSources).where(eq(s.leadSources.organisationId, orgId))
     if (ns === 0) {
       let order = 0
       for (const src of DEFAULT_SOURCES) {
         const [row] = await tx
           .insert(s.leadSources)
-          .values({ organisationId: "00000000-0000-4000-8000-000000000001", name: src.name, platform: src.platform, sortOrder: ++order })
+          .values({ organisationId: orgId, name: src.name, platform: src.platform, sortOrder: ++order })
           .returning({ id: s.leadSources.id })
         for (const a of src.aliases) {
-          await tx.insert(s.sourceAliases).values({ organisationId: "00000000-0000-4000-8000-000000000001", alias: normaliseKey(a), sourceId: row.id }).onConflictDoNothing()
+          await tx.insert(s.sourceAliases).values({ organisationId: orgId, alias: normaliseKey(a), sourceId: row.id }).onConflictDoNothing()
         }
       }
     }
@@ -105,22 +116,51 @@ export async function ensureDefaults(db: Db = getDb()) {
       const [{ nl }] = await tx
         .select({ nl: sql<number>`count(*)::int` })
         .from(s.lookupValues)
-        .where(and(eq(s.lookupValues.list, list)))
+        .where(and(eq(s.lookupValues.organisationId, orgId), eq(s.lookupValues.list, list)))
       if (nl > 0) continue
       let order = 0
       for (const value of DEFAULT_LOOKUPS[list]) {
-        await tx.insert(s.lookupValues).values({ organisationId: "00000000-0000-4000-8000-000000000001", list, value, sortOrder: ++order }).onConflictDoNothing()
+        await tx.insert(s.lookupValues).values({ organisationId: orgId, list, value, sortOrder: ++order }).onConflictDoNothing()
       }
     }
 
     // Business Development settings are rows so administrators can manage them without UI enums.
     const bdSources = ["Google", "Meta", "Referral", "Direct", "Existing Client", "Other"]
     for (const [i, name] of bdSources.entries())
-      await tx.insert(s.bdLeadSources).values({ organisationId: "00000000-0000-4000-8000-000000000001", name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx.insert(s.bdLeadSources).values({ organisationId: orgId, name, sortOrder: i + 1 }).onConflictDoNothing()
     const bdServices = ["HR Services", "Payroll", "Compliance", "Training", "HR Consultancy", "Other"]
     for (const [i, name] of bdServices.entries())
-      await tx.insert(s.bdServiceTypes).values({ organisationId: "00000000-0000-4000-8000-000000000001", name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx.insert(s.bdServiceTypes).values({ organisationId: orgId, name, sortOrder: i + 1 }).onConflictDoNothing()
+  }
+}
+
+/** Defaults as plain JSON for public.app_seed_organisation_defaults (the privileged path used when a user creates an organisation). */
+export function organisationDefaultsPayload() {
+  const stages = LEAD_TYPES.flatMap((type) => {
+    let rank = 0
+    let order = 0
+    return DEFAULT_STAGES[type].map((st) => ({
+      leadType: type,
+      key: st.key,
+      label: st.label,
+      rank: st.category === "open" || st.category === "won" ? ++rank : null,
+      category: st.category,
+      reportLabel: st.reportLabel ?? null,
+      dateField: st.dateField ?? null,
+      sortOrder: ++order,
+      aliases: (st.aliases ?? []).map(normaliseKey),
+    }))
   })
+  const sources = DEFAULT_SOURCES.map((src, i) => ({ name: src.name, platform: src.platform, sortOrder: i + 1, aliases: src.aliases.map(normaliseKey) }))
+  const lookups = LOOKUP_LISTS.flatMap((list) => DEFAULT_LOOKUPS[list].map((value, i) => ({ list, value, sortOrder: i + 1 })))
+  const names = (xs: string[]) => xs.map((name, i) => ({ name, sortOrder: i + 1 }))
+  return {
+    stages,
+    sources,
+    lookups,
+    bdSources: names(["Google", "Meta", "Referral", "Direct", "Existing Client", "Other"]),
+    bdServices: names(["HR Services", "Payroll", "Compliance", "Training", "HR Consultancy", "Other"]),
+  }
 }
 
 /** PGlite always bootstraps itself; PostgreSQL only with AUTO_MIGRATE=true or when an owner role (DATABASE_MIGRATION_URL) is configured. */
