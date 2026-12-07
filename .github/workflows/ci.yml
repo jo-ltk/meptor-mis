@@ -45,6 +45,9 @@ jobs:
       - name: ESLint
         run: pnpm lint
 
+      - name: Migration journal integrity (deployment safety gate, offline)
+        run: pnpm schema:check
+
       - name: Unit tests
         run: pnpm test
 

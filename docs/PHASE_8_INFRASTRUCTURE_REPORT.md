@@ -73,3 +73,34 @@ Phase 8 prepares Meptor MIS for production deployment on Vercel (`sin1`) and Sup
   - **Production-mode Lighthouse & k6**: `pnpm build` succeeded, but `next start` on `/login` returned HTTP 500 without a configured production/local database.
 
 
+
+
+## Final verification (this run, uncommitted working tree)
+
+Re-verified actual results in this environment (no historical reuse; no production migrations/Razorpay/deploy/secrets):
+
+- **A-03 organisation context / RLS**: unchanged in this turn; documented in `docs/audits/PHASE_8_A03_ORGANISATION_CONTEXT_AUDIT.md`. Org-context unit tests `tests/organisation-access.test.ts` (5 passed) + full PG suite pass; `organisation-context` verified signed JWT + `app_current_org_id()` membership checks; no `BYPASSRLS`.
+- **A-04 webhook security**: unchanged; `drizzle/0028_webhook_privileged_functions.sql`, dedicated `meptor_webhook`, 8 `SECURITY DEFINER`, raw-body HMAC. `tests/pg/webhook-security.pg.test.ts` **10 passed**; `tests/pg/billing-rls.pg.test.ts` **8 passed**; docs `docs/production/04-webhook-and-platform-admin-roles.md`.
+- **A-05 platform-admin security**: unchanged production code; `drizzle/0029_platform_admin_privileged_functions.sql`. `tests/pg/platform-admin-security.pg.test.ts` **18 passed** (incl. `app_platform_admin_ensure_self` boundary tests). **Bootstrap authorization decision documented** in `docs/production/04-webhook-and-platform-admin-roles.md`. Verified on disposable PG: all 7 functions owner `meptor_migrator`, `SECURITY DEFINER`, `search_path=public`, `PUBLIC` not granted, `EXECUTE` only `meptor_app`, `platform_admins` no table grants + RLS, no `BYPASSRLS`.
+- **E2E `pnpm test:e2e`**: **29 passed, 4 skipped, 0 failed, 0 did-not-run** (33 total). Skipped: 4 in `e2e/api-actions/actions.spec.ts`. Business Development test passed after fixing mojibake rupee assertions in `e2e/mis.spec.ts` (mojibake rupee strings restored to `₹`; restored `…` ellipsis; removed accidental BOM).
+- **PostgreSQL `node scripts/with-env.mjs pg pnpm test:pg`**: **11 files, 188 passed** (real disposable PG `meptor_mis_test`, `meptor_migrator`/`meptor_app`/`meptor_auth`, no `BYPASSRLS`; Vite `configLoader` warning is non-fatal).
+- **Unit `pnpm test`**: **40 passed + 1 skipped files; 379 passed, 19 skipped**.
+- **TypeScript `pnpm exec tsc --noEmit`**: passed (0 errors).
+- **ESLint `pnpm exec eslint .`**: **0 errors, 38 warnings** (pre-existing legacy warnings; none in modified files).
+- **Production build `pnpm build`**: passed.
+- **Dependency `pnpm audit --prod`**: **1 moderate** — `glob` (`<=14.0.5`) GHSA-c6wh-w8c3-cv3g via `exceljs@4.4.0`→`archiver`/`unzipper`→`glob@7.2.3`. No safe compatible upgrade; **deferred**. See `docs/production/DEPENDENCY_DEFERRED_REMEDIATIONS.md`. Not claiming clean audit.
+
+### Local vs preview vs production verification
+- **Implemented in code**: all A-03/A-04/A-05 controls, health endpoints, grants/RLS migrations, env validation, backup/monitoring/incident docs.
+- **Verified locally** (this machine): tsc, ESLint, full unit + integration, production `next build`, local dev E2E.
+- **Verified against disposable PostgreSQL** (`meptor_mis_test`, non-superuser roles, no `BYPASSRLS`): full PG security + RLS + webhook + platform-admin suites.
+- **Verified in Vercel preview**: NOT verified in this environment.
+- **Verified in production**: NOT verified; no production DB/Razorpay/deployment touched. Human-only actions remain in `docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md`, `docs/PRODUCTION_CHECKLIST.md`, `docs/production/04-webhook-and-platform-admin-roles.md`, `docs/production/DEPENDENCY_DEFERRED_REMEDIATIONS.md`.
+
+
+## Phase 9.1 / 9.2 (appended)
+See docs/security/PHASE_9_INDEPENDENT_SECURITY_ASSESSMENT.md, docs/security/PHASE_9_REMEDIATION_CLOSURE.md, docs/production/PRE_PRODUCTION_FINAL_REPORT.md. Phase-9.1: 0030/0031/0032 + billing RLS + PUBLIC-EXEC + AES-GCM + INTEGRATIONS_ENCRYPTION_KEY + Sentry beforeSend + app rate-limit + P9-RBAC-BILLING-001; Unit 387, PG 188, TS0, ESLint0, build0. Phase-9.2: PLATFORM_ADMIN_EMAILS prod non-empty + fail-closed; uditProductionEnv +INTEGRATIONS_ENCRYPTION_KEY; DB readiness/role matrix/env/Vercel/rate-limit/backup/residual/migration/staging/Go-No-Go docs; PG 188 reconfirmed. Preserve existing; no reset/clean/stash.
+
+
+## Phase 9.3 billing hardening
+See docs/production/BILLING_ARCHITECTURE_HARDENING_REPORT.md.  033/0034, subscription.authenticated->trialing, BILLING-INGRESS-001, P8.7, BILLING_*. PG188/387/TS0/ESLint0/build0.

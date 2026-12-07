@@ -12,7 +12,7 @@ Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATAB
 ## Where things are
 - `src/app/(app)/` pages (`business-development`, `enquiries`, `quotations`, `invoices`, `payments`, `candidates`, `leads`, `imports`, `weekly`, `monthly`, `reports`, `admin`); `src/app/api/` route handlers.
 - `src/lib/business-development/{rules,service}.ts` BD logic and money rules; `src/lib/imports/` parse/validate/service; `src/lib/{auth,permissions,session,audit,storage,contact-keys}.ts`.
-- `src/db/` schema; `drizzle/` SQL migrations (latest 0014 lead archive); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
+- `src/db/` schema; `drizzle/` SQL migrations (latest 0041; additive; 42 migrations 0000-0041; 0035-0041 are not applied to any shared database yet); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
 
 ## Commands
 - `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest, in-memory PG), `pnpm test:pg`, `pnpm test:e2e`.
@@ -23,6 +23,8 @@ Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATAB
 - Never read, print, log or commit secrets (`.env*`, tokens, keys, cookies, passwords). Never touch Supabase, Vercel or production data unless the owner explicitly asks.
 - Never change the identity/search key (`DATABASE_IDENTITY_HMAC_KEY` / key id) or reintroduce pgcrypto calls in migrations (use `public.app_hmac_sha256`).
 - Migrations are additive and reviewed; prod order is backup -> build `--skip-domain` -> migrate + grants -> promote.
+- Tenant keys: configuration, document numbers (quote/order/invoice), payment idempotency keys, recruitment/income business keys and `settings` are unique per organisation (0035, 0038). New `ON CONFLICT` targets must include `organisation_id`. Lists use keyset cursors (`src/lib/pagination.ts`); never `limit(N)` silently.
+- The `user` table is platform-wide: RLS limits it to yourself plus members of the active organisation (0039, `app_is_org_member`), and `src/lib/admin-tenant-guard.ts` (Better Auth `hooks.before`) confines every `/admin/*` auth-plugin call to that organisation. Never add a code path that reads or changes users by bare id.
 - Lead edits require the `version` (updatedAt ISO) token. Money, permissions and RLS changes need tests in `tests/` (`bd-money`, `permissions`, `auth-hardening`).
 - UI: keep branding subtle (teal #26565D family, no bright green, no global restyling). For ui-sdk tabs use `aria-selected:` not `data-selected:`.
 - Deploy only from a clean worktree of a commit, never the shared main folder (it may hold others' uncommitted work).

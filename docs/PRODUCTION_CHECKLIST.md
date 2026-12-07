@@ -122,3 +122,20 @@ Local verification is complete: build, typecheck, lint, dependency audit, 174 un
 ## Staging blocker revalidation - 21 November 2026
 
 The source/destination bucket restore contract and staging Playwright target guard are now fixed locally and covered by regression tests. Local isolated gates passed: typecheck, lint, unit 187/187, PostgreSQL 71/71, browser 12/12, PostgreSQL browser 32/32, focused storage/staging URL 22/22, audit, and build. No staging service was available, so no remote migration, signing-key provisioning, grant/RLS, storage, MFA, CSP/integration, monitoring, pool/load, or hosted workflow check passed. Release status remains BLOCKED until staging evidence and full working-tree owner review are complete. See `artifacts/release-qa/STAGING_RELEASE_READINESS.md`; never substitute production credentials or inspect/touch the search key.
+
+## Release candidate: exact external approvals (7 Dec 2026)
+
+Scope: migrations 0017-0041 in original order, invitations, tenant isolation, rate limiting, security fixes. Razorpay, billing UI, payment integrations and platform billing pages are excluded. Full analysis: `docs/release/RELEASE_CANDIDATE_REPORT.md`. Status: **NOT APPROVED. Nothing below has been done by Claude.** Each box needs the named person's evidence.
+
+- [ ] **A1 DBA / database owner:** confirm the target project identity, then read `drizzle.__drizzle_migrations` as `meptor_migrator` (read-only). Record the row count and last hash. Production is only *inferred* at 0016 (17 rows); the pending range is 0017-0041 only if this is confirmed.
+- [ ] **A2 DBA:** if 0022 or 0025 were ever applied on the target, run the 0041 and 0033 pre-checks in the report (section 2 and 3). Both must return 0 rows, otherwise stop and escalate.
+- [ ] **A3 Release owner:** approve the 0038 and 0041 data effects and their rollback limits (not reversible without the backup; old app code is incompatible with 0038). Choose a window that ends before the first organisation write.
+- [ ] **A4 DBA:** verified backup (dump with `--schema public --schema drizzle`, plus a restore test on a disposable database) taken immediately before migrating. Record where it is stored.
+- [ ] **A5 DBA:** rehearse exactly 0017-0041, then `03-grants-after-migration.sql` and `04-verify.sql` (edited in this task, never executed) on a disposable copy of production data. Every `04-verify.sql` check must print its expected result.
+- [ ] **A6 DBA:** create the roles `meptor_migrator`, `meptor_app`, `meptor_auth` only. **Do not create `meptor_webhook`** while Razorpay is excluded; `03` now tolerates its absence.
+- [ ] **A7 Release owner:** confirm Razorpay exclusion in production configuration: `RAZORPAY_*`, `WEBHOOK_DATABASE_URL`, `PAYMENT_PROVIDER` left unset (unset or `test` already throws in production); `PLATFORM_ADMIN_EMAILS` unset or an owner-approved list. Decide whether to accept the compiled-in but unreachable billing pages and APIs, or order an explicit `BILLING_ENABLED` kill switch / removal as a separate change.
+- [ ] **A8 Release owner (git):** review and approve the four proposed commits, in order (migrations, invitations, tests, docs). Keep the staged onboarding rename and add the new `onboarding/page.tsx` in commit 2. Unrelated work and stray logs stay out.
+- [ ] **A9 Deployer:** deploy only from a clean worktree of the approved commit. Order: backup, build `--skip-domain`, migrate, grants, `04-verify`, `pnpm schema:check --database-url-env <VAR>` against the target, promote. Never `pnpm test:pg` against staging or production.
+- [ ] **A10 Staging owner:** supply a `meptor_migrator` URL for staging (none exists today) so the same sequence can be rehearsed there first.
+- [ ] **A11 Release owner:** accept the session-expiry E2E as **unverified**, or have it rerun against staging. It was not rerun or claimed.
+- [ ] **A12 Release owner:** the production domain, secrets and email provider for invitations (invitation e-mail needs a configured sender, otherwise the admin shares the link manually) are confirmed by the owner. Not verified by Claude.

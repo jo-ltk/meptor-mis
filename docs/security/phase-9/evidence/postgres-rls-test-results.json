@@ -1,0 +1,401 @@
+{
+  "passed": 79,
+  "failed": 0,
+  "results": [
+    {
+      "name": "real PostgreSQL reachable",
+      "ok": true,
+      "detail": "PostgreSQL 18.7"
+    },
+    {
+      "name": "connected to disposable meptor_mis_test",
+      "ok": true,
+      "detail": "meptor_mis_test"
+    },
+    {
+      "name": "meptor_app: no SUPERUSER",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app: no BYPASSRLS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app: no CREATEDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app: no CREATEROLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app: no REPLICATION",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth: no SUPERUSER",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth: no BYPASSRLS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth: no CREATEDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth: no CREATEROLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth: no REPLICATION",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_migrator: no SUPERUSER",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_migrator: no BYPASSRLS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_migrator: no CREATEDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_migrator: no CREATEROLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_migrator: no REPLICATION",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook: no SUPERUSER",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook: no BYPASSRLS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook: no CREATEDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook: no CREATEROLE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook: no REPLICATION",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "all four app roles present",
+      "ok": true,
+      "detail": "found=meptor_app,meptor_auth,meptor_migrator,meptor_webhook"
+    },
+    {
+      "name": "meptor_app/auth/webhook own no public tables",
+      "ok": true,
+      "detail": "owned=0"
+    },
+    {
+      "name": "no accidental default privileges for app roles",
+      "ok": true,
+      "detail": "default_acl_rows=0"
+    },
+    {
+      "name": "sequence privileges for meptor_app are USAGE+SELECT only (no UPDATE); intended per docs/production/03-grants",
+      "ok": true,
+      "detail": "sequences=14"
+    },
+    {
+      "name": "SECURITY DEFINER functions present",
+      "ok": true,
+      "detail": "count=28"
+    },
+    {
+      "name": "all SECURITY DEFINER functions pin search_path",
+      "ok": true,
+      "detail": "missing="
+    },
+    {
+      "name": "no SECURITY DEFINER function granted EXECUTE to PUBLIC",
+      "ok": true,
+      "detail": "public="
+    },
+    {
+      "name": "meptor_webhook executes ONLY app_webhook_* privileged functions",
+      "ok": true,
+      "detail": "exec=app_webhook_apply_payment_captured,app_webhook_apply_payment_failed,app_webhook_apply_subscription_charged,app_webhook_apply_subscription_state,app_webhook_claim_event,app_webhook_mark_event,app_webhook_record_billing_event,app_webhook_resolve_subscription"
+    },
+    {
+      "name": "organisation A created",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "organisation B created",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "at least one org-scoped table insertable for cross-tenant testing",
+      "ok": true,
+      "detail": "tables=bd_companies,organisation_integrations,income_entries"
+    },
+    {
+      "name": "cross-tenant READ blocked: bd_companies",
+      "ok": true,
+      "detail": "visible-orgA-rows-to-B=0 total-visible-to-B=0"
+    },
+    {
+      "name": "cross-tenant READ (A->B) blocked: bd_companies",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cross-tenant UPDATE blocked: bd_companies",
+      "ok": true,
+      "detail": "no rows affected (RLS)"
+    },
+    {
+      "name": "cross-tenant DELETE blocked: bd_companies",
+      "ok": true,
+      "detail": "permission denied for table bd_companies"
+    },
+    {
+      "name": "cross-tenant INSERT blocked: bd_companies",
+      "ok": true,
+      "detail": "new row violates row-level security policy \"bd_companies_tenant_isolat"
+    },
+    {
+      "name": "cross-tenant READ blocked: organisation_integrations",
+      "ok": true,
+      "detail": "visible-orgA-rows-to-B=0 total-visible-to-B=0"
+    },
+    {
+      "name": "cross-tenant READ (A->B) blocked: organisation_integrations",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cross-tenant UPDATE blocked: organisation_integrations",
+      "ok": true,
+      "detail": "no rows affected (RLS)"
+    },
+    {
+      "name": "cross-tenant DELETE blocked: organisation_integrations",
+      "ok": true,
+      "detail": "no rows affected (RLS)"
+    },
+    {
+      "name": "cross-tenant INSERT blocked: organisation_integrations",
+      "ok": true,
+      "detail": "new row violates row-level security policy for table \"organisation_int"
+    },
+    {
+      "name": "cross-tenant READ blocked: income_entries",
+      "ok": true,
+      "detail": "visible-orgA-rows-to-B=0 total-visible-to-B=0"
+    },
+    {
+      "name": "cross-tenant READ (A->B) blocked: income_entries",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cross-tenant UPDATE blocked: income_entries",
+      "ok": true,
+      "detail": "no rows affected (RLS)"
+    },
+    {
+      "name": "cross-tenant DELETE blocked: income_entries",
+      "ok": true,
+      "detail": "no rows affected (RLS)"
+    },
+    {
+      "name": "cross-tenant INSERT blocked: income_entries",
+      "ok": true,
+      "detail": "new row violates row-level security policy \"income_entries_tenant_isol"
+    },
+    {
+      "name": "orgA records intact after cross-tenant attempts: bd_companies",
+      "ok": true,
+      "detail": "orgA-rows=1"
+    },
+    {
+      "name": "orgA records intact after cross-tenant attempts: organisation_integrations",
+      "ok": true,
+      "detail": "orgA-rows=1"
+    },
+    {
+      "name": "orgA records intact after cross-tenant attempts: income_entries",
+      "ok": true,
+      "detail": "orgA-rows=1"
+    },
+    {
+      "name": "missing org context fails closed (no tenant rows)",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "absent identity token fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "invalid signature fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "expired identity fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "wrong user identity fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "wrong organisation id (non-member) fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "unknown key id (kid) fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "wrong issuer fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "wrong audience fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "alg=none JWT rejected",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "garbage token rejected",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "manually-forged unsigned-payload JWT rejected",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "suspended organisation fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "removed membership fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "banned user fails closed",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "meptor_app cannot read identity_verification_keys",
+      "ok": true,
+      "detail": "permission denied for table identity_verification_keys"
+    },
+    {
+      "name": "meptor_app cannot insert identity key",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "self-set forged identity token ineffective",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app cannot self-escalate user.role",
+      "ok": true,
+      "detail": "affected=0"
+    },
+    {
+      "name": "meptor_app cannot self-insert platform_admins",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_app cannot execute app_webhook_claim_event",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook cannot read user table",
+      "ok": true,
+      "detail": "permission denied for table user"
+    },
+    {
+      "name": "meptor_webhook cannot read leads",
+      "ok": true,
+      "detail": "permission denied for function app_current_org_id"
+    },
+    {
+      "name": "meptor_webhook cannot update organisations",
+      "ok": true,
+      "detail": "permission denied for function app_verified_claims"
+    },
+    {
+      "name": "meptor_webhook no BYPASSRLS",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_webhook cannot execute app_platform_list_organisations",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "meptor_auth cannot read leads",
+      "ok": true,
+      "detail": "permission denied for function app_current_org_id"
+    },
+    {
+      "name": "app_user_role reads DB, ignores token role claim",
+      "ok": true,
+      "detail": "{\"role\":\"manager\",\"admin\":false}"
+    }
+  ]
+}

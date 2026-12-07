@@ -1,0 +1,30 @@
+{
+  "tool": "OSV-Scanner",
+  "summary": [
+    {
+      "pkg": "minimatch",
+      "version": "11.0.1",
+      "id": "GHSA-c859-jr93-m5j4",
+      "summary": "minimatch: minimatch.escape() output matches more or less than the literal input",
+      "cvss": [
+        "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+      ],
+      "cwe": [
+        "CWE-116"
+      ]
+    },
+    {
+      "pkg": "minimatch",
+      "version": "11.0.1",
+      "id": "GHSA-cf2h-pxjq-68xw",
+      "summary": "minimatch: Quadratic compile time for long wildcard patterns (regression in 11.0.0 `mergeRows`)",
+      "cvss": [
+        "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+      ],
+      "cwe": [
+        "CWE-407"
+      ]
+    }
+  ],
+  "note": "Includes devDependencies. Production runtime exposure analyzed separately."
+}
