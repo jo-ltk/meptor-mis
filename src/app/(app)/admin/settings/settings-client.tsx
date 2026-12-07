@@ -62,7 +62,7 @@ function AliasChips({ aliases, onDelete }: { aliases: Alias[]; onDelete: (id: nu
       {aliases.map((a) => (
         <Badge key={a.id} variant="outline" className="gap-1 pr-1">
           {a.alias}
-          <button type="button" aria-label={`Remove ${a.alias}`} onClick={() => onDelete(a.id)} className="rounded-sm hover:bg-muted">
+          <button type="button" aria-label={`Remove ${a.alias}`} onClick={() => onDelete(a.id)} className="-my-1 inline-flex size-6 items-center justify-center rounded-sm hover:bg-muted">
             <XIcon className="size-3" />
           </button>
         </Badge>

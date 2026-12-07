@@ -5,13 +5,17 @@
  */
 import { NextResponse, type NextRequest } from "next/server"
 import { getSessionCookie } from "better-auth/cookies"
+import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 
-const PUBLIC = ["/login", "/setup", "/api/auth", "/api/storage/local"]
+const PUBLIC = ["/login", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next()
+  if (pathname.startsWith("/api/") && isCrossSiteMutation(request.method, request.headers, allowedHostsFor(request))) {
+    return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 })
+  }
   if (!getSessionCookie(request, { cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis" })) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Please sign in." }, { status: 401 })
     const url = new URL("/login", request.url)

@@ -15,7 +15,7 @@ const TENANT_TABLES = [
 ] as const
 
 const GLOBAL_TABLES = [
-  "user", "session", "account", "verification", "two_factor", "rate_limit", "settings",
+  "user", "session", "account", "verification", "two_factor", "rate_limit",
 ] as const
 
 describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
@@ -140,7 +140,7 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
     expect(idxs).toHaveLength(TENANT_TABLES.length)
   })
 
-  it("keeps global authentication tables and platform settings free of organisation_id", async () => {
+  it("keeps global authentication tables free of organisation_id (settings became organisation-scoped in migration 0038)", async () => {
     const cols = await owner<{ table_name: string }[]>`
       SELECT table_name
       FROM information_schema.columns

@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import Link from "next/link"
 import type { Metadata } from "next"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
@@ -6,21 +7,22 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
-import { loadAuditPageData, AUDIT_LOG_LIMIT } from "@/lib/page-data"
+import { loadAuditPageData, AUDIT_PAGE_SIZE } from "@/lib/page-data"
 
 export const metadata: Metadata = { title: "Audit logs" }
 
-export default function AuditPage() {
+export default function AuditPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   return (
     <Suspense fallback={<PageSkeleton variant="table" />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const user = await requirePage("audit:view")
-  const { settings, rows } = await loadAuditPageData(user.id)
+  const { cursor } = await searchParams
+  const { settings, rows, nextCursor, prevCursor } = await loadAuditPageData(user.id, cursor)
   return (
     <PageContainer>
       <PageHero
@@ -29,11 +31,11 @@ async function Content() {
         chips={
           <>
             <HeroChip label="Entries shown" value={rows.length.toLocaleString("en-IN")} />
-            <HeroChip label="Limit" value={`Latest ${AUDIT_LOG_LIMIT.toLocaleString("en-IN")}`} />
+            <HeroChip label="Page size" value={AUDIT_PAGE_SIZE.toLocaleString("en-IN")} />
           </>
         }
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">Who imported, exported or changed what, and when. The latest 2,000 entries are shown.</p>
+      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">Who imported, exported or changed what, and when. Newest first, a page at a time.</p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
           <AuditTable
             data={rows.map((r) => ({
@@ -46,6 +48,10 @@ async function Content() {
             }))}
           />
       </div>
+      <nav aria-label="Audit log pages" className="flex items-center justify-end gap-3 text-sm">
+        {prevCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/admin/audit?cursor=${encodeURIComponent(prevCursor)}`}>Previous</Link>}
+        {nextCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/admin/audit?cursor=${encodeURIComponent(nextCursor)}`}>Next</Link>}
+      </nav>
     </PageContainer>
   )
 }

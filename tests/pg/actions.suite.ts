@@ -266,7 +266,7 @@ export function actionsSuite() {
         expect(res.changed).toBe(true)
         const [row] = await owner`select email, industry from bd_companies where id = ${company.id}`
         expect(row).toMatchObject({ email: `edit-${run.toLowerCase()}@example.com`, industry: "Retail" }) // stored lower-case by design
-        const history = await svc.companyHistory(company.id)
+        const history = (await svc.companyHistory(company.id)).rows
         expect(history).toHaveLength(1)
         expect(Object.keys(history[0].h.changes).sort()).toEqual(["email", "industry"])
         expect(history[0].h.actorId).toBe(USERS.manager.id)
@@ -299,12 +299,12 @@ export function actionsSuite() {
         await svc.updateEnquiry({ enquiryId: enquiry.id, assigneeId: USERS.e2.id, description: "assign" })
         const [row] = await owner`select assignee_id, notes, priority, status from bd_enquiries where id = ${enquiry.id}`
         expect(row).toMatchObject({ assignee_id: USERS.e2.id, notes: "Called twice", priority: "high", status: "Interested" })
-        const history = await svc.enquiryHistory(enquiry.id)
+        const history = (await svc.enquiryHistory(enquiry.id)).rows
         expect(history.length).toBe(3)
         act("e1") // reassigned away: no longer visible
         await expect(svc.enquiryDetail(enquiry.id)).resolves.toBeNull()
         act("e2")
-        expect((await svc.enquiryHistory(enquiry.id)).length).toBe(3)
+        expect((await svc.enquiryHistory(enquiry.id)).rows.length).toBe(3)
       })
 
       it("concurrent enquiry edits preserve both fields and append both history entries", async () => {
@@ -323,7 +323,7 @@ export function actionsSuite() {
         expect(updates.every((result) => result.changed)).toBe(true)
         const [row] = await owner`select notes, priority from bd_enquiries where id = ${enquiry.id}`
         expect(row).toEqual({ notes: `Notes ${run}`, priority: "high" })
-        const history = await svc.enquiryHistory(enquiry.id)
+        const history = (await svc.enquiryHistory(enquiry.id)).rows
         expect(history).toHaveLength(2)
       })
 
@@ -393,11 +393,11 @@ export function actionsSuite() {
         act("e2")
         const mine = await svc.enquiryPage({ search: `Paged Co ${run}` })
         expect(mine.total).toBe(4)
-        expect((await svc.followUpQueue("overdue")).some((t) => t.enquiry.id === e.id)).toBe(true)
+        expect((await svc.followUpQueue("overdue")).rows.some((t) => t.enquiry.id === e.id)).toBe(true)
         expect((await svc.companyPage({ search: `Paged Co ${run}` })).total).toBe(1)
         act("e1")
         expect((await svc.enquiryPage({ search: `Paged Co ${run}` })).total).toBe(0)
-        expect((await svc.followUpQueue("overdue")).some((t) => t.enquiry.id === e.id)).toBe(false)
+        expect((await svc.followUpQueue("overdue")).rows.some((t) => t.enquiry.id === e.id)).toBe(false)
         expect((await svc.companyPage({ search: `Paged Co ${run}` })).total).toBe(0)
         expect((await svc.paymentRegister()).total).toBe(0)
         act("manager")

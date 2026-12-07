@@ -7,14 +7,14 @@ import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
 import { formatDate, formatLongDate, today as todayFn } from "@/lib/dates"
-import { IMPORT_HISTORY_PAGE_SIZE, loadImportHistoryData } from "@/lib/page-data"
+import { loadImportHistoryData } from "@/lib/page-data"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
 import { HistoryTable } from "./history-table"
 
 export const metadata: Metadata = { title: "Import history" }
 
-export default function HistoryPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default function HistoryPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   return (
     <Suspense fallback={<PageSkeleton variant="table" />}>
       <Content searchParams={searchParams} />
@@ -22,12 +22,10 @@ export default function HistoryPage({ searchParams }: { searchParams: Promise<{ 
   )
 }
 
-async function Content({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+async function Content({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const query = await searchParams
-  const page = Math.max(1, Math.min(1_000_000, Number.parseInt(query.page ?? "1", 10) || 1))
   const user = await requirePage("reports:view")
-  const { settings, rows, total } = await loadImportHistoryData(user.id, page)
-  const pages = Math.max(1, Math.ceil(total / IMPORT_HISTORY_PAGE_SIZE))
+  const { settings, rows, total, nextCursor, prevCursor } = await loadImportHistoryData(user.id, query.cursor)
   return (
     <PageContainer>
       <PageHero
@@ -68,10 +66,10 @@ async function Content({ searchParams }: { searchParams: Promise<{ page?: string
           />
       </div>
       <nav aria-label="Import history pages" className="flex items-center justify-between text-sm">
-        <span>Page {page} of {pages} · {total.toLocaleString("en-IN")} batches</span>
+        <span>Showing {rows.length.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} batches</span>
         <div className="flex gap-3">
-          {page > 1 && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?page=${page - 1}`}>Previous</Link>}
-          {page < pages && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?page=${page + 1}`}>Next</Link>}
+          {prevCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?cursor=${encodeURIComponent(prevCursor)}`}>Previous</Link>}
+          {nextCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/imports/history?cursor=${encodeURIComponent(nextCursor)}`}>Next</Link>}
         </div>
       </nav>
     </PageContainer>

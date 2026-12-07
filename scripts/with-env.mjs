@@ -47,12 +47,12 @@ if (profile === "demo") {
   // Browser tests never call the external AI service: the assistant runs in its data-only mode.
   env.OPENROUTER_API_KEY = ""
 } else if (profile === "pg") {
-  // Real PostgreSQL with the three restricted roles, on the disposable database meptor_mis_test ONLY.
+  // Real PostgreSQL with the restricted roles, on the disposable database meptor_mis_test ONLY.
   // URLs come from .env.test.local (git-ignored) and are never printed.
   const tf = {}
   if (fs.existsSync(".env.test.local")) {
     for (const line of fs.readFileSync(".env.test.local", "utf8").split(/\r?\n/)) {
-      const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL)\s*=\s*(.*?)\s*$/)
+      const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL|TEST_DATABASE_WEBHOOK_URL)\s*=\s*(.*?)\s*$/)
       if (m) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
     }
   }
@@ -65,6 +65,14 @@ if (profile === "demo") {
     }
     env[k] = tf[src]
   }
+  if (tf.TEST_DATABASE_WEBHOOK_URL) {
+    const u = new URL(tf.TEST_DATABASE_WEBHOOK_URL)
+    if (decodeURIComponent(u.username) !== "meptor_webhook" || decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" || !["localhost", "127.0.0.1"].includes(u.hostname)) {
+      console.error("Refusing to start: TEST_DATABASE_WEBHOOK_URL must be a localhost URL for role meptor_webhook on database meptor_mis_test.")
+      process.exit(1)
+    }
+    env.WEBHOOK_DATABASE_URL = tf.TEST_DATABASE_WEBHOOK_URL
+  }
   env.MIS_ENVIRONMENT = "pg"
   env.STORAGE_DRIVER = "local"
   const pgStorageDir = process.env.MIS_PG_STORAGE_DIR || ".data/uploads-pg"
@@ -72,7 +80,7 @@ if (profile === "demo") {
   env.STORAGE_LOCAL_DIR = pgStorageDir
   env.NEXT_DIST_DIR = process.env.MIS_PG_DIST_DIR || ".next-pg"
   env.AUTH_COOKIE_PREFIX = "mis-pg"
-  env.BETTER_AUTH_URL = "http://localhost:3003"
+  env.BETTER_AUTH_URL = env.E2E_BASE_URL || "http://127.0.0.1:3003"
   env.BETTER_AUTH_SECRET = "pg-browser-test-secret-not-used-in-production-0123456789"
   env.DATABASE_IDENTITY_HMAC_KEY = "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
   env.DATABASE_IDENTITY_KEY_ID = "v1"
@@ -91,7 +99,7 @@ if (profile === "demo") {
 // Next.js never overrides a variable that is already set, even to "".
 if (profile === "pg" || profile === "e2e") {
   for (const k of ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "VERCEL_OIDC_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
+    "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "WEBHOOK_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
     "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL", "NEXT_PUBLIC_SENTRY_DSN"])
     if (env[k] === undefined) env[k] = ""
   // Never send local test/development errors to the configured Sentry project.

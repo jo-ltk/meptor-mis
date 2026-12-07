@@ -1,7 +1,9 @@
 /**
  * Real-PostgreSQL test harness: configuration + safety guard. Never prints connection strings or passwords.
- *   TEST_DATABASE_URL      migration/owner role (meptor_migrator) on the disposable database meptor_mis_test
- *   TEST_DATABASE_APP_URL  restricted runtime role (meptor_app) on the SAME database
+ *   TEST_DATABASE_URL         migration/owner role (meptor_migrator) on the disposable database meptor_mis_test
+ *   TEST_DATABASE_APP_URL     restricted runtime role (meptor_app) on the SAME database
+ *   TEST_DATABASE_AUTH_URL    auth role (meptor_auth) on the SAME database
+ *   TEST_DATABASE_WEBHOOK_URL dedicated webhook role (meptor_webhook) on the SAME database (required for A-04 webhook security tests)
  * Values come from the process environment or from .env.test.local (git-ignored).
  */
 import fs from "node:fs"
@@ -15,7 +17,7 @@ function loadEnvFile() {
   const file = path.resolve(process.cwd(), ".env.test.local")
   if (!fs.existsSync(file)) return
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL)\s*=\s*(.*?)\s*$/)
+    const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL|TEST_DATABASE_WEBHOOK_URL)\s*=\s*(.*?)\s*$/)
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "")
   }
 }
@@ -24,6 +26,7 @@ loadEnvFile()
 export const ownerUrl = process.env.TEST_DATABASE_URL
 export const appUrl = process.env.TEST_DATABASE_APP_URL
 export const authUrl = process.env.TEST_DATABASE_AUTH_URL
+export const webhookUrl = process.env.TEST_DATABASE_WEBHOOK_URL
 export const pgConfigured = Boolean(ownerUrl && appUrl && authUrl)
 
 /** Pure checks on the two URLs (no connection). Returns problems; empty = acceptable. */
@@ -54,6 +57,20 @@ export function checkTargets(owner = ownerUrl, app = appUrl, auth = authUrl): st
   const local = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(o.hostname)
   if (!local && process.env.TEST_DATABASE_ALLOW_REMOTE !== "true")
     problems.push("The test database is not on localhost. Set TEST_DATABASE_ALLOW_REMOTE=true only for a disposable managed database.")
+  return problems
+}
+
+export function checkWebhookTarget(webhook = webhookUrl, owner = ownerUrl): string[] {
+  const problems: string[] = []
+  if (!webhook) return ["TEST_DATABASE_WEBHOOK_URL is not set (required for webhook security tests)."]
+  if (!owner) return ["TEST_DATABASE_URL is not set."]
+  let w: URL, o: URL
+  try { w = new URL(webhook); o = new URL(owner) } catch { return ["A test database URL is not a valid URL."] }
+  if (!/^postgres(ql)?:$/.test(w.protocol)) problems.push("TEST_DATABASE_WEBHOOK_URL must be a postgres:// URL (PGlite is not accepted).")
+  if (decodeURIComponent(w.pathname.slice(1)) !== DISPOSABLE_DB) problems.push(`TEST_DATABASE_WEBHOOK_URL must target the database "${DISPOSABLE_DB}".`)
+  if (decodeURIComponent(w.username) !== "meptor_webhook") problems.push("TEST_DATABASE_WEBHOOK_URL must use the meptor_webhook role.")
+  const port = (u: URL) => u.port || "5432"
+  if (o.hostname !== w.hostname || port(o) !== port(w)) problems.push("The webhook and owner URLs must point at the same host and port.")
   return problems
 }
 
@@ -103,6 +120,28 @@ export function ownerClient(max = 4) {
 }
 export function appClient(max = 5) {
   return client(appUrl, max)
+}
+
+export function webhookClient(max = 2) {
+  const problems = [...checkTargets(ownerUrl, appUrl), ...checkWebhookTarget(webhookUrl, ownerUrl)]
+  if (problems.length) throw new Error(`PostgreSQL webhook test target is not configured or not acceptable:\n- ${problems.join("\n- ")}`)
+  return postgres(webhookUrl!, { max, onnotice: () => {} })
+}
+
+export async function ensureWebhookVerified(): Promise<void> {
+  const problems = [...checkTargets(ownerUrl, appUrl), ...checkWebhookTarget(webhookUrl, ownerUrl)]
+  if (problems.length) throw new Error(`Refusing to run webhook PostgreSQL tests:\n- ${problems.join("\n- ")}`)
+  const w = postgres(webhookUrl!, { max: 1, onnotice: () => {} })
+  try {
+    const [r] = await w`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su, (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
+    const bad: string[] = []
+    if (r.db !== DISPOSABLE_DB) bad.push("Webhook role connected database name is not the disposable test database.")
+    if (r.role !== "meptor_webhook") bad.push("TEST_DATABASE_WEBHOOK_URL must connect as meptor_webhook.")
+    if (r.su || r.bypass) bad.push("meptor_webhook must be a non-superuser role without BYPASSRLS.")
+    if (bad.length) throw new Error(`Refusing to run webhook PostgreSQL tests:\n- ${bad.join("\n- ")}`)
+  } finally {
+    await w.end()
+  }
 }
 
 /** Wipes everything in the disposable database (only after verifyTargets()). */

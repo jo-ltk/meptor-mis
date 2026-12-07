@@ -19,11 +19,16 @@ import { LEAD_TYPE_LABEL, PAID_PLATFORM_LABEL, PLATFORM_LABEL, PLATFORMS, type L
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
 import { first, PRESETS, type SearchParams } from "@/lib/period"
+import { pageInMemory } from "@/lib/pagination"
 import { pct } from "@/lib/reporting/engine"
 import { employerPerformance, hrServiceStatus } from "@/lib/reporting/client"
 import { basisNote, bucketRanges, funnel, hrServicePerformance, nonConversion } from "@/lib/reporting/reports"
 import { LeadModuleCharts } from "./lead-module-charts"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { BdCursorPager } from "@/components/business-development/shared"
 import { LeadsTable, type LeadRow } from "./leads-table"
+
+const LEAD_PAGE_SIZE = 100
 
 const META: Record<LeadType, { title: string; description: string; plural: string }> = {
   candidate: {
@@ -63,7 +68,7 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
   const overdue = new Set(m.followUpsOverdue(r, { type }).map((l) => l.id))
 
   const leads = m.leadsOf({ type }).filter((l) => scope === "all" || inRange(l.enquiryDate, r))
-  const rows: LeadRow[] = leads.map((l) => {
+  const allRows: LeadRow[] = leads.map((l) => {
     const st = m.currentStage(l)
     return {
       id: l.id,
@@ -83,6 +88,12 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
       extra2: type === "hr_service" ? l.conversionStatus : null,
     }
   })
+
+  // The table is keyset-paged (newest first, id tiebreaker) and searched on the server, so the page payload stays bounded.
+  const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
+  const matching = search ? allRows.filter((x) => [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location].some((v) => v?.toLowerCase().includes(search))) : allRows
+  const leadPage = pageInMemory(matching, first(ctx.sp.lcursor), LEAD_PAGE_SIZE, (x) => x.enquiryDate, (x) => x.id)
+  const rows = leadPage.rows
 
   const trend: Record<string, string | number>[] = bucketRanges(r, ctx.settings.weekStartDay).map((b): Record<string, string | number> =>
     platform
@@ -297,7 +308,9 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
             </CardHeader>
             <CardContent>
               {/* `?q=` (navbar search) pre-fills the table search; the key resets it when a new search arrives. */}
-              <LeadsTable key={first(ctx.sp.q) ?? ""} data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} initialSearch={first(ctx.sp.q) ?? ""} />
+              <div className="mb-3"><LiveSearchInput className="h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" aria-label="Search records" placeholder="Search name, ID, stage, source…" defaultValue={first(ctx.sp.q) ?? ""} /></div>
+              <LeadsTable key={`${first(ctx.sp.q) ?? ""}|${first(ctx.sp.lcursor) ?? ""}`} data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} />
+              <BdCursorPager total={leadPage.total} shown={rows.length} prevCursor={leadPage.prevCursor} nextCursor={leadPage.nextCursor} params={ctx.sp as Record<string, string | string[] | undefined>} path={path} cursorParam="lcursor" />
             </CardContent>
           </Card>
         </>

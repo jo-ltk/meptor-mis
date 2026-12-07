@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
 import { getCurrentOrgId } from "@/db/rls"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
@@ -234,19 +235,25 @@ export async function restoreLead(input: { id: string }) {
   })
 }
 
-/** Admin only: archived recruitment records, newest first. */
-export async function listArchivedLeads() {
+const ARCHIVED_PAGE_SIZE = 50
+
+/** Admin only: archived recruitment records, newest first, keyset-paged on (archived at, id). */
+export async function listArchivedLeads(cursor?: string | null) {
   return runAction(async () => {
     await requirePermission("records:archive")
-    return getDb()
+    const { dir, cursor: cur } = parseDirCursor(cursor)
+    const back = queryDescending(true, dir)
+    const rows = await getDb()
       .select({ id: s.leads.id, leadType: s.leads.leadType, name: s.leads.name, externalId: s.leads.externalId, enquiryDate: s.leads.enquiryDate,
-        stage: s.stageDefinitions.label, archivedAt: s.leads.archivedAt, archiveReason: s.leads.archiveReason, archivedBy: s.user.name })
+        stage: s.stageDefinitions.label, archivedAt: s.leads.archivedAt, archiveReason: s.leads.archiveReason, archivedBy: s.user.name, ck: sql<string>`${s.leads.archivedAt}::text` })
       .from(s.leads)
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
       .leftJoin(s.user, eq(s.user.id, s.leads.archivedBy))
-      .where(isNotNull(s.leads.archivedAt))
-      .orderBy(desc(s.leads.archivedAt))
-      .limit(500)
+      .where(and(isNotNull(s.leads.archivedAt), keysetPredicate(s.leads.archivedAt, s.leads.id, cur, dir, true, "timestamptz")))
+      .orderBy(back ? desc(s.leads.archivedAt) : asc(s.leads.archivedAt), back ? desc(s.leads.id) : asc(s.leads.id))
+      .limit(ARCHIVED_PAGE_SIZE + 1)
+    const page = finishKeysetPage(rows, ARCHIVED_PAGE_SIZE, dir, !!cur, (r) => r.ck, (r) => r.id)
+    return { ...page, rows: page.rows.map(({ ck: _ck, ...r }) => r) }
   })
 }
 

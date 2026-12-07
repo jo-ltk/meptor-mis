@@ -1,6 +1,6 @@
 /** Reads application settings (merged with defaults) and configuration lists. Server only. */
 import { revalidateTag, unstable_cache } from "next/cache"
-import { asc, eq } from "drizzle-orm"
+import { and, asc, eq } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -9,8 +9,16 @@ import { DEFAULT_SETTINGS, type AppSettings } from "@/lib/config/defaults"
 import { LOOKUP_LISTS, normaliseKey, type LookupList } from "@/lib/domain"
 import type { SourceInfo, StageInfo } from "@/lib/imports/validate"
 
+/**
+ * Organisation that owns settings reads and writes: the verified active organisation. Single-tenant tooling with no
+ * request context (CLI seeds, PGlite dev, unit tests) falls back to the original organisation created by migration 0019;
+ * under RLS that fallback can only ever see nothing, never another tenant's rows.
+ */
+export const LEGACY_ORGANISATION_ID = "00000000-0000-4000-8000-000000000001"
+const settingsOrgId = (explicit?: string | null) => explicit ?? getCurrentOrgId() ?? LEGACY_ORGANISATION_ID
+
 async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
-  const rows = await db.select().from(s.settings)
+  const rows = await db.select().from(s.settings).where(eq(s.settings.organisationId, settingsOrgId()))
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value
   // The recruitment client works in Indian rupees only: other currencies are not offered (stored data is untouched).
@@ -39,11 +47,12 @@ export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
   }
 }
 
-export async function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K], userId: string | null, db: DbOrTx = getDb()) {
+export async function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K], userId: string | null, db: DbOrTx = getDb(), organisationId?: string | null) {
+  const organisation = settingsOrgId(organisationId)
   await db
     .insert(s.settings)
-    .values({ key, value: value as never, updatedBy: userId })
-    .onConflictDoUpdate({ target: s.settings.key, set: { value: value as never, updatedAt: new Date(), updatedBy: userId } })
+    .values({ organisationId: organisation, key, value: value as never, updatedBy: userId })
+    .onConflictDoUpdate({ target: [s.settings.organisationId, s.settings.key], set: { value: value as never, updatedAt: new Date(), updatedBy: userId } })
   try {
     revalidateTag("app-settings", "max")
   } catch {
@@ -91,7 +100,7 @@ export async function getConfig(db: DbOrTx = getDb()) {
 }
 
 async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
-  const [row] = await db.select().from(s.settings).where(eq(s.settings.key, "dataMode"))
+  const [row] = await db.select().from(s.settings).where(and(eq(s.settings.organisationId, settingsOrgId()), eq(s.settings.key, "dataMode")))
   return (row?.value as "live" | "demo" | undefined) ?? "live"
 }
 

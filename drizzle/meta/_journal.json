@@ -176,6 +176,125 @@
       "when": 1796321931555,
       "tag": "0024_organisation_invitations_permissive_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796340188449,
+      "tag": "0025_subscription_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796341188449,
+      "tag": "0026_organisation_onboarding_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796342288449,
+      "tag": "0027_organisation_integrations_permissive_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796343288449,
+      "tag": "0028_webhook_privileged_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796344288449,
+      "tag": "0029_platform_admin_privileged_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796345288449,
+      "tag": "0030_billing_tables_rls_and_least_privilege",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796346288449,
+      "tag": "0031_revoke_public_security_definer_execute",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796347288449,
+      "tag": "0032_app_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0033_subscription_current_uniqueness",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796400000001,
+      "tag": "0034_webhook_apply_subscription_charged_update_period",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796400000002,
+      "tag": "0035_org_scoped_config_uniqueness",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796400000003,
+      "tag": "0036_keyset_pagination_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796400000004,
+      "tag": "0037_seed_organisation_defaults_function",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796400000005,
+      "tag": "0038_org_scoped_business_keys_and_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796400000006,
+      "tag": "0039_user_directory_tenant_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796400000007,
+      "tag": "0040_foreign_key_lookup_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796400000008,
+      "tag": "0041_organisation_invitations_one_pending_per_email",
+      "breakpoints": true
     }
   ]
 }

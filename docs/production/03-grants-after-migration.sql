@@ -35,12 +35,85 @@ GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;
 -- still block every change once a payment is allocated, and every other column.
 GRANT UPDATE (invoice_number, invoice_date, due_date, amount_minor) ON bd_invoices TO meptor_app;
 
+-- Phase 9.1 (P9-DB-001/003): billing_events is append-only + tenant-RLS; re-apply revokes AFTER broad grant.
+DO $$ BEGIN
+  IF to_regclass('public.billing_events') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.billing_events FROM meptor_app;
+    GRANT SELECT, INSERT ON TABLE public.billing_events TO meptor_app;
+  END IF;
+  IF to_regclass('public.billing_webhook_events') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_app;
+    REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_auth;
+    -- meptor_webhook is NOT created while Razorpay is excluded; REVOKE ... FROM a missing role raises 42704 and aborts this file.
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_webhook') THEN
+      REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_webhook;
+    END IF;
+  END IF;
+END $$;
+
+
+
 -- The verified-identity key is never readable by runtime/auth roles, even after this broad grant pass.
 REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
 
 -- Auth role: Better Auth tables only (+ the login rate-limit counters).
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user", "session", "account", "verification", "rate_limit" TO meptor_auth;
 
+-- Webhook role (0028): dedicated Razorpay webhook execution role. No table access, no BYPASSRLS.
+-- The role itself is created once by the DBA (see docs/production/04-webhook-and-platform-admin-roles.md).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_webhook') THEN
+    GRANT USAGE ON SCHEMA public TO meptor_webhook;
+    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM meptor_webhook;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM meptor_webhook;
+    BEGIN
+      GRANT EXECUTE ON FUNCTION public.app_webhook_claim_event(text, text, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_mark_event(uuid, text, text) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_resolve_subscription(text) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_subscription_state(text, text, text, timestamptz, timestamptz, jsonb, timestamptz) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_record_billing_event(text, text, text, uuid, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_subscription_charged(text, text, integer, text, timestamptz, timestamptz, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_payment_captured(text, text, text, integer, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_payment_failed(text, text, text, integer, text, text, jsonb) TO meptor_webhook;
+    EXCEPTION WHEN undefined_function THEN NULL;
+    END;
+  END IF;
+END $$;
+DO $$ BEGIN
+  REVOKE ALL ON FUNCTION public.app_webhook_claim_event(text, text, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_mark_event(uuid, text, text) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_resolve_subscription(text) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_subscription_state(text, text, text, timestamptz, timestamptz, jsonb, timestamptz) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_record_billing_event(text, text, text, uuid, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_subscription_charged(text, text, integer, text, timestamptz, timestamptz, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_captured(text, text, text, integer, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_failed(text, text, text, integer, text, text, jsonb) FROM PUBLIC, meptor_app;
+EXCEPTION WHEN undefined_function THEN NULL; END $$;
+
+-- Platform-admin (0029): narrow SECURITY DEFINER functions; DB verifies signed identity + platform_admins membership.
+-- platform_admins is owner-managed; meptor_app has no table access. No BYPASSRLS.
+DO $$ BEGIN
+  REVOKE ALL ON TABLE public.platform_admins FROM PUBLIC, meptor_app, meptor_auth;
+  GRANT EXECUTE ON FUNCTION public.app_platform_admin_assert() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_admin_ensure_self() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_organisations() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_set_organisation_status(uuid, text) TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_billing_overview() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_subscriptions(text, text, text) TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_invoices(text, text) TO meptor_app;
+  REVOKE ALL ON FUNCTION public.app_platform_admin_assert() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_admin_ensure_self() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_organisations() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_set_organisation_status(uuid, text) FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_billing_overview() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_subscriptions(text, text, text) FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_invoices(text, text) FROM PUBLIC, meptor_auth;
+EXCEPTION WHEN undefined_function OR undefined_table THEN NULL; END $$;
+
 -- Defence in depth: Supabase's own Data API roles must never reach these tables (the app does not use the Data API).
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+
+
+

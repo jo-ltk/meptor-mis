@@ -1,0 +1,23 @@
+{
+  "tool": "Semgrep Community Edition 1.188.0",
+  "configs": ["p/security-audit", "p/owasp-top-ten", "p/typescript", "p/react", "p/nextjs", "p/nodejs", "p/javascript", "p/secrets", "p/supply-chain"],
+  "note": "p/sql ruleset not found (HTTP 404); not applied. SQL injection coverage from security-audit/owasp-top-ten + manual review + real PostgreSQL tests.",
+  "rules_run": 134,
+  "files_scanned": 359,
+  "findings_count": 2,
+  "findings": [
+    {
+      "id": "javascript.lang.security.detect-child-process.detect-child-process",
+      "severity": "ERROR", "confidence": "LOW",
+      "file": "src/lib/backup/local-backup.ts", "line": 85,
+      "triage": "FALSE POSITIVE. spawn(cmd,args,{windowsHide:true}) with array args (no shell). cmd is internally constructed (pg_dump/pg_dumpall/tar/gpg paths). Not web-reachable. BACKUP_* env are operator-controlled, not request data. No shell interpretation; no command injection."
+    },
+    {
+      "id": "javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length",
+      "severity": "ERROR", "confidence": "MEDIUM",
+      "file": "src/lib/integrations.ts", "line": 48,
+      "triage": "LOW severity hardening. createDecipheriv AES-256-GCM + setAuthTag(Buffer.from(tagHex,'hex')) without asserting 16-byte tag. ciphertext+tag are server-generated and stored server-side; no attacker tampering path confirmed. Recommend asserting tag.length===16 and iv.length===12, rejecting truncated tags; and key separation + require INTEGRATIONS_ENCRYPTION_KEY in production. See finding P9-SEC-GCM."
+    }
+  ],
+  "no_findings_categories_checked": ["SQL injection", "unsafe raw SQL", "XSS", "dangerouslySetInnerHTML (1 benign <style> use)", "command injection", "path traversal", "SSRF", "insecure redirects", "hardcoded credentials", "weak crypto", "insecure auth flows", "missing authorization", "unsafe object access", "sensitive data exposure", "insecure error handling"]
+}

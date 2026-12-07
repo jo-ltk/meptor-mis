@@ -553,3 +553,12 @@
   [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"],
   [data-slot="tooltip-content"] { background-color: var(--popover) !important; backdrop-filter: none; }
 }
+
+/* iOS Safari zooms the page when a text field under 16px is focused. Touch screens and tablets/phones get 16px fields (desktop keeps the compact size). */
+@media (pointer: coarse), (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

@@ -39,6 +39,20 @@ describe("organisation RBAC", () => {
     expect(canOrg("viewer", "bd:manage")).toBe(false)
   })
 
+  it("shows members and invitations only to roles with their existing organisation permissions", () => {
+    expect(canOrg("owner", "org:members:view")).toBe(true)
+    expect(canOrg("admin", "org:members:view")).toBe(true)
+    expect(canOrg("manager", "org:members:view")).toBe(true)
+    expect(canOrg("employee", "org:members:view")).toBe(false)
+    expect(canOrg("viewer", "org:members:view")).toBe(false)
+    expect(canOrg("owner", "org:invitations:manage")).toBe(true)
+    expect(canOrg("admin", "org:invitations:manage")).toBe(true)
+    expect(canOrg("manager", "org:invitations:manage")).toBe(false)
+    expect(canOrg("employee", "org:invitations:manage")).toBe(false)
+    expect(canOrg("viewer", "org:invitations:manage")).toBe(false)
+    expect(canOrg("viewer", "org:view")).toBe(true)
+  })
+
   it("normalizes organisation slugs safely", () => {
     expect(normalizeOrganisationSlug("  Acme Consulting Pvt. Ltd.  ")).toBe("acme-consulting-pvt-ltd")
     expect(normalizeOrganisationSlug("---My_Org---")).toBe("my-org")

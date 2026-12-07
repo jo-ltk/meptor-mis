@@ -1,0 +1,52 @@
+import { describe, it, expect, vi, beforeEach } from "vitest"
+import { GET as getLive } from "@/app/api/health/live/route"
+import { GET as getReady } from "@/app/api/health/ready/route"
+import { GET as getHealth } from "@/app/api/health/route"
+
+const mockExecute = vi.fn()
+
+vi.mock("@/db", () => ({
+  getDb: () => ({
+    execute: mockExecute,
+  }),
+}))
+
+describe("Health endpoints", () => {
+  beforeEach(() => {
+    mockExecute.mockReset()
+  })
+
+  it("GET /api/health/live returns 200 ok", async () => {
+    const res = await getLive()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.status).toBe("ok")
+    expect(typeof body.timestamp).toBe("string")
+  })
+
+  it("GET /api/health/ready returns 200 when database responds", async () => {
+    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }])
+    const res = await getReady()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toMatchObject({ status: "ready", database: "ok" })
+  })
+
+  it("GET /api/health/ready returns 503 without leaking internal errors when database fails", async () => {
+    mockExecute.mockRejectedValueOnce(new Error("password authentication failed for user meptor_app"))
+    const res = await getReady()
+    expect(res.status).toBe(503)
+    const body = await res.json()
+    expect(body).toMatchObject({ status: "not_ready", database: "unavailable" })
+    expect(JSON.stringify(body)).not.toContain("meptor_app")
+    expect(JSON.stringify(body)).not.toContain("password")
+  })
+
+  it("GET /api/health delegates to readiness check", async () => {
+    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }])
+    const res = await getHealth()
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.status).toBe("ready")
+  })
+})

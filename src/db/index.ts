@@ -21,7 +21,7 @@ export type DbOrTx = Db | Tx
 
 type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; ready: Promise<void> }
 
-const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder }
+const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __misWebhookDb?: Holder }
 const scopedTransaction = new AsyncLocalStorage<Tx>()
 
 /** Run all getDb() calls in the callback on the already-authenticated transaction. */
@@ -62,19 +62,26 @@ function acquireLock(dir: string) {
 }
 
 /** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
-export function poolMax(kind: "app" | "auth", env: Record<string, string | undefined> = process.env) {
-  const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
+export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+  const raw =
+    kind === "auth"
+      ? env.AUTH_DATABASE_POOL_MAX
+      : kind === "webhook"
+        ? env.WEBHOOK_DATABASE_POOL_MAX
+        : env.DATABASE_POOL_MAX
   // Supavisor's session pool is shared across all Vercel instances. Keep each
   // process to one socket per role; project-level instance limits still matter.
   const fallback = 1
   const n = Math.floor(Number(raw))
   const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
-  // Default stays 1; an operator may raise it to at most 3 so concurrent requests on one warm instance stop queueing
-  // behind a single socket. Total sessions = instances x pool, so size it against the pooler limit (docs/performance).
-  return env.VERCEL === "1" ? Math.min(requested, 3) : requested
+  // Default stays 1. On Vercel serverless, cap at 1 to bound backend sockets: (app+auth+webhook)*warm instances + other clients.
+  // Supavisor session mode: pool_size is per user+db+mode (separate app/auth/webhook roles => separate pools when URLs differ),
+  // max client connections is a separate pooler limit, and backend connections also count toward Postgres max_connections.
+  // Transaction mode (port 6543) is NOT supported by this Postgres.js/Drizzle runtime (pipelining). See docs/audits.
+  return env.VERCEL === "1" ? 1 : Math.min(requested, 3)
 }
 
-function createHolder(url: string, kind: "app" | "auth" = "app"): Holder {
+function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
   if (url.startsWith("pglite:")) {
     const target = url.slice("pglite:".length)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -129,6 +136,25 @@ export function getAuthDb(): Db {
   return g.__misAuthDb.db
 }
 
+/**
+ * Connection used ONLY by the Razorpay webhook route (billing). In production set WEBHOOK_DATABASE_URL to the
+ * dedicated webhook role (meptor_webhook). It falls back to DATABASE_URL for local dev / PGlite only when no
+ * dedicated URL is configured, so local behavior is unchanged; production must provide WEBHOOK_DATABASE_URL.
+ */
+export function getWebhookDb(): Db {
+  const url = process.env.WEBHOOK_DATABASE_URL
+  if (!url || url === databaseUrl()) {
+    // Local dev / PGlite has no role separation; production requires a dedicated webhook role.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("WEBHOOK_DATABASE_URL must be configured for the dedicated webhook role in production.")
+    }
+    return getDb()
+  }
+  if (url.startsWith("pglite:")) throw new Error("WEBHOOK_DATABASE_URL must be a postgres:// URL.")
+  if (!g.__misWebhookDb) g.__misWebhookDb = createHolder(url, "webhook")
+  return g.__misWebhookDb.db
+}
+
 /** The shared database instance. */
 export function getDb(): Db {
   const tx = scopedTransaction.getStore()
@@ -141,6 +167,11 @@ export function databaseKind() {
 }
 
 export async function closeDb() {
+  if (g.__misWebhookDb) {
+    const w = g.__misWebhookDb
+    g.__misWebhookDb = undefined
+    await w.close()
+  }
   if (g.__misAuthDb) {
     const a = g.__misAuthDb
     g.__misAuthDb = undefined

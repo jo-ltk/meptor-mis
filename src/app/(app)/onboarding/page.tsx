@@ -1,132 +1,32 @@
-"use client"
+import { Suspense } from "react"
+import { redirect } from "next/navigation"
+import { PageSkeleton } from "@/components/page-skeleton"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { getCurrentUser } from "@/lib/session"
+import { OnboardingForm } from "./onboarding-form"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { Building2, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-
-function toSlug(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
+/**
+ * Landing page for a signed-in user who belongs to no organisation. Users who already have one are sent to the dashboard
+ * (so the redirect from the app pages to here can never loop), and signed-out visitors to the sign-in page.
+ */
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={<PageSkeleton cards={1} />}>
+      <Content />
+    </Suspense>
+  )
 }
 
-export default function OnboardingPage() {
-  const router = useRouter()
-  const [name, setName] = useState("")
-  const [slug, setSlug] = useState("")
-  const [slugTouched, setSlugTouched] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  function handleNameChange(value: string) {
-    setName(value)
-    if (!slugTouched) {
-      setSlug(toSlug(value))
-    }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (submitting) return
-    setSubmitting(true)
-    setError(null)
-
-    try {
-      const res = await fetch("/api/organisations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), slug: slug.trim() }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to create organisation.")
-        setSubmitting(false)
-        return
-      }
-      window.location.assign("/")
-    } catch {
-      setError("Network error while creating organisation.")
-      setSubmitting(false)
-    }
-  }
-
+async function Content() {
+  const user = await getCurrentUser()
+  if (!user) redirect("/login?next=/onboarding")
+  if (await resolveActiveOrganisation(user.id, user.activeOrganisationId)) redirect("/")
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-lg items-center justify-center p-4">
-      <Card className="w-full">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-primary" />
-            <CardTitle>Create your organisation</CardTitle>
-          </div>
-          <CardDescription>
-            Set up a new organisation workspace. You will be assigned as the organisation owner.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="org-name">Organisation name</Label>
-              <Input
-                id="org-name"
-                name="name"
-                placeholder="Acme Consulting"
-                value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                required
-                minLength={2}
-                maxLength={100}
-                disabled={submitting}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="org-slug">Organisation slug</Label>
-              <Input
-                id="org-slug"
-                name="slug"
-                placeholder="acme-consulting"
-                value={slug}
-                onChange={(e) => {
-                  setSlugTouched(true)
-                  setSlug(e.target.value.toLowerCase())
-                }}
-                required
-                minLength={2}
-                maxLength={60}
-                pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
-                disabled={submitting}
-              />
-              <p className="text-xs text-muted-foreground">
-                Lowercase letters, numbers, and hyphens only. Must be unique.
-              </p>
-            </div>
-
-            {error && (
-              <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            )}
-
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating organisation...
-                </>
-              ) : (
-                "Create organisation"
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      <OnboardingForm />
+      <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
+        Were you invited to an existing organisation? Open the invitation link from your email instead; it adds you to that organisation.
+      </p>
     </div>
   )
 }

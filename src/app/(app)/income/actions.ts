@@ -3,8 +3,7 @@
 import { and, eq, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { getCurrentOrgId } from "@/db/rls"
-import { getDb } from "@/db"
+import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -22,18 +21,19 @@ const targetSchema = z.object({
 })
 
 export async function saveTarget(input: z.input<typeof targetSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("targets:manage")
     const t = targetSchema.parse(input)
-    const settings = await getSettings()
+    const organisationId = requireCurrentOrgId()
+    const settings = await getSettings(tx)
     if (!settings.currencies.includes(t.currency)) throw new Error("Currency not enabled")
     const start = t.periodType === "month" ? monthStart(t.periodStart) : t.periodType === "quarter" ? quarterRange(t.periodStart, settings.fyStartMonth).from : fiscalYearStart(t.periodStart, settings.fyStartMonth)
-    const values = { periodType: t.periodType, periodStart: start, incomeType: t.incomeType, currency: t.currency, targetAmount: t.targetAmount, notes: t.notes ?? null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
-    await getDb()
+    const values = { periodType: t.periodType, periodStart: start, incomeType: t.incomeType, currency: t.currency, targetAmount: t.targetAmount, notes: t.notes ?? null, updatedBy: user.id, isDemo: settings.dataMode === "demo", organisationId }
+    await tx
       .insert(s.targets)
       .values(values)
       .onConflictDoUpdate({
-        target: [s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
+        target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
         set: { targetAmount: t.targetAmount, notes: t.notes ?? null, updatedBy: user.id, updatedAt: new Date() },
       })
     await audit({ userId: user.id, userEmail: user.email, action: "target.save", entity: "target", details: values })
@@ -43,10 +43,11 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
 }
 
 export async function deleteTarget(id: string) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("targets:manage")
     const tid = z.uuid().parse(id)
-    const [old] = await getDb().delete(s.targets).where(eq(s.targets.id, tid)).returning()
+    const organisationId = requireCurrentOrgId()
+    const [old] = await tx.delete(s.targets).where(and(eq(s.targets.id, tid), eq(s.targets.organisationId, organisationId))).returning()
     await audit({ userId: user.id, userEmail: user.email, action: "target.delete", entity: "target", entityId: tid, details: old ?? {} })
     revalidatePath("/income")
     return true
@@ -57,12 +58,12 @@ const incomeRecordSchema=z.object({id:z.uuid().optional(),consultantId:z.string(
 
 /** Create or edit a recruitment income record. Receipts remain append-only in the import/payment ledger. */
 export async function saveIncomeRecord(input:z.input<typeof incomeRecordSchema>){
-  return runAction(async()=>{
-    const user=await requirePermission("imports:manage");const p=incomeRecordSchema.parse(input);const db=getDb();const settings=await getSettings()
+  return runAction(async(tx)=>{
+    const user=await requirePermission("imports:manage");const p=incomeRecordSchema.parse(input);const organisationId=requireCurrentOrgId();const db=tx;const settings=await getSettings(tx)
     if(!settings.currencies.includes(p.currency))throw new Error("Choose a currency enabled in Settings.")
-    const [dup]=await db.select({id:s.incomeEntries.id}).from(s.incomeEntries).where(and(eq(s.incomeEntries.externalId,p.externalId),p.id?ne(s.incomeEntries.id,p.id):undefined)).limit(1)
+    const [dup]=await db.select({id:s.incomeEntries.id}).from(s.incomeEntries).where(and(eq(s.incomeEntries.externalId,p.externalId),p.id?ne(s.incomeEntries.id,p.id):undefined,eq(s.incomeEntries.organisationId,organisationId))).limit(1)
     if(dup)throw new Error("This income record ID already exists.")
-    const related=p.relatedExternalId?await db.select({id:s.leads.id}).from(s.leads).where(and(eq(s.leads.externalId,p.relatedExternalId),eq(s.leads.leadType,p.incomeType))).limit(1):[]
+    const related=p.relatedExternalId?await db.select({id:s.leads.id}).from(s.leads).where(and(eq(s.leads.externalId,p.relatedExternalId),eq(s.leads.leadType,p.incomeType),eq(s.leads.organisationId,organisationId))).limit(1):[]
     // Consultants are real users and are assigned to HR-service income only; candidate and employer income stay separate.
     let consultantId:string|null=null
     if(p.consultantId){
@@ -73,14 +74,14 @@ export async function saveIncomeRecord(input:z.input<typeof incomeRecordSchema>)
     }
     const values={externalId:p.externalId,incomeDate:p.incomeDate,incomeType:p.incomeType,status:p.status,amount:p.amount,currency:p.currency,invoiceDate:p.invoiceDate||null,relatedExternalId:p.relatedExternalId||null,relatedLeadId:related[0]?.id??null,notes:p.notes||null,consultantId}
     if(p.id){
-      const [old]=await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.id,p.id));if(!old)throw new Error("Income record not found.")
+      const [old]=await db.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.id,p.id),eq(s.incomeEntries.organisationId,organisationId)));if(!old)throw new Error("Income record not found.")
       const received=await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId,p.id));const total=received.reduce((sum,x)=>sum+Number(x.amount),0)
       if(p.amount+0.000001<total)throw new Error("The total amount cannot be less than payments already received.")
       if(received.some(x=>x.currency!==p.currency))throw new Error("Currency cannot change after payments have been recorded.")
-      await db.update(s.incomeEntries).set({...values,updatedAt:new Date()}).where(eq(s.incomeEntries.id,p.id))
+      await db.update(s.incomeEntries).set({...values,updatedAt:new Date()}).where(and(eq(s.incomeEntries.id,p.id),eq(s.incomeEntries.organisationId,organisationId)))
       await audit({userId:user.id,userEmail:user.email,action:"income.update.manual",entity:"income_entry",entityId:p.id,details:{before:old,after:values}})
     }else{
-      const demo=await getSettings();const [created]=await db.insert(s.incomeEntries).values({...values,organisationId:getCurrentOrgId()!,isDemo:demo.dataMode==="demo",extra:{}}).returning({id:s.incomeEntries.id})
+      const demo=await getSettings(tx);const [created]=await db.insert(s.incomeEntries).values({...values,organisationId,isDemo:demo.dataMode==="demo",extra:{}}).returning({id:s.incomeEntries.id})
       await audit({userId:user.id,userEmail:user.email,action:"income.create.manual",entity:"income_entry",entityId:created.id,details:values})
     }
     revalidatePath("/income");revalidatePath("/reports")
@@ -103,37 +104,35 @@ const paymentSchema = z.object({
  * the amount still due; the record's status follows the received total.
  */
 export async function recordIncomePayment(input: z.input<typeof paymentSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
     const p = paymentSchema.parse(input)
-    const db = getDb()
-    const settings = await getSettings()
+    const organisationId = requireCurrentOrgId()
+    const settings = await getSettings(tx)
     if (p.paymentDate > today(settings.timeZone)) throw new Error("The payment date cannot be in the future. Collected income is counted on actual payment dates.")
-    const [entry] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.id, p.incomeEntryId)).for("update")
+    const [entry] = await tx.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.id, p.incomeEntryId), eq(s.incomeEntries.organisationId, organisationId))).for("update")
     if (!entry) throw new Error("Income record not found.")
     if (p.paymentDate < entry.incomeDate) throw new Error(`The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`)
     if (entry.status === "cancelled") throw new Error("This income record is cancelled. Change its status before recording a payment.")
-    const received = await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, entry.id))
+    const received = await tx.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, entry.id))
     const receivedCents = received.reduce((a, x) => a + Math.round(Number(x.amount) * 100), 0)
     const cents = Math.round(p.amount * 100)
     const dueCents = Math.round(Number(entry.amount) * 100) - receivedCents
     if (cents > dueCents) throw new Error(`This is more than the amount still due (${(Math.max(dueCents, 0) / 100).toFixed(2)} ${entry.currency}). Raise the record's total first if the amount really is higher.`)
     const reference = p.reference?.trim() || null
     const status = receivedCents + cents >= Math.round(Number(entry.amount) * 100) ? "paid" : "partly_paid"
-    await db.transaction(async (tx) => {
-      await tx.insert(s.incomePayments).values({
-        organisationId: getCurrentOrgId()!,
-        incomeEntryId: entry.id,
-        paymentDate: p.paymentDate,
-        amount: p.amount,
-        currency: entry.currency,
-        reference,
-        // Manual entries get their own key: two real payments of the same amount on one day are both kept.
-        dedupeKey: `manual|${crypto.randomUUID()}`,
-      })
-      await tx.update(s.incomeEntries).set({ status, updatedAt: new Date() }).where(eq(s.incomeEntries.id, entry.id))
-      await audit({ userId: user.id, userEmail: user.email, action: "income.payment.manual", entity: "income_entry", entityId: entry.id, details: { paymentDate: p.paymentDate, amount: p.amount, currency: entry.currency, reference, statusBefore: entry.status, statusAfter: status } }, tx)
+    await tx.insert(s.incomePayments).values({
+      organisationId,
+      incomeEntryId: entry.id,
+      paymentDate: p.paymentDate,
+      amount: p.amount,
+      currency: entry.currency,
+      reference,
+      // Manual entries get their own key: two real payments of the same amount on one day are both kept.
+      dedupeKey: `manual|${crypto.randomUUID()}`,
     })
+    await tx.update(s.incomeEntries).set({ status, updatedAt: new Date() }).where(eq(s.incomeEntries.id, entry.id))
+    await audit({ userId: user.id, userEmail: user.email, action: "income.payment.manual", entity: "income_entry", entityId: entry.id, details: { paymentDate: p.paymentDate, amount: p.amount, currency: entry.currency, reference, statusBefore: entry.status, statusAfter: status } }, tx)
     revalidatePath("/income")
     revalidatePath("/weekly")
     revalidatePath("/monthly")
@@ -151,13 +150,14 @@ const reasonSchema = z.object({
 
 /** Reason for not achieving a target and the suggested way past the barrier. Typed by a person; never generated. */
 export async function saveTargetReasons(input: z.input<typeof reasonSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("targets:manage")
     const p = reasonSchema.parse(input)
-    const [old] = await getDb().select().from(s.targets).where(eq(s.targets.id, p.id))
+    const organisationId = requireCurrentOrgId()
+    const [old] = await tx.select().from(s.targets).where(and(eq(s.targets.id, p.id), eq(s.targets.organisationId, organisationId)))
     if (!old) throw new Error("Target not found.")
-    await getDb().update(s.targets).set({ shortfallReason: p.shortfallReason || null, improvementSuggestion: p.improvementSuggestion || null, updatedBy: user.id, updatedAt: new Date() }).where(eq(s.targets.id, p.id))
-    await audit({ userId: user.id, userEmail: user.email, action: "target.reasons.save", entity: "target", entityId: p.id, details: { before: { reason: old.shortfallReason, suggestion: old.improvementSuggestion }, after: { reason: p.shortfallReason || null, suggestion: p.improvementSuggestion || null } } })
+    await tx.update(s.targets).set({ shortfallReason: p.shortfallReason || null, improvementSuggestion: p.improvementSuggestion || null, updatedBy: user.id, updatedAt: new Date() }).where(and(eq(s.targets.id, p.id), eq(s.targets.organisationId, organisationId)))
+    await audit({ userId: user.id, userEmail: user.email, action: "target.reasons.save", entity: "target", entityId: p.id, details: { before: { reason: old.shortfallReason, suggestion: old.improvementSuggestion }, after: { reason: p.shortfallReason || null, suggestion: p.improvementSuggestion || null } } }, tx)
     revalidatePath("/income")
     revalidatePath("/monthly")
     revalidatePath("/weekly")
@@ -177,21 +177,22 @@ const consultantSchema = z.object({
 
 /** One row per consultant, month and currency. The budget is whatever a manager enters (empty = not set); nothing is calculated. */
 export async function saveConsultantBudget(input: z.input<typeof consultantSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("targets:manage")
     const p = consultantSchema.parse(input)
-    const settings = await getSettings()
+    const organisationId = requireCurrentOrgId()
+    const settings = await getSettings(tx)
     if (!settings.currencies.includes(p.currency)) throw new Error("Currency not enabled")
-    const [consultant] = await getDb().select({ id: s.user.id, name: s.user.name }).from(s.user).where(eq(s.user.id, p.consultantId)).limit(1)
+    const [consultant] = await tx.select({ id: s.user.id, name: s.user.name }).from(s.user).where(eq(s.user.id, p.consultantId)).limit(1)
     if (!consultant) throw new Error("Choose an existing user as the consultant.")
     const budget = p.budgetAmount === "" || p.budgetAmount === null || p.budgetAmount === undefined ? null : Number(p.budgetAmount)
     if (budget === null && !p.feedback && !p.improvementSuggestions) throw new Error("Enter a budget, feedback or a suggestion.")
-    const values = { organisationId: getCurrentOrgId()!, consultantId: consultant.id, periodStart: monthStart(p.periodStart), currency: p.currency, budgetAmount: budget, feedback: p.feedback || null, improvementSuggestions: p.improvementSuggestions || null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
-    await getDb()
+    const values = { organisationId, consultantId: consultant.id, periodStart: monthStart(p.periodStart), currency: p.currency, budgetAmount: budget, feedback: p.feedback || null, improvementSuggestions: p.improvementSuggestions || null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
+    await tx
       .insert(s.consultantBudgets)
       .values(values)
-      .onConflictDoUpdate({ target: [s.consultantBudgets.consultantId, s.consultantBudgets.periodStart, s.consultantBudgets.currency], set: { budgetAmount: budget, feedback: values.feedback, improvementSuggestions: values.improvementSuggestions, updatedBy: user.id, updatedAt: new Date() } })
-    await audit({ userId: user.id, userEmail: user.email, action: "consultant.budget.save", entity: "consultant_budget", details: { ...values, consultant: consultant.name } })
+      .onConflictDoUpdate({ target: [s.consultantBudgets.organisationId, s.consultantBudgets.consultantId, s.consultantBudgets.periodStart, s.consultantBudgets.currency], set: { budgetAmount: budget, feedback: values.feedback, improvementSuggestions: values.improvementSuggestions, updatedBy: user.id, updatedAt: new Date() } })
+    await audit({ userId: user.id, userEmail: user.email, action: "consultant.budget.save", entity: "consultant_budget", details: { ...values, consultant: consultant.name } }, tx)
     revalidatePath("/income")
     revalidatePath("/monthly")
     return true
@@ -199,11 +200,12 @@ export async function saveConsultantBudget(input: z.input<typeof consultantSchem
 }
 
 export async function deleteConsultantBudget(id: string) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("targets:manage")
     const bid = z.uuid().parse(id)
-    const [old] = await getDb().delete(s.consultantBudgets).where(eq(s.consultantBudgets.id, bid)).returning()
-    await audit({ userId: user.id, userEmail: user.email, action: "consultant.budget.delete", entity: "consultant_budget", entityId: bid, details: old ?? {} })
+    const organisationId = requireCurrentOrgId()
+    const [old] = await tx.delete(s.consultantBudgets).where(and(eq(s.consultantBudgets.id, bid), eq(s.consultantBudgets.organisationId, organisationId))).returning()
+    await audit({ userId: user.id, userEmail: user.email, action: "consultant.budget.delete", entity: "consultant_budget", entityId: bid, details: old ?? {} }, tx)
     revalidatePath("/income")
     revalidatePath("/monthly")
     return true

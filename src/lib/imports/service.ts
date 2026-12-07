@@ -810,7 +810,7 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
       .insert(s.targets)
       .values({ organisationId: batch.organisationId, ...key, targetAmount: n.target_amount as number, ...notes, isDemo: batch.isDemo, batchId: batch.id, updatedBy: userId })
       .onConflictDoUpdate({
-        target: [s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
+        target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
         set: { targetAmount: n.target_amount as number, ...notes, batchId: batch.id, updatedBy: userId, updatedAt: new Date() },
       })
       .returning({ id: s.targets.id })

@@ -135,7 +135,7 @@ async function Content() {
               ))}
             </CardContent>
             <CardFooter>
-              <Button nativeButton={false} variant="link" render={<Link href={c.view} />}>
+              <Button nativeButton={false} variant="link" className="min-h-8" render={<Link href={c.view} />}>
                 Open on screen
               </Button>
             </CardFooter>

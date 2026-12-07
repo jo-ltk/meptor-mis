@@ -589,7 +589,7 @@ describe("BD Payments - Allocations and Reversals", () => {
     const reversed = payments.rows.filter((p) => p.reversal !== null)
     expect(reversed.length).toBeGreaterThan(0)
     const unallocated = await unallocatedPayments()
-    expect(unallocated.some((p) => p.payment.reversesPaymentId !== null)).toBe(false)
+    expect(unallocated.rows.some((p) => p.payment.reversesPaymentId !== null)).toBe(false)
   })
 })
 

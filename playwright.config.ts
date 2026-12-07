@@ -29,8 +29,9 @@ export default defineConfig({
   webServer: {
     command: `node scripts/with-env.mjs e2e next dev --port ${port}`,
     port,
-    env: { E2E_BASE_URL: baseURL },
+    env: { E2E_BASE_URL: baseURL, E2E_ALLOW_HTTP_CREATE_USER: "1" },
     timeout: 240_000,
     reuseExistingServer: false,
   },
+  globalSetup: "./e2e/warmup.ts",
 })

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
 import { and, eq, sql } from "drizzle-orm"
-import { getDb } from "@/db"
-import { organisationMembers, organisations } from "@/db/schema"
+import { organisationMembers } from "@/db/schema"
 import { audit } from "@/lib/audit"
+import { withOrganisationContext } from "@/lib/organisation-context"
 import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
@@ -35,8 +35,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Only an organisation owner can assign the owner role." }, { status: 403 })
     }
 
-    const db = getDb()
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
       await tx.execute(
         sql`SELECT id FROM public.organisations WHERE id = ${membership.organisationId}::uuid FOR UPDATE`,
       )
@@ -113,8 +112,7 @@ export async function DELETE(
     const { user, membership } = await requireOrganisationPermission("org:members:manage")
     const { memberId } = await context.params
 
-    const db = getDb()
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
       await tx.execute(
         sql`SELECT id FROM public.organisations WHERE id = ${membership.organisationId}::uuid FOR UPDATE`,
       )

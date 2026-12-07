@@ -1,0 +1,21 @@
+{
+  "tool": "Trivy 0.77.0",
+  "scanners": [
+    "vuln",
+    "secret",
+    "misconfig"
+  ],
+  "vulnerabilities": [],
+  "secrets": [
+    {
+      "rule": "jwt-token",
+      "title": "JWT token",
+      "file": ".env.production.local",
+      "startLine": 33,
+      "severity": "MEDIUM",
+      "match": "[REDACTED]"
+    }
+  ],
+  "misconfigurations": [],
+  "note": "Raw trivy.json (secret match strings) NOT copied. Secret values redacted. No real production secrets in tracked repo."
+}

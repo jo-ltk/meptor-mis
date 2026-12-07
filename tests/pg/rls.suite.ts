@@ -42,7 +42,7 @@ export function rlsSuite() {
       process.env.DATABASE_IDENTITY_KEY_ID = "pg-test"
       await owner`insert into identity_verification_keys (key_id, secret) values ('pg-test', ${testKey})`
       d = await seedBusinessData(owner)
-      await owner`insert into settings (key, value) values ('pg-employee-readable', 'true'::jsonb)`
+      await owner`insert into settings (organisation_id, key, value) values ('00000000-0000-4000-8000-000000000001', 'pg-employee-readable', 'true'::jsonb)`
       const [stage] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate','pg_identity_test','PG identity test',1,'open') returning id`
       recruitmentStageId = Number(stage.id)
       await owner`insert into lead_sources (organisation_id, name) values ('00000000-0000-4000-8000-000000000001', 'PG identity test')`
@@ -196,14 +196,14 @@ export function rlsSuite() {
       })
       it("can read shared settings but cannot change Admin-only settings", async () => {
         expect(await as(USERS.manager.id, (tx) => tx`select key from settings where key='pg-employee-readable'`)).toHaveLength(1)
-        await expect(as(USERS.manager.id, (tx) => tx`insert into settings (key,value) values ('pg-manager-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
+        await expect(as(USERS.manager.id, (tx) => tx`insert into settings (organisation_id,key,value) values ('00000000-0000-4000-8000-000000000001','pg-manager-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
       })
     })
 
     describe("Employee", () => {
       it("can read shared settings needed by Business Development, but cannot change them", async () => {
         expect(await as(USERS.e1.id, (tx) => tx`select key from settings where key='pg-employee-readable'`)).toHaveLength(1)
-        await expect(as(USERS.e1.id, (tx) => tx`insert into settings (key,value) values ('pg-employee-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
+        await expect(as(USERS.e1.id, (tx) => tx`insert into settings (organisation_id,key,value) values ('00000000-0000-4000-8000-000000000001','pg-employee-setting','true'::jsonb)`)).rejects.toMatchObject(DENIED)
       })
       it("cannot access recruitment data, including a legacy free-text assigned_to value", async () => {
         expect(await as(USERS.e1.id, (tx) => tx`select id from leads where id=${recruitmentLeadId}`)).toHaveLength(0)

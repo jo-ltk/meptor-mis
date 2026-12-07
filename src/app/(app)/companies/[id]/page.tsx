@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdError, BdLink, BdPage, BdSaved, ChangeList, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdCursorPager, BdError, BdLink, BdPage, BdSaved, ChangeList, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
@@ -20,7 +20,7 @@ async function Content({params,searchParams}:Props){
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const detail=await companyDetail(id)
   if(!detail) notFound()
-  const [{services,sources},employees,history]=await Promise.all([bdLookups(),assignableEmployees(),companyHistory(id)])
+  const [{services,sources},employees,history]=await Promise.all([bdLookups(),assignableEmployees(),companyHistory(id,str(sp.hcursor)||undefined)])
   const manageable=can(user.role,"bd:manage"), c=detail.company
   return <BdPage title={c.name} subtitle={`${c.industry??"Company"} · created ${c.createdAt.toISOString().slice(0,10)}`}>
     <BdError message={str(sp.error)||undefined}/>
@@ -33,7 +33,7 @@ async function Content({params,searchParams}:Props){
         <BdCard title="Enquiries">
           <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Date</th><th>Service</th><th>Status</th><th>Assignee</th></tr></thead><tbody>{detail.enquiries.map((e)=><tr key={e.id}><td><Link className="text-primary hover:underline" href={`/enquiries/${e.id}`}>{e.enquiryDate}</Link></td><td>{services.find((x)=>x.id===e.serviceTypeId)?.name??"—"}</td><td>{e.status}</td><td>{employees.find((x)=>x.id===e.assigneeId)?.name??(e.assigneeId?"Inactive user":"Unassigned")}</td></tr>)}{!detail.enquiries.length&&<tr><td colSpan={4} className="py-6 text-center text-muted-foreground">No enquiries yet.</td></tr>}</tbody></table></div>
         </BdCard>
-        <BdCard title="Change history"><div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>When</th><th>By</th><th>Changes</th></tr></thead><tbody>{history.map(({h,actor})=><tr key={h.id}><td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T"," ").slice(0,16)} UTC</td><td>{actor??"—"}</td><td><ChangeList changes={h.changes}/></td></tr>)}{!history.length&&<tr><td colSpan={3} className="py-5 text-center text-muted-foreground">No edits since creation.</td></tr>}</tbody></table></div></BdCard>
+        <BdCard title="Change history"><div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>When</th><th>By</th><th>Changes</th></tr></thead><tbody>{history.rows.map(({h,actor})=><tr key={h.id}><td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T"," ").slice(0,16)} UTC</td><td>{actor??"—"}</td><td><ChangeList changes={h.changes}/></td></tr>)}{!history.rows.length&&<tr><td colSpan={3} className="py-5 text-center text-muted-foreground">No edits since creation.</td></tr>}</tbody></table></div><BdCursorPager shown={history.rows.length} prevCursor={history.prevCursor} nextCursor={history.nextCursor} params={sp} path={`/companies/${id}`} cursorParam="hcursor"/></BdCard>
       </div>
       <div className="grid content-start gap-4">
         {manageable&&<BdCard title="Create enquiry"><form action={createEnquiryAction} className="grid gap-3">

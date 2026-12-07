@@ -1,0 +1,285 @@
+# Milestone 3 proposed commit manifest
+
+Generated 2026-12-06 from `git status` (excluding `test-results/` and `.agents/`). **Nothing is committed.** Order of commits: 1, 2, 3, 4, 5, 6, 7 (so each later commit builds on the earlier ones). Files that mix concerns (for example list pages that were both paginated and tenant-scoped) are listed in the first group that claims them; split them with `git add -p` if a finer history is wanted. Group 0 is not for committing.
+
+## 0. Do not commit (stray files; owner to delete or git-ignore) (24 files)
+
+- `e2e-debug-run1.log`
+- `e2e-debug-run2.log`
+- `e2e-debug-run3.log`
+- `e2e-debug-run4.log`
+- `e2e-debug-run5.log`
+- `e2e-debug-run6.log`
+- `e2e-debug-run7.log`
+- `e2e-debug-run8.log`
+- `e2e-debug-run9.log`
+- `e2e-import-run1.log`
+- `e2e-import-run2.log`
+- `e2e-step3-full.log`
+- `e2e-step3-income.log`
+- `e2e-step3-run.log`
+- `e2e-step4-full.log`
+- `e2e-step4-import.log`
+- `e2e-step5-ai.log`
+- `e2e-step5-ai2.log`
+- `e2e-step5-full.log`
+- `e2e-viewer-run1.log`
+- `e2e-viewer-run2.log`
+- `process.exit(0))`
+- `{console.log('DENIED`
+- `{const`
+
+## 1. Database and migrations (26 files)
+
+- `artifacts/release-qa/postgres-test-setup.sql`
+- `docs/production/03-grants-after-migration.sql`
+- `docs/production/04-verify.sql`
+- `drizzle/meta/_journal.json`
+- `src/db/bootstrap.ts`
+- `src/db/index.ts`
+- `src/db/schema.ts`
+- `src/lib/release/production-env.ts`
+- `drizzle/0026_organisation_onboarding_functions.sql`
+- `drizzle/0027_organisation_integrations_permissive_rls.sql`
+- `drizzle/0028_webhook_privileged_functions.sql`
+- `drizzle/0029_platform_admin_privileged_functions.sql`
+- `drizzle/0030_billing_tables_rls_and_least_privilege.sql`
+- `drizzle/0031_revoke_public_security_definer_execute.sql`
+- `drizzle/0032_app_rate_limits.sql`
+- `drizzle/0033_subscription_current_uniqueness.sql`
+- `drizzle/0034_webhook_apply_subscription_charged_update_period.sql`
+- `drizzle/0035_org_scoped_config_uniqueness.sql`
+- `drizzle/0036_keyset_pagination_indexes.sql`
+- `drizzle/0037_seed_organisation_defaults_function.sql`
+- `drizzle/0038_org_scoped_business_keys_and_settings.sql`
+- `drizzle/0039_user_directory_tenant_scope.sql`
+- `drizzle/0040_foreign_key_lookup_indexes.sql`
+- `scripts/check-schema-compat.ts`
+- `scripts/pg/create-test-webhook-role.sql`
+- `src/lib/release/migration-compat.ts`
+
+## 2. Multi-tenancy and security (77 files)
+
+- `src/app/(app)/onboarding/page.tsx -> src/app/(app)/onboarding/onboarding-form.tsx`
+- `src/app/api/organisations/current/billing/history/route.ts`
+- `src/app/api/organisations/current/billing/plans/route.ts`
+- `src/app/api/organisations/current/billing/subscription/route.ts`
+- `src/app/api/organisations/current/integrations/[provider]/route.ts`
+- `src/app/api/organisations/current/integrations/route.ts`
+- `src/app/api/organisations/current/invitations/[invitationId]/route.ts`
+- `src/app/api/organisations/current/invitations/route.ts`
+- `src/app/api/organisations/current/members/[memberId]/route.ts`
+- `src/app/api/organisations/current/members/route.ts`
+- `src/app/api/organisations/invitations/accept/route.ts`
+- `src/app/api/organisations/route.ts`
+- `src/app/api/platform/billing/invoices/route.ts`
+- `src/app/api/platform/billing/overview/route.ts`
+- `src/app/api/platform/billing/plans/route.ts`
+- `src/app/api/platform/billing/subscriptions/route.ts`
+- `src/app/api/platform/organisations/route.ts`
+- `src/app/api/webhooks/razorpay/route.ts`
+- `src/app/login/login-form.tsx`
+- `src/app/login/two-factor/verify-form.tsx`
+- `src/app/setup/actions.ts`
+- `src/lib/auth.ts`
+- `src/lib/billing/entitlements.ts`
+- `src/lib/billing/plans.ts`
+- `src/lib/billing/provider.ts`
+- `src/lib/billing/razorpay-adapter.ts`
+- `src/lib/billing/subscriptions.ts`
+- `src/lib/billing/webhook-processor.ts`
+- `src/lib/integrations.ts`
+- `src/lib/organisation-context.ts`
+- `src/lib/platform-admin.ts`
+- `src/lib/session.ts`
+- `src/lib/storage.ts`
+- `src/proxy.ts`
+- `src/sentry.edge.config.ts`
+- `src/sentry.server.config.ts`
+- `docs/security/PHASE_9_INDEPENDENT_SECURITY_ASSESSMENT.md`
+- `docs/security/PHASE_9_REMEDIATION_CLOSURE.md`
+- `docs/security/phase-9/01-attack-surface-inventory.md`
+- `docs/security/phase-9/02-static-analysis.md`
+- `docs/security/phase-9/03-dependencies-and-secrets.md`
+- `docs/security/phase-9/04-postgresql-rls-penetration-test.md`
+- `docs/security/phase-9/05-authentication-and-session-testing.md`
+- `docs/security/phase-9/06-rbac-and-authorisation.md`
+- `docs/security/phase-9/07-api-security-testing.md`
+- `docs/security/phase-9/08-file-import-export-security.md`
+- `docs/security/phase-9/09-billing-and-webhook-security.md`
+- `docs/security/phase-9/10-business-logic-and-financial-integrity.md`
+- `docs/security/phase-9/11-zap-dynamic-testing.md`
+- `docs/security/phase-9/12-infrastructure-and-tls-review.md`
+- `docs/security/phase-9/13-monitoring-backup-and-incident-review.md`
+- `docs/security/phase-9/14-asvs-5.0-and-wstg-mapping.md`
+- `docs/security/phase-9/evidence/osv-summary.json`
+- `docs/security/phase-9/evidence/pnpm-audit-prod.json`
+- `docs/security/phase-9/evidence/postgres-rls-test-results.json`
+- `docs/security/phase-9/evidence/security-definer-functions.json`
+- `docs/security/phase-9/evidence/semgrep-summary.json`
+- `docs/security/phase-9/evidence/tables-without-rls.json`
+- `docs/security/phase-9/evidence/trivy-summary.json`
+- `docs/security/phase-9/evidence/zap/zap-passive-baseline.html`
+- `scripts/security/api-security-check.mjs`
+- `scripts/security/enable-rls-billing-events.sql`
+- `scripts/security/remediation-subscription-role-check.md`
+- `scripts/security/revoke-public-function-execute.sql`
+- `scripts/security/security-dependency-scan.ps1`
+- `scripts/security/security-inventory.ps1`
+- `scripts/security/security-postgres-check.mjs`
+- `scripts/security/security-regression.ps1`
+- `scripts/security/security-secret-scan.ps1`
+- `scripts/security/security-static-scan.ps1`
+- `scripts/security/security-zap-baseline.ps1`
+- `src/app/(app)/onboarding/page.tsx`
+- `src/lib/admin-tenant-guard.ts`
+- `src/lib/csrf.ts`
+- `src/lib/rate-limit.ts`
+- `src/lib/safe-redirect.ts`
+- `src/lib/sentry-sanitize.ts`
+
+## 3. Pagination and performance (5 files)
+
+- `src/lib/page-data.ts`
+- `e2e/pg-pagination.spec.ts`
+- `src/lib/pagination.ts`
+- `tests/keyset-pagination.test.ts`
+- `tests/pagination.test.ts`
+
+## 4. Business functionality (remaining source) (37 files)
+
+- `src/app/(app)/admin/archived/page.tsx`
+- `src/app/(app)/admin/audit/page.tsx`
+- `src/app/(app)/admin/billing/page.tsx`
+- `src/app/(app)/admin/platform/billing/invoices/page.tsx`
+- `src/app/(app)/admin/platform/billing/page.tsx`
+- `src/app/(app)/admin/platform/billing/plans/page.tsx`
+- `src/app/(app)/admin/settings/actions.ts`
+- `src/app/(app)/admin/settings/settings-client.tsx`
+- `src/app/(app)/business-development/page.tsx`
+- `src/app/(app)/companies/[id]/balance/page.tsx`
+- `src/app/(app)/companies/[id]/page.tsx`
+- `src/app/(app)/companies/page.tsx`
+- `src/app/(app)/enquiries/[id]/page.tsx`
+- `src/app/(app)/enquiries/page.tsx`
+- `src/app/(app)/follow-ups/page.tsx`
+- `src/app/(app)/imports/actions.ts`
+- `src/app/(app)/imports/history/page.tsx`
+- `src/app/(app)/income/actions.ts`
+- `src/app/(app)/invoices/page.tsx`
+- `src/app/(app)/lead-module.tsx`
+- `src/app/(app)/leads-actions.ts`
+- `src/app/(app)/leads-table.tsx`
+- `src/app/(app)/payments/page.tsx`
+- `src/app/(app)/quotations/page.tsx`
+- `src/app/(app)/reports/page.tsx`
+- `src/app/(app)/work/[id]/page.tsx`
+- `src/app/(app)/work/page.tsx`
+- `src/app/api/exports/[report]/route.ts`
+- `src/app/api/imports/[id]/file/route.ts`
+- `src/app/api/imports/[id]/rejected/route.ts`
+- `src/app/globals.css`
+- `src/components/business-development/shared.tsx`
+- `src/lib/business-development/service.ts`
+- `src/lib/imports/service.ts`
+- `src/lib/settings.ts`
+- `src/app/(app)/not-found.tsx`
+- `src/app/not-found.tsx`
+
+## 5. Tests (unit, PostgreSQL, browser) (38 files)
+
+- `artifacts/release-qa/real-pg/browser-results.json`
+- `e2e/mis.spec.ts`
+- `e2e/pg-auth-roles.spec.ts`
+- `playwright.config.ts`
+- `playwright.pg.config.ts`
+- `tests/bd-comprehensive.test.ts`
+- `tests/billing-rls.test.ts`
+- `tests/business-development-access.test.ts`
+- `tests/db-pool.test.ts`
+- `tests/invoice-pdf.test.ts`
+- `tests/page-data-context.test.ts`
+- `tests/pg/actions.suite.ts`
+- `tests/pg/archive.suite.ts`
+- `tests/pg/env.ts`
+- `tests/pg/legacy.suite.ts`
+- `tests/pg/m21-organisation.pg.test.ts`
+- `tests/pg/m25-organisation-invitations-rbac.pg.test.ts`
+- `tests/pg/m26-platform-integrations.pg.test.ts`
+- `tests/pg/rehearsal.suite.ts`
+- `tests/pg/rls.suite.ts`
+- `tests/pg/suite.pg.test.ts`
+- `tests/release-checks.test.ts`
+- `vitest.pg.config.ts`
+- `e2e/mobile-devices.spec.ts`
+- `e2e/warmup.ts`
+- `playwright.mobile.config.ts`
+- `tests/admin-tenant-guard.test.ts`
+- `tests/csrf.test.ts`
+- `tests/migration-compat.test.ts`
+- `tests/pg/m27-org-defaults-and-audit.pg.test.ts`
+- `tests/pg/m28-two-organisation-acceptance.pg.test.ts`
+- `tests/pg/m29-user-directory-isolation.pg.test.ts`
+- `tests/pg/onboarding.suite.ts`
+- `tests/pg/platform-admin-security.pg.test.ts`
+- `tests/pg/setup-env.ts`
+- `tests/pg/webhook-security.pg.test.ts`
+- `tests/phase9-gcm-and-sentry.test.ts`
+- `tests/safe-redirect.test.ts`
+
+## 6. Documentation (46 files)
+
+- `CLAUDE.md`
+- `docs/PHASE_8_INFRASTRUCTURE_REPORT.md`
+- `docs/audit/COMPLETE_PROJECT_STATUS_AND_PHASE_HISTORY.md`
+- `docs/audits/PHASE_8_A03_ORGANISATION_CONTEXT_AUDIT.md`
+- `docs/production/04-webhook-and-platform-admin-roles.md`
+- `docs/production/ACCEPTED_RESIDUAL_RISK_REGISTER.md`
+- `docs/production/API_RATE_LIMIT_COVERAGE.md`
+- `docs/production/BILLING_ARCHITECTURE.md`
+- `docs/production/BILLING_ARCHITECTURE_HARDENING_REPORT.md`
+- `docs/production/BILLING_PLAN_VERSIONING.md`
+- `docs/production/BILLING_PROVIDER_CONFIGURATION.md`
+- `docs/production/BILLING_SECURITY_AND_RLS.md`
+- `docs/production/CI_CD_RELEASE_READINESS.md`
+- `docs/production/DATABASE_CONNECTION_READINESS.md`
+- `docs/production/DATABASE_RELEASE_READINESS.md`
+- `docs/production/DATABASE_ROLE_PERMISSION_MATRIX.md`
+- `docs/production/DEPENDENCY_DEFERRED_REMEDIATIONS.md`
+- `docs/production/ENVIRONMENT_CONFIGURATION_MATRIX.md`
+- `docs/production/FINAL_BACKUP_RECOVERY_RUNBOOK.md`
+- `docs/production/MONITORING_AND_ALERTING_READINESS.md`
+- `docs/production/PHASE_10_PRODUCTION_OPERATIONS_REPORT.md`
+- `docs/production/PHASE_9_4_BILLING_COMPLETION_REPORT.md`
+- `docs/production/PHASE_9_5_BILLING_COMPLETION_REPORT.md`
+- `docs/production/PRE_PRODUCTION_FINAL_REPORT.md`
+- `docs/production/PRE_PRODUCTION_GO_NO_GO.md`
+- `docs/production/PRODUCTION_MIGRATION_EXECUTION_RUNBOOK.md`
+- `docs/production/PRODUCTION_RELEASE_EXECUTION_RUNBOOK.md`
+- `docs/production/RATE_LIMITING_READINESS.md`
+- `docs/production/RAZORPAY_DEFERRED_INTEGRATION_REGISTER.md`
+- `docs/production/RAZORPAY_WEBHOOK_LIFECYCLE.md`
+- `docs/production/STAGING_VALIDATION_RUNBOOK.md`
+- `docs/production/SUBSCRIPTION_ENTITLEMENT_LIFECYCLE.md`
+- `docs/production/TLS_AND_HTTP_SECURITY_RUNBOOK.md`
+- `docs/production/VERCEL_PREVIEW_READINESS.md`
+- `docs/release/CONTINUOUS_FIX_TEST_EXECUTION_LOG.md`
+- `docs/release/DATABASE_MIGRATION_COMPATIBILITY.md`
+- `docs/release/FINAL_CUSTOMER_ACCEPTANCE_READINESS_REPORT.md`
+- `docs/release/FINAL_FULL_COMPLETION_AND_VERIFICATION_REPORT.md`
+- `docs/release/FINAL_PRODUCT_COMPLETION_REPORT.md`
+- `docs/release/FINAL_RELEASE_HARDENING_REPORT.md`
+- `docs/release/MASTER_PROJECT_COMPLETION_MATRIX.md`
+- `docs/release/MILESTONE_2_COMPLETION_REPORT.md`
+- `docs/release/MILESTONE_3_PLAN.md`
+- `docs/release/REMAINING_WORK_AND_BLOCKERS.md`
+- `docs/release/ROLLBACK_AND_RECOVERY_RUNBOOK.md`
+- `docs/release/SECURITY_REVIEW_REPORT.md`
+
+## 7. Deployment infrastructure (4 files)
+
+- `.env.example`
+- `.github/workflows/ci.yml`
+- `package.json`
+- `scripts/with-env.mjs`
+

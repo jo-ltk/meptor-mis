@@ -1,7 +1,14 @@
 import type { ClientProfile } from "@/lib/client-profile"
 import { can, type Permission, type Role } from "@/lib/permissions"
 
-export type NavItem = { title: string; href: string; icon: string; permission: Permission; hideFor?: Role[] }
+export type NavItem = {
+  title: string
+  href: string
+  icon: string
+  permission: Permission
+  hideFor?: Role[]
+  organisationPermission?: "org:view"
+}
 export type NavGroup = { label: string; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
@@ -58,6 +65,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Administration",
     items: [
+      { title: "Organisation", href: "/admin/organisation", icon: "building-2", permission: "reports:view", organisationPermission: "org:view" },
       { title: "User management", href: "/admin/users", icon: "shield", permission: "users:manage" },
       { title: "Settings", href: "/admin/settings", icon: "settings", permission: "settings:manage" },
       { title: "Audit logs", href: "/admin/audit", icon: "file-text", permission: "audit:view" },

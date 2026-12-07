@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
 import { listUserOrganisations, resolveActiveOrganisation } from "@/lib/organisation-context"
+import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
 import { clientProfile } from "@/lib/client-profile"
@@ -21,7 +22,8 @@ import { getDataMode } from "@/lib/settings"
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  return <SidebarNav role={user.role} profile={clientProfile()} />
+  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} />
 }
 
 async function UserMenu() {

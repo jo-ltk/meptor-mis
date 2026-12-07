@@ -1,5 +1,5 @@
 -- =====================================================================================================
--- Meptor MIS — disposable PostgreSQL TEST database: roles, ownership, grants.
+-- Meptor MIS ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â disposable PostgreSQL TEST database: roles, ownership, grants.
 -- Do NOT run against any development, production or client database. It refuses to run unless the
 -- connected database is named meptor_mis_test.
 --
@@ -36,6 +36,11 @@ BEGIN
     CREATE ROLE meptor_app LOGIN PASSWORD 'CHANGE_ME_APP_PASSWORD'
       NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
   END IF;
+  -- Dedicated webhook role: executes only narrow webhook SECURITY DEFINER functions. No table access, no BYPASSRLS.
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_webhook') THEN
+    CREATE ROLE meptor_webhook LOGIN PASSWORD 'CHANGE_ME_WEBHOOK_PASSWORD'
+      NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
   IF (SELECT rolpassword FROM pg_authid WHERE rolname = 'meptor_migrator') IS NULL THEN
     RAISE EXCEPTION 'meptor_migrator has no password set.';
   END IF;
@@ -44,6 +49,7 @@ END $$;
 -- Make sure the roles keep the safe attributes even if they pre-existed.
 ALTER ROLE meptor_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE meptor_app      NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE meptor_webhook  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
 -- The disposable marker the test harness requires before it will reset the schema.
 ALTER DATABASE meptor_mis_test OWNER TO meptor_migrator;
@@ -55,6 +61,7 @@ GRANT CONNECT ON DATABASE meptor_mis_test TO meptor_migrator, meptor_app;
 ALTER SCHEMA public OWNER TO meptor_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO meptor_app;       -- usage only: the runtime role cannot CREATE in public
+GRANT USAGE ON SCHEMA public TO meptor_webhook;   -- webhook role executes only explicitly granted SECURITY DEFINER functions
 
 -- Objects the migration role creates later are usable by the runtime role (DML only; no DDL, no TRUNCATE).
 ALTER DEFAULT PRIVILEGES FOR ROLE meptor_migrator IN SCHEMA public
@@ -71,6 +78,21 @@ ALTER DEFAULT PRIVILEGES FOR ROLE meptor_migrator IN SCHEMA public
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO meptor_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO meptor_app;
 -- The database verifier can read this only through its SECURITY DEFINER function.
+-- Phase 9.1 (P9-DB-001/003): billing_events is append-only + tenant-RLS; re-apply revokes AFTER broad grant.
+DO $$ BEGIN
+  IF to_regclass('public.billing_events') IS NOT NULL THEN
+    REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.billing_events FROM meptor_app;
+    GRANT SELECT, INSERT ON TABLE public.billing_events TO meptor_app;
+  END IF;
+  IF to_regclass('public.billing_webhook_events') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_app;
+    REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_auth;
+    REVOKE ALL ON TABLE public.billing_webhook_events FROM meptor_webhook;
+  END IF;
+END $$;
+
+
+
 REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
 DO $$
 DECLARE t text;
@@ -104,3 +126,56 @@ BEGIN
     GRANT SELECT, INSERT, UPDATE, DELETE ON "rate_limit" TO meptor_auth;
   END IF;
 END $$;
+
+-- Webhook role (0028): execute only narrow webhook SECURITY DEFINER functions. No table access, no BYPASSRLS.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'meptor_webhook') THEN
+    GRANT USAGE ON SCHEMA public TO meptor_webhook;
+    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM meptor_webhook;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM meptor_webhook;
+    BEGIN
+      GRANT EXECUTE ON FUNCTION public.app_webhook_claim_event(text, text, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_mark_event(uuid, text, text) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_resolve_subscription(text) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_subscription_state(text, text, text, timestamptz, timestamptz, jsonb, timestamptz) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_record_billing_event(text, text, text, uuid, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_subscription_charged(text, text, integer, text, timestamptz, timestamptz, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_payment_captured(text, text, text, integer, text, jsonb) TO meptor_webhook;
+      GRANT EXECUTE ON FUNCTION public.app_webhook_apply_payment_failed(text, text, text, integer, text, text, jsonb) TO meptor_webhook;
+    EXCEPTION WHEN undefined_function THEN NULL;
+    END;
+  END IF;
+END $$;
+DO $$ BEGIN
+  REVOKE ALL ON FUNCTION public.app_webhook_claim_event(text, text, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_mark_event(uuid, text, text) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_resolve_subscription(text) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_subscription_state(text, text, text, timestamptz, timestamptz, jsonb, timestamptz) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_record_billing_event(text, text, text, uuid, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_subscription_charged(text, text, integer, text, timestamptz, timestamptz, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_captured(text, text, text, integer, text, jsonb) FROM PUBLIC, meptor_app;
+  REVOKE ALL ON FUNCTION public.app_webhook_apply_payment_failed(text, text, text, integer, text, text, jsonb) FROM PUBLIC, meptor_app;
+EXCEPTION WHEN undefined_function THEN NULL; END $$;
+
+-- Platform-admin (0029): narrow SECURITY DEFINER functions; DB verifies identity + platform_admins membership.
+DO $$ BEGIN
+  REVOKE ALL ON TABLE public.platform_admins FROM PUBLIC, meptor_app, meptor_auth;
+  GRANT EXECUTE ON FUNCTION public.app_platform_admin_assert() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_admin_ensure_self() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_organisations() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_set_organisation_status(uuid, text) TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_billing_overview() TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_subscriptions(text, text, text) TO meptor_app;
+  GRANT EXECUTE ON FUNCTION public.app_platform_list_invoices(text, text) TO meptor_app;
+  REVOKE ALL ON FUNCTION public.app_platform_admin_assert() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_admin_ensure_self() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_organisations() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_set_organisation_status(uuid, text) FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_billing_overview() FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_subscriptions(text, text, text) FROM PUBLIC, meptor_auth;
+  REVOKE ALL ON FUNCTION public.app_platform_list_invoices(text, text) FROM PUBLIC, meptor_auth;
+EXCEPTION WHEN undefined_function OR undefined_table THEN NULL; END $$;
+
+
+

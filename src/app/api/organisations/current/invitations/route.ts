@@ -1,12 +1,17 @@
 import { createHash, randomBytes } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
-import { and, desc, eq, gt } from "drizzle-orm"
-import { getDb } from "@/db"
-import { organisationInvitations, organisationMembers, user as userTable } from "@/db/schema"
+import { desc, eq } from "drizzle-orm"
+import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
+import {
+  createOrganisationInvitation,
+  normaliseInvitationEmail,
+  parseInvitationRole,
+} from "@/lib/organisation-invitations"
+import { requireOrganisationPermission } from "@/lib/organisation-permissions"
+import { rateLimitedResponse } from "@/lib/rate-limit"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
 function escapeHtml(value: string): string {
@@ -62,10 +67,17 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
-    const body = (await req.json()) as {
-      email?: unknown
-      role?: unknown
-      expectedOrganisationId?: unknown
+    // Each invitation sends an e-mail: cap how many one administrator can trigger.
+    const limited = await rateLimitedResponse(`invite:user:${user.id}:org:${membership.organisationId}`, 20, 600)
+    if (limited) return limited
+    let body: { email?: unknown; role?: unknown; expectedOrganisationId?: unknown }
+    try {
+      body = (await req.json()) as typeof body
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
+    }
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
     }
 
     if (
@@ -79,79 +91,31 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const email = normaliseInvitationEmail(body.email)
+    if (!email) {
       return NextResponse.json({ error: "A valid email address is required." }, { status: 400 })
     }
 
-    const role = isOrgRole(body.role) ? body.role : "viewer"
+    const parsedRole = parseInvitationRole(body.role)
+    if (!parsedRole.ok) {
+      return NextResponse.json({ error: "Invalid role. Use owner, admin, manager, employee or viewer." }, { status: 400 })
+    }
+    const role = parsedRole.role
     if (role === "owner" && membership.role !== "owner") {
       return NextResponse.json({ error: "Only an organisation owner can invite another owner." }, { status: 403 })
     }
 
     const rawToken = randomBytes(32).toString("hex")
     const tokenHash = hashToken(rawToken)
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 
-    const result = await withActiveOrganisationContext(
-      user.id,
-      membership.organisationId,
-      async (tx) => {
-        const [existingMember] = await tx
-          .select({ id: organisationMembers.id })
-          .from(organisationMembers)
-          .innerJoin(userTable, eq(organisationMembers.userId, userTable.id))
-          .where(
-            and(
-              eq(organisationMembers.organisationId, membership.organisationId),
-              eq(userTable.email, email),
-            ),
-          )
-          .limit(1)
-
-        if (existingMember) {
-          return { conflict: "This user is already a member of the organisation." as const }
-        }
-
-        const now = new Date()
-        const [existingInvite] = await tx
-          .select({ id: organisationInvitations.id })
-          .from(organisationInvitations)
-          .where(
-            and(
-              eq(organisationInvitations.organisationId, membership.organisationId),
-              eq(organisationInvitations.email, email),
-              eq(organisationInvitations.status, "pending"),
-              gt(organisationInvitations.expiresAt, now),
-            ),
-          )
-          .limit(1)
-
-        if (existingInvite) {
-          return { conflict: "An active invitation already exists for this email." as const }
-        }
-
-        const [created] = await tx
-          .insert(organisationInvitations)
-          .values({
-            organisationId: membership.organisationId,
-            email,
-            role,
-            tokenHash,
-            invitedByUserId: user.id,
-            status: "pending",
-            expiresAt,
-          })
-          .returning({
-            id: organisationInvitations.id,
-            email: organisationInvitations.email,
-            role: organisationInvitations.role,
-            status: organisationInvitations.status,
-            expiresAt: organisationInvitations.expiresAt,
-          })
-
-        return { created }
-      },
+    const result = await withActiveOrganisationContext(user.id, membership.organisationId, (tx) =>
+      createOrganisationInvitation(tx, {
+        organisationId: membership.organisationId,
+        invitedByUserId: user.id,
+        email,
+        role,
+        tokenHash,
+      }),
     )
 
     if ("conflict" in result) {

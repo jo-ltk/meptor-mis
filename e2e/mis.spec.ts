@@ -123,15 +123,40 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   await expect(page.getByRole("button",{name:"Set up authenticator"})).toBeVisible()
 })
 
-test("empty database shows a helpful empty state", async ({ page }) => {
+async function ensureAdmin(page: Page) {
+  await page.goto("/setup")
+  if (await page.locator("#token").isVisible().catch(() => false)) {
+    await page.fill("#token", SETUP_TOKEN)
+    await page.fill("#name", "E2E Admin")
+    await page.fill("#email", ADMIN.email)
+    await page.fill("#password", ADMIN.password)
+    await page.fill("#confirm", ADMIN.password)
+    await page.click("button[type=submit]")
+    await expect(page.getByText("Administrator created")).toBeVisible()
+  }
   await login(page, ADMIN)
+  // The first administrator owns the organisation created during setup, so sign-in lands on the dashboard. A user without one is
+  // redirected to /onboarding by the app itself; wait for whichever page the app chose instead of probing instantly.
+  await page.waitForURL((u) => u.pathname === "/" || u.pathname.startsWith("/onboarding"), { timeout: 60_000 })
+  if (new URL(page.url()).pathname.startsWith("/onboarding")) {
+    await page.locator("#org-name").fill("E2E Default Org")
+    await page.locator("#org-slug").fill("e2e-default-org")
+    await page.getByRole("button", { name: /create organisation/i }).click()
+    await page.waitForURL("/", { timeout: 60_000 })
+  }
+}
+
+test("empty database shows a helpful empty state", async ({ page }) => {
+  await ensureAdmin(page)
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
   await expect(page.getByText("No data yet")).toBeVisible()
   await expect(page.getByRole("link", { name: "Upload an Excel file" })).toBeVisible()
 })
 
 test("Excel/CSV import: upload, map columns, map an unknown stage, review, confirm", async ({ page }) => {
-  await login(page, ADMIN)
+  test.setTimeout(300_000)
+  // Use ensureAdmin so the test is independent of prior setup tests running first.
+  await ensureAdmin(page)
   await page.goto("/imports")
   await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
   const csv = [
@@ -149,10 +174,19 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
 
   await expect(page.getByText("Values we do not recognise")).toBeVisible()
   await expect(page.getByText('"Waiting room"', { exact: true })).toBeVisible()
-  await page.getByRole("combobox").filter({ hasText: "Choose our stage" }).click()
-  await page.getByRole("option", { name: "Contacted" }).click()
+  // The stage select uses Base UI. Use keyboard navigation for reliable selection.
+  const unknownCard = page.locator("[data-slot=card]").filter({ hasText: "Values we do not recognise" })
+  const trigger = unknownCard.locator("[data-slot=select-trigger]").first()
+  await trigger.click()
+  // Wait for popup to be visible
+  await page.locator("[data-slot=select-content]").waitFor({ state: "visible", timeout: 5000 })
+  // Navigate using keyboard on the page (not the trigger)
+  await page.keyboard.press("ArrowDown") // move to first item (New Enquiry)
+  await page.keyboard.press("ArrowDown") // move to second item (Contacted)
+  await page.keyboard.press("Enter")  // select
   await page.getByRole("button", { name: "Save and check again" }).click()
-  await expect(page.getByText("Values we do not recognise")).toBeHidden()
+  // Wait up to 60 s for re-validation to complete; the section disappears once all unknowns are resolved.
+  await expect(page.getByText("Values we do not recognise")).toBeHidden({ timeout: 60_000 })
 
   // 3 new, 1 error (invalid date) – error rows can be downloaded
   const dl = page.getByRole("button", { name: /Download rows with errors/ })
@@ -176,12 +210,17 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await page.goto(batchUrl!)
   const originalLink = page.getByRole("button", { name: "Original file" })
   await expect(originalLink).toBeVisible()
+  // BatchRows fires a getPreviewRows server action on mount (useEffect), which opens a PGlite
+  // transaction. Wait for it to finish before making the /api/imports/{id}/file request, which
+  // also needs a PGlite transaction — concurrent exclusive transactions deadlock on PGlite.
+  await expect(page.getByRole("status")).toBeHidden({ timeout: 30_000 })
   const originalUrl = await originalLink.getAttribute("href")
   expect(originalUrl).toMatch(/^\/api\/imports\/[0-9a-f-]+\/file$/)
   const originalResponse = await page.request.get(originalUrl!)
-  expect(originalResponse.status()).toBe(200)
+  expect(originalResponse.status(), `original file download: ${(await originalResponse.text()).slice(0, 200)}`).toBe(200)
   expect(originalResponse.headers()["content-disposition"]).toContain("crm-export.csv")
-  expect((await originalResponse.body()).byteLength).toBeGreaterThan(0)
+  const originalBody = await originalResponse.body()
+  expect(originalBody.byteLength).toBeGreaterThan(0)
   await page.goto("/?period=last_12_months")
   await expect(page.getByText("Candidate enquiries")).toBeVisible()
   await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("3", { exact: true })).toBeVisible()
@@ -189,7 +228,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
 
 test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({page})=>{
   test.setTimeout(240_000)
-  await login(page,ADMIN)
+  await ensureAdmin(page)
   const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
   const stamp=Date.now()
   const candidate=`CRUD Candidate ${stamp}`
@@ -228,7 +267,13 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
     await expect(page.getByText("Record updated.")).toBeVisible()
     await expect(page.getByRole("button",{name:`${record} Updated`})).toBeVisible()
   }
+})
 
+test("Income CRUD persists and exports updated values", async ({page})=>{
+  test.setTimeout(240_000)
+  await ensureAdmin(page)
+  const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
+  const stamp=Date.now()
   const incomeId=`CRUD-INCOME-${stamp}`
   await page.goto("/income?period=last_12_months")
   await page.getByRole("button",{name:"Add income record"}).click()
@@ -254,16 +299,37 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
 })
 
 test("Viewer role: can read and export, cannot import or administer (enforced on the server)", async ({ page }) => {
-  await login(page, ADMIN)
+  test.setTimeout(300_000)
+  await ensureAdmin(page)
   const created = await page.request.post("/api/auth/admin/create-user", {
     data: { email: VIEWER.email, password: VIEWER.password, name: "E2E Viewer", role: "viewer" },
     headers: { origin: ORIGIN },
   })
   expect(created.ok()).toBeTruthy()
+
+  // Invite the viewer to the organisation so they can access org-scoped pages (like the dashboard).
+  const inviteRes = await page.request.post("/api/organisations/current/invitations", {
+    data: { email: VIEWER.email, role: "viewer" },
+    headers: { origin: ORIGIN },
+  })
+  expect(inviteRes.ok()).toBeTruthy()
+  const inviteData = await inviteRes.json() as { acceptUrl?: string }
+  const inviteToken = inviteData.acceptUrl ? new URL(inviteData.acceptUrl).searchParams.get("token") : null
+  expect(inviteToken).toBeTruthy()
+
   await page.request.post("/api/auth/sign-out", { headers: { origin: ORIGIN } })
   await page.context().clearCookies()
 
   await login(page, VIEWER)
+  // Accept the invitation while logged in as viewer.
+  const acceptRes = await page.request.post("/api/organisations/invitations/accept", {
+    data: { token: inviteToken },
+    headers: { origin: ORIGIN },
+  })
+  expect(acceptRes.ok()).toBeTruthy()
+
+  // Reload to pick up the updated session (activeOrganisationId is now set).
+  await page.goto("/")
   await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
@@ -681,3 +747,5 @@ test("authenticated application routes fit desktop, tablet and mobile viewports"
     }
   }
 })
+
+

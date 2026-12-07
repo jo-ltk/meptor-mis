@@ -15,24 +15,22 @@ deploying only from a clean worktree of the reviewed commit, never the shared ma
       other users keep the full app; the switch is a runtime variable that changes navigation and pages only), and the release commit
       to deploy (always from a clean worktree of that commit).
 
-## 1. Migrations that will be applied
-Production is recorded at **0014** (lead archive). Deploying this branch therefore applies **both**:
-- `0015_bd_invoice_corrections` (BD invoice corrections; needs the column grant already in `03-grants-after-migration.sql`)
-- `0016_client_mis` (additive: 4 HR columns, 2 target columns, `income_entries.consultant_id`, new `consultant_budgets` with RLS)
+## 1. Migration range to verify
+The prior production level `0014` is a historical record, not a current ledger check. The current source journal contains **42 migrations (`0000`–`0041`)**, and this release must not stop at `0016`. Have the authorised DBA confirm the project identity and exact applied ledger first; only then determine the pending set. If `0016` is confirmed, the expected pending range is `0017`–`0041` (25 migrations). Do not apply that estimate without the ledger check.
 
-No existing column, row or policy is dropped or rewritten. Do not change the identity key (`DATABASE_IDENTITY_HMAC_KEY` / key id).
+Migration `0041` revokes older duplicate pending invitations before adding a partial unique index. Review and rehearse that data effect on an isolated copy. Do not change the identity key (`DATABASE_IDENTITY_HMAC_KEY` / key id).
 
 ## 2. Before touching production
 - [ ] Fresh database backup (`docs/BACKUP_RESTORE.md`) and a recorded restore point; `pnpm storage:backup` for uploads.
-- [ ] Rehearse on an isolated copy or staging (never the QA database used by `pnpm test:pg`): restore the backup, run
+- [ ] Rehearse on an isolated copy or separately authorised staging target (never the local `meptor_mis_test` used by reset-capable PostgreSQL tests): restore the backup, run
       `pnpm db:migrate` as `meptor_migrator`, run `docs/production/03-grants-after-migration.sql`, then `04-verify.sql`.
 - [ ] `pnpm env:check <production env file>` passes (only checks; do not paste secrets anywhere).
-- [ ] Local gates on the release commit: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:pg` (QA database only).
+- [ ] Local gates on the release commit: `pnpm typecheck`, `pnpm lint`, `pnpm test`, then run `pnpm test:pg` and `pnpm test:e2e:pg` sequentially only after the read-only guard positively verifies the disposable local `meptor_mis_test` database. These PostgreSQL suites are not shared-QA, staging, or production tests.
 
 ## 3. Release
 1. [ ] Backup taken and verified (step 2).
 2. [ ] Build the release commit **without promoting**: `--skip-domain` (new code is not live yet).
-3. [ ] Migrate as the owner role: `pnpm db:migrate` (applies 0015, 0016).
+3. [ ] Migrate as the owner role: `pnpm db:migrate` (applies the DBA-confirmed pending range through 0041; do not assume it is only 0015/0016).
 4. [ ] Re-run `docs/production/03-grants-after-migration.sql` as `meptor_migrator` (new table `consultant_budgets` needs its grants).
 5. [ ] Run `docs/production/04-verify.sql`; confirm `meptor_app` cannot read `identity_verification_keys` and that
        `consultant_budgets` has RLS enabled with four policies.

@@ -52,8 +52,9 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
   if (pool && !(Number(pool) >= 1 && Number(pool) <= 10)) warn("DATABASE_POOL_MAX", "Use a small value (1-10) on serverless; each instance opens its own pool.")
   const authPool = env.AUTH_DATABASE_POOL_MAX
   if (authPool && !(Number(authPool) >= 1 && Number(authPool) <= 3)) warn("AUTH_DATABASE_POOL_MAX", "Use 1-3: Better Auth runs few queries per request, and on the session pooler every pooled socket pins a server connection.")
-  if (Number(pool || 1) + Number(authPool || 1) > 2) warn("DATABASE_POOL_MAX", "App + auth pools exceed the 1+1 per-instance budget; with several warm instances this can exhaust Supavisor's shared pool.")
-  warn("DATABASE_POOL_MAX", "Supavisor pool_size is 15 across all clients. At one app + one auth socket per instance, no more than 7 instances fit even if no other clients connect; reserve capacity for other clients and set a Vercel project-level instance limit.")
+  if (Number(pool || 1) + Number(authPool || 1) > 2)
+    warn("DATABASE_POOL_MAX", "App + auth pools exceed the 1+1 per-instance budget. On Supavisor session mode, pool_size is a per user+db+mode limit (default 15 on Nano/Small/Medium), client connections have a separate limit, and backend connections also count toward Postgres max_connections; do not treat 15 as a single global client cap for all pools.")
+  warn("DATABASE_POOL_MAX", "Supavisor session mode: verify the project's actual pool_size and max client connections in Dashboard. pool_size applies per user+db+mode pool (separate app/auth roles => separate pool_size ceilings when same DB+mode). Keep per-instance pool max small and set a Vercel project-level instance limit; total backend connections = sum across pools + other clients and must stay below Postgres max_connections.")
 
   // Authentication --------------------------------------------------------------------------------------------------
   const secret = env.BETTER_AUTH_SECRET
@@ -68,6 +69,10 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     if (base.pathname !== "/") warn("BETTER_AUTH_URL", "Should be the site root, without a path.")
   }
   if (env.SETUP_TOKEN) err("SETUP_TOKEN", "Must be removed once the first administrator exists (keeps /setup closed).")
+  // P9.2 / A-05: non-empty platform-admin allowlist in production; do not fall back to any role=admin.
+  if (!env.PLATFORM_ADMIN_EMAILS || env.PLATFORM_ADMIN_EMAILS.split(",").map(e=>e.trim()).filter(Boolean).length===0) err("PLATFORM_ADMIN_EMAILS", "Required in production: comma-separated allowlist of platform-admin email addresses (non-empty); database still independently verifies platform_admins membership.")
+  // P9-SEC-GCM hardening: dedicated integration-secret encryption key; no silent fallback in production.
+  if (!env.INTEGRATIONS_ENCRYPTION_KEY || env.INTEGRATIONS_ENCRYPTION_KEY.trim().length < 32 || PLACEHOLDER.test(env.INTEGRATIONS_ENCRYPTION_KEY)) err("INTEGRATIONS_ENCRYPTION_KEY", "Required in production for AES-256-GCM integration-secret encryption (>=32 chars, not a placeholder); key-separated from BETTER_AUTH_SECRET.")
   if (env.AUTH_COOKIE_PREFIX && /[^a-z0-9_-]/i.test(env.AUTH_COOKIE_PREFIX)) err("AUTH_COOKIE_PREFIX", "Use only letters, digits, - and _.")
 
   // Storage ---------------------------------------------------------------------------------------------------------
@@ -85,7 +90,7 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
   // Things that must not exist in production ------------------------------------------------------------------------
   for (const k of [
     "MIS_ENVIRONMENT", "DEMO_DATABASE_URL", "DEMO_BETTER_AUTH_URL", "DEMO_ADMIN_PASSWORD", "ADMIN_PASSWORD",
-    "E2E_BASE_URL", "E2E_SETUP_TOKEN", "E2E_CHANNEL", "E2E_REUSE",
+    "E2E_BASE_URL", "E2E_SETUP_TOKEN", "E2E_ALLOW_HTTP_CREATE_USER", "E2E_CHANNEL", "E2E_REUSE",
     "TEST_DATABASE_URL", "TEST_DATABASE_APP_URL", "TEST_DATABASE_AUTH_URL", "TEST_DATABASE_ALLOW_REMOTE",
     "NEXT_DIST_DIR", "MIGRATIONS_DIR", "OPENROUTER_RETRY_DELAY_MS",
     "LOCAL_BACKUP_ENABLED", "BACKUP_DATABASE_URL", "BACKUP_ENCRYPTION_PASSPHRASE",

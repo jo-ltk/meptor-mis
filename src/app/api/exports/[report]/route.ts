@@ -18,6 +18,7 @@ import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { monthly, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
 import { requirePermission } from "@/lib/session"
+import { rateLimitedResponse } from "@/lib/rate-limit"
 import { getDataMode, getSettings } from "@/lib/settings"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { withRequestUser } from "@/lib/session"
@@ -25,6 +26,9 @@ import { withRequestUser } from "@/lib/session"
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
     const user = await requirePermission("reports:export")
+    // Whole-period workbooks are expensive to build: cap per user and organisation.
+    const limited = await rateLimitedResponse(`export:user:${user.id}:org:${user.activeOrganisationId ?? "none"}`, 30, 60)
+    if (limited) return limited
     const generated = await withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const { report } = await params
     const url = new URL(req.url)

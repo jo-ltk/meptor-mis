@@ -14,6 +14,7 @@ import { CANONICAL_MIME, FileRejectedError, checkDeclaredMime } from "@/lib/impo
 import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport } from "@/lib/imports/service"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
+import { requireCurrentOrgId } from "@/db/rls"
 import { getStorage, newStorageKey, sha256, uploadToken, verifyUploadToken } from "@/lib/storage"
 
 const dataType = z.enum(DATA_TYPES)
@@ -95,14 +96,14 @@ const validateSchema = z.object({
 })
 
 export async function validateImport(input: z.infer<typeof validateSchema>) {
-  return runAction(async () => {
+  return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
     const p = validateSchema.parse(input)
     let key: string
     let filename: string
     let buf: Uint8Array
     if (p.batchId) {
-      const [b] = await getDb().select().from(s.importBatches).where(eq(s.importBatches.id, p.batchId))
+      const [b] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, p.batchId))
       if (!b || b.status !== "staged") throw new ImportError("This import can no longer be changed.")
       key = b.storageKey
       filename = b.originalFilename
@@ -111,9 +112,9 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       if (!p.key || !p.token || !p.expiresAt || !p.filename) throw new ImportError("Please choose a file first.")
       key = p.key
       filename = p.filename
-      buf = await readUpload(p.key, p.token, p.expiresAt, user.id)
+      buf = await readUpload(p.key, p.token, p.expiresAt, user.id, tx)
     }
-    const res = await stageImport(getDb(), {
+    const res = await stageImport(tx, {
       dataType: p.dataType,
       filename,
       storageKey: key,
@@ -128,7 +129,7 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       userId: user.id,
       batchId: p.batchId,
     })
-    if (!p.batchId) await audit({ userId: user.id, userEmail: user.email, action: "import.upload", entity: "import_batch", entityId: res.batchId, details: { dataType: p.dataType, filename, ...res.counts } })
+    if (!p.batchId) await audit({ userId: user.id, userEmail: user.email, action: "import.upload", entity: "import_batch", entityId: res.batchId, details: { dataType: p.dataType, filename, ...res.counts } }, tx)
     return { batchId: res.batchId, ...(await batchReview(res.batchId)) }
   })
 }
@@ -239,6 +240,7 @@ export async function saveValueMappings(input: { dataType: string; stages: { val
   return runAction(async () => {
     const user = await requirePermission("mappings:manage")
     const dt = dataType.parse(input.dataType)
+    const organisationId = requireCurrentOrgId()
     const db = getDb()
     await db.transaction(async (tx) => {
       for (const m of input.stages) {
@@ -247,16 +249,16 @@ export async function saveValueMappings(input: { dataType: string; stages: { val
         if (!st) throw new ImportError("Please choose a valid stage.")
         await tx
           .insert(s.stageAliases)
-          .values({ leadType: dt, alias: normaliseKey(m.value), stageId: m.stageId })
-          .onConflictDoUpdate({ target: [s.stageAliases.leadType, s.stageAliases.alias], set: { stageId: m.stageId } })
+          .values({ organisationId, leadType: dt, alias: normaliseKey(m.value), stageId: m.stageId })
+          .onConflictDoUpdate({ target: [s.stageAliases.organisationId, s.stageAliases.leadType, s.stageAliases.alias], set: { stageId: m.stageId } })
       }
       for (const m of input.sources) {
         const [src] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, m.sourceId))
         if (!src) throw new ImportError("Please choose a valid source.")
         await tx
           .insert(s.sourceAliases)
-          .values({ alias: normaliseKey(m.value), sourceId: m.sourceId })
-          .onConflictDoUpdate({ target: s.sourceAliases.alias, set: { sourceId: m.sourceId } })
+          .values({ organisationId, alias: normaliseKey(m.value), sourceId: m.sourceId })
+          .onConflictDoUpdate({ target: [s.sourceAliases.organisationId, s.sourceAliases.alias], set: { sourceId: m.sourceId } })
       }
     })
     await audit({ userId: user.id, userEmail: user.email, action: "mapping.values", entity: dt, details: { stages: input.stages, sources: input.sources } })
@@ -272,11 +274,12 @@ export async function saveColumnMapping(input: { dataType: string; name: string;
     if (!name) throw new ImportError("Please give the mapping a name.")
     const keys = new Set(FIELDS[dt].map((f) => f.key))
     const columnMap = Object.fromEntries(Object.entries(input.columnMap).filter(([k, v]) => keys.has(k) && v))
+    const organisationId = requireCurrentOrgId()
     await getDb()
       .insert(s.importMappings)
-      .values({ dataType: dt, name, columnMap, dateFormat: input.dateFormat, defaultCurrency: input.defaultCurrency, createdBy: user.id })
+      .values({ dataType: dt, name, columnMap, dateFormat: input.dateFormat, defaultCurrency: input.defaultCurrency, createdBy: user.id, organisationId })
       .onConflictDoUpdate({
-        target: [s.importMappings.dataType, s.importMappings.name],
+        target: [s.importMappings.organisationId, s.importMappings.dataType, s.importMappings.name],
         set: { columnMap, dateFormat: input.dateFormat, defaultCurrency: input.defaultCurrency, updatedAt: new Date() },
       })
     await audit({ userId: user.id, userEmail: user.email, action: "mapping.columns", entity: dt, details: { name } })

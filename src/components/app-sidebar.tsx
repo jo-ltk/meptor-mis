@@ -130,7 +130,7 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role, profile = "full" }: { role: Role; profile?: ClientProfile }) {
+export function SidebarNav({ role, profile = "full", canViewOrganisation = false }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean }) {
   const NAV = navFor(profile)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -141,7 +141,7 @@ export function SidebarNav({ role, profile = "full" }: { role: Role; profile?: C
   return (
     <>
       {NAV.map((group) => {
-        const items = group.items.filter((i) => can(role, i.permission) && !i.hideFor?.includes(role as Role))
+        const items = group.items.filter((i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role))
         if (!items.length) return null
         return (
           <SidebarGroup key={group.label}>

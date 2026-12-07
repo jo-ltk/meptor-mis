@@ -10,6 +10,8 @@ const good = {
   DATABASE_POOL_MAX: "5",
   DATABASE_IDENTITY_HMAC_KEY: "a".repeat(64),
   DATABASE_IDENTITY_KEY_ID: "v1",
+  INTEGRATIONS_ENCRYPTION_KEY: "i".repeat(32),
+  PLATFORM_ADMIN_EMAILS: "admin@meptor.com",
   AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:5432/postgres",
   BETTER_AUTH_SECRET: "k3Jf9sL0pQwErTyUiOpAsDfGhJkLzXcVbNm1234567=",
   BETTER_AUTH_URL: "https://mis.meptor.com",

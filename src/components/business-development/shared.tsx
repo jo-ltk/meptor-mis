@@ -17,7 +17,7 @@ export function BdCard({ title, children }: { title: string; children: React.Rea
 }
 
 export function BdLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <Link className="text-primary underline-offset-4 hover:underline" href={href}>{children}</Link>
+  return <Link className="inline-flex min-h-8 items-center text-primary underline-offset-4 hover:underline" href={href}>{children}</Link>
 }
 
 export const inputClass="h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
@@ -57,6 +57,25 @@ export function BdPager({ total, page, pageSize, params, path }: { total: number
       {page > 1 ? <Link className={secondaryButtonClass} href={href(page - 1)}>Previous</Link> : <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Previous</span>}
       <span className="self-center">Page {Math.min(page, pages)} of {pages}</span>
       {page < pages ? <Link className={secondaryButtonClass} href={href(page + 1)}>Next</Link> : <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Next</span>}
+    </span>
+  </nav>
+}
+
+/** Keyset pager: Previous/Next carry opaque cursors, so rows added or removed between requests never repeat or vanish. Keeps other filters. */
+export function BdCursorPager({ total, shown, prevCursor, nextCursor, params, path, cursorParam = "cursor" }: { total?: number; shown: number; prevCursor: string | null; nextCursor: string | null; params: Record<string, string | string[] | undefined>; path: string; cursorParam?: string }) {
+  const href = (cursor: string | null) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (typeof v === "string" && v && k !== cursorParam && k !== "page" && k !== "saved" && k !== "error") q.set(k, v)
+    if (cursor) q.set(cursorParam, cursor)
+    const s = q.toString()
+    return s ? `${path}?${s}` : path
+  }
+  const off = `${secondaryButtonClass} pointer-events-none opacity-50`
+  return <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+    <span>{total === undefined ? `Showing ${shown}` : `Showing ${shown} of ${total}`}</span>
+    <span className="flex gap-2">
+      {prevCursor ? <Link className={secondaryButtonClass} href={href(prevCursor)}>Previous</Link> : <span className={off}>Previous</span>}
+      {nextCursor ? <Link className={secondaryButtonClass} href={href(nextCursor)}>Next</Link> : <span className={off}>Next</span>}
     </span>
   </nav>
 }

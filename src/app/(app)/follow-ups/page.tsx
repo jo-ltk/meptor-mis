@@ -1,3 +1,4 @@
+import { requirePage } from "@/lib/session"
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -21,10 +22,12 @@ import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import type { RLead } from "@/lib/reporting/engine"
 import { cn } from "@/lib/utils"
+import { BdCursorPager } from "@/components/business-development/shared"
+import { pageInMemory } from "@/lib/pagination"
 
 export const metadata: Metadata = { title: "Follow-ups" }
 
-const SHOWN = 200
+const SHOWN = 100
 const DUE_DAYS = 7
 
 type Show = "overdue" | "today" | "week"
@@ -39,6 +42,7 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 
 /** Leads whose next follow-up date has passed or is coming up, across candidate, employer and HR service leads (latest imported data). */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requirePage("bd:view")
   const sp = await searchParams
   const ctx = await reportContext(searchParams)
   const m = ctx.engine
@@ -53,7 +57,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   /** Tile link: keeps the other query params (period, scope) and swaps only `show`. */
   const href = (v: Show | null) => {
     const q = new URLSearchParams()
-    for (const [k, val] of Object.entries(sp)) if (k !== "show" && typeof val === "string") q.set(k, val)
+    for (const [k, val] of Object.entries(sp)) if (k !== "show" && k !== "ocursor" && k !== "ucursor" && typeof val === "string") q.set(k, val)
     if (v) q.set("show", v)
     const t = q.toString()
     return t ? `?${t}` : "?"
@@ -66,12 +70,15 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     { key: null, label: "Oldest overdue", value: oldest ? `${formatInt(oldest)} ${oldest === 1 ? "day" : "days"}` : "—", hint: "show everything", tone: "bg-muted text-foreground" },
   ]
 
-  const rows = (list: RLead[], late: boolean) => {
-    const shown = list.slice(0, SHOWN)
+  const rows = (list: RLead[], late: boolean, cursorParam: string) => {
+    // Oldest first, keyset-paged on (follow-up date, id) so every follow-up is reachable.
+    const page = pageInMemory(list, first(sp[cursorParam]), SHOWN, (l) => l.nextFollowUp!, (l) => l.id, false)
+    const shown = page.rows
     const counts = new Map<string, number>()
     for (const l of shown) counts.set(l.nextFollowUp!, (counts.get(l.nextFollowUp!) ?? 0) + 1)
     let last = ""
     return (
+      <>
       <Table framed>
         <THead>
           <Tr>
@@ -130,6 +137,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           })}
         </TBody>
       </Table>
+      <BdCursorPager total={page.total} shown={shown.length} prevCursor={page.prevCursor} nextCursor={page.nextCursor} params={sp as Record<string, string | string[] | undefined>} path="/follow-ups" cursorParam={cursorParam} />
+      </>
     )
   }
 
@@ -170,8 +179,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           {showOverdue && (
             <section aria-labelledby="fu-overdue" className="flex flex-col gap-3">
               <SectionHeading id="fu-overdue" title={`Overdue (${formatInt(overdue.length)})`} description="The follow-up date is before today, oldest first" />
-              {overdue.length ? rows(overdue, true) : <Notice icon={CircleCheckIcon}>Nothing is overdue.</Notice>}
-              {overdue.length > SHOWN && <p className="text-caption text-muted-foreground">Showing the oldest {SHOWN} of {formatInt(overdue.length)}.</p>}
+              {overdue.length ? rows(overdue, true, "ocursor") : <Notice icon={CircleCheckIcon}>Nothing is overdue.</Notice>}
             </section>
           )}
           {showDue && (
@@ -181,7 +189,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                 title={show === "today" ? `Due today (${formatInt(dueList.length)})` : `Due in the next ${DUE_DAYS} days (${formatInt(dueList.length)})`}
                 description={show === "today" ? "Follow-up date is today" : "Today up to and including the seventh day from now"}
               />
-              {dueList.length ? rows(dueList, false) : <Notice icon={CircleCheckIcon}>{show === "today" ? "Nothing is due today." : `Nothing is due in the next ${DUE_DAYS} days.`}</Notice>}
+              {dueList.length ? rows(dueList, false, "ucursor") : <Notice icon={CircleCheckIcon}>{show === "today" ? "Nothing is due today." : `Nothing is due in the next ${DUE_DAYS} days.`}</Notice>}
             </section>
           )}
         </>

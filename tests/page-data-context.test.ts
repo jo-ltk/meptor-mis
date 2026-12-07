@@ -27,7 +27,7 @@ afterAll(async () => {
 describe("administrative page database context", () => {
   it("loads import settings, count and page rows in one verified transaction", async () => {
     const transaction = vi.spyOn(db, "transaction")
-    const result = await loadImportHistoryData("qa-admin", 1)
+    const result = await loadImportHistoryData("qa-admin", null)
     expect(transaction).toHaveBeenCalledTimes(1)
     expect(result.settings.timeZone).toBeTruthy()
     expect(result.total).toBe(0)
@@ -37,10 +37,10 @@ describe("administrative page database context", () => {
 
   it("loads audit settings and capped rows sequentially in one verified transaction", async () => {
     const transaction = vi.spyOn(db, "transaction")
-    const result = await loadAuditPageData("qa-admin")
+    const result = await loadAuditPageData("qa-admin", null)
     expect(transaction).toHaveBeenCalledTimes(1)
     expect(result.settings.timeZone).toBeTruthy()
-    expect(result.rows.length).toBeLessThanOrEqual(2000)
+    expect(result.rows.length).toBeLessThanOrEqual(200)
     transaction.mockRestore()
   })
 })

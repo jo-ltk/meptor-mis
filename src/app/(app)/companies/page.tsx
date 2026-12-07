@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
-import { BdCard, BdError, BdPage, BdPager, BdSaved, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
@@ -17,7 +17,7 @@ export default function CompaniesPage({searchParams}:Props){
 
 async function Content({searchParams}:Props){
   const [user,sp]=await Promise.all([requirePage("bd:view"),searchParams])
-  const result=await companyPage({search:str(sp.q),page:Number(str(sp.page))||1})
+  const result=await companyPage({search:str(sp.q),cursor:str(sp.cursor)||undefined})
   const dupeIds=str(sp.duplicates).split(",").filter(Boolean)
   const dupes=dupeIds.length?await findCompanyDuplicates({name:str(sp.name),phone:str(sp.phone),email:str(sp.email)}):[]
   return <BdPage title="Companies" subtitle="Business Development company records">
@@ -30,7 +30,7 @@ async function Content({searchParams}:Props){
         <ul className="divide-y divide-border sm:hidden" aria-label="Companies">{result.rows.map(({company:x,enquiries})=><li key={x.id}><Link href={`/companies/${x.id}`} className="flex items-start justify-between gap-3 py-3"><span className="min-w-0"><span className="block truncate font-medium text-primary">{x.name}</span><span className="block truncate text-sm">{x.contact??"—"}</span><span className="block truncate text-xs text-muted-foreground">{[x.phone??x.email,x.industry].filter(Boolean).join(" · ")}</span></span><span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">{enquiries} {enquiries===1?"enquiry":"enquiries"}</span></Link></li>)}</ul>
         <div className="hidden overflow-x-auto sm:block"><table className={tableClass}><thead><tr><th>Company</th><th>Contact</th><th>Industry</th><th>Enquiries</th></tr></thead><tbody>{result.rows.map(({company:x,enquiries})=><tr key={x.id}><td><Link className="font-medium text-primary hover:underline" href={`/companies/${x.id}`}>{x.name}</Link></td><td>{x.contact??"—"}<div className="text-xs text-muted-foreground">{x.phone??x.email??""}</div></td><td>{x.industry??"—"}</td><td>{enquiries}</td></tr>)}</tbody></table></div>
         </>}
-        <BdPager {...result} params={sp} path="/companies"/>
+        <BdCursorPager total={result.total} shown={result.rows.length} prevCursor={result.prevCursor} nextCursor={result.nextCursor} params={sp} path="/companies"/>
       </BdCard>
       {can(user.role,"bd:manage")&&<BdCard title="Add company"><form action={createCompanyAction} className="grid gap-3" id="add-company">
         {dupes.length>0&&<div role="alert" className="grid gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">

@@ -58,7 +58,7 @@ class LocalStorage implements Storage {
   file(key: string) {
     if (!isValidKey(key)) throw new Error("Invalid storage key")
     const full = path.resolve(this.dir, key)
-    if (!full.startsWith(path.resolve(this.dir))) throw new Error("Invalid storage key")
+    if (!full.startsWith(path.resolve(this.dir) + path.sep)) throw new Error("Invalid storage key")
     return full
   }
 

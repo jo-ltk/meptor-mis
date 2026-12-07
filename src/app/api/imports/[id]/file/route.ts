@@ -10,7 +10,7 @@ import { requirePermission } from "@/lib/session"
 import { getStorage } from "@/lib/storage"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
-export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     // Original files can contain personal data: only roles that manage imports may download them.
     const user = await requirePermission("imports:manage")
@@ -23,7 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!(await storage.exists(batch.storageKey))) return NextResponse.json({ error: "The original file is no longer in storage. Ask an administrator to restore it from the file backup." }, { status: 404 })
     const url = await storage.createSignedDownload(batch.storageKey, batch.originalFilename)
     await audit({ userId: user.id, userEmail: user.email, action: "import.download_original", entity: "import_batch", entityId: id })
-    return NextResponse.redirect(new URL(url, req.url))
+    // Local storage returns a same-origin path. Redirect with a relative Location: building an absolute URL from req.url uses the
+    // host the server believes it has (e.g. localhost behind a 127.0.0.1 listener), and the browser then drops the session cookie.
+    if (url.startsWith("/")) return new NextResponse(null, { status: 307, headers: { location: url } })
+    return NextResponse.redirect(url)
     })
   } catch (e) {
     return apiError(e)
