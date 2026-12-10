@@ -22,7 +22,7 @@ export async function PATCH(
       status: body.status,
     })
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation: updated })
   } catch (err) {
     if (err instanceof SessionEndedError) {

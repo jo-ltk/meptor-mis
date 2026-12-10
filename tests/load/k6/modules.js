@@ -55,37 +55,37 @@ export function runDashboard(cookieHeader) {
 }
 
 export function runCandidateLeads(cookieHeader) {
-  getPage("/candidates", "candidates", cookieHeader);
+  getPage("/dashboard/candidates", "candidates", cookieHeader);
   sleep(1);
 }
 
 export function runEmployerLeads(cookieHeader) {
-  getPage("/employers", "employers", cookieHeader);
+  getPage("/dashboard/employers", "employers", cookieHeader);
   sleep(1);
 }
 
 export function runHrServices(cookieHeader) {
-  getPage("/hr-services", "hr_services", cookieHeader);
+  getPage("/dashboard/hr-services", "hr_services", cookieHeader);
   sleep(1);
 }
 
 export function runMetaAds(cookieHeader) {
-  getPage("/meta-ads", "meta_ads", cookieHeader);
+  getPage("/dashboard/meta-ads", "meta_ads", cookieHeader);
   sleep(1);
 }
 
 export function runGoogleAds(cookieHeader) {
-  getPage("/google-ads", "google_ads", cookieHeader);
+  getPage("/dashboard/google-ads", "google_ads", cookieHeader);
   sleep(1);
 }
 
 export function runIncomeGeneration(cookieHeader) {
-  getPage("/income", "income", cookieHeader);
+  getPage("/dashboard/income", "income", cookieHeader);
   sleep(1);
 }
 
 export function runWeeklyMis(cookieHeader, includeExports = true) {
-  getPage("/weekly", "weekly_mis", cookieHeader);
+  getPage("/dashboard/weekly", "weekly_mis", cookieHeader);
   if (includeExports) {
     getPage("/api/exports/weekly?format=csv", "weekly_mis_export", cookieHeader);
   }
@@ -93,7 +93,7 @@ export function runWeeklyMis(cookieHeader, includeExports = true) {
 }
 
 export function runMonthlyMis(cookieHeader, includeExports = true) {
-  getPage("/monthly", "monthly_mis", cookieHeader);
+  getPage("/dashboard/monthly", "monthly_mis", cookieHeader);
   if (includeExports) {
     getPage("/api/exports/monthly?format=csv", "monthly_mis_export", cookieHeader);
   }
@@ -121,7 +121,7 @@ export function runAiAssistant(cookieHeader) {
 }
 
 export function runBusinessDevelopment(cookieHeader) {
-  getPage("/business-development", "business_development_page", cookieHeader);
+  getPage("/dashboard/business-development", "business_development_page", cookieHeader);
   getPage("/api/business-development/companies", "business_development_api", cookieHeader);
   sleep(1);
 }

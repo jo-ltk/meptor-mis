@@ -57,20 +57,20 @@ describe("approved links", () => {
       links.reports(),
     ])
       expect(isApprovedHref(href), href).toBe(true)
-    expect(links.lead("hr_service", id)).toBe(`/hr-services?lead=${id}`)
-    expect(links.monthly("2026-10-01")).toBe("/monthly?month=2026-10")
+    expect(links.lead("hr_service", id)).toBe(`/dashboard/hr-services?lead=${id}`)
+    expect(links.monthly("2026-10-01")).toBe("/dashboard/monthly?month=2026-10")
   })
   it("rejects anything else", () => {
     for (const href of [
       "https://evil.example/candidates",
       "//evil.example/candidates",
       "javascript:alert(1)",
-      "/admin/users?next=https://x",
+      "/dashboard/admin/users?next=https://x",
       "/admin/secret",
-      "/candidates?lead=not-a-uuid",
-      "/candidates?lead=" + id + "&next=https://x",
-      "/income?period=%3Cscript%3E",
-      "/candidates#x",
+      "/dashboard/candidates?lead=not-a-uuid",
+      "/dashboard/candidates?lead=" + id + "&next=https://x",
+      "/dashboard/income?period=%3Cscript%3E",
+      "/dashboard/candidates#x",
       "/api/exports/weekly",
       "candidates",
     ])
@@ -191,13 +191,13 @@ describe("read-only retrieval", () => {
   it("finds a person by name; similar names stay separate records with exact links", async () => {
     const r = await run({ intent: "find", search: "John Mathew" })
     expect(r.records.map((x) => x.title).sort()).toEqual(["John Mathew", "John Mathews"])
-    expect(r.records.find((x) => x.title === "John Mathew")!.link.href).toBe(`/candidates?lead=${ids.john}`)
+    expect(r.records.find((x) => x.title === "John Mathew")!.link.href).toBe(`/dashboard/candidates?lead=${ids.john}`)
     expect(JSON.stringify(r.facts)).toMatch(/never merge/)
   })
   it("finds an employer and links to the employer page", async () => {
     const r = await run({ intent: "find", search: "abc tech" })
     expect(r.records).toHaveLength(1)
-    expect(r.records[0].link.href).toBe(`/employers?lead=${ids.abc}`)
+    expect(r.records[0].link.href).toBe(`/dashboard/employers?lead=${ids.abc}`)
   })
   it("says so when nothing matches; LIKE wildcards are escaped", async () => {
     const none = await run({ intent: "find", search: "Nobody Here" })
@@ -221,7 +221,7 @@ describe("read-only retrieval", () => {
     expect((await run({ intent: "list", leadType: "candidate", stage: "joined", period: "last_month" })).total).toBe(0)
     const google = await run({ intent: "list", leadType: "employer", platform: "google" })
     expect(google.records.map((x) => x.title)).toEqual(["ABC Technologies"])
-    expect(google.links[0].href).toBe("/employers?scope=all")
+    expect(google.links[0].href).toBe("/dashboard/employers?scope=all")
     expect((await run({ intent: "list", stage: "Not a stage" })).summary).toMatch(/couldn't find a stage/)
   })
   it("uses the reporting engine for counts and income", async () => {
@@ -230,12 +230,12 @@ describe("read-only retrieval", () => {
     const inc = await run({ intent: "income", period: "this_month" })
     expect(JSON.stringify(inc.facts)).toContain("50,000")
     expect(inc.records[0].title).toBe("INC-1")
-    expect(inc.links[0].href).toBe("/income?period=this_month")
+    expect(inc.links[0].href).toBe("/dashboard/income?period=this_month")
   })
   it("links reports to the Weekly / Monthly MIS pages", async () => {
-    expect((await run({ intent: "weekly" })).links[0].href).toBe("/weekly?week=2026-11-09")
-    expect((await run({ intent: "monthly" })).links[0].href).toBe("/monthly?month=2026-10")
-    expect((await run({ intent: "hr_services", period: "this_month" })).links[0].href).toBe("/hr-services?period=this_month")
+    expect((await run({ intent: "weekly" })).links[0].href).toBe("/dashboard/weekly?week=2026-11-09")
+    expect((await run({ intent: "monthly" })).links[0].href).toBe("/dashboard/monthly?month=2026-10")
+    expect((await run({ intent: "hr_services", period: "this_month" })).links[0].href).toBe("/dashboard/hr-services?period=this_month")
   })
   it("exposes stage names for the planner", async () => {
     expect(stageLabels(await loadEngine(db, { today: TODAY })).candidate).toContain("Interview")
@@ -333,7 +333,7 @@ describe("POST /api/assistant", () => {
     const { events, text, answer, model } = await ask("Find ABC Technologies")
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.records[0].link.href).toBe(`/employers?lead=${ids.abc}`)
+    expect(meta && meta.t === "meta" && meta.records[0].link.href).toBe(`/dashboard/employers?lead=${ids.abc}`)
     expect(answer).toBe("I found **ABC Technologies** in Employer leads.")
     expect(model).toBe(PRIMARY)
     expect(events.at(-1)).toEqual({ t: "done" })
@@ -356,7 +356,7 @@ describe("POST /api/assistant", () => {
     const { model, events } = await ask("Show me the weekly MIS report")
     expect(model).toBe(served)
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.links[0].href).toMatch(/^\/weekly\?week=/)
+    expect(meta && meta.t === "meta" && meta.links[0].href).toMatch(/^\/dashboard\/weekly\?week=/)
   })
 
   it("all models busy on a search: shows the busy message, not 'no matching record', and does not repeat the request", async () => {
@@ -449,7 +449,7 @@ describe("POST /api/assistant", () => {
     const { events } = await ask("Show me John Mathew")
     expect(fetchMock).not.toHaveBeenCalled()
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.records.map((r) => r.link.href).sort()).toEqual([`/candidates?lead=${ids.john}`, `/candidates?lead=${ids.johns}`].sort())
+    expect(meta && meta.t === "meta" && meta.records.map((r) => r.link.href).sort()).toEqual([`/dashboard/candidates?lead=${ids.john}`, `/dashboard/candidates?lead=${ids.johns}`].sort())
     expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not configured/) })
   })
 
@@ -481,7 +481,7 @@ describe("POST /api/assistant", () => {
     expect(answer).toMatch(/User management/)
     expect(answer).toMatch(/Create user/)
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.links.map((l) => l.href)).toEqual(["/admin/users"])
+    expect(meta && meta.t === "meta" && meta.links.map((l) => l.href)).toEqual(["/dashboard/admin/users"])
     expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 

@@ -138,7 +138,7 @@ export async function PATCH(req: NextRequest) {
       details: { updatedFields: Object.keys(body) },
     }).catch(() => {})
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true })
   } catch (err) {
     return handleError(err)

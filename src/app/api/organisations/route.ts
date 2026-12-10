@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       details: { name: organisation.name, slug: organisation.slug },
     }).catch(() => {})
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation }, { status: 201 })
   } catch (err) {
     if (err instanceof OrganisationConflictError) {

@@ -9,13 +9,13 @@ const OWNER = {
 
 test.describe("Multi-organisation onboarding, switching, and access", () => {
   test("unauthenticated users are redirected from protected organisation routes", async ({ page }) => {
-    await page.goto("/onboarding")
+    await page.goto("/dashboard/onboarding")
     await expect(page).toHaveURL(/\/login/)
 
-    await page.goto("/admin/organisation")
+    await page.goto("/dashboard/admin/organisation")
     await expect(page).toHaveURL(/\/login/)
 
-    await page.goto("/invitations/accept?token=invalid-token")
+    await page.goto("/dashboard/invitations/accept?token=invalid-token")
     await expect(page).toHaveURL(/\/login/)
   })
 
@@ -48,14 +48,14 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     }
 
     // 3. Create first organisation via /onboarding
-    await page.goto("/onboarding")
+    await page.goto("/dashboard/onboarding")
     await page.locator("#org-name").fill("E2E Alpha Corp")
     await page.locator("#org-slug").fill("e2e-alpha-corp")
     await page.getByRole("button", { name: /create organisation/i }).click()
     await page.waitForURL("/", { timeout: 60_000 })
 
     // 4. Verify duplicate slug is rejected
-    await page.goto("/onboarding")
+    await page.goto("/dashboard/onboarding")
     await page.locator("#org-name").fill("Duplicate Alpha")
     await page.locator("#org-slug").fill("e2e-alpha-corp")
     await page.getByRole("button", { name: /create organisation/i }).click()
@@ -88,7 +88,7 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     expect(switchDeniedStatus).toBe(403)
 
     // 7. Manage organisation settings & create invitation
-    await page.goto("/admin/organisation")
+    await page.goto("/dashboard/admin/organisation")
     await expect(page.locator("#settings-org-name")).toHaveValue(/^(E2E Alpha Corp|E2E Default Org|E2E Beta Ltd)$/)
     await page.locator("#invite-email").fill("new-member@example.com")
     await page.getByRole("button", { name: /send invite/i }).click()

@@ -18,16 +18,16 @@ const form = (values: Record<string, string>) => {
 export function clientMisSuite() {
   describe("Client MIS actions on real PostgreSQL (runtime role, verified identity)", () => {
     const owner = ownerClient(1)
-    let leads: typeof import("@/app/(app)/leads-actions")
-    let income: typeof import("@/app/(app)/income/actions")
+    let leads: typeof import("@/app/(app)/dashboard/leads-actions")
+    let income: typeof import("@/app/(app)/dashboard/income/actions")
     let hrStage = 0, hrLaterStage = 0, sourceId = 0, hrLead = ""
     const version = async (id: string) => new Date((await owner`select updated_at from leads where id = ${id}`)[0].updated_at).toISOString()
 
     beforeAll(async () => {
       await ensureVerified()
       process.env.DATABASE_URL = appUrl
-      leads = await import("@/app/(app)/leads-actions")
-      income = await import("@/app/(app)/income/actions")
+      leads = await import("@/app/(app)/dashboard/leads-actions")
+      income = await import("@/app/(app)/dashboard/income/actions")
       for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
         await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`

@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
     const created = result.created
 
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin
-    const acceptUrl = `${baseUrl}/invitations/accept?token=${rawToken}`
+    const acceptUrl = `${baseUrl}/dashboard/invitations/accept?token=${rawToken}`
 
     let emailSent = false
     try {

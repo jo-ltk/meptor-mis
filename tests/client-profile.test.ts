@@ -20,7 +20,7 @@ describe("client profile switch", () => {
   })
 
   it("never hides a client module, login, account, administration or an unrelated path that merely starts like a hidden one", () => {
-    for (const ok of ["/", "/candidates", "/employers", "/hr-services", "/income", "/meta-ads", "/google-ads", "/weekly", "/monthly", "/imports", "/imports/history", "/reports", "/leads/new", "/account/security", "/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
+    for (const ok of ["/", "/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/income", "/dashboard/meta-ads", "/dashboard/google-ads", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/imports", "/dashboard/imports/history", "/dashboard/reports", "/dashboard/leads/new", "/dashboard/account/security", "/dashboard/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
       expect(pathHiddenForProfile("recruitment", ok), ok).toBe(false)
     }
   })
@@ -36,14 +36,14 @@ describe("recruitment-client navigation", () => {
 
   it("hides the Business Development modules and Follow-ups from the client menu only", () => {
     const hrefs = items.map((i) => i.href)
-    for (const h of ["/business-development", "/companies", "/enquiries", "/follow-ups", "/quotations", "/work", "/invoices", "/payments"]) expect(hrefs, h).not.toContain(h)
+    for (const h of ["/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/follow-ups", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments"]) expect(hrefs, h).not.toContain(h)
     // The full navigation (other deployments) still has them: routes and code are not deleted.
-    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/business-development", "/companies", "/enquiries", "/quotations", "/work", "/invoices", "/payments", "/meta-ads", "/google-ads"]))
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments", "/dashboard/meta-ads", "/dashboard/google-ads"]))
   })
 
   it("Meta Ads and Google Ads are separate entries, not hidden by the profile", () => {
-    expect(items.filter((i) => i.href === "/meta-ads" || i.href === "/google-ads")).toHaveLength(2)
-    for (const p of ["/meta-ads", "/google-ads"]) expect(pathHiddenForProfile("recruitment", p), p).toBe(false)
+    expect(items.filter((i) => i.href === "/dashboard/meta-ads" || i.href === "/dashboard/google-ads")).toHaveLength(2)
+    for (const p of ["/dashboard/meta-ads", "/dashboard/google-ads"]) expect(pathHiddenForProfile("recruitment", p), p).toBe(false)
   })
 
   it("links only to pages the profile lets through, and keeps every permission of the original item", () => {
@@ -51,18 +51,18 @@ describe("recruitment-client navigation", () => {
     for (const i of items) {
       expect(pathHiddenForProfile("recruitment", i.href), i.href).toBe(false)
       // /follow-ups exists only in the client navigation and needs the same permission as the lead lists.
-      expect(i.permission, i.href).toBe(original.get(i.href) ?? (i.href === "/follow-ups" ? "reports:view" : undefined))
+      expect(i.permission, i.href).toBe(original.get(i.href) ?? (i.href === "/dashboard/follow-ups" ? "reports:view" : undefined))
     }
   })
 
   it("keeps administration (users, settings, audit, archive) so login and security tooling stay reachable", () => {
-    expect(items.map((i) => i.href)).toEqual(expect.arrayContaining(["/admin/users", "/admin/settings", "/admin/audit", "/admin/archived"]))
+    expect(items.map((i) => i.href)).toEqual(expect.arrayContaining(["/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/audit", "/dashboard/admin/archived"]))
   })
 
   it("leaves the original navigation untouched for other deployments", () => {
     expect(navFor("full")).toBe(NAV)
     expect(navFor()).toBe(NAV)
-    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/business-development", "/quotations", "/invoices", "/payments", "/work", "/companies", "/enquiries"]))
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/dashboard/business-development", "/dashboard/quotations", "/dashboard/invoices", "/dashboard/payments", "/dashboard/work", "/dashboard/companies", "/dashboard/enquiries"]))
   })
 
   it("shortcuts and search never point to Business Development in the recruitment profile, and never exceed the role's permission", () => {

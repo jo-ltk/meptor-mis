@@ -17,13 +17,13 @@ export function clientProfile(env: Record<string, string | undefined> = process.
 
 /** Modules this client does not use: the full BD CRM, quotations, work orders, invoices and payments. The AI assistant stays available. */
 export const RECRUITMENT_HIDDEN_PREFIXES = [
-  "/business-development",
-  "/companies",
-  "/enquiries",
-  "/quotations",
-  "/work",
-  "/invoices",
-  "/payments",
+  "/dashboard/business-development",
+  "/dashboard/companies",
+  "/dashboard/enquiries",
+  "/dashboard/quotations",
+  "/dashboard/work",
+  "/dashboard/invoices",
+  "/dashboard/payments",
   "/api/business-development",
 ] as const
 

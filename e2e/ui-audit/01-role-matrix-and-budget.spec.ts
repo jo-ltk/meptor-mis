@@ -53,7 +53,7 @@ test.describe("1. Role matrix & 2. Request budget", () => {
         }
 
         // Role-specific UI checks for viewer
-        if (role === "viewer" && ["/candidates", "/employers", "/hr-services", "/enquiries"].includes(path)) {
+        if (role === "viewer" && ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/enquiries"].includes(path)) {
           const editBtns = await page.getByRole("button", { name: /^(Edit|Save|Archive|Delete)$/i }).count()
           if (editBtns > 0) {
             console.log(`[ROLE_UI_FINDING] viewer sees ${editBtns} Edit/Save/Archive/Delete buttons on ${path}`)

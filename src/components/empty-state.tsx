@@ -56,7 +56,7 @@ export function NoDataEmpty({ canImport, what = "data" }: { canImport: boolean; 
       action={
         canImport && (
           <>
-            <Link href="/imports" className={buttonClass()}>
+            <Link href="/dashboard/imports" className={buttonClass()}>
               <UploadIcon aria-hidden />
               Upload an Excel file
             </Link>

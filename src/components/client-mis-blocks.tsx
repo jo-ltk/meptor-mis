@@ -235,7 +235,7 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
                 {hr.followUps.slice(0, 8).map((f) => (
                   <TableRow key={f.id}>
                     <TableCell className="max-w-44 truncate font-medium">
-                      <Link href={`/hr-services?scope=all&lead=${f.id}`} className="hover:underline">
+                      <Link href={`/dashboard/hr-services?scope=all&lead=${f.id}`} className="hover:underline">
                         {f.name}
                       </Link>
                     </TableCell>

@@ -101,13 +101,13 @@ async function encoded(args: unknown[]) {
 }
 
 /** Server action with plain JSON-serialisable arguments. */
-export async function callAction(name: string, args: unknown[], cookie: string | null, page = "/candidates") {
+export async function callAction(name: string, args: unknown[], cookie: string | null, page = "/dashboard/candidates") {
   const e = await encoded(args)
   return post(name, page, cookie, e.body, e.type)
 }
 
 /** Server action whose single argument is a FormData (as a <form action> submits it). */
-export async function callFormAction(name: string, fields: Record<string, string>, cookie: string | null, page = "/candidates") {
+export async function callFormAction(name: string, fields: Record<string, string>, cookie: string | null, page = "/dashboard/candidates") {
   const fd = new FormData()
   for (const [k, v] of Object.entries(fields)) fd.append(k, v)
   const e = await encoded([fd])

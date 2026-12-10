@@ -249,9 +249,9 @@ export function knowledgeContext(question: string, previousQuestion?: string, li
 
 /** Pages that are not in the sidebar, with the permission they need. */
 const PAGE_PERMISSION: Record<string, Permission> = {
-  "/candidates/new": "imports:manage",
-  "/payments/new": "bd:finance",
-  "/business-development/settings": "bd:settings",
+  "/dashboard/candidates/new": "imports:manage",
+  "/dashboard/payments/new": "bd:finance",
+  "/dashboard/business-development/settings": "bd:settings",
 }
 
 /** Guide links this role may open (the sidebar's rule for each page); unknown pages are dropped. */
@@ -264,7 +264,7 @@ export function linksForRole(links: KnowledgeLink[] | undefined, role: Role | nu
       let best = -1
       for (const g of NAV)
         for (const i of g.items)
-          if ((path === i.href || (i.href !== "/" && path.startsWith(i.href + "/"))) && i.href.length > best) {
+          if ((path === i.href || (i.href !== "/dashboard" && path.startsWith(i.href + "/"))) && i.href.length > best) {
             best = i.href.length
             permission = i.permission
           }

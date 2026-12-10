@@ -111,12 +111,12 @@ export function OrganisationSwitcher({
           )}
           <DropdownMenuSeparator />
           {canManage && (
-            <DropdownMenuItem onClick={() => router.push("/admin/organisation")} className="flex items-center gap-2">
+            <DropdownMenuItem onClick={() => router.push("/dashboard/admin/organisation")} className="flex items-center gap-2">
               <Settings className="h-4 w-4" />
               <span>Organisation settings</span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => router.push("/onboarding")} className="flex items-center gap-2">
+          <DropdownMenuItem onClick={() => router.push("/dashboard/onboarding")} className="flex items-center gap-2">
             <Plus className="h-4 w-4" />
             <span>Create organisation</span>
           </DropdownMenuItem>

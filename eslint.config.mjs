@@ -14,7 +14,7 @@ const eslintConfig = defineConfig([
       "src/components/data-freshness.tsx",
       "src/components/empty-state.tsx",
       "src/components/business-development/mis-block.tsx",
-      "src/app/(app)/weekly/**",
+      "src/app/(app)/dashboard/weekly/**",
     ],
     rules: {
       "no-restricted-imports": [
@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Public landing copy is design-owned markup that must stay byte-identical.
+  { files: ["src/components/landing/**"], rules: { "react/no-unescaped-entities": "off" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -138,7 +138,7 @@ async function main() {
   const fuBuf = await buildFollowupWorkbook(P)
   fs.writeFileSync(path.join(OUT, "QA50-followups-update.xlsx"), fuBuf)
   async function upload(buf: Buffer, filename: string, cookie: string) {
-    const req = await callAction("requestUpload", [{ filename, size: buf.byteLength, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], cookie, "/imports")
+    const req = await callAction("requestUpload", [{ filename, size: buf.byteLength, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], cookie, "/dashboard/imports")
     if (!ok(req)) return { ok: false as const, error: errOf(req), status: req.status, key: "", token: "", expiresAt: 0, body: "" }
     const u = (req.value as { data: { key: string; token: string; expiresAt: number; upload: { url: string; headers: Record<string, string> } } }).data
     const put = await fetch(`${ORIGIN}${u.upload.url}`, { method: "PUT", headers: { ...u.upload.headers, cookie, origin: ORIGIN }, body: new Uint8Array(buf) })
@@ -146,19 +146,19 @@ async function main() {
   }
   const map = { external_id: "Lead ID", enquiry_date: "Created On", candidate_name: "Full Name", phone: "Mobile", email: "Email ID", source: "Lead Source", current_stage: "Status", assigned_to: "Lead Owner", next_follow_up_date: "Next Follow Up", last_contacted_date: "Last Contacted", interview_date: "Interview Date", notes: "Remarks" }
   const up = await upload(fuBuf, "QA50-followups-update.xlsx", S.recruiter)
-  const val = await callAction("validateImport", [{ key: up.key, token: up.token, expiresAt: up.expiresAt, filename: "QA50-followups-update.xlsx", dataType: "candidate", sheetName: null, columnMap: map, dateFormat: "YMD", defaultCurrency: null, reportingDate: "2026-11-22" }], S.recruiter, "/imports")
+  const val = await callAction("validateImport", [{ key: up.key, token: up.token, expiresAt: up.expiresAt, filename: "QA50-followups-update.xlsx", dataType: "candidate", sheetName: null, columnMap: map, dateFormat: "YMD", defaultCurrency: null, reportingDate: "2026-11-22" }], S.recruiter, "/dashboard/imports")
   const review = (val.value as { data?: { batchId: string; batch: Record<string, unknown> } })?.data
   check("Follow-up import", "validate weekly follow-up file", "25 updates", review?.batch ?? errOf(val), ok(val) && review?.batch.update === 25)
-  const commit = await callAction("commitImport", [{ batchId: review!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/imports")
+  const commit = await callAction("commitImport", [{ batchId: review!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/dashboard/imports")
   check("Follow-up import", "commit with updates applied", "ok", commit.value, ok(commit))
-  const again = await callAction("commitImport", [{ batchId: review!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/imports")
+  const again = await callAction("commitImport", [{ batchId: review!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/dashboard/imports")
   check("Import retry", "second commit of the same batch (double submit)", "refused, no duplicate writes", errOf(again), !ok(again))
   const up2 = await upload(fuBuf, "QA50-followups-update.xlsx", S.recruiter)
-  const val2 = await callAction("validateImport", [{ key: up2.key, token: up2.token, expiresAt: up2.expiresAt, filename: "QA50-followups-update.xlsx", dataType: "candidate", sheetName: null, columnMap: map, dateFormat: "YMD", defaultCurrency: null, reportingDate: "2026-11-22" }], S.recruiter, "/imports")
+  const val2 = await callAction("validateImport", [{ key: up2.key, token: up2.token, expiresAt: up2.expiresAt, filename: "QA50-followups-update.xlsx", dataType: "candidate", sheetName: null, columnMap: map, dateFormat: "YMD", defaultCurrency: null, reportingDate: "2026-11-22" }], S.recruiter, "/dashboard/imports")
   const b2 = (val2.value as { data?: { batchId: string; batch: { duplicateOfBatchId: string | null; unchanged: number } } })?.data
-  const c2 = await callAction("commitImport", [{ batchId: b2!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/imports")
+  const c2 = await callAction("commitImport", [{ batchId: b2!.batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: false }], S.recruiter, "/dashboard/imports")
   check("Import retry", "re-upload of an already imported file", "flagged as duplicate file; commit refused without acknowledgement", { duplicateOf: b2?.batch.duplicateOfBatchId, unchanged: b2?.batch.unchanged, commit: errOf(c2) }, !!b2?.batch.duplicateOfBatchId && !ok(c2))
-  await callAction("cancelImport", [b2!.batchId], S.recruiter, "/imports")
+  await callAction("cancelImport", [b2!.batchId], S.recruiter, "/dashboard/imports")
   const fu = await db`select external_id, next_follow_up_date::text f, last_contacted_date::text c, assigned_to, notes, milestone_dates from leads where external_id like ${`${RUN_ID}-0%`} and next_follow_up_date is not null order by external_id`
   check("Follow-up import", "follow-up dates, recruiter and notes stored", "21 follow-up/waiting records with dates", fu.length, fu.length === 21)
 
@@ -166,12 +166,12 @@ async function main() {
   const exe = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(2000)])
   const disguised = await upload(exe, "cv.xlsx", S.recruiter)
   check("Upload security", "executable bytes renamed to .xlsx", "rejected (415)", `HTTP ${disguised.status}`, disguised.status === 415)
-  const xlsm = await callAction("requestUpload", [{ filename: "macro.xlsm", size: 1000, contentType: "application/vnd.ms-excel.sheet.macroEnabled.12" }], S.recruiter, "/imports")
+  const xlsm = await callAction("requestUpload", [{ filename: "macro.xlsm", size: 1000, contentType: "application/vnd.ms-excel.sheet.macroEnabled.12" }], S.recruiter, "/dashboard/imports")
   check("Upload security", ".xlsm upload request", "refused", errOf(xlsm), !ok(xlsm))
-  const huge = await callAction("requestUpload", [{ filename: "big.xlsx", size: 500 * 1024 * 1024, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], S.recruiter, "/imports")
+  const huge = await callAction("requestUpload", [{ filename: "big.xlsx", size: 500 * 1024 * 1024, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], S.recruiter, "/dashboard/imports")
   check("Upload security", "500 MB upload request", "refused", errOf(huge), !ok(huge))
   for (const who of ["viewer", "employee"] as const) {
-    const r = await callAction("requestUpload", [{ filename: "a.xlsx", size: 1000, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], S[who], "/imports")
+    const r = await callAction("requestUpload", [{ filename: "a.xlsx", size: 1000, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }], S[who], "/dashboard/imports")
     check("Permissions", `import upload as ${who}`, "refused", errOf(r), !ok(r))
   }
   const noToken = await fetch(`${ORIGIN}/api/storage/upload?key=x.xlsx&exp=1`, { method: "PUT", headers: { cookie: S.recruiter, origin: ORIGIN }, body: "abc" })
@@ -213,12 +213,12 @@ async function main() {
   check("API import", "download candidate template", "200", String(tmpl.status), tmpl.status === 200)
 
   // ── 7. List / search / filter / pagination (server-rendered list; search and paging run in the browser table)
-  for (const q of ["/candidates?scope=all", "/candidates?period=last_12_months", "/candidates?scope=all&q=%27%20OR%201%3D1--", "/candidates?scope=all&platform=google"]) {
+  for (const q of ["/dashboard/candidates?scope=all", "/dashboard/candidates?period=last_12_months", "/dashboard/candidates?scope=all&q=%27%20OR%201%3D1--", "/dashboard/candidates?scope=all&platform=google"]) {
     const r = await get(q, S.viewer)
     note("listPage", r.ms)
     check("List", `GET ${q} as viewer`, "200, archived records absent", `HTTP ${r.status}, ${r.body.byteLength} bytes`, r.status === 200 && !r.body.toString().includes("QA Probe"), r.ms)
   }
-  const emp = await get("/candidates?scope=all", S.employee)
+  const emp = await get("/dashboard/candidates?scope=all", S.employee)
   const empHtml = emp.body.toString()
   check("Permissions", "candidate list as employee", "redirected away (no recruitment data)", `HTTP ${emp.status}, streamed redirect ${/NEXT_REDIRECT/.test(empHtml)}`, ((emp.status >= 300 && emp.status < 400) || /NEXT_REDIRECT/.test(empHtml)) && !empHtml.includes(byCode("C07").name))
 
@@ -227,7 +227,7 @@ async function main() {
     phone: `+44 7700 900${String(500 + i)}`, email: `load.probe.${i}@meptor-qa50.test`, jobRole: "Load probe", location: "Kochi", notes: `${TAG} concurrency probe ${i}` })
   const creators = [S.admin, S.recruiter, S.recruiter2, S.admin, S.recruiter]
   const tc = performance.now()
-  const created = await Promise.all(Array.from({ length: 50 }, (_, i) => callFormAction("createCandidateAction", probe(i + 1), creators[i % 5], "/candidates/new")))
+  const created = await Promise.all(Array.from({ length: 50 }, (_, i) => callFormAction("createCandidateAction", probe(i + 1), creators[i % 5], "/dashboard/candidates/new")))
   const createWall = performance.now() - tc
   for (const r of created) note("createConcurrent", r.ms)
   const createdOk = created.filter((r) => r.redirect?.includes("lead=")).length
@@ -236,7 +236,7 @@ async function main() {
   check("Concurrency", "50 simultaneous candidate creations (5 signed-in accounts)", "50 records, 50 audits, 0 errors", { redirectsOk: createdOk, rows: probeRows, audits: probeAudits, wallMs: Math.round(createWall), p95: Math.round(percentile(lat.createConcurrent, 95)) }, createdOk === 50 && probeRows === 50 && probeAudits === 50)
 
   const dupe = { ...probe(99), name: "QA50 Double Submit", email: "double.submit@meptor-qa50.test", phone: "+44 7700 900699", notes: `${TAG} double-submit probe` }
-  const dupRes = await Promise.all(Array.from({ length: 10 }, () => callFormAction("createCandidateAction", dupe, S.recruiter, "/candidates/new")))
+  const dupRes = await Promise.all(Array.from({ length: 10 }, () => callFormAction("createCandidateAction", dupe, S.recruiter, "/dashboard/candidates/new")))
   const dupRows = (await db`select count(*)::int n from leads where email = 'double.submit@meptor-qa50.test'`)[0].n
   check("Concurrency", "10 simultaneous identical submissions (double-click / retry storm)", "1 record, 9 duplicate warnings", { recordsCreated: dupRows, duplicateWarnings: dupRes.filter((r) => r.redirect?.includes("error=")).length }, dupRows === 1)
 
@@ -251,7 +251,7 @@ async function main() {
     !(ok(ra) && ok(rb)) || (raceRow.notes.includes("race edit by recruiter A") && raceRow.location === "Race Town B"))
 
   const tl = performance.now()
-  const loads = await Promise.all(Array.from({ length: 50 }, (_, i) => get("/candidates?scope=all", [S.admin, S.recruiter, S.recruiter2, S.viewer][i % 4])))
+  const loads = await Promise.all(Array.from({ length: 50 }, (_, i) => get("/dashboard/candidates?scope=all", [S.admin, S.recruiter, S.recruiter2, S.viewer][i % 4])))
   for (const r of loads) note("listConcurrent", r.ms)
   check("Concurrency", "50 simultaneous candidate-list loads", "all 200", { ok: loads.filter((r) => r.status === 200).length, wallMs: Math.round(performance.now() - tl), p50: Math.round(percentile(lat.listConcurrent, 50)), p95: Math.round(percentile(lat.listConcurrent, 95)) }, loads.every((r) => r.status === 200))
 

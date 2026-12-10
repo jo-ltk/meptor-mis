@@ -17,9 +17,9 @@ describe("assistant in the recruitment profile", () => {
     expect(knowledgeVisible({ id: "bd-flow", category: "Concepts" }, "recruitment")).toBe(false)
     expect(knowledgeVisible({ id: "income", category: "Finance" }, "recruitment")).toBe(true)
     expect(knowledgeVisible(bd, "full")).toBe(true)
-    const links = [{ label: "Quotations", href: "/quotations" }, { label: "Income", href: "/income" }]
-    expect(linksForRole(links, "admin", "recruitment").map((l) => l.href)).toEqual(["/income"])
-    expect(linksForRole(links, "admin", "full").map((l) => l.href)).toEqual(["/quotations", "/income"])
+    const links = [{ label: "Quotations", href: "/dashboard/quotations" }, { label: "Income", href: "/dashboard/income" }]
+    expect(linksForRole(links, "admin", "recruitment").map((l) => l.href)).toEqual(["/dashboard/income"])
+    expect(linksForRole(links, "admin", "full").map((l) => l.href)).toEqual(["/dashboard/quotations", "/dashboard/income"])
   })
   it("leaves the full guide untouched when the profile is not set", () => {
     expect(KNOWLEDGE.some((e) => e.category === "Business Development")).toBe(true)

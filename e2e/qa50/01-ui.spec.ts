@@ -42,7 +42,7 @@ async function login(page: Page, who: QaUser) {
 }
 
 async function fillCandidate(page: Page, p: Pick<Profile, "name" | "enquiryDate" | "source" | "phone" | "email" | "jobRole" | "location" | "notes">, stage = "New Enquiry") {
-  await page.goto("/candidates/new")
+  await page.goto("/dashboard/candidates/new")
   await page.locator('input[name="name"]').fill(p.name)
   await page.locator('input[name="enquiryDate"]').fill(p.enquiryDate)
   await page.locator('select[name="sourceId"]').selectOption({ label: p.source })
@@ -94,7 +94,7 @@ test("UI validation: required fields, server-side checks, e-mail and phone valid
   const out: Record<string, unknown> = {}
 
   // 1. Browser-level required fields block an empty submit.
-  await page.goto("/candidates/new")
+  await page.goto("/dashboard/candidates/new")
   await page.getByRole("button", { name: "Save candidate" }).click()
   out.emptySubmitBlockedByBrowser = await page.locator('input[name="name"]').evaluate((el: HTMLInputElement) => !el.validity.valid)
   expect(out.emptySubmitBlockedByBrowser).toBe(true)
@@ -203,7 +203,7 @@ test("XSS + junk-phone probe (C06): junk phone refused with a clear message; scr
   await page.waitForURL(/\/candidates\?scope=all&lead=/)
   ids.C06 = leadIdFromUrl(page.url())
   await expect(page.getByRole("heading", { name: p.name })).toBeVisible()
-  await page.goto("/candidates?scope=all")
+  await page.goto("/dashboard/candidates?scope=all")
   await page.getByRole("searchbox").first().fill("QA Probe")
   await expect(page.getByText(p.name).first()).toBeVisible()
   const injectedImages = await page.locator('img[src="x"]').count()
@@ -220,7 +220,7 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
   const buf = await buildMainWorkbook(P)
   fs.writeFileSync(path.join(OUT, "QA50-candidates-import.xlsx"), buf)
   const out: Record<string, unknown> = {}
-  await page.goto("/imports")
+  await page.goto("/dashboard/imports")
   await page.getByText("Candidate Leads", { exact: true }).click()
   await page.locator("#asof").fill("2026-11-22")
   const t0 = Date.now()
@@ -285,13 +285,13 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
     ;(out.invalidOutcome as unknown[]).push({ ...bad, values: undefined, recordCreated: createdRows.length > 0 })
   }
   record("import.json", "main", out)
-  await page.goto("/imports/history")
+  await page.goto("/dashboard/imports/history")
   await expect(page.getByRole("link", { name: "QA50-candidates-import.xlsx" })).toBeVisible()
   await shot(page, "25-import-history")
 })
 
 async function moveStage(page: Page, id: string, stage: string, opts: { reason?: string; note?: string } = {}) {
-  await page.goto(`/candidates?scope=all&lead=${id}`)
+  await page.goto(`/dashboard/candidates?scope=all&lead=${id}`)
   const dialog = page.getByRole("dialog")
   await dialog.getByText("Edit this record").click()
   await dialog.getByLabel("Current stage").selectOption({ label: stage })
@@ -320,14 +320,14 @@ test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid
   await shot(page, "39-ui-edit-blocked-by-duplicate")
   record("archive.json", "editsBlockedByDuplicates", blocked)
   // Recruiter (Manager) does not get the archive control.
-  await page.goto(`/candidates?scope=all&lead=${ids.C05}`)
+  await page.goto(`/dashboard/candidates?scope=all&lead=${ids.C05}`)
   await expect(page.getByRole("dialog").getByText("Edit this record")).toBeVisible()
   const managerSeesArchive = await page.getByRole("button", { name: "Archive this record" }).count()
-  const managerArchivedPage = await page.request.get("/admin/archived", { maxRedirects: 0 })
+  const managerArchivedPage = await page.request.get("/dashboard/admin/archived", { maxRedirects: 0 })
   await login(page, QA_USERS.admin)
   for (const [code, reason] of [["C05", "Duplicate of C02 (same person, re-entered)"], ["C06", "Invalid data: script-like name and non-numeric phone"],
     ["C50", "Duplicate of C03 (same phone, imported without CRM ID)"]] as const) {
-    await page.goto(`/candidates?scope=all&lead=${ids[code]}`)
+    await page.goto(`/dashboard/candidates?scope=all&lead=${ids[code]}`)
     await page.getByRole("button", { name: "Archive this record" }).click()
     const confirm = page.getByRole("alertdialog")
     await expect(confirm.getByRole("button", { name: "Archive record" })).toBeDisabled()
@@ -336,17 +336,17 @@ test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid
     await confirm.getByRole("button", { name: "Archive record" }).click()
     await expect(page.getByText("Record archived.")).toBeVisible()
   }
-  await page.goto("/candidates?scope=all")
+  await page.goto("/dashboard/candidates?scope=all")
   await page.getByRole("searchbox").first().fill(byCode("C05").name)
   const c05StillListed = await page.getByRole("button", { name: byCode("C05").name, exact: true }).count()
-  await page.goto("/admin/archived")
+  await page.goto("/dashboard/admin/archived")
   await expect(page.getByText(byCode("C05").name)).toBeVisible()
   await shot(page, "41-ui-archived-records")
   await page.getByRole("button", { name: `Restore ${byCode("C06").name}` }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Restore record" }).click()
   await expect(page.getByText("Record restored.")).toBeVisible()
   const restored = (await db`select archived_at from leads where id = ${ids.C06}`)[0].archived_at === null
-  await page.goto(`/candidates?scope=all&lead=${ids.C06}`)
+  await page.goto(`/dashboard/candidates?scope=all&lead=${ids.C06}`)
   await page.getByRole("button", { name: "Archive this record" }).click()
   await page.getByRole("alertdialog").getByLabel("Reason (required)").fill("Invalid data: script-like name and non-numeric phone")
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive record" }).click()
@@ -374,7 +374,7 @@ test("UI lifecycle: C01 full walk to Joined, C02 to Interview, C03 to Rejected, 
       await moveStage(page, ids[code], stage, { reason: last ? REASON[p.scenario] : undefined, note: `${p.notes} Moved to ${stage} via UI.` })
       timings.push(Date.now() - t0)
     }
-    await page.goto(`/candidates?scope=all&lead=${ids[code]}`)
+    await page.goto(`/dashboard/candidates?scope=all&lead=${ids[code]}`)
     await expect(page.getByRole("dialog").getByText("Stage history")).toBeVisible()
     await shot(page, `30-ui-lifecycle-${code}`)
     const [l] = await db`select s.label stage, l.non_conversion_reason reason from leads l join stage_definitions s on s.id = l.stage_id where l.id = ${ids[code]}`

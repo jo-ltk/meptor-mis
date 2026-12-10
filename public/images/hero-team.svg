@@ -1,0 +1,17 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='2100' height='900' viewBox='0 0 2100 900'>
+<defs>
+<linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#c3c8e6'/><stop offset='0.48' stop-color='#8e98d4'/><stop offset='1' stop-color='#5a67bd'/></linearGradient>
+<radialGradient id='l1' cx='0.78' cy='0.18' r='0.55'><stop offset='0' stop-color='#ffffff' stop-opacity='0.55'/><stop offset='1' stop-color='#ffffff' stop-opacity='0'/></radialGradient>
+<radialGradient id='l2' cx='0.12' cy='0.95' r='0.6'><stop offset='0' stop-color='#0d1411' stop-opacity='0.28'/><stop offset='1' stop-color='#0d1411' stop-opacity='0'/></radialGradient>
+<filter id='soft' x='-10%' y='-10%' width='120%' height='120%'><feGaussianBlur stdDeviation='9.5'/></filter>
+</defs>
+<rect width='2100' height='900' fill='url(#g)'/>
+<rect x='0' y='690' width='2100' height='210' fill='#0a1150'/><rect x='0' y='690' width='2100' height='6' fill='#ffffff' fill-opacity='0.25'/><rect x='300' y='640' width='280' height='60' rx='8' fill='#ffffff' fill-opacity='0.85'/><rect x='1330' y='630' width='340' height='70' rx='8' fill='#ddee6b'/>
+<g filter='url(#soft)' opacity='0.92'><g transform='translate(520 470) scale(1.25)'><path d='M-120 260 C-120 150 -70 110 0 110 C70 110 120 150 120 260 Z' fill='#2338b0'/><circle cx='0' cy='40' r='62' fill='#e8c3a6'/><path d='M-62 30 C-60 -20 -30 -34 0 -34 C34 -34 62 -14 62 26 C40 8 10 0 -20 4 C-40 8 -52 18 -62 30 Z' fill='#1a1d2b'/></g><g transform='translate(860 430) scale(1.1)'><path d='M-120 260 C-120 150 -70 110 0 110 C70 110 120 150 120 260 Z' fill='#2f6b4f'/><circle cx='0' cy='40' r='62' fill='#c99474'/><path d='M-62 30 C-60 -20 -30 -34 0 -34 C34 -34 62 -14 62 26 C40 8 10 0 -20 4 C-40 8 -52 18 -62 30 Z' fill='#3a2a22'/></g><g transform='translate(1180 450) scale(1.18)'><path d='M-120 260 C-120 150 -70 110 0 110 C70 110 120 150 120 260 Z' fill='#e4703f'/><circle cx='0' cy='40' r='62' fill='#a9714f'/><path d='M-62 30 C-60 -20 -30 -34 0 -34 C34 -34 62 -14 62 26 C40 8 10 0 -20 4 C-40 8 -52 18 -62 30 Z' fill='#20160f'/></g><g transform='translate(1510 470) scale(1.25)'><path d='M-120 260 C-120 150 -70 110 0 110 C70 110 120 150 120 260 Z' fill='#12241d'/><circle cx='0' cy='40' r='62' fill='#e0b391'/><path d='M-62 30 C-60 -20 -30 -34 0 -34 C34 -34 62 -14 62 26 C40 8 10 0 -20 4 C-40 8 -52 18 -62 30 Z' fill='#2b2420'/></g></g>
+<rect width='2100' height='900' fill='url(#l1)'/>
+<rect width='2100' height='900' fill='url(#l2)'/>
+<g transform='translate(74 837)'>
+<rect x='0' y='-30' rx='15' width='306' height='44' fill='#0d1411' fill-opacity='0.28'/>
+<text x='22' y='-2' font-family='Helvetica Neue, Arial, sans-serif' font-size='19' font-weight='500' fill='#ffffff'>Photo · your team at work</text>
+</g>
+</svg>

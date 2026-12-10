@@ -21,12 +21,12 @@ test.describe("Billing Access Control & Routes", () => {
   })
 
   test("unauthenticated user visiting /admin/billing is redirected to login", async ({ page }) => {
-    await page.goto("/admin/billing")
+    await page.goto("/dashboard/admin/billing")
     await expect(page).toHaveURL(/\/(auth\/login|login|setup)/)
   })
 
   test("unauthenticated user visiting /admin/platform/billing is redirected to login", async ({ page }) => {
-    await page.goto("/admin/platform/billing")
+    await page.goto("/dashboard/admin/platform/billing")
     await expect(page).toHaveURL(/\/(auth\/login|login|setup)/)
   })
 

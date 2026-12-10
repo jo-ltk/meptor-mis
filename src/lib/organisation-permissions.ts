@@ -83,8 +83,8 @@ export async function requireOrganisationPermission(
 
 /**
  * Page-level guard scoped to the user's active organisation.
- * Redirects to `/login` if unauthenticated, `/onboarding` if the user has no
- * active organisation, or `/?denied=1` if lacking permission.
+ * Redirects to `/login` if unauthenticated, `/dashboard/onboarding` if the user has no
+ * active organisation, or `/dashboard?denied=1` if lacking permission.
  */
 export async function requireOrganisationPage(
   permission: OrgPermission = "org:view",
@@ -93,10 +93,10 @@ export async function requireOrganisationPage(
   if (!user) redirect("/login")
 
   const membership = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
-  if (!membership) redirect("/onboarding")
+  if (!membership) redirect("/dashboard/onboarding")
 
   if (!canOrg(membership.role, permission)) {
-    redirect(canOrg(membership.role, "reports:view") ? "/?denied=1" : "/business-development?denied=1")
+    redirect(canOrg(membership.role, "reports:view") ? "/dashboard?denied=1" : "/dashboard/business-development?denied=1")
   }
   return { user, membership }
 }

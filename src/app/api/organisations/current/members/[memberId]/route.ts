@@ -97,7 +97,7 @@ export async function PATCH(
       details: { targetUserId: target.userId, previousRole: target.role, newRole },
     }).catch(() => {})
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true, role: newRole })
   } catch (err) {
     return handleError(err)
@@ -170,7 +170,7 @@ export async function DELETE(
       details: { targetUserId: target.userId, role: target.role },
     }).catch(() => {})
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ ok: true })
   } catch (err) {
     return handleError(err)

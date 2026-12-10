@@ -6,7 +6,7 @@ import { loginAs } from "./helpers"
 test.describe("7. Imports & 8. Burst", () => {
   test("Imports: good file, bad rows, formulas, wrong headers", async ({ page }) => {
     await loginAs(page, "audit-admin@meptor.local")
-    await page.goto("/imports", { waitUntil: "networkidle" })
+    await page.goto("/dashboard/imports", { waitUntil: "networkidle" })
 
     const tmpDir = path.resolve(process.cwd(), "test-results", "ui-audit", "import-fixtures")
     fs.mkdirSync(tmpDir, { recursive: true })
@@ -34,7 +34,7 @@ test.describe("7. Imports & 8. Burst", () => {
       const filePath = path.join(tmpDir, f.name)
       fs.writeFileSync(filePath, f.content, "utf8")
 
-      await page.goto("/imports", { waitUntil: "networkidle" })
+      await page.goto("/dashboard/imports", { waitUntil: "networkidle" })
       const fileInput = page.locator('input[type="file"]').first()
       if ((await fileInput.count()) === 0) {
         console.log(`[IMPORT_SKIP] No file input found on /imports`)
@@ -55,7 +55,7 @@ test.describe("7. Imports & 8. Burst", () => {
     await seedPage.close()
 
     const urls = Array.from({ length: 20 }, (_, i) =>
-      i % 4 === 0 ? "/candidates" : i % 4 === 1 ? "/employers" : i % 4 === 2 ? "/enquiries" : "/reports",
+      i % 4 === 0 ? "/dashboard/candidates" : i % 4 === 1 ? "/dashboard/employers" : i % 4 === 2 ? "/dashboard/enquiries" : "/dashboard/reports",
     )
 
     const results = await Promise.all(

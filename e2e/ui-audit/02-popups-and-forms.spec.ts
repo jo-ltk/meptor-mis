@@ -8,9 +8,9 @@ test.describe("3. Popups & 4. Forms", () => {
     await loginAs(page, "audit-admin@meptor.local")
 
     const popupPages = [
-      { name: "candidate", path: "/candidates" },
-      { name: "employer", path: "/employers" },
-      { name: "hr-service", path: "/hr-services" },
+      { name: "candidate", path: "/dashboard/candidates" },
+      { name: "employer", path: "/dashboard/employers" },
+      { name: "hr-service", path: "/dashboard/hr-services" },
     ]
 
     for (const item of popupPages) {
@@ -68,7 +68,7 @@ test.describe("3. Popups & 4. Forms", () => {
     }
 
     // Two-tab conflict test on /enquiries
-    await page.goto("/enquiries", { waitUntil: "networkidle" })
+    await page.goto("/dashboard/enquiries", { waitUntil: "networkidle" })
     const enquiryLink = page.locator("tbody tr a").first()
     if ((await enquiryLink.count()) > 0) {
       const href = await enquiryLink.getAttribute("href")
@@ -98,7 +98,7 @@ test.describe("3. Popups & 4. Forms", () => {
     await loginAs(page, "audit-admin@meptor.local")
 
     // /candidates/new required-field check
-    await page.goto("/candidates/new", { waitUntil: "networkidle" })
+    await page.goto("/dashboard/candidates/new", { waitUntil: "networkidle" })
     const submitBtn = page.getByRole("button", { name: /save|create|submit/i }).first()
     if ((await submitBtn.count()) > 0) {
       await submitBtn.click()
@@ -110,7 +110,7 @@ test.describe("3. Popups & 4. Forms", () => {
     }
 
     // /leads/new required-field check
-    await page.goto("/leads/new", { waitUntil: "networkidle" })
+    await page.goto("/dashboard/leads/new", { waitUntil: "networkidle" })
     const leadSubmit = page.getByRole("button", { name: /save|create|submit/i }).first()
     if ((await leadSubmit.count()) > 0) {
       await leadSubmit.click()

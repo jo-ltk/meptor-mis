@@ -1,10 +1,10 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { OrganisationClient } from "@/app/(app)/admin/organisation/organisation-client"
+import { OrganisationClient } from "@/app/(app)/dashboard/admin/organisation/organisation-client"
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin/organisation",
+  usePathname: () => "/dashboard/admin/organisation",
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }))
 

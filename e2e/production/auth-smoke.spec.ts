@@ -80,7 +80,7 @@ test("production QA admin authentication lifecycle", async ({ page, context, bas
     throw new Error("Session cookie expiry was outside the configured seven-day window.")
   }
 
-  const adminPage = await page.goto("/admin/settings", { waitUntil: "domcontentloaded" })
+  const adminPage = await page.goto("/dashboard/admin/settings", { waitUntil: "domcontentloaded" })
   if (adminPage?.status() !== 200 || new URL(page.url()).pathname === "/login") {
     throw new Error(`Protected Admin page access failed: HTTP ${adminPage?.status() ?? "no response"}.`)
   }

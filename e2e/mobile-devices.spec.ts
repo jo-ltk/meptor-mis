@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test"
  */
 const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
 const ADMIN = { email: "e2e-mobile-admin@example.com", password: "E2E-mobile-password-123" }
-const PAGES = ["/", "/candidates", "/business-development", "/companies", "/enquiries", "/quotations", "/work", "/invoices", "/payments/new", "/imports", "/reports", "/admin/settings", "/admin/users", "/account/security"]
+const PAGES = ["/", "/dashboard/candidates", "/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments/new", "/dashboard/imports", "/dashboard/reports", "/dashboard/admin/settings", "/dashboard/admin/users", "/dashboard/account/security"]
 
 /** Controlled inputs are reset when React hydrates after Playwright has already typed, so retry until the value sticks. */
 async function fillStable(page: Page, selector: string, value: string) {
@@ -99,7 +99,7 @@ test("layout, target size and iOS input zoom on the main pages", async ({}, test
 
 test("dialog fits the screen and the primary navigation is reachable", async ({}, testInfo) => {
   const page = shared
-  await page.goto("/admin/users")
+  await page.goto("/dashboard/admin/users")
   await page.getByRole("button", { name: "Add user" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toBeVisible()
@@ -113,7 +113,7 @@ test("dialog fits the screen and the primary navigation is reachable", async ({}
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   // Navigation: a link to a main module must be reachable from the home page on every device class.
-  await page.goto("/")
+  await page.goto("/dashboard")
   const nav = page.getByRole("link", { name: /^Enquiries$/ }).first()
   if (!(await nav.isVisible())) {
     const toggle = page.getByRole("button", { name: /menu|navigation|sidebar/i }).first()

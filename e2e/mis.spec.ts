@@ -49,7 +49,7 @@ test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, requ
   expect(csp).toContain("default-src 'self'")
   expect(csp).toContain("frame-ancestors 'none'")
   expect(csp).toContain("object-src 'none'")
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/login\?next=%2Fweekly/)
   const r = await request.get("/api/template")
   expect(r.status()).toBe(401)
@@ -75,7 +75,7 @@ test("one-time setup creates the first administrator, then locks itself", async 
 
 test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})=>{
   await login(page,ADMIN)
-  await page.goto("/account/security")
+  await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.getByRole("button",{name:"Set up authenticator"}).click()
   const uri=await page.locator("code").first().innerText()
@@ -97,9 +97,9 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   // Verify a recovery code through the authenticated Better Auth endpoint; this also proves single-use consumption and session creation.
   const recoveryResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", { data: { code: recovery }, headers: { origin: ORIGIN } })
   expect(recoveryResponse.status(), await recoveryResponse.text()).toBe(200)
-  await page.goto("/")
+  await page.goto("/dashboard")
   await expect(page).toHaveURL(`${ORIGIN}/`)
-  await page.goto("/account/security")
+  await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.getByRole("button",{name:"Rotate recovery codes"}).click()
   await confirmPopup(page, "Replace codes")
@@ -115,8 +115,8 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   expect(oldCodeResponse.status()).not.toBe(200)
   const replacementResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:replacement},headers:{origin:ORIGIN}})
   expect(replacementResponse.status()).toBe(200)
-  await page.goto("/")
-  await page.goto("/account/security")
+  await page.goto("/dashboard")
+  await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.getByRole("button",{name:"Disable MFA"}).click()
   await confirmPopup(page, "Disable MFA")
@@ -137,8 +137,8 @@ async function ensureAdmin(page: Page) {
   await login(page, ADMIN)
   // The first administrator owns the organisation created during setup, so sign-in lands on the dashboard. A user without one is
   // redirected to /onboarding by the app itself; wait for whichever page the app chose instead of probing instantly.
-  await page.waitForURL((u) => u.pathname === "/" || u.pathname.startsWith("/onboarding"), { timeout: 60_000 })
-  if (new URL(page.url()).pathname.startsWith("/onboarding")) {
+  await page.waitForURL((u) => u.pathname === "/" || u.pathname.startsWith("/dashboard/onboarding"), { timeout: 60_000 })
+  if (new URL(page.url()).pathname.startsWith("/dashboard/onboarding")) {
     await page.locator("#org-name").fill("E2E Default Org")
     await page.locator("#org-slug").fill("e2e-default-org")
     await page.getByRole("button", { name: /create organisation/i }).click()
@@ -157,7 +157,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   test.setTimeout(300_000)
   // Use ensureAdmin so the test is independent of prior setup tests running first.
   await ensureAdmin(page)
-  await page.goto("/imports")
+  await page.goto("/dashboard/imports")
   await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
   const csv = [
     "Lead ID,Created On,Full Name,Mobile,Lead Source,Status",
@@ -200,9 +200,9 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
 
-  await page.goto("/candidates?period=last_12_months")
+  await page.goto("/dashboard/candidates?period=last_12_months")
   await expect(page.getByText("Asha (E2E)")).toBeVisible()
-  await page.goto("/imports/history")
+  await page.goto("/dashboard/imports/history")
   const originalFile = page.getByRole("link", { name: "crm-export.csv" })
   await expect(originalFile).toBeVisible()
   const batchUrl = await originalFile.getAttribute("href")
@@ -232,7 +232,7 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
   const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
   const stamp=Date.now()
   const candidate=`CRUD Candidate ${stamp}`
-  await page.goto("/candidates/new")
+  await page.goto("/dashboard/candidates/new")
   await page.getByLabel(/Candidate name/).fill(candidate)
   await page.locator('input[name="enquiryDate"]').fill(date)
   await page.locator('select[name="sourceId"]').selectOption({index:1})
@@ -249,7 +249,7 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
   await expect(page.getByRole("button",{name:`${candidate} Updated`})).toBeVisible()
 
   for(const [type,name] of [["employer","CRUD Employer"],["hr_service","CRUD HR Service"]] as const){
-    await page.goto(`/leads/new?type=${type}`)
+    await page.goto(`/dashboard/leads/new?type=${type}`)
     const record=`${name} ${stamp}`
     await page.getByLabel("Name",{exact:true}).fill(record)
     await page.locator('input[name="enquiryDate"]').fill(date)
@@ -275,7 +275,7 @@ test("Income CRUD persists and exports updated values", async ({page})=>{
   const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
   const stamp=Date.now()
   const incomeId=`CRUD-INCOME-${stamp}`
-  await page.goto("/income?period=last_12_months")
+  await page.goto("/dashboard/income?period=last_12_months")
   await page.getByRole("button",{name:"Add income record"}).click()
   await page.getByLabel("Record ID").fill(incomeId)
   await page.getByLabel("Income date").fill(date)
@@ -329,12 +329,12 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   expect(acceptRes.ok()).toBeTruthy()
 
   // Reload to pick up the updated session (activeOrganisationId is now set).
-  await page.goto("/")
+  await page.goto("/dashboard")
   await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
 
-  for (const path of ["/imports", "/admin/users", "/admin/settings", "/admin/audit"]) {
+  for (const path of ["/dashboard/imports", "/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/audit"]) {
     await page.goto(path)
     await expect(page).toHaveURL(/\/\?denied=1/)
   }
@@ -359,11 +359,11 @@ test("AI assistant: floating button, database answers, record and report links",
   expect(anon.status()).toBe(401)
 
   await login(page, VIEWER)
-  for (const path of ["/", "/weekly", "/income"]) {
+  for (const path of ["/", "/dashboard/weekly", "/dashboard/income"]) {
     await page.goto(path)
     await expect(page.getByTestId("assistant-button")).toBeVisible()
   }
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   const button = page.getByTestId("assistant-button")
   await button.click()
   const panel = page.getByTestId("assistant-panel")
@@ -417,7 +417,7 @@ test("AI assistant: floating button, database answers, record and report links",
 test("AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await login(page, VIEWER)
-  await page.goto("/candidates")
+  await page.goto("/dashboard/candidates")
   await page.getByTestId("assistant-button").click()
   const sheet = page.getByRole("dialog", { name: "Meptor AI Assistant" })
   await expect(sheet).toBeVisible()
@@ -439,7 +439,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   const kochiDate = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
   const idFromUrl = () => new URL(page.url()).pathname.split("/").at(-1)!
 
-  await page.goto("/companies")
+  await page.goto("/dashboard/companies")
   await page.getByLabel("Company name").fill("DEMO BD No Response (E2E)")
   await page.getByLabel("Contact person").fill("Fictional Contact")
   await page.getByLabel("Email").fill("bd-noresponse@example.com")
@@ -456,16 +456,16 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   }
 
   // Duplicate gate: the same e-mail is flagged, the form keeps its values, and creation needs explicit confirmation.
-  await page.goto("/companies")
+  await page.goto("/dashboard/companies")
   await page.getByLabel("Company name").fill("DEMO BD No Response Copy (E2E)")
   await page.getByLabel("Email").fill("bd-noresponse@example.com")
   await page.getByRole("button", { name: "Create company" }).click()
   await expect(page.getByText("Possible duplicate company")).toBeVisible()
   await expect(page.getByLabel("Company name")).toHaveValue("DEMO BD No Response Copy (E2E)")
-  await page.goto("/companies?q=No+Response+Copy")
+  await page.goto("/dashboard/companies?q=No+Response+Copy")
   await expect(page.getByText("No companies found.")).toBeVisible()
 
-  await page.goto("/companies")
+  await page.goto("/dashboard/companies")
   await page.getByLabel("Company name").fill("DEMO BD Payment Workflow (E2E)")
   await page.getByLabel("Contact person").fill("Fictional Finance Contact")
   await page.getByLabel("Email").fill("bd-payment@example.com")
@@ -526,7 +526,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
 
   // Payment of 1,000.00: 500.00 allocated now (partial), the remaining 500.00 allocated later from the register.
-  await page.goto(`/payments/new?company=${paymentCompany}`)
+  await page.goto(`/dashboard/payments/new?company=${paymentCompany}`)
   await page.getByLabel("Payment received date").fill(kochiDate)
   await page.getByLabel("Amount", { exact: true }).fill("1000.00")
   await page.getByLabel("Reference").fill("DEMO-BD-E2E-REF")
@@ -539,7 +539,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   let balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
   expect(balance.outstandingMinor).toBe(450000)
   // Split the agreed amount over two invoices; one is partly paid and the other is unpaid.
-  await page.goto(`/work/${workId}`)
+  await page.goto(`/dashboard/work/${workId}`)
   const secondInvoiceNumber = `${invoiceNumber}-2`
   await page.getByLabel("Invoice number").fill(secondInvoiceNumber)
   await page.locator('input[name="invoiceDate"]').filter({ visible: true }).fill(kochiDate)
@@ -550,7 +550,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await page.waitForURL(/\/invoices\/[0-9a-f-]{36}\?saved=created$/)
   const secondInvoiceId = idFromUrl()
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹5,000.00")
-  await page.goto("/payments")
+  await page.goto("/dashboard/payments")
   await payRow.getByLabel("Allocate to invoice").selectOption(invoiceId)
   await payRow.getByLabel("Amount").fill("500.00")
   await payRow.getByRole("button", { name: "Allocate" }).click()
@@ -558,12 +558,12 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   await expect(page.getByRole("row").filter({ hasText: "DEMO-BD-E2E-REF" })).toContainText("Applied")
   balance = await (await page.request.get(`/api/business-development/invoices/${invoiceId}/balance`)).json()
   expect(balance.outstandingMinor).toBe(400000)
-  await page.goto(`/invoices/${invoiceId}`)
+  await page.goto(`/dashboard/invoices/${invoiceId}`)
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₹4,000.00")
-  await page.goto("/invoices?status=Partially+paid")
+  await page.goto("/dashboard/invoices?status=Partially+paid")
   await expect(page.getByRole("row").filter({ hasText: invoiceNumber })).toContainText("₹4,000.00")
   // Over-allocation is refused with a clear message (no allocation is written).
-  await page.goto(`/payments/new?company=${paymentCompany}`)
+  await page.goto(`/dashboard/payments/new?company=${paymentCompany}`)
   await page.getByLabel("Amount", { exact: true }).fill("100.00")
   await page.locator('select[name="invoiceId"]').first().selectOption(invoiceId)
   await page.locator('input[name="allocationAmount"]').first().fill("200.00")
@@ -621,7 +621,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
 
 test("Business Development Viewer is read-only on the server", async ({ page }) => {
   await login(page, VIEWER)
-  await page.goto("/business-development")
+  await page.goto("/dashboard/business-development")
   await expect(page.getByRole("heading", { name: "Business Development" })).toBeVisible()
   const response = await page.request.post("/api/business-development/companies", {
     data: { name: "SHOULD NOT EXIST (E2E)", email: "blocked@example.com" },
@@ -686,7 +686,7 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
 
   await page.context().clearCookies()
   await login(page, VIEWER)
-  await page.goto("/")
+  await page.goto("/dashboard")
   await page.getByRole("button", { name: "Go to" }).click()
   await expect(page.getByRole("menu").getByRole("menuitem", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("menu").getByRole("menuitem", { name: "Excel imports" })).toHaveCount(0)
@@ -702,17 +702,17 @@ test("slow navigation shows the global loading indicator, then hides it", async 
     const headers = route.request().headers()
     const url = new URL(route.request().url())
     if (headers["next-router-prefetch"] || headers["next-router-segment-prefetch"]) return route.abort().catch(() => {})
-    if (url.pathname === "/weekly" && (headers["rsc"] === "1" || headers["next-router-state-tree"] !== undefined)) {
+    if (url.pathname === "/dashboard/weekly" && (headers["rsc"] === "1" || headers["next-router-state-tree"] !== undefined)) {
       await new Promise((r) => setTimeout(r, 4_000))
     }
     await route.continue().catch(() => {})
   })
-  await page.goto("/")
+  await page.goto("/dashboard")
   // Click only after hydration: an early click is a full document load, which the in-app indicator never sees.
   await page.waitForLoadState("networkidle")
   const indicator = page.locator('[data-slot="navigation-progress"]')
   await expect(indicator.getByRole("status")).toHaveCount(0)
-  await page.locator('[data-slot="sidebar"] a[href="/weekly"]').first().click()
+  await page.locator('[data-slot="sidebar"] a[href="/dashboard/weekly"]').first().click()
   await expect(indicator.getByRole("status")).toHaveText("Loading…")
   await expect(indicator).toHaveAttribute("data-visible", "true")
   await page.waitForURL("**/weekly")
@@ -725,13 +725,13 @@ test("authenticated application routes fit desktop, tablet and mobile viewports"
   test.setTimeout(600_000)
   await login(page, ADMIN)
   const routes = [
-    "/", "/weekly", "/monthly", "/candidates", "/candidates/new", "/employers", "/leads/new?type=employer",
-    "/hr-services", "/leads/new?type=hr_service", "/income", "/imports", "/imports/history", "/reports",
-    "/business-development", "/companies", "/enquiries", "/quotations", "/work", "/invoices", "/payments",
-    "/payments/new", "/admin/settings", "/admin/users", "/admin/audit", "/account/security",
+    "/", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/candidates", "/dashboard/candidates/new", "/dashboard/employers", "/dashboard/leads/new?type=employer",
+    "/dashboard/hr-services", "/dashboard/leads/new?type=hr_service", "/dashboard/income", "/dashboard/imports", "/dashboard/imports/history", "/dashboard/reports",
+    "/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments",
+    "/dashboard/payments/new", "/dashboard/admin/settings", "/dashboard/admin/users", "/dashboard/admin/audit", "/dashboard/account/security",
   ]
   const dynamicRoutes: string[] = []
-  for (const [list, selector] of [["/companies", 'a[href^="/companies/"]'], ["/enquiries", 'a[href^="/enquiries/"]'], ["/quotations", 'a[href^="/quotations/"]'], ["/work", 'a[href^="/work/"]'], ["/invoices", 'a[href^="/invoices/"]'], ["/imports/history", 'a[href^="/imports/"]']] as const) {
+  for (const [list, selector] of [["/dashboard/companies", 'a[href^="/dashboard/companies/"]'], ["/dashboard/enquiries", 'a[href^="/dashboard/enquiries/"]'], ["/dashboard/quotations", 'a[href^="/dashboard/quotations/"]'], ["/dashboard/work", 'a[href^="/dashboard/work/"]'], ["/dashboard/invoices", 'a[href^="/dashboard/invoices/"]'], ["/dashboard/imports/history", 'a[href^="/dashboard/imports/"]']] as const) {
     await page.goto(list, { waitUntil: "domcontentloaded", timeout: 45_000 })
     const href = await page.locator(selector).first().getAttribute("href").catch(() => null)
     if (href) dynamicRoutes.push(href)
