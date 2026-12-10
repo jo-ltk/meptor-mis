@@ -109,6 +109,8 @@ html.lenis, html.lenis body { height: auto; }
 .wordmark { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; text-decoration: none; font: 800 22px/1 var(--font-display); letter-spacing: -0.045em; white-space: nowrap; }
 .wordmark .lt { font-weight: 300; }
 .logo-slot { flex: none; width: 30px; height: 30px; border-radius: 9px; border: 1.5px dashed currentColor; opacity: 0.55; }
+/* The Meptor mark (240×136): sized by height so the wide M keeps its shape */
+.logo-slot.logo-slot--img { width: auto; height: 22px; border: 0; border-radius: 0; opacity: 1; object-fit: contain; }
 .mp-nav { position: relative; display: inline-flex; gap: 2px; padding: 4px; margin-inline: auto; border-radius: var(--radius-btn); }
 .mp-nav a { position: relative; z-index: 1; display: inline-flex; align-items: baseline; gap: 6px; padding: 11px 13px; border-radius: calc(var(--radius-btn) - 4px); font: 500 15px/1 var(--font-text); text-decoration: none; white-space: nowrap; }
 .mp-nav a span { font: 600 11px/1 var(--font-display); letter-spacing: 0.04em; opacity: 0.6; }

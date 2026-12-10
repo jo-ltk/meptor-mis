@@ -1,4 +1,3 @@
-import { LogoSlot } from "@/components/site-ui/Wordmark";
 
 export function Ownership() {
   return (
@@ -21,7 +20,7 @@ export function Ownership() {
             <div className="plate pl0" data-k="0"><b>Your server</b><span>Hosting you control</span></div>
             <div className="plate pl1" data-k="1"><b>Your database</b><span>Your records, your copy</span></div>
             <div className="plate pl2" data-k="2"><b>Meptor MIS</b><span>Recruitment · HR · Business</span></div>
-            <div className="plate pl3" data-k="3"><LogoSlot /><b>Your brand</b><span>Your name and logo</span></div>
+            <div className="plate pl3" data-k="3"><span className="logo-slot" aria-hidden="true" /><b>Your brand</b><span>Your name and logo</span></div>
           </div>
         </div>
       </div>

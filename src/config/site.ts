@@ -17,7 +17,7 @@ export const siteConfig = {
   },
 
   /** Path to your logo in /public (for example "/brand/logo.svg"). Leave null to show the dashed logo slot from the design. */
-  logoSrc: null as string | null,
+  logoSrc: "/meptor-mark.png" as string | null,
 
   /** One-time licence price in rupees, shown on the pricing card and the Get Started screen. */
   licencePrice: 59000,
