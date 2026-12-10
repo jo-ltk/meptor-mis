@@ -63,7 +63,7 @@ describe("answering how-to questions offline", () => {
     expect(formatKnowledgeAnswer(a, "viewer")).toMatch(/your role cannot do this/)
     expect(formatKnowledgeAnswer(a, "admin")).not.toMatch(/your role cannot/)
     expect(linksForRole(a.entry.links, "viewer")).toEqual([])
-    expect(linksForRole(a.entry.links, "admin").map((l) => l.href)).toEqual(["/admin/users"])
+    expect(linksForRole(a.entry.links, "admin").map((l) => l.href)).toEqual(["/dashboard/admin/users"])
   })
 
   it("gives the model the closest guides as context", () => {

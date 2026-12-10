@@ -137,7 +137,7 @@ test("login creates a session; cookie is HttpOnly; session survives refresh; use
   // Refresh + new navigation keep the session.
   await page.reload()
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/weekly/)
   // User lookup: the signed-in identity shown in the app is the DB user.
   const me = await page.request.get("/api/auth/get-session")
@@ -152,11 +152,11 @@ test("login creates a session; cookie is HttpOnly; session survives refresh; use
 
 test("session expiry: an expired session is refused; a deleted session is refused", async ({ page }) => {
   await login(page, U.admin)
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/weekly/)
   const [{ id }] = await owner`select s.id from session s join "user" u on u.id=s.user_id where u.email=${U.admin.email} order by s.created_at desc limit 1`
   await auth`update session set expires_at = now() - interval '1 minute' where id=${id}`
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/login/)
   const api = await page.request.get("/api/exports/weekly?format=csv")
   expect(api.status()).toBe(401)
@@ -168,7 +168,7 @@ test("session expiry: an expired session is refused; a deleted session is refuse
   await owner`delete from session where user_id=(select id from "user" where email=${U.admin.email})`
   expect((await page.request.get("/api/business-development/invoices/00000000-0000-4000-8000-000000000000/balance")).status()).toBe(401)
   expect((await page.request.post("/api/business-development/companies", { data: { name: "Revoked Co" } })).status()).toBe(401)
-  await page.goto("/monthly")
+  await page.goto("/dashboard/monthly")
   await expect(page).toHaveURL(/\/login/)
 })
 
@@ -218,7 +218,7 @@ test("admin creates manager, two employees and a user to ban (real create-user +
       where u.email = ${who.email} on conflict do nothing`
   }
   // Whole user directory is visible to the administrator through meptor_app (RLS user_directory_select, signed-in context).
-  await page.goto("/admin/users")
+  await page.goto("/dashboard/admin/users")
   for (const who of Object.values(U)) {
     await page.getByRole("searchbox", { name: "Search table" }).fill(who.name)
     await expect(page.getByText(who.email, { exact: true })).toBeVisible()
@@ -238,7 +238,7 @@ test("admin creates manager, two employees and a user to ban (real create-user +
 test("User management UI under real roles: add, duplicate, role change, password reset, deactivate/activate, last-admin protection, audit", async ({ page }) => {
   const ui = { email: "pg-ui-user@example.com", name: "PG UI User", password: PW("ui-first"), next: PW("ui-second") }
   await login(page, U.admin)
-  await page.goto("/admin/users")
+  await page.goto("/dashboard/admin/users")
   const add = async (email: string) => {
     await page.getByRole("button", { name: "Add user" }).click()
     await page.fill("#u-name", ui.name)
@@ -267,7 +267,7 @@ test("User management UI under real roles: add, duplicate, role change, password
   expect(mem).toEqual([{ role: "viewer" }])
   await logoutViaApi(page)
   await login(page, U.admin)
-  await page.goto("/admin/users")
+  await page.goto("/dashboard/admin/users")
   await expect(page.getByText(ui.email, { exact: true })).toBeVisible()
   // Duplicate e-mail is refused (the lookup runs under the admin's verified context).
   await add(ui.email)
@@ -361,9 +361,9 @@ test("a non-admin cannot use administrator auth endpoints", async ({ page }) => 
 // ---------------------------------------------------------------------------------------------------------------------------
 const PAGES: { path: string; perm: Permission }[] = [
   ...NAV.flatMap((g) => g.items.map((i) => ({ path: i.href, perm: i.permission }))),
-  { path: "/candidates/new", perm: "imports:manage" },
-  { path: "/payments/new", perm: "bd:finance" },
-  { path: "/business-development/settings", perm: "bd:settings" },
+  { path: "/dashboard/candidates/new", perm: "imports:manage" },
+  { path: "/dashboard/payments/new", perm: "bd:finance" },
+  { path: "/dashboard/business-development/settings", perm: "bd:settings" },
 ]
 
 for (const role of ["admin", "manager", "employee", "viewer"] as const) {
@@ -390,12 +390,12 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     }
     // A denied page must not even stream its data: the raw HTTP body of /admin/users never contains the page content.
     if (!can(role as Role, "users:manage")) {
-      const raw = await page.request.get("/admin/users", { maxRedirects: 0 })
+      const raw = await page.request.get("/dashboard/admin/users", { maxRedirects: 0 })
       expect(await raw.text()).not.toContain("Add people, choose what they can do")
       expect(await raw.text()).not.toContain(U.admin.email)
     }
     // Sidebar shows only what the role may open.
-    await page.goto(can(role as Role, "reports:view") ? "/" : "/business-development")
+    await page.goto(can(role as Role, "reports:view") ? "/" : "/dashboard/business-development")
     for (const g of NAV) for (const i of g.items) {
       const link = page.getByRole("link", { name: i.title, exact: true })
       if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
@@ -434,7 +434,7 @@ test("employee sees only assigned Business Development records (UI and direct UR
   await login(page, U.admin)
   const ids: Record<string, string> = {}
   for (const [label, assignee] of [["RLS Alpha", U.employee], ["RLS Beta", U.employee2]] as const) {
-    await page.goto("/companies")
+    await page.goto("/dashboard/companies")
     await page.getByLabel("Company name").fill(`${label} Co (PG)`)
     await page.getByLabel("Contact person").fill("Fictional Contact")
     await page.getByLabel("Email").fill(`${label.replace(" ", "-").toLowerCase()}@example.com`)
@@ -457,23 +457,23 @@ test("employee sees only assigned Business Development records (UI and direct UR
     [U.employee2, "RLS Beta Co (PG)", "RLS Alpha Co (PG)"],
   ] as const) {
     await login(page, who)
-    await page.goto("/companies")
+    await page.goto("/dashboard/companies")
     // the companies page renders a phone list and a desktop table; exactly one of them is visible at this viewport
     await expect(page.getByText(sees).filter({ visible: true })).toHaveCount(1)
     await expect(page.getByText(hides)).toHaveCount(0)
     const mine = sees.startsWith("RLS Alpha") ? "RLS Alpha" : "RLS Beta"
     const other = mine === "RLS Alpha" ? "RLS Beta" : "RLS Alpha"
     // Direct URL to someone else's record: no data (not found), never the record.
-    await page.goto(`/companies/${ids[`${other}:company`]}`)
+    await page.goto(`/dashboard/companies/${ids[`${other}:company`]}`)
     await expect(page.getByText(`${other} Co (PG)`)).toHaveCount(0)
-    await page.goto(`/enquiries/${ids[`${other}:enquiry`]}`)
+    await page.goto(`/dashboard/enquiries/${ids[`${other}:enquiry`]}`)
     await expect(page.getByText(`${other} fictional enquiry`)).toHaveCount(0)
     // Employees cannot create companies / enquiries (no manage permission): form absent + API refused.
-    await page.goto("/companies")
+    await page.goto("/dashboard/companies")
     await expect(page.getByRole("button", { name: "Create company" })).toHaveCount(0)
     // But they can record a follow-up on their own enquiry.
     const otherBefore = (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${other}:enquiry`]}`)[0].n
-    await page.goto(`/enquiries/${ids[`${mine}:enquiry`]}`)
+    await page.goto(`/dashboard/enquiries/${ids[`${mine}:enquiry`]}`)
     await expect(page.getByText(`${mine} fictional enquiry`)).toBeVisible()
     await page.getByLabel("Outcome", { exact: true }).selectOption({ label: "Interested" })
     await page.getByRole("button", { name: "Save follow-up" }).click()
@@ -490,14 +490,14 @@ test("employee sees only assigned Business Development records (UI and direct UR
 
   for (const who of [U.manager, U.viewer, U.admin]) {
     await login(page, who)
-    await page.goto("/companies")
+    await page.goto("/dashboard/companies")
     await expect(page.getByText("RLS Alpha Co (PG)").filter({ visible: true })).toHaveCount(1)
     await expect(page.getByText("RLS Beta Co (PG)").filter({ visible: true })).toHaveCount(1)
     await logoutViaApi(page)
   }
   // Viewer cannot write follow-ups even by direct form post to a known enquiry page.
   await login(page, U.viewer)
-  await page.goto(`/enquiries/${ids["RLS Alpha:enquiry"]}`)
+  await page.goto(`/dashboard/enquiries/${ids["RLS Alpha:enquiry"]}`)
   await expect(page.getByRole("button", { name: "Save follow-up" })).toHaveCount(0)
   await logoutViaApi(page)
   results.bd = ids
@@ -507,7 +507,7 @@ test("employee sees only assigned Business Development records (UI and direct UR
 // Legacy recruitment modules under meptor_app (application-level authorisation, NOT per-row DB isolation)
 // ---------------------------------------------------------------------------------------------------------------------------
 async function importCsv(page: Page, type: string, csv: string, name: string) {
-  await page.goto("/imports")
+  await page.goto("/dashboard/imports")
   await page.getByText(type, { exact: true }).first().click()
   await page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: Buffer.from(csv) })
   await expect(page.getByRole("button", { name: "Check the data" })).toBeVisible()
@@ -524,7 +524,7 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
-  await page.goto("/employers?period=last_12_months")
+  await page.goto("/dashboard/employers?period=last_12_months")
   // list pages render a desktop table and phone cards: assert on the copy that is actually visible at this viewport
   await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()
 
@@ -533,7 +533,7 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
-  await page.goto("/hr-services?period=last_12_months")
+  await page.goto("/dashboard/hr-services?period=last_12_months")
   await expect(page.getByText("Fictional HR Client (PG)").filter({ visible: true }).first()).toBeVisible()
 
   // Income (one valid row, one rejected row with a negative amount) -> rejected-rows download
@@ -552,7 +552,7 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
-  await page.goto("/income")
+  await page.goto("/dashboard/income")
   await expect(page.getByText(/Something went wrong/)).toHaveCount(0)
   await page.getByRole("button", { name: "Set target" }).click()
   await page.locator("#ps").fill(today.slice(0, 8) + "01")
@@ -561,14 +561,14 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await expect(page.getByText(/1,23,456|123,456/).filter({ visible: true }).first()).toBeVisible()
 
   // Import history shows uploader names (user table read under signed-in context) and the rejected-rows count.
-  await page.goto("/imports/history")
+  await page.goto("/dashboard/imports/history")
   await expect(page.getByRole("link", { name: "income.csv" })).toBeVisible()
   await expect(page.getByText("PG Manager").filter({ visible: true }).first()).toBeVisible()
   await page.getByRole("link", { name: "income.csv" }).click()
   await expect(page.getByText("by PG Manager")).toBeVisible()
 
   // Reports + exports render and export with real data under meptor_app
-  for (const p of ["/weekly", "/monthly", "/?period=last_12_months", "/reports"]) {
+  for (const p of ["/dashboard/weekly", "/dashboard/monthly", "/?period=last_12_months", "/dashboard/reports"]) {
     await page.goto(p)
     await expect(page.getByText(/Something went wrong|Application error/)).toHaveCount(0)
   }
@@ -585,16 +585,16 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
 
 test("legacy modules: viewer reads reports, cannot import/target; employee cannot reach any recruitment page", async ({ page }) => {
   await login(page, U.viewer)
-  await page.goto("/income")
+  await page.goto("/dashboard/income")
   await expect(page.getByRole("button", { name: "Set target" })).toHaveCount(0)
-  await page.goto("/employers?period=last_12_months")
+  await page.goto("/dashboard/employers?period=last_12_months")
   await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()
-  await page.goto("/imports")
+  await page.goto("/dashboard/imports")
   await expect(page).toHaveURL(/denied=1/)
   await logoutViaApi(page)
 
   await login(page, U.employee)
-  for (const p of ["/candidates", "/employers", "/hr-services", "/income", "/weekly", "/monthly", "/imports/history"]) {
+  for (const p of ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/income", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/imports/history"]) {
     await page.goto(p)
     await expect(page, p).toHaveURL(/denied=1/)
   }
@@ -633,7 +633,7 @@ test("onboarding: a signed-in user without an organisation is redirected, can cr
   await logoutViaApi(page)
   await login(page, newcomer)
   // Every organisation-scoped page sends the user to onboarding instead of an error page.
-  for (const path of ["/", "/candidates", "/business-development", "/invoices"]) {
+  for (const path of ["/", "/dashboard/candidates", "/dashboard/business-development", "/dashboard/invoices"]) {
     await page.goto(path)
     await expect(page).toHaveURL(/\/onboarding$/)
     await expect(page.getByText(/Something went wrong|Application error|Internal Server Error/)).toHaveCount(0)
@@ -648,7 +648,7 @@ test("onboarding: a signed-in user without an organisation is redirected, can cr
   expect(createdRes.status(), `create organisation: ${(await createdRes.text().catch(() => "")).slice(0, 200)}`).toBe(201)
   await page.waitForURL((u) => u.pathname === "/", { timeout: 60_000 })
   // With an organisation, onboarding bounces back to the dashboard (no loop) and the user owns the new organisation with defaults.
-  await page.goto("/onboarding")
+  await page.goto("/dashboard/onboarding")
   await expect(page).toHaveURL(/\/$/)
   const rows = await owner`select om.role, (select count(*)::int from stage_definitions s where s.organisation_id = om.organisation_id) as stages
     from organisation_members om join "user" u on u.id = om.user_id where u.email = ${newcomer.email}`
@@ -657,6 +657,6 @@ test("onboarding: a signed-in user without an organisation is redirected, can cr
   expect(rows[0].stages).toBeGreaterThan(0)
   // Signed-out visitors go to the sign-in page, not an error (sign-out itself is covered by its own test).
   await page.context().clearCookies()
-  await page.goto("/onboarding")
+  await page.goto("/dashboard/onboarding")
   await expect(page).toHaveURL(/\/login/)
 })

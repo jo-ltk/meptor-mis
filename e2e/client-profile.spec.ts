@@ -28,19 +28,19 @@ test("recruitment profile: focused navigation, client pages render, hidden modul
   for (const t of ["Quotations", "Work orders", "Invoices", "Payments", "BD dashboard", "Companies", "Enquiries", "Follow-ups"]) await expect(page.getByRole("link", { name: t, exact: true })).toHaveCount(0)
   void nav
 
-  for (const [path, heading] of [["/", "Dashboard"], ["/candidates", "Candidate leads"], ["/employers", "Employer leads"], ["/hr-services", "Other HR services"], ["/income", "Income Generation"], ["/weekly", "Weekly MIS"], ["/monthly", "Monthly MIS"], ["/imports", "Excel imports"], ["/meta-ads", "Meta Ads"], ["/google-ads", "Google Ads"]] as const) {
+  for (const [path, heading] of [["/", "Dashboard"], ["/dashboard/candidates", "Candidate leads"], ["/dashboard/employers", "Employer leads"], ["/dashboard/hr-services", "Other HR services"], ["/dashboard/income", "Income Generation"], ["/dashboard/weekly", "Weekly MIS"], ["/dashboard/monthly", "Monthly MIS"], ["/dashboard/imports", "Excel imports"], ["/dashboard/meta-ads", "Meta Ads"], ["/dashboard/google-ads", "Google Ads"]] as const) {
     const r = await page.goto(path)
     expect(r?.status(), path).toBeLessThan(400)
     await expect(page.getByRole("heading", { name: heading }).first(), path).toBeVisible()
   }
-  await page.goto("/leads/new?type=hr_service")
+  await page.goto("/dashboard/leads/new?type=hr_service")
   await expect(page.getByLabel("Consultation status")).toBeVisible()
   await expect(page.getByLabel("Commercial details")).toBeVisible()
-  await page.goto("/leads/new?type=employer")
+  await page.goto("/dashboard/leads/new?type=employer")
   await expect(page.getByLabel("Recruitment status")).toBeVisible()
   await expect(page.getByLabel("Placement status")).toBeVisible()
 
-  for (const hidden of ["/quotations", "/invoices", "/payments", "/business-development", "/companies"]) {
+  for (const hidden of ["/dashboard/quotations", "/dashboard/invoices", "/dashboard/payments", "/dashboard/business-development", "/dashboard/companies"]) {
     await page.goto(hidden)
     await expect(page).toHaveURL(/\/\?denied=1/)
   }

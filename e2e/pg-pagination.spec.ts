@@ -54,7 +54,7 @@ test.afterAll(async () => {
 
 test("companies list: Next shows the remaining rows, Previous returns to exactly the first page", async ({ page }) => {
   await login(page)
-  await page.goto(`/companies?q=${encodeURIComponent(`Pager ${RUN} Co`)}`)
+  await page.goto(`/dashboard/companies?q=${encodeURIComponent(`Pager ${RUN} Co`)}`)
   const nav = pager(page)
   await expect(nav.getByText("Showing 50 of 60")).toBeVisible()
   await expect(page.getByRole("link", { name: `Pager ${RUN} Co 001`, exact: true }).first()).toBeVisible()
@@ -80,7 +80,7 @@ test("companies list: Next shows the remaining rows, Previous returns to exactly
 
 test("company change history is paged with its own Next and Previous", async ({ page }) => {
   await login(page)
-  await page.goto(`/companies/${companyId}`)
+  await page.goto(`/dashboard/companies/${companyId}`)
   const history = page.getByRole("navigation", { name: "Pagination" })
   await expect(history.getByText("Showing 25", { exact: true }).first()).toBeVisible()
   await history.getByRole("link", { name: "Next" }).click()
@@ -94,7 +94,7 @@ test("company change history is paged with its own Next and Previous", async ({ 
 
 test("recruitment candidate records are paged on the server (100 per page) and search is applied before paging", async ({ page }) => {
   await login(page)
-  await page.goto(`/candidates?scope=all&q=${encodeURIComponent(`PagerLead ${RUN}`)}`)
+  await page.goto(`/dashboard/candidates?scope=all&q=${encodeURIComponent(`PagerLead ${RUN}`)}`)
   const nav = pager(page).last()
   await expect(nav.getByText("Showing 100 of 120")).toBeVisible()
   await nav.getByRole("link", { name: "Next" }).click()

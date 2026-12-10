@@ -20,7 +20,7 @@ test.describe("API Actions via UI", () => {
   test("Admin: Viewer and Employee are denied /admin/users, /admin/settings, /admin/backups", async ({ page }) => {
     for (const user of [VIEWER, EMPLOYEE]) {
       await login(page, user)
-      for (const route of ["/admin/users", "/admin/settings", "/admin/backups"]) {
+      for (const route of ["/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/backups"]) {
         await page.goto(`${BASE}${route}`)
         await expect(page).not.toHaveURL(new RegExp(`${route}$`))
       }

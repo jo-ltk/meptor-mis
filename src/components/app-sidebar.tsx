@@ -110,7 +110,7 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
       <SidebarHeader className="h-14 shrink-0 justify-center border-b border-border/70 px-3 py-0">
         <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
           <Link
-            href="/"
+            href="/dashboard"
             className="flex min-w-0 items-center gap-2 truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
           >
             <BrandMark />
@@ -134,7 +134,7 @@ export function SidebarNav({ role, profile = "full", canViewOrganisation = false
   const NAV = navFor(profile)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"))
+  const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))
   const activeHref = NAV.flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
@@ -200,7 +200,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/account/security" />}>Account security</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/dashboard/account/security" />}>Account security</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
               {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
               {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
@@ -209,8 +209,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
             <DropdownMenuItem
               onClick={async () => {
                 await authClient.signOut()
-                router.push("/login")
-                router.refresh()
+                window.location.assign("/")
               }}
             >
               <LogOutIcon />

@@ -94,7 +94,7 @@ describe("local PostgreSQL pool cap", () => {
 
   it("creates an audited candidate through the restricted role and denies a Viewer", async () => {
     process.env.DATABASE_POOL_MAX = "1"
-    const candidates = await import("@/app/(app)/candidate-actions")
+    const candidates = await import("@/app/(app)/dashboard/candidate-actions")
     const form = new FormData()
     for (const [key, value] of Object.entries({
       name: leadName, enquiryDate: new Date().toISOString().slice(0, 10), sourceId: String(sourceId), stageId: String(stageId),
@@ -118,7 +118,7 @@ describe("local PostgreSQL pool cap", () => {
 
   it("runs settings and import server actions inside the outer verified transaction", async () => {
     const transaction = vi.spyOn(getDb(), "transaction")
-    const settings = await import("@/app/(app)/admin/settings/actions")
+    const settings = await import("@/app/(app)/dashboard/admin/settings/actions")
     const added = await settings.addStage({ leadType: "candidate", label: settingStageLabel, category: "open", afterStageId: null })
     expect(added).toEqual({ ok: true, data: true })
     const [stage] = await owner`select id from stage_definitions where label = ${settingStageLabel}`
@@ -128,7 +128,7 @@ describe("local PostgreSQL pool cap", () => {
     expect(transaction).toHaveBeenCalledTimes(2)
     transaction.mockRestore()
 
-    const imports = await import("@/app/(app)/imports/actions")
+    const imports = await import("@/app/(app)/dashboard/imports/actions")
     const upload = await imports.requestUpload({ filename: "local.csv", size: 12, contentType: "text/csv" })
     expect(upload.ok).toBe(true)
     authState.user = { ...authState.user, role: "viewer" }

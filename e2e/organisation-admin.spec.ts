@@ -43,7 +43,7 @@ test("admin opens Organisation, switches tabs, and opens the invitation dialog",
     ])
   }
 
-  await page.goto("/onboarding")
+  await page.goto("/dashboard/onboarding")
   await page.locator("#org-name").fill("E2E Organisation Admin Corp")
   await page.locator("#org-slug").fill("e2e-organisation-admin-corp")
   await page.getByRole("button", { name: /create organisation/i }).click()

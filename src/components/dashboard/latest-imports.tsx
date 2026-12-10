@@ -27,7 +27,7 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
         <CardTitle>Latest imports</CardTitle>
         <CardDescription>The newest saved file for each data type – the reports above are built from these.</CardDescription>
         <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/imports/history" />}>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/dashboard/imports/history" />}>
             Import history
             <ArrowUpRightIcon />
           </Button>
@@ -83,7 +83,7 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
             icon={FileSpreadsheetIcon}
             title="No imports yet"
             description="Upload a candidate, employer or income sheet to start building reports."
-            action={canImport && <Button nativeButton={false} render={<Link href="/imports" />}>Upload Excel</Button>}
+            action={canImport && <Button nativeButton={false} render={<Link href="/dashboard/imports" />}>Upload Excel</Button>}
           />
         )}
       </CardContent>

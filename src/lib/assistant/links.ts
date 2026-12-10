@@ -9,37 +9,37 @@ import type { Range } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 import type { Preset } from "@/lib/period"
 
-export const LEAD_PATH: Record<LeadType, "/candidates" | "/employers" | "/hr-services"> = {
-  candidate: "/candidates",
-  employer: "/employers",
-  hr_service: "/hr-services",
+export const LEAD_PATH: Record<LeadType, "/dashboard/candidates" | "/dashboard/employers" | "/dashboard/hr-services"> = {
+  candidate: "/dashboard/candidates",
+  employer: "/dashboard/employers",
+  hr_service: "/dashboard/hr-services",
 }
 
 /** Every page the assistant may link to, with the query parameters each one accepts. */
 const ROUTES: Record<string, readonly string[]> = {
-  "/": ["period", "from", "to"],
-  "/weekly": ["week"],
-  "/monthly": ["month"],
-  "/candidates": ["lead", "period", "from", "to", "scope"],
-  "/employers": ["lead", "period", "from", "to", "scope"],
-  "/hr-services": ["lead", "period", "from", "to", "scope"],
-  "/income": ["period", "from", "to"],
-  "/reports": [],
+  "/dashboard": ["period", "from", "to"],
+  "/dashboard/weekly": ["week"],
+  "/dashboard/monthly": ["month"],
+  "/dashboard/candidates": ["lead", "period", "from", "to", "scope"],
+  "/dashboard/employers": ["lead", "period", "from", "to", "scope"],
+  "/dashboard/hr-services": ["lead", "period", "from", "to", "scope"],
+  "/dashboard/income": ["period", "from", "to"],
+  "/dashboard/reports": [],
   // Plain pages linked from the help guide (no query parameters).
-  "/candidates/new": [],
-  "/imports": [],
-  "/imports/history": [],
-  "/business-development": [],
-  "/business-development/settings": [],
-  "/companies": [],
-  "/enquiries": [],
-  "/quotations": [],
-  "/work": [],
-  "/invoices": [],
-  "/payments/new": [],
-  "/admin/users": [],
-  "/admin/settings": [],
-  "/admin/audit": [],
+  "/dashboard/candidates/new": [],
+  "/dashboard/imports": [],
+  "/dashboard/imports/history": [],
+  "/dashboard/business-development": [],
+  "/dashboard/business-development/settings": [],
+  "/dashboard/companies": [],
+  "/dashboard/enquiries": [],
+  "/dashboard/quotations": [],
+  "/dashboard/work": [],
+  "/dashboard/invoices": [],
+  "/dashboard/payments/new": [],
+  "/dashboard/admin/users": [],
+  "/dashboard/admin/settings": [],
+  "/dashboard/admin/audit": [],
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -80,9 +80,9 @@ export const links = {
   lead: (type: LeadType, id: string) => build(LEAD_PATH[type], { lead: id }),
   leadModule: (type: LeadType, period: { preset: Preset; range: Range } | null) =>
     build(LEAD_PATH[type], period ? periodQuery(period) : { scope: "all" }),
-  dashboard: (period: { preset: Preset; range: Range } | null) => build("/", periodQuery(period)),
-  income: (period: { preset: Preset; range: Range } | null) => build("/income", periodQuery(period)),
-  weekly: (weekStart: string) => build("/weekly", { week: weekStart }),
-  monthly: (month: string) => build("/monthly", { month: month.slice(0, 7) }),
-  reports: () => "/reports",
+  dashboard: (period: { preset: Preset; range: Range } | null) => build("/dashboard", periodQuery(period)),
+  income: (period: { preset: Preset; range: Range } | null) => build("/dashboard/income", periodQuery(period)),
+  weekly: (weekStart: string) => build("/dashboard/weekly", { week: weekStart }),
+  monthly: (month: string) => build("/dashboard/monthly", { month: month.slice(0, 7) }),
+  reports: () => "/dashboard/reports",
 }

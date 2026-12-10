@@ -21,7 +21,7 @@ function form(values: Record<string, string>) {
 export function archiveSuite() {
   describe("Recruitment record archive and restore (soft delete)", () => {
     const owner = ownerClient(1)
-    let leads: typeof import("@/app/(app)/leads-actions")
+    let leads: typeof import("@/app/(app)/dashboard/leads-actions")
     let rls: typeof import("@/db/rls")
     let load: typeof import("@/lib/reporting/load")
     let stageId = 0, sourceId = 0
@@ -41,7 +41,7 @@ export function archiveSuite() {
     beforeAll(async () => {
       await ensureVerified()
       process.env.DATABASE_URL = appUrl
-      leads = await import("@/app/(app)/leads-actions")
+      leads = await import("@/app/(app)/dashboard/leads-actions")
       rls = await import("@/db/rls")
       load = await import("@/lib/reporting/load")
       for (const [k, u] of Object.entries(USERS)) {

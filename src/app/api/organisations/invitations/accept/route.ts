@@ -67,6 +67,6 @@ export async function POST(req: NextRequest) {
     details: { role: accepted.role },
   }).catch(() => {})
 
-  revalidatePath("/", "layout")
+  revalidatePath("/dashboard", "layout")
   return NextResponse.json({ ok: true, organisationId: accepted.organisation_id })
 }

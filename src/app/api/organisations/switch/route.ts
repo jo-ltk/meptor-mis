@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       details: { slug: activeOrganisation.slug, role: activeOrganisation.role },
     }).catch(() => {})
 
-    revalidatePath("/", "layout")
+    revalidatePath("/dashboard", "layout")
     return NextResponse.json({ activeOrganisation })
   } catch (err) {
     if (err instanceof OrganisationAccessError) {

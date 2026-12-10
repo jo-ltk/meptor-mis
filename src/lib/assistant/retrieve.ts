@@ -483,8 +483,8 @@ function help(): Retrieval {
     },
     records: [],
     links: [
-      { label: "Open Weekly MIS", href: "/weekly" },
-      { label: "Open dashboard", href: "/" },
+      { label: "Open Weekly MIS", href: "/dashboard/weekly" },
+      { label: "Open dashboard", href: "/dashboard" },
     ],
     summary: "I can find candidates, employers and HR service enquiries, and summarise recruitment, income and the Weekly / Monthly MIS.",
   }

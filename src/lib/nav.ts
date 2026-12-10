@@ -15,62 +15,62 @@ export const NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" },
-      { title: "Weekly MIS", href: "/weekly", icon: "calendar-days", permission: "reports:view" },
-      { title: "Monthly MIS", href: "/monthly", icon: "chart-column", permission: "reports:view" },
+      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view" },
+      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view" },
     ],
   },
   {
     label: "Recruitment",
     items: [
-      { title: "Candidate leads", href: "/candidates", icon: "users", permission: "reports:view" },
-      { title: "Employer leads", href: "/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Candidate leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
+      { title: "Employer leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
     ],
   },
   {
     label: "HR Services",
-    items: [{ title: "Other HR services", href: "/hr-services", icon: "handshake", permission: "reports:view" }],
+    items: [{ title: "Other HR services", href: "/dashboard/hr-services", icon: "handshake", permission: "reports:view" }],
   },
   {
     label: "Ads",
     items: [
-      { title: "Meta Ads", href: "/meta-ads", icon: "megaphone", permission: "reports:view" },
-      { title: "Google Ads", href: "/google-ads", icon: "target", permission: "reports:view" },
+      { title: "Meta Ads", href: "/dashboard/meta-ads", icon: "megaphone", permission: "reports:view" },
+      { title: "Google Ads", href: "/dashboard/google-ads", icon: "target", permission: "reports:view" },
     ],
   },
   {
     label: "Business Development",
     items: [
-      { title: "BD dashboard", href: "/business-development", icon: "briefcase-business", permission: "bd:view" },
-      { title: "Companies", href: "/companies", icon: "building-2", permission: "bd:view" },
-      { title: "Enquiries", href: "/enquiries", icon: "message-square-text", permission: "bd:view" },
-      { title: "Quotations", href: "/quotations", icon: "file-text", permission: "bd:view" },
-      { title: "Work orders", href: "/work", icon: "clipboard-check", permission: "bd:view" },
-      { title: "Invoices", href: "/invoices", icon: "receipt", permission: "bd:view" },
-      { title: "Payments", href: "/payments", icon: "wallet", permission: "bd:view", hideFor: ["employee"] },
+      { title: "BD dashboard", href: "/dashboard/business-development", icon: "briefcase-business", permission: "bd:view" },
+      { title: "Companies", href: "/dashboard/companies", icon: "building-2", permission: "bd:view" },
+      { title: "Enquiries", href: "/dashboard/enquiries", icon: "message-square-text", permission: "bd:view" },
+      { title: "Quotations", href: "/dashboard/quotations", icon: "file-text", permission: "bd:view" },
+      { title: "Work orders", href: "/dashboard/work", icon: "clipboard-check", permission: "bd:view" },
+      { title: "Invoices", href: "/dashboard/invoices", icon: "receipt", permission: "bd:view" },
+      { title: "Payments", href: "/dashboard/payments", icon: "wallet", permission: "bd:view", hideFor: ["employee"] },
     ],
   },
   {
     label: "Finance",
-    items: [{ title: "Income and targets", href: "/income", icon: "wallet", permission: "reports:view" }],
+    items: [{ title: "Income and targets", href: "/dashboard/income", icon: "wallet", permission: "reports:view" }],
   },
   {
     label: "Data",
     items: [
-      { title: "Excel imports", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
-      { title: "Import history", href: "/imports/history", icon: "history", permission: "reports:view" },
-      { title: "Reports and exports", href: "/reports", icon: "file-down", permission: "reports:export" },
+      { title: "Excel imports", href: "/dashboard/imports", icon: "file-spreadsheet", permission: "imports:manage" },
+      { title: "Import history", href: "/dashboard/imports/history", icon: "history", permission: "reports:view" },
+      { title: "Reports and exports", href: "/dashboard/reports", icon: "file-down", permission: "reports:export" },
     ],
   },
   {
     label: "Administration",
     items: [
-      { title: "Organisation", href: "/admin/organisation", icon: "building-2", permission: "reports:view", organisationPermission: "org:view" },
-      { title: "User management", href: "/admin/users", icon: "shield", permission: "users:manage" },
-      { title: "Settings", href: "/admin/settings", icon: "settings", permission: "settings:manage" },
-      { title: "Audit logs", href: "/admin/audit", icon: "file-text", permission: "audit:view" },
-      { title: "Archived records", href: "/admin/archived", icon: "archive", permission: "records:archive" },
-      { title: "Backups", href: "/admin/backups", icon: "database", permission: "settings:manage" },
+      { title: "Organisation", href: "/dashboard/admin/organisation", icon: "building-2", permission: "reports:view", organisationPermission: "org:view" },
+      { title: "User management", href: "/dashboard/admin/users", icon: "shield", permission: "users:manage" },
+      { title: "Settings", href: "/dashboard/admin/settings", icon: "settings", permission: "settings:manage" },
+      { title: "Audit logs", href: "/dashboard/admin/audit", icon: "file-text", permission: "audit:view" },
+      { title: "Archived records", href: "/dashboard/admin/archived", icon: "archive", permission: "records:archive" },
+      { title: "Backups", href: "/dashboard/admin/backups", icon: "database", permission: "settings:manage" },
     ],
   },
 ]
@@ -85,36 +85,36 @@ export const RECRUITMENT_NAV: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { title: "Dashboard", href: "/", icon: "layout-dashboard", permission: "reports:view" },
-      { title: "Weekly MIS", href: "/weekly", icon: "calendar-days", permission: "reports:view" },
-      { title: "Monthly MIS", href: "/monthly", icon: "chart-column", permission: "reports:view" },
+      { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view" },
+      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view" },
     ],
   },
   {
     label: "Leads",
     items: [
-      { title: "Candidate Leads", href: "/candidates", icon: "users", permission: "reports:view" },
-      { title: "Employer Leads", href: "/employers", icon: "briefcase-business", permission: "reports:view" },
-      { title: "Other HR Services", href: "/hr-services", icon: "handshake", permission: "reports:view" },
+      { title: "Candidate Leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
+      { title: "Employer Leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Other HR Services", href: "/dashboard/hr-services", icon: "handshake", permission: "reports:view" },
     ],
   },
   {
     label: "Income",
-    items: [{ title: "Income Generation", href: "/income", icon: "wallet", permission: "reports:view" }],
+    items: [{ title: "Income Generation", href: "/dashboard/income", icon: "wallet", permission: "reports:view" }],
   },
   {
     label: "Ads",
     items: [
-      { title: "Meta Ads", href: "/meta-ads", icon: "megaphone", permission: "reports:view" },
-      { title: "Google Ads", href: "/google-ads", icon: "target", permission: "reports:view" },
+      { title: "Meta Ads", href: "/dashboard/meta-ads", icon: "megaphone", permission: "reports:view" },
+      { title: "Google Ads", href: "/dashboard/google-ads", icon: "target", permission: "reports:view" },
     ],
   },
   {
     label: "Data",
     items: [
-      { title: "Excel Imports", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
-      { title: "Import history", href: "/imports/history", icon: "history", permission: "reports:view" },
-      { title: "Reports and exports", href: "/reports", icon: "file-down", permission: "reports:export" },
+      { title: "Excel Imports", href: "/dashboard/imports", icon: "file-spreadsheet", permission: "imports:manage" },
+      { title: "Import history", href: "/dashboard/imports/history", icon: "history", permission: "reports:view" },
+      { title: "Reports and exports", href: "/dashboard/reports", icon: "file-down", permission: "reports:export" },
     ],
   },
   ADMIN_GROUP(),
@@ -136,24 +136,24 @@ export type NavAction = NavItem & { module: NavModule; hint: string }
  * matches what the target page or form requires on the server.
  */
 export const NAV_ACTIONS: NavAction[] = [
-  { module: "recruitment", title: "Candidate lead", hint: "Add one candidate by hand", href: "/candidates/new", icon: "user-plus", permission: "imports:manage" },
-  { module: "recruitment", title: "Employer lead", hint: "A company that wants to hire", href: "/leads/new?type=employer", icon: "briefcase-business", permission: "imports:manage" },
-  { module: "recruitment", title: "HR service enquiry", hint: "Payroll, compliance and other HR work", href: "/leads/new?type=hr_service", icon: "handshake", permission: "imports:manage" },
-  { module: "recruitment", title: "Upload Excel / CSV", hint: "Import a weekly lead sheet", href: "/imports", icon: "file-spreadsheet", permission: "imports:manage" },
-  { module: "business-development", title: "Company", hint: "Start a new client record", href: "/companies#add-company", icon: "building-2", permission: "bd:manage" },
-  { module: "business-development", title: "Enquiry", hint: "Open the company, then create the enquiry", href: "/companies", icon: "message-square-text", permission: "bd:manage" },
-  { module: "business-development", title: "Payment received", hint: "Record money against invoices", href: "/payments/new", icon: "banknote", permission: "bd:finance" },
+  { module: "recruitment", title: "Candidate lead", hint: "Add one candidate by hand", href: "/dashboard/candidates/new", icon: "user-plus", permission: "imports:manage" },
+  { module: "recruitment", title: "Employer lead", hint: "A company that wants to hire", href: "/dashboard/leads/new?type=employer", icon: "briefcase-business", permission: "imports:manage" },
+  { module: "recruitment", title: "HR service enquiry", hint: "Payroll, compliance and other HR work", href: "/dashboard/leads/new?type=hr_service", icon: "handshake", permission: "imports:manage" },
+  { module: "recruitment", title: "Upload Excel / CSV", hint: "Import a weekly lead sheet", href: "/dashboard/imports", icon: "file-spreadsheet", permission: "imports:manage" },
+  { module: "business-development", title: "Company", hint: "Start a new client record", href: "/dashboard/companies#add-company", icon: "building-2", permission: "bd:manage" },
+  { module: "business-development", title: "Enquiry", hint: "Open the company, then create the enquiry", href: "/dashboard/companies", icon: "message-square-text", permission: "bd:manage" },
+  { module: "business-development", title: "Payment received", hint: "Record money against invoices", href: "/dashboard/payments/new", icon: "banknote", permission: "bd:finance" },
 ]
 
 export type SearchTarget = { id: string; module: NavModule; title: string; icon: string; permission: Permission; path: string; params?: Record<string, string> }
 
 /** Where the navbar search sends a query: list pages that already filter by `?q=`. */
 export const SEARCH_TARGETS: SearchTarget[] = [
-  { id: "candidates", module: "recruitment", title: "Candidate leads", icon: "users", permission: "reports:view", path: "/candidates", params: { scope: "all" } },
-  { id: "employers", module: "recruitment", title: "Employer leads", icon: "briefcase-business", permission: "reports:view", path: "/employers", params: { scope: "all" } },
-  { id: "hr-services", module: "recruitment", title: "HR service leads", icon: "handshake", permission: "reports:view", path: "/hr-services", params: { scope: "all" } },
-  { id: "companies", module: "business-development", title: "Companies", icon: "building-2", permission: "bd:view", path: "/companies" },
-  { id: "enquiries", module: "business-development", title: "Enquiries", icon: "message-square-text", permission: "bd:view", path: "/enquiries" },
+  { id: "candidates", module: "recruitment", title: "Candidate leads", icon: "users", permission: "reports:view", path: "/dashboard/candidates", params: { scope: "all" } },
+  { id: "employers", module: "recruitment", title: "Employer leads", icon: "briefcase-business", permission: "reports:view", path: "/dashboard/employers", params: { scope: "all" } },
+  { id: "hr-services", module: "recruitment", title: "HR service leads", icon: "handshake", permission: "reports:view", path: "/dashboard/hr-services", params: { scope: "all" } },
+  { id: "companies", module: "business-development", title: "Companies", icon: "building-2", permission: "bd:view", path: "/dashboard/companies" },
+  { id: "enquiries", module: "business-development", title: "Enquiries", icon: "message-square-text", permission: "bd:view", path: "/dashboard/enquiries" },
 ]
 
 export function searchHref(target: SearchTarget, query: string): string {
@@ -176,11 +176,11 @@ const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = { "Business Develop
 
 /** Breadcrumb for the navbar: which module the page belongs to, the section, and whether this is a page inside it. */
 export function locationForPath(pathname: string): { module: NavModule | "admin" | "account"; section: string; sectionHref: string; nested: boolean } | null {
-  if (pathname.startsWith("/account")) return { module: "account", section: "Account settings", sectionHref: "/account/security", nested: false }
+  if (pathname.startsWith("/dashboard/account")) return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
   let best: { group: string; item: NavItem } | null = null
   for (const g of NAV)
     for (const i of g.items)
-      if (pathname === i.href || (i.href !== "/" && pathname.startsWith(i.href + "/")))
+      if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   if (!best) return null
   return { module: MODULE_OF_GROUP[best.group] ?? "recruitment", section: best.item.title, sectionHref: best.item.href, nested: pathname !== best.item.href }
@@ -190,7 +190,7 @@ export function titleForPath(pathname: string): { group?: string; title: string 
   let best: { group: string; item: NavItem } | null = null
   for (const g of NAV)
     for (const i of g.items)
-      if (pathname === i.href || (i.href !== "/" && pathname.startsWith(i.href + "/")))
+      if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   return best ? { group: best.group, title: best.item.title } : { title: "Meptor MIS" }
 }

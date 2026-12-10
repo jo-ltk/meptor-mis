@@ -67,9 +67,9 @@ test.describe("5. Screenshots & Layout & 6. Axe Accessibility", () => {
 
     // Popup screenshots for candidate, employer, hr-services
     for (const popup of [
-      { name: "popup_candidate", path: "/candidates" },
-      { name: "popup_employer", path: "/employers" },
-      { name: "popup_hr", path: "/hr-services" },
+      { name: "popup_candidate", path: "/dashboard/candidates" },
+      { name: "popup_employer", path: "/dashboard/employers" },
+      { name: "popup_hr", path: "/dashboard/hr-services" },
     ]) {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(popup.path, { waitUntil: "networkidle" })

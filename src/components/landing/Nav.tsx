@@ -1,0 +1,63 @@
+"use client";
+
+import { CurtainLink } from "@/components/site-ui/CurtainLink";
+import { Icon } from "@/components/site-ui/Icon";
+import { Wordmark } from "@/components/site-ui/Wordmark";
+import { siteConfig } from "@/config/site";
+import { useSignedIn } from "@/lib/use-signed-in";
+import { cx } from "@/lib/cx";
+
+const routes = siteConfig.routes;
+
+export const sectionNav = [
+  { id: "platform", label: "Platform" },
+  { id: "modules", label: "Modules" },
+  { id: "analytics", label: "Analytics" },
+  { id: "ownership", label: "Ownership" },
+  { id: "pricing", label: "Pricing" },
+] as const;
+
+interface NavProps {
+  /** true while the page behind the header is dark (or the phone menu is open) */
+  dark: boolean;
+  menuOpen: boolean;
+  onToggleMenu: () => void;
+}
+
+/** The floating header: wordmark, section pill, account links and the phone menu button. */
+export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
+  const signedIn = useSignedIn();
+  return (
+    <header className={cx("nav", (dark || menuOpen) && "tone-dark")} data-m="nav">
+      <span className="nav-prog" aria-hidden="true" data-m="navprog" />
+      <Wordmark href="#top" label="Meptor MIS, back to top" />
+      <nav className="mp-nav" aria-label="Sections" data-m="secnav">
+        <span className="mp-nav-pill" aria-hidden="true" data-m="secpill" />
+        {sectionNav.map((s, i) => (
+          <a href={`#${s.id}`} data-sec={s.id} key={s.id}>
+            <span>{String(i + 1).padStart(2, "0")}</span>
+            {s.label}
+          </a>
+        ))}
+      </nav>
+      <div className="nav-actions">
+        <CurtainLink className="nav-link" href={signedIn ? routes.dashboard : routes.login}>
+          {signedIn ? "Open dashboard" : "Login"}
+        </CurtainLink>
+        <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.getStarted}>
+          Get Started
+        </CurtainLink>
+        <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.requestDemo}>
+          Request a Demo
+          <span className="mp-disc">
+            <Icon name="arrow-up-right" />
+          </span>
+        </CurtainLink>
+        <button className="menu-btn" type="button" aria-expanded={menuOpen} onClick={onToggleMenu}>
+          <i aria-hidden="true" />
+          {menuOpen ? "Close" : "Menu"}
+        </button>
+      </div>
+    </header>
+  );
+}

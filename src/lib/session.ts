@@ -80,11 +80,11 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
   const user = await getCurrentUser()
   if (!user) redirect("/login")
   // A signed-in user without an organisation has no tenant data to show: send them to onboarding, never to a crashing page.
-  if (!(await hasActiveOrganisation(user))) redirect("/onboarding")
+  if (!(await hasActiveOrganisation(user))) redirect("/dashboard/onboarding")
   if (!can(user.role, permission)) {
     // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
-    // redirecting them to "/?denied=1" - the dashboard itself - would loop forever.
-    redirect(can(user.role, "reports:view") ? "/?denied=1" : can(user.role, "bd:view") ? "/business-development?denied=1" : "/login")
+    // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
+    redirect(can(user.role, "reports:view") ? "/dashboard?denied=1" : can(user.role, "bd:view") ? "/dashboard/business-development?denied=1" : "/login")
   }
   return user
 }

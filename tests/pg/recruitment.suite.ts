@@ -1,5 +1,5 @@
 /**
- * Recruitment candidate server actions (src/app/(app)/candidate-actions.ts, leads-actions.ts) against real PostgreSQL
+ * Recruitment candidate server actions (src/app/(app)/dashboard/candidate-actions.ts, leads-actions.ts) against real PostgreSQL
  * through the RESTRICTED runtime role with the verified (HMAC-signed) database identity.
  *
  * Regression for the production failure where manual candidate creation was rejected with
@@ -35,8 +35,8 @@ function form(values: Record<string, string>) {
 export function recruitmentSuite() {
   describe("Recruitment candidate actions on real PostgreSQL (runtime role, verified identity)", () => {
     const owner = ownerClient(1)
-    let candidates: typeof import("@/app/(app)/candidate-actions")
-    let leads: typeof import("@/app/(app)/leads-actions")
+    let candidates: typeof import("@/app/(app)/dashboard/candidate-actions")
+    let leads: typeof import("@/app/(app)/dashboard/leads-actions")
     let stageId = 0, laterStageId = 0, sourceId = 0
 
     beforeAll(async () => {
@@ -47,8 +47,8 @@ export function recruitmentSuite() {
       process.env.DATABASE_URL = appUrl
       const db = await import("@/db")
       expect(db.databaseKind()).toBe("postgres")
-      candidates = await import("@/app/(app)/candidate-actions")
-      leads = await import("@/app/(app)/leads-actions")
+      candidates = await import("@/app/(app)/dashboard/candidate-actions")
+      leads = await import("@/app/(app)/dashboard/leads-actions")
       for (const [k, u] of Object.entries(USERS)) {
         await owner`insert into "user" (id, name, email, role, banned) values (${u.id}, ${k}, ${`${u.id}@example.com`}, ${u.role}, ${k === "banned"}) on conflict (id) do nothing`
         await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${u.id}, ${u.role}, true) on conflict (organisation_id, user_id) do nothing`
@@ -94,7 +94,7 @@ export function recruitmentSuite() {
         const url = await redirectOf(candidates.createCandidateAction(candidate(name, { email: `${who}-${run}@example.com` })))
         const [lead] = await owner`select id, lead_type, source_id, stage_id from leads where name = ${name}`
         expect(lead).toMatchObject({ lead_type: "candidate", source_id: sourceId, stage_id: stageId })
-        expect(url).toBe(`/candidates?scope=all&lead=${lead.id}`)
+        expect(url).toBe(`/dashboard/candidates?scope=all&lead=${lead.id}`)
         expect(await owner`select event_source from lead_stage_events where lead_id = ${lead.id}`).toEqual([{ event_source: "confirmed" }])
         const audits = await owner`select user_id, action from audit_logs where entity = 'lead' and entity_id = ${String(lead.id)}`
         expect(audits).toEqual([{ user_id: USERS[who].id, action: "candidate.create.manual" }])
@@ -174,8 +174,8 @@ export function recruitmentSuite() {
       const email = `double-${run}@example.com`
       const urls = await Promise.all(Array.from({ length: 10 }, () => redirectOf(candidates.createCandidateAction(candidate(`PG Double ${run}`, { email })))))
       expect(await owner`select 1 from leads where email = ${email}`).toHaveLength(1)
-      expect(urls.filter((u) => u.startsWith("/candidates?scope=all&lead="))).toHaveLength(1)
-      expect(urls.filter((u) => u.startsWith("/candidates/new?error="))).toHaveLength(9)
+      expect(urls.filter((u) => u.startsWith("/dashboard/candidates?scope=all&lead="))).toHaveLength(1)
+      expect(urls.filter((u) => u.startsWith("/dashboard/candidates/new?error="))).toHaveLength(9)
     })
 
     it("QA50 B4: a save based on an outdated copy is refused instead of silently overwriting; simultaneous saves keep exactly one", async () => {

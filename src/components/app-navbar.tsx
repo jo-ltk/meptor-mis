@@ -43,7 +43,7 @@ import {
   MenuTrigger,
 } from "@ui-sdk/react/menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
-import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/demo-role-actions"
+import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/dashboard/demo-role-actions"
 import { ICONS } from "@/components/app-sidebar"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
@@ -213,7 +213,7 @@ export function AppNavbar({ user, demoRole = null, profile = "full" }: { user: N
 /** Logo + word mark; only below 1024px, where the sidebar (which carries both) is hidden. */
 function Logo() {
   return (
-    <Link href="/" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}>
+    <Link href="/dashboard" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}>
       <BrandMark />
       <span className="text-[15px] leading-none tracking-tight text-foreground">
         <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
@@ -532,15 +532,14 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
       return
     }
     setSwitching(false)
-    router.push("/")
+    router.push("/dashboard")
     router.refresh()
   }
   const signOut = async () => {
     const ok = await confirmDialog({ title: "Sign out of Meptor MIS?", description: "You will need to sign in again to continue.", confirmLabel: "Sign out" })
     if (!ok) return
     await authClient.signOut()
-    router.push("/login")
-    router.refresh()
+    window.location.assign("/")
   }
   return (
     <Menu onAction={(value) => value === "sign-out" && void signOut()}>
@@ -562,7 +561,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
           <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">{ROLE_LABEL[user.role]}</span>
         </div>
         <MenuSeparator className={SEPARATOR} />
-        <MenuItem className={MENU_ITEM} render={<Link href="/account/security" />}>
+        <MenuItem className={MENU_ITEM} render={<Link href="/dashboard/account/security" />}>
           <ShieldCheckIcon aria-hidden />
           Account settings
         </MenuItem>

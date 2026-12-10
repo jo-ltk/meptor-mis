@@ -21,7 +21,7 @@ async function ensureAdmin(page: Page) {
   }
   await login(page)
   if (!(await page.getByRole("heading", { name: "Dashboard" }).isVisible().catch(() => false))) {
-    await page.goto("/onboarding")
+    await page.goto("/dashboard/onboarding")
     await page.locator("#org-name").fill("E2E Default Org")
     await page.locator("#org-slug").fill("e2e-default-org")
     await page.getByRole("button", { name: /create organisation/i }).click()
@@ -43,11 +43,11 @@ const navbar = (page: Page) => page.locator('[data-slot="app-navbar"][data-hydra
 test("breadcrumb shows the module and page", async ({ page }) => {
   await ensureAdmin(page)
   await login(page)
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   const crumb = navbar(page).getByRole("navigation", { name: "Breadcrumb" })
   await expect(crumb).toContainText("Recruitment")
   await expect(crumb).toContainText("Weekly MIS")
-  await page.goto("/enquiries")
+  await page.goto("/dashboard/enquiries")
   await expect(crumb).toContainText("Business Development")
   await expect(crumb).toContainText("Enquiries")
   // The navbar does not repeat the sidebar's page list.
@@ -59,7 +59,7 @@ test("search palette opens with Ctrl+K and sends the query to the chosen list", 
   await ensureAdmin(page)
   await login(page)
   // A lead to find (the lead list shows its table only when there is data).
-  await page.goto("/candidates/new")
+  await page.goto("/dashboard/candidates/new")
   await page.getByLabel(/Candidate name/).fill("Asha Navbar")
   await page.locator('select[name="sourceId"]').selectOption({ index: 1 })
   await page.locator('select[name="stageId"]').selectOption({ index: 1 })
@@ -67,7 +67,7 @@ test("search palette opens with Ctrl+K and sends the query to the chosen list", 
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\?scope=all&lead=/)
 
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(navbar(page)).toBeVisible()
   await page.keyboard.press("ControlOrMeta+k")
   const palette = page.getByRole("dialog", { name: "Search and quick actions" })
@@ -93,7 +93,7 @@ test("search palette opens with Ctrl+K and sends the query to the chosen list", 
 
 test("+ New menu starts records from anywhere", async ({ page }) => {
   await login(page)
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await navbar(page).getByRole("button", { name: "Create new" }).click()
   const menu = page.getByRole("menu")
   for (const name of [/Candidate lead/, /Employer lead/, /Upload Excel/, /Company/, /Payment received/]) await expect(menu.getByRole("menuitem", { name })).toBeVisible()
@@ -105,10 +105,10 @@ test("+ New menu starts records from anywhere", async ({ page }) => {
 
 test("recently viewed pages come back in one click", async ({ page }) => {
   await login(page)
-  await page.goto("/monthly")
+  await page.goto("/dashboard/monthly")
   await expect(page.locator("#page-hero-title")).toBeVisible()
   await page.waitForTimeout(1200) // pages are remembered shortly after their heading renders
-  await page.goto("/quotations")
+  await page.goto("/dashboard/quotations")
   await expect(page.locator("#page-hero-title")).toBeVisible()
   await page.waitForTimeout(1200)
   await navbar(page).getByRole("button", { name: "Recently viewed" }).click()
@@ -151,7 +151,7 @@ test("phone and tablet keep every control reachable", async ({ page }) => {
   await login(page)
   for (const size of [{ width: 390, height: 844 }, { width: 820, height: 1100 }]) {
     await page.setViewportSize(size)
-    await page.goto("/weekly")
+    await page.goto("/dashboard/weekly")
     const bar = navbar(page)
     for (const name of ["Search and quick actions", "Create new", "Toggle dark mode", "Account menu"]) await expect(bar.getByRole("button", { name })).toBeVisible()
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/bar-${size.width}.png` })
@@ -179,6 +179,6 @@ test("sign out asks first, then ends the session", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Sign out", exact: true }).click()
   await page.waitForURL(/\/login/)
-  await page.goto("/weekly")
+  await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/login/)
 })

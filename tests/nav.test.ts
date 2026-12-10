@@ -23,7 +23,7 @@ describe("top navbar shortcuts", () => {
   it("keeps the + New menu to create flows, not a copy of the sidebar", () => {
     const pages = NAV_ACTIONS.filter((a) => navHrefs.includes(a.href))
     // Only the Excel upload and the companies form are sidebar pages; every action has a hint and a module.
-    expect(pages.map((a) => a.href).sort()).toEqual(["/companies", "/imports"])
+    expect(pages.map((a) => a.href).sort()).toEqual(["/dashboard/companies", "/dashboard/imports"])
     for (const a of NAV_ACTIONS) expect(a.hint.length).toBeGreaterThan(0)
   })
 
@@ -31,25 +31,25 @@ describe("top navbar shortcuts", () => {
     expect(actionsForRole("admin")).toHaveLength(NAV_ACTIONS.length)
     expect(actionsForRole("viewer")).toEqual([])
     expect(actionsForRole("employee")).toEqual([])
-    expect(actionsForRole("manager").map((a) => a.href)).toContain("/payments/new")
+    expect(actionsForRole("manager").map((a) => a.href)).toContain("/dashboard/payments/new")
     expect(searchTargetsForRole("employee").map((t) => t.id)).toEqual(["companies", "enquiries"])
     expect(searchTargetsForRole("viewer")).toHaveLength(SEARCH_TARGETS.length)
   })
 
   it("builds search links that the list pages read", () => {
     const candidates = SEARCH_TARGETS.find((t) => t.id === "candidates")!
-    expect(searchHref(candidates, "  Asha K ")).toBe("/candidates?scope=all&q=Asha+K")
+    expect(searchHref(candidates, "  Asha K ")).toBe("/dashboard/candidates?scope=all&q=Asha+K")
     const companies = SEARCH_TARGETS.find((t) => t.id === "companies")!
-    expect(searchHref(companies, "acme & co")).toBe("/companies?q=acme+%26+co")
+    expect(searchHref(companies, "acme & co")).toBe("/dashboard/companies?q=acme+%26+co")
   })
 
   it("places pages in Recruitment or Business Development for the breadcrumb", () => {
-    expect(locationForPath("/weekly")).toEqual({ module: "recruitment", section: "Weekly MIS", sectionHref: "/weekly", nested: false })
-    expect(locationForPath("/quotations/q1")).toMatchObject({ module: "business-development", section: "Quotations", nested: true })
-    expect(locationForPath("/imports/history")).toMatchObject({ module: "recruitment", section: "Import history", nested: false })
-    expect(locationForPath("/admin/users")).toMatchObject({ module: "admin" })
-    expect(locationForPath("/account/security")).toMatchObject({ module: "account" })
-    expect(locationForPath("/")).toMatchObject({ module: "recruitment", section: "Dashboard" })
+    expect(locationForPath("/dashboard/weekly")).toEqual({ module: "recruitment", section: "Weekly MIS", sectionHref: "/dashboard/weekly", nested: false })
+    expect(locationForPath("/dashboard/quotations/q1")).toMatchObject({ module: "business-development", section: "Quotations", nested: true })
+    expect(locationForPath("/dashboard/imports/history")).toMatchObject({ module: "recruitment", section: "Import history", nested: false })
+    expect(locationForPath("/dashboard/admin/users")).toMatchObject({ module: "admin" })
+    expect(locationForPath("/dashboard/account/security")).toMatchObject({ module: "account" })
+    expect(locationForPath("/dashboard")).toMatchObject({ module: "recruitment", section: "Dashboard" })
     expect(locationForPath("/nowhere")).toBeNull()
   })
 })
