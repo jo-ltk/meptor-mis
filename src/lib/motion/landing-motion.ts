@@ -200,91 +200,13 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const cws = qa(".cw", h3d);
         const hsub = q('[data-m="hsub"]');
         const ins = qa("[data-in]", heroStage);
-        const photo = q('[data-m="photo"]');
         const frame = q('[data-m="frame"]')!;
         const pic = q('[data-m="pic"]')!;
-        const hks = qa(".hk", heroStage);
+        const curtain = q('[data-m="curtain"]');
+        const panel = q('[data-m="panel"]');
         const blob = q('[data-m="blob"]');
-        const blobM = q('[data-m="blobm"]');
-        const hlabel = q(".hero-top .label", heroStage);
+        const hlabel = q(".hero-label", heroStage);
         let ready = false;
-
-        const intro = gsap.timeline({ defaults: { ease: "expo.out" }, delay: 0.1, onComplete: () => { ready = true; } });
-        intro
-          .from(chars, { rotationX: -88, yPercent: 35, z: -240, scale: 0.001, transformOrigin: "50% 100%", duration: 1.2, stagger: 0.035 }, 0)
-          .from(hsub, { yPercent: 115, duration: 0.95 }, 0.35)
-          .from(ins, { y: 22, opacity: 0, duration: 0.8, stagger: 0.045 }, 0.4)
-          /* Phones pin the photo panel, so the intro moves the frame inside it (a pin keeps the inline transform it starts with) */
-          .from(desk ? photo : frame, { y: desk ? 140 : 60, opacity: 0, duration: 1.3 }, 0.25)
-          .from(hks.map((h) => h.firstElementChild), { scale: 0.6, opacity: 0, duration: 1, stagger: 0.1 }, 0.65)
-          .add(() => { if (hlabel) scramble(hlabel); }, 0.45);
-        hks.forEach((hk, i) => {
-          if (hk.firstElementChild) gsap.to(hk.firstElementChild, { y: i % 2 ? -9 : 9, duration: 2.6 + i * 0.4, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 1.6 });
-        });
-
-        /* Tap or click a letter: it spins on its own axis */
-        const spin = (cw: El | null) => {
-          if (!cw || cw.dataset.spin === "1" || !ready) return;
-          cw.dataset.spin = "1";
-          const ch = q(".ch", cw);
-          gsap
-            .timeline({ onComplete: () => { gsap.set(cw, { rotationY: 0 }); cw.dataset.spin = ""; } })
-            .to(cw, { rotationY: "+=360", duration: 0.95, ease: "power3.inOut" }, 0)
-            .fromTo(ch, { scale: 1 }, { scale: 1.16, duration: 0.3, ease: "power2.out", yoyo: true, repeat: 1 }, 0.1);
-        };
-        on(h3d, "click", (e) => spin((e.target as El).closest<El>(".cw")));
-
-        if (!desk) {
-          /* Phones: letters peel away into depth as the hero scrolls off */
-          gsap.to(cws, {
-            y: (i: number) => -36 - (i % 3) * 22,
-            z: (i: number) => 140 + (i % 4) * 50,
-            rotationX: (i: number) => (i % 2 ? 55 : -45),
-            rotationY: (i: number) => ((i % 3) - 1) * 30,
-            opacity: 0,
-            ease: "none",
-            stagger: { each: 0.03, from: "center" },
-            scrollTrigger: { trigger: h3d, start: "top 22%", end: "bottom -15%", scrub: 0.4 },
-          });
-          /* Touch screens have no pointer to tilt with, so the word sways on its own to show its depth */
-          if (!fine && tilt) gsap.fromTo(tilt, { rotationY: -10, rotationX: 5 }, { rotationY: 10, rotationX: -4, duration: 3.2, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 1.2 });
-          if (!photo || !blobM) return;
-
-          /* Phones and tablets get the desktop hand-over on the photo panel: it pins as a full screen, the photo grows
-             to fill it, the cards fly off and the circle closes over it, straight into the problem scene (the panel
-             and the seam are sized by .hero-seam in foundation.css, so the class goes on before anything is measured) */
-          root.classList.add("hero-seam");
-          offs.push(() => {
-            root.classList.remove("hero-seam");
-            photo.style.visibility = "";
-          });
-          const mGeo = () => {
-            const r = rel(frame, photo);
-            return { pw: photo.clientWidth, ph: photo.clientHeight, fx: r.x, fy: r.y, fw: frame.offsetWidth, fh: frame.offsetHeight };
-          };
-          gsap.set(pic, { top: 0, left: 0, right: "auto", bottom: "auto", width: mGeo().fw, height: mGeo().fh });
-          gsap
-            .timeline({
-              scrollTrigger: {
-                /* pinSpacing must be explicit: the stage is a flex column, where ScrollTrigger turns it off by default */
-                trigger: photo, start: "top top", end: "+=130%", pin: true, pinSpacing: true, scrub: SCRUB, invalidateOnRefresh: true,
-                onUpdate: (s: Self) => setTone(s.progress > 0.84 ? "dark" : "light"),
-                onLeave: () => { photo.style.visibility = "hidden"; },
-                onEnterBack: () => { photo.style.visibility = ""; },
-              },
-            })
-            .fromTo(
-              pic,
-              { top: 0, left: 0, width: () => mGeo().fw, height: () => mGeo().fh, borderRadius: 32 },
-              { top: () => -mGeo().fy, left: () => -mGeo().fx, width: () => mGeo().pw, height: () => mGeo().ph, borderRadius: 0, duration: 0.5, ease: "power2.inOut" },
-              0.04,
-            )
-            .to(hks, { x: (i: number) => [-180, 180][i % 2], y: (i: number) => [160, -180][i % 2], rotation: (i: number) => [-12, 12][i % 2], duration: 0.45, ease: "power2.in" }, 0.06)
-            /* The cards fade early and fast, so no white sliver is left at the screen edges while the photo grows */
-            .to(hks, { opacity: 0, duration: 0.14, ease: "power1.out" }, 0.06)
-            .to(blobM, { scale: 1.08, rotation: 36, duration: 0.34, ease: "power2.in" }, 0.66);
-          return;
-        }
 
         /* The circle hands straight over to the problem scene: the next section is pulled up under the last screen
            of the pinned hero (see .hero-seam in foundation.css) and the hero hides the moment its pin ends */
@@ -300,22 +222,45 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           return { sw: heroStage.clientWidth, sh: heroStage.clientHeight, fx: r.x, fy: r.y, fw: frame.offsetWidth, fh: frame.offsetHeight };
         };
         const inFrame = () => {
-          const f = geo();
-          return { top: 0, left: 0, right: "auto", bottom: "auto", width: f.fw, height: f.fh, borderRadius: 32 };
-        };
-        const fullStage = () => {
-          const f = geo();
-          return { top: -f.fy, left: -f.fx, width: f.sw, height: f.sh, borderRadius: 0 };
+          const g = geo();
+          return { top: 0, left: 0, right: "auto", bottom: "auto", width: g.fw, height: g.fh, borderRadius: 32 };
         };
         gsap.set(pic, inFrame());
+
+        const intro = gsap.timeline({ defaults: { ease: "expo.out" }, delay: 0.1, onComplete: () => { ready = true; } });
+        intro
+          .fromTo(curtain, { scaleY: 1 }, { scaleY: 0, duration: 1.4, ease: "power4.inOut" }, 0.15)
+          .from(chars, { rotationX: -88, yPercent: 35, z: -240, scale: 0.001, transformOrigin: "50% 100%", duration: 1.2, stagger: 0.035 }, 0)
+          .from(hsub, { yPercent: 115, duration: 0.95 }, 0.35)
+          .from(ins, { y: 22, opacity: 0, duration: 0.8, stagger: 0.045 }, 0.4)
+          .add(() => { if (hlabel) scramble(hlabel); }, 0.45);
+
+        /* Tap or click a letter: it spins on its own axis */
+        const spin = (cw: El | null) => {
+          if (!cw || cw.dataset.spin === "1" || !ready) return;
+          cw.dataset.spin = "1";
+          const ch = q(".ch", cw);
+          gsap
+            .timeline({ onComplete: () => { gsap.set(cw, { rotationY: 0 }); cw.dataset.spin = ""; } })
+            .to(cw, { rotationY: "+=360", duration: 0.95, ease: "power3.inOut" }, 0)
+            .fromTo(ch, { scale: 1 }, { scale: 1.16, duration: 0.3, ease: "power2.out", yoyo: true, repeat: 1 }, 0.1);
+        };
+        on(h3d, "click", (e) => spin((e.target as El).closest<El>(".cw")));
+
+        /* Touch screens have no pointer to tilt with, so the word sways on its own to show its depth */
+        if (!fine && tilt) gsap.fromTo(tilt, { rotationY: -10, rotationX: 5 }, { rotationY: 10, rotationX: -4, duration: 3.2, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 1.2 });
+
+        /* Scroll: the letters fly past, the photo frame grows to the full screen,
+           the summary card rises over it, then the circle closes into the problem scene */
         const cxs = cws.map((c) => {
           const r = c.getBoundingClientRect();
           return (r.left + r.width / 2) / VW() - 0.5;
         });
         const tl = gsap.timeline({
           scrollTrigger: {
-            trigger: heroStage, start: "top top", end: "+=150%", pin: true, scrub: SCRUB, invalidateOnRefresh: true,
-            onUpdate: (s: Self) => setTone(s.progress > 0.84 ? "dark" : "light"),
+            /* pinSpacing must be explicit: the stage is a flex column, where ScrollTrigger turns it off by default */
+            trigger: heroStage, start: "top top", end: desk ? "+=230%" : "+=200%", pin: true, pinSpacing: true, scrub: SCRUB, invalidateOnRefresh: true,
+            onUpdate: (s: Self) => setTone(s.progress > 0.9 ? "dark" : "light"),
             onLeave: () => { heroStage.style.visibility = "hidden"; },
             onEnterBack: () => { heroStage.style.visibility = ""; },
           },
@@ -326,28 +271,22 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           y: (i: number) => (((i * 53) % 9) - 4) * 28,
           rotationY: (i: number) => cxs[i] * -60,
           rotationX: (i: number) => (((i * 29) % 7) - 3) * 9,
-          duration: 0.5,
+          duration: 0.36,
           ease: "power2.in",
-          stagger: { each: 0.01, from: "center" },
+          stagger: { each: 0.008, from: "center" },
         }, 0)
-          .set(h3d, { visibility: "hidden" }, 0.56)
-          .to(qa(".hero-top, .h-sub, .hero-foot", heroStage), { y: -70, opacity: 0, duration: 0.22, ease: "power1.in" }, 0)
+          .set(h3d, { visibility: "hidden" }, 0.42)
+          .to(qa(".hero-label, .h-sub", heroStage), { y: -70, opacity: 0, duration: 0.16, ease: "power1.in" }, 0)
           .fromTo(
             pic,
             { top: 0, left: 0, width: () => geo().fw, height: () => geo().fh, borderRadius: 32 },
-            { top: () => fullStage().top, left: () => fullStage().left, width: () => fullStage().width, height: () => fullStage().height, borderRadius: 0, duration: 0.5, ease: "power2.inOut" },
-            0.06,
+            { top: () => -geo().fy, left: () => -geo().fx, width: () => geo().sw, height: () => geo().sh, borderRadius: 0, duration: 0.42, ease: "power2.inOut" },
+            0.04,
           )
-          .to(hks, {
-            x: (i: number) => [-320, 360][i % 2],
-            y: (i: number) => [220, -240][i % 2],
-            z: ((i: number, el: El) => +(el.dataset.depth || 300)) as FnVal,
-            transformPerspective: 900,
-            opacity: 0,
-            duration: 0.5,
-            ease: "power2.in",
-          }, 0.08)
-          .to(blob, { scale: 1.08, rotation: 36, duration: 0.34, ease: "power2.in" }, 0.66);
+          .set(panel, { autoAlpha: 1 }, 0.44)
+          .from(qa(".hp-line > span", panel ?? heroStage), { yPercent: 110, duration: 0.14, stagger: 0.04, ease: "power3.out" }, 0.46)
+          .from(qa(".hero-panel-t", panel ?? heroStage), { y: 24, opacity: 0, duration: 0.12, ease: "power2.out" }, 0.56)
+          .to(blob, { scale: 1.08, rotation: 36, duration: 0.26, ease: "power2.in" }, 0.74);
 
         if (fine && tilt) {
           const rx = gsap.quickTo(tilt, "rotationX", { duration: 0.9, ease: "power3" });
