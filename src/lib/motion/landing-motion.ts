@@ -202,7 +202,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const ins = qa("[data-in]", heroStage);
         const frame = q('[data-m="frame"]')!;
         const pic = q('[data-m="pic"]')!;
-        const curtain = q('[data-m="curtain"]');
+        const curtain = q('[data-m="hcurtain"]', heroStage);
         const panel = q('[data-m="panel"]');
         const blob = q('[data-m="blob"]');
         const hlabel = q(".hero-label", heroStage);

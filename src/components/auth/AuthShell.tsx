@@ -9,7 +9,7 @@ import { KpiPanel } from "@/components/site-ui/KpiPanel";
 import { Wordmark } from "@/components/site-ui/Wordmark";
 import { siteConfig } from "@/config/site";
 import { prefersReducedMotion } from "@/lib/motion/burst";
-import { useCurtainLink } from "@/lib/motion/curtain";
+import { showCurtain, useCurtainLink } from "@/lib/motion/curtain";
 import { cx } from "@/lib/cx";
 
 interface AuthShellProps {
@@ -35,8 +35,9 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
     const ctx = gsap.context(() => {
       const bands = qa('[data-m="curtain"] i');
       gsap.set(bands, { scaleY: 1, transformOrigin: "50% 0%" });
+      showCurtain(bands, true);
       const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-      tl.to(bands, { scaleY: 0, duration: 1.1, ease: "power3.inOut", stagger: 0.09 }, 0.15);
+      tl.to(bands, { scaleY: 0, duration: 1.1, ease: "power3.inOut", stagger: 0.09, onComplete: () => showCurtain(bands, false) }, 0.15);
       if (login) {
         const sps = qa(".sp");
         tl.from(q(".side-word"), { yPercent: 30, opacity: 0, duration: 1.6 }, 0.5)

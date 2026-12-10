@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f6f5f1",
+  viewportFit: "cover",
+  themeColor: "#d9dcec",
 }
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {

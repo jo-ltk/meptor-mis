@@ -22,7 +22,7 @@ export function Hero() {
         <div className="hero-photo wrap" data-m="photo">
           <div className="hero-frame" data-m="frame">
             <div className="hero-pic" data-m="pic"><Photo name="hero" priority sizes="100vw" /></div>
-            <span className="hero-curtain" aria-hidden="true" data-m="curtain"></span>
+            <span className="hero-curtain" aria-hidden="true" data-m="hcurtain"></span>
           </div>
         </div>
         <div className="hero-panel wrap" data-m="panel">
