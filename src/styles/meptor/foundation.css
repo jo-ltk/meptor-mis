@@ -104,7 +104,7 @@ html.lenis, html.lenis body { height: auto; }
 .h1 { height: 38%; } .h2 { height: 52%; } .h3 { height: 46%; } .h4 { height: 68%; } .h5 { height: 61%; } .h6 { height: 94%; }
 
 /* Header */
-.nav { position: fixed; z-index: 60; top: 12px; left: 50%; transform: translateX(-50%); width: min(calc(100% - 2 * var(--gut) + 16px), calc(var(--maxw) + 16px)); height: var(--navh); display: flex; align-items: center; gap: 12px; padding: 0 9px 0 18px; border-radius: calc(var(--radius-btn) + 9px); color: var(--ink-900); background: rgba(246, 245, 241, 0.74); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: 0 0 0 1px rgba(13, 20, 17, 0.06); transition: color 400ms var(--e-snap), background-color 400ms var(--e-snap), box-shadow 400ms; }
+.nav { position: fixed; z-index: 60; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(calc(100% - 2 * var(--gut) + 16px), calc(var(--maxw) + 16px)); height: var(--navh); display: flex; align-items: center; gap: 12px; padding: 0 9px 0 18px; border-radius: calc(var(--radius-btn) + 9px); color: var(--ink-900); background: rgba(246, 245, 241, 0.74); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: 0 0 0 1px rgba(13, 20, 17, 0.06); transition: color 400ms var(--e-snap), background-color 400ms var(--e-snap), box-shadow 400ms; }
 .nav.tone-dark { color: var(--on-forest); background: rgba(9, 14, 12, 0.5); box-shadow: 0 0 0 1px rgba(241, 240, 234, 0.1); }
 .wordmark { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; text-decoration: none; font: 800 22px/1 var(--font-display); letter-spacing: -0.045em; white-space: nowrap; }
 .wordmark .lt { font-weight: 300; }
@@ -139,7 +139,7 @@ html.lenis, html.lenis body { height: auto; }
 /* Scene 1 · Hero: a short headline over a rounded photo frame that grows to the full screen on scroll */
 .mp-page { --hh: max(var(--stage), 640px); }
 .hero { background: var(--mist-200); color: var(--ink-900); }
-.hero-stage { position: relative; height: var(--hh); overflow: hidden; display: flex; flex-direction: column; padding-top: calc(var(--navh) + 34px); background: var(--mist-200); }
+.hero-stage { position: relative; height: var(--hh); overflow: hidden; display: flex; flex-direction: column; padding-top: calc(var(--navh) + 34px + env(safe-area-inset-top, 0px)); background: var(--mist-200); }
 .hero-copy { position: relative; z-index: 3; text-align: center; }
 .hero-copy h1 { margin-top: clamp(10px, 1.6vh, 18px); perspective: 1100px; perspective-origin: 50% 160%; transform-style: preserve-3d; }
 .h-tilt { display: block; transform-style: preserve-3d; }
@@ -180,10 +180,11 @@ html.lenis, html.lenis body { height: auto; }
 .hero-seam .problems { margin-top: calc(-1 * var(--hh)); }
 .hero-blob { position: absolute; z-index: 4; left: 50%; top: 100%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax; border-radius: 44% 56% 49% 51% / 55% 43% 57% 45%; background: var(--forest-900); transform: scale(0); pointer-events: none; }
 @media (max-width: 1023.98px) {
-  /* Phones and tablets: the small viewport height, so the CTAs are never under the browser bar */
+  /* Phones and tablets: the large viewport height, so the hero still fills the screen when Safari's toolbars
+     shrink or float over the page (the small viewport left a band of the next section showing below it) */
   .mp-page { --hh: max(100vh, 600px); }
-  @supports (height: 100svh) { .mp-page { --hh: max(100svh, 600px); } }
-  .hero-stage { padding-top: calc(var(--navh) + 26px); }
+  @supports (height: 100lvh) { .mp-page { --hh: max(100lvh, 600px); } }
+  .hero-stage { padding-top: calc(var(--navh) + 26px + env(safe-area-inset-top, 0px)); }
   .hero-copy h1 { perspective: 700px; }
   .h3d, .live .h3d { font-size: min(16vw, 120px); white-space: normal; line-height: 0.9; --lz: 0.03em; }
   .d5, .d6, .d7, .d8, .d9, .d10, .d11, .d12 { display: none; }

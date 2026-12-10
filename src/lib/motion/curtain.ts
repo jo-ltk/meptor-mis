@@ -17,6 +17,9 @@ const ARRIVAL_KEY = "meptor:curtain";
 const bandsIn = (scope: ParentNode = document) =>
   Array.from(scope.querySelectorAll<HTMLElement>('[data-m="curtain"] i'));
 
+/* The curtain layer stays hidden while idle: iOS Safari tints its toolbars from fixed layers at the top */
+export const showCurtain = (bands: HTMLElement[], on: boolean) => bands[0]?.parentElement?.classList.toggle("is-on", on);
+
 /** onClick handler for internal links: plays the curtain, then navigates with the App Router. */
 export function useCurtainLink() {
   const router = useRouter();
@@ -40,6 +43,7 @@ export function useCurtainLink() {
       router.prefetch(href);
       gsap.killTweensOf(bands);
       gsap.set(bands, { scaleY: 0, transformOrigin: "50% 100%" });
+      showCurtain(bands, true);
       gsap.to(bands, {
         scaleY: 1,
         duration: 0.5,
@@ -50,7 +54,7 @@ export function useCurtainLink() {
           // If navigation is slow or fails, never leave the screen covered.
           window.setTimeout(() => {
             busy.current = false;
-            if (bands[0]?.isConnected) gsap.to(bands, { scaleY: 0, transformOrigin: "50% 0%", duration: 0.5, ease: "power3.inOut", stagger: 0.05 });
+            if (bands[0]?.isConnected) gsap.to(bands, { scaleY: 0, transformOrigin: "50% 0%", duration: 0.5, ease: "power3.inOut", stagger: 0.05, onComplete: () => showCurtain(bands, false) });
           }, 2500);
         },
       });
@@ -77,9 +81,11 @@ export function useCurtainArrival(rootRef: RefObject<HTMLElement | null>, onLift
       return;
     }
     gsap.set(bands, { scaleY: 1, transformOrigin: "50% 0%" });
-    const tween = gsap.to(bands, { scaleY: 0, duration: 1, ease: "power3.inOut", stagger: 0.08, delay: 0.1, onStart: () => onLifted?.() });
+    showCurtain(bands, true);
+    const tween = gsap.to(bands, { scaleY: 0, duration: 1, ease: "power3.inOut", stagger: 0.08, delay: 0.1, onStart: () => onLifted?.(), onComplete: () => showCurtain(bands, false) });
     return () => {
       tween.kill();
+      showCurtain(bands, false);
     };
     // run once per mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
