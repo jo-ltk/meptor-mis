@@ -77,8 +77,10 @@
 .hrx-count small { font: 500 14px/1 var(--font-text); letter-spacing: 0; opacity: 0.78; }
 .hrx-shot { position: absolute; z-index: 1; right: clamp(18px, 1.8vw, 30px); top: clamp(64px, 5vw, 92px); width: 76%; margin: 0; box-shadow: 0 30px 70px -30px rgba(4, 30, 18, 0.7); }
 .hrx-deck { position: absolute; z-index: 3; left: clamp(18px, 1.8vw, 30px); bottom: clamp(18px, 1.8vw, 30px); width: min(400px, 56%); height: 250px; }
-.hrx-card { position: absolute; left: 0; bottom: 0; width: 100%; min-height: 236px; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--radius-md); background: #ffffff; color: var(--ink-900); box-shadow: 0 0 0 1px rgba(13, 20, 17, 0.06), 0 30px 60px -28px rgba(4, 30, 18, 0.6); transform-origin: 0% 100%; }
-.dk0 { z-index: 5; } .dk1 { z-index: 4; transform: translate(20px, -20px) scale(0.95); } .dk2 { z-index: 3; transform: translate(40px, -40px) scale(0.9); } .dk3 { z-index: 2; transform: translate(60px, -60px) scale(0.85); } .dk4 { z-index: 1; transform: translate(80px, -80px) scale(0.8); }
+.hrx-card { position: absolute; left: 0; top: 26px; bottom: 0; width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--radius-md); background: #ffffff; color: var(--ink-900); box-shadow: 0 0 0 1px rgba(13, 20, 17, 0.06), 0 30px 60px -28px rgba(4, 30, 18, 0.6); transform-origin: 50% 0%; }
+.hrx-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #06261a; opacity: var(--shade, 0); pointer-events: none; }
+/* Without motion the first record sits on top with two more tucked behind it */
+.dk0 { z-index: 5; } .dk1 { z-index: 4; transform: translateY(-12px) scale(0.94); --shade: 0.22; } .dk2 { z-index: 3; transform: translateY(-24px) scale(0.88); --shade: 0.44; } .dk3, .dk4 { z-index: 1; opacity: 0; }
 .hc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .hc-top b { font: 650 18px/1.2 var(--font-display); letter-spacing: -0.015em; }
 .hc-top span { color: var(--ink-600); font: 500 13px/1.2 var(--font-text); white-space: nowrap; }
@@ -118,9 +120,9 @@
   .hrx-body { display: flex; flex-direction: column; gap: 28px; }
   .hrx-tray { padding: 16px 16px 20px; overflow: visible; }
   .hrx-shot { position: relative; right: auto; top: auto; width: 100%; margin-top: 16px; }
-  .hrx-deck { position: relative; left: auto; bottom: auto; width: 100%; height: 282px; margin-top: -40px; }
-  .hrx-card { min-height: 0; padding: 16px 16px 14px; gap: 10px; transform-origin: 50% 0%; }
-  .dk1 { transform: translateY(-15px) scale(0.95); } .dk2 { transform: translateY(-30px) scale(0.9); } .dk3 { transform: translateY(-45px) scale(0.85); } .dk4 { transform: translateY(-60px) scale(0.8); }
+  /* The clip keeps an incoming card hidden until it reaches the deck, so it never slides over the caption */
+  .hrx-deck { position: relative; left: auto; bottom: auto; width: 100%; height: 270px; margin-top: -40px; clip-path: inset(-80px -40px -6px -40px); }
+  .hrx-card { padding: 16px 16px 14px; gap: 10px; }
   .hrx-cap { display: block; }
   .hrx-note { position: static; display: block; margin-top: 4px; }
   .hrx-index { order: 2; }
@@ -198,6 +200,14 @@
   .st-perf { flex-direction: column; align-items: flex-start; }
   .st-perf .perf-n { margin-left: 0; gap: 20px; }
 }
+/* Phones: the performance figures sit in a tidy 2 x 2 grid that fills the card */
+@media (max-width: 759.98px) {
+  .st-perf, .live .st-perf { gap: 16px; }
+  .st-perf h3 { font-size: 24px; }
+  .st-perf .perf-n, .live .st-perf .perf-n { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; width: 100%; border-radius: 14px; overflow: hidden; background: rgba(246, 245, 241, 0.12); }
+  .st-perf .perf-n div { padding: 12px 14px; background: var(--ink-900); font-size: 13px; }
+  .st-perf .perf-n b { margin-bottom: 4px; font-size: clamp(24px, 7.5vw, 30px); }
+}
 @media (min-width: 1024px) { .bd-vfill { display: none; } }
 html:not(.live) .bd-vfill { display: none; }
 
@@ -253,7 +263,12 @@ html:not(.live) .bd-vfill { display: none; }
   .live .ap4 { left: auto !important; right: 5% !important; top: 54% !important; }
   .live .ap5 { left: 4% !important; top: 50% !important; }
   .live .ap6 { left: auto !important; right: 4% !important; top: 78% !important; }
-  .live .an-words { position: absolute; bottom: 2%; margin: 0; font-size: 40vw; }
+  .live .an-words { position: absolute; bottom: 3%; margin: 0; font-size: 40vw; }
+}
+/* Phones: the drifting "at a glance" words are sized to read as words rather than giant cropped letters */
+@media (max-width: 759.98px) {
+  .live .an-words { bottom: 4%; font-size: 13vw; letter-spacing: -0.03em; filter: none; }
+  .an-words { font-size: 13vw; letter-spacing: -0.03em; }
 }
 
 /* Scene 8 · Ownership */
