@@ -51,8 +51,8 @@ export function Modules() {
             <div className="m-flow" aria-label="Sample deal figures"><span><b>34</b>Enquiries</span><span><b>21</b>Quotations</span><span><b>12</b>Work orders</span><span><b>9</b>Paid</span></div>
           </div>
         </article>
-        <p className="note">Figures on the cards are sample data.</p>
       </div>
+      <p className="note wrap m-note">Figures on the cards are sample data.</p>
       <div className="shared wrap">
         <p className="label">Shared by every module</p>
         <ul>

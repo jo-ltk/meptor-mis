@@ -279,7 +279,9 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
               { top: () => -mGeo().fy, left: () => -mGeo().fx, width: () => mGeo().pw, height: () => mGeo().ph, borderRadius: 0, duration: 0.5, ease: "power2.inOut" },
               0.04,
             )
-            .to(hks, { x: (i: number) => [-180, 180][i % 2], y: (i: number) => [160, -180][i % 2], rotation: (i: number) => [-12, 12][i % 2], opacity: 0, duration: 0.45, ease: "power2.in" }, 0.06)
+            .to(hks, { x: (i: number) => [-180, 180][i % 2], y: (i: number) => [160, -180][i % 2], rotation: (i: number) => [-12, 12][i % 2], duration: 0.45, ease: "power2.in" }, 0.06)
+            /* The cards fade early and fast, so no white sliver is left at the screen edges while the photo grows */
+            .to(hks, { opacity: 0, duration: 0.14, ease: "power1.out" }, 0.06)
             .to(blobM, { scale: 1.08, rotation: 36, duration: 0.34, ease: "power2.in" }, 0.66);
           return;
         }
@@ -589,8 +591,26 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           .to([l1, l2], { opacity: 0.28, duration: 0.25 }, lead + 0.3)
           .to(web, { opacity: 0, duration: 0.08 }, lead + 0.56)
           .to(wraps, { scale: 0, opacity: 0, duration: 0.08, stagger: 0.005 }, lead + 0.6)
-          .fromTo(l3, { scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: "back.out(2.2)" }, lead + 0.64)
-          .to({}, { duration: 0.14 });
+          .fromTo(l3, { scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: "back.out(2.2)" }, lead + 0.64);
+        /* Phones: once the tools have merged, the headline settles to the foot of the screen, so no empty
+           half-screen scrolls past before the first problem row */
+        const prH = q(".pr-h", prStage);
+        const one = q('[data-m="prone"]', prStage);
+        const oneCard = one ? q(".pr-one-card", one) : null;
+        const oneRows = one ? qa("li", one) : [];
+        if (one) gsap.set(one, { autoAlpha: 0 });
+        if (!desk && fits && prH) {
+          conv.to(prH, { y: () => Math.max(0, prStage.offsetHeight / 2 - prH.offsetHeight / 2 - 40), duration: 0.22, ease: "power2.inOut" }, lead + 0.86);
+          /* ...and the space it leaves fills with the payoff: the ten tools have become one workspace */
+          if (one && oneCard) {
+            conv
+              .to(one, { autoAlpha: 1, duration: 0.01 }, lead + 0.9)
+              .fromTo(oneCard, { y: 60, scale: 0.7, rotation: -4, opacity: 0 }, { y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.16, ease: "back.out(1.6)" }, lead + 0.9)
+              .fromTo(oneRows, { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.08, stagger: 0.025, ease: "power2.out" }, lead + 0.98);
+          }
+        } else {
+          conv.to({}, { duration: 0.14 });
+        }
 
         /* The four problem rows: words rain into place, then the highlight switches on */
         qa(".pr-row").forEach((row) => {
@@ -734,7 +754,24 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const titles = items.map((it) => q("h3", it)?.textContent || "");
         const cards = qa(".hrx-card", hr);
         const fills = qa(".hc-bar i, .hc-track i", hr);
-        const off = desk ? { x: 20, y: -20, s: 0.05 } : { x: 0, y: -15, s: 0.05 };
+        /* Deck, in the same style as the module cards: each record slides up from below and settles flat on top of
+           the pile while the ones beneath shrink back and darken; scrubbed, so it follows the scroll both ways */
+        const LIFT = desk ? 12 : 11;
+        gsap.set(cards, { transformOrigin: "50% 0%", x: 0, rotation: 0, "--shade": 0, zIndex: (i: number) => i + 1 });
+        gsap.set(cards.slice(1), { yPercent: 118, rotation: (i: number) => (i % 2 ? 2.4 : -2.4), opacity: 0 });
+        const deck = (tl: gsap.core.Timeline) => {
+          cards.forEach((c, i) => {
+            if (!i) return;
+            const at = 0.2 * (i - 1) + 0.1;
+            const len = 0.15;
+            tl.to(c, { yPercent: 0, rotation: 0, ease: "power2.out", duration: len }, at)
+              .to(c, { opacity: 1, ease: "none", duration: len * 0.4 }, at);
+            cards.slice(0, i).forEach((b, j) => {
+              const d = i - j;
+              tl.to(b, { y: -d * LIFT, scale: 1 - d * 0.06, "--shade": Math.min(0.5, d * 0.22), opacity: d > 2 ? 0 : 1, ease: "power1.inOut", duration: len }, at);
+            });
+          });
+        };
         let filled = false;
         const fill = () => {
           if (filled) return;
@@ -752,15 +789,6 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
             gsap.to(bar, { y: it.offsetTop, height: it.offsetHeight, opacity: 1, duration: first ? 0 : 0.55, ease: "expo.out", overwrite: "auto" });
             gsap.to(shot, { scale: 1 + k * 0.014, xPercent: -k * 0.7, duration: 1, ease: "power2.out", overwrite: "auto" });
           }
-          cards.forEach((c, i) => {
-            const d = i - k;
-            if (d < 0) {
-              gsap.to(c, { x: -40, y: -70, rotation: -7, scale: 0.92, opacity: 0, duration: first ? 0 : 0.5, ease: "power3.in", overwrite: "auto" });
-            } else {
-              gsap.set(c, { zIndex: 10 - d });
-              gsap.to(c, { x: d * off.x, y: d * off.y, scale: 1 - d * off.s, rotation: 0, opacity: d > 3 ? 0 : 1, duration: first ? 0 : 0.65, ease: "expo.out", overwrite: "auto" });
-            }
-          });
           setText(count, "0" + (k + 1));
           if (cap) {
             setText(cap, titles[k]);
@@ -774,6 +802,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
             scrollTrigger: { trigger: stage, start: "top top", end: "+=200%", pin: true, scrub: SCRUB, invalidateOnRefresh: true, onUpdate: (s: Self) => step(Math.min(4, Math.floor(s.progress * 5))) },
           });
           tl.fromTo(tray, { rotationY: -7, rotationX: 3, transformPerspective: 1800 }, { rotationY: 3, rotationX: -1.5, ease: "none", duration: 1 }, 0);
+          deck(tl);
         } else {
           gsap.fromTo(tray, { clipPath: "inset(6% 4% 6% 4% round 32px)" }, { clipPath: "inset(0% 0% 0% 0% round 32px)", ease: "none", scrollTrigger: { trigger: tray, start: "top 95%", end: "top 55%", scrub: 0.5 } });
           /* Phones: the tray holds still under the header while the deck peels, when the screen is tall enough */
@@ -785,6 +814,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
               : { trigger: tray, start: "top 70%", end: "bottom 30%", scrub: 0.45, onUpdate: (s: Self) => step(Math.min(4, Math.floor(s.progress * 5))) },
           });
           tl.fromTo(shot, { scale: 1 }, { scale: 1.04, ease: "none", duration: 1 }, 0);
+          deck(tl);
           rain(items, q('[data-m="hrindex"]', hr), { rotation: 0, y: -30 });
         }
         step(0);
@@ -802,7 +832,8 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const dT = q('[data-m="doct"]', bd);
         const dS = q('[data-m="docs"]', bd);
         const dA = q('[data-m="doca"]', bd);
-        const docs = sts.map((s) => [s.dataset.doc || "", s.dataset.docSub || "", s.dataset.docAmount || ""]);
+        /* Popup text per stage: data-doc* attributes, falling back to the stage title and its .doc chip */
+        const docs = sts.map((s) => [s.dataset.doc || q("h3", s)?.textContent || "", s.dataset.docSub || q(".doc", s)?.textContent || "", s.dataset.docAmount || ""]);
         const DOT = 14;
         let idx = -2;
         const light = (k: number, fwd: boolean) => {
@@ -816,6 +847,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           if (k >= 0 && sts[k] && prev > -2) gsap.fromTo(sts[k], { y: 0 }, { y: -10, duration: 0.22, ease: "power2.out", yoyo: true, repeat: 1, overwrite: "auto" });
           if (desk && k >= 0 && doc) {
             const d = docs[k];
+            if (!d[0] && !d[1]) return;
             setText(dT, d[0]);
             setText(dS, d[1]);
             setText(dA, d[2]);
@@ -926,6 +958,10 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           tl.to(world, { z: total, ease: "none", duration: 1 }, 0)
             .fromTo(words, { xPercent: 15 }, { xPercent: -55, ease: "none", duration: 1 }, 0)
             .to(head, { opacity: 0, y: -40, duration: 0.08 }, desk ? 0.9 : 0.3);
+          /* Phones: the panels start low, under the heading; once the heading fades the whole camera rises to the
+             middle of the screen, so no empty band is left at the top */
+          const cam = q(".an-cam", an);
+          if (!desk && cam) tl.fromTo(cam, { yPercent: 0 }, { yPercent: -17, duration: 0.14, ease: "power2.inOut" }, 0.28);
           aps.forEach((ap) => {
             const at = Math.max(0, Math.min(0.95, (-+(ap.dataset.z || 0) + 450) / total));
             tl.to(ap, { opacity: 0, duration: 0.04 }, at);

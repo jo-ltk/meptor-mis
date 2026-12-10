@@ -23,7 +23,7 @@ export function ShotFrame({ name, className, dataM, dataZ }: ShotFrameProps) {
         <em>{m.url}</em>
       </div>
       <div className="mp-shot-body">
-        <Image src={m.src} alt={m.alt} fill sizes="(min-width: 1024px) 60vw, 100vw" unoptimized={m.src.endsWith(".svg")} />
+        <Image src={m.src} alt={m.alt} fill sizes="(min-width: 1024px) 60vw, 100vw" unoptimized={m.src.endsWith(".svg") || ("raw" in m && m.raw)} />
       </div>
     </figure>
   );

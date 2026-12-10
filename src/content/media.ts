@@ -10,8 +10,8 @@ export const media = {
   hr: { src: "/images/module-hr.png", alt: "A professional on a call while reviewing plans at his desk", raw: true },
   business: { src: "/images/module-business.png", alt: "A thoughtful business professional in a bright office", raw: true },
   interview: { src: "/images/recruitment-handshake.png", alt: "A smiling candidate shaking hands after being placed", raw: true },
-  hrScreen: { src: "/images/screen-hr-services.svg", alt: "Meptor HR services screen with sample data", url: "app.yourcompany.com / hr-services" },
-  analyticsScreen: { src: "/images/screen-analytics.svg", alt: "Meptor analytics dashboard with sample data", url: "app.yourcompany.com / analytics" },
+  hrScreen: { src: "/images/screen-bd-dashboard.png", alt: "Meptor MIS business development dashboard showing invoiced versus collected and enquiry trend", url: "meptor-mis.vercel.app / business-development", raw: true },
+  analyticsScreen: { src: "/images/screen-dashboard.png", alt: "Meptor MIS dashboard showing income versus target and enquiry trend", url: "meptor-mis.vercel.app / dashboard", raw: true },
 } as const;
 
 export type MediaKey = keyof typeof media;
