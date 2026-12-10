@@ -572,7 +572,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const lead = seam ? 0.2 : 0;
         const conv = gsap.timeline({
           scrollTrigger: fits
-            ? { trigger: prStage, start: "top top", end: seam ? "+=145%" : desk ? "+=120%" : "+=90%", pin: true, scrub: SCRUB, invalidateOnRefresh: true, onUpdate: onConv }
+            ? { trigger: prStage, start: "top top", end: seam ? "+=145%" : desk ? "+=120%" : "+=130%", pin: true, scrub: SCRUB, invalidateOnRefresh: true, onUpdate: onConv }
             : { trigger: cloud, start: "top 62%", end: "bottom 18%", scrub: 0.5, invalidateOnRefresh: true, onUpdate: onConv },
         });
         if (lead) conv.to({}, { duration: lead }, 0);
@@ -592,25 +592,17 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           .to(web, { opacity: 0, duration: 0.08 }, lead + 0.56)
           .to(wraps, { scale: 0, opacity: 0, duration: 0.08, stagger: 0.005 }, lead + 0.6)
           .fromTo(l3, { scale: 0.3, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: "back.out(2.2)" }, lead + 0.64);
-        /* Phones: once the tools have merged, the headline settles to the foot of the screen, so no empty
-           half-screen scrolls past before the first problem row */
+        /* Phones: the tools merge in the centre, then the headline glides up under the label and the problem rows
+           (pulled up by .pr-tight) rise into the space below it, so no empty screen scrolls past */
         const prH = q(".pr-h", prStage);
-        const one = q('[data-m="prone"]', prStage);
-        const oneCard = one ? q(".pr-one-card", one) : null;
-        const oneRows = one ? qa("li", one) : [];
-        if (one) gsap.set(one, { autoAlpha: 0 });
-        if (!desk && fits && prH) {
-          conv.to(prH, { y: () => Math.max(0, prStage.offsetHeight / 2 - prH.offsetHeight / 2 - 40), duration: 0.22, ease: "power2.inOut" }, lead + 0.86);
-          /* ...and the space it leaves fills with the payoff: the ten tools have become one workspace */
-          if (one && oneCard) {
-            conv
-              .to(one, { autoAlpha: 1, duration: 0.01 }, lead + 0.9)
-              .fromTo(oneCard, { y: 60, scale: 0.7, rotation: -4, opacity: 0 }, { y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.16, ease: "back.out(1.6)" }, lead + 0.9)
-              .fromTo(oneRows, { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.08, stagger: 0.025, ease: "power2.out" }, lead + 0.98);
-          }
-        } else {
-          conv.to({}, { duration: 0.14 });
+        const prLabel = q(":scope > .label", prStage);
+        const prSec = prStage.closest("section");
+        if (!desk && fits && prSec && prH) {
+          prSec.classList.add("pr-tight");
+          offs.push(() => prSec.classList.remove("pr-tight"));
+          conv.to(prH, { y: () => (prLabel ? prLabel.offsetTop + prLabel.offsetHeight + 28 : 120) - prH.offsetTop, duration: 0.14, ease: "power2.inOut" }, lead + 0.74);
         }
+        conv.to({}, { duration: 0.14 });
 
         /* The four problem rows: words rain into place, then the highlight switches on */
         qa(".pr-row").forEach((row) => {

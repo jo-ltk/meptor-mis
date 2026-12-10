@@ -22,17 +22,6 @@ export function Problems() {
           <span className="chip-w" data-z="-800" style={{ left: "2%", top: "30%" }}><span className="chip-m"><span className="chip" data-r="-5" style={{ transform: "rotate(-5deg)" }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4h3l1.5 4-2 1.5a10 10 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 5 6a2 2 0 0 1 2-2z"></path></svg>Phone call logs<i className="chip-n" aria-hidden="true">9</i></span></span></span>
           <span className="chip-w" data-z="-750" style={{ left: "81%", top: "31%" }}><span className="chip-m"><span className="chip" data-r="6" style={{ transform: "rotate(6deg)" }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2"></rect><path d="M5 16V5a1 1 0 0 1 1-1h9"></path></svg>Retyped quotations<i className="chip-n" aria-hidden="true">5</i></span></span></span>
         </div>
-        <div className="pr-one wrap" aria-hidden="true" data-m="prone">
-          <div className="pr-one-card">
-            <p className="pr-one-top"><b>Meptor MIS</b><span>1 tool open</span></p>
-            <ul>
-              <li><i>01</i>Recruitment</li>
-              <li><i>02</i>HR services</li>
-              <li><i>03</i>Business development</li>
-              <li><i>04</i>Reports and income</li>
-            </ul>
-          </div>
-        </div>
         <p className="pr-hud wrap" aria-hidden="true" data-m="prhud"><span>Tools open</span><b data-m="prcount">10</b></p>
       </div>
       <div className="pr-list wrap">
