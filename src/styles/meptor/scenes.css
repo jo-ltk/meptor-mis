@@ -248,12 +248,12 @@ html:not(.live) .bd-vfill { display: none; }
 /* With motion on, phones fly through the panels like desktop: one pinned screen, panels at depth coming at the viewer
    (the grid above stays for reduced motion) */
 @media (max-width: 1023.98px) {
-  .live .an-stage { height: var(--stage); min-height: 600px; overflow: hidden; padding: 0; }
+  .live .an-stage { height: var(--stage); min-height: 520px; overflow: hidden; padding: 0; }
   .live .an-head { position: absolute; top: calc(var(--navh) + 28px); }
   .live .an-cam, .live .an-world { position: absolute; inset: 0; }
   .live .an-cam { perspective: 800px; perspective-origin: 50% 66%; }
   .live .an-world { display: block; margin: 0; padding: 0; }
-  .live .an-shot { position: absolute; left: 50%; top: 70%; width: min(88vw, 72vh); translate: -50% -50%; margin: 0; }
+  .live .an-shot { position: absolute; left: 50%; top: 70%; width: min(88vw, 72svh); translate: -50% -50%; margin: 0; }
   .live .ap { position: absolute; }
   .live .ap .mp-kpi { width: min(44vw, 230px); padding: 12px; }
   .live .ap .mp-kpi b { font-size: 24px; }

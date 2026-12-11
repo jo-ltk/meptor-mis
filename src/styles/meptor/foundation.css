@@ -184,6 +184,8 @@ html.lenis, html.lenis body { height: auto; }
      shrink or float over the page (the small viewport left a band of the next section showing below it) */
   .mp-page { --hh: max(100vh, 600px); }
   @supports (height: 100lvh) { .mp-page { --hh: max(100lvh, 600px); } }
+  /* Pinned scenes use the small viewport, so their bottom edge is never hidden behind Safari's toolbars */
+  @supports (height: 100svh) { html.live { --stage: 100svh; } }
   .hero-stage { padding-top: calc(var(--navh) + 26px + env(safe-area-inset-top, 0px)); }
   .hero-copy h1 { perspective: 700px; }
   .h3d, .live .h3d { font-size: min(16vw, 120px); white-space: normal; line-height: 0.9; --lz: 0.03em; }
@@ -247,7 +249,7 @@ html.lenis, html.lenis body { height: auto; }
   .chip svg { width: 28px; height: 28px; padding: 5px; }
   /* With motion on, phones get the desktop stage: one pinned screen, the tools scattered around the headline, so
      nothing is left behind as an empty block once they converge */
-  .live .pr-stage { height: var(--stage); min-height: 560px; overflow: hidden; display: grid; place-items: center; padding: 0; perspective: 800px; }
+  .live .pr-stage { height: var(--stage); min-height: 520px; overflow: hidden; display: grid; place-items: center; padding: 0; perspective: 800px; }
   .live .pr-stage > .label { position: absolute; top: calc(var(--navh) + 30px); margin: 0; }
   .live .pr-h { text-align: center; font-size: clamp(36px, 10vw, 72px); }
   .live .pr-cloud { position: absolute; inset: 0; display: block; margin: 0; }
