@@ -193,10 +193,12 @@ html.lenis, html.lenis body { height: auto; }
   .h-sub, .live .h-sub { font-size: clamp(24px, 6vw, 44px); }
   .hero-photo { min-height: 180px; padding-top: 24px; padding-bottom: 18px; }
   .hero-frame { aspect-ratio: auto; }
-  .hero-panel { bottom: clamp(28px, 7vw, 48px); }
-  .hero-panel-h, .live .hero-panel-h { font-size: min(15vw, 110px); }
+  /* The stage uses the large viewport, so lift the text by the part Safari's toolbars cover: it stays on screen */
+  .hero-panel { bottom: calc(clamp(24px, 6vw, 48px) + env(safe-area-inset-bottom, 0px)); }
+  @supports (height: 100svh) { .hero-panel { bottom: calc(clamp(24px, 6vw, 48px) + env(safe-area-inset-bottom, 0px) + (100lvh - 100svh)); } }
+  .hero-panel-h, .live .hero-panel-h { font-size: min(15vw, 9svh, 110px); }
   .hp-line { display: block; }
-  .hero-panel-t { font-size: 16px; }
+  .hero-panel-t { font-size: 15px; line-height: 1.45; }
 }
 
 /* Scene 2 · Problems */
