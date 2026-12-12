@@ -6,8 +6,10 @@ import {
   listUserOrganisations,
   OrganisationConflictError,
   resolveActiveOrganisation,
+  withOrganisationContext,
 } from "@/lib/organisation-context"
 import { rateLimitedResponse } from "@/lib/rate-limit"
+import { startOnboarding } from "@/lib/onboarding/service"
 import { getCurrentUser } from "@/lib/session"
 
 export async function GET() {
@@ -64,6 +66,11 @@ export async function POST(req: NextRequest) {
       entityId: organisation.organisationId,
       details: { name: organisation.name, slug: organisation.slug },
     }).catch(() => {})
+
+    // A brand-new organisation gets the guided setup. Best effort: without the marker it simply behaves like any existing organisation.
+    await withOrganisationContext(user.id, organisation.organisationId, (tx) => startOnboarding(tx, { organisationId: organisation.organisationId, userId: user.id })).catch((e) =>
+      console.error("[organisations] onboarding marker failed:", e instanceof Error ? e.name : "UnknownError"),
+    )
 
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation }, { status: 201 })

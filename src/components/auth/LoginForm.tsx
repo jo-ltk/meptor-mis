@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { gsap } from "gsap";
@@ -9,7 +9,7 @@ import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
-import { requestPasswordReset, signIn } from "@/lib/auth-adapter";
+import { googleErrorMessage, requestPasswordReset, signIn, signInWithGoogle } from "@/lib/auth-adapter";
 import { prefersReducedMotion } from "@/lib/motion/burst";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { siteConfig } from "@/config/site";
@@ -33,7 +33,9 @@ export function destinationFrom(next: string | null): string {
 
 /** Sign-in and password-reset views of the Login screen. */
 export function LoginForm() {
-  const dest = destinationFrom(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const dest = destinationFrom(params.get("next"));
+  const googleError = googleErrorMessage(params.get("error"));
   // A signed-in visitor has no use for the form. useSignedIn asks the server to validate the session, so an expired cookie cannot loop.
   const signedIn = useSignedIn();
   useEffect(() => {
@@ -46,11 +48,21 @@ export function LoginForm() {
   const [emailErr, setEmailErr] = useState("");
   const [passErr, setPassErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(googleError ?? "");
   const [statusOk, setStatusOk] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const first = useRef(true);
+
+  // First entrance, timed with the shell's curtain (moved here from AuthShell: animating before this form hydrated caused a
+  // hydration mismatch). Layout effect, so the fields are hidden before the first paint after hydration.
+  useLayoutEffect(() => {
+    if (prefersReducedMotion() || !formRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from(formRef.current!.querySelectorAll("[data-in]"), { y: 26, opacity: 0, duration: 1.1, ease: "expo.out", stagger: 0.06, delay: 0.6 });
+    }, formRef);
+    return () => ctx.revert();
+  }, []);
 
   // Re-play the small entrance when switching between sign-in and reset.
   useEffect(() => {
@@ -173,7 +185,29 @@ export function LoginForm() {
       </div>
       {siteConfig.googleSignIn && (
         <>
-          <Button className="g-btn" type="button" data-in="" onClick={() => { setStatus("Google sign-in opens here once your administrator has connected it."); setStatusOk(false); }}>
+          <Button
+            className="g-btn"
+            type="button"
+            data-in=""
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setStatus("");
+              try {
+                const r = await signInWithGoogle(dest);
+                // On success the browser is already on its way to Google; keep the button busy until it leaves.
+                if (!r.ok) {
+                  setStatus(r.message ?? "Google sign-in could not start.");
+                  setStatusOk(false);
+                  setBusy(false);
+                }
+              } catch {
+                setStatus("Something went wrong. Try again in a moment.");
+                setStatusOk(false);
+                setBusy(false);
+              }
+            }}
+          >
             <span className="g-mark" aria-hidden="true">G</span>
             Continue with Google
           </Button>

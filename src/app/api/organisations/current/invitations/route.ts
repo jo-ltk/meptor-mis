@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
+import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import {
@@ -13,6 +14,7 @@ import {
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { PermissionError, SessionEndedError } from "@/lib/session"
+import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
 
 function escapeHtml(value: string): string {
   return value
@@ -37,10 +39,16 @@ function handleError(err: unknown) {
   return NextResponse.json({ error: "Internal server error." }, { status: 500 })
 }
 
-export async function GET() {
+/** Newest invitations first (id breaks ties), at most 100 per page (default 50). `cursor` = the previous page's nextCursor. */
+export async function GET(request?: NextRequest) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
-    const invitations = await withActiveOrganisationContext(
+    const q = request?.nextUrl.searchParams ?? new URLSearchParams()
+    const pageSize = clampPageSize(q.get("limit"), 50, 100)
+    const rawCursor = q.get("cursor")
+    const cursor = rawCursor ? decodeCursor(rawCursor) : null
+    if (rawCursor && (!cursor || !/^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:?\d{2})?|Z)?$/.test(cursor.k))) return NextResponse.json({ error: "The page cursor is invalid. Reload the list." }, { status: 400 })
+    const rows = await withActiveOrganisationContext(
       user.id,
       membership.organisationId,
       (tx) =>
@@ -52,13 +60,18 @@ export async function GET() {
             status: organisationInvitations.status,
             expiresAt: organisationInvitations.expiresAt,
             createdAt: organisationInvitations.createdAt,
+            // Exact (microsecond) sort key for the cursor; a JS Date would round it to milliseconds.
+            sortKey: sql<string>`${organisationInvitations.createdAt}::text`,
           })
           .from(organisationInvitations)
-          .where(eq(organisationInvitations.organisationId, membership.organisationId))
-          .orderBy(desc(organisationInvitations.createdAt)),
+          .where(and(eq(organisationInvitations.organisationId, membership.organisationId), cursor ? sql`(${organisationInvitations.createdAt}, ${organisationInvitations.id}::text) < (${cursor.k}::timestamptz, ${cursor.id})` : undefined))
+          .orderBy(desc(organisationInvitations.createdAt), desc(sql`${organisationInvitations.id}::text`))
+          .limit(pageSize + 1),
     )
+    const page = splitCursorPage(rows, pageSize, (r) => r.sortKey, (r) => String(r.id))
+    const invitations = page.rows.map((r) => ({ id: r.id, email: r.email, role: r.role, status: r.status, expiresAt: r.expiresAt, createdAt: r.createdAt }))
 
-    return NextResponse.json({ invitations })
+    return NextResponse.json({ invitations, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (err) {
     return handleError(err)
   }
@@ -108,15 +121,17 @@ export async function POST(req: NextRequest) {
     const rawToken = randomBytes(32).toString("hex")
     const tokenHash = hashToken(rawToken)
 
-    const result = await withActiveOrganisationContext(user.id, membership.organisationId, (tx) =>
-      createOrganisationInvitation(tx, {
+    const result = await withActiveOrganisationContext(user.id, membership.organisationId, async (tx) => {
+      // Licence: refuse to grow the team past the licensed user limit (a no-op unless licence enforcement is on).
+      await assertSeatAvailable(tx, user, membership.organisationId)
+      return createOrganisationInvitation(tx, {
         organisationId: membership.organisationId,
         invitedByUserId: user.id,
         email,
         role,
         tokenHash,
-      }),
-    )
+      })
+    })
 
     if ("conflict" in result) {
       return NextResponse.json({ error: result.conflict }, { status: 409 })

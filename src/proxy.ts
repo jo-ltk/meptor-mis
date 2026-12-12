@@ -10,7 +10,7 @@ import { getSessionCookie } from "better-auth/cookies"
 import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 
-/** "/" is matched exactly; everything else here is a path prefix. */
+/** "/" is matched exactly; everything else here is a path prefix. Most of these never reach the proxy (see config.matcher). */
 const PUBLIC = ["/login", "/request-demo", "/get-started", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
 /** Public endpoints that still get the cross-site mutation check (the others verify their own origin or signature). */
 const PUBLIC_CHECKED = ["/api/demo-request"]
@@ -38,6 +38,19 @@ export function proxy(request: NextRequest) {
   return NextResponse.next()
 }
 
+/**
+ * The proxy runs on the Node.js runtime, so on Vercel every matched request is a Fluid function invocation (billed Active CPU).
+ * Paths the proxy would only pass through are therefore left out of the matcher, so they are served straight from the CDN:
+ * - the PUBLIC paths above (the marketing pages and /login* are prerendered static HTML; /setup and the public API routes do their
+ *   own checks). /api/demo-request is NOT excluded: it still needs the cross-site check below.
+ * - "/" itself, and static files outside /api (robots.txt, images, fonts, …).
+ * Vercel also tests the matcher against the RSC forms of a path (/login.rsc, /login.segments/…, "/" as /index.rsc), so each
+ * excluded page ends at "/", end of path, or one of those suffixes; "/loginx" and "/dashboard.rsc" still match.
+ * Everything else, including every /api route not listed and any new page, still runs the proxy (deny by default).
+ * Keep this list in step with PUBLIC (tests/proxy-matcher.test.ts checks both). The value must stay a literal: Next reads it at build time.
+ */
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2)$).*)"],
+  matcher: [
+    "/((?!$|index(?:\\.rsc$|\\.segments/)|(?:login|request-demo|get-started|setup|api/auth|api/storage/local|api/webhooks/razorpay)(?:/|$|\\.rsc$|\\.segments/|\\.json$)|_next/static|_next/image|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff2?|ttf|otf|txt|xml|webmanifest|map)$).*)",
+  ],
 }

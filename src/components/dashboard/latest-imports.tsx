@@ -25,7 +25,7 @@ export function LatestImports({ imports, today, timeZone, canImport }: { imports
       {/* Phones: the history button drops below the description instead of squeezing it. */}
       <CardHeader className="max-sm:grid-cols-1!">
         <CardTitle>Latest imports</CardTitle>
-        <CardDescription>The newest saved file for each data type – the reports above are built from these.</CardDescription>
+        <CardDescription>The newest saved file for each data type – the reports are built from these.</CardDescription>
         <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/dashboard/imports/history" />}>
             Import history

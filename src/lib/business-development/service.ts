@@ -8,7 +8,8 @@ import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
-import { PermissionError, SessionEndedError, getCurrentUser, getRequestUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
+import { ModuleDisabledError, PermissionError, SessionEndedError, getCurrentUser, getRequestUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 import { getSettings } from "@/lib/settings"
 import { buildInvoiceDocument } from "./invoice-document"
 import { builtInInvoiceLogo } from "./brand-logo"
@@ -46,9 +47,14 @@ const audit = (tx: Tx, actor: { id: string; email: string }, action: string, ent
 const verifiedUser = new AsyncLocalStorage<CurrentUser>()
 function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
   return async (...args: A): Promise<R> => {
+    const nested = verifiedUser.getStore() !== undefined
     const user = verifiedUser.getStore() ?? getRequestUser() ?? (await getCurrentUser())
     if (!user) throw new SessionEndedError() // API routes answer 401 (not 403) when the session is gone
-    return verifiedUser.run(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, () => fn(...args)))
+    return verifiedUser.run(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+      // Organisation module switch. Inside this wrapper requirePermission below only checks the role, so the switch is enforced once here, at entry.
+      if (!nested && !(await isModuleEnabledFor(user, "business-development"))) throw new ModuleDisabledError("business-development")
+      return fn(...args)
+    }))
   }
 }
 

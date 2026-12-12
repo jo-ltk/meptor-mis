@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { DatabaseIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -14,7 +13,6 @@ import { runLocalBackupAction } from "./actions"
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
 export function BackupNow({ storageAvailable }: { storageAvailable: boolean }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   // Off by default: downloading every uploaded file from Supabase Storage must be a deliberate choice.
   const [includeStorage, setIncludeStorage] = useState(false)
@@ -30,7 +28,6 @@ export function BackupNow({ storageAvailable }: { storageAvailable: boolean }) {
     if (r.ok) {
       setResult(r.data)
       toast.success("Backup saved")
-      router.refresh()
     } else {
       setError(r.error)
       toast.error("Backup failed")

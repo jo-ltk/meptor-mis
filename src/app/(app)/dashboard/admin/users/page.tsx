@@ -1,19 +1,19 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import { asc } from "drizzle-orm"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { SettingsNav } from "@/components/settings/settings-nav"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
+import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/permissions"
 import { getSettings } from "@/lib/settings"
-import * as s from "@/db/schema"
-import { isRole, ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
-import { AddUserDialog, UsersTable } from "./users-client"
+import { roleMatrix } from "@/lib/team/permission-catalog"
+import { listTeam } from "@/lib/team/service"
+import { AddUserDialog, TeamTable, type TeamRow } from "./users-client"
 
-export const metadata: Metadata = { title: "User management" }
+export const metadata: Metadata = { title: "Team & permissions" }
 
 export default function UsersPage() {
   return (
@@ -25,47 +25,61 @@ export default function UsersPage() {
 
 async function Content() {
   const me = await requirePage("users:manage")
-  const [settings, users] = await withActiveOrganisationContext(me.id, me.activeOrganisationId, (tx) => Promise.all([
-    getSettings(tx), tx.select().from(s.user).orderBy(asc(s.user.name)),
-  ]))
+  const active = await resolveActiveOrganisation(me.id, me.activeOrganisationId)
+  if (!active) return null
+  const [settings, team] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) => [await getSettings(tx), await listTeam(tx, active.organisationId)] as const)
+
+  const rows: TeamRow[] = [
+    ...team.members.map((m): TeamRow => ({ kind: "member", id: m.memberId, userId: m.userId, name: m.name, email: m.email, role: m.role, status: m.active ? "active" : "deactivated", at: m.joinedAt, isMe: m.userId === me.id })),
+    ...team.invitations.map((i): TeamRow => ({ kind: "invitation", id: i.id, name: i.email, email: "Invitation sent", role: i.role, status: i.status, at: i.createdAt, isMe: false })),
+  ]
+  const pending = team.invitations.filter((i) => i.status === "pending").length
+  const deactivated = team.members.filter((m) => !m.active).length
+
   return (
     <PageContainer>
       <PageHero
         eyebrow={formatLongDate(todayFn(settings.timeZone))}
-        title="User management"
+        title="Team & permissions"
         chips={
           <>
-            <HeroChip label="Users" value={users.length.toLocaleString("en-IN")} />
-            <HeroChip label="Active" value={users.filter((u) => !u.banned).length.toLocaleString("en-IN")} tone="success" />
-            {users.some((u) => u.banned) && <HeroChip label="Deactivated" value={users.filter((u) => u.banned).length.toLocaleString("en-IN")} />}
+            <HeroChip label="Members" value={team.members.length.toLocaleString("en-IN")} />
+            {pending > 0 && <HeroChip label="Invited" value={pending.toLocaleString("en-IN")} tone="warning" />}
+            {deactivated > 0 && <HeroChip label="Deactivated" value={deactivated.toLocaleString("en-IN")} />}
+            <HeroChip label={active.name} />
           </>
         }
         action={<AddUserDialog />}
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">Add people, choose what they can do and deactivate accounts that are no longer needed.</p>
-      <div className="grid gap-4 md:grid-cols-3">
-        {ROLES.map((r) => (
-          <Card key={r}>
-            <CardHeader>
-              <CardTitle>{ROLE_LABEL[r]}</CardTitle>
-              <CardDescription>{ROLE_DESCRIPTION[r]}</CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
+      <SettingsNav current="users" />
+      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
+        People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to everyone, whatever their role.
+      </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
-          <UsersTable
-            data={users.map((u) => ({
-              id: u.id,
-              name: u.name,
-              email: u.email,
-              role: isRole(u.role) ? u.role : "viewer",
-              active: !u.banned,
-              createdAt: u.createdAt.toISOString(),
-              isMe: u.id === me.id,
-            }))}
-          />
+        <TeamTable data={rows} viewer={{ role: active.role, userId: me.id }} />
       </div>
+      <details className="group rounded-xl border bg-card shadow-card">
+        <summary className="cursor-pointer select-none rounded-xl p-5 text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">What each role can do</summary>
+        <div className="grid gap-4 border-t p-5 md:grid-cols-2 xl:grid-cols-4">
+          {roleMatrix().map(({ role, groups }) => (
+            <section key={role} aria-label={ROLE_LABEL[role]} className="min-w-0 space-y-2">
+              <h3 className="text-label font-semibold">{ROLE_LABEL[role]}</h3>
+              <p className="text-body-sm text-muted-foreground">{ROLE_DESCRIPTION[role]}</p>
+              {groups.map((g) => (
+                <div key={g.title}>
+                  <div className="text-xs font-medium text-muted-foreground">{g.title}</div>
+                  {g.granted.length ? (
+                    <ul className="list-disc pl-4 text-body-sm">{g.granted.map((x) => <li key={x}>{x}</li>)}</ul>
+                  ) : (
+                    <p className="text-body-sm text-muted-foreground">No access</p>
+                  )}
+                </div>
+              ))}
+              {role === "admin" && <p className="text-xs text-muted-foreground">An Owner has everything an Administrator has, plus deleting the organisation. Only an Owner can appoint or change another Owner.</p>}
+            </section>
+          ))}
+        </div>
+      </details>
     </PageContainer>
   )
 }

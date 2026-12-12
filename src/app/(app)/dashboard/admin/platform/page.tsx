@@ -1,7 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
-import { Building2, CreditCard, Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
+import { useEffect, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
+import { Building2, CreditCard, Loader2, Mail, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,60 +25,54 @@ export default function PlatformAdminPage() {
   const [orgs, setOrgs] = useState<PlatformOrg[]>([])
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const res = await fetch("/api/platform/organisations")
-      if (res.status === 401 || res.status === 403) {
-        setDenied(true)
-        setLoading(false)
-        return
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+
+  type OrgPage = { organisations?: PlatformOrg[]; nextCursor?: string | null }
+
+  // First page on mount (newest first, 50 per page). Aborted on unmount so a late response never updates a closed screen.
+  useEffect(() => {
+    const ctrl = new AbortController()
+    ;(async () => {
+      const r = await apiRequest<OrgPage>("/platform/organisations", { signal: ctrl.signal })
+      if (!r.ok && r.aborted) return
+      if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
+      else if (!r.ok) setError(r.error)
+      else {
+        setOrgs(r.data.organisations ?? [])
+        setNextCursor(r.data.nextCursor ?? null)
       }
-      const data = (await res.json()) as { organisations?: PlatformOrg[]; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to load organisations.")
-      } else {
-        setOrgs(data.organisations ?? [])
-      }
-    } catch {
-      setError("Network error while loading platform organisations.")
-    } finally {
       setLoading(false)
-    }
+    })()
+    return () => ctrl.abort()
   }, [])
 
-  useEffect(() => {
-    let active = true
-    ;(async () => {
-      if (active) await load()
-    })()
-    return () => {
-      active = false
+  async function loadMore() {
+    if (!nextCursor) return
+    setLoadingMore(true)
+    const r = await apiRequest<OrgPage>("/platform/organisations", { query: { cursor: nextCursor } })
+    setLoadingMore(false)
+    if (!r.ok) {
+      setError(r.error)
+      return
     }
-  }, [load])
+    setOrgs((cur) => [...cur, ...(r.data.organisations ?? [])])
+    setNextCursor(r.data.nextCursor ?? null)
+  }
 
   async function toggleStatus(org: PlatformOrg) {
     const nextStatus = org.status === "active" ? "suspended" : "active"
     if (!window.confirm(`${nextStatus === "suspended" ? "Suspend" : "Activate"} ${org.name}?`)) return
     setUpdatingId(org.id)
     setError(null)
-    try {
-      const res = await fetch(`/api/platform/organisations/${org.id}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to update status.")
-      } else {
-        await load()
-      }
-    } catch {
-      setError("Network error while updating status.")
-    } finally {
-      setUpdatingId(null)
+    const r = await apiRequest<{ organisation?: { status?: string } }>(`/platform/organisations/${encodeURIComponent(org.id)}/status`, { method: "PATCH", body: { status: nextStatus } })
+    setUpdatingId(null)
+    if (!r.ok) {
+      setError(r.error)
+      return
     }
+    // Update the one row from the server's answer instead of reloading every page of organisations.
+    setOrgs((cur) => cur.map((o) => (o.id === org.id ? { ...o, status: r.data.organisation?.status ?? nextStatus } : o)))
   }
 
   if (loading) {
@@ -132,11 +127,23 @@ export default function PlatformAdminPage() {
             Billing
           </Button>
         </Link>
+        <Link href="/dashboard/admin/platform/licences">
+          <Button variant="outline">
+            <ShieldCheck className="mr-2 h-4 w-4" />
+            Licences
+          </Button>
+        </Link>
+        <Link href="/dashboard/admin/platform/demo-requests">
+          <Button variant="outline">
+            <Mail className="mr-2 h-4 w-4" />
+            Demo requests
+          </Button>
+        </Link>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Organisations ({orgs.length})</CardTitle>
+          <CardTitle>Organisations ({orgs.length}{nextCursor ? "+" : ""})</CardTitle>
           <CardDescription>Suspending an organisation immediately blocks active sessions.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -169,6 +176,13 @@ export default function PlatformAdminPage() {
               </div>
             ))}
           </div>
+          {nextCursor && (
+            <div className="mt-4 flex justify-center">
+              <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

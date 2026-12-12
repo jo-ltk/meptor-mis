@@ -2,18 +2,23 @@
  * Platform administration API for billing invoices.
  * Uses narrow SECURITY DEFINER platform function (0029) which independently verifies platform-admin identity.
  */
-import { NextRequest, NextResponse } from "next/server"
-import { requirePlatformAdmin, listPlatformInvoices } from "@/lib/platform-admin"
+import { connection, NextRequest, NextResponse } from "next/server"
+import { InvalidCursorError, requirePlatformAdmin, listPlatformInvoices } from "@/lib/platform-admin"
 
 export async function GET(request: NextRequest) {
+  // Per-request (platform administrator session): stop build-time prerendering before any work.
+  await connection()
   try {
     const admin = await requirePlatformAdmin()
     const searchParams = request.nextUrl.searchParams
-    const rows = await listPlatformInvoices(admin.id, {
+    // Newest first, at most 100 per page (default 50); `cursor` comes from the previous page's nextCursor.
+    const page = await listPlatformInvoices(admin.id, {
       search: searchParams.get("search"),
       status: searchParams.get("status"),
+      cursor: searchParams.get("cursor"),
+      limit: searchParams.get("limit"),
     })
-    const invoices = rows.map((r) => ({
+    const invoices = page.rows.map((r) => ({
       id: r["id"],
       organisationId: r["organisation_id"],
       organisationName: r["organisation_name"],
@@ -33,8 +38,9 @@ export async function GET(request: NextRequest) {
       paidAt: r["paid_at"],
       createdAt: r["created_at"],
     }))
-    return NextResponse.json({ invoices })
+    return NextResponse.json({ invoices, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {
+    if (error instanceof InvalidCursorError) return NextResponse.json({ error: error.message }, { status: 400 })
     if (error instanceof Error && error.message.includes("Platform administrator")) {
       return NextResponse.json({ error: error.message }, { status: 403 })
     }

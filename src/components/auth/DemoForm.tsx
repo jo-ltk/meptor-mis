@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@ui-sdk/react/button";
@@ -78,7 +78,8 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
   const [errs, setErrs] = useState({ name: "", email: "", company: "" });
   const [mods, setMods] = useState<Mods>({ rec: true, hr: false, bd: false });
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<null | { delivered: boolean; what: string; first: string }>(null);
+  const submissionId = useRef("");
+  const [done, setDone] = useState<null | { emailStatus: "pending" | "sending" | "sent" | "failed"; what: string; first: string }>(null);
   const [error, setError] = useState("");
 
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
@@ -97,19 +98,22 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
     setErrs(next);
     setError("");
     if (next.name || next.email || next.company) return;
+    const form = e.currentTarget as HTMLFormElement;
+    const website = (form.elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
     setBusy(true);
     try {
+      submissionId.current ||= crypto.randomUUID();
       const res = await fetch("/api/demo-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intent, ...f, modules: mods }),
+        body: JSON.stringify({ submissionId: submissionId.current, intent, ...f, modules: mods, website }),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; delivered?: boolean; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; emailStatus?: "pending" | "sending" | "sent" | "failed"; error?: string };
       if (!res.ok || !data.ok) {
         setError(data.error ?? "We could not send your request. Please try again.");
         return;
       }
-      setDone({ delivered: !!data.delivered, what: buy ? "licence request" : "demo request", first: f.name.trim().split(/\s+/)[0] || "there" });
+      setDone({ emailStatus: data.emailStatus ?? "pending", what: buy ? "licence request" : "demo request", first: f.name.trim().split(/\s+/)[0] || "there" });
     } catch {
       setError("We could not reach the server. Check your connection and try again.");
     } finally {
@@ -119,18 +123,18 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
 
   if (done) {
     return (
-      <div className="form done" role="status">
+      <div className="form done done-confirmed" role="status">
         <span className="done-tick">
           <Icon name="check" size={28} />
         </span>
         <h1 className="form-h">Thanks, {done.first}.</h1>
         <p className="form-sub">
-          {done.delivered
-            ? `We have received your ${done.what} and will reply to you shortly.`
-            : `Your ${done.what} is ready, but this site is not connected to email or a CRM yet, so nothing was sent. Set DEMO_REQUEST_WEBHOOK_URL to deliver requests.`}
+          {done.emailStatus === "sent"
+            ? `Your ${done.what} is saved, and our team has been notified. We will follow up shortly.`
+            : `Your ${done.what} is saved. The email notification to our team is pending, and we will follow up using the details you provided.`}
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          <Link className="mp-btn mp-btn--ink mp-btn--plain" href={siteConfig.routes.home} onClick={leave}>
+          <Link className="mp-btn mp-btn--primary mp-btn--plain" href={siteConfig.routes.home} onClick={leave}>
             Back to the site
           </Link>
           <Button
@@ -138,6 +142,7 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
             type="button"
             onClick={() => {
               setDone(null);
+              submissionId.current = "";
               setF({ name: "", email: "", phone: "", company: "", size: "", msg: "" });
             }}
           >
@@ -214,6 +219,10 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
         <FieldLabel>Anything we should know? {optional}</FieldLabel>
         <Textarea value={f.msg} onValueChange={(v) => set("msg")({ target: { value: v } })} />
       </Field>
+      <div className="form-honeypot" aria-hidden="true">
+        <label htmlFor="demo-website">Website</label>
+        <input id="demo-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+      </div>
       <Button className="mp-btn mp-btn--primary submit" type="submit" data-in="" disabled={busy} style={{ justifyContent: "space-between", paddingLeft: 24 }}>
         <span>{busy ? "Sending" : buy ? "Request my licence" : "Send request"}</span>
         <span className="mp-disc"><Icon name="arrow-up-right" /></span>

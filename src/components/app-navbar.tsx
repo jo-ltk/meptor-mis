@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   BriefcaseBusinessIcon,
+  HandshakeIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -51,6 +52,7 @@ import { buttonClass, FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
+import { MODULE_IDS, type ModuleId } from "@/lib/modules/registry"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand-mark"
@@ -63,6 +65,7 @@ type Area = NavModule | "admin" | "account"
 const AREA_LABEL: Record<Area, string> = { ...MODULE_LABEL, admin: "Administration", account: "Account" }
 const AREA_ICON: Record<Area, LucideIcon> = {
   recruitment: UsersIcon,
+  "hr-services": HandshakeIcon,
   "business-development": BriefcaseBusinessIcon,
   admin: ShieldIcon,
   account: CircleUserRoundIcon,
@@ -175,14 +178,14 @@ function timeAgo(at: number) {
  */
 const noSubscribe = () => () => {}
 
-export function AppNavbar({ user, demoRole = null, profile = "full" }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile }) {
+export function AppNavbar({ user, demoRole = null, profile = "full", enabledModules }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile; enabledModules?: readonly ModuleId[] }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false)
   const recent = useRecentPages(recentKey(user.email))
   const pathname = usePathname()
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
-  const actions = actionsForRole(user.role, profile)
+  const actions = actionsForRole(user.role, profile, enabledModules)
   return (
     <header
       data-slot="app-navbar"
@@ -197,7 +200,7 @@ export function AppNavbar({ user, demoRole = null, profile = "full" }: { user: N
           <Breadcrumb />
         </div>
         <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
-          <SearchPalette role={user.role} profile={profile} actions={actions} recent={others} />
+          <SearchPalette role={user.role} profile={profile} enabledModules={enabledModules} actions={actions} recent={others} />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
@@ -274,11 +277,11 @@ function AreaTag({ area }: { area: Area }) {
 }
 
 /** One search box for the whole app: type a name, phone or company and pick where to look. Also runs quick actions. */
-function SearchPalette({ role, profile, actions, recent }: { role: Role; profile: ClientProfile; actions: NavAction[]; recent: RecentPage[] }) {
+function SearchPalette({ role, profile, enabledModules, actions, recent }: { role: Role; profile: ClientProfile; enabledModules?: readonly ModuleId[]; actions: NavAction[]; recent: RecentPage[] }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const targets = searchTargetsForRole(role, profile)
+  const targets = searchTargetsForRole(role, profile, enabledModules)
   const q = query.trim()
 
   const run = (value: string) => {
@@ -406,7 +409,7 @@ function SearchPalette({ role, profile, actions, recent }: { role: Role; profile
 /** "+ New": start a record from anywhere, grouped by module. Hidden for roles that cannot create anything. */
 function CreateMenu({ actions }: { actions: NavAction[] }) {
   if (!actions.length) return null
-  const groups = (["recruitment", "business-development"] as const)
+  const groups = MODULE_IDS
     .map((module) => ({ module, items: actions.filter((a) => a.module === module) }))
     .filter((g) => g.items.length > 0)
   return (
@@ -539,7 +542,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
     const ok = await confirmDialog({ title: "Sign out of Meptor MIS?", description: "You will need to sign in again to continue.", confirmLabel: "Sign out" })
     if (!ok) return
     await authClient.signOut()
-    window.location.assign("/")
+    router.replace("/")
   }
   return (
     <Menu onAction={(value) => value === "sign-out" && void signOut()}>

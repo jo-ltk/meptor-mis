@@ -5,6 +5,10 @@
  * Stage baseline = the Frappe MIS pipeline (frappe-hr/apps/meptor_mis/meptor_mis/pipeline.py) and the
  * Weekly Update Sheet rows (SHEET_ROWS). Kept 1:1 – no stage was removed or merged.
  */
+import { DEFAULT_DASHBOARD, type DashboardConfig } from "@/lib/dashboard/registry"
+import { DEFAULT_BRANDING, type Branding } from "@/lib/branding/model"
+import { DEFAULT_MODULES, type ModulesConfig } from "@/lib/modules/config"
+import { DEFAULT_COMPANY, LEGACY_ONBOARDING, type CompanyProfile, type OnboardingState } from "@/lib/onboarding/model"
 import type { LeadType, LookupList, Platform, StageCategory } from "@/lib/domain"
 
 export type DefaultStage = {
@@ -134,6 +138,16 @@ export type AppSettings = {
   maxImportRows: number
   overdueIncludesOnHold: boolean
   invoiceIssuer: InvoiceIssuer
+  /** Organisation identity, colours, theme and layout preferences (see src/lib/branding). */
+  branding: Branding
+  /** Which optional business modules the organisation has switched on (see src/lib/modules). */
+  modules: ModulesConfig
+  /** Organisation default dashboard arrangement (src/lib/dashboard). Per-user choices live in dashboard_preferences. */
+  dashboard: DashboardConfig
+  /** Company profile fields collected by onboarding (see src/lib/onboarding). */
+  company: CompanyProfile
+  /** Onboarding progress. No stored row = a legacy organisation, which counts as completed. */
+  onboarding: OnboardingState
 }
 
 /** Sender ("from") details and payment instructions printed on Business Development invoice PDFs. Empty fields are omitted. */
@@ -190,4 +204,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxImportRows: 20000,
   overdueIncludesOnHold: true,
   invoiceIssuer: DEFAULT_INVOICE_ISSUER,
+  branding: DEFAULT_BRANDING,
+  modules: DEFAULT_MODULES,
+  dashboard: DEFAULT_DASHBOARD,
+  company: DEFAULT_COMPANY,
+  onboarding: LEGACY_ONBOARDING,
 }

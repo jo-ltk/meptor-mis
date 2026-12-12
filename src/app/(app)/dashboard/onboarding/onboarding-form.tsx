@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { Building2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,6 +18,7 @@ function toSlug(value: string): string {
 }
 
 export function OnboardingForm() {
+  const router = useRouter()
   const [name, setName] = useState("")
   const [slug, setSlug] = useState("")
   const [slugTouched, setSlugTouched] = useState(false)
@@ -48,7 +50,8 @@ export function OnboardingForm() {
         setSubmitting(false)
         return
       }
-      window.location.assign("/dashboard")
+      router.replace("/dashboard/onboarding")
+      router.refresh()
     } catch {
       setError("Network error while creating organisation.")
       setSubmitting(false)

@@ -46,7 +46,7 @@ type Detail = Extract<Awaited<ReturnType<typeof getLeadDetail>>, { ok: true }>["
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
-export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false, initialSearch }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean; initialSearch?: string }) {
+export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean }) {
   const router = useRouter()
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)

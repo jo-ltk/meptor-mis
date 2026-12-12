@@ -13,11 +13,6 @@
 import { describe, it, beforeAll, afterAll } from "vitest"
 
 describe.skip("Billing RLS Tenant Isolation", () => {
-  let orgA: string
-  let orgB: string
-  let orgASubscriptionId: string
-  let orgBSubscriptionId: string
-
   beforeAll(async () => {
     // Set up test organisations and billing data
     // This would require a test database setup

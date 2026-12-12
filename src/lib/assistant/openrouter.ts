@@ -97,6 +97,8 @@ async function post(body: Record<string, unknown>, opts: CallOptions, defaultTim
     return await postOnce(body, opts, defaultTimeout)
   } catch (e) {
     if (opts.signal?.aborted || !(e instanceof OpenRouterError) || !RETRYABLE.includes(e.kind)) throw e
+    // Our own deadline fired (no HTTP status): the full time budget is spent, and a retry would hold the function open as long again.
+    if (e.kind === "timeout" && e.status === undefined) throw e
     const delay = Number(process.env.OPENROUTER_RETRY_DELAY_MS ?? 2000)
     await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5))
     if (opts.signal?.aborted) throw e

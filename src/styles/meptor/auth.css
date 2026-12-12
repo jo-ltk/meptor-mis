@@ -71,6 +71,12 @@
 .expect li small { color: rgba(241, 240, 234, 0.78); font: 400 15px/1.45 var(--font-text); }
 .done { display: grid; gap: 16px; justify-items: start; }
 .done-tick { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--signal-300); }
+.done-confirmed { width: min(520px, 100%); padding: clamp(24px, 5vw, 48px); border: 1px solid var(--line); border-top: 5px solid var(--cobalt-500); border-radius: var(--radius-md); background: var(--surface-100); box-shadow: var(--shadow-edge); }
+.done-confirmed .done-tick { color: var(--on-signal); }
+html.dark .app-shell:has(.done-confirmed), html.dark .app-shell:has(.done-confirmed) .main-col { background: #0d1411; color: var(--on-forest); }
+html.dark .done-confirmed { border-color: rgba(241, 240, 234, 0.16); border-top-color: var(--cobalt-500); background: var(--forest-900); color: var(--on-forest); }
+html.dark .done-confirmed .form-sub { color: rgba(241, 240, 234, 0.8); }
+.form-honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .curtain { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); pointer-events: none; visibility: hidden; }
 .curtain.is-on { visibility: visible; }
 .curtain i { transform: scaleY(0); transform-origin: 50% 0%; }

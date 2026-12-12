@@ -50,3 +50,8 @@ export function isRole(v: unknown): v is Role {
 export function can(role: string | null | undefined, permission: Permission): boolean {
   return isRole(role) && GRANTS[role].includes(permission)
 }
+
+/** The permissions a role holds (read-only view of the one grant table above, for the role reference on the team page). */
+export function permissionsForRole(role: Role): readonly Permission[] {
+  return GRANTS[role]
+}

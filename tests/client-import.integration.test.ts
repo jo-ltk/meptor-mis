@@ -15,7 +15,7 @@ import { commitBatch, stageImport } from "@/lib/imports/service"
 import { clientDashboard, hrServiceStatus, targetProgress } from "@/lib/reporting/client"
 import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { sha256 } from "@/lib/storage"
-import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
+import { ensureTestOrganisation, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let db: Db

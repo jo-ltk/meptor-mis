@@ -1,8 +1,13 @@
-/** Download the rows that were not imported (errors, duplicates, undecided) with the reasons, as Excel. */
+/**
+ * Download the rows that were not imported (errors, duplicates, undecided) with the reasons, as Excel.
+ * The workbook holds the raw cells of the uploaded file (names, phone numbers, e-mails, fees), so it needs the same
+ * permission as downloading the original file: imports:manage. Viewing reports does not grant raw import data.
+ */
 import { and, asc, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
+import { audit } from "@/lib/audit"
 import { fileResponse, toXlsx } from "@/lib/export"
 import { requirePermission } from "@/lib/session"
 import { withUserContext } from "@/db/rls"
@@ -11,7 +16,7 @@ import type { Tx } from "@/db"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requirePermission("reports:view")
+    const user = await requirePermission("imports:manage")
     const membership = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
     if (!membership) {
       return Response.json({ error: "No active organisation membership found for this user." }, { status: 403 })
@@ -22,7 +27,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     // Use withUserContext with the explicitly resolved organisation ID to force a fresh transaction.
     // This ensures we don't nest transactions on PGlite's single connection, which was causing the hang.
     const result = await withUserContext(user.id, membership.organisationId, async (tx: Tx) => {
-    const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, id))
+    // Organisation filter on top of RLS: a batch id from another organisation is simply "not found".
+    const [batch] = await tx.select().from(s.importBatches).where(and(eq(s.importBatches.id, id), eq(s.importBatches.organisationId, membership.organisationId)))
     if (!batch) return Response.json({ error: "Import not found." }, { status: 404 })
     const rows = await tx
       .select()
@@ -47,6 +53,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         .join(" | "),
       ...Object.fromEntries(headers.map((h) => [`c:${h}`, r.raw[h] ?? null])),
     }))
+    // Recorded inside the verified organisation transaction (audit rows are RLS-protected), like the original-file download.
+    await audit({ userId: user.id, userEmail: user.email, organisationId: membership.organisationId, action: "import.download_rejected_rows", entity: "import_batch", entityId: id }, tx)
     return { sheets: [{ name: "Rows not imported", columns, rows: data }], filename: `${batch.originalFilename.replace(/\.(xlsx|csv)$/i, "")} - rows not imported.xlsx` }
     })
     // Build the workbook after the verified transaction closes so ExcelJS does not hold a pooled connection.

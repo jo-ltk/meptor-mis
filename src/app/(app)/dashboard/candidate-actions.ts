@@ -7,7 +7,7 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { isISODate, today } from "@/lib/dates"
 import { getDataMode } from "@/lib/settings"
-import { requirePermission } from "@/lib/session"
+import { requireLeadTypeModule, requireModule, requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -33,6 +33,7 @@ const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
 export async function createCandidateAction(form: FormData) {
   const user = await requirePermission("imports:manage")
+  await requireModule("recruitment")
   const leadId = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
   const parsed = candidateInput.safeParse({
     name: formValue(form, "name"),
@@ -137,6 +138,7 @@ const leadCreateSchema = z.object({
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
 export async function createRecruitmentLeadAction(form: FormData) {
   const user = await requirePermission("imports:manage")
+  await requireLeadTypeModule(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
   const id = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
   const raw = Object.fromEntries(["leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","positionsRequired","paymentModel","feeDiscussion","serviceType","conversionStatus","followUpDate","assignedTo","recruitmentStatus","placementStatus","consultationStatus","commercialDetails","proposalAgreementStatus","followUpStatus"].map((k)=>[k,String(form.get(k)??"")]))

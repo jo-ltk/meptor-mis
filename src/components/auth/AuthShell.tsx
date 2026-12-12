@@ -42,8 +42,9 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
         const sps = qa(".sp");
         tl.from(q(".side-word"), { yPercent: 30, opacity: 0, duration: 1.6 }, 0.5)
           .fromTo(sps, { z: (_i: number, el: HTMLElement) => +(el.dataset.z || 0) - 500, opacity: 0 }, { z: (_i: number, el: HTMLElement) => +(el.dataset.z || 0), opacity: 1, duration: 1.6, stagger: 0.1 }, 0.55)
-          .from(qa(".side-foot > *"), { y: 24, opacity: 0, duration: 1.1, stagger: 0.08 }, 0.7)
-          .from(qa('[data-m="form"] [data-in]'), { y: 26, opacity: 0, duration: 1.1, stagger: 0.06 }, 0.6);
+          .from(qa(".side-foot > *"), { y: 24, opacity: 0, duration: 1.1, stagger: 0.08 }, 0.7);
+        // The login form's own fields are animated by LoginForm. It sits in <Suspense> and hydrates after this shell, so
+        // styling its server HTML from here made React report a hydration mismatch on every field.
         sps.forEach((sp, i) => {
           if (sp.firstElementChild) gsap.to(sp.firstElementChild, { y: i % 2 ? -10 : 10, duration: 3 + i * 0.4, ease: "sine.inOut", yoyo: true, repeat: -1, delay: 1.8 });
         });

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -71,38 +72,30 @@ export default function BillingPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
 
-  const load = useCallback(async () => {
+  // Both requests in parallel through the shared same-origin client; aborted if the screen closes before they finish.
+  const load = useCallback(async (signal?: AbortSignal) => {
     setError(null)
-    try {
-      const [subRes, historyRes] = await Promise.all([
-        fetch("/api/organisations/current/billing/subscription"),
-        fetch("/api/organisations/current/billing/history"),
-      ])
-
-      if (!subRes.ok) throw new Error("Failed to load subscription")
-      const subData = (await subRes.json()) as { subscription?: Subscription }
-      setSubscription(subData.subscription ?? null)
-
-      if (!historyRes.ok) throw new Error("Failed to load billing history")
-      const historyData = (await historyRes.json()) as { invoices?: Invoice[]; payments?: Payment[] }
-      setInvoices(historyData.invoices ?? [])
-      setPayments(historyData.payments ?? [])
-    } catch (err) {
-      console.error("Failed to load billing data:", err instanceof Error ? err.name : "UnknownError")
-      setError(err instanceof Error ? err.message : "Failed to load billing data")
-    } finally {
-      setLoading(false)
+    const [sub, history] = await Promise.all([
+      apiRequest<{ subscription?: Subscription }>("/organisations/current/billing/subscription", { signal }),
+      apiRequest<{ invoices?: Invoice[]; payments?: Payment[] }>("/organisations/current/billing/history", { signal }),
+    ])
+    if ((!sub.ok && sub.aborted) || (!history.ok && history.aborted)) return
+    if (!sub.ok) setError(sub.error)
+    else if (!history.ok) setError(history.error)
+    else {
+      setSubscription(sub.data.subscription ?? null)
+      setInvoices(history.data.invoices ?? [])
+      setPayments(history.data.payments ?? [])
     }
+    setLoading(false)
   }, [])
 
   useEffect(() => {
-    let active = true
+    const ctrl = new AbortController()
     ;(async () => {
-      if (active) await load()
+      await load(ctrl.signal)
     })()
-    return () => {
-      active = false
-    }
+    return () => ctrl.abort()
   }, [load])
 
   if (loading) {

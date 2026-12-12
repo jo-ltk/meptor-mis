@@ -20,6 +20,7 @@ import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
@@ -64,7 +65,8 @@ async function Content({ searchParams }: Props) {
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
   const client = clientProfile() === "recruitment"
-  const bd = client ? null : await bdReport(w.range.from, w.range.to)
+  // A switched-off Business Development module has no section here (its records are kept).
+  const bd = client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(w.range.from, w.range.to)
   const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
   const prevWeek = previousRange(w.range)
   const adsFilter = parseAdsFilter(first(ctx.sp.ads))

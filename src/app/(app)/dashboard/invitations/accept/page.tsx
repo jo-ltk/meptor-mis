@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CheckCircle2, Loader2, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -19,25 +20,16 @@ function AcceptInvitationInner() {
     if (!token || submitting) return
     setSubmitting(true)
     setError(null)
-    try {
-      const res = await fetch("/api/organisations/invitations/accept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Unable to accept invitation.")
-        setSubmitting(false)
-        return
-      }
-      setAccepted(true)
-      router.push("/dashboard")
-      router.refresh()
-    } catch {
-      setError("Network error while accepting invitation.")
+    const r = await apiRequest("/organisations/invitations/accept", { method: "POST", body: { token } })
+    if (!r.ok) {
+      setError(r.error)
       setSubmitting(false)
+      return
     }
+    setAccepted(true)
+    // Route-handler result: the client router cache does not know about the new membership, so the refresh stays.
+    router.push("/dashboard")
+    router.refresh()
   }
 
   return (

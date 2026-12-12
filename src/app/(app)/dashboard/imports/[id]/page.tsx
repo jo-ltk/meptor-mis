@@ -97,7 +97,8 @@ async function Content({ params }: Props) {
       />
       <div className="-mt-2 flex flex-wrap items-center gap-2">
         <p className="mr-auto max-w-3xl text-body-sm text-muted-foreground">Everything about this upload: what was read, what changed and which rows were not imported.</p>
-        {(b.rejectedRows > 0 || b.duplicateRows > 0 || b.reviewRows > 0) && (
+        {/* Raw rows of the file: same permission as the original file (imports:manage), enforced again by the API. */}
+        {(b.rejectedRows > 0 || b.duplicateRows > 0 || b.reviewRows > 0) && can(user.role, "imports:manage") && (
           <Button nativeButton={false} variant="outline" size="sm" render={<a href={`/api/imports/${b.id}/rejected`} />}>
             <DownloadIcon />
             Rows not imported

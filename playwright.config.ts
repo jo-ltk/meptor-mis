@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test"
 
+import { TEST_PUBLIC_KEY } from "./e2e/licence-test-key"
 const port = Number(process.env.E2E_PORT || 3004)
 const baseURL = process.env.E2E_BASE_URL || `http://localhost:${port}`
 process.env.E2E_BASE_URL = baseURL
@@ -29,7 +30,7 @@ export default defineConfig({
   webServer: {
     command: `node scripts/with-env.mjs e2e next dev --port ${port}`,
     port,
-    env: { E2E_BASE_URL: baseURL, E2E_ALLOW_HTTP_CREATE_USER: "1" },
+    env: { E2E_BASE_URL: baseURL, E2E_ALLOW_HTTP_CREATE_USER: "1", LICENCE_PUBLIC_KEY: TEST_PUBLIC_KEY },
     timeout: 240_000,
     reuseExistingServer: false,
   },

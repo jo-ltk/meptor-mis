@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,42 +34,44 @@ export default function PlatformBillingInvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const params = new URLSearchParams()
-      if (search) params.set("search", search)
-      if (statusFilter) params.set("status", statusFilter)
-
-      const res = await fetch(`/api/platform/billing/invoices?${params}`)
-      if (res.status === 401 || res.status === 403) {
-        setDenied(true)
-        setLoading(false)
-        return
+  // Debounced and abortable: typing in the search box sends one request after a pause, and an older response can never
+  // overwrite a newer one (each change aborts the previous request).
+  useEffect(() => {
+    const ctrl = new AbortController()
+    const timer = setTimeout(async () => {
+      setError(null)
+      const r = await apiRequest<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { query: { search, status: statusFilter }, signal: ctrl.signal })
+      if (!r.ok && r.aborted) return
+      if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
+      else if (!r.ok) setError(r.error)
+      else {
+        setInvoices(r.data.invoices ?? [])
+        setNextCursor(r.data.nextCursor ?? null)
       }
-      const data = (await res.json()) as { invoices?: Invoice[]; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to load invoices.")
-      } else {
-        setInvoices(data.invoices ?? [])
-      }
-    } catch {
-      setError("Network error while loading invoices.")
-    } finally {
       setLoading(false)
+    }, search ? 300 : 0)
+    return () => {
+      clearTimeout(timer)
+      ctrl.abort()
     }
   }, [search, statusFilter])
 
-  useEffect(() => {
-    let active = true
-    ;(async () => {
-      if (active) await load()
-    })()
-    return () => {
-      active = false
+  /** Next page (newest first, 50 per page) with the same filters; appended below the current rows. */
+  async function loadMore() {
+    if (!nextCursor) return
+    setLoadingMore(true)
+    const r = await apiRequest<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { query: { search, status: statusFilter, cursor: nextCursor } })
+    setLoadingMore(false)
+    if (!r.ok) {
+      setError(r.error)
+      return
     }
-  }, [load])
+    setInvoices((cur) => [...cur, ...(r.data.invoices ?? [])])
+    setNextCursor(r.data.nextCursor ?? null)
+  }
 
   if (loading) {
     return (
@@ -169,6 +172,13 @@ export default function PlatformBillingInvoicesPage() {
               </div>
             ))}
           </div>
+          {nextCursor && (
+            <div className="mt-4 flex justify-center">
+              <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

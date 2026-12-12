@@ -221,6 +221,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
   }
 
   verifyWebhookSignature(rawBody: string, signature: string, headers: Record<string, string>): boolean {
+    void headers
     if (!RAZORPAY_WEBHOOK_SECRET) {
       console.warn("RAZORPAY_WEBHOOK_SECRET not configured, skipping signature verification")
       return false

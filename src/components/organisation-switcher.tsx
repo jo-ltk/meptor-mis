@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { useRouter } from "next/navigation"
 import { Building2, Check, ChevronsUpDown, Loader2, Plus, Settings } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -38,24 +39,15 @@ export function OrganisationSwitcher({
     if (organisationId === active?.organisationId || switchingId) return
     setSwitchingId(organisationId)
     setError(null)
-    try {
-      const res = await fetch("/api/organisations/switch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organisationId }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to switch organisation.")
-        setSwitchingId(null)
-        return
-      }
-      router.refresh()
-      window.location.reload()
-    } catch {
-      setError("Network error while switching organisation.")
+    // The server re-checks membership before switching; the shared client keeps the call same-origin with the session cookie.
+    const r = await apiRequest("/organisations/switch", { method: "POST", body: { organisationId } })
+    if (!r.ok) {
+      setError(r.error)
       setSwitchingId(null)
+      return
     }
+    // A full reload re-renders everything for the new organisation; a router.refresh() first would only render it twice.
+    window.location.reload()
   }
 
   return (

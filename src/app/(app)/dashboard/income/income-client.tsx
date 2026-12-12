@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
@@ -109,7 +108,6 @@ const STATUS_TONE: Record<string, StatusTone> = { paid: "success", partly_paid: 
 
 export function IncomeTable({ data, canManage = false, currencies = ["INR"], consultants = [], allowedTypes }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[]; consultants?: { id: string; name: string }[]; allowedTypes?: readonly IncomeType[] }) {
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
-  const router=useRouter()
   const [record,setRecord]=useState<IncomeRow|null>(null)
   const [creating,setCreating]=useState(false)
   const [busy,setBusy]=useState(false)
@@ -118,7 +116,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
     setBusy(true)
     const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:Number(form.get("amount")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),consultantId:String(form.get("consultantId")??""),notes:String(form.get("notes")??"")})
     setBusy(false)
-    if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false);router.refresh()}else toast.error(res.error)
+    if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false)}else toast.error(res.error)
   }
   return (
     <div className="space-y-3">
@@ -165,7 +163,6 @@ type TargetForm = z.infer<typeof targetForm>
 
 export function TargetsCard({ data, currencies, canManage, allowedTypes }: { data: TargetRow[]; currencies: string[]; canManage: boolean; allowedTypes?: readonly IncomeType[] }) {
   const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter((t) => t === "all" || !allowedTypes || allowedTypes.includes(t))
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const form = useForm<TargetForm>({
     resolver: zodResolver(targetForm),
@@ -199,7 +196,6 @@ export function TargetsCard({ data, currencies, canManage, allowedTypes }: { dat
                   const r = await deleteTarget(row.original.id)
                   if (r.ok) {
                     toast.success("Target deleted.")
-                    router.refresh()
                   } else toast.error(r.error)
                 }}
               >
@@ -235,7 +231,6 @@ export function TargetsCard({ data, currencies, canManage, allowedTypes }: { dat
                     toast.success("Target saved.")
                     setOpen(false)
                     form.reset()
-                    router.refresh()
                   })}
                 >
                   <FieldGroup>

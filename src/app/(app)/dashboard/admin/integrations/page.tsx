@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { KeyRound, Loader2, Plug, ShieldAlert, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,36 +36,25 @@ export default function OrganisationIntegrationsPage() {
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  type IntegrationList = { integrations?: IntegrationItem[] }
+
+  // Shared same-origin client: typed result, consistent errors, and the first load is aborted if the screen closes.
+  const load = useCallback(async (signal?: AbortSignal) => {
     setError(null)
-    try {
-      const res = await fetch("/api/organisations/current/integrations")
-      if (res.status === 401 || res.status === 403) {
-        setDenied(true)
-        setLoading(false)
-        return
-      }
-      const data = (await res.json()) as { integrations?: IntegrationItem[]; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to load integrations.")
-      } else {
-        setItems(data.integrations ?? [])
-      }
-    } catch {
-      setError("Network error while loading integrations.")
-    } finally {
-      setLoading(false)
-    }
+    const r = await apiRequest<IntegrationList>("/organisations/current/integrations", { signal })
+    if (!r.ok && r.aborted) return
+    if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
+    else if (!r.ok) setError(r.error)
+    else setItems(r.data.integrations ?? [])
+    setLoading(false)
   }, [])
 
   useEffect(() => {
-    let active = true
+    const ctrl = new AbortController()
     ;(async () => {
-      if (active) await load()
+      await load(ctrl.signal)
     })()
-    return () => {
-      active = false
-    }
+    return () => ctrl.abort()
   }, [load])
 
   async function handleSave(provider: string) {
@@ -76,25 +66,14 @@ export default function OrganisationIntegrationsPage() {
     setSaving(provider)
     setError(null)
     setSuccess(null)
-    try {
-      const res = await fetch("/api/organisations/current/integrations", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, secret, status: "configured" }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to save integration.")
-      } else {
-        setSecrets((prev) => ({ ...prev, [provider]: "" }))
-        setSuccess(`Saved ${provider} credentials securely.`)
-        await load()
-      }
-    } catch {
-      setError("Network error while saving integration.")
-    } finally {
-      setSaving(null)
+    const r = await apiRequest("/organisations/current/integrations", { method: "PUT", body: { provider, secret, status: "configured" } })
+    if (!r.ok) setError(r.error)
+    else {
+      setSecrets((prev) => ({ ...prev, [provider]: "" }))
+      setSuccess(`Saved ${provider} credentials securely.`)
+      await load()
     }
+    setSaving(null)
   }
 
   async function handleDelete(provider: string) {
@@ -102,22 +81,13 @@ export default function OrganisationIntegrationsPage() {
     setSaving(provider)
     setError(null)
     setSuccess(null)
-    try {
-      const res = await fetch(`/api/organisations/current/integrations/${provider}`, {
-        method: "DELETE",
-      })
-      if (!res.ok) {
-        const data = (await res.json()) as { error?: string }
-        setError(data.error ?? "Failed to remove integration.")
-      } else {
-        setSuccess(`Removed ${provider} credentials.`)
-        await load()
-      }
-    } catch {
-      setError("Network error while removing integration.")
-    } finally {
-      setSaving(null)
+    const r = await apiRequest(`/organisations/current/integrations/${encodeURIComponent(provider)}`, { method: "DELETE" })
+    if (!r.ok) setError(r.error)
+    else {
+      setSuccess(`Removed ${provider} credentials.`)
+      await load()
     }
+    setSaving(null)
   }
 
   if (loading) {

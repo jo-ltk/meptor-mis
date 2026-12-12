@@ -97,7 +97,6 @@ async function main() {
 
   // No accidental default privileges granting app roles broad access
   const defpriv = await owner`select d.defaclrole::regrole::text as grantor, d.defaclnamespace::regnamespace::text as schema, d.defaclacl::text as acl from pg_default_acl d`
-  const broad = defpriv.filter(d => /meptor_app|meptor_auth|meptor_webhook|=\w*[arwdDxt]/.test(d.acl || ""))
   check("no accidental default privileges for app roles", !defpriv.some(d => /meptor_app|meptor_auth|meptor_webhook/.test(d.acl || "")), `default_acl_rows=${defpriv.length}`)
 
   // No sequence privileges accidentally granted to app roles (we check has_sequence_privilege for a sample; app uses uuid/text ids)
@@ -118,7 +117,7 @@ async function main() {
   const appDefinerNames = definers.filter(d => d.proname.startsWith("app_")).map(d => d.proname)
   // meptor_webhook should only execute app_webhook_* functions
   const webhookExecNames = definers.filter(d => d.webhook_exec).map(d => d.proname)
-  check("meptor_webhook executes ONLY app_webhook_* privileged functions", webhookExecNames.every(n => n.startsWith("app_webhook_")), `exec=${webhookExecNames.join(",")}`)
+  check("meptor_webhook executes ONLY app_webhook_* privileged functions", webhookExecNames.every(n => n.startsWith("app_webhook_")), `app_definers=${appDefinerNames.length};exec=${webhookExecNames.join(",")}`)
   // save list
   const definerList = definers.map(d => ({ name: d.proname, args: d.args, owner: d.owner, search_path: d.config, app_exec: d.app_exec, webhook_exec: d.webhook_exec, public_exec: d.public_exec }))
   fs.writeFileSync("docs/security/phase-9/evidence/security-definer-functions.json", JSON.stringify(definerList, null, 2))
@@ -248,7 +247,6 @@ for (const t of tested) {
 }
 // ---- 6. Fail-closed identity tests on a known org-scoped table ----
   const probeTable = tested[0]?.table ?? "organisation_settings"
-  const probeOrgCol = tested[0]?.orgCol ?? "organisation_id"
   async function countWithToken(token, table = probeTable) { const r = await asApp(token, (tx) => tx.unsafe(`select count(*)::int c from public.${table}`)); return r.__error ? `err:${r.__error.slice(0,50)}` : r[0]?.c }
   // missing org context
   const cNoOrg = await countWithToken(tokA_noorg)

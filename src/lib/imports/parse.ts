@@ -4,6 +4,8 @@
  *  - .csv decoded as UTF-8 (BOM removed), falling back to Windows-1252.
  *  - Formulas are NEVER evaluated: only the cached result stored in the file is read.
  *  - Size and row limits are enforced by the caller (settings.maxUploadMb / maxImportRows).
+ *  - Hard safety limit (not a setting): an .xlsx whose contents unpack to more than XLSX_MAX_UNPACKED_BYTES, or that is
+ *    not a well-formed ZIP, is refused BEFORE ExcelJS reads it, because ExcelJS unpacks the whole workbook into memory.
  */
 import ExcelJS from "exceljs"
 import Papa from "papaparse"
@@ -39,6 +41,45 @@ export const CANONICAL_MIME = { xlsx: "application/vnd.openxmlformats-officedocu
 export function checkDeclaredMime(ext: "xlsx" | "csv", contentType: string | undefined) {
   const type = String(contentType ?? "").split(";")[0].trim().toLowerCase()
   if (!ALLOWED_MIME[ext].includes(type)) throw new FileRejectedError(`This file's type (${type.slice(0, 80)}) does not match a .${ext} file. Please export the file again as .xlsx or CSV.`)
+}
+
+/**
+ * Most bytes an .xlsx may unpack to. An ordinary 100,000-row export unpacks to well under 200 MB; a compressed "zip bomb"
+ * of a few MB can unpack to gigabytes and exhaust the function's memory. Explicit, documented and tested
+ * (tests/import-limits.test.ts); independent of the organisation's maxUploadMb / maxImportRows settings.
+ */
+export const XLSX_MAX_UNPACKED_BYTES = 200 * 1024 * 1024
+
+/**
+ * Total unpacked size declared in the ZIP central directory (no decompression). Throws FileRejectedError for a
+ * malformed archive, ZIP64 entries (a spreadsheet never needs them) or a total above XLSX_MAX_UNPACKED_BYTES.
+ */
+export function checkXlsxUnpackedSize(buf: Uint8Array, max = XLSX_MAX_UNPACKED_BYTES): number {
+  const damaged = () => new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
+  // End of central directory record: signature 0x06054b50, within the last 22 + 65,535 bytes (comment).
+  let eocd = -1
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 22 - 0xffff); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i
+      break
+    }
+  }
+  if (eocd < 0) throw damaged()
+  const entries = view.getUint16(eocd + 10, true)
+  const cdOffset = view.getUint32(eocd + 16, true)
+  if (entries === 0xffff || cdOffset === 0xffffffff) throw damaged()
+  let pos = cdOffset
+  let total = 0
+  for (let n = 0; n < entries; n++) {
+    if (pos + 46 > buf.byteLength || view.getUint32(pos, true) !== 0x02014b50) throw damaged()
+    const unpacked = view.getUint32(pos + 24, true)
+    if (unpacked === 0xffffffff) throw damaged()
+    total += unpacked
+    if (total > max) throw new FileRejectedError(`This Excel file unpacks to more than ${Math.round(max / 1048576)} MB, which is too large to read safely. Please split it into smaller files or save it as CSV.`)
+    pos += 46 + view.getUint16(pos + 28, true) + view.getUint16(pos + 30, true) + view.getUint16(pos + 32, true)
+  }
+  return total
 }
 
 export function detectKind(filename: string, buf: Uint8Array): FileKind {
@@ -124,6 +165,7 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
 }
 
 export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {
+  checkXlsxUnpackedSize(buf)
   const wb = new ExcelJS.Workbook()
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer)
