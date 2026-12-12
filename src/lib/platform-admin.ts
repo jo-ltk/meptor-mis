@@ -8,13 +8,14 @@
  * (0029) which independently verify the signed identity and platform_admins membership.
  */
 import "server-only"
-import { sql, desc, eq } from "drizzle-orm"
+import { sql, desc, eq, type SQL } from "drizzle-orm"
 import { getDb, databaseKind } from "@/db"
 import { getUserDb, hasVerifiedContext, withUserContext } from "@/db/rls"
 import { organisationMembers, organisations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
 import type { Tx } from "@/db"
+import { clampPageSize, decodeCursor, splitCursorPage, type CursorPage } from "@/lib/pagination"
 
 type PlatformRow = Record<string, unknown>
 type PlatformData = {
@@ -32,9 +33,10 @@ type PlatformData = {
   failed_payments?: unknown[]
 }
 
-export function isPlatformAdmin(user: Pick<CurrentUser, "role" | "email"> | null | undefined): boolean {
+export function isPlatformAdmin(user: Pick<CurrentUser, "role" | "email" | "platformRole"> | null | undefined): boolean {
   if (!user) return false
-  if (user.role !== "admin") return false
+  // The platform account role, NOT the role held in an organisation: owning or administering a company is not platform authority.
+  if ((user.platformRole ?? user.role) !== "admin") return false
   const allowlist = process.env.PLATFORM_ADMIN_EMAILS?.split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
@@ -70,6 +72,11 @@ export type PlatformOrganisationSummary = {
   plan: string
   memberCount: number
   createdAt: Date
+}
+
+/** Runs a platform-scoped query for an administrator who has already passed requirePlatformAdmin(). */
+export async function runPlatformQuery(adminUserId: string, q: ReturnType<typeof sql>): Promise<Record<string, unknown>[]> {
+  return runPlatform(adminUserId, q) as unknown as Promise<Record<string, unknown>[]>
 }
 
 async function runPlatform(adminUserId: string, q: ReturnType<typeof sql>): Promise<PlatformRow[]> {
@@ -109,10 +116,63 @@ export async function getPlatformBillingOverview(adminUserId: string) {
   return (rows[0]?.data ?? {}) as PlatformData
 }
 
-export async function listPlatformSubscriptions(adminUserId: string, input: { status?: string | null; plan?: string | null; search?: string | null }) {
-  return runPlatform(adminUserId, sql`select * from public.app_platform_list_subscriptions(${input.status ?? null}, ${input.plan ?? null}, ${input.search ?? null})`)
+// ───────────────────────────── paged platform lists
+/** A page cursor that was not produced by this API (tampered, truncated or from another list). Routes answer 400. */
+export class InvalidCursorError extends Error {
+  constructor() {
+    super("The page cursor is invalid. Reload the list.")
+  }
+}
+export type PlatformPageRequest = { cursor?: string | null; limit?: string | number | null }
+export const PLATFORM_PAGE_DEFAULT = 50
+export const PLATFORM_PAGE_MAX = 100
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// PostgreSQL timestamptz text (created_at::text), e.g. "2026-12-12 10:15:19.123456+05:30".
+const PG_TS_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?([+-]\d{2}(:?\d{2})?|Z)?$/
+
+/** Validated page size + keyset position (created_at, id). Throws InvalidCursorError for a manipulated cursor. */
+export function platformKeyset(req: PlatformPageRequest) {
+  const pageSize = clampPageSize(req.limit, PLATFORM_PAGE_DEFAULT, PLATFORM_PAGE_MAX)
+  if (!req.cursor) return { pageSize, after: null }
+  const c = decodeCursor(req.cursor)
+  if (!c || !UUID_RE.test(c.id) || !PG_TS_RE.test(c.k)) throw new InvalidCursorError()
+  return { pageSize, after: c }
 }
 
-export async function listPlatformInvoices(adminUserId: string, input: { status?: string | null; search?: string | null }) {
-  return runPlatform(adminUserId, sql`select * from public.app_platform_list_invoices(${input.status ?? null}, ${input.search ?? null})`)
+/**
+ * Newest-first keyset page over a platform list (each SECURITY DEFINER function still verifies the administrator).
+ * The cursor carries created_at as PostgreSQL text, so microsecond timestamps never repeat or skip a row.
+ */
+async function platformPage(adminUserId: string, source: SQL, req: PlatformPageRequest): Promise<CursorPage<PlatformRow>> {
+  const { pageSize, after } = platformKeyset(req)
+  const where = after ? sql`where (p.created_at, p.id) < (${after.k}::timestamptz, ${after.id}::uuid)` : sql``
+  const rows = await runPlatform(adminUserId, sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`)
+  return splitCursorPage(rows, pageSize, (r) => String(r.cursor_key), (r) => String(r.id))
+}
+
+export async function listPlatformSubscriptions(adminUserId: string, input: { status?: string | null; plan?: string | null; search?: string | null } & PlatformPageRequest) {
+  return platformPage(adminUserId, sql`select * from public.app_platform_list_subscriptions(${input.status || null}, ${input.plan || null}, ${input.search || null})`, input)
+}
+
+export async function listPlatformInvoices(adminUserId: string, input: { status?: string | null; search?: string | null } & PlatformPageRequest) {
+  return platformPage(adminUserId, sql`select * from public.app_platform_list_invoices(${input.status || null}, ${input.search || null})`, input)
+}
+
+/** One page of organisations for the platform administration screen (the licence screen still loads the full list). */
+export async function listPlatformOrganisationsPage(adminUserId: string, req: PlatformPageRequest): Promise<CursorPage<PlatformOrganisationSummary>> {
+  const source =
+    databaseKind() === "pglite"
+      ? sql`select o.id, o.name, o.slug, o.status, o.plan, (select count(*)::int from organisation_members m where m.organisation_id = o.id) as member_count, o.created_at from organisations o`
+      : sql`select * from public.app_platform_list_organisations()`
+  const page = databaseKind() === "pglite" ? await pglitePage(source, req) : await platformPage(adminUserId, source, req)
+  return { ...page, rows: page.rows.map((r) => ({ id: String(r.id), name: String(r.name), slug: String(r.slug), status: String(r.status), plan: String(r.plan), memberCount: Number(r.member_count ?? 0), createdAt: new Date(String(r.created_at)) })) }
+}
+
+/** Local embedded database only (no SECURITY DEFINER platform functions there): same keyset query on the owner connection. */
+async function pglitePage(source: SQL, req: PlatformPageRequest): Promise<CursorPage<PlatformRow>> {
+  const { pageSize, after } = platformKeyset(req)
+  const where = after ? sql`where (p.created_at, p.id) < (${after.k}::timestamptz, ${after.id}::uuid)` : sql``
+  const res = await getDb().execute(sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`)
+  const rows = (Array.isArray(res) ? res : (res as { rows: PlatformRow[] }).rows) as PlatformRow[]
+  return splitCursorPage(rows, pageSize, (r) => String(r.cursor_key), (r) => String(r.id))
 }

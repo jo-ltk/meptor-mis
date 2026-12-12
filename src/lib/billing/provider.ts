@@ -151,6 +151,7 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
   private subscriptions = new Map<string, SubscriptionOutput>()
 
   async createCheckoutSession(input: CheckoutSessionInput): Promise<CheckoutSessionOutput> {
+    void input
     const sessionId = `test_session_${Date.now()}`
     const session: CheckoutSessionOutput = {
       sessionId,
@@ -177,6 +178,7 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
   }
 
   async createSubscription(input: SubscriptionInput): Promise<SubscriptionOutput> {
+    void input
     const providerSubscriptionId = `test_sub_${Date.now()}`
     const now = new Date()
     const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) // 30 days
@@ -197,6 +199,7 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
   }
 
   async cancelSubscription(input: CancelSubscriptionInput): Promise<void> {
+    void input
     const subscription = this.subscriptions.get(input.providerSubscriptionId)
     if (subscription) {
       subscription.status = "cancelled"
@@ -204,6 +207,7 @@ export class TestPaymentAdapter implements PaymentProviderAdapter {
   }
 
   async processWebhook(input: WebhookEventInput): Promise<WebhookEventOutput> {
+    void input
     // Test adapter doesn't verify signatures
     return {
       eventType: "test.event",

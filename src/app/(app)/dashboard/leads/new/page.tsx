@@ -10,7 +10,7 @@ import { PageHero } from "@/components/page-hero"
 import { getDb } from "@/db"
 import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
-import { requirePage } from "@/lib/session"
+import { requireModulePage, requirePage } from "@/lib/session"
 import { createRecruitmentLeadAction } from "../../candidate-actions"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
@@ -20,6 +20,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
   const user=await requirePage("imports:manage")
   const query=await searchParams
   const type=query.type==="employer"?"employer":"hr_service"
+  await requireModulePage(type==="employer"?"recruitment":"hr-services")
   const config=await withActiveOrganisationContext(user.id, user.activeOrganisationId, ()=>getConfig(getDb()))
   const stages=config.stageRows.filter(x=>x.leadType===type&&x.isActive)
   const error=Array.isArray(query.error)?query.error[0]:query.error

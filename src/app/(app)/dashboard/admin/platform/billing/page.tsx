@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { apiRequest } from "@/lib/api-client"
 import { CreditCard, DollarSign, Loader2, ShieldAlert, ShieldCheck, TrendingUp, Users, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -46,36 +47,22 @@ export default function PlatformBillingPage() {
   const [error, setError] = useState<string | null>(null)
   const [overview, setOverview] = useState<BillingOverview | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setError(null)
-    try {
-      const res = await fetch("/api/platform/billing/overview")
-      if (res.status === 401 || res.status === 403) {
-        setDenied(true)
-        setLoading(false)
-        return
-      }
-      const data = (await res.json()) as { overview?: BillingOverview; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to load billing overview.")
-      } else {
-        setOverview(data.overview ?? null)
-      }
-    } catch {
-      setError("Network error while loading billing overview.")
-    } finally {
-      setLoading(false)
-    }
+    const r = await apiRequest<{ overview?: BillingOverview }>("/platform/billing/overview", { signal })
+    if (!r.ok && r.aborted) return
+    if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
+    else if (!r.ok) setError(r.error)
+    else setOverview(r.data.overview ?? null)
+    setLoading(false)
   }, [])
 
   useEffect(() => {
-    let active = true
+    const ctrl = new AbortController()
     ;(async () => {
-      if (active) await load()
+      await load(ctrl.signal)
     })()
-    return () => {
-      active = false
-    }
+    return () => ctrl.abort()
   }, [load])
 
   if (loading) {

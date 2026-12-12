@@ -16,6 +16,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -131,6 +132,41 @@ export const rateLimit = pgTable(
   (t) => [uniqueIndex("rate_limit_key_unique").on(t.key)]
 )
 
+export const demoRequestSubmissions = pgTable("demo_request_submissions", {
+  idempotencyKey: uuid("idempotency_key").primaryKey(),
+  status: text("status").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
+
+export const demoRequests = pgTable("demo_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  company: text("company").notNull(),
+  teamSize: text("team_size"),
+  message: text("message"),
+  intent: text("intent").notNull().default("demo"),
+  modules: jsonb("modules").notNull().default({}),
+  status: text("status").notNull().default("new"),
+  emailDeliveryStatus: text("email_delivery_status").notNull().default("pending"),
+  idempotencyKey: uuid("idempotency_key").notNull().unique(),
+  emailProviderId: text("email_provider_id"),
+  emailLastError: text("email_last_error"),
+  emailAttempts: integer("email_attempts").notNull().default(0),
+  emailLastAttemptAt: ts("email_last_attempt_at"),
+  emailSentAt: ts("email_sent_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("demo_requests_intent_check", sql`${t.intent} in ('demo', 'buy')`),
+  check("demo_requests_status_check", sql`${t.status} in ('new', 'contacted', 'qualified', 'rejected')`),
+  check("demo_requests_email_delivery_status_check", sql`${t.emailDeliveryStatus} in ('pending', 'sending', 'sent', 'failed')`),
+  index("demo_requests_created_at_idx").on(t.createdAt),
+  index("demo_requests_status_idx").on(t.status, t.createdAt),
+  index("demo_requests_email_status_idx").on(t.emailDeliveryStatus, t.createdAt),
+])
+
 // ───────────────────────────────────────────── Organisations (Multi-Tenancy)
 export const organisations = pgTable(
   "organisations",
@@ -244,6 +280,50 @@ export const settings = pgTable("settings", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
 }, (t) => [primaryKey({ columns: [t.organisationId, t.key], name: "settings_pkey" })])
+
+/** Per-user dashboard arrangement inside one organisation (migration 0043). A user reads and writes only their own row. */
+export const dashboardPreferences = pgTable("dashboard_preferences", {
+  organisationId: uuid("organisation_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  config: jsonb("config").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.organisationId, t.userId], name: "dashboard_preferences_pkey" })])
+
+/** One-time-purchase licence of an organisation (migration 0044). Read-only for the runtime role: written only through app_licence_write(). */
+export const organisationLicences = pgTable("organisation_licences", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organisationId: uuid("organisation_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  licenceRef: text("licence_ref").notNull(),
+  tokenHash: text("token_hash"),
+  source: text("source").notNull(),
+  customerName: text("customer_name").notNull(),
+  edition: text("edition").notNull(),
+  status: text("status").notNull().default("pending"),
+  features: jsonb("features"),
+  maxUsers: integer("max_users"),
+  issuedAt: ts("issued_at").notNull().defaultNow(),
+  activatedAt: ts("activated_at"),
+  expiresAt: ts("expires_at"),
+  revokedAt: ts("revoked_at"),
+  revokedReason: text("revoked_reason"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+})
+
+/** Append-only licence history: who changed what, when, from which status to which. Never holds tokens. */
+export const licenceEvents = pgTable("licence_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organisationId: uuid("organisation_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  licenceId: uuid("licence_id").notNull().references(() => organisationLicences.id, { onDelete: "cascade" }),
+  action: text("action").notNull(),
+  fromStatus: text("from_status"),
+  toStatus: text("to_status"),
+  actorUserId: text("actor_user_id"),
+  actorKind: text("actor_kind").notNull(),
+  detail: jsonb("detail"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+})
 
 /**
  * Pipeline stages per lead type. `rank` > 0 for pipeline stages (ordered); side statuses (lost / on hold)

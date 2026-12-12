@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import type { ReactNode } from "react"
 import { siteConfig } from "@/config/site"
+import { ThemeProvider } from "next-themes"
 import "@/styles/fonts.css"
 import "./marketing.css"
 
@@ -21,7 +22,7 @@ export const viewport: Viewport = {
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>{children}</body>
+      <body><ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>{children}</ThemeProvider></body>
     </html>
   )
 }

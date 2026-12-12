@@ -1,6 +1,6 @@
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
-import type { DashboardData } from "@/lib/reporting/reports"
+import type { DashboardSummary } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
 
 type Tone = "up" | "down" | "flat"
@@ -19,7 +19,7 @@ function changeWords(change: number | null, prev: number) {
 }
 
 /** Up to three plain-language sentences built from the dashboard figures – the story before the numbers. */
-export function glanceItems(d: DashboardData): Item[] {
+export function glanceItems(d: DashboardSummary): Item[] {
   const k = d.kpis
   const items: Item[] = []
 
@@ -87,7 +87,7 @@ export function glanceItems(d: DashboardData): Item[] {
   return items
 }
 
-export function DashboardGlance({ d }: { d: DashboardData }) {
+export function DashboardGlance({ d }: { d: DashboardSummary }) {
   const items = glanceItems(d)
   return (
     <section aria-label="This period at a glance" className="rounded-xl border bg-card px-5 py-4 shadow-card">

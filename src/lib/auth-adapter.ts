@@ -35,6 +35,42 @@ export async function signIn(credentials: { email: string; password: string; rem
   return { ok: true }
 }
 
+/**
+ * Google sign-in: the browser leaves for Google and comes back to `next` (a vetted same-site path). Failures and cancellations
+ * come back to /login?error=<code> (see googleErrorMessage).
+ */
+export async function signInWithGoogle(next: string): Promise<AuthResult> {
+  const { error } = await authClient.signIn.social({
+    provider: "google",
+    callbackURL: next,
+    errorCallbackURL: `/login?next=${encodeURIComponent(next)}`,
+  })
+  if (error) return { ok: false, message: detail(error, "Google sign-in could not start.") }
+  return { ok: true }
+}
+
+/** Plain-language text for the ?error= code Better Auth or Google puts on the login page after a failed Google sign-in. */
+export function googleErrorMessage(code: string | null): string | null {
+  if (!code) return null
+  switch (code) {
+    case "access_denied":
+      return "Google sign-in was cancelled. You can try again or sign in with your email and password."
+    case "account_not_linked":
+      return "This Google account is not connected to your Meptor account yet. Sign in with your email and password, then connect Google under Account → Security."
+    case "signup_disabled":
+      return "No Meptor account uses this Google email. Ask your administrator to invite you."
+    case "two_factor_required":
+      return "Your account uses two-step verification. Sign in with your email and password."
+    case "BANNED_USER":
+    case "banned_user":
+      return "This account is disabled. Contact your administrator."
+    case "email_not_verified":
+      return "Google has not verified this email address, so it cannot be used to sign in."
+    default:
+      return "Google sign-in did not complete. Try again, or sign in with your email and password."
+  }
+}
+
 export async function requestPasswordReset(email: string): Promise<AuthResult> {
   const { error } = await authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/login/reset-password` })
   if (error) return { ok: false, message: detail(error, "Could not send the reset email.") }

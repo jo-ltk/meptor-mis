@@ -6,7 +6,7 @@ import { z } from "zod"
 import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
-import { requirePermission } from "@/lib/session"
+import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
 import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
@@ -40,6 +40,7 @@ export async function getLeadDetail(id: string) {
     const db = getDb()
     const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, leadId))
     if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    await requireLeadTypeModule(lead.leadType)
     const [stage] = await db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId))
     const [hr] = await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId))
     const [stages, sources] = await Promise.all([
@@ -127,6 +128,7 @@ export async function updateRecruitmentLead(form: FormData) {
   const parsed = editLeadSchema.safeParse(Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? "")])) )
   if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Please check the record fields.")
   const p = parsed.data
+  await requireLeadTypeModule(p.leadType)
   const db = getDb()
   // Row lock until commit: a concurrent save of the same record waits here, then sees the new version and is refused.
   const [lead] = await db.select().from(s.leads).where(and(eq(s.leads.id,p.id),eq(s.leads.leadType,p.leadType))).for("update")
@@ -210,6 +212,7 @@ export async function archiveLead(input: { id: string; reason: string }) {
     const db = getDb()
     const [lead] = await db.select({ id: s.leads.id, name: s.leads.name, leadType: s.leads.leadType, archivedAt: s.leads.archivedAt }).from(s.leads).where(eq(s.leads.id, parsed.data.id)).for("update")
     if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    await requireLeadTypeModule(lead.leadType)
     if (lead.archivedAt) throw new BusinessRuleError("This record is already archived.")
     await db.update(s.leads).set({ archivedAt: new Date(), archivedBy: user.id, archiveReason: parsed.data.reason, updatedAt: new Date() }).where(eq(s.leads.id, lead.id))
     await audit({ userId: user.id, userEmail: user.email, action: "lead.archive", entity: "lead", entityId: lead.id, details: { leadType: lead.leadType, name: lead.name, reason: parsed.data.reason } }, db)
@@ -227,6 +230,7 @@ export async function restoreLead(input: { id: string }) {
     const db = getDb()
     const [lead] = await db.select({ id: s.leads.id, name: s.leads.name, leadType: s.leads.leadType, archivedAt: s.leads.archivedAt, archiveReason: s.leads.archiveReason }).from(s.leads).where(eq(s.leads.id, id.data)).for("update")
     if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    await requireLeadTypeModule(lead.leadType)
     if (!lead.archivedAt) throw new BusinessRuleError("This record is not archived.")
     await db.update(s.leads).set({ archivedAt: null, archivedBy: null, archiveReason: null, updatedAt: new Date() }).where(eq(s.leads.id, lead.id))
     await audit({ userId: user.id, userEmail: user.email, action: "lead.restore", entity: "lead", entityId: lead.id, details: { leadType: lead.leadType, name: lead.name, archivedAt: lead.archivedAt.toISOString(), previousReason: lead.archiveReason } }, db)
@@ -253,7 +257,14 @@ export async function listArchivedLeads(cursor?: string | null) {
       .orderBy(back ? desc(s.leads.archivedAt) : asc(s.leads.archivedAt), back ? desc(s.leads.id) : asc(s.leads.id))
       .limit(ARCHIVED_PAGE_SIZE + 1)
     const page = finishKeysetPage(rows, ARCHIVED_PAGE_SIZE, dir, !!cur, (r) => r.ck, (r) => r.id)
-    return { ...page, rows: page.rows.map(({ ck: _ck, ...r }) => r) }
+    return {
+      ...page,
+      rows: page.rows.map((r) => {
+        const { ck, ...row } = r
+        void ck
+        return row
+      }),
+    }
   })
 }
 

@@ -94,6 +94,8 @@ export type EngineInput = {
   today: ISODate
   /** Reporting date of the most recent committed import (snapshot "as of"). */
   lastImportDate: ISODate | null
+  /** Baseline-event count from the loader (scoped loads); omitted = counted from `events`. */
+  baselineEventCount?: number
 }
 
 export type LeadFilter = { type?: LeadType; platform?: Platform | null; pred?: (l: RLead) => boolean }
@@ -121,6 +123,8 @@ export class MisEngine {
   /** lead id → dated (non-baseline) events */
   readonly datedEvents = new Map<string, (REvent & { stage: RStage })[]>()
   readonly allEvents: REvent[]
+  /** Baseline events counted by the loader in SQL (a scoped load does not carry every event). */
+  readonly baselineEventCount: number | undefined
 
   constructor(input: EngineInput) {
     this.stages = [...input.stages].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -134,6 +138,7 @@ export class MisEngine {
     this.targets = input.targets
     this.fx = input.fxRates
     this.allEvents = input.events
+    this.baselineEventCount = input.baselineEventCount
     this.payments = new Map()
     for (const p of input.payments) {
       const list = this.payments.get(p.entryId) ?? []
@@ -204,23 +209,48 @@ export class MisEngine {
   }
 
   // ───────────────────────────── lead counts
+  /**
+   * Leads of one type and/or platform, in the original order, built once per engine. The reports call the lead filters
+   * hundreds of times per page; scanning one bucket instead of every lead gives the same rows for a fraction of the work.
+   * Internal: callers must not mutate the returned array (public methods return copies).
+   */
+  private bucket(type?: LeadType, platform?: Platform | null): readonly RLead[] {
+    if (!type && !platform) return this.leads
+    const key = `${type ?? ""}|${platform ?? ""}`
+    let b = this.leadBuckets.get(key)
+    if (!b) {
+      b = this.leads.filter((l) => (!type || l.type === type) && (!platform || l.platform === platform))
+      this.leadBuckets.set(key, b)
+    }
+    return b
+  }
+  private readonly leadBuckets = new Map<string, RLead[]>()
+
+  /** Same rows as filtering every lead by type, platform and predicate (in that order). */
+  private select(f: LeadFilter, extra?: (l: RLead) => boolean): RLead[] {
+    const b = this.bucket(f.type, f.platform)
+    const pred = f.pred
+    if (!pred && !extra) return b.slice()
+    return b.filter((l) => (!pred || pred(l)) && (!extra || extra(l)))
+  }
+
   leadsOf(f: LeadFilter = {}) {
-    return this.leads.filter((l) => (!f.type || l.type === f.type) && (!f.platform || l.platform === f.platform) && (!f.pred || f.pred(l)))
+    return this.select(f)
   }
 
   enquiries(r: Range, f: LeadFilter = {}) {
-    return this.leadsOf(f).filter((l) => inRange(l.enquiryDate, r))
+    return this.select(f, (l) => inRange(l.enquiryDate, r))
   }
 
   /** Leads that first reached `stage` (or any later stage) inside the range. */
   reached(r: Range, stage: RStage, f: LeadFilter = {}) {
     if (!stage.rank) return []
-    return this.leadsOf({ ...f, type: stage.leadType }).filter((l) => inRange(this.firstReach.get(l.id)?.get(stage.rank!) ?? null, r))
+    return this.select({ ...f, type: stage.leadType }, (l) => inRange(this.firstReach.get(l.id)?.get(stage.rank!) ?? null, r))
   }
 
   /** Leads that moved into a stage of one of `categories` during the period (dated events only). */
   entered(r: Range, categories: StageCategory[], f: LeadFilter = {}) {
-    return this.leadsOf(f).filter((l) => (this.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)))
+    return this.select(f, (l) => (this.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)))
   }
 
   currentStage(l: RLead) {
@@ -233,12 +263,12 @@ export class MisEngine {
   }
 
   openLeads(f: LeadFilter = {}) {
-    return this.leadsOf(f).filter((l) => this.currentStage(l)?.category === "open")
+    return this.select(f, (l) => this.currentStage(l)?.category === "open")
   }
 
   /** Follow-up rule (Frappe is_followable): every lead that is not won/lost; On Hold included by default. */
   followable(f: LeadFilter = {}) {
-    return this.leadsOf(f).filter((l) => {
+    return this.select(f, (l) => {
       const c = this.currentStage(l)?.category
       if (c === "won" || c === "lost") return false
       if (c === "on_hold" && !this.settings.overdueIncludesOnHold) return false
@@ -286,7 +316,7 @@ export class MisEngine {
         else if (e.source === "observed") observed++
       }
     }
-    const baseline = this.allEvents.filter((e) => e.source === "baseline").length
+    const baseline = this.baselineEventCount ?? this.allEvents.filter((e) => e.source === "baseline").length
     const basis = confirmed && observed ? "mixed" : confirmed ? "confirmed" : observed ? "observed" : "none"
     return { basis, confirmed, observed, baseline } as const
   }

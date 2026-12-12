@@ -434,6 +434,19 @@ describe("POST /api/assistant", () => {
     expect(events.some((e) => e.t === "error" || e.t === "notice" || e.t === "meta")).toBe(false)
   })
 
+  it("greetings and help-guide answers do not load the organisation's MIS data", async () => {
+    // A user with no organisation membership: loading the reporting engine would fail, so these answers prove it is not loaded.
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    vi.stubGlobal("fetch", vi.fn())
+    auth.role = "no-organisation"
+    const hi = await ask("Hi")
+    expect(hi.status).toBe(200)
+    expect(hi.answer).toMatch(/^Hello! I'm the Meptor AI Assistant/)
+    const guide = await ask("how can I add an employee")
+    expect(guide.events.find((e) => e.t === "source")).toMatchObject({ source: "guide" })
+    expect(guide.events.some((e) => e.t === "error")).toBe(false)
+  })
+
   it("questions the planner marks as chat get a conversational reply (no database search)", async () => {
     configure()
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init: RequestInit) => (bodyOf(init).stream ? sse(["I can only help with Meptor MIS data."]) : planReply({ intent: "help" }))))

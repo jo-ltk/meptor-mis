@@ -2,7 +2,7 @@
  * Report exports: /api/exports/weekly?week=…, /monthly?month=…, /leads?type=…, /income, /bd-balances
  * format=xlsx (default) | csv. Requires the reports:export permission. Every export is audit-logged.
  */
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, asc, count, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
@@ -17,11 +17,13 @@ import { clientBlocks, parseAdsFilter } from "@/lib/reporting/client"
 import { loadConsultantBudgets, loadEngine } from "@/lib/reporting/load"
 import { monthly, previousRange, weekly } from "@/lib/reporting/reports"
 import { bdReport, invoicePage, paymentRegister } from "@/lib/business-development/service"
-import { requirePermission } from "@/lib/session"
+import { requireLeadTypeModule, requirePermission } from "@/lib/session"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { getDataMode, getSettings } from "@/lib/settings"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { withRequestUser } from "@/lib/session"
+import { EXPORT_MAX_ROWS, exportTooLarge, parseExportRange } from "@/lib/export-limits"
 
 export async function GET(req: Request, { params }: { params: Promise<{ report: string }> }) {
   try {
@@ -44,14 +46,21 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     let name: string
     // Recruitment-client profile: no Business Development content in any export.
     const client = clientProfile() === "recruitment"
-    if (client && report === "bd-balances") return Response.json({ error: "Unknown report." }, { status: 404 })
+    // Organisation modules: a switched-off Business Development module has no balances report and no section in the MIS workbooks.
+    const bdOff = !(await isModuleEnabledFor(user, "business-development"))
+    if ((client || bdOff) && report === "bd-balances") return Response.json({ error: "Unknown report." }, { status: 404 })
 
     const ads = parseAdsFilter(url.searchParams.get("ads"))
+    // Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD for the record exports (leads by enquiry date, income by income date), so a
+    // very large export can be split. Invalid or reversed dates are refused; nothing is silently dropped.
+    const range = parseExportRange(url.searchParams.get("from"), url.searchParams.get("to"))
+    if (!range.ok) return Response.json({ error: range.error }, { status: 400 })
+    const dateIn = (col: Parameters<typeof gte>[0]): SQL | undefined => and(range.from ? gte(col, range.from) : undefined, range.to ? lte(col, range.to) : undefined)
 
     if (report === "weekly") {
       const w = resolveWeek(url.searchParams.get("week") ?? undefined, today, settings.weekStartDay)
       const engine=await loadEngine(tx,{today,settings,dataMode:demo?"demo":"live"})
-      const bd=client?null:await bdReport(w.range.from,w.range.to)
+      const bd=client||bdOff?null:await bdReport(w.range.from,w.range.to)
       const prevWeek=previousRange(w.range)
       sheets = weeklySheets(weekly(engine,w.range), stamp,bd,client?clientSheets(clientBlocks(engine,w.range,prevWeek),{current:`${w.range.from}`,previous:`${prevWeek.from}`},{ads}):undefined)
       name = `Meptor Weekly MIS ${w.range.from}`
@@ -59,7 +68,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       const m = resolveMonth(url.searchParams.get("month") ?? undefined, today)
       const month=monthRange(m.month)
       const engine=await loadEngine(tx,{today,settings,dataMode:demo?"demo":"live"})
-      const bd=client?null:await bdReport(month.from,month.to)
+      const bd=client||bdOff?null:await bdReport(month.from,month.to)
       const rep=monthly(engine,m.month)
       const budgets=client?await loadConsultantBudgets(tx):[]
       sheets = monthlySheets(rep, stamp,bd,client?clientSheets(clientBlocks(engine,month,rep.previous,budgets),{current:formatMonth(rep.month.from),previous:formatMonth(rep.previous.from)},{targets:true,ads}):undefined)
@@ -67,18 +76,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
     } else if (report === "leads") {
       const type = url.searchParams.get("type") ?? ""
       if (!isLeadType(type)) return Response.json({ error: "Unknown lead type." }, { status: 400 })
+      await requireLeadTypeModule(type)
       // Meta Ads / Google Ads modules export only their own platform's leads; no platform = every source.
       const platformParam = url.searchParams.get("platform")
       const platform = platformParam === "meta" || platformParam === "google" ? platformParam : null
       if (platformParam && !platform) return Response.json({ error: "Unknown platform." }, { status: 400 })
+      const leadWhere = and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter), isNull(s.leads.archivedAt), platform ? eq(s.leads.platform, platform) : undefined, dateIn(s.leads.enquiryDate))
+      // Count first: an export above the safe size is refused with a clear message instead of exhausting memory.
+      const [{ n: leadCount }] = await tx.select({ n: count() }).from(s.leads).where(leadWhere)
+      if (leadCount > EXPORT_MAX_ROWS) return exportTooLarge(leadCount, "leads", "enquiry dates")
       const rows = await tx
         .select({ l: s.leads, stage: s.stageDefinitions.label, source: s.leadSources.name, hr: s.hrServiceLeads })
         .from(s.leads)
         .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
         .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
         .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-        .where(and(eq(s.leads.leadType, type), eq(s.leads.isDemo, demoFilter), isNull(s.leads.archivedAt), platform ? eq(s.leads.platform, platform) : undefined))
-        .orderBy(asc(s.leads.enquiryDate))
+        .where(leadWhere)
+        .orderBy(asc(s.leads.enquiryDate), asc(s.leads.id))
       sheets = [
         {
           name: LEAD_TYPE_LABEL[type],
@@ -146,11 +160,29 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       const sectionParam = url.searchParams.get("section")
       const sectionTypes = sectionParam === "recruitment" ? ["candidate", "employer"] : sectionParam === "hr" ? ["hr_service"] : null
       if (sectionParam && !sectionTypes) return Response.json({ error: "Unknown income section." }, { status: 400 })
-      const entries = await db.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.isDemo, demoFilter), sectionTypes ? inArray(s.incomeEntries.incomeType, sectionTypes) : undefined)).orderBy(asc(s.incomeEntries.incomeDate))
-      const consultantNames = new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.id, u.email]))
-      const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
+      const entryWhere = and(eq(s.incomeEntries.isDemo, demoFilter), sectionTypes ? inArray(s.incomeEntries.incomeType, sectionTypes) : undefined, dateIn(s.incomeEntries.incomeDate))
+      const [{ n: entryCount }] = await db.select({ n: count() }).from(s.incomeEntries).where(entryWhere)
+      if (entryCount > EXPORT_MAX_ROWS) return exportTooLarge(entryCount, "income records", "income dates")
+      const entries = await db
+        .select({ id: s.incomeEntries.id, externalId: s.incomeEntries.externalId, incomeDate: s.incomeEntries.incomeDate, incomeType: s.incomeEntries.incomeType, status: s.incomeEntries.status, currency: s.incomeEntries.currency, amount: s.incomeEntries.amount, invoiceDate: s.incomeEntries.invoiceDate, relatedExternalId: s.incomeEntries.relatedExternalId, consultantId: s.incomeEntries.consultantId })
+        .from(s.incomeEntries)
+        .where(entryWhere)
+        .orderBy(asc(s.incomeEntries.incomeDate), asc(s.incomeEntries.id))
+      // Only the consultants named in these rows (not every user's e-mail), and only these rows' payments.
+      const consultantIds = [...new Set(entries.map((e) => e.consultantId).filter((v): v is string => !!v))]
+      const consultantNames = new Map(consultantIds.length ? (await db.select({ id: s.user.id, email: s.user.email }).from(s.user).where(inArray(s.user.id, consultantIds))).map((u) => [u.id, u.email]) : [])
+      const pays = await db
+        .select({ incomeEntryId: s.incomePayments.incomeEntryId, paymentDate: s.incomePayments.paymentDate, currency: s.incomePayments.currency, amount: s.incomePayments.amount, reference: s.incomePayments.reference })
+        .from(s.incomePayments)
+        .where(inArray(s.incomePayments.incomeEntryId, db.select({ id: s.incomeEntries.id }).from(s.incomeEntries).where(entryWhere)))
+        .orderBy(asc(s.incomePayments.paymentDate), asc(s.incomePayments.id))
+      if (pays.length > EXPORT_MAX_ROWS) return exportTooLarge(pays.length, "payments", "income dates")
       const byEntry = new Map<string, typeof pays>()
-      for (const p of pays) byEntry.set(p.incomeEntryId, [...(byEntry.get(p.incomeEntryId) ?? []), p])
+      for (const p of pays) {
+        const list = byEntry.get(p.incomeEntryId)
+        if (list) list.push(p)
+        else byEntry.set(p.incomeEntryId, [p])
+      }
       const ext = new Map(entries.map((e) => [e.id, e.externalId]))
       sheets = [
         {
@@ -197,6 +229,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
       ]
       name = `Meptor income ${today}`
     } else if (report === "targets") {
+      const [{ n: targetCount }] = await tx.select({ n: count() }).from(s.targets).where(eq(s.targets.isDemo, demoFilter))
+      if (targetCount > EXPORT_MAX_ROWS) return exportTooLarge(targetCount, "targets", "periods")
       const rows = await tx.select().from(s.targets).where(eq(s.targets.isDemo, demoFilter)).orderBy(asc(s.targets.periodStart), asc(s.targets.incomeType))
       sheets = [
         {
@@ -223,11 +257,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
         .from(s.incomeEntries)
         .leftJoin(s.leads, eq(s.leads.id, s.incomeEntries.relatedLeadId))
         .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-        .where(and(eq(s.incomeEntries.isDemo, demoFilter), or(isNull(s.leads.id), eq(s.leads.isDemo, demoFilter))))
+        // Only invoiced / partly paid / paid entries can have a balance (the same rows the loop below keeps).
+        .where(and(eq(s.incomeEntries.isDemo, demoFilter), or(isNull(s.leads.id), eq(s.leads.isDemo, demoFilter)), inArray(s.incomeEntries.status, ["invoiced", "partly_paid", "paid"])))
         .orderBy(asc(s.incomeEntries.invoiceDate), asc(s.incomeEntries.externalId))
-      const pays = await db.select().from(s.incomePayments).orderBy(asc(s.incomePayments.paymentDate))
+      if (entries.length > EXPORT_MAX_ROWS) return exportTooLarge(entries.length, "invoiced income records", "periods")
+      // Payments of those entries only (not every payment of the organisation).
+      const pays = await db
+        .select({ incomeEntryId: s.incomePayments.incomeEntryId, paymentDate: s.incomePayments.paymentDate, amount: s.incomePayments.amount })
+        .from(s.incomePayments)
+        .where(inArray(s.incomePayments.incomeEntryId, db.select({ id: s.incomeEntries.id }).from(s.incomeEntries).where(and(eq(s.incomeEntries.isDemo, demoFilter), inArray(s.incomeEntries.status, ["invoiced", "partly_paid", "paid"])))))
+        .orderBy(asc(s.incomePayments.paymentDate))
       const payments = new Map<string, typeof pays>()
-      for (const p of pays) payments.set(p.incomeEntryId, [...(payments.get(p.incomeEntryId) ?? []), p])
+      for (const p of pays) {
+        const list = payments.get(p.incomeEntryId)
+        if (list) list.push(p)
+        else payments.set(p.incomeEntryId, [p])
+      }
       const rows = entries.flatMap(({ entry, lead, hr }) => {
         if (!["invoiced", "partly_paid", "paid"].includes(entry.status)) return []
         const received = (payments.get(entry.id) ?? []).filter((p) => p.paymentDate <= today).reduce((n, p) => n + Math.round(Number(p.amount) * 100), 0) / 100

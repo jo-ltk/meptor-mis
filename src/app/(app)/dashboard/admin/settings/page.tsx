@@ -9,6 +9,7 @@ import { formatLongDate, today as todayFn } from "@/lib/dates"
 import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
+import { SettingsNav } from "@/components/settings/settings-nav"
 import { SettingsTabs } from "./settings-client"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
@@ -48,6 +49,7 @@ async function Content() {
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
         Change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies and reporting rules.
       </p>
+      <SettingsNav current="general" />
       <SettingsTabs
         stages={cfg.stageRows}
         stageAliases={cfg.stageAliasRows.map((a) => ({ id: a.id, alias: a.alias, stageId: a.stageId }))}

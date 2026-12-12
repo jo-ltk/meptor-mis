@@ -4,12 +4,15 @@
  * Organisation owners and administrators can:
  * - List available plans for subscription
  */
-import { NextResponse } from "next/server"
+import { connection, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import { listActivePlans } from "@/lib/billing"
 
 export async function GET() {
+  // Per-request (session + organisation): stop build-time prerendering before any work, so the session lookup never
+  // runs against a finished prerender (it used to log "headers() rejects when the prerender is complete").
+  await connection()
   try {
     const user = await getCurrentUser()
     if (!user) {

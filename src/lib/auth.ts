@@ -1,7 +1,10 @@
 /**
  * Better Auth configuration.
- *  - Email + password only, public sign-up DISABLED. Users are created by an administrator
+ *  - Email + password, public sign-up DISABLED. Users are created by an administrator
  *    (Administration → User Management) or by the one-time /setup page.
+ *  - Optional Google sign-in (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). It never creates users and never links itself to an
+ *    account by matching email: a signed-in user connects Google under Account → Security first. Accounts with MFA keep
+ *    signing in with password + code (see refuseOAuthSessionForTwoFactorUser).
  *  - Admin plugin provides roles (admin / manager / viewer), user listing, role changes, banning.
  *  - Sessions are stored in PostgreSQL (session table).
  */
@@ -72,6 +75,40 @@ export function sanitizeAuthLog(message: unknown, args: unknown[] = []): string 
   return [clean(String(message ?? "")), ...extra].join(" | ")
 }
 
+/** Google provider settings, or undefined when Google sign-in is not configured. Server-only secrets; never NEXT_PUBLIC_. */
+export function googleProviderConfig(env: Record<string, string | undefined> = process.env) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim()
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim()
+  if (!clientId || !clientSecret) return undefined
+  // disableSignUp: an unknown Google account is refused (no public sign-up). prompt: let people pick the right Google account.
+  return { google: { clientId, clientSecret, disableSignUp: true, prompt: "select_account" as const } }
+}
+
+export const isGoogleSignInConfigured = (env: Record<string, string | undefined> = process.env) => !!googleProviderConfig(env)
+
+/** Error code put on /login?error=… when an MFA account tries an OAuth sign-in. */
+export const OAUTH_TWO_FACTOR_REQUIRED = "two_factor_required"
+
+/** Endpoints that create a session from an external identity provider instead of the password + second-factor flow. */
+export function isOAuthSessionPath(path: string | undefined | null): boolean {
+  if (!path) return false
+  return path.startsWith("/callback/") || path.startsWith("/oauth2/") || path === "/sign-in/social" || path === "/one-tap/callback"
+}
+
+type SessionHookContext = { path?: string; context: { internalAdapter: { findUserById(id: string): Promise<unknown> } } } | null | undefined
+
+/**
+ * Better Auth's two-factor plugin only guards the password sign-in endpoints; a Google sign-in would create a session without the
+ * authenticator code. Refuse such sessions for accounts that turned MFA on (they sign in with password + code as before).
+ */
+export async function refuseOAuthSessionForTwoFactorUser(session: { userId: string }, ctx: SessionHookContext): Promise<void> {
+  if (!ctx || !isOAuthSessionPath(ctx.path)) return
+  const user = (await ctx.context.internalAdapter.findUserById(session.userId)) as { twoFactorEnabled?: boolean | null } | null
+  if (user?.twoFactorEnabled) {
+    throw new APIError("FORBIDDEN", { code: OAUTH_TWO_FACTOR_REQUIRED, message: "This account uses two-step verification. Sign in with your email and password." })
+  }
+}
+
 function createAuth() {
   assertSecureBaseUrl()
   const secureCookies = (process.env.BETTER_AUTH_URL ?? "").startsWith("https://")
@@ -111,9 +148,28 @@ function createAuth() {
       // Vercel puts the real client address in these headers (the platform overwrites any value a visitor sends).
       ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
     },
+    socialProviders: googleProviderConfig(),
+    account: {
+      accountLinking: {
+        enabled: true,
+        // No linking by matching email at sign-in: admin-created emails are not verified, so only an explicit link made by the
+        // signed-in user (Account → Security) connects Google. The Google email must equal the account email and be verified by Google.
+        disableImplicitLinking: true,
+        allowDifferentEmails: false,
+        trustedProviders: [],
+      },
+    },
+    databaseHooks: {
+      session: { create: { before: refuseOAuthSessionForTwoFactorUser } },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 7, // 7 days
       updateAge: 60 * 60 * 24, // refresh daily
+      // Better Auth only returns DECLARED session columns. Without this, session.activeOrganisationId was always undefined, so every
+      // organisation switch "succeeded" but the next request fell back to the user's default organisation. Server-written only.
+      additionalFields: {
+        activeOrganisationId: { type: "string", required: false, input: false, fieldName: "activeOrganisationId" },
+      },
     },
     // Counters live in the database (rate_limit table, auth role only): serverless instances do not share memory.
     rateLimit: {
@@ -164,10 +220,18 @@ function createAuth() {
 }
 
 type Auth = ReturnType<typeof createAuth>
-const g = globalThis as unknown as { __misAuth?: Auth }
+const g = globalThis as unknown as { __misAuth?: Auth; __misAuthKey?: string }
 
-/** Lazily created so that importing this module never opens the database at build time. */
+/** The settings createAuth() reads that can change while a dev server runs (an edited .env.local). Kept in memory only. */
+const authSettingsKey = () =>
+  [process.env.BETTER_AUTH_URL, process.env.BETTER_AUTH_SECRET, process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.AUTH_COOKIE_PREFIX].join("\u0000")
+
+/** Lazily created so that importing this module never opens the database at build time; rebuilt if its settings change. */
 export function getAuth(): Auth {
-  if (!g.__misAuth) g.__misAuth = createAuth()
+  const key = authSettingsKey()
+  if (!g.__misAuth || g.__misAuthKey !== key) {
+    g.__misAuth = createAuth()
+    g.__misAuthKey = key
+  }
   return g.__misAuth
 }

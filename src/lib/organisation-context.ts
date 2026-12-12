@@ -1,4 +1,5 @@
 import "server-only"
+import { cache } from "react"
 import { and, eq, sql } from "drizzle-orm"
 import { getAuthDb, getDb, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
@@ -86,6 +87,13 @@ export async function resolveActiveOrganisation(
 }
 
 /**
+ * resolveActiveOrganisation memoised for one server render (React cache): the layout, requirePage, reportContext and the page
+ * share one membership lookup instead of each running it. Never shared across requests. Use only while rendering pages; server
+ * actions and route handlers keep calling resolveActiveOrganisation so a membership change in the same request is seen.
+ */
+export const resolveActiveOrganisationForRender = cache(resolveActiveOrganisation)
+
+/**
  * Securely switches the active organisation on a server-side session after
  * validating membership in `organisation_members`. Never trusts client-supplied
  * organisation IDs without database verification.
@@ -133,6 +141,19 @@ export async function withActiveOrganisationContext<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+  if (!membership) {
+    throw new OrganisationAccessError("No active organisation membership found for this user.")
+  }
+  return withUserContext(userId, membership.organisationId, fn)
+}
+
+/** withActiveOrganisationContext for page rendering: the membership lookup is shared with the rest of the render. */
+export async function withActiveOrganisationContextForRender<T>(
+  userId: string,
+  sessionActiveOrgId: string | null | undefined,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const membership = await resolveActiveOrganisationForRender(userId, sessionActiveOrgId ?? null)
   if (!membership) {
     throw new OrganisationAccessError("No active organisation membership found for this user.")
   }

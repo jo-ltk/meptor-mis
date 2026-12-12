@@ -4,16 +4,19 @@ import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { AppNavbar } from "@/components/app-navbar"
 import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
+import { BrandingRuntime } from "@/components/branding/branding-runtime"
+import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
-import { listUserOrganisations, resolveActiveOrganisation } from "@/lib/organisation-context"
+import { listUserOrganisations, resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
 import { clientProfile } from "@/lib/client-profile"
+import { enabledModulesFor } from "@/lib/modules/access"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
@@ -22,8 +25,8 @@ import { getDataMode } from "@/lib/settings"
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
-  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} />
+  const [active, enabledModules] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user)])
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} />
 }
 
 async function UserMenu() {
@@ -31,7 +34,7 @@ async function UserMenu() {
   if (!user) return null
   const [organisations, active] = await Promise.all([
     listUserOrganisations(user.id),
-    resolveActiveOrganisation(user.id, user.activeOrganisationId),
+    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
   ])
   return (
     <div className="space-y-2">
@@ -49,7 +52,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} />
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} />
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */
@@ -78,7 +81,11 @@ function NavFallback() {
 async function DemoBanner() {
   await connection()
   await ensureDatabase()
-  if ((await getDataMode()) !== "demo") return null
+  // The data mode is an organisation setting protected by RLS: read it inside the verified user + organisation context
+  // (outside it the query saw no rows, so a demo organisation never showed this banner).
+  const user = await getCurrentUser()
+  if (!user || !(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))) return null
+  if ((await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) => getDataMode(tx))) !== "demo") return null
   return (
     <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3">
       <Badge variant="warning" className="gap-1 bg-card font-semibold">
@@ -96,7 +103,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <NavigationProgressProvider>
       <SidebarProvider>
+        <Suspense fallback={null}>
+          <BrandingRuntime />
+        </Suspense>
         <AppSidebar
+          brand={
+            <Suspense fallback={<DefaultSidebarBrand />}>
+              <SidebarBrand />
+            </Suspense>
+          }
           nav={
             <Suspense fallback={<NavFallback />}>
               <NavForUser />

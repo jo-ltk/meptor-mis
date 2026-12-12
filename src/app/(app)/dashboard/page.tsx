@@ -1,4 +1,4 @@
-import { Suspense } from "react"
+import { Fragment, Suspense } from "react"
 import { BriefcaseBusinessIcon, ChartLineIcon, CircleCheckIcon, HandshakeIcon, InfoIcon, TargetIcon, UserCheckIcon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { GlassStage } from "@/components/dashboard/glass-surface"
@@ -8,6 +8,7 @@ import { LatestImports } from "@/components/dashboard/latest-imports"
 import { NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
+import { normaliseBranding } from "@/lib/branding/model"
 import { DashboardGlance, Takeaway } from "@/components/dashboard/glance"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { PeriodFilter } from "@/components/period-filter"
@@ -15,11 +16,20 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
+import { enabledModulesFor } from "@/lib/modules/access"
+import { onboardingStateFor } from "@/lib/onboarding/access"
+import { redirect } from "next/navigation"
+import type { ModuleId } from "@/lib/modules/registry"
 import { navFor } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
 import type { SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
-import { basisNote, dashboard } from "@/lib/reporting/reports"
+import { basisNote, dashboardCharts, dashboardSummary } from "@/lib/reporting/reports"
+import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
+import { availableWidgets, normaliseDashboard, resolveDashboard, widgetById, type WidgetId } from "@/lib/dashboard/registry"
+import { readUserDashboard } from "@/lib/dashboard/service"
+import { hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
+import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { ClientDashboardView } from "./client-dashboard"
 import { DashboardCharts } from "./dashboard-charts"
 
@@ -51,8 +61,8 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
 const QUICK_LINKS = new Set(["/dashboard/weekly", "/dashboard/monthly", "/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/income", "/dashboard/meta-ads", "/dashboard/google-ads", "/dashboard/imports", "/dashboard/imports/history", "/dashboard/reports", "/dashboard/business-development"])
 
 /** Shortcuts for the hero menu, filtered exactly like the sidebar (pages still check permissions on the server). */
-function quickActions(role: Role): QuickActionGroup[] {
-  return navFor(clientProfile()).map((g) => ({
+function quickActions(role: Role, enabled: readonly ModuleId[]): QuickActionGroup[] {
+  return navFor(clientProfile(), enabled).map((g) => ({
     label: g.label,
     items: g.items
       .filter((i) => QUICK_LINKS.has(i.href) && can(role, i.permission) && !i.hideFor?.includes(role))
@@ -89,11 +99,19 @@ function SectionHeading({ id, title, description, badge, children }: { id: strin
 
 async function Dashboard({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
+  // A new organisation's administrator finishes the guided setup first (everyone else, and every existing organisation, goes straight in).
+  if (can(ctx.user.role, "settings:manage") && (await onboardingStateFor(ctx.user)).status === "in_progress") redirect("/dashboard/onboarding")
   if (clientProfile() === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
-  const d = dashboard(ctx.engine, ctx.range)
+  // Headline figures only; the charts are computed below, and only when the "Charts and analysis" widget is shown.
+  const d = dashboardSummary(ctx.engine, ctx.range)
   const k = d.kpis
   const denied = ctx.sp.denied === "1"
   const periodName = formatRangeShort(ctx.range)
+  const welcome = normaliseBranding(ctx.settings.branding).dashboard.welcomeMessage
+  // Organisation modules: lead widgets of a switched-off module are left out (shared metrics, charts and income stay).
+  const enabled = await enabledModulesFor(ctx.user)
+  const recruitmentOn = enabled.includes("recruitment")
+  const hrOn = enabled.includes("hr-services")
 
   // Money is shown per currency – never combined. The base currency leads; others go to the footer.
   const base = d.money.find((m) => m.currency === d.baseCurrency) ?? d.money[0]
@@ -101,28 +119,19 @@ async function Dashboard({ searchParams }: Props) {
   const basePrev = base ? (d.moneyPrev.find((m) => m.currency === base.currency)?.collected ?? null) : null
   const withTarget = d.money.find((m) => m.currency === d.baseCurrency && m.target) ?? d.money.find((m) => m.target)
 
-  return (
-    <PageContainer>
-      <GlassStage className="gap-6">
-      <PageHero
-        eyebrow={formatLongDate(ctx.today)}
-        title="Dashboard"
-        subtitle={periodName}
-        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
-        filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
-        action={<QuickActionsMenu groups={quickActions(ctx.user.role)} />}
-      />
-      {denied && (
-        <Alert variant="info">
-          <InfoIcon />
-          <AlertDescription>Your role does not have access to that page.</AlertDescription>
-        </Alert>
-      )}
-      {!d.hasData ? (
-        <NoDataEmpty canImport={ctx.canImport} />
-      ) : (
-        <>
-          <DashboardGlance d={d} />
+  // Dashboard arrangement: the user's own choice, else the organisation default, else the built-in layout. Widgets the user may not see
+  // (module off / no permission) are dropped here on the server, so they are never rendered.
+  const orgMembership = await resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
+  const myPrefs = orgMembership ? await withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) => readUserDashboard(tx, orgMembership.organisationId, ctx.user.id)) : null
+  const orgConfig = normaliseDashboard(ctx.settings.dashboard)
+  const resolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: myPrefs })
+  const orgResolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: null })
+  const available = availableWidgets(ctx.user.role, enabled)
+  const licence = await licenceAccessFor(ctx.user)
+  const customizeLicensed = hasFeature(licence, "dashboard-customization") && licence.writable
+  const sections: Record<WidgetId, React.ReactNode> = {
+    glance: <DashboardGlance d={d} />,
+    enquiries: (
           <section aria-labelledby="kpi-pipeline" className="flex flex-col gap-3">
             <SectionHeading
               id="kpi-pipeline"
@@ -131,8 +140,8 @@ async function Dashboard({ searchParams }: Props) {
               badge={
                 <Takeaway
                   kind="growth"
-                  value={k.candidateEnquiries.value + k.employerEnquiries.value + k.hrEnquiries.value}
-                  previous={k.candidateEnquiries.previous + k.employerEnquiries.previous + k.hrEnquiries.previous}
+                  value={(recruitmentOn ? k.candidateEnquiries.value + k.employerEnquiries.value : 0) + (hrOn ? k.hrEnquiries.value : 0)}
+                  previous={(recruitmentOn ? k.candidateEnquiries.previous + k.employerEnquiries.previous : 0) + (hrOn ? k.hrEnquiries.previous : 0)}
                 />
               }
             >
@@ -155,7 +164,7 @@ async function Dashboard({ searchParams }: Props) {
               />
             </SectionHeading>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              <KpiCard
+              {recruitmentOn && <KpiCard
                 label="Candidate enquiries"
                 icon={UsersIcon}
                 href="/dashboard/candidates"
@@ -163,8 +172,8 @@ async function Dashboard({ searchParams }: Props) {
                 value={formatInt(k.candidateEnquiries.value)}
                 delta={pctChange(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
                 comparison={diffSentence(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
-              />
-              <KpiCard
+              />}
+              {recruitmentOn && <KpiCard
                 label="Employer enquiries"
                 icon={BriefcaseBusinessIcon}
                 href="/dashboard/employers"
@@ -172,8 +181,8 @@ async function Dashboard({ searchParams }: Props) {
                 value={formatInt(k.employerEnquiries.value)}
                 delta={pctChange(k.employerEnquiries.value, k.employerEnquiries.previous)}
                 comparison={diffSentence(k.employerEnquiries.value, k.employerEnquiries.previous)}
-              />
-              <KpiCard
+              />}
+              {hrOn && <KpiCard
                 label="HR service enquiries"
                 icon={HandshakeIcon}
                 href="/dashboard/hr-services"
@@ -181,7 +190,7 @@ async function Dashboard({ searchParams }: Props) {
                 value={formatInt(k.hrEnquiries.value)}
                 delta={pctChange(k.hrEnquiries.value, k.hrEnquiries.previous)}
                 comparison={diffSentence(k.hrEnquiries.value, k.hrEnquiries.previous)}
-              />
+              />}
               <KpiCard
                 label="Overall conversion rate"
                 icon={ChartLineIcon}
@@ -196,31 +205,32 @@ async function Dashboard({ searchParams }: Props) {
               />
             </div>
           </section>
-
+    ),
+    outcomes: (
           <section aria-labelledby="kpi-outcomes" className="flex flex-col gap-3">
             <SectionHeading
               id="kpi-outcomes"
               title="Outcomes and income"
               description="Joins, placements and money collected by payment date"
-              badge={<Takeaway kind="outcome" value={k.candidatesJoined.value + k.employerPlacements.value} previous={k.candidatesJoined.previous + k.employerPlacements.previous} />}
+              badge={recruitmentOn ? <Takeaway kind="outcome" value={k.candidatesJoined.value + k.employerPlacements.value} previous={k.candidatesJoined.previous + k.employerPlacements.previous} /> : undefined}
             />
             <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              <KpiCard
+              {recruitmentOn && <KpiCard
                 label="Candidates joined"
                 icon={UserCheckIcon}
                 meta={<Info label="Candidates joined">Candidates that first reached the joined stage (or later) in the period.</Info>}
                 value={formatInt(k.candidatesJoined.value)}
                 delta={pctChange(k.candidatesJoined.value, k.candidatesJoined.previous)}
                 comparison={diffSentence(k.candidatesJoined.value, k.candidatesJoined.previous)}
-              />
-              <KpiCard
+              />}
+              {recruitmentOn && <KpiCard
                 label="Employer placements"
                 icon={CircleCheckIcon}
                 meta={<Info label="Employer placements">Employers that first reached the placement stage (or later) in the period.</Info>}
                 value={formatInt(k.employerPlacements.value)}
                 delta={pctChange(k.employerPlacements.value, k.employerPlacements.previous)}
                 comparison={diffSentence(k.employerPlacements.value, k.employerPlacements.previous)}
-              />
+              />}
               <KpiCard
                 className="col-span-2 sm:col-span-1"
                 label="Collected income"
@@ -273,8 +283,43 @@ async function Dashboard({ searchParams }: Props) {
               />
             </div>
           </section>
-          <DashboardCharts d={d} periodName={periodName} />
-          <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />
+    ),
+    analysis: resolved.visible.includes("analysis") ? <DashboardCharts d={{ ...d, ...dashboardCharts(ctx.engine, ctx.range) }} periodName={periodName} /> : null,
+    "latest-imports": <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />,
+  }
+  return (
+    <PageContainer>
+      <GlassStage className={resolved.density === "compact" ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2" : "gap-6"}>
+      <PageHero
+        eyebrow={formatLongDate(ctx.today)}
+        title="Dashboard"
+        subtitle={welcome ? <>{welcome} <span className="opacity-70">· {periodName}</span></> : periodName}
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+        filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {customizeLicensed && <CustomizeDashboard
+              widgets={available.map((w) => ({ id: w.id as WidgetId, name: w.name, description: w.description, canHide: widgetById(w.id)?.canHide ?? true }))}
+              mine={{ layout: resolved.layout, density: resolved.density, items: resolved.items }}
+              organisation={{ layout: orgResolved.layout, density: orgResolved.density, items: orgResolved.items }}
+              canEditOrganisation={can(ctx.user.role, "settings:manage")}
+              followsOrganisation={!myPrefs}
+            />}
+            <QuickActionsMenu groups={quickActions(ctx.user.role, enabled)} />
+          </div>
+        }
+      />
+      {denied && (
+        <Alert variant="info">
+          <InfoIcon />
+          <AlertDescription>Your role does not have access to that page.</AlertDescription>
+        </Alert>
+      )}
+      {!d.hasData ? (
+        <NoDataEmpty canImport={ctx.canImport} />
+      ) : (
+        <>
+          {resolved.visible.map((id) => (<Fragment key={id}>{sections[id]}</Fragment>))}
         </>
       )}
       </GlassStage>

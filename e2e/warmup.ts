@@ -1,5 +1,3 @@
-import type { FullConfig } from "@playwright/test"
-
 /**
  * Route warm-up for `next dev` browser runs.
  *
@@ -24,7 +22,7 @@ const WARM_ROUTES = [
   "/api/imports/00000000-0000-4000-8000-000000000000/file",
 ]
 
-export default async function globalSetup(_config: FullConfig) {
+export default async function globalSetup() {
   const base = process.env.E2E_BASE_URL
   if (!base) throw new Error("E2E_BASE_URL must be set before Playwright starts (both configs set it).")
   for (const route of WARM_ROUTES) {

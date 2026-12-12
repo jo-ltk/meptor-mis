@@ -22,6 +22,8 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   MoonIcon,
+  PaletteIcon,
+  BlocksIcon,
   MessageSquareTextIcon,
   ReceiptIcon,
   SettingsIcon,
@@ -57,11 +59,11 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { BrandMark } from "@/components/brand-mark"
 import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import { navFor } from "@/lib/nav"
+import type { ModuleId } from "@/lib/modules/registry"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
@@ -89,6 +91,8 @@ export const ICONS: Record<string, LucideIcon> = {
   banknote: BanknoteIcon,
   megaphone: MegaphoneIcon,
   target: TargetIcon,
+  palette: PaletteIcon,
+  blocks: BlocksIcon,
 }
 
 export type SidebarUser = { name: string; email: string; role: Role }
@@ -103,19 +107,13 @@ function initials(name: string) {
 }
 
 /** Sidebar shell: rendered immediately (no Suspense) so mobile/desktop hydration always matches. */
-export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode }) {
+export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode; brand: React.ReactNode }) {
   return (
     <Sidebar collapsible="icon" variant="sidebar" {...props}>
       {/* Same height and bottom line as the top navbar (h-14 + border-b), so the two read as one bar. */}
       <SidebarHeader className="h-14 shrink-0 justify-center border-b border-border/70 px-3 py-0">
         <div className="flex h-9 items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
-          <Link
-            href="/dashboard"
-            className="flex min-w-0 items-center gap-2 truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
-          >
-            <BrandMark />
-            <span><span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span></span>
-          </Link>
+          {brand}
           <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
         </div>
       </SidebarHeader>
@@ -130,8 +128,8 @@ export function AppSidebar({ nav, footer, ...props }: React.ComponentProps<typeo
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role, profile = "full", canViewOrganisation = false }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean }) {
-  const NAV = navFor(profile)
+export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[] }) {
+  const NAV = navFor(profile, enabledModules)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))
@@ -209,7 +207,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
             <DropdownMenuItem
               onClick={async () => {
                 await authClient.signOut()
-                window.location.assign("/")
+                router.replace("/")
               }}
             >
               <LogOutIcon />

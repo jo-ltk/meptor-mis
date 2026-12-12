@@ -9,13 +9,38 @@ import type { AppSettings } from "@/lib/config/defaults"
 import { MisEngine, type RLead } from "./engine"
 import type { ConsultantBudgetInput } from "./client"
 
-export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; settings?: AppSettings; dataMode?: "live" | "demo"; platform?: Platform } = {}) {
+export type LoadEngineOptions = {
+  today?: string
+  settings?: AppSettings
+  dataMode?: "live" | "demo"
+  /** Ads pages: only this platform's leads (and their history); money is never loaded. */
+  platform?: Platform
+  /**
+   * Lead pages: only these lead types (with their stage history and HR fields). Every engine call such a page makes is
+   * filtered by lead type, so the figures are identical to a full load (tests/reporting-equivalence.test.ts).
+   */
+  leadTypes?: readonly LeadType[]
+  /** false = skip income, payments and targets (pages that show no money). Default true. */
+  money?: boolean
+}
+
+export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions = {}) {
   // Callers that already read the settings pass them in: two fewer queries before the main batch.
   const [settings, dataMode] = await Promise.all([opts.settings ?? getSettings(db), opts.dataMode ?? getDataMode(db)])
   // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
   const demoFlag = dataMode === "demo"
-  // Batch all 10 reporting reads into a single SQL round trip inside the caller's RLS transaction.
+  // Batch all 10 reporting reads into a single SQL round trip inside the caller's RLS transaction. Rows come in insertion
+  // order (created_at, id): lists with ties (e.g. the employer top 10) no longer depend on which index the planner picks.
   const scope = opts.platform ?? null
+  const types = opts.leadTypes?.length ? opts.leadTypes : null
+  const loadMoney = opts.money !== false && scope === null
+  // The lead set every lead-bound read is restricted to, so stage events and HR rows of unrelated leads are never sent.
+  const baseLeads = sql`is_demo = ${demoFlag} AND archived_at IS NULL${scope ? sql` AND platform = ${scope}` : sql``}`
+  const leadWhere = types ? sql`${baseLeads} AND lead_type IN (${sql.join(types.map((t) => sql`${t}`), sql`, `)})` : baseLeads
+  // Stage events: a full load keeps every event (the untyped data-quality note counts them all, as before). A scoped load
+  // only needs the selected leads' events, plus the baseline count over the same set the original code counted.
+  const eventsWhere = scope || types ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
+  const baselineWhere = scope ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baseLeads})` : sql``
   const res = await db.execute(sql`
     SELECT
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
@@ -28,13 +53,15 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
                non_conversion_reason AS "nonConversionReason", next_follow_up_date AS "nextFollowUpDate",
                positions_required AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
         FROM leads
-        WHERE is_demo = ${demoFlag} AND archived_at IS NULL
+        WHERE ${leadWhere}
+        ORDER BY created_at, id
       ) t) AS "leadRows",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT lead_id AS "leadId", service_type AS "serviceType", follow_up_date AS "followUpDate",
                conversion_status AS "conversionStatus", consultation_status AS "consultationStatus",
                proposal_agreement_status AS "proposalAgreementStatus", follow_up_status AS "followUpStatus"
         FROM hr_service_leads
+        WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})
       ) t) AS "hrRows",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, name FROM lead_sources
@@ -42,23 +69,28 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT lead_id AS "leadId", stage_id AS "stageId", event_source AS "eventSource", event_date AS "eventDate", observed_from AS "observedFrom"
         FROM lead_stage_events
+        ${eventsWhere}
+        ORDER BY id
       ) t) AS events,
+      (SELECT count(*)::int FROM lead_stage_events WHERE event_source = 'baseline' ${baselineWhere}) AS "baselineEvents",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, external_id AS "externalId", income_type AS "incomeType", status, amount, currency,
                income_date AS "incomeDate", invoice_date AS "invoiceDate", related_lead_id AS "relatedLeadId", consultant_id AS "consultantId"
         FROM income_entries
-        WHERE is_demo = ${demoFlag} AND ${scope === null}
+        WHERE is_demo = ${demoFlag} AND ${loadMoney}
+        ORDER BY created_at, id
       ) t) AS income,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT income_entry_id AS "incomeEntryId", payment_date AS "paymentDate", amount, currency
         FROM income_payments
-        WHERE ${scope === null}
+        WHERE ${loadMoney} AND income_entry_id IN (SELECT id FROM income_entries WHERE is_demo = ${demoFlag})
+        ORDER BY created_at, id
       ) t) AS payments,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
                target_amount AS "targetAmount", currency, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
         FROM targets
-        WHERE is_demo = ${demoFlag} AND ${scope === null}
+        WHERE is_demo = ${demoFlag} AND ${loadMoney}
       ) t) AS targets,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT from_currency AS "fromCurrency", to_currency AS "toCurrency", rate, effective_from AS "effectiveFrom", verified, source
@@ -77,9 +109,10 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
     targets: (typeof s.targets.$inferSelect)[]
     fx: (typeof s.exchangeRates.$inferSelect)[]
     lastImportDate: string | null
+    baselineEvents: number
   }
   const batch = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
-  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate } = batch
+  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
@@ -124,7 +157,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
     })),
     leads,
     events: events.filter((e) => !scope || leadIds.has(e.leadId)).map((e) => ({ leadId: e.leadId, stageId: e.stageId, source: e.eventSource as EventSource, date: e.eventDate, observedFrom: e.observedFrom })),
-    income: (scope ? [] : income).map((i) => ({
+    income: income.map((i) => ({
       id: i.id,
       externalId: i.externalId,
       type: i.incomeType as IncomeType,
@@ -136,8 +169,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
       relatedLeadId: i.relatedLeadId,
       consultantId: i.consultantId,
     })),
-    payments: (scope ? [] : payments).map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
-    targets: (scope ? [] : targets).map((t) => ({
+    payments: payments.map((p) => ({ entryId: p.incomeEntryId, date: p.paymentDate, amount: Number(p.amount), currency: p.currency })),
+    targets: targets.map((t) => ({
       periodType: t.periodType as "month" | "quarter" | "year",
       periodStart: t.periodStart,
       incomeType: t.incomeType as IncomeType | "all",
@@ -156,6 +189,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: { today?: string; s
     },
     today: opts.today ?? todayFn(settings.timeZone),
     lastImportDate: last?.d ?? null,
+    baselineEventCount: Number(baselineEvents),
   })
 }
 

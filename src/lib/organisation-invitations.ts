@@ -1,5 +1,6 @@
 import { and, eq, lte } from "drizzle-orm"
 import type { Db } from "@/db"
+import type { Role } from "@/lib/permissions"
 import { organisationInvitations, organisationMembers, user as userTable } from "@/db/schema"
 
 /**
@@ -15,6 +16,15 @@ export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
   manager: "MIS Manager",
   employee: "Employee",
   viewer: "Viewer",
+}
+
+/**
+ * The application role (permissions.ts) that an organisation role grants. There is no second permission table: an owner holds every
+ * administrator permission, the other roles map one to one. Session lookup uses this so a person's permissions follow their ROLE IN
+ * THE ACTIVE ORGANISATION, not a single platform-wide role.
+ */
+export function appRoleForOrgRole(role: OrgRole): Role {
+  return role === "owner" ? "admin" : role
 }
 
 export function isOrgRole(value: unknown): value is OrgRole {

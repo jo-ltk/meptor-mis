@@ -101,7 +101,11 @@ export function bucketRanges(r: Range, weekStartDay: number): { label: string; r
 
 export type MoneyByCurrency = { currency: string; collected: number; target: number; achievement: number | null; outstanding: number }
 
-export function dashboard(m: MisEngine, r: Range) {
+/**
+ * Dashboard headline figures (KPIs, money, glance). Cheap: used by every dashboard render. The charts are a separate
+ * `dashboardCharts()` so a hidden "Charts and analysis" widget costs nothing; `dashboard()` returns both, unchanged.
+ */
+export function dashboardSummary(m: MisEngine, r: Range) {
   const prev = previousRange(r)
   const count = (rr: Range) => {
     const cand = m.enquiries(rr, { type: "candidate" }).length
@@ -121,7 +125,32 @@ export function dashboard(m: MisEngine, r: Range) {
     return { currency: cur, collected, target, achievement: pct(collected, target), outstanding: m.outstanding(m.refDate(r), null, cur) }
   })
   const moneyPrev = m.currencies().map((cur) => ({ currency: cur, collected: m.collected(prev, null, cur) }))
+  const platformTotals = PLATFORMS.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], enquiries: m.enquiries(r, { platform: pl }).length }))
+  return {
+    range: r,
+    previous: prev,
+    kpis: {
+      candidateEnquiries: { value: c.cand, previous: p.cand },
+      employerEnquiries: { value: c.emp, previous: p.emp },
+      hrEnquiries: { value: c.hr, previous: p.hr },
+      candidatesJoined: { value: c.joined, previous: p.joined },
+      employerPlacements: { value: c.placements, previous: p.placements },
+      conversionRate: { value: pct(c.won, c.total), previous: pct(p.won, p.total) },
+    },
+    money,
+    moneyPrev,
+    platformTotals,
+    currencies: m.currencies(),
+    baseCurrency: m.settings.baseCurrency,
+    basis: m.dataBasis(r),
+    hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,
+  }
+}
+export type DashboardSummary = ReturnType<typeof dashboardSummary>
 
+/** The "Charts and analysis" widget: trends, funnels, source conversion and monthly income. */
+export function dashboardCharts(m: MisEngine, r: Range) {
+  const prev = previousRange(r)
   const buckets = bucketRanges(r, m.settings.weekStartDay)
   const enquiryTrend = buckets.map((b) => ({
     label: b.label,
@@ -141,7 +170,6 @@ export function dashboard(m: MisEngine, r: Range) {
     meta: m.enquiries(r, { type: t, platform: "meta" }).length,
     other: m.enquiries(r, { type: t, platform: "other" }).length,
   }))
-  const platformTotals = PLATFORMS.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], enquiries: m.enquiries(r, { platform: pl }).length }))
   // Total enquiries per bucket against the matching bucket of the previous period (aligned by position).
   const prevBuckets = bucketRanges(prev, m.settings.weekStartDay)
   const compareTrend = buckets.map((b, i) => ({
@@ -172,34 +200,22 @@ export function dashboard(m: MisEngine, r: Range) {
   })
 
   return {
-    range: r,
-    previous: prev,
-    kpis: {
-      candidateEnquiries: { value: c.cand, previous: p.cand },
-      employerEnquiries: { value: c.emp, previous: p.emp },
-      hrEnquiries: { value: c.hr, previous: p.hr },
-      candidatesJoined: { value: c.joined, previous: p.joined },
-      employerPlacements: { value: c.placements, previous: p.placements },
-      conversionRate: { value: pct(c.won, c.total), previous: pct(p.won, p.total) },
-    },
-    money,
-    moneyPrev,
     enquiryTrend,
     platformTrend,
     compareTrend,
     platformByType,
-    platformTotals,
     platformConversions,
     candidateFunnel: funnel(m, r, "candidate"),
     employerFunnel: funnel(m, r, "employer"),
     hrFunnel: funnel(m, r, "hr_service"),
     services,
     incomeTrend,
-    currencies: m.currencies(),
-    baseCurrency: m.settings.baseCurrency,
-    basis: m.dataBasis(r),
-    hasData: m.leads.length > 0 || m.income.length > 0 || m.targets.length > 0,
   }
+}
+
+/** Every dashboard figure (summary + charts). Used by the assistant and tests; the page computes the charts only when shown. */
+export function dashboard(m: MisEngine, r: Range) {
+  return { ...dashboardSummary(m, r), ...dashboardCharts(m, r) }
 }
 export type DashboardData = ReturnType<typeof dashboard>
 

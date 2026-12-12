@@ -23,14 +23,16 @@
 | **Razorpay (if billing):** `RAZORPAY_KEY_ID`/`PAYMENT_PROVIDER` | when enabled | key id public-ish / `razorpay` | test vs live! `RAZORPAY_MODE` | not print secrets | rotate |
 | `RAZORPAY_KEY_SECRET` | when enabled | **server-only secret** | API secret; never to client; `PAYMENT_PROVIDER` | secret | rotate; no logs |
 | `RAZORPAY_WEBHOOK_SECRET` | when enabled | **server-only secret** | webhook HMAC-SHA256 raw body; `RZP_WEBHOOK_SECRET`/`RAZORPAY_WEBHOOK_SECRET`; `meptor_webhook`; **no live in this task** | secret | rotate; no logs |
-| `RESEND_API_KEY` | optional (email) | server-only secret | `sendPasswordResetEmail`; `MAIL_FROM`; `production-env` no test | secret | rotate; no logs |
+| `RESEND_API_KEY` | optional (email) | server-only secret | password reset and demo-request notification via Resend SDK | secret | rotate; no logs |
+| `DEMO_REQUEST_TO_EMAIL` | optional (demo requests) | server-only | business inbox for persisted demo/licence request notifications; `sendEmail` recipient | email | n/a |
+| `DEMO_REQUEST_FROM_EMAIL` | optional (demo requests) | server-only | verified Resend sender; `onboarding@resend.dev` is for development only | email or `Name <email>` | n/a |
 | `OPENROUTER_API_KEY` | optional (assistant) | server-only secret | no AI mode allowed; `OPENROUTER_BASE_URL` https; `OPENROUTER_ALLOW_PAID_MODELS`; not `NEXT_PUBLIC_*`; `beforeSend` scrubs | secret | rotate; no logs |
 
 ## `auditProductionEnv` checks
 Rejects pglite/owner/superuser DB; requires `meptor_app`/`meptor_auth`; `DATABASE_IDENTITY_*`; **`INTEGRATIONS_ENCRYPTION_KEY`** (P9.2); `BETTER_AUTH_*`; https `BETTER_AUTH_URL`; **`PLATFORM_ADMIN_EMAILS` non-empty** (P9.2); removes `SETUP_TOKEN`; `DATABASE_MIGRATION_URL` not on web; `AUTO_MIGRATE` not prod; `AUTH_SIGNIN_RATE_LIMIT_MAX` prod-forbidden; no `NEXT_PUBLIC_*SECRET`; no test envs (`TEST_DATABASE_*`,`MIS_ENVIRONMENT`,`LOCAL_BACKUP_*`,`BACKUP_*`...); `STORAGE_DRIVER=supabase`; etc. `pnpm env:check`. 
 
 ## Non-required / optional
-`AUTH_COOKIE_PREFIX`,`DATABASE_PREPARE`,`DATABASE_POOL_MAX`,`AUTH_DATABASE_POOL_MAX`,`WEBHOOK_DATABASE_POOL_MAX`,`VERCEL*`,`NEXT_PUBLIC_APP_URL`,`MEPTOR_CLIENT_PROFILE`,`OPENROUTER_*`,`MAIL_FROM`,`RESEND_API_KEY`,`AUTO_MIGRATE`(not prod),`MIGRATIONS_DIR`,`STORAGE_LOCAL_DIR`(not supabase),`SETUP_TOKEN`(removed prod). 
+`AUTH_COOKIE_PREFIX`,`DATABASE_PREPARE`,`DATABASE_POOL_MAX`,`AUTH_DATABASE_POOL_MAX`,`WEBHOOK_DATABASE_POOL_MAX`,`VERCEL*`,`NEXT_PUBLIC_APP_URL`,`MEPTOR_CLIENT_PROFILE`,`OPENROUTER_*`,`MAIL_FROM`,`RESEND_API_KEY`,`DEMO_REQUEST_TO_EMAIL`,`DEMO_REQUEST_FROM_EMAIL`,`AUTO_MIGRATE`(not prod),`MIGRATIONS_DIR`,`STORAGE_LOCAL_DIR`(not supabase),`SETUP_TOKEN`(removed prod). 
 
 ## Matrix by environment (values NOT shown)
 | Env | scope | notes |

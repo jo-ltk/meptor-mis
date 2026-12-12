@@ -15,6 +15,7 @@ import { SectionHeading } from "@/components/sdk/surface"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
 import { reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
@@ -44,7 +45,8 @@ async function Content({ searchParams }: Props) {
   const currentMonth = monthRange(sel.month)
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
-  const bd = client ? null : await bdReport(currentMonth.from, currentMonth.to)
+  // A switched-off Business Development module has no section here (its records are kept).
+  const bd = client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(currentMonth.from, currentMonth.to)
   const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
   const budgets = client ? await withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets()) : []
   const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null

@@ -6,14 +6,20 @@ import "server-only"
 import { cache } from "react"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
-import { redirect } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { appRoleForOrgRole, isOrgRole } from "@/lib/organisation-invitations"
+import { isModuleEnabledFor } from "@/lib/modules/access"
+import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
+import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
+import { LicenceError, PermissionError } from "@/lib/errors"
+import { MODULES, moduleForLeadType, moduleForPermission, type ModuleId } from "@/lib/modules/registry"
 
 /** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
-export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null }
+export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null; /** The platform-wide account role (user.role), unaffected by the role held in an organisation. */ platformRole?: Role }
 const requestUser = new AsyncLocalStorage<CurrentUser>()
 
 export function withRequestUser<T>(user: CurrentUser, fn: () => Promise<T>): Promise<T> {
@@ -24,10 +30,13 @@ export function getRequestUser(): CurrentUser | undefined {
   return requestUser.getStore()
 }
 
-export class PermissionError extends Error {
-  constructor(message = "You do not have permission to do this.") {
-    super(message)
-    this.name = "PermissionError"
+export { PermissionError, LicenceError }
+
+/** The organisation has switched this module off. A forbidden answer for actions and APIs; pages answer 404 instead. */
+export class ModuleDisabledError extends PermissionError {
+  constructor(id: ModuleId) {
+    super(`${MODULES[id].name} is turned off for your organisation.`)
+    this.name = "ModuleDisabledError"
   }
 }
 
@@ -68,12 +77,23 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
   if (u.banned) return null
   const sess = session.session as { id?: string; impersonatedBy?: string | null; activeOrganisationId?: string | null }
   const impersonatedBy = sess.impersonatedBy ?? null
-  const activeOrganisationId = sess.activeOrganisationId ?? null
+  let activeOrganisationId = sess.activeOrganisationId ?? null
   const sessionId = sess.id ?? null
-  return { id: u.id, name: u.name, email: u.email, role: isRole(u.role) ? u.role : "viewer", twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy, activeOrganisationId, sessionId }
+  let role: Role = isRole(u.role) ? u.role : "viewer"
+  // Permissions follow the role in the ACTIVE organisation (organisation_members.role), so changing someone's role in the team page
+  // takes effect immediately and a person with different roles in two organisations gets the right one in each. A role-preview
+  // (impersonation) session keeps the preview account's own role. With no membership the platform role is the fallback.
+  if (!impersonatedBy) {
+    const membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
+    if (membership) {
+      activeOrganisationId = membership.organisationId
+      if (isOrgRole(membership.role)) role = appRoleForOrgRole(membership.role)
+    }
+  }
+  return { id: u.id, name: u.name, email: u.email, role, twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy, activeOrganisationId, sessionId, platformRole: isRole(u.role) ? u.role : "viewer" }
 }
 
-const hasActiveOrganisation = cache(async (user: CurrentUser) => !!(await resolveActiveOrganisation(user.id, user.activeOrganisationId)))
+const hasActiveOrganisation = async (user: CurrentUser) => !!(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))
 
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
@@ -86,7 +106,16 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
     // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
     redirect(can(user.role, "reports:view") ? "/dashboard?denied=1" : can(user.role, "bd:view") ? "/dashboard/business-development?denied=1" : "/login")
   }
+  // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.
+  const owner = moduleForPermission(permission)
+  if (owner && !(await isModuleEnabledFor(user, owner))) notFound()
   return user
+}
+
+/** For pages that belong to a module but are opened with a shared permission (for example lead lists): 404 when the module is off. */
+export async function requireModulePage(id: ModuleId): Promise<void> {
+  const user = await getCurrentUser()
+  if (user && !(await isModuleEnabledFor(user, id))) notFound()
 }
 
 /** For server actions and route handlers: throws PermissionError (never redirects). */
@@ -94,5 +123,25 @@ export async function requirePermission(permission: Permission): Promise<Current
   const user = getRequestUser() ?? await getCurrentUser()
   if (!user) throw new SessionEndedError()
   if (!can(user.role, permission)) throw new PermissionError()
+  const owner = moduleForPermission(permission)
+  if (owner && !(await isModuleEnabledFor(user, owner))) throw new ModuleDisabledError(owner)
+  // Licence policy: while the licence is not active, anything that changes business data is refused (reading and exporting are not).
+  if ((LICENCE_WRITE_PERMISSIONS as readonly string[]).includes(permission)) {
+    const access = await licenceAccessFor(user)
+    if (!access.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
+  }
   return user
+}
+
+/** Same as requireModule for the module that owns a lead type (candidate, employer, hr_service). Unknown types pass: other checks reject them. */
+export async function requireLeadTypeModule(leadType: string): Promise<void> {
+  const owner = moduleForLeadType(leadType)
+  if (owner) await requireModule(owner)
+}
+
+/** For server actions and route handlers of a module that is opened with a shared permission: throws when the module is off. */
+export async function requireModule(id: ModuleId): Promise<void> {
+  const user = getRequestUser() ?? (await getCurrentUser())
+  if (!user) throw new SessionEndedError()
+  if (!(await isModuleEnabledFor(user, id))) throw new ModuleDisabledError(id)
 }

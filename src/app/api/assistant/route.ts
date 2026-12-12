@@ -82,8 +82,11 @@ export async function POST(req: Request) {
 
   const messages = parsed.data.messages
   const question = messages.at(-1)!.content
-  const engine = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => loadEngine(getDb()))
   const signal = req.signal
+  // The reporting engine (a full read of the organisation's MIS data) is loaded only when a branch needs it: greetings and
+  // help-guide answers never touch the database. The transaction closes before any model call, so no connection is held open.
+  let enginePromise: ReturnType<typeof loadEngine> | null = null
+  const getEngine = () => (enginePromise ??= withActiveOrganisationContext(user.id, user.activeOrganisationId, () => loadEngine(getDb())))
 
   const body$ = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -168,6 +171,7 @@ export async function POST(req: Request) {
           if (aiError) send({ t: "notice", message: aiErrorMessage(aiError) })
         }
 
+        const engine = await getEngine()
         const labels = stageLabels(engine)
 
         // ── plan (one request; OpenRouter handles model fallback)

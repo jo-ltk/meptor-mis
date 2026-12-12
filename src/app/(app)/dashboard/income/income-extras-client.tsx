@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -23,7 +22,6 @@ export type OpenIncome = { id: string; externalId: string; typeLabel: string; cu
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
 export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today: string }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [entryId, setEntryId] = useState("")
@@ -37,7 +35,6 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
       toast.success("Payment recorded.")
       setOpen(false)
       setEntryId("")
-      router.refresh()
     } else toast.error(res.error)
   }
   return (
@@ -111,7 +108,6 @@ export type TargetProgressRow = {
 }
 
 export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
-  const router = useRouter()
   const [edit, setEdit] = useState<TargetProgressRow | null>(null)
   const [busy, setBusy] = useState(false)
   async function submit(form: FormData) {
@@ -122,7 +118,6 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
     if (res.ok) {
       toast.success("Saved.")
       setEdit(null)
-      router.refresh()
     } else toast.error(res.error)
   }
   return (
@@ -220,7 +215,6 @@ export function ConsultantsCard({
   defaultMonth: string
   canManage: boolean
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState<ConsultantBudgetRow | null>(null)
   const [busy, setBusy] = useState(false)
@@ -239,7 +233,6 @@ export function ConsultantsCard({
       toast.success("Consultant details saved.")
       setOpen(false)
       setEdit(null)
-      router.refresh()
     } else toast.error(res.error)
   }
   const dialogOpen = open || !!edit
@@ -309,7 +302,6 @@ export function ConsultantsCard({
                             const r = await deleteConsultantBudget(b.id)
                             if (r.ok) {
                               toast.success("Deleted.")
-                              router.refresh()
                             } else toast.error(r.error)
                           }}
                         >

@@ -44,7 +44,8 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requirePage("bd:view")
   const sp = await searchParams
-  const ctx = await reportContext(searchParams)
+  // Follow-ups use leads only: skip income, payments and targets.
+  const ctx = await reportContext(searchParams, { money: false })
   const m = ctx.engine
   const byDate = (a: RLead, b: RLead) => (a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1)
   const overdue = m.followUpsOverdue({ from: "2000-01-01", to: ctx.today }).sort(byDate)

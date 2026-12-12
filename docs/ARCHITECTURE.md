@@ -87,6 +87,13 @@ precise the stage figures are, plus a **data freshness** badge with the latest i
 - **Authorisation**: every page calls `requirePage(permission)`, every server action / API route calls
   `requirePermission(permission)` (`src/lib/session.ts`). The sidebar only hides links for convenience.
   Better Auth's admin endpoints additionally require the `admin` role.
+- **Organisation modules** (`src/lib/modules/`): Recruitment, HR Services and Business Development can be switched off per organisation
+  at `/dashboard/admin/settings/modules` (needs `settings:manage`). One registry (`registry.ts`) defines ids, routes, permissions and
+  lead types; the choice is the `modules` row of the per-organisation `settings` table (no migration; no row = everything on).
+  A module is a second check next to the role: `requirePermission`/`requirePage` deny every `bd:*` permission when Business
+  Development is off (the BD service wrapper enforces it too), `requireModule`/`requireModulePage` guard the lead pages, actions and
+  exports, and `navFor`/`actionsForRole`/`searchTargetsForRole` take the enabled list. Off means hidden and refused (page 404, API/action 403),
+  never deleted. Dashboard, MIS, imports, income, ads, reports and administration are shared and always available.
 - **Roles**: Administrator (everything), MIS Manager (view, export, import, targets, value/column mappings and BD management/finance),
   Employee (assigned BD enquiries and related records only), Viewer (read-only view/export). Matrix in `src/lib/permissions.ts`, tested in `tests/validate-parse.test.ts` and
   `e2e/mis.spec.ts`.

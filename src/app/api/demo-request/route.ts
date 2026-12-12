@@ -1,52 +1,91 @@
-import { NextResponse } from "next/server";
-import { isEmail } from "@/lib/validation";
+import { eq } from "drizzle-orm"
+import { connection, NextResponse } from "next/server"
+import { z } from "zod"
+import { getDb, schema } from "@/db"
+import { deliverDemoRequestEmail } from "@/lib/demo-requests"
+import { clientIp, rateLimitedResponse } from "@/lib/rate-limit"
+import { EMAIL_HINT } from "@/lib/validation"
 
-interface Payload {
-  intent?: string;
-  name?: string;
-  email?: string;
-  phone?: string;
-  company?: string;
-  size?: string;
-  msg?: string;
-  modules?: { rec?: boolean; hr?: boolean; bd?: boolean };
-}
+const payloadSchema = z.object({
+  submissionId: z.uuid(),
+  intent: z.enum(["demo", "buy"]),
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().pipe(z.email().max(200)),
+  phone: z.string().trim().max(40).optional().default(""),
+  company: z.string().trim().min(1).max(160),
+  size: z.enum(["", "1-10", "11-50", "51-200", "200+"]).optional().default(""),
+  msg: z.string().trim().max(2000).optional().default(""),
+  website: z.string().max(300).optional().default(""),
+  modules: z.object({ rec: z.boolean(), hr: z.boolean(), bd: z.boolean() }).optional().default({ rec: false, hr: false, bd: false }),
+})
 
-const clip = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-
-/**
- * Receives the Request a Demo / Get Started form. It validates the fields and, when DEMO_REQUEST_WEBHOOK_URL is set,
- * forwards the request there as JSON (Slack, Zapier, your CRM...). Replace the forwarding block to save to your own database or send email.
- */
 export async function POST(req: Request) {
-  let body: Payload;
+  await connection()
+  let raw: unknown
   try {
-    body = (await req.json()) as Payload;
+    const text = await req.text()
+    if (new TextEncoder().encode(text).byteLength > 12_000) return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 })
+    raw = JSON.parse(text)
   } catch {
-    return NextResponse.json({ ok: false, error: "That request could not be read." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "That request could not be read." }, { status: 400 })
   }
-  const lead = {
-    intent: body.intent === "buy" ? "buy" : "demo",
-    name: clip(body.name, 120),
-    email: clip(body.email, 200),
-    phone: clip(body.phone, 40),
-    company: clip(body.company, 160),
-    size: clip(body.size, 20),
-    message: clip(body.msg, 2000),
-    modules: { recruitment: !!body.modules?.rec, hrServices: !!body.modules?.hr, businessDevelopment: !!body.modules?.bd },
-    receivedAt: new Date().toISOString(),
-  };
-  if (!lead.name || !lead.company || !isEmail(lead.email)) {
-    return NextResponse.json({ ok: false, error: "Please check your name, email and company." }, { status: 422 });
+  const parsed = payloadSchema.safeParse(raw)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return NextResponse.json({ ok: false, error: issue?.path[0] === "email" ? EMAIL_HINT : "Please check your details and try again." }, { status: 422 })
+  }
+  const body = parsed.data
+  if (body.website) return NextResponse.json({ ok: false, error: "That request could not be accepted." }, { status: 422 })
+
+  const limited = await rateLimitedResponse(`demo-request:ip:${clientIp(req.headers)}`, 5, 15 * 60)
+  if (limited) return limited
+
+  const db = getDb()
+  const { demoRequestSubmissions, demoRequests } = schema
+  let saved: { id: string; emailDeliveryStatus: string; duplicate: boolean }
+  try {
+    saved = await db.transaction(async (tx) => {
+      const [reservation] = await tx.insert(demoRequestSubmissions)
+        .values({ idempotencyKey: body.submissionId, status: "processing" })
+        .onConflictDoNothing()
+        .returning({ id: demoRequestSubmissions.idempotencyKey })
+
+      if (!reservation) {
+        const [existing] = await tx.select({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+          .from(demoRequests).where(eq(demoRequests.idempotencyKey, body.submissionId)).limit(1)
+        if (!existing) throw new Error("Idempotency reservation has no request row.")
+        return { ...existing, duplicate: true }
+      }
+
+      const [request] = await tx.insert(demoRequests).values({
+        id: crypto.randomUUID(),
+        name: body.name,
+        email: body.email,
+        phone: body.phone || null,
+        company: body.company,
+        teamSize: body.size || null,
+        message: body.msg || null,
+        intent: body.intent,
+        modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
+        idempotencyKey: body.submissionId,
+      }).returning({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+      await tx.update(demoRequestSubmissions).set({ status: "received" }).where(eq(demoRequestSubmissions.idempotencyKey, body.submissionId))
+      return { ...request, duplicate: false }
+    })
+  } catch {
+    console.error("Demo request could not be saved.")
+    return NextResponse.json({ ok: false, error: "We could not save your request. Please try again shortly." }, { status: 503 })
   }
 
-  const hook = process.env.DEMO_REQUEST_WEBHOOK_URL;
-  if (!hook) return NextResponse.json({ ok: true, delivered: false });
-  try {
-    const r = await fetch(hook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lead) });
-    if (!r.ok) throw new Error(String(r.status));
-    return NextResponse.json({ ok: true, delivered: true });
-  } catch {
-    return NextResponse.json({ ok: false, error: "We could not deliver your request. Please try again shortly." }, { status: 502 });
+  if (saved.duplicate) {
+    return NextResponse.json({ ok: true, received: true, duplicate: true, requestId: saved.id, emailStatus: saved.emailDeliveryStatus }, { status: 200 })
   }
+
+  let emailStatus = saved.emailDeliveryStatus
+  try {
+    emailStatus = await deliverDemoRequestEmail(saved.id)
+  } catch {
+    console.error("Demo request was saved, but email notification could not be completed.")
+  }
+  return NextResponse.json({ ok: true, received: true, requestId: saved.id, emailStatus }, { status: 201 })
 }

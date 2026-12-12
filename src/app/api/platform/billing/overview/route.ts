@@ -4,10 +4,13 @@
  * Uses narrow SECURITY DEFINER platform function (0029) which independently verifies
  * platform-admin identity in the DB. Server-side requirePlatformAdmin remains required.
  */
-import { NextResponse } from "next/server"
+import { connection, NextResponse } from "next/server"
 import { requirePlatformAdmin, getPlatformBillingOverview } from "@/lib/platform-admin"
 
 export async function GET() {
+  // Per-request (session + organisation): stop build-time prerendering before any work, so the session lookup never
+  // runs against a finished prerender (it used to log "headers() rejects when the prerender is complete").
+  await connection()
   try {
     const admin = await requirePlatformAdmin()
     const data = await getPlatformBillingOverview(admin.id)

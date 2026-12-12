@@ -6,11 +6,12 @@ import { PermissionError, SessionEndedError, getCurrentUser, withRequestUser } f
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import { BusinessRuleError } from "@/lib/business-development/rules"
+import { OnboardingStateError } from "@/lib/onboarding/service"
 import type { Tx } from "@/db"
 
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
-  if (e instanceof PermissionError || e instanceof ImportError || e instanceof FileRejectedError || e instanceof BusinessRuleError) return e.message
+  if (e instanceof PermissionError || e instanceof ImportError || e instanceof FileRejectedError || e instanceof BusinessRuleError || e instanceof OnboardingStateError) return e.message
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check the form values and try again."
   const dbError=e as {code?:string;constraint?:string;cause?:{code?:string;constraint?:string}}
   const code=dbError?.code??dbError?.cause?.code

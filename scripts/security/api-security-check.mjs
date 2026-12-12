@@ -7,7 +7,7 @@ const BASE = process.env.TARGET_URL || "http://localhost:3005"
 if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(new URL(BASE).origin)) { console.error("Refusing non-local target"); process.exit(2) }
 
 const results = []; let passed = 0, failed = 0
-function check(name, cond, detail = "") { results.push({ name, ok: !!cond, detail }); cond ? passed++ : failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail ? "  :: " + detail : ""}`) }
+function check(name, cond, detail = "") { results.push({ name, ok: !!cond, detail }); if (cond) passed++; else failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${detail ? "  :: " + detail : ""}`) }
 
 async function req(path, init = {}) { try { const r = await fetch(BASE + path, { redirect: "manual", ...init }); const text = await r.text(); return { status: r.status, headers: r.headers, body: text.slice(0, 500), ok: true } } catch (e) { return { status: 0, error: String(e.message || e), ok: false } } }
 
