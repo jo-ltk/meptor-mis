@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
-import { PageSkeleton } from "@/components/page-skeleton"
+import { BrandedLoader } from "@/components/branding/branded-loader"
 import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { readModules } from "@/lib/modules/service"
 import { readBranding } from "@/lib/branding/service"
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Set up your workspace" }
  */
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<PageSkeleton cards={1} />}>
+    <Suspense fallback={<BrandedLoader message="Loading your organisation…" />}>
       <Content />
     </Suspense>
   )
