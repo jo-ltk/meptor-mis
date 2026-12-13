@@ -13,3 +13,4 @@ tests
 scripts/seed-bd-qa50.ts
 *.log
 *.tsbuildinfo
+playwright*.config.ts
