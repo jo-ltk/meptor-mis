@@ -1,0 +1,113 @@
+/**
+ * The entitlement service: the ONE place that turns an organisation's licence into access decisions. Server only.
+ *
+ * Three separate checks decide whether someone can use a feature, and they are never merged into one flag:
+ *   1. LICENCE    – does the organisation's licence include it?            (this file)
+ *   2. MODULE     – has the organisation switched the module on?           (src/lib/modules, Phase 2)
+ *   3. PERMISSION – does the user's role in the organisation allow it?     (src/lib/permissions, Phase 4)
+ *
+ * Enforcement is opt-in per deployment (LICENCE_ENFORCEMENT=on). Left off, nothing changes for existing installations and every
+ * organisation behaves as fully licensed, so rolling this release out never locks anyone out. When on:
+ *   - ACTIVE licence      → exactly the licensed features, read and write, within the user limit.
+ *   - any other state or no licence → READ-ONLY: pages, existing data and exports stay available, the licence page stays available to
+ *     administrators, but changes to business records and team growth are refused. Nothing is deleted or altered.
+ */
+import "server-only"
+import { cache } from "react"
+import { and, count, eq, gt } from "drizzle-orm"
+import { getCurrentOrgId, withUserContext } from "@/db/rls"
+import type { DbOrTx } from "@/db"
+import * as s from "@/db/schema"
+import { LicenceError } from "@/lib/errors"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import type { ModuleId } from "@/lib/modules/registry"
+import { MODULE_IDS } from "@/lib/modules/registry"
+import { demoSignupEnabled, isDemoLicence } from "@/lib/demo/model"
+import { isModuleFeature, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
+import { readLicence, type LicenceRecord } from "./service"
+
+export function licenceEnforced(env: Record<string, string | undefined> = process.env): boolean {
+  return env.LICENCE_ENFORCEMENT?.trim().toLowerCase() === "on"
+}
+
+export type LicenceAccess = {
+  enforced: boolean
+  status: LicenceStatus | "none"
+  edition: Edition | null
+  ref: string | null
+  /** Licensed features; "all" when enforcement is off or the licence is not active (read-only access to everything). */
+  features: readonly Feature[] | "all"
+  maxUsers: number | null
+  writable: boolean
+  /** True for a free demo workspace (decided from the licence row on the server, never from the client). */
+  demo: boolean
+  /** When the licence lapses (shown in the demo banner); null for none. */
+  expiresAt: Date | null
+}
+
+/** Pure: how a licence record (or its absence) translates to access. */
+export function accessFromRecord(record: LicenceRecord | null, enforced: boolean): LicenceAccess {
+  const demo = !!record && isDemoLicence(record)
+  const expiresAt = record?.expiresAt ?? null
+  if (!enforced) return { enforced, status: record?.status ?? "none", edition: record?.edition ?? null, ref: record?.ref ?? null, features: "all", maxUsers: null, writable: true, demo, expiresAt }
+  const status = record?.status ?? "none"
+  const writable = isWritable(status)
+  return { enforced, status, edition: record?.edition ?? null, ref: record?.ref ?? null, features: writable && record ? record.features : "all", maxUsers: writable && record ? record.maxUsers : null, writable, demo, expiresAt }
+}
+
+export const hasFeature = (a: LicenceAccess, f: Feature) => a.features === "all" || a.features.includes(f)
+
+/** Modules the licence leaves available (all of them when not restricted). Intersected with the organisation's own module switches. */
+export function licensedModules(a: LicenceAccess): ModuleId[] {
+  return MODULE_IDS.filter((m) => hasFeature(a, m))
+}
+
+type UserRef = { id: string; activeOrganisationId?: string | null }
+
+// Memoised per request like the module lookup; the organisation is the verified membership, never client input.
+const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: string): Promise<LicenceAccess> => {
+  const enforced = licenceEnforced()
+  // Not enforced: nothing is read and nothing changes, EXCEPT on a deployment that offers free demos, where a demo workspace is always
+  // restricted to its demo licence (expiry, user limit, modules) even if the deployment does not enforce licences for customers.
+  if (!enforced && !demoSignupEnabled()) return accessFromRecord(null, false)
+  const organisationId = contextOrg || (await resolveActiveOrganisation(userId, sessionOrg || null))?.organisationId || null
+  if (!organisationId) return accessFromRecord(null, enforced)
+  const record = await withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId))
+  if (enforced) return accessFromRecord(record, true)
+  return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
+})
+
+export function licenceAccessFor(user: UserRef): Promise<LicenceAccess> {
+  return lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? "")
+}
+
+export { LicenceError }
+
+export const LICENCE_INACTIVE_MESSAGE = "Your organisation's licence is not active, so records are read-only. An administrator can review the licence under Settings → Licence."
+
+export async function requireFeature(user: UserRef, feature: Feature): Promise<void> {
+  const a = await licenceAccessFor(user)
+  if (!hasFeature(a, feature)) throw new LicenceError("This feature is not included in your organisation's licence.")
+  if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
+}
+
+/** Seats in use = members + still-valid pending invitations. Refuses growth past the licensed user limit. */
+export async function assertSeatAvailable(db: DbOrTx, user: UserRef, organisationId: string): Promise<void> {
+  const a = await licenceAccessFor(user)
+  if (!a.enforced) return
+  if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
+  if (a.maxUsers === null) return
+  const [m] = await db.select({ n: count() }).from(s.organisationMembers).where(eq(s.organisationMembers.organisationId, organisationId))
+  const [i] = await db.select({ n: count() }).from(s.organisationInvitations).where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.status, "pending"), gt(s.organisationInvitations.expiresAt, new Date())))
+  if (Number(m?.n ?? 0) + Number(i?.n ?? 0) >= a.maxUsers) throw new LicenceError(`Your licence allows ${a.maxUsers} users and they are all in use. Remove someone or upgrade the licence.`)
+}
+
+/** Explains a denial in terms of the three separate checks (for the licence page and support), without changing any of them. */
+export function explainAccess(input: { licenceIncludes: boolean; moduleEnabled: boolean; permitted: boolean }): { allowed: boolean; deniedBy: "licence" | "module" | "permission" | null } {
+  if (!input.licenceIncludes) return { allowed: false, deniedBy: "licence" }
+  if (!input.moduleEnabled) return { allowed: false, deniedBy: "module" }
+  if (!input.permitted) return { allowed: false, deniedBy: "permission" }
+  return { allowed: true, deniedBy: null }
+}
+
+export { isModuleFeature }

@@ -1,0 +1,169 @@
+import { Suspense } from "react"
+import { redirect } from "next/navigation"
+import { connection } from "next/server"
+import { FlaskConicalIcon } from "lucide-react"
+import { AppNavbar } from "@/components/app-navbar"
+import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
+import { BrandingRuntime } from "@/components/branding/branding-runtime"
+import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
+import { AssistantWidget } from "@/components/assistant/assistant-widget"
+import { NavigationProgressProvider } from "@/components/navigation-progress"
+import { Badge } from "@/components/ui/badge"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import { OrganisationSwitcher } from "@/components/organisation-switcher"
+import { listUserOrganisations, resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import { canOrg } from "@/lib/organisation-permissions"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ensureDatabase } from "@/db/bootstrap"
+import { clientProfile } from "@/lib/client-profile"
+import { enabledModulesFor } from "@/lib/modules/access"
+import { demoSwitcherRole } from "@/lib/demo-roles"
+import { can } from "@/lib/permissions"
+import { getCurrentUser } from "@/lib/session"
+import { getDataMode } from "@/lib/settings"
+import { licenceAccessFor } from "@/lib/licence/enforcement"
+
+async function NavForUser() {
+  const user = await getCurrentUser()
+  if (!user) redirect("/login")
+  const [active, enabledModules] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user)])
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} />
+}
+
+async function UserMenu() {
+  const user = await getCurrentUser()
+  if (!user) return null
+  const [organisations, active] = await Promise.all([
+    listUserOrganisations(user.id),
+    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
+  ])
+  return (
+    <div className="space-y-2">
+      <OrganisationSwitcher
+        organisations={organisations}
+        activeOrganisationId={active?.organisationId ?? null}
+      />
+      <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
+    </div>
+  )
+}
+
+/** Global top navbar (Recruitment · Business Development · Quick links · theme · account), filtered by role. */
+async function TopNavbar() {
+  const user = await getCurrentUser()
+  if (!user) return null
+  const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} />
+}
+
+/** Same height as the navbar so the page does not jump when it streams in. */
+function NavbarFallback() {
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-background/85 print:hidden" />
+}
+
+/** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */
+async function Assistant() {
+  const user = await getCurrentUser()
+  if (!user || !can(user.role, "reports:view")) return null
+  return <AssistantWidget userName={user.name} profile={clientProfile()} />
+}
+
+function NavFallback() {
+  return (
+    <div className="space-y-3 p-4" aria-hidden>
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+    </div>
+  )
+}
+
+async function DemoBanner() {
+  await connection()
+  await ensureDatabase()
+  // The data mode is an organisation setting protected by RLS: read it inside the verified user + organisation context
+  // (outside it the query saw no rows, so a demo organisation never showed this banner).
+  const user = await getCurrentUser()
+  if (!user || !(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))) return null
+  if ((await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) => getDataMode(tx))) !== "demo") return null
+  return (
+    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3">
+      <Badge variant="warning" className="gap-1 bg-card font-semibold">
+        <FlaskConicalIcon />
+        DEMO DATA
+      </Badge>
+      <span>
+        You are viewing the <strong>DEMO</strong> environment. All names, figures and dates are synthetic test data – not Meptor client data.
+      </span>
+    </div>
+  )
+}
+
+/** Free demo workspace: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
+async function DemoWorkspaceBanner() {
+  await connection()
+  const user = await getCurrentUser()
+  if (!user) return null
+  const a = await licenceAccessFor(user)
+  if (!a.demo) return null
+  const ends = a.expiresAt ? a.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null
+  const over = !a.writable
+  return (
+    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-4 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
+      <Badge variant="outline" className="gap-1 bg-card font-semibold">
+        <FlaskConicalIcon />
+        FREE DEMO
+      </Badge>
+      <span>
+        {over ? "Your demo has ended, so this workspace is read-only." : ends ? `This is a free demo workspace. It ends on ${ends}.` : "This is a free demo workspace."} Not a paid licence.
+      </span>
+    </div>
+  )
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <NavigationProgressProvider>
+      <SidebarProvider>
+        <Suspense fallback={null}>
+          <BrandingRuntime />
+        </Suspense>
+        <AppSidebar
+          brand={
+            <Suspense fallback={<DefaultSidebarBrand />}>
+              <SidebarBrand />
+            </Suspense>
+          }
+          nav={
+            <Suspense fallback={<NavFallback />}>
+              <NavForUser />
+            </Suspense>
+          }
+          footer={
+            <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+              <UserMenu />
+            </Suspense>
+          }
+        />
+        <SidebarInset className="min-w-0">
+          <Suspense fallback={<NavbarFallback />}>
+            <TopNavbar />
+          </Suspense>
+          <Suspense fallback={null}>
+            <DemoBanner />
+          </Suspense>
+          <Suspense fallback={null}>
+            <DemoWorkspaceBanner />
+          </Suspense>
+          {children}
+          {/* Room below the content so the floating assistant button never covers the last controls. */}
+          <div aria-hidden className="h-20 shrink-0 print:hidden" />
+        </SidebarInset>
+        <Suspense fallback={null}>
+          <Assistant />
+        </Suspense>
+      </SidebarProvider>
+    </NavigationProgressProvider>
+  )
+}
