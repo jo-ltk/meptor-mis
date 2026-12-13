@@ -98,6 +98,11 @@ describe("demo rules (pure)", () => {
     expect(demoSignupEnabled({})).toBe(false)
     expect(demoSignupEnabled({ DEMO_SIGNUP: "off" })).toBe(false)
     expect(demoSignupEnabled({ DEMO_SIGNUP: "ON" })).toBe(true)
+    const hosted = { VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "meptor-mis.vercel.app" }
+    expect(demoSignupEnabled(hosted)).toBe(true)
+    expect(demoSignupEnabled({ ...hosted, DEMO_SIGNUP: "off" })).toBe(false)
+    expect(demoSignupEnabled({ ...hosted, VERCEL_ENV: "preview" })).toBe(false)
+    expect(demoSignupEnabled({ VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "customer.example.com" })).toBe(false)
   })
   it("issues DEMO- references that vendor and platform references (MEP-) can never match", () => {
     expect(isDemoLicence({ ref: newDemoRef() })).toBe(true)
