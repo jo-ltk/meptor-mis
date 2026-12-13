@@ -396,7 +396,8 @@
   .skeleton-shimmer::after { animation: none; display: none; }
 }
 
-/* Dashboard frosted-glass backdrop: Meptor teal light behind the frosted cards.
+/* Dashboard frosted-glass backdrop: soft light in the theme colours behind the frosted cards (teal on the built-in
+   colours; it follows the organisation's branding through --primary, --aqua and --chart-2).
    The gradients sit on a 160% layer that drifts with `transform` (compositor only, no per-frame repaint);
    this is the same motion as animating background-position over a 160% background. */
 .glass-backdrop {
@@ -410,19 +411,19 @@
   width: 160%;
   height: 160%;
   background:
-    radial-gradient(38rem 32rem at 12% 8%, rgba(38, 86, 93, 0.55), transparent 70%),
-    radial-gradient(34rem 30rem at 88% 24%, rgba(95, 163, 163, 0.5), transparent 70%),
+    radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
+    radial-gradient(34rem 30rem at 88% 24%, color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 50%, transparent), transparent 70%),
     radial-gradient(36rem 30rem at 30% 62%, rgba(185, 164, 122, 0.4), transparent 70%),
-    radial-gradient(30rem 26rem at 80% 92%, rgba(27, 68, 75, 0.45), transparent 70%);
+    radial-gradient(30rem 26rem at 80% 92%, color-mix(in oklab, color-mix(in oklab, var(--primary) 75%, black) 45%, transparent), transparent 70%);
   animation: glass-drift 18s ease-in-out infinite alternate;
   will-change: transform;
 }
 .dark .glass-backdrop::before {
   background:
-    radial-gradient(38rem 32rem at 12% 8%, rgba(124, 195, 193, 0.28), transparent 70%),
-    radial-gradient(34rem 30rem at 88% 24%, rgba(47, 122, 128, 0.5), transparent 70%),
-    radial-gradient(36rem 30rem at 30% 62%, rgba(38, 86, 93, 0.55), transparent 70%),
-    radial-gradient(30rem 26rem at 80% 92%, rgba(124, 195, 193, 0.22), transparent 70%);
+    radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 28%, transparent), transparent 70%),
+    radial-gradient(34rem 30rem at 88% 24%, color-mix(in oklab, var(--chart-2) 50%, transparent), transparent 70%),
+    radial-gradient(36rem 30rem at 30% 62%, color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 55%, transparent), transparent 70%),
+    radial-gradient(30rem 26rem at 80% 92%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
 }
 
 @keyframes glass-drift {
@@ -433,22 +434,23 @@
   .glass-backdrop::before { animation: none; }
 }
 
-/* Sidebar "glass pebble": a slow teal aurora behind the frosted clock (see sidebar-glass-widget.tsx). */
+/* Sidebar "glass pebble": a slow aurora behind the frosted clock (see sidebar-glass-widget.tsx). Built from the theme
+   colours, so it follows the organisation's branding; on the built-in colours it is the original teal. */
 .glass-aurora {
   background:
-    radial-gradient(60% 90% at 15% 20%, rgba(38, 86, 93, 0.85), transparent 70%),
-    radial-gradient(55% 80% at 85% 75%, rgba(95, 163, 163, 0.8), transparent 70%),
+    radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 85%, transparent), transparent 70%),
+    radial-gradient(55% 80% at 85% 75%, color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 80%, transparent), transparent 70%),
     radial-gradient(45% 70% at 55% 10%, rgba(185, 164, 122, 0.6), transparent 70%),
-    linear-gradient(135deg, #dcebea, #f2f1ec);
+    linear-gradient(135deg, color-mix(in oklab, var(--aqua) 22%, var(--background)), var(--background));
   background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
   animation: glass-aurora 14s ease-in-out infinite alternate;
 }
 .dark .glass-aurora {
   background:
-    radial-gradient(60% 90% at 15% 20%, rgba(124, 195, 193, 0.55), transparent 70%),
-    radial-gradient(55% 80% at 85% 75%, rgba(47, 122, 128, 0.85), transparent 70%),
-    radial-gradient(45% 70% at 55% 10%, rgba(38, 86, 93, 0.9), transparent 70%),
-    linear-gradient(135deg, #0d2227, #10272c);
+    radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
+    radial-gradient(55% 80% at 85% 75%, color-mix(in oklab, var(--chart-2) 85%, transparent), transparent 70%),
+    radial-gradient(45% 70% at 55% 10%, color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 90%, transparent), transparent 70%),
+    linear-gradient(135deg, var(--sidebar), var(--card));
   background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
 }
 .glass-aurora-ribbon {
@@ -474,15 +476,15 @@
 :root {
   --glass-pop-bg: rgba(255, 255, 255, 0.42);
   --glass-pop-rim: rgba(255, 255, 255, 0.65);
-  --glass-pop-edge: rgba(38, 86, 93, 0.18);
-  --glass-pop-item: rgba(38, 86, 93, 0.10);
+  --glass-pop-edge: color-mix(in oklab, var(--primary) 18%, transparent);
+  --glass-pop-item: color-mix(in oklab, var(--primary) 10%, transparent);
   --glass-pop-shadow: 0 18px 48px rgba(12, 35, 40, 0.22), 0 2px 8px rgba(12, 35, 40, 0.08);
 }
 .dark {
-  --glass-pop-bg: rgba(16, 39, 44, 0.38);
+  --glass-pop-bg: color-mix(in oklab, var(--card) 38%, transparent);
   --glass-pop-rim: rgba(255, 255, 255, 0.16);
-  --glass-pop-edge: rgba(124, 195, 193, 0.22);
-  --glass-pop-item: rgba(124, 195, 193, 0.16);
+  --glass-pop-edge: color-mix(in oklab, var(--primary) 22%, transparent);
+  --glass-pop-item: color-mix(in oklab, var(--primary) 16%, transparent);
   --glass-pop-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 [data-slot="select-content"],
@@ -503,7 +505,7 @@
     var(--glass-pop-shadow),
     inset 0 1px 0 var(--glass-pop-rim),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 0 -18px 28px -22px rgba(38, 86, 93, 0.25) !important;
+    inset 0 -18px 28px -22px color-mix(in oklab, var(--primary) 25%, transparent) !important;
   border-radius: 1rem;
 }
 [data-slot="tooltip-content"] { border-radius: 0.6rem; }
@@ -543,7 +545,7 @@
 [data-slot="alert-dialog-overlay"],
 [data-slot="sheet-overlay"],
 [data-slot="drawer-overlay"] {
-  background: radial-gradient(ellipse at 50% 30%, rgba(38, 86, 93, 0.22), rgba(6, 20, 24, 0.45)) !important;
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--primary) 22%, transparent), rgba(6, 20, 24, 0.45)) !important;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }

@@ -1,5 +1,6 @@
 import { getActiveBranding } from "@/lib/branding/current"
 import { assetUrl, brandingCss } from "@/lib/branding/model"
+import { BrandingCache } from "./branding-cache"
 import { OrgDefaults } from "./org-defaults"
 
 /**
@@ -14,6 +15,7 @@ export async function BrandingRuntime() {
   return (
     <>
       {css && <style data-branding dangerouslySetInnerHTML={{ __html: css }} />}
+      <BrandingCache css={css} />
       {b.assets.faviconKey && <link rel="icon" href={assetUrl("favicon", b.assets.version)} />}
       <OrgDefaults organisationId={organisationId} theme={b.theme.mode} sidebar={b.sidebar.defaultState} />
     </>
