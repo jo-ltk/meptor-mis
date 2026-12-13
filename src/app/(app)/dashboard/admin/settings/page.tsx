@@ -8,7 +8,7 @@ import { getDb } from "@/db"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import * as s from "@/db/schema"
 import { requirePage } from "@/lib/session"
-import { getConfig, getSettings } from "@/lib/settings"
+import { getConfig, getSettings, inCurrentOrg } from "@/lib/settings"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { SettingsTabs } from "./settings-client"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -29,8 +29,8 @@ async function Content() {
     const db = getDb()
     return Promise.all([
       getConfig(db), getSettings(db),
-      db.select().from(s.exchangeRates).orderBy(desc(s.exchangeRates.effectiveFrom)),
-      db.select().from(s.importMappings).orderBy(desc(s.importMappings.updatedAt)),
+      db.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom)),
+      db.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt)),
     ])
   })
   return (
