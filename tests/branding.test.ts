@@ -70,6 +70,31 @@ describe("design tokens", () => {
     expect(contrast(t.root["--sidebar-foreground"], "#0b1218")).toBeGreaterThanOrEqual(4.5)
     expect(contrast(t.sidebar["--muted-foreground"], "#0b1218")).toBeGreaterThanOrEqual(4.5)
   })
+  it("tints every dark surface with the brand colour and keeps its text readable", () => {
+    for (const primary of ["#c2410c", "#5b3cc4", "#1d4ed8", "#ffe14d", "#0a0a0a"]) {
+      const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary } }), "dark").root
+      for (const k of ["--background", "--card", "--sidebar", "--border", "--muted", "--secondary", "--sidebar-accent"]) expect(t[k], k).toMatch(/^#[0-9a-f]{6}$/)
+      expect(t["--background"]).not.toBe("#0a1b1f")
+      expect(contrast(t["--foreground"], t["--background"])).toBeGreaterThanOrEqual(7)
+      expect(contrast(t["--card-foreground"], t["--card"])).toBeGreaterThanOrEqual(7)
+      expect(contrast(t["--muted-foreground"], t["--muted"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--muted-foreground"], t["--background"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--sidebar-foreground"], t["--sidebar"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--secondary-foreground"], t["--secondary"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--primary"], t["--background"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--primary-foreground"], t["--primary"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--input"], t["--background"])).toBeGreaterThanOrEqual(3)
+    }
+  })
+  it("tints the hero's secondary text with the brand and keeps it readable on the hero", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      for (const primary of ["#c2410c", "#5b3cc4", "#ffe14d"]) {
+        const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary } }), scheme).root
+        expect(t["--hero-muted"]).toMatch(/^#[0-9a-f]{6}$/)
+        expect(contrast(t["--hero-muted"], t["--hero"])).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
   it("ignores saved colours when the custom brand theme is switched off", () => {
     const i = input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" }, theme: { mode: "light", brandColours: false } })
     expect(brandingCss(i)).toBe("")

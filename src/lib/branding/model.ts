@@ -129,6 +129,8 @@ export type Scheme = "light" | "dark"
 export type TokenSet = { root: Record<string, string>; sidebar: Record<string, string> }
 
 const DARK_BG = "#0a1b1f"
+/** Neutral near-black the branded dark surfaces are mixed from. */
+const DARK_BASE = "#0b0e0f"
 const SHADOWS: Record<Scheme, Record<"elevated" | "flat", string>> = {
   light: { elevated: "0 6px 18px rgba(12, 35, 40, 0.1), 0 1px 3px rgba(12, 35, 40, 0.06)", flat: "none" },
   dark: { elevated: "0 6px 18px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4)", flat: "none" },
@@ -137,8 +139,8 @@ const SHADOWS: Record<Scheme, Record<"elevated" | "flat", string>> = {
 /**
  * CSS variables for one colour scheme. Only values that differ from the built-in look are returned, so an organisation
  * that never customised anything renders byte-for-byte as before. Every foreground is computed from its background to
- * keep text readable, whatever colours are picked. Custom surface colours apply to the light scheme; dark mode keeps
- * the dark surfaces and only adapts the primary/accent colours (lightened until they pass contrast on dark).
+ * keep text readable, whatever colours are picked. Custom surface colours apply to the light scheme; in dark mode a changed
+ * primary tints every dark surface (page, cards, sidebar, borders) and is lightened until it passes contrast on dark.
  */
 export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
   const root: Record<string, string> = {}
@@ -149,8 +151,9 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
 
   const primaryChanged = changed("primary")
   // Dark: lighten until the primary reads on the dark page AND its (dark) button text reads on it; lightening helps both.
-  const primary = scheme === "dark" ? ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), INK, 4.5) : c.primary
+  const primary = scheme === "dark" ? ensureContrast(ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), mix(DARK_BASE, c.primary, 0.07), 4.5), INK, 4.5) : c.primary
   if (primaryChanged) {
+    const hero = mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65)
     const strong = scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25)
     Object.assign(root, {
       "--primary": primary,
@@ -162,11 +165,46 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
       "--sidebar-ring": primary,
       "--chart-1": primary,
       "--chart-5": strong,
-      // Dashboard hero band follows the brand: a deep shade of the primary, with a light tint for its glow.
-      "--hero": mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65),
+      // Dashboard hero band follows the brand: a deep shade of the primary, a light tint for its glow, and its secondary text
+      // (dates, subtitles) a pale tint of the brand instead of the built-in teal-grey.
+      "--hero": hero,
+      "--hero-muted": ensureContrast(mix("#f4f5f4", c.primary, 0.22), hero, 4.5),
       "--aqua": mix(primary, WHITE, 0.35),
     })
-    if (scheme === "dark") Object.assign(root, { "--accent": mix(DARK_BG, primary, 0.14), "--sidebar-accent": mix(DARK_BG, primary, 0.14) })
+    if (scheme === "dark") {
+      // The whole dark workspace follows the brand, not only its buttons: near-black page, cards, sidebar, borders and inputs
+      // carry a little of the primary hue (the built-in dark look is teal for the same reason). Text is checked against each.
+      const tone = (t: number) => mix(DARK_BASE, c.primary, t)
+      const bg = tone(0.07)
+      const card = tone(0.11)
+      const raised = tone(0.17)
+      const line = tone(0.26)
+      const side = tone(0.09)
+      const fg = ensureContrast(mix(WHITE, c.primary, 0.06), card, 7)
+      Object.assign(root, {
+        "--background": bg,
+        "--foreground": fg,
+        "--card": card,
+        "--card-foreground": fg,
+        "--popover": card,
+        "--popover-foreground": fg,
+        "--secondary": raised,
+        "--secondary-foreground": ensureContrast(mix(primary, WHITE, 0.5), raised, 4.5),
+        "--muted": raised,
+        "--muted-foreground": ensureContrast(mix(fg, bg, 0.35), raised, 4.5),
+        "--accent": raised,
+        "--accent-foreground": fg,
+        "--border": line,
+        "--input": ensureContrast(mix(fg, bg, 0.6), bg, 3),
+        "--row-border": line,
+        "--chart-2": mix(primary, DARK_BASE, 0.45),
+        "--sidebar": side,
+        "--sidebar-foreground": ensureContrast(mix(fg, side, 0.15), side, 4.5),
+        "--sidebar-accent": raised,
+        "--sidebar-accent-foreground": fg,
+        "--sidebar-border": line,
+      })
+    }
   }
 
   if (scheme === "light") {

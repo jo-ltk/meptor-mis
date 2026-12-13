@@ -46,7 +46,7 @@ export function SidebarGlassWidget() {
   return (
     <div className="px-1 pb-1 group-data-[collapsible=icon]:hidden print:hidden">
       <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60">
-        {/* Teal ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
+        {/* Ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
         <FrostedCard
           tint={0.12}

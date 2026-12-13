@@ -1,0 +1,553 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { Icon } from "@/components/site-ui/Icon";
+import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "@/app/(app)/dashboard/onboarding/actions";
+import { saveBrandingAction } from "@/app/(app)/dashboard/admin/settings/branding/actions";
+import { saveModulesAction } from "@/app/(app)/dashboard/admin/settings/modules/actions";
+import { AssetRejectedError, ASSET_LIMITS, validateAsset } from "@/lib/branding/assets";
+import { assetUrl, brandingToInput, COLOUR_KEYS, DEFAULT_COLOURS, type Branding, type BrandingInput } from "@/lib/branding/model";
+import { applyPreset, BRAND_PRESETS, DEFAULT_PRESET, matchPreset } from "@/lib/branding/presets";
+import { moduleProblems, MODULE_IDS, MODULES } from "@/lib/modules/registry";
+import type { ModulesConfig } from "@/lib/modules/config";
+import { BUSINESS_TYPES, companyInputSchema, COUNTRIES, LAST_STEP, ONBOARDING_STEPS, timeZoneList, type CompanyInput } from "@/lib/onboarding/model";
+
+/*
+ * Workspace set-up of the Start Free Demo journey, in the look of the public site rather than the dashboard. It saves through
+ * the same server actions as /dashboard/onboarding (that page stays as it is), so progress made here continues there and back.
+ */
+
+export type DemoSetupData = { organisationName: string; initialStep: number; company: CompanyInput; branding: Branding; modules: ModulesConfig };
+
+const BLURBS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = {
+  welcome: "Name your demo workspace.",
+  company: "Your company details.",
+  branding: "A colour theme, your logo and a tagline.",
+  modules: "The parts of Meptor you want to use.",
+  preferences: "How the workspace looks for your team.",
+  review: "Check everything, then open your dashboard.",
+};
+const LABELS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = { welcome: "Workspace", company: "Company", branding: "Branding", modules: "Modules", preferences: "Preferences", review: "Review" };
+const DONE = LAST_STEP + 1;
+
+function toSlug(v: string) {
+  return v.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+}
+
+/** A new organisation still on the built-in colours starts from the default theme; nothing is saved until the person continues. */
+function startingDraft(b: Branding): BrandingInput {
+  const input = brandingToInput(b);
+  return COLOUR_KEYS.every((k) => input.colours[k] === DEFAULT_COLOURS[k]) ? applyPreset(input, DEFAULT_PRESET) : input;
+}
+
+function SetupSide({ step }: { step: number }) {
+  return (
+    <>
+      <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
+        <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
+          Try Meptor <span style={{ fontWeight: 250 }}>for free.</span>
+        </h2>
+        <ol className="expect setup-expect">
+          {ONBOARDING_STEPS.map((s, i) => (
+            <li data-in="" key={s.key} aria-current={i === step ? "step" : undefined} data-state={i < step ? "done" : i === step ? "now" : "next"}>
+              <span>{i < step ? <Icon name="check" size={16} /> : String(i + 1).padStart(2, "0")}</span>
+              <b>{LABELS[s.key]}</b>
+              <small>{BLURBS[s.key]}</small>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="side-foot">
+        <p>A private demo workspace: kept apart from every customer, up to 3 people, 14 days. You can change all of this later in Settings.</p>
+      </div>
+    </>
+  );
+}
+
+function Progress({ step }: { step: number }) {
+  const at = Math.min(step, LAST_STEP);
+  return (
+    <nav className="setup-progress" aria-label="Setup progress" data-in="">
+      <p>
+        Step {at + 1} of {ONBOARDING_STEPS.length} · {LABELS[ONBOARDING_STEPS[at].key]}
+      </p>
+      <ol>
+        {ONBOARDING_STEPS.map((s, i) => (
+          <li key={s.key} data-state={i < step ? "done" : i === step ? "now" : "next"} />
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function TextField(p: { label: string; value: string; onChange: (v: string) => void; error?: string; type?: string; placeholder?: string; maxLength?: number; autoComplete?: string; wide?: boolean }) {
+  const id = useId();
+  return (
+    <div className={p.error ? "field is-error" : "field"} style={p.wide ? { gridColumn: "1 / -1" } : undefined}>
+      <label htmlFor={id}>{p.label}</label>
+      <div className="input">
+        <input id={id} type={p.type ?? "text"} value={p.value} placeholder={p.placeholder} maxLength={p.maxLength} autoComplete={p.autoComplete} aria-invalid={p.error ? true : undefined} onChange={(e) => p.onChange(e.target.value)} />
+      </div>
+      {p.error && <p className="fmsg" role="alert">{p.error}</p>}
+    </div>
+  );
+}
+
+function SelectField(p: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; error?: string }) {
+  const id = useId();
+  return (
+    <div className={p.error ? "field is-error" : "field"}>
+      <label htmlFor={id}>{p.label}</label>
+      <div className="input setup-select">
+        <select id={id} value={p.value} onChange={(e) => p.onChange(e.target.value)} aria-invalid={p.error ? true : undefined}>
+          {p.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {p.error && <p className="fmsg" role="alert">{p.error}</p>}
+    </div>
+  );
+}
+
+function Choice<T extends string>(p: { legend: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+  return (
+    <fieldset className="setup-choice">
+      <legend>{p.legend}</legend>
+      <div className="pills">
+        {p.options.map((o) => (
+          <button key={o.value} type="button" className="pill" aria-pressed={p.value === o.value} onClick={() => p.onChange(o.value)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function PrimaryButton({ children, busy, ...rest }: { children: ReactNode; busy?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button className="mp-btn setup-next" disabled={busy} {...rest}>
+      <span>{children}</span>
+      <span className="mp-disc">{busy ? <span className="spin" aria-hidden="true" /> : <Icon name="arrow-up-right" />}</span>
+    </button>
+  );
+}
+
+/** Step 1 for an account without a workspace yet: creates the (demo) organisation, then the page reloads with its data. */
+function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return setError("Enter your company or workspace name.");
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/organisations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), slug: toSlug(name) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "We could not create your workspace. Please try again.");
+        setBusy(false);
+        return;
+      }
+      onCreated();
+    } catch {
+      setError("We could not reach the server. Check your connection and try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="form" data-m="form" onSubmit={submit} aria-labelledby="setup-title" noValidate>
+      <Progress step={0} />
+      <div data-in="">
+        <h1 className="form-h" id="setup-title" tabIndex={-1}>
+          Your workspace
+        </h1>
+        <p className="form-sub" style={{ marginTop: 10 }}>
+          What is your company called? We use it to name your demo workspace. It takes about three minutes to set up, and you can leave and come back.
+        </p>
+      </div>
+      <div className={error ? "field is-error" : "field"} data-in="">
+        <label htmlFor={id}>Company or workspace name</label>
+        <div className="input">
+          <input id={id} type="text" autoComplete="organization" placeholder="Acme Consulting" maxLength={100} value={name} onChange={(e) => { setName(e.target.value); setError(""); }} aria-invalid={error ? true : undefined} />
+        </div>
+        {error && <p className="fmsg" role="alert">{error}</p>}
+      </div>
+      <PrimaryButton type="submit" busy={busy} data-in="">
+        {busy ? "Creating your workspace" : "Next"}
+      </PrimaryButton>
+    </form>
+  );
+}
+
+type Asset = { file: File | null; url: string | null; remove: boolean };
+const NO_ASSET: Asset = { file: null, url: null, remove: false };
+
+function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step: number; setStep: (s: number) => void }) {
+  /** Every step change clears the message of the step being left. */
+  const setStep = (s: number) => {
+    setProblem("");
+    changeStep(s);
+  };
+  const [furthest, setFurthest] = useState(Math.min(data.initialStep, LAST_STEP));
+  const [company, setCompany] = useState(data.company);
+  const [saved, setSaved] = useState(data.branding);
+  const [draft, setDraft] = useState<BrandingInput>(() => startingDraft(data.branding));
+  const [logo, setLogo] = useState<Asset>(NO_ASSET);
+  const [logoError, setLogoError] = useState("");
+  const [enabled, setEnabled] = useState(data.modules.enabled);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  const [pending, run] = useTransition();
+  const urls = useRef<string[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [zones] = useState(timeZoneList);
+
+  useEffect(() => {
+    const made = urls.current;
+    return () => made.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
+
+  const setC = <K extends keyof CompanyInput>(k: K, v: CompanyInput[K]) => setCompany((c) => ({ ...c, [k]: v }));
+  const setB = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) => setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }));
+  const logoShown = logo.remove ? null : (logo.url ?? (saved.assets.logoKey ? assetUrl("logo", saved.assets.version) : null));
+  const preset = matchPreset(draft.colours);
+  const displayName = company.companyName.trim() || data.organisationName;
+  const selected = MODULE_IDS.filter((id) => enabled[id]);
+
+  /** Moves on once the server accepted the step; the server opens steps one at a time, so each skipped one is recorded in turn. */
+  function go(to: number, work?: () => Promise<string | null>) {
+    run(async () => {
+      setProblem("");
+      const failed = work ? await work() : null;
+      if (failed) return setProblem(failed);
+      let reached = furthest;
+      while (to <= LAST_STEP && reached < to) {
+        const r = await advanceOnboardingAction(reached + 1);
+        if (!r.ok) return setProblem(r.error);
+        reached = r.data;
+        setFurthest(reached);
+      }
+      setStep(to);
+    });
+  }
+
+  const saveCompany = async () => {
+    const parsed = companyInputSchema.safeParse(company);
+    if (!parsed.success) {
+      const out: Record<string, string> = {};
+      for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
+      setErrors(out);
+      return "Fix the highlighted fields first.";
+    }
+    setErrors({});
+    const r = await saveCompanyAction(parsed.data);
+    if (!r.ok) return r.error;
+    setSaved(r.data.branding);
+    setDraft(startingDraft(r.data.branding));
+    return null;
+  };
+
+  const saveBranding = async () => {
+    const form = new FormData();
+    form.set("settings", JSON.stringify(draft));
+    if (logo.file) form.set("logo", logo.file);
+    if (logo.remove) form.set("removeLogo", "1");
+    const r = await saveBrandingAction(form);
+    if (!r.ok) return r.error;
+    setSaved(r.data);
+    setDraft(brandingToInput(r.data));
+    setLogo(NO_ASSET);
+    return null;
+  };
+
+  const saveModules = async () => {
+    if (!selected.length) return "Choose at least one module to start with.";
+    const problems = moduleProblems(enabled);
+    if (problems.length) return problems[0];
+    const r = await saveModulesAction({ enabled });
+    return r.ok ? null : r.error;
+  };
+
+  async function pickLogo(file: File | undefined) {
+    if (!file) return;
+    try {
+      validateAsset("logo", new Uint8Array(await file.arrayBuffer()));
+    } catch (e) {
+      return setLogoError(e instanceof AssetRejectedError ? e.message : "That file could not be read.");
+    }
+    setLogoError("");
+    const url = URL.createObjectURL(file);
+    urls.current.push(url);
+    setLogo({ file, url, remove: false });
+  }
+
+  function complete() {
+    run(async () => {
+      setProblem("");
+      const r = await completeOnboardingAction();
+      if (!r.ok) return setProblem(r.error);
+      setStep(DONE);
+    });
+  }
+
+  function openDashboard() {
+    setLeaving(true);
+    // The dashboard is a different root layout: a full page load.
+    window.location.href = "/dashboard";
+  }
+
+  const back = (
+    <button type="button" className="mp-btn mp-btn--ghost mp-btn--plain" disabled={pending} onClick={() => setStep(step - 1)}>
+      Back
+    </button>
+  );
+  const frame = (title: string, intro: string, body: ReactNode, footer: ReactNode, wide = false) => (
+    <div className={wide ? "form form-wide setup-form" : "form setup-form"} data-m="form">
+      <Progress step={step} />
+      <div data-in="">
+        <h1 ref={heading} tabIndex={-1} className="form-h setup-h">
+          {title}
+        </h1>
+        <p className="form-sub" style={{ marginTop: 10 }}>
+          {intro}
+        </p>
+      </div>
+      {body}
+      {problem && (
+        <p className="status info" role="alert">
+          {problem}
+        </p>
+      )}
+      <div className="setup-foot">{footer}</div>
+    </div>
+  );
+  const next = (label: string, to: number, work?: () => Promise<string | null>) => (
+    <PrimaryButton type="button" busy={pending} onClick={() => go(to, work)}>
+      {pending ? "Saving" : label}
+    </PrimaryButton>
+  );
+  const row = (label: string, value: string, to: number) => (
+    <li>
+      <div>
+        <small>{label}</small>
+        <span>{value || "Not set"}</span>
+      </div>
+      <button type="button" className="link-btn" onClick={() => setStep(to)} aria-label={`Edit ${label}`}>
+        Edit
+      </button>
+    </li>
+  );
+
+  if (step >= DONE) {
+    return (
+      <div className="done setup-form" role="status" data-m="form">
+        <div className="done-tick" data-in="">
+          <Icon name="check" size={28} />
+        </div>
+        <h1 ref={heading} tabIndex={-1} className="form-h setup-h">
+          {displayName} is ready
+        </h1>
+        <p className="form-sub">
+          Your demo workspace is set up with {selected.map((m) => MODULES[m].name).join(", ")}. You can change any of this later in Settings.
+        </p>
+        <PrimaryButton type="button" busy={leaving} onClick={openDashboard}>
+          {leaving ? "Opening your dashboard" : "Go to your dashboard"}
+        </PrimaryButton>
+      </div>
+    );
+  }
+
+  if (step <= 1) {
+    return frame(
+      "Company details",
+      "Tell us about your company. Only the name, type and contact email are required.",
+      <div className="grid2">
+        <TextField label="Company name" value={company.companyName} onChange={(v) => setC("companyName", v)} error={errors.companyName} maxLength={80} autoComplete="organization" />
+        <SelectField label="Business type" value={company.businessType} onChange={(v) => setC("businessType", v as CompanyInput["businessType"])} options={BUSINESS_TYPES.map((b) => ({ value: b, label: b }))} error={errors.businessType} />
+        <TextField label="Industry (optional)" value={company.industry} onChange={(v) => setC("industry", v)} error={errors.industry} maxLength={80} />
+        <TextField label="Contact email" type="email" value={company.contactEmail} onChange={(v) => setC("contactEmail", v)} error={errors.contactEmail} autoComplete="email" />
+        <TextField label="Phone (optional)" type="tel" value={company.phone} onChange={(v) => setC("phone", v)} error={errors.phone} placeholder="+91 98765 43210" autoComplete="tel" />
+        <TextField label="Website (optional)" value={company.website} onChange={(v) => setC("website", v)} error={errors.website} placeholder="https://" autoComplete="url" />
+        <TextField label="Address (optional)" value={company.address} onChange={(v) => setC("address", v)} error={errors.address} maxLength={300} autoComplete="street-address" wide />
+        <SelectField label="Country" value={company.country} onChange={(v) => setC("country", v)} options={COUNTRIES.map((c) => ({ value: c.code, label: c.name }))} error={errors.country} />
+        <SelectField label="Time zone" value={company.timeZone} onChange={(v) => setC("timeZone", v)} options={zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))} error={errors.timeZone} />
+      </div>,
+      <>
+        <span />
+        {next("Next", 2, saveCompany)}
+      </>,
+      true,
+    );
+  }
+
+  if (step === 2) {
+    return frame(
+      "Branding",
+      "Pick a colour theme and add your logo. Nothing is applied until you continue.",
+      <>
+        <fieldset className="setup-choice">
+          <legend>Colour theme</legend>
+          <div className="setup-cards">
+            {BRAND_PRESETS.map((p) => (
+              <button key={p.id} type="button" className="setup-card" aria-pressed={preset?.id === p.id} onClick={() => setDraft((d) => applyPreset(d, p))}>
+                <span className="setup-swatch" aria-hidden="true">
+                  <i style={{ background: p.colours.primary }} />
+                  <i style={{ background: p.colours.secondary }} />
+                  <i style={{ background: p.colours.background }} />
+                </span>
+                <b>{p.name}</b>
+                <small>{p.description}</small>
+              </button>
+            ))}
+          </div>
+          {!preset && <p className="form-sub" style={{ fontSize: 14 }}>Using your own colours.</p>}
+        </fieldset>
+        <div className="field">
+          <span className="flabel">Logo (optional)</span>
+          <div className="setup-logo">
+            <span className="setup-logo-box">{logoShown ? <img src={logoShown} alt={`${displayName} logo`} /> : displayName.slice(0, 2).toUpperCase()}</span>
+            <div style={{ display: "grid", gap: 6 }}>
+              <label className="mp-btn mp-btn--ghost mp-btn--plain setup-upload">
+                {logoShown ? "Replace logo" : "Upload logo"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+              {logoShown && (
+                <button type="button" className="link-btn" style={{ justifySelf: "start" }} onClick={() => { setLogoError(""); setLogo({ file: null, url: null, remove: true }); }}>
+                  Remove logo
+                </button>
+              )}
+              <small className="form-sub" style={{ fontSize: 13 }}>{ASSET_LIMITS.logo.label}</small>
+            </div>
+          </div>
+          {logoError && <p className="fmsg" role="alert">{logoError}</p>}
+        </div>
+        <TextField label="Tagline (optional)" value={draft.identity.tagline} onChange={(v) => setB("identity", { tagline: v })} maxLength={120} placeholder="What your company does, in a line" />
+      </>,
+      <>
+        {back}
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <button type="button" className="link-btn" disabled={pending} onClick={() => go(3)}>
+            Skip
+          </button>
+          {next("Next", 3, saveBranding)}
+        </div>
+      </>,
+      true,
+    );
+  }
+
+  if (step === 3) {
+    return frame(
+      "Modules",
+      "Choose what your company uses. Turning a module off only hides it; you can change this any time.",
+      <>
+        <ul className="setup-modules" aria-label="Modules">
+          {MODULE_IDS.map((id) => (
+            <li key={id}>
+              <button type="button" className="setup-card setup-card--row" aria-pressed={enabled[id]} onClick={() => setEnabled((e) => ({ ...e, [id]: !e[id] }))}>
+                <span className="cbx" aria-hidden="true" data-on={enabled[id] ? "" : undefined}>
+                  {enabled[id] && <Icon name="check" size={14} />}
+                </span>
+                <span>
+                  <b>{MODULES[id].name}</b>
+                  <small>{MODULES[id].description}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {!selected.length && <p className="fmsg" role="alert">Choose at least one module to start with.</p>}
+      </>,
+      <>
+        {back}
+        {next("Next", 4, saveModules)}
+      </>,
+      true,
+    );
+  }
+
+  if (step === 4) {
+    return frame(
+      "Preferences",
+      "How the workspace looks for your team by default. Everyone can still switch light or dark for themselves.",
+      <>
+        <Choice legend="Theme" value={draft.theme.mode} onChange={(mode) => setB("theme", { mode })} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Match device" }]} />
+        <Choice legend="Sidebar on sign-in" value={draft.sidebar.defaultState} onChange={(defaultState) => setB("sidebar", { defaultState })} options={[{ value: "expanded", label: "Expanded" }, { value: "collapsed", label: "Collapsed" }]} />
+        <Choice legend="Dashboard density" value={draft.dashboard.density} onChange={(density) => setB("dashboard", { density })} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} />
+      </>,
+      <>
+        {back}
+        {next("Next", 5, saveBranding)}
+      </>,
+    );
+  }
+
+  return frame(
+    "Review",
+    "Check everything, edit anything, then open your dashboard.",
+    <ul className="setup-review">
+      {row("Company", [displayName, company.businessType, company.industry].filter(Boolean).join(" · "), 1)}
+      {row("Contact", [company.contactEmail, company.phone, company.website].filter(Boolean).join(" · "), 1)}
+      {row("Location", [company.address, COUNTRIES.find((c) => c.code === company.country)?.name, company.timeZone].filter(Boolean).join(" · "), 1)}
+      {row("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : "custom colours"}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
+      {row("Modules", selected.map((m) => MODULES[m].name).join(", "), 3)}
+      {row("Preferences", `${draft.theme.mode} theme · sidebar ${draft.sidebar.defaultState} · ${draft.dashboard.density} dashboard`, 4)}
+    </ul>,
+    <>
+      {back}
+      <PrimaryButton type="button" busy={pending} onClick={complete}>
+        {pending ? "Finishing" : "Finish setup"}
+      </PrimaryButton>
+    </>,
+    true,
+  );
+}
+
+/** The whole set-up screen. Without a workspace yet it starts at the workspace name; otherwise where the person left off. */
+export function DemoSetupFlow({ data }: { data: DemoSetupData | null }) {
+  const router = useRouter();
+  const [step, setStep] = useState(!data ? 0 : data.initialStep > LAST_STEP ? DONE : Math.max(1, data.initialStep));
+  const waiting = !data && step > 0;
+
+  return (
+    <AuthShell variant="demo" side={<SetupSide step={step} />}>
+      {data ? (
+        <Wizard data={data} step={step} setStep={setStep} />
+      ) : waiting ? (
+        <div className="form" role="status" data-m="form">
+          <p className="form-sub" data-in="" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="spin" style={{ borderColor: "var(--line-strong)", borderTopColor: "var(--cobalt-500)" }} aria-hidden="true" />
+            Creating your workspace…
+          </p>
+        </div>
+      ) : (
+        <WorkspaceStep
+          onCreated={() => {
+            setStep(1);
+            router.refresh();
+          }}
+        />
+      )}
+    </AuthShell>
+  );
+}

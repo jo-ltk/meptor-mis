@@ -3,6 +3,7 @@ import { ThemeProvider } from "next-themes"
 import { ConfirmDialogHost } from "@/components/confirm-dialog"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { BRANDING_BOOT } from "@/components/branding/branding-cache"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -14,6 +15,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-IN" suppressHydrationWarning className="h-full antialiased">
+      <head>
+        {/* Last-seen organisation colours, before the first paint (see branding-cache.tsx). */}
+        <script dangerouslySetInnerHTML={{ __html: BRANDING_BOOT }} />
+      </head>
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <TooltipProvider>{children}</TooltipProvider>

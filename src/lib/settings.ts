@@ -1,6 +1,7 @@
 /** Reads application settings (merged with defaults) and configuration lists. Server only. */
 import { revalidateTag, unstable_cache } from "next/cache"
 import { and, asc, eq } from "drizzle-orm"
+import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { getDb, type DbOrTx } from "@/db"
 import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -60,17 +61,27 @@ export async function setSetting<K extends keyof AppSettings>(key: K, value: App
   }
 }
 
+/**
+ * Organisation filter for the per-organisation configuration tables, matching their RLS policy. RLS alone is not enough
+ * where the connection bypasses it (local PGlite runs as superuser), which made Settings list every organisation's stages.
+ * Without an organisation context (scripts, unit tests) nothing is added and RLS decides as before.
+ */
+export function inCurrentOrg(column: AnyPgColumn) {
+  const org = getCurrentOrgId()
+  return org ? eq(column, org) : undefined
+}
+
 export async function getStages(db: DbOrTx = getDb()) {
-  return db.select().from(s.stageDefinitions).orderBy(asc(s.stageDefinitions.leadType), asc(s.stageDefinitions.sortOrder))
+  return db.select().from(s.stageDefinitions).where(inCurrentOrg(s.stageDefinitions.organisationId)).orderBy(asc(s.stageDefinitions.leadType), asc(s.stageDefinitions.sortOrder))
 }
 
 export async function getConfig(db: DbOrTx = getDb()) {
   const [stages, stageAliases, sources, sourceAliases, lookups] = await Promise.all([
     getStages(db),
-    db.select().from(s.stageAliases),
-    db.select().from(s.leadSources).orderBy(asc(s.leadSources.sortOrder)),
-    db.select().from(s.sourceAliases),
-    db.select().from(s.lookupValues).orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder)),
+    db.select().from(s.stageAliases).where(inCurrentOrg(s.stageAliases.organisationId)),
+    db.select().from(s.leadSources).where(inCurrentOrg(s.leadSources.organisationId)).orderBy(asc(s.leadSources.sortOrder)),
+    db.select().from(s.sourceAliases).where(inCurrentOrg(s.sourceAliases.organisationId)),
+    db.select().from(s.lookupValues).where(inCurrentOrg(s.lookupValues.organisationId)).orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder)),
   ])
   const lookupMap = Object.fromEntries(LOOKUP_LISTS.map((l) => [l, [] as string[]])) as Record<LookupList, string[]>
   for (const l of lookups) if (l.isActive && l.list in lookupMap) lookupMap[l.list as LookupList].push(l.value)
