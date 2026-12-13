@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { BrandedLoader } from "@/components/branding/branded-loader"
 
 function toSlug(value: string): string {
   return value
@@ -24,6 +25,7 @@ export function OnboardingForm() {
   const [slugTouched, setSlugTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [created, setCreated] = useState(false)
 
   function handleNameChange(value: string) {
     setName(value)
@@ -50,6 +52,7 @@ export function OnboardingForm() {
         setSubmitting(false)
         return
       }
+      setCreated(true)
       router.replace("/dashboard/onboarding")
       router.refresh()
     } catch {
@@ -58,6 +61,7 @@ export function OnboardingForm() {
     }
   }
 
+  if (created) return <BrandedLoader message="Creating your workspace…" name={name.trim()} />
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-lg items-center justify-center p-4">
       <Card className="w-full">

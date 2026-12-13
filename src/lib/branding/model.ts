@@ -148,7 +148,8 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
   const changed = (k: ColourKey) => c[k] !== DEFAULT_COLOURS[k]
 
   const primaryChanged = changed("primary")
-  const primary = scheme === "dark" ? ensureContrast(c.primary, DARK_BG, 4.5) : c.primary
+  // Dark: lighten until the primary reads on the dark page AND its (dark) button text reads on it; lightening helps both.
+  const primary = scheme === "dark" ? ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), INK, 4.5) : c.primary
   if (primaryChanged) {
     const strong = scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25)
     Object.assign(root, {

@@ -14,6 +14,8 @@ import {
 import { cn } from "@/lib/utils"
 import { saveBrandingAction } from "./actions"
 import { BrandingPreview } from "./branding-preview"
+import { PresetPicker } from "./preset-picker"
+import { applyPreset, matchPreset } from "@/lib/branding/presets"
 import { Choice, ColourField, Section, TextField, Toggle } from "./fields"
 
 type AssetDraft = { file: File | null; url: string | null; remove: boolean }
@@ -137,7 +139,8 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           </div>
         </Section>
 
-        <Section title="Brand colours" description="Text colours are chosen automatically so everything stays readable.">
+        <Section title="Brand colours" description="Pick a ready-made theme, or fine-tune each colour below. Text colours are chosen automatically so everything stays readable.">
+          <PresetPicker selectedId={matchPreset(draft.colours)?.id ?? null} onSelect={(p) => setDraft((d) => applyPreset(d, p))} />
           <div className="grid gap-4 sm:grid-cols-2">
             {COLOUR_KEYS.map((k: ColourKey) => (
               <ColourField key={k} label={COLOUR_LABELS[k].label} hint={COLOUR_LABELS[k].hint} value={draft.colours[k]} defaultValue={DEFAULT_COLOURS[k]} onChange={(v) => set("colours", { [k]: v })} error={errors[`colours.${k}`]} />

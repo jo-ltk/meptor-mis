@@ -7,12 +7,16 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LoaderCircleIcon, PartyPopper
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { AssetField } from "../admin/settings/branding/branding-editor"
+import { LogoPlacements, PresetPicker } from "../admin/settings/branding/preset-picker"
+import { BrandedLoader } from "@/components/branding/branded-loader"
+import { normaliseHex } from "@/lib/branding/colour"
+import { applyPreset, DEFAULT_PRESET, matchPreset } from "@/lib/branding/presets"
 import { BrandingPreview } from "../admin/settings/branding/branding-preview"
 import { saveBrandingAction } from "../admin/settings/branding/actions"
 import { Choice, ColourField, Section, TextField, Toggle } from "../admin/settings/branding/fields"
 import { saveModulesAction } from "../admin/settings/modules/actions"
-import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
-import { assetUrl, brandingToInput, DEFAULT_COLOURS, type Branding, type BrandingInput } from "@/lib/branding/model"
+import { AssetRejectedError, validateAsset, type AssetKind } from "@/lib/branding/assets"
+import { assetUrl, brandingToInput, COLOUR_KEYS, COLOUR_LABELS, DEFAULT_COLOURS, type Branding, type BrandingInput, type Scheme } from "@/lib/branding/model"
 import { moduleProblems, MODULE_IDS, MODULES, type ModuleId } from "@/lib/modules/registry"
 import type { ModulesConfig } from "@/lib/modules/config"
 import { BUSINESS_TYPES, companyInputSchema, COUNTRIES, LAST_STEP, ONBOARDING_STEPS, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
@@ -55,6 +59,12 @@ function Stepper({ step }: { step: number }) {
   )
 }
 
+/** A new organisation still on the built-in colours starts from the Meptor Green theme; it is saved only when the person continues. */
+function startingDraft(b: Branding): BrandingInput {
+  const input = brandingToInput(b)
+  return COLOUR_KEYS.every((k) => input.colours[k] === DEFAULT_COLOURS[k]) ? applyPreset(input, DEFAULT_PRESET) : input
+}
+
 export type WizardProps = { organisationName: string; initialStep: number; company: CompanyInput; branding: Branding; modules: ModulesConfig }
 
 export function OnboardingWizard(props: WizardProps) {
@@ -63,9 +73,12 @@ export function OnboardingWizard(props: WizardProps) {
   const [furthest, setFurthest] = useState(Math.min(props.initialStep, LAST_STEP))
   const [company, setCompany] = useState(props.company)
   const [saved, setSaved] = useState(props.branding)
-  const [draft, setDraft] = useState<BrandingInput>(() => brandingToInput(props.branding))
+  const [draft, setDraft] = useState<BrandingInput>(() => startingDraft(props.branding))
   const [logo, setLogo] = useState<Asset>(NO_ASSET)
-  const [logoError, setLogoError] = useState<string>()
+  const [favicon, setFavicon] = useState<Asset>(NO_ASSET)
+  const [assetError, setAssetError] = useState<Partial<Record<AssetKind, string>>>({})
+  const [scheme, setScheme] = useState<Scheme>("light")
+  const [leaving, setLeaving] = useState(false)
   const [enabled, setEnabled] = useState(props.modules.enabled)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, run] = useTransition()
@@ -81,6 +94,10 @@ export function OnboardingWizard(props: WizardProps) {
   const setC = <K extends keyof CompanyInput>(k: K, v: CompanyInput[K]) => setCompany((c) => ({ ...c, [k]: v }))
   const setB = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) => setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }))
   const logoShown = logo.remove ? null : (logo.url ?? (saved.assets.logoKey ? assetUrl("logo", saved.assets.version) : null))
+  const faviconShown = favicon.remove ? null : (favicon.url ?? (saved.assets.faviconKey ? assetUrl("favicon", saved.assets.version) : null))
+  const preset = matchPreset(draft.colours)
+  // The preview keeps the last valid value of a colour while a HEX code is half-typed.
+  const previewInput: BrandingInput = { ...draft, colours: Object.fromEntries(COLOUR_KEYS.map((k) => [k, normaliseHex(draft.colours[k]) ?? saved.colours[k]])) as BrandingInput["colours"] }
   const displayName = company.companyName.trim() || props.organisationName
   const selected = MODULE_IDS.filter((id) => enabled[id])
 
@@ -110,7 +127,7 @@ export function OnboardingWizard(props: WizardProps) {
     const r = await saveCompanyAction(parsed.data)
     if (!r.ok) return r.error
     setSaved(r.data.branding)
-    setDraft(brandingToInput(r.data.branding))
+    setDraft(startingDraft(r.data.branding))
     return null
   }
 
@@ -120,11 +137,14 @@ export function OnboardingWizard(props: WizardProps) {
     form.set("settings", JSON.stringify(draft))
     if (logo.file) form.set("logo", logo.file)
     if (logo.remove) form.set("removeLogo", "1")
+    if (favicon.file) form.set("favicon", favicon.file)
+    if (favicon.remove) form.set("removeFavicon", "1")
     const r = await saveBrandingAction(form)
     if (!r.ok) return r.error
     setSaved(r.data)
     setDraft(brandingToInput(r.data))
     setLogo(NO_ASSET)
+    setFavicon(NO_ASSET)
     return null
   }
 
@@ -136,17 +156,22 @@ export function OnboardingWizard(props: WizardProps) {
     return r.ok ? null : r.error
   }
 
-  async function pickLogo(file: File | undefined) {
+  /** Checks the image in the browser first (type sniffed from its content, size limit); the server checks it again on save. */
+  async function pickAsset(kind: AssetKind, file: File | undefined) {
     if (!file) return
     try {
-      validateAsset("logo", new Uint8Array(await file.arrayBuffer()))
+      validateAsset(kind, new Uint8Array(await file.arrayBuffer()))
     } catch (e) {
-      return setLogoError(e instanceof AssetRejectedError ? e.message : "That file could not be read.")
+      return setAssetError((s) => ({ ...s, [kind]: e instanceof AssetRejectedError ? e.message : "That file could not be read." }))
     }
-    setLogoError(undefined)
+    setAssetError((s) => ({ ...s, [kind]: undefined }))
     const url = URL.createObjectURL(file)
     urls.current.push(url)
-    setLogo({ file, url, remove: false })
+    ;(kind === "logo" ? setLogo : setFavicon)({ file, url, remove: false })
+  }
+  const removeAsset = (kind: AssetKind) => {
+    setAssetError((s) => ({ ...s, [kind]: undefined }))
+    ;(kind === "logo" ? setLogo : setFavicon)({ file: null, url: null, remove: true })
   }
 
   function complete() {
@@ -195,7 +220,7 @@ export function OnboardingWizard(props: WizardProps) {
           <h1 ref={heading} tabIndex={-1} className="text-section-title outline-none">{displayName} is ready</h1>
           <p className="text-body-sm text-muted-foreground">Your workspace is set up with {selected.map((m) => MODULES[m].name).join(", ")}. You can change any of this later in Settings.</p>
         </div>
-        <Button type="button" onClick={() => { router.replace("/dashboard"); router.refresh() }}>Go to your dashboard <ArrowRightIcon data-icon="inline-end" /></Button>
+        <Button type="button" disabled={leaving} onClick={() => { setLeaving(true); router.replace("/dashboard"); router.refresh() }}>Go to your dashboard <ArrowRightIcon data-icon="inline-end" /></Button>
       </div>
     )
   } else if (step === 0) {
@@ -221,14 +246,46 @@ export function OnboardingWizard(props: WizardProps) {
       </div>
     ), <>{back}{next("Save and continue", 2, saveCompany)}</>)
   } else if (step === 2) {
-    body = frame("Branding", "Optional. Add your logo and pick a main colour. You can skip this and do it later.", (
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
-        <div className="space-y-4">
-          <AssetField kind="logo" label="Logo" shown={logoShown} error={logoError} onPick={pickLogo} onRemove={() => setLogo({ file: null, url: null, remove: true })} pendingChange={!!logo.file || logo.remove} />
-          <TextField label="Tagline" value={draft.identity.tagline} onChange={(v) => setB("identity", { tagline: v })} maxLength={120} />
-          <ColourField label="Primary colour" hint="Buttons, links, active menu item" value={draft.colours.primary} defaultValue={DEFAULT_COLOURS.primary} onChange={(v) => setB("colours", { primary: v })} />
+    body = frame("Branding & appearance", "Make the workspace yours. Pick a colour theme, add your logo and watch the preview. Nothing is applied until you continue.", (
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <div className="space-y-6">
+          <section className="space-y-3" aria-labelledby="ob-theme-h">
+            <div>
+              <h2 id="ob-theme-h" className="text-card-title">Colour theme</h2>
+              <p className="text-caption text-muted-foreground">Text, borders and dark-mode colours are worked out for you and stay readable.</p>
+            </div>
+            <PresetPicker selectedId={preset?.id ?? null} onSelect={(p) => setDraft((d) => applyPreset(d, p))} />
+            {!preset && <p role="status" className="text-caption text-muted-foreground">Using your own colours.</p>}
+          </section>
+          <section className="space-y-3" aria-labelledby="ob-identity-h">
+            <h2 id="ob-identity-h" className="text-card-title">Logo and identity</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <AssetField kind="logo" label="Logo" shown={logoShown} error={assetError.logo} onPick={(f) => pickAsset("logo", f)} onRemove={() => removeAsset("logo")} pendingChange={!!logo.file || logo.remove} />
+              <AssetField kind="favicon" label="Favicon (browser tab icon)" shown={faviconShown} error={assetError.favicon} onPick={(f) => pickAsset("favicon", f)} onRemove={() => removeAsset("favicon")} pendingChange={!!favicon.file || favicon.remove} small />
+            </div>
+            <TextField label="Tagline (optional)" value={draft.identity.tagline} onChange={(v) => setB("identity", { tagline: v })} maxLength={120} placeholder="What your company does, in a line" />
+          </section>
+          <details className="group rounded-xl border bg-card p-3">
+            <summary className="cursor-pointer select-none text-body-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">Customise colours (advanced)</summary>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {COLOUR_KEYS.map((k) => (
+                <ColourField key={k} label={COLOUR_LABELS[k].label} hint={COLOUR_LABELS[k].hint} value={draft.colours[k]} defaultValue={(preset ?? DEFAULT_PRESET).colours[k] ?? DEFAULT_COLOURS[k]} onChange={(v) => setB("colours", { [k]: v })} />
+              ))}
+            </div>
+          </details>
         </div>
-        <BrandingPreview input={draft} scheme="light" logoUrl={logoShown} displayName={displayName} />
+        <aside className="space-y-3 lg:sticky lg:top-20" aria-label="Live preview">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-card-title">Live preview</h2>
+            <div role="group" aria-label="Preview mode" className="inline-flex rounded-full border bg-card p-0.5">
+              {(["light", "dark"] as const).map((sc) => (
+                <button key={sc} type="button" aria-pressed={scheme === sc} onClick={() => setScheme(sc)} className={cn("rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring", scheme === sc ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{sc}</button>
+              ))}
+            </div>
+          </div>
+          <BrandingPreview input={previewInput} scheme={scheme} logoUrl={logoShown} displayName={displayName} />
+          <LogoPlacements logoUrl={logoShown} name={displayName} primary={normaliseHex(draft.colours.primary) ?? saved.colours.primary} />
+        </aside>
       </div>
     ), <>{back}<div className="flex gap-2"><Button type="button" variant="ghost" disabled={pending} onClick={() => go(3)}>Skip</Button>{next("Save and continue", 3, saveBranding)}</div></>)
   } else if (step === 3) {
@@ -258,7 +315,7 @@ export function OnboardingWizard(props: WizardProps) {
           {summaryRow("Company", [company.businessType, company.industry].filter(Boolean).join(" · "), 1)}
           {summaryRow("Contact", [company.contactEmail, company.phone, company.website].filter(Boolean).join(" · "), 1)}
           {summaryRow("Location", [company.address, COUNTRIES.find((c) => c.code === company.country)?.name, company.timeZone].filter(Boolean).join(" · "), 1)}
-          {summaryRow("Branding", `${logoShown ? "Logo added" : "No logo"} · colour ${draft.colours.primary}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
+          {summaryRow("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : `custom colours (${draft.colours.primary})`}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
           {summaryRow("Modules", selected.map((m) => MODULES[m].name).join(", "), 3)}
           {summaryRow("Preferences", `${draft.theme.mode} theme · sidebar ${draft.sidebar.defaultState} · ${draft.dashboard.density} dashboard`, 4)}
         </div>
@@ -266,8 +323,9 @@ export function OnboardingWizard(props: WizardProps) {
     ), <>{back}<Button type="button" onClick={complete} disabled={pending}>{pending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}Complete setup</Button></>)
   }
 
+  if (leaving) return <BrandedLoader message="Preparing your dashboard…" logoUrl={logoShown} name={displayName} />
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:py-8">
+    <div className={cn("mx-auto w-full space-y-6 p-4 md:py-8", step === 2 ? "max-w-6xl" : "max-w-3xl")}>
       {step <= LAST_STEP && <Stepper step={step} />}
       <div className="rounded-xl border bg-card p-4 shadow-card md:p-6">{body}</div>
     </div>

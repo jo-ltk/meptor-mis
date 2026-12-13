@@ -24,8 +24,8 @@ describe("Health endpoints", () => {
     expect(typeof body.timestamp).toBe("string")
   })
 
-  it("GET /api/health/ready returns 200 when database responds", async () => {
-    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }])
+  it("GET /api/health/ready returns 200 when database responds and the schema is current", async () => {
+    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce([{ ok: true }])
     const res = await getReady()
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -42,8 +42,15 @@ describe("Health endpoints", () => {
     expect(JSON.stringify(body)).not.toContain("password")
   })
 
+  it("GET /api/health/ready returns 503 schema behind when a required table is missing (code deployed before its migrations)", async () => {
+    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce({ rows: [{ ok: false }] })
+    const res = await getReady()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ status: "not_ready", database: "ok", schema: "behind" })
+  })
+
   it("GET /api/health delegates to readiness check", async () => {
-    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }])
+    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce([{ ok: true }])
     const res = await getHealth()
     expect(res.status).toBe(200)
     const body = await res.json()

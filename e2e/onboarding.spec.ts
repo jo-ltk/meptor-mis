@@ -106,11 +106,29 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await page.screenshot({ path: path.join(SHOTS, "step2-desktop.png"), fullPage: true })
   await next(page)
 
-  // Branding: logo, tagline, colour; the preview follows.
+  // Branding & appearance: Meptor Green is preselected; pick another theme, upload and replace a logo, check the preview.
   await stepText(page, 3)
+  await expect(page.getByRole("heading", { name: "Branding & appearance" })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /Meptor Green/ })).toHaveAttribute("aria-checked", "true")
+  await page.getByRole("radio", { name: /Ocean Blue/ }).click()
+  await expect(page.getByRole("radio", { name: /Ocean Blue/ })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByRole("radio", { name: /Meptor Green/ })).toHaveAttribute("aria-checked", "false")
+  const preview = page.getByRole("img", { name: /Preview of the light interface/ })
+  await expect(preview).toHaveAttribute("style", /--primary:\s*#1d4ed8/)
+  // An invalid file is refused in the browser with a clear message; a real image is accepted, then replaced.
+  await page.getByLabel("Logo file").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") })
+  await expect(page.getByText(/The logo must be PNG, JPEG or WebP/)).toBeVisible()
   await page.getByLabel("Logo file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG })
+  await expect(page.getByRole("img", { name: "Logo preview" })).toBeVisible()
+  await page.getByLabel("Logo file").setInputFiles({ name: "logo2.png", mimeType: "image/png", buffer: PNG })
+  await expect(page.getByText(/not saved yet/).first()).toBeVisible()
   await page.getByLabel("Tagline").fill("People first")
-  await expect(page.getByRole("img", { name: /Preview of the light interface/ })).toContainText("Northwind Talent")
+  await expect(preview).toContainText("Northwind Talent")
+  await expect(page.getByLabel("Where your logo appears")).toContainText("Loading")
+  await page.getByRole("button", { name: "dark", exact: true }).click()
+  await expect(page.getByRole("img", { name: /Preview of the dark interface/ })).toBeVisible()
+  expect(await overflow(page), "branding step overflows on desktop").toBeLessThanOrEqual(1)
+  await page.screenshot({ path: path.join(SHOTS, "step3-desktop.png"), fullPage: true })
   await next(page)
 
   // Leave and come back: the saved step and details are restored.
@@ -152,6 +170,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await stepText(page, 6)
   await expect(page.getByText("Northwind Talent").first()).toBeVisible()
   await expect(page.getByText("Recruitment", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/Logo added · Ocean Blue theme/)).toBeVisible()
   await page.getByRole("button", { name: "Edit Modules" }).click()
   await stepText(page, 4)
   await next(page)
@@ -170,6 +189,13 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await expect(sidebar.getByRole("link", { name: "Candidate leads", exact: true })).toBeVisible()
   await expect(sidebar.getByRole("link", { name: "Companies", exact: true })).toHaveCount(0)
   await expect(sidebar.getByRole("link", { name: "Other HR services", exact: true })).toHaveCount(0)
+  // The saved theme and logo are live in the app shell.
+  await expect(sidebar.locator("img[src*='/api/branding/asset?kind=logo']")).toBeVisible()
+  expect(await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--primary:#1d4ed8")))).toBe(true)
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+  // A direct reload of the dashboard works too.
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
 
   // Completed: onboarding is not shown again, and the dashboard no longer redirects.
   await page.goto("/dashboard/onboarding")
@@ -194,6 +220,13 @@ test("onboarding layout on tablet and mobile", async ({ page }) => {
   await stepText(page, 2)
   expect(await overflow(page), "company step overflows on mobile").toBeLessThanOrEqual(1)
   await page.screenshot({ path: path.join(SHOTS, "step2-mobile.png"), fullPage: true })
+  await page.getByLabel("Contact email").fill("hello@mobile.example")
+  await next(page)
+  await stepText(page, 3)
+  await page.getByRole("radio", { name: /Warm Sunset/ }).click()
+  await expect(page.getByRole("radio", { name: /Warm Sunset/ })).toHaveAttribute("aria-checked", "true")
+  expect(await overflow(page), "branding step overflows on mobile").toBeLessThanOrEqual(1)
+  await page.screenshot({ path: path.join(SHOTS, "step3-mobile.png"), fullPage: true })
   for (const el of await page.getByRole("button").all()) {
     const box = await el.boundingBox()
     if (box) expect(box.height >= 24 && box.width >= 24, "button target size").toBe(true)
