@@ -84,14 +84,14 @@ export function DemoStartForm() {
         setError(data.error ?? "We could not create your demo account. Please try again.");
         return;
       }
-      const s = await signIn({ email: f.email.trim(), password: f.password, remember: true, next: "/dashboard/onboarding" });
+      const s = await signIn({ email: f.email.trim(), password: f.password, remember: true, next: "/start-demo/setup" });
       if (!s.ok) {
         setError("Your account was created, but signing in failed. Please log in with your email and password.");
         return;
       }
       if (s.twoFactor) return;
-      // The dashboard is a different root layout: a full page load picks up the new session cookie.
-      window.location.href = "/dashboard/onboarding";
+      // Workspace set-up continues on the site, in the same look; the dashboard opens only after it. A full load picks up the session cookie.
+      window.location.href = "/start-demo/setup";
     } catch {
       setError("We could not reach the server. Check your connection and try again.");
     } finally {
@@ -136,7 +136,7 @@ export function DemoStartForm() {
         <input id="demo-start-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
       </div>
       <Button className="mp-btn mp-btn--primary submit" type="submit" data-in="" disabled={busy} style={{ justifyContent: "space-between", paddingLeft: 24 }}>
-        <span>{busy ? "Creating your demo" : "Create my demo"}</span>
+        <span>{busy ? "Creating your account" : "Next"}</span>
         <span className="mp-disc"><Icon name="arrow-up-right" /></span>
       </Button>
       {error && <p className="status info" role="alert">{error}</p>}
