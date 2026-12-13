@@ -1,0 +1,1 @@
+& "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\Scripts\semgrep.exe" scan --config p/security-audit --config p/owasp-top-ten --config p/typescript --config p/react --config p/nextjs --config p/nodejs --config p/javascript --config p/secrets --config p/supply-chain --metrics off --json --output $args[0] src drizzle scripts

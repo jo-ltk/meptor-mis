@@ -1,0 +1,37 @@
+import { Suspense } from "react"
+import { PageSkeleton } from "@/components/page-skeleton"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { DownloadIcon, ExternalLinkIcon } from "lucide-react"
+import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, inputClass, labelClass, money, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
+import { SubmitButton } from "@/components/business-development/form-controls"
+import { updateInvoiceAction } from "../../business-development/actions"
+import { invoiceDetail, invoiceDocument } from "@/lib/business-development/service"
+import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
+import { can } from "@/lib/permissions"
+import { requirePage } from "@/lib/session"
+
+type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
+export const metadata={title:"Business Development · Invoice"}
+export default function InvoicePage({params,searchParams}:Props){
+  return <Suspense fallback={<PageSkeleton variant="detail" />}><Content params={params} searchParams={searchParams}/></Suspense>
+}
+
+async function Content({params,searchParams}:Props){
+  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
+  const [d,doc]=await Promise.all([invoiceDetail(id),invoiceDocument(id)])
+  if(!d||!doc) notFound()
+  const i=d.invoice
+  return <BdPage title={`Invoice ${i.invoiceNumber}`} subtitle={`${d.company.name} · ${d.status}`}>
+    <BdSaved saved={sp.saved}/>
+    <BdError message={str(sp.error)||undefined}/>
+    <div className="flex flex-wrap items-center gap-3"><BdLink href="/dashboard/invoices">← Invoices</BdLink><BdLink href={`/dashboard/work/${d.work.id}`}>Work order {d.work.orderNumber}</BdLink><BdLink href={`/dashboard/companies/${d.company.id}/balance`}>Company balance</BdLink><a className={`${secondaryButtonClass} gap-2`} href={`/api/business-development/invoices/${i.id}/pdf?inline=1`} target="_blank" rel="noopener"><ExternalLinkIcon className="size-4" aria-hidden />View PDF</a><a className={`${buttonClass} gap-2`} href={`/api/business-development/invoices/${i.id}/pdf`} download data-testid="invoice-download-pdf"><DownloadIcon className="size-4" aria-hidden />Download PDF</a>{can(user.role,"bd:finance")&&d.outstandingMinor>0&&<Link className={buttonClass} href={`/dashboard/payments/new?company=${d.company.id}&invoice=${i.id}`}>Record payment</Link>}</div>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <BdCard title="Balance"><dl className="grid gap-2 text-sm"><div className="flex justify-between"><dt>Invoice date</dt><dd>{i.invoiceDate}</dd></div><div className="flex justify-between"><dt>Due date</dt><dd>{i.dueDate??"—"}</dd></div><div className="flex justify-between"><dt>Invoiced</dt><dd>{money(i.amountMinor,i.currency)}</dd></div><div className="flex justify-between"><dt>Paid (net of reversals)</dt><dd>{money(d.allocatedMinor,i.currency)}</dd></div><div className="flex justify-between border-t pt-2 font-semibold"><dt>Outstanding</dt><dd data-testid="invoice-outstanding">{money(d.outstandingMinor,i.currency)}</dd></div><div className="flex justify-between"><dt>Status</dt><dd>{d.status}</dd></div></dl><p className="mt-3 text-xs text-muted-foreground">{d.allocations.length?"Payments have been allocated, so this invoice is final. Payment corrections are recorded as reversals, never as edits or deletions.":"This invoice can be corrected until a payment is allocated. Every change is recorded in the audit log."}</p></BdCard>
+      <BdCard title="Payment history"><div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Recorded</th><th>Payment date</th><th>Reference</th><th>Entry</th><th className="text-right">Amount</th></tr></thead><tbody>{d.allocations.map(({allocation:a,payment:p})=><tr key={a.id}><td className="whitespace-nowrap">{a.createdAt.toISOString().replace("T"," ").slice(0,16)} UTC</td><td>{p.paymentDate}</td><td>{p.reference??"—"}</td><td>{a.reversesAllocationId?"Reversal":"Allocation"}</td><td className={`text-right ${a.reversesAllocationId?"text-destructive":""}`}>{a.reversesAllocationId?"− ":""}{money(a.amountMinor,i.currency)}</td></tr>)}{!d.allocations.length&&<tr><td colSpan={5} className="py-5 text-center text-muted-foreground">No payments allocated yet.</td></tr>}</tbody></table></div></BdCard>
+    </div>
+    {can(user.role,"bd:finance")&&!d.allocations.length&&<BdCard title="Edit invoice"><details><summary className="cursor-pointer text-sm font-medium text-primary">Correct number, dates or amount</summary><form action={updateInvoiceAction} className="mt-3 grid gap-3 sm:grid-cols-2"><input type="hidden" name="invoiceId" value={i.id}/><label className={labelClass}>Invoice number<input className={inputClass} name="invoiceNumber" required maxLength={80} defaultValue={i.invoiceNumber}/></label><label className={labelClass}>Amount ({i.currency})<input className={inputClass} name="amount" required inputMode="decimal" defaultValue={(i.amountMinor/100).toFixed(2)}/></label><label className={labelClass}>Invoice date<input className={inputClass} type="date" name="invoiceDate" required defaultValue={i.invoiceDate}/></label><label className={labelClass}>Due date<input className={inputClass} type="date" name="dueDate" defaultValue={i.dueDate??""}/></label><p className="text-xs text-muted-foreground sm:col-span-2">The total of all invoices on work order {d.work.orderNumber} cannot exceed its agreed amount of {money(d.work.agreedAmountMinor,d.work.currency)}.</p><SubmitButton className={`${buttonClass} sm:col-span-2`} confirm="Save these corrections to the invoice?">Save invoice</SubmitButton></form></details></BdCard>}
+    <BdCard title="Invoice preview"><p className="mb-4 text-xs text-muted-foreground">Exactly what the client receives. Sender, logo and bank details come from Administration → Settings → Invoice details.</p><div className="rounded-lg bg-muted/50 p-4 sm:p-6"><InvoicePreview doc={doc}/></div></BdCard>
+  </BdPage>
+}
