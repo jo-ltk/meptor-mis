@@ -1,0 +1,117 @@
+{
+  "full": {
+    "dashboard": {
+      "range": {
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      },
+      "previous": {
+        "from": "2026-10-02",
+        "to": "2026-10-31"
+      },
+      "kpis": {
+        "candidateEnquiries": {
+          "value": 21,
+          "previous": 23
+        },
+        "employerEnquiries": {
+          "value": 22,
+          "previous": 22
+        },
+        "hrEnquiries": {
+          "value": 28,
+          "previous": 20
+        },
+        "candidatesJoined": {
+          "value": 0,
+          "previous": 0
+        },
+        "employerPlacements": {
+          "value": 1,
+          "previous": 0
+        },
+        "conversionRate": {
+          "value": 0,
+          "previous": 0
+        }
+      },
+      "money": [
+        {
+          "currency": "INR",
+          "collected": 6426.93,
+          "target": 123813,
+          "achievement": 5.2,
+          "outstanding": 56454.89
+        },
+        {
+          "currency": "USD",
+          "collected": 632.24,
+          "target": 0,
+          "achievement": null,
+          "outstanding": 11200.2
+        }
+      ],
+      "moneyPrev": [
+        {
+          "currency": "INR",
+          "collected": 2728.6
+        },
+        {
+          "currency": "USD",
+          "collected": 472.13
+        }
+      ],
+      "platformTotals": [
+        {
+          "platform": "google",
+          "label": "Google",
+          "enquiries": 18
+        },
+        {
+          "platform": "meta",
+          "label": "Meta",
+          "enquiries": 25
+        },
+        {
+          "platform": "other",
+          "label": "Other",
+          "enquiries": 28
+        }
+      ],
+      "currencies": [
+        "INR",
+        "USD"
+      ],
+      "baseCurrency": "INR"
+    },
+    "platformTotal": {
+      "enquiries": {
+        "value": 71,
+        "previous": 65
+      },
+      "converted": {
+        "value": 0,
+        "previous": 0
+      },
+      "conversionRate": {
+        "value": 0,
+        "previous": 0
+      },
+      "overdueFollowUps": 92
+    },
+    "incomeByCurrency": [
+      {
+        "currency": "INR",
+        "collected": 6426.93
+      },
+      {
+        "currency": "USD",
+        "collected": 632.24
+      }
+    ],
+    "counts": {
+      "leads": 358,
+      "events": 1783
+    }
+  }
+}
