@@ -1,0 +1,181 @@
+"use client"
+
+/**
+ * Chart building blocks – official shadcn Charts (ChartContainer / ChartTooltip) around Recharts
+ * primitives, each rendered inside a <ChartCard> (title · description · action · legend · empty state).
+ * Colours come only from --chart-1 … --chart-5 with FIXED meanings (see components/dashboard/chart-colors):
+ * Google/Income 1 · Meta/comparison 2 · Target 3 (gold) · other/neutral 4 · emphasis 5.
+ *
+ * The card, legend and empty state render with the page; the plot itself (Recharts, ./chart-plots) loads when the
+ * card nears the viewport and shows the chart skeleton at the plot's exact size until then.
+ */
+import * as React from "react"
+import { ChartCard } from "@/components/dashboard/chart-card"
+import type { ChartColorIndex } from "@/components/dashboard/chart-colors"
+import { Skeleton } from "@/components/ui/skeleton"
+import type { ChartConfig } from "@/components/ui/chart"
+import type { PlotProps } from "@/components/chart-plots"
+import { cn } from "@/lib/utils"
+
+export type Series = { key: string; label: string; color: ChartColorIndex }
+
+/** Card chrome shared by every chart. */
+export type ChartCardProps = {
+  title: string
+  description?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+  /** Shown under "No data for this period". */
+  periodName?: string
+  emptyMessage?: string
+}
+
+const ChartPlot = React.lazy(() => import("@/components/chart-plots"))
+
+function Plot({ className, style, ...plot }: PlotProps) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [near, setNear] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el || near) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setNear(true)
+        io.disconnect()
+      }
+    }, { rootMargin: "200px" })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  const skeleton = <Skeleton ref={ref} className={cn("w-full rounded-lg", className)} style={style} aria-label="Loading chart" />
+  if (!near) return skeleton
+  return (
+    <React.Suspense fallback={skeleton}>
+      <ChartPlot {...(plot as PlotProps)} className={className} style={style} />
+    </React.Suspense>
+  )
+}
+
+function configOf(series: Series[]): ChartConfig {
+  return Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: `var(--chart-${s.color})` }]))
+}
+
+const hasValues = (data: Record<string, unknown>[], keys: string[]) => data.some((d) => keys.some((k) => Number(d[k] ?? 0) !== 0))
+
+export function TrendChart({
+  data,
+  series,
+  kind = "area",
+  stacked = false,
+  xKey = "label",
+  currency,
+  ...card
+}: {
+  data: Record<string, string | number>[]
+  series: Series[]
+  kind?: "area" | "line"
+  stacked?: boolean
+  xKey?: string
+  currency?: string
+} & ChartCardProps) {
+  const config = configOf(series)
+  return (
+    <ChartCard {...card} config={config} state={hasValues(data, series.map((s) => s.key)) ? "ready" : "empty"}>
+      <Plot kind="trend" config={config} data={data} series={series} line={kind === "line"} stacked={stacked} xKey={xKey} currency={currency} />
+    </ChartCard>
+  )
+}
+
+export function BarsChart({
+  data,
+  series,
+  xKey = "label",
+  stacked = false,
+  horizontal = false,
+  currency,
+  height,
+  labels = false,
+  ...card
+}: {
+  data: Record<string, string | number | null>[]
+  series: Series[]
+  xKey?: string
+  stacked?: boolean
+  horizontal?: boolean
+  currency?: string
+  height?: number
+  labels?: boolean
+} & ChartCardProps) {
+  const config = configOf(series)
+  return (
+    <ChartCard {...card} config={config} height={height} state={hasValues(data as Record<string, unknown>[], series.map((s) => s.key)) ? "ready" : "empty"}>
+      <Plot kind="bars" config={config} data={data} series={series} xKey={xKey} stacked={stacked} horizontal={horizontal} currency={currency} labels={labels} />
+    </ChartCard>
+  )
+}
+
+/** Stage funnel as a horizontal bar chart (a funnel shape adds nothing a sorted bar does not show). */
+export function FunnelChart({ rows, ...card }: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
+  const config: ChartConfig = { total: { label: "Leads", color: "var(--chart-1)" } }
+  const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries }))
+  return (
+    <ChartCard
+      {...card}
+      config={config}
+      legend={false}
+      height={Math.max(160, rows.length * 30 + 20)}
+      state={rows.some((r) => r.total) ? "ready" : "empty"}
+      emptyMessage={card.emptyMessage ?? "No stage movements recorded for this period"}
+    >
+      <Plot kind="funnel" config={config} data={data} />
+    </ChartCard>
+  )
+}
+
+/** Share of one whole (≤5 parts, e.g. source share). Every slice is labelled. */
+export function DonutChart({
+  data,
+  centerLabel,
+  donut = true,
+  ...card
+}: { data: { key: string; label: string; value: number; color: ChartColorIndex }[]; centerLabel?: string; donut?: boolean } & ChartCardProps) {
+  const total = data.reduce((a, d) => a + d.value, 0)
+  const config: ChartConfig = Object.fromEntries(data.map((d) => [d.key, { label: d.label, color: `var(--chart-${d.color})` }]))
+  const chartData = data.filter((d) => d.value > 0).map((d) => ({ key: d.key, label: d.label, value: d.value, fill: `var(--color-${d.key})` }))
+  return (
+    <ChartCard {...card} config={config} state={total ? "ready" : "empty"} height="h-[200px] md:h-[240px]">
+      <Plot kind="donut" config={config} data={chartData} total={total} donut={donut} centerLabel={centerLabel} />
+    </ChartCard>
+  )
+}
+
+/**
+ * Collected (chart-1 bars) vs target (gold dashed step line) on ONE money axis for a single currency.
+ * The part of a month's target not yet collected is drawn as a hatched remainder on top of the bar.
+ */
+export function IncomeVsTargetChart({ data, currency, ...card }: { data: Record<string, string | number>[]; currency: string } & ChartCardProps) {
+  const ck = `collected_${currency}`
+  const tk = `target_${currency}`
+  const rk = `remaining_${currency}`
+  const config: ChartConfig = {
+    [ck]: { label: "Collected", color: "var(--chart-1)" },
+    [rk]: { label: "Remaining to target", color: "var(--chart-4)" },
+    [tk]: { label: "Target", color: "var(--chart-3)" },
+  }
+  // Months without a target are gaps, not a zero target.
+  const rows = data.map((d) => {
+    const c = Number(d[ck]) || 0
+    const t = Number(d[tk]) || 0
+    return { ...d, [tk]: t ? t : null, [rk]: t > c ? t - c : 0 }
+  })
+  return (
+    <ChartCard
+      {...card}
+      config={config}
+      state={hasValues(data, [ck, tk]) ? "ready" : "empty"}
+      emptyMessage={card.emptyMessage ?? `No ${currency} income or targets in this period`}
+    >
+      <Plot kind="income" config={config} data={rows} currency={currency} ck={ck} tk={tk} rk={rk} />
+    </ChartCard>
+  )
+}
