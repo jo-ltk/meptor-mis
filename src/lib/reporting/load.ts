@@ -22,6 +22,16 @@ export type LoadEngineOptions = {
   leadTypes?: readonly LeadType[]
   /** false = skip income, payments and targets (pages that show no money). Default true. */
   money?: boolean
+  /**
+   * Bound the loaded data to a reporting period. Only leads whose enquiry date falls in the range, or that have stage
+   * events in the range, are loaded (with all of those leads' events). Income, payments and targets are still loaded in
+   * full because outstanding-balance calculations need every entry and every payment up to the report date.
+   *
+   * Safe for period-based KPIs (enquiries, reached stages, collected income). Not safe for snapshot functions
+   * (openLeads, stageDistribution, followUpsOverdue) which need every lead. Callers must not use those when dateRange
+   * is set. Used by the dashboard when the "Charts and analysis" widget is hidden.
+   */
+  dateRange?: { from: string; to: string }
 }
 
 export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions = {}) {
@@ -36,11 +46,18 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   const loadMoney = opts.money !== false && scope === null
   // The lead set every lead-bound read is restricted to, so stage events and HR rows of unrelated leads are never sent.
   const baseLeads = sql`is_demo = ${demoFlag} AND archived_at IS NULL${scope ? sql` AND platform = ${scope}` : sql``}`
-  const leadWhere = types ? sql`${baseLeads} AND lead_type IN (${sql.join(types.map((t) => sql`${t}`), sql`, `)})` : baseLeads
+  // dateRange: only leads whose enquiry date falls in the period, or that have stage events in the period, are loaded.
+  // All of those leads' events are kept so first-reach calculations stay correct.
+  const dateFilter = opts.dateRange ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))` : sql``
+  const leadWhere = types
+    ? sql`${baseLeads} AND lead_type IN (${sql.join(types.map((t) => sql`${t}`), sql`, `)})${dateFilter}`
+    : sql`${baseLeads}${dateFilter}`
   // Stage events: a full load keeps every event (the untyped data-quality note counts them all, as before). A scoped load
   // only needs the selected leads' events, plus the baseline count over the same set the original code counted.
-  const eventsWhere = scope || types ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
-  const baselineWhere = scope ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baseLeads})` : sql``
+  const eventsWhere = (scope || types || opts.dateRange) ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
+  // Baseline count uses baseLeads (no lead_type filter, matching the original behaviour for scoped loads) plus the date filter when dateRange is set.
+  const baselineLeads = opts.dateRange ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}` : baseLeads
+  const baselineWhere = (scope || opts.dateRange) ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})` : sql``
   const res = await db.execute(sql`
     SELECT
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
