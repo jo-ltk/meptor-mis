@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, count, desc, eq, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -629,9 +629,16 @@ function localDate(date: Date) {
 async function _bdReport(from: string, to: string) {
   const me=await requirePermission("bd:view"), db=getUserDb()
   const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, sources, services, users]=await Promise.all([
-    db.select().from(s.bdEnquiries), db.select().from(s.bdFollowUps), db.select().from(s.bdFollowUpTasks),
+    db.select().from(s.bdEnquiries),
+    // Follow-ups are only ever read for the report period: filter by actual_date in SQL instead of loading every historical follow-up.
+    db.select().from(s.bdFollowUps).where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
+    // Only pending tasks are ever used (for overdue/upcoming counts): filter in SQL.
+    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
     db.select().from(s.bdQuotations), db.select().from(s.bdQuotationHistory), db.select().from(s.bdWorkOrders), db.select().from(s.bdWorkHistory),
-    db.select().from(s.bdInvoices), db.select({allocation:s.bdPaymentAllocations,payment:s.bdPayments}).from(s.bdPaymentAllocations).innerJoin(s.bdPayments,eq(s.bdPayments.id,s.bdPaymentAllocations.paymentId)),
+    // Invoices after the period end are never needed for outstanding/issued calculations.
+    db.select().from(s.bdInvoices).where(lte(s.bdInvoices.invoiceDate, to)),
+    // Only payments on or before the period end can contribute to collected/outstanding figures.
+    db.select({allocation:s.bdPaymentAllocations,payment:s.bdPayments}).from(s.bdPaymentAllocations).innerJoin(s.bdPayments,eq(s.bdPayments.id,s.bdPaymentAllocations.paymentId)).where(lte(s.bdPayments.paymentDate, to)),
     db.select().from(s.bdLeadSources), db.select().from(s.bdServiceTypes), db.select({id:s.user.id,name:s.user.name}).from(s.user),
   ])
   let enquiries=allEnquiries
