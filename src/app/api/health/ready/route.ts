@@ -6,7 +6,9 @@ import { executeRows, REQUIRED_RELATIONS } from "@/db/schema-requirements"
 const DB_TIMEOUT_MS = 3000
 
 function withTimeout<T>(p: Promise<T>): Promise<T> {
-  return Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Database health check timed out")), DB_TIMEOUT_MS))])
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Database health check timed out")), DB_TIMEOUT_MS) })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
 }
 
 /**

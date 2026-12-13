@@ -96,6 +96,13 @@ describe("proxy behaviour on matched paths (unchanged)", () => {
     expect(loc.searchParams.get("next")).toBe("/dashboard/leads?page=2")
   })
 
+  it("lets cookie-free GET health probes through but not other methods", () => {
+    for (const path of ["/api/health", "/api/health/live", "/api/health/ready"]) {
+      expect(proxy(req(path)).status).toBe(200)
+      expect(proxy(req(path, { method: "POST" })).status).not.toBe(200)
+    }
+  })
+
   it("answers 401 to a signed-out API request", async () => {
     const res = proxy(req("/api/organisations/current"))
     expect(res.status).toBe(401)
