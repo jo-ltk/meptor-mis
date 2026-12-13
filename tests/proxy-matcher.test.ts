@@ -11,7 +11,7 @@ import { config, proxy } from "@/proxy"
 const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url })
 
 /** Mirrors PUBLIC in src/proxy.ts (minus "/", tested separately). */
-const PUBLIC = ["/login", "/request-demo", "/get-started", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
+const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
 
 describe("proxy matcher: skipped (served without a function)", () => {
   it.each([

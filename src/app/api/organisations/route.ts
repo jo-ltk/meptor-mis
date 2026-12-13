@@ -8,6 +8,8 @@ import {
   resolveActiveOrganisation,
   withOrganisationContext,
 } from "@/lib/organisation-context"
+import { demoOrganisationName, demoOrganisationSlug } from "@/lib/demo/model"
+import { demoWorkspaceOf, ensureDemoLicence, isDemoAccount } from "@/lib/demo/service"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { startOnboarding } from "@/lib/onboarding/service"
 import { getCurrentUser } from "@/lib/session"
@@ -50,12 +52,24 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // A demo account (decided on the server) owns exactly one workspace, always named and slugged as a demo, and always gets the demo
+    // licence. If an earlier attempt created the workspace but not its licence, this call finishes the job instead of making a second one.
+    const demo = await isDemoAccount(user.id)
+    if (demo) {
+      const existing = await demoWorkspaceOf(user.id)
+      if (existing) {
+        await ensureDemoLicence(user.id, existing.organisationId, existing.name)
+        await withOrganisationContext(user.id, existing.organisationId, (tx) => startOnboarding(tx, { organisationId: existing.organisationId, userId: user.id }))
+        return NextResponse.json({ organisation: existing }, { status: 200 })
+      }
+    }
     const organisation = await createOrganisationForUser({
       userId: user.id,
       sessionId: user.sessionId,
-      name: body.name,
-      slug: typeof body.slug === "string" ? body.slug : undefined,
+      name: demo ? demoOrganisationName(body.name) : body.name,
+      slug: demo ? demoOrganisationSlug(typeof body.slug === "string" && body.slug ? body.slug : body.name) : typeof body.slug === "string" ? body.slug : undefined,
     })
+    if (demo) await ensureDemoLicence(user.id, organisation.organisationId, organisation.name)
 
     await audit({
       userId: user.id,

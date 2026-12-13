@@ -11,9 +11,9 @@ import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 
 /** "/" is matched exactly; everything else here is a path prefix. Most of these never reach the proxy (see config.matcher). */
-const PUBLIC = ["/login", "/request-demo", "/get-started", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
+const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
 /** Public endpoints that still get the cross-site mutation check (the others verify their own origin or signature). */
-const PUBLIC_CHECKED = ["/api/demo-request"]
+const PUBLIC_CHECKED = ["/api/demo-request", "/api/demo/start"]
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -51,6 +51,6 @@ export function proxy(request: NextRequest) {
  */
 export const config = {
   matcher: [
-    "/((?!$|index(?:\\.rsc$|\\.segments/)|(?:login|request-demo|get-started|setup|api/auth|api/storage/local|api/webhooks/razorpay)(?:/|$|\\.rsc$|\\.segments/|\\.json$)|_next/static|_next/image|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff2?|ttf|otf|txt|xml|webmanifest|map)$).*)",
+    "/((?!$|index(?:\\.rsc$|\\.segments/)|(?:login|request-demo|get-started|start-demo|setup|api/auth|api/storage/local|api/webhooks/razorpay)(?:/|$|\\.rsc$|\\.segments/|\\.json$)|_next/static|_next/image|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff2?|ttf|otf|txt|xml|webmanifest|map)$).*)",
   ],
 }

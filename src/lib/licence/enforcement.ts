@@ -22,6 +22,7 @@ import { LicenceError } from "@/lib/errors"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import type { ModuleId } from "@/lib/modules/registry"
 import { MODULE_IDS } from "@/lib/modules/registry"
+import { demoSignupEnabled, isDemoLicence } from "@/lib/demo/model"
 import { isModuleFeature, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
 import { readLicence, type LicenceRecord } from "./service"
 
@@ -38,14 +39,20 @@ export type LicenceAccess = {
   features: readonly Feature[] | "all"
   maxUsers: number | null
   writable: boolean
+  /** True for a free demo workspace (decided from the licence row on the server, never from the client). */
+  demo: boolean
+  /** When the licence lapses (shown in the demo banner); null for none. */
+  expiresAt: Date | null
 }
 
 /** Pure: how a licence record (or its absence) translates to access. */
 export function accessFromRecord(record: LicenceRecord | null, enforced: boolean): LicenceAccess {
-  if (!enforced) return { enforced, status: record?.status ?? "none", edition: record?.edition ?? null, ref: record?.ref ?? null, features: "all", maxUsers: null, writable: true }
+  const demo = !!record && isDemoLicence(record)
+  const expiresAt = record?.expiresAt ?? null
+  if (!enforced) return { enforced, status: record?.status ?? "none", edition: record?.edition ?? null, ref: record?.ref ?? null, features: "all", maxUsers: null, writable: true, demo, expiresAt }
   const status = record?.status ?? "none"
   const writable = isWritable(status)
-  return { enforced, status, edition: record?.edition ?? null, ref: record?.ref ?? null, features: writable && record ? record.features : "all", maxUsers: writable && record ? record.maxUsers : null, writable }
+  return { enforced, status, edition: record?.edition ?? null, ref: record?.ref ?? null, features: writable && record ? record.features : "all", maxUsers: writable && record ? record.maxUsers : null, writable, demo, expiresAt }
 }
 
 export const hasFeature = (a: LicenceAccess, f: Feature) => a.features === "all" || a.features.includes(f)
@@ -60,10 +67,14 @@ type UserRef = { id: string; activeOrganisationId?: string | null }
 // Memoised per request like the module lookup; the organisation is the verified membership, never client input.
 const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: string): Promise<LicenceAccess> => {
   const enforced = licenceEnforced()
-  if (!enforced) return accessFromRecord(null, false)
+  // Not enforced: nothing is read and nothing changes, EXCEPT on a deployment that offers free demos, where a demo workspace is always
+  // restricted to its demo licence (expiry, user limit, modules) even if the deployment does not enforce licences for customers.
+  if (!enforced && !demoSignupEnabled()) return accessFromRecord(null, false)
   const organisationId = contextOrg || (await resolveActiveOrganisation(userId, sessionOrg || null))?.organisationId || null
-  if (!organisationId) return accessFromRecord(null, true)
-  return accessFromRecord(await withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId)), true)
+  if (!organisationId) return accessFromRecord(null, enforced)
+  const record = await withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId))
+  if (enforced) return accessFromRecord(record, true)
+  return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
 })
 
 export function licenceAccessFor(user: UserRef): Promise<LicenceAccess> {

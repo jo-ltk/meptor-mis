@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm"
 import { databaseKind, type DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { canTransition, effectiveStatus, entitlementsOf, licenceTermsSchema, LICENCE_STATUSES, newLicenceRef, type Feature, type LicenceStatus, type LicenceTerms, type TransitionActor } from "./model"
+import { demoTerms, newDemoRef } from "@/lib/demo/model"
 import { hashLicenceToken, termsFromPayload, verifyLicenceToken } from "./token"
 
 export type LicenceRecord = {
@@ -149,6 +150,31 @@ export async function activateLicenceToken(db: DbOrTx, p: { organisationId: stri
     return { ok: true, licence }
   } catch (e) {
     if (isUniqueViolation(e)) return fail("replayed", "This licence key has already been used.")
+    if (e instanceof LicenceConflictError) return fail("conflict", e.message)
+    throw e
+  }
+}
+
+/**
+ * Gives a brand-new demo workspace its time-limited demo licence. Callers must have verified that the user is a demo account
+ * (src/lib/demo/service.ts) and own the organisation; the database function re-checks that they own/administer it. Only ever creates:
+ * an organisation that already has a licence of any kind is left untouched, so this can never replace or extend a customer licence.
+ */
+export async function grantDemoLicence(db: DbOrTx, p: { organisationId: string; userId: string; customerName: string; now?: Date }): Promise<LicenceResult> {
+  const now = p.now ?? new Date()
+  if (await readLicence(db, p.organisationId)) return fail("exists", "This organisation already has a licence.")
+  const terms = licenceTermsSchema.parse(demoTerms(p.customerName, now))
+  try {
+    const licence = await persist(db, {
+      organisationId: p.organisationId,
+      actor: { kind: "organisation", userId: p.userId },
+      expected: null,
+      next: { ref: newDemoRef(), tokenHash: null, source: "platform", terms, status: "active", issuedAt: now, activatedAt: now, revokedAt: null, revokedReason: null },
+      event: "activated",
+      detail: { demo: true, edition: terms.edition, maxUsers: terms.maxUsers, expiresAt: terms.expiresAt?.toISOString() ?? null },
+    })
+    return { ok: true, licence }
+  } catch (e) {
     if (e instanceof LicenceConflictError) return fail("conflict", e.message)
     throw e
   }

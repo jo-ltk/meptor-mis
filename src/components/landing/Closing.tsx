@@ -15,8 +15,9 @@ export function Closing() {
             <span className="cm cm2" aria-hidden="true">HR Services</span>
             <span className="cm cm3" aria-hidden="true">Business Development</span>
             <CurtainLink className="mp-btn mp-btn--signal cta-btn" href={routes.requestDemo}>Request a Demo<span className="mp-disc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"></path></svg></span></CurtainLink>
+            <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo}>Start Free Demo</CurtainLink>
           </div>
-          <p className="cta-alt">Ready to buy? <CurtainLink  href={routes.getStarted}>Get Started</CurtainLink>. Already a customer? <CurtainLink  href={routes.login}>Login</CurtainLink>.</p>
+          <p className="cta-alt">Ready to buy? <CurtainLink  href={routes.getStarted}>Get Started</CurtainLink>. Want to try it first? <CurtainLink  href={routes.startDemo}>Start Free Demo</CurtainLink>. Already a customer? <CurtainLink  href={routes.login}>Login</CurtainLink>.</p>
         </div>
       </div>
       <footer className="foot wrap">

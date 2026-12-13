@@ -8,6 +8,7 @@ import { readBranding } from "@/lib/branding/service"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { LAST_STEP } from "@/lib/onboarding/model"
 import { readCompany } from "@/lib/onboarding/service"
+import { isDemoAccount } from "@/lib/demo/service"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { OnboardingForm } from "./onboarding-form"
@@ -33,9 +34,15 @@ async function Content() {
   if (!user) redirect("/login?next=/dashboard/onboarding")
   const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
   if (!active) {
+    const demo = await isDemoAccount(user.id)
     return (
       <div className="space-y-4">
         <OnboardingForm />
+        {demo && (
+          <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
+            This is a free demo workspace: it is named as a demo, kept apart from every customer, limited to 3 people and 14 days, and is not a paid licence.
+          </p>
+        )}
         <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
           Were you invited to an existing organisation? Open the invitation link from your email instead; it adds you to that organisation.
         </p>

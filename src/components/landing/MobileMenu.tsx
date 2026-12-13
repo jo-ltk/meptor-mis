@@ -28,6 +28,9 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
             <Icon name="arrow-up-right" />
           </span>
         </CurtainLink>
+        <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo} onNavigate={onClose}>
+          Start Free Demo
+        </CurtainLink>
         <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.getStarted} onNavigate={onClose}>
           Get Started
         </CurtainLink>

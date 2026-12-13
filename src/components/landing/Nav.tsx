@@ -44,6 +44,9 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
         <CurtainLink className="nav-link" href={signedIn ? routes.dashboard : routes.login}>
           {signedIn ? "Open dashboard" : "Login"}
         </CurtainLink>
+        <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.startDemo}>
+          Start Free Demo
+        </CurtainLink>
         <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.getStarted}>
           Get Started
         </CurtainLink>

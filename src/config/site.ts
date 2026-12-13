@@ -14,6 +14,7 @@ export const siteConfig = {
     dashboard: "/dashboard",
     requestDemo: "/request-demo",
     getStarted: "/get-started",
+    startDemo: "/start-demo",
   },
 
   /** Path to your logo in /public (for example "/brand/logo.svg"). Leave null to show the dashed logo slot from the design. */

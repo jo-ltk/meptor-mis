@@ -21,6 +21,7 @@ import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { getDataMode } from "@/lib/settings"
+import { licenceAccessFor } from "@/lib/licence/enforcement"
 
 async function NavForUser() {
   const user = await getCurrentUser()
@@ -99,6 +100,28 @@ async function DemoBanner() {
   )
 }
 
+/** Free demo workspace: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
+async function DemoWorkspaceBanner() {
+  await connection()
+  const user = await getCurrentUser()
+  if (!user) return null
+  const a = await licenceAccessFor(user)
+  if (!a.demo) return null
+  const ends = a.expiresAt ? a.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null
+  const over = !a.writable
+  return (
+    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-4 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
+      <Badge variant="outline" className="gap-1 bg-card font-semibold">
+        <FlaskConicalIcon />
+        FREE DEMO
+      </Badge>
+      <span>
+        {over ? "Your demo has ended, so this workspace is read-only." : ends ? `This is a free demo workspace. It ends on ${ends}.` : "This is a free demo workspace."} Not a paid licence.
+      </span>
+    </div>
+  )
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <NavigationProgressProvider>
@@ -129,6 +152,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
           <Suspense fallback={null}>
             <DemoBanner />
+          </Suspense>
+          <Suspense fallback={null}>
+            <DemoWorkspaceBanner />
           </Suspense>
           {children}
           {/* Room below the content so the floating assistant button never covers the last controls. */}
