@@ -5,7 +5,7 @@
  */
 type AnyObj = Record<string, unknown>
 
-const SENSITIVE_KEY = /(password|passwd|secret|token|api[-_]?key|authorization|cookie|set-cookie|session|csrf|x-razorpay-signature|razorpay.*secret|webhook.*secret|database.*url|connection.*string|pgpassword|private.*key|hmac|bearer|identity.*token|app\.identity_token)/i
+const SENSITIVE_KEY = /(password|passwd|secret|token|api[-_]?key|authorization|cookie|set-cookie|session|csrf|x-razorpay-signature|razorpay.*secret|webhook.*secret|database.*url|connection.*string|pgpassword|private.*key|hmac|referer|referrer|bearer|identity.*token|app\.identity_token)/i
 const REDACTED = "[redacted]"
 
 // value patterns to redact anywhere in strings

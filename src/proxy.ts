@@ -13,10 +13,13 @@ import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
 /** "/" is matched exactly; everything else here is a path prefix. Most of these never reach the proxy (see config.matcher). */
 const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
 /** Public endpoints that still get the cross-site mutation check (the others verify their own origin or signature). */
+/** Uptime / deploy probes: cookie-free GET only (they expose no tenant data). */
+const HEALTH = ["/api/health", "/api/health/live", "/api/health/ready"]
 const PUBLIC_CHECKED = ["/api/demo-request", "/api/demo/start"]
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  if (request.method === "GET" && HEALTH.includes(pathname)) return NextResponse.next()
   const publicChecked = PUBLIC_CHECKED.includes(pathname)
   const isPublic = pathname === "/" || PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))
   if (isPublic && !publicChecked) return NextResponse.next()

@@ -167,5 +167,5 @@ export async function createRecruitmentLeadAction(form: FormData) {
   return lead.id
   })
   revalidatePath("/dashboard"); revalidatePath("/dashboard/employers"); revalidatePath("/dashboard/hr-services")
-  redirect(`/${destination}?scope=all&lead=${id}`)
+  redirect(`/dashboard/${destination}?scope=all&lead=${id}`)
 }

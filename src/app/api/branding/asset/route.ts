@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     headers: {
       "content-type": found.type,
       "content-length": String(data.byteLength),
-      "cache-control": "private, max-age=86400",
+      "cache-control": "no-store",
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
     },
