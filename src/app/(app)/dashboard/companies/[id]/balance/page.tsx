@@ -1,4 +1,4 @@
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -14,7 +14,7 @@ export default function CompanyBalancePage({params,searchParams}:Props){
 }
 
 async function Content({params,searchParams}:Props){
-  await requirePage("bd:view")
+  await requireAreaPage("bd-companies", "bd:view")
   const [{id},sp]=await Promise.all([params,searchParams]),detail=await companyDetail(id)
   if(!detail)notFound()
   // Totals need every invoice of this one company (summed, not rendered); the table below is keyset-paged.
