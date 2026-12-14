@@ -74,8 +74,10 @@ async function Content({ searchParams }: Props) {
   const thisWeek = `Week ${isoWeekNumber(addDays(w.range.from, 3))}`
   const lastWeek = `Week ${isoWeekNumber(addDays(prevWeek.from, 3))}`
   const section = (id: string) => rep.sections.find((s) => s.id === id)
-  const leadSections = ["candidate", "employer", "hr_service", "performance"].map(section).filter((s): s is ReportSection => !!s)
-  const otherSections = ["followups", "income"].map(section).filter((s): s is ReportSection => !!s)
+  const sections = (ids: string[]) => ids.map(section).filter((s): s is ReportSection => !!s)
+  // Left: the two long stage tables. Right: employer plus the short tables, which together are about as tall.
+  const leftSections = sections(["candidate", "hr_service"])
+  const rightSections = sections(["employer", "performance", "followups", "income"])
   const overdue = summary.platforms.filter((p) => p.overdueFollowUps > 0)
   const otherHigh = summary.otherShare !== null && summary.otherShare >= OTHER_SHARE_WARNING
   const attention = rep.stale || overdue.length > 0 || otherHigh
@@ -178,24 +180,23 @@ async function Content({ searchParams }: Props) {
               </section>
 
               <section aria-labelledby="weekly-leads" className="flex flex-col gap-3">
-                <SectionHeading id="weekly-leads" title="Leads by source" description="Every stage split into Google, Meta and Other – the rows of the Weekly Update Sheet" />
-                <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-                  {leadSections.map((s) => (
-                    <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
+                <SectionHeading
+                  id="weekly-leads"
+                  title="Leads by source"
+                  description="Every stage split into Google, Meta and Other, with follow-ups and income – the rows of the Weekly Update Sheet"
+                />
+                {/* Two stacked columns (the long tables on the left, the shorter ones on the right) so no card leaves a blank gap;
+                    the last card of each column stretches so both columns end on the same line. */}
+                <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
+                  {[leftSections, rightSections].map((col, i) => (
+                    <div key={i} className="flex flex-col gap-4 *:last:flex-1">
+                      {col.map((s) => (
+                        <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
+                      ))}
+                    </div>
                   ))}
                 </div>
               </section>
-
-              {otherSections.length > 0 && (
-                <section aria-labelledby="weekly-followups" className="flex flex-col gap-3">
-                  <SectionHeading id="weekly-followups" title="Follow-ups and income" />
-                  <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-                    {otherSections.map((s) => (
-                      <PlatformSectionTable key={s.id} section={s} title={SECTION_TITLE[s.id]} />
-                    ))}
-                  </div>
-                </section>
-              )}
 
               <Disclosure
                 id="lead-details"

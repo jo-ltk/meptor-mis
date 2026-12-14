@@ -1,0 +1,180 @@
+"use client"
+
+import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { BellIcon, CheckCheckIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
+import { Mascot } from "@/components/fun/mascot"
+import { buttonClass, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
+import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
+import { cn } from "@/lib/utils"
+
+const POLL_MS = 60_000
+const KEEP = 200
+
+/* Read state lives in this browser, per signed-in email: `seen` (bell opened on them) and `known` (already popped up). */
+type Store = { seen: string[]; known: string[] | null }
+const storeKey = (email: string) => `meptor-mis:notifications:${email.toLowerCase()}`
+function readStore(key: string): Store {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(key) ?? "null") as Partial<Store> | null
+    return { seen: Array.isArray(raw?.seen) ? raw.seen : [], known: Array.isArray(raw?.known) ? raw.known : null }
+  } catch {
+    return { seen: [], known: null }
+  }
+}
+function writeStore(key: string, store: Store) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify({ seen: store.seen.slice(-KEEP), known: store.known?.slice(-KEEP) ?? [] }))
+  } catch {
+    /* private mode: read state is not remembered */
+  }
+}
+
+function timeAgo(iso: string) {
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000)
+  if (mins < 1) return "just now"
+  if (mins < 60) return `${mins} min ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.round(hours / 24)
+  return days === 1 ? "yesterday" : `${days} days ago`
+}
+
+/**
+ * The bell in the top bar: a list of recent events and due work, an unread count, and a pop-up (with its animation)
+ * when something new arrives while the app is open. Polls about once a minute, only while the tab is visible.
+ */
+export function NotificationBell({ email }: { email: string }) {
+  const router = useRouter()
+  const key = storeKey(email)
+  const [items, setItems] = useState<NotificationItem[]>([])
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
+  const [openUnread, setOpenUnread] = useState<ReadonlySet<string>>(new Set())
+  const stopped = useRef(false)
+
+  const announce = useCallback(
+    (fresh: NotificationItem[]) => {
+      for (const n of fresh) {
+        const tone = NOTIFICATION_TONE[n.kind]
+        const show = tone === "good" ? toast.success : tone === "warn" ? toast.warning : toast.info
+        show(n.title, {
+          description: n.body,
+          icon: <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative className="toast-mascot" />,
+          action: { label: "Open", onClick: () => router.push(n.href) },
+          duration: 7000,
+        })
+      }
+    },
+    [router]
+  )
+
+  const load = useCallback(async () => {
+    if (stopped.current || document.hidden) return
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" })
+      if (res.status === 401 || res.status === 403) {
+        stopped.current = true
+        return
+      }
+      if (!res.ok) return
+      const { items: next } = (await res.json()) as { items: NotificationItem[] }
+      const store = readStore(key)
+      const known = store.known ? new Set(store.known) : null
+      announce(toAnnounce(next, known))
+      writeStore(key, { seen: store.seen, known: [...(store.known ?? []), ...next.map((n) => n.id).filter((id) => !known?.has(id))] })
+      setSeen(new Set(store.seen))
+      setItems(next)
+    } catch {
+      /* offline or the server is restarting: try again on the next tick */
+    }
+  }, [announce, key])
+
+  useEffect(() => {
+    // First load on the next tick, then once a minute (and again when the tab comes back).
+    const first = window.setTimeout(load, 0)
+    const id = window.setInterval(load, POLL_MS)
+    const onVisible = () => !document.hidden && void load()
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(id)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [load])
+
+  const unread = unreadOf(items, seen)
+  const markAllRead = () => {
+    const store = readStore(key)
+    const all = [...new Set([...store.seen, ...items.map((i) => i.id)])]
+    writeStore(key, { ...store, seen: all })
+    setSeen(new Set(all))
+  }
+
+  return (
+    <Menu
+      onOpenChange={(open) => {
+        // Opening the bell reads everything; the dots stay on this time's new items until it closes.
+        if (open) {
+          setOpenUnread(new Set(unread.map((i) => i.id)))
+          markAllRead()
+        }
+      }}
+    >
+      <MenuTrigger
+        aria-label={unread.length ? `Notifications, ${unread.length} new` : "Notifications"}
+        className={cn(buttonClass({ variant: "ghost", size: "icon-sm", className: "relative text-muted-foreground hover:text-foreground" }), unread.length && "bell-ring")}
+      >
+        <BellIcon aria-hidden />
+        {unread.length > 0 && (
+          <span aria-hidden className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background">
+            {unread.length > 9 ? "9+" : unread.length}
+          </span>
+        )}
+      </MenuTrigger>
+      <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-[min(24rem,calc(100vw-24px))] p-1.5")}>
+        <MenuGroup>
+          <MenuGroupLabel className={cn(MENU_LABEL, "flex items-center justify-between")}>
+            Notifications
+            {items.length > 0 && (
+              <span className="inline-flex items-center gap-1 font-normal normal-case">
+                <CheckCheckIcon aria-hidden className="size-3.5" />
+                All read
+              </span>
+            )}
+          </MenuGroupLabel>
+          {items.length === 0 && (
+            <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
+              <Mascot name="curious-ghost" size={72} decorative />
+              <p className="m-0 text-sm font-medium text-foreground">All caught up ✨</p>
+              <p className="m-0 text-xs text-muted-foreground">New payments, quotations, imports and due follow-ups show up here.</p>
+            </div>
+          )}
+          <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
+            {items.map((n) => (
+              <MenuItem key={n.id} render={<Link href={n.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start gap-3 py-2.5")}>
+                <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} decorative />
+                <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-medium text-foreground">{n.title}</span>
+                    {openUnread.has(n.id) && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-primary" />}
+                  </span>
+                  <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
+                  <span className="text-[11px] text-muted-foreground/80">{n.id.startsWith(n.kind + ":") && n.kind !== "payment" && n.kind !== "import" ? "Today" : timeAgo(n.at)}</span>
+                </span>
+              </MenuItem>
+            ))}
+          </div>
+        </MenuGroup>
+        {items.length > 0 && (
+          <>
+            <MenuSeparator className="mx-1 my-1 h-px bg-border" />
+            <p className="m-0 px-2.5 py-1.5 text-[11px] text-muted-foreground">Showing the last 7 days.</p>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  )
+}

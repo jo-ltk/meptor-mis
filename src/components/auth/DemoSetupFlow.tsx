@@ -46,7 +46,7 @@ function startingDraft(b: Branding): BrandingInput {
 function SetupSide({ step }: { step: number }) {
   return (
     <>
-      <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
+      <div className="side-body" style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
         <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
           Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
         </h2>
@@ -186,7 +186,7 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
           Your workspace
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          What is your company called? We use it to name your workspace. It takes about three minutes to set up, and you can leave and come back.
+          What is your company called? Setup takes about 3 minutes, and you can come back any time.
         </p>
       </div>
       <div className={error ? "field is-error" : "field"} data-in="">
@@ -195,6 +195,19 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
           <input id={id} type="text" autoComplete="organization" placeholder="Acme Consulting" maxLength={100} value={name} onChange={(e) => { setName(e.target.value); setError(""); }} aria-invalid={error ? true : undefined} />
         </div>
         {error && <p className="fmsg" role="alert">{error}</p>}
+      </div>
+      {/* Phones: the dark panel's step list is hidden, so the free space shows what comes next. */}
+      <div className="setup-peek auth-phone-only" data-in="">
+        <p>Coming up</p>
+        <ol>
+          {ONBOARDING_STEPS.slice(1).map((s, i) => (
+            <li key={s.key}>
+              <span aria-hidden="true">{String(i + 2).padStart(2, "0")}</span>
+              <b>{LABELS[s.key]}</b>
+              <small>{BLURBS[s.key]}</small>
+            </li>
+          ))}
+        </ol>
       </div>
       <PrimaryButton type="submit" busy={busy} data-in="">
         {busy ? "Creating your workspace" : "Next"}

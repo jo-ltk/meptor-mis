@@ -92,7 +92,7 @@ test("Dashboard and customise dialog fit desktop, tablet and mobile without hori
   for (const [name, size] of Object.entries(VIEWPORTS)) {
     await page.setViewportSize(size)
     await page.goto("/dashboard")
-    await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+    await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening),/, level: 1 })).toBeVisible()
     expect(await horizontalOverflow(page), `${name} overflow`).toBeLessThanOrEqual(1)
     await page.getByRole("button", { name: "Customize" }).click()
     await expect(page.getByRole("dialog", { name: "Customize dashboard" })).toBeVisible()

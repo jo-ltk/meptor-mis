@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, count, desc, eq, gte, gt, ilike, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -1020,6 +1020,43 @@ export function addDays(isoDay: string, days: number) {
   return d.toISOString().slice(0, 10)
 }
 
+/**
+ * The Business Development part of the notification bell: quotation decisions and payments from the last `days` days,
+ * plus how many follow-up tasks are due today / overdue and how many invoices are overdue. Scoped exactly like the
+ * lists: employees only see their own enquiries; payments and invoices need bd:finance. Small, bounded queries.
+ */
+async function _notificationFeed(days = 7) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(), todayDate = isoToday()
+  const since = new Date(Date.now() - days * 86_400_000)
+  const mine = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
+  const quotes = await db
+    .select({ id: s.bdQuotations.id, number: s.bdQuotations.quoteNumber, status: s.bdQuotations.status, amountMinor: s.bdQuotations.amountMinor, currency: s.bdQuotations.currency, at: s.bdQuotations.updatedAt, company: s.bdCompanies.name })
+    .from(s.bdQuotations)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+    .where(and(inArray(s.bdQuotations.status, ["Accepted", "Rejected"]), gte(s.bdQuotations.updatedAt, since), mine))
+    .orderBy(desc(s.bdQuotations.updatedAt))
+    .limit(10)
+  const tasks = (range: SQL | undefined) =>
+    db.select({ n: count() }).from(s.bdFollowUpTasks).innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId)).where(and(eq(s.bdFollowUpTasks.status, "Pending"), range, mine))
+  const [due] = await tasks(eq(s.bdFollowUpTasks.scheduledDate, todayDate))
+  const [overdue] = await tasks(lt(s.bdFollowUpTasks.scheduledDate, todayDate))
+  if (!can(me.role, "bd:finance")) return { today: todayDate, quotes, payments: [], tasksDue: Number(due?.n ?? 0), tasksOverdue: Number(overdue?.n ?? 0), invoicesOverdue: 0 }
+  // Someone else's payments only: your own entry is not news to you. Reversals are not "received".
+  const payments = await db
+    .select({ id: s.bdPayments.id, amountMinor: s.bdPayments.amountMinor, currency: s.bdPayments.currency, at: s.bdPayments.createdAt, company: s.bdCompanies.name })
+    .from(s.bdPayments)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+    .where(and(gte(s.bdPayments.createdAt, since), isNull(s.bdPayments.reversesPaymentId), or(isNull(s.bdPayments.recordedBy), ne(s.bdPayments.recordedBy, me.id))))
+    .orderBy(desc(s.bdPayments.createdAt))
+    .limit(10)
+  // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
+  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a where a.invoice_id = ${s.bdInvoices.id}), 0)`
+  const [late] = await db.select({ n: count() }).from(s.bdInvoices).where(and(lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
+  return { today: todayDate, quotes, payments, tasksDue: Number(due?.n ?? 0), tasksOverdue: Number(overdue?.n ?? 0), invoicesOverdue: Number(late?.n ?? 0) }
+}
+
 /** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). Keyset-paged on (scheduled date, id). */
 async function _followUpQueue(kind: "due" | "overdue" | "upcoming", cursor?: string | null) {
   const me = await requirePermission("bd:view")
@@ -1268,6 +1305,7 @@ export const assignableEmployees = bd(_assignableEmployees)
 export const companyPage = bd(_companyPage)
 export const enquiryPage = bd(_enquiryPage)
 export const followUpQueue = bd(_followUpQueue)
+export const notificationFeed = bd(_notificationFeed)
 export const quotePage = bd(_quotePage)
 export const workPage = bd(_workPage)
 export const invoicePage = bd(_invoicePage)

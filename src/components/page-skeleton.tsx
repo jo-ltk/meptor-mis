@@ -1,6 +1,7 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Mascot } from "@/components/fun/mascot"
 
 type Variant = "dashboard" | "table" | "detail" | "form"
 
@@ -15,6 +16,10 @@ export function PageSkeleton({ cards = 4, charts = 2, variant = "dashboard", row
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-4 md:p-6 lg:px-3 lg:pt-3" aria-busy="true" aria-label="Loading">
       <HeroSkeleton />
+      <div className="flex items-center justify-center gap-3 text-body-sm text-muted-foreground">
+        <Mascot name="loafing-cat" size={64} plain />
+        <span className="loading-line">Loading… the cat is on it.</span>
+      </div>
       {variant === "table" && <TableSkeleton rows={rows} />}
       {variant === "detail" && <DetailSkeleton />}
       {variant === "form" && <FormSkeleton />}

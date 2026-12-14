@@ -564,3 +564,119 @@
     font-size: 16px !important;
   }
 }
+
+/* ── Fun layer (components/fun) ───────────────────────────────────────────────────────────────────────────
+   Pearl-dot bursts, the warm hero light, friendlier toasts, mascots and the dashboard entrance.
+   Everything here is decorative and switches off for reduced motion. */
+.app-fx { position: fixed; inset: 0; z-index: 100000; overflow: hidden; pointer-events: none; }
+.app-fx-dot {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 46%), var(--dot);
+  box-shadow: 0 2px 6px rgba(12, 35, 40, 0.18);
+  will-change: transform, opacity;
+}
+
+/* Hero: a soft warm (gold) light that drifts slowly across the dark band, next to the existing aqua glow. */
+.hero-surface::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -40% -10% -60% -30%;
+  pointer-events: none;
+  background:
+    radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 30%, transparent), transparent 70%),
+    radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 16%, transparent), transparent 70%);
+  animation: hero-warm-drift 22s ease-in-out infinite alternate;
+}
+@keyframes hero-warm-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(12%, -6%, 0); }
+}
+.hero-wave { display: inline-block; transform-origin: 70% 80%; animation: hero-wave 2.4s ease-in-out 0.6s 2; }
+@keyframes hero-wave {
+  0%, 60%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(14deg); }
+  20%, 40% { transform: rotate(-8deg); }
+}
+
+/* Toasts: frosted, softly tinted in the brand family (no bright green), with a popping icon bubble. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-bg: rgba(238, 246, 245, 0.92); --success-border: #cfe3e0; --success-text: #1f4a50;
+  --info-bg: rgba(240, 245, 250, 0.92); --info-border: #d3e1ec; --info-text: #28506e;
+  --warning-bg: rgba(252, 246, 233, 0.94); --warning-border: #efdcae; --warning-text: #7a5a14;
+  --error-bg: rgba(253, 242, 240, 0.94); --error-border: #f2cfc9; --error-text: #9b3328;
+}
+html [data-sonner-toaster][data-sonner-theme="dark"] {
+  --success-bg: rgba(19, 46, 50, 0.92); --success-border: #2c5a5f; --success-text: #bfe3df;
+  --info-bg: rgba(20, 38, 54, 0.92); --info-border: #2d4a63; --info-text: #c4dcef;
+  --warning-bg: rgba(52, 42, 20, 0.92); --warning-border: #6b5520; --warning-text: #f3dca3;
+  --error-bg: rgba(58, 26, 24, 0.92); --error-border: #74352f; --error-text: #f6c3bc;
+}
+.cn-toast {
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 14px 34px -14px rgba(12, 35, 40, 0.35), 0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
+}
+.cn-toast [data-icon] {
+  width: 28px !important;
+  height: 28px !important;
+  margin-inline: -4px 4px !important;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, currentColor 13%, transparent);
+  animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
+}
+.cn-toast [data-title] { font-weight: 600; }
+@keyframes toast-icon-pop {
+  from { transform: scale(0.3) rotate(-25deg); opacity: 0; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+/* Mascots (components/fun/mascot): a warm little stage for each animation; pressing it bounces. */
+.mascot-tile {
+  background: radial-gradient(circle at 30% 25%, #fffaf0, #f5ead3 62%, #ecdfc3);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mascot-tile:hover { transform: scale(1.05) rotate(-2deg); }
+.mascot-tile:active { transform: scale(0.96); }
+.dark .mascot-tile { background: radial-gradient(circle at 30% 25%, #2d5a60, #1b3d42 62%, #14302f); }
+.loading-line { animation: loading-breathe 1.6s ease-in-out infinite; }
+@keyframes loading-breathe { 50% { opacity: 0.45; } }
+
+/* Dashboard entrance: sections rise in one after another (first visit of the page only; filters do not replay it). */
+.fx-rise > :not(.glass-backdrop) { animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.fx-rise > :nth-child(3) { animation-delay: 0.06s; }
+.fx-rise > :nth-child(4) { animation-delay: 0.12s; }
+.fx-rise > :nth-child(5) { animation-delay: 0.18s; }
+.fx-rise > :nth-child(6) { animation-delay: 0.24s; }
+.fx-rise > :nth-child(n + 7) { animation-delay: 0.3s; }
+@keyframes fx-rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+/* Dashboard cards lift a little under the pointer. */
+@media (hover: hover) {
+  .fx-rise [data-slot="card"] { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+  .fx-rise [data-slot="card"]:hover { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-fx { display: none; }
+  .hero-surface::after, .hero-wave, .cn-toast [data-icon], .loading-line, .fx-rise > :not(.glass-backdrop) { animation: none; }
+  .mascot-tile, .mascot-tile:hover, .fx-rise [data-slot="card"]:hover { transform: none; }
+}
+@media print {
+  .hero-surface::after, .app-fx { display: none; }
+}
+
+/* Notification bell: a short ring while there is something new; toasts make room for their animation. */
+.bell-ring svg { transform-origin: 50% 2px; animation: bell-ring 2.4s ease-in-out 0.4s 2; }
+@keyframes bell-ring {
+  0%, 40%, 100% { transform: rotate(0); }
+  5%, 15%, 25% { transform: rotate(14deg); }
+  10%, 20%, 30% { transform: rotate(-12deg); }
+}
+.cn-toast [data-icon]:has(.toast-mascot) { width: 40px !important; height: 40px !important; background: none; overflow: hidden; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .bell-ring svg { animation: none; } }

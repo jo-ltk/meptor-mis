@@ -2,6 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
 import { FrostedCard } from "@/components/frosted-card"
+import { Mascot } from "@/components/fun/mascot"
 
 /* A live clock: re-renders every 15 s; the server renders placeholders (the time is only known in the browser). */
 function subscribeClock(onChange: () => void) {
@@ -49,6 +50,10 @@ export function SidebarGlassWidget() {
       <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60 max-lg:h-24">
         {/* Ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
+        {/* The coffee horse peeks in from the corner; its line follows the time of day. */}
+        <div className="absolute bottom-0 left-0.5 z-0 flex flex-col items-center" title={now ? (now.getHours() < 12 ? "Coffee time ☕" : now.getHours() < 17 ? "Keep going 💪" : "Almost done for today 🌙") : undefined}>
+          <Mascot name="coffee-horse" size={50} plain />
+        </div>
         <FrostedCard
           tint={0.12}
           blur={1.5}

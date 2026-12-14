@@ -1,21 +1,22 @@
 import Link from "next/link"
-import { DownloadIcon, FileSpreadsheetIcon, UploadIcon, type LucideIcon } from "lucide-react"
+import { DownloadIcon, UploadIcon, type LucideIcon } from "lucide-react"
 import { buttonClass } from "@/components/sdk/styles"
+import { Mascot } from "@/components/fun/mascot"
 import { cn } from "@/lib/utils"
 
 /**
- * What to show when a table, chart or page has no data: icon in a 44px aqua circle, a title that
+ * What to show when a table, chart or page has no data: a little ghost looking around (no background), a title that
  * says what is missing, a sentence that says how to get it, and ONE action that fixes it.
  * `bordered` (default) draws the dashed card; set false when it already sits inside a card.
  */
 export function EmptyState({
-  icon: Icon = FileSpreadsheetIcon,
   title,
   description,
   action,
   bordered = true,
   className,
 }: {
+  /** Kept so existing callers still compile; the ghost replaces the icon. */
   icon?: LucideIcon
   title: string
   description?: React.ReactNode
@@ -32,9 +33,8 @@ export function EmptyState({
       )}
     >
       <div className="flex max-w-sm flex-col items-center gap-2">
-        <div className="mb-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-          <Icon aria-hidden className="size-[18px]" />
-        </div>
+        {/* "Nothing here": a little ghost looking around, on the page itself (no tile, no icon). */}
+        <Mascot name="curious-ghost" size={bordered ? 96 : 72} plain className="mb-1" />
         <p className="font-heading text-card-title text-foreground">{title}</p>
         {description && <p className="text-body-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary">{description}</p>}
       </div>
@@ -47,10 +47,10 @@ export function EmptyState({
 export function NoDataEmpty({ canImport, what = "data" }: { canImport: boolean; what?: string }) {
   return (
     <EmptyState
-      title={`No ${what} yet`}
+      title={`No ${what} yet 👻`}
       description={
         canImport
-          ? "Export your records from the CRM to Excel or CSV and upload them. We check every row before anything is saved."
+          ? "Upload an Excel or CSV export from your CRM. We check every row first."
           : "An MIS Manager needs to upload the first Excel file before reports can be shown."
       }
       action={

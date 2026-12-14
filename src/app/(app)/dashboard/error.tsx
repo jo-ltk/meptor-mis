@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
+import { Mascot } from "@/components/fun/mascot"
 
 export default function AppError({
   error,
@@ -16,10 +17,9 @@ export default function AppError({
 
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
+      <Mascot name="think-about-it" size={150} />
       <h2 className="text-lg font-semibold">Something went wrong</h2>
-      <p className="text-sm text-muted-foreground">
-        This page could not load right now. Please try again, or refresh if the problem persists.
-      </p>
+      <p className="text-sm text-muted-foreground">This page didn&apos;t load. Try again?</p>
       <div className="flex gap-2">
         <Button onClick={() => reset()}>Try again</Button>
         <Button variant="outline" onClick={() => window.location.reload()}>

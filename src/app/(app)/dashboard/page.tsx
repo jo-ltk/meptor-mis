@@ -32,6 +32,8 @@ import { hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { ClientDashboardView } from "./client-dashboard"
 import { DashboardCharts } from "./dashboard-charts"
+import { HeroGreeting } from "@/components/fun/greeting"
+import { TargetCheer } from "@/components/fun/target-cheer"
 
 type Props = { searchParams: Promise<SearchParams> }
 
@@ -53,7 +55,7 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
         {d > 0 ? "+" : d < 0 ? "−" : ""}
         {fmt(Math.abs(d))}
       </b>{" "}
-      vs previous period
+      vs last period
     </>
   )
 }
@@ -135,8 +137,8 @@ async function Dashboard({ searchParams }: Props) {
           <section aria-labelledby="kpi-pipeline" className="flex flex-col gap-3">
             <SectionHeading
               id="kpi-pipeline"
-              title="Enquiries and conversion"
-              description="New leads by enquiry date, compared with the previous period of equal length"
+              title="Enquiries"
+              description="New leads, compared with the last period"
               badge={
                 <Takeaway
                   kind="growth"
@@ -199,7 +201,7 @@ async function Dashboard({ searchParams }: Props) {
                 delta={pctChange(k.conversionRate.value, k.conversionRate.previous)}
                 comparison={
                   <>
-                    Previous period <b>{formatPct(k.conversionRate.previous)}</b> · won ÷ enquiries
+                    Last period <b>{formatPct(k.conversionRate.previous)}</b>
                   </>
                 }
               />
@@ -210,8 +212,8 @@ async function Dashboard({ searchParams }: Props) {
           <section aria-labelledby="kpi-outcomes" className="flex flex-col gap-3">
             <SectionHeading
               id="kpi-outcomes"
-              title="Outcomes and income"
-              description="Joins, placements and money collected by payment date"
+              title="Results and income"
+              description="Joins, placements and money received"
               badge={recruitmentOn ? <Takeaway kind="outcome" value={k.candidatesJoined.value + k.employerPlacements.value} previous={k.candidatesJoined.previous + k.employerPlacements.previous} /> : undefined}
             />
             <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -246,7 +248,7 @@ async function Dashboard({ searchParams }: Props) {
                 comparison={
                   base && (
                     <>
-                      {diffSentence(base.collected, basePrev, (n) => formatMoney(n, base.currency))} · by payment date
+                      {diffSentence(base.collected, basePrev, (n) => formatMoney(n, base.currency))}
                     </>
                   )
                 }
@@ -263,7 +265,7 @@ async function Dashboard({ searchParams }: Props) {
                   </Info>
                 }
                 value={withTarget ? formatPct(withTarget.achievement) : null}
-                emptyText="No target set for this period. Add targets through Excel imports."
+                emptyText="No target yet. Add one with an Excel import."
                 comparison={
                   withTarget && (
                     <>
@@ -289,10 +291,10 @@ async function Dashboard({ searchParams }: Props) {
   }
   return (
     <PageContainer>
-      <GlassStage className={resolved.density === "compact" ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2" : "gap-6"}>
+      <GlassStage className={"fx-rise " + (resolved.density === "compact" ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2" : "gap-6")}>
       <PageHero
         eyebrow={formatLongDate(ctx.today)}
-        title="Dashboard"
+        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} />}
         subtitle={welcome ? <>{welcome} <span className="opacity-70">· {periodName}</span></> : periodName}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
@@ -315,6 +317,7 @@ async function Dashboard({ searchParams }: Props) {
           <AlertDescription>Your role does not have access to that page.</AlertDescription>
         </Alert>
       )}
+      {withTarget?.achievement != null && withTarget.achievement >= 100 && <TargetCheer periodKey={`${ctx.range.from}_${ctx.range.to}`} currency={withTarget.currency} />}
       {!d.hasData ? (
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
