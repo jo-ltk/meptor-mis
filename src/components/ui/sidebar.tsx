@@ -10,6 +10,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { PortalContainerContext } from "@/components/ui/portal-container"
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerDescription, DrawerTitle } from "@ui-sdk/react/drawer"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -159,6 +160,8 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  // Menus opened from inside the phone drawer render inside it (the drawer is in the top layer; anything outside paints underneath).
+  const [drawerEl, setDrawerEl] = React.useState<HTMLElement | null>(null)
 
   if (collapsible === "none") {
     return (
@@ -180,6 +183,7 @@ function Sidebar({
       <Drawer open={openMobile} onOpenChange={setOpenMobile} side={side === "right" ? "right" : "left"} preventEdgeSwipe>
         <DrawerBackdrop className="fixed inset-0 z-50 bg-foreground/40 supports-backdrop-filter:backdrop-blur-xs" />
         <DrawerContent
+          ref={setDrawerEl}
           dir={dir}
           data-sidebar="sidebar"
           data-slot="sidebar"
@@ -191,7 +195,9 @@ function Sidebar({
         >
           <DrawerTitle className="sr-only">Main menu</DrawerTitle>
           <DrawerDescription className="sr-only">Pages of the workspace</DrawerDescription>
-          <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+          <PortalContainerContext.Provider value={drawerEl}>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+          </PortalContainerContext.Provider>
         </DrawerContent>
       </Drawer>
     )
