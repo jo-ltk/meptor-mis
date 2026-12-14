@@ -1,0 +1,147 @@
+/**
+ * Data Access Layer for the signed-in user. Every page, server action and route handler that
+ * touches MIS data calls one of these – the sidebar hiding items is NOT the security boundary.
+ */
+import "server-only"
+import { cache } from "react"
+import { AsyncLocalStorage } from "node:async_hooks"
+import { headers } from "next/headers"
+import { notFound, redirect } from "next/navigation"
+import { ensureDatabase } from "@/db/bootstrap"
+import { getAuth } from "@/lib/auth"
+import { can, isRole, type Permission, type Role } from "@/lib/permissions"
+import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { appRoleForOrgRole, isOrgRole } from "@/lib/organisation-invitations"
+import { isModuleEnabledFor } from "@/lib/modules/access"
+import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
+import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
+import { LicenceError, PermissionError } from "@/lib/errors"
+import { MODULES, moduleForLeadType, moduleForPermission, type ModuleId } from "@/lib/modules/registry"
+
+/** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
+export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null; /** The platform-wide account role (user.role), unaffected by the role held in an organisation. */ platformRole?: Role }
+const requestUser = new AsyncLocalStorage<CurrentUser>()
+
+export function withRequestUser<T>(user: CurrentUser, fn: () => Promise<T>): Promise<T> {
+  return requestUser.run(user, fn)
+}
+
+export function getRequestUser(): CurrentUser | undefined {
+  return requestUser.getStore()
+}
+
+export { PermissionError, LicenceError }
+
+/** The organisation has switched this module off. A forbidden answer for actions and APIs; pages answer 404 instead. */
+export class ModuleDisabledError extends PermissionError {
+  constructor(id: ModuleId) {
+    super(`${MODULES[id].name} is turned off for your organisation.`)
+    this.name = "ModuleDisabledError"
+  }
+}
+
+/** No valid session (signed out, expired, revoked or banned): APIs answer 401. A signed-in user who is not allowed gets 403. */
+export class SessionEndedError extends PermissionError {
+  constructor() {
+    super("Your session has ended. Please sign in again.")
+    this.name = "SessionEndedError"
+  }
+}
+
+const lookups = new Map<string, Promise<CurrentUser | null>>()
+
+/**
+ * React cache() did not dedupe across the layout and page render passes: each request looked the session up twice, and every
+ * lookup is two sequential round trips (~190 ms each from Vercel to Supabase). Memoise per request instead. The key is the
+ * platform request id plus the cookie header, so it can never be shared between requests or users; the entry is dropped after 10 s.
+ */
+export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
+  const hdrs = await headers()
+  const rid = hdrs.get("x-vercel-id")
+  if (!rid) return lookupUser(hdrs)
+  const key = `${rid}|${hdrs.get("cookie") ?? ""}`
+  let p = lookups.get(key)
+  if (!p) {
+    p = lookupUser(hdrs)
+    lookups.set(key, p)
+    setTimeout(() => lookups.delete(key), 10_000).unref?.()
+  }
+  return p
+})
+
+async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<CurrentUser | null> {
+  await ensureDatabase()
+  const session = await getAuth().api.getSession({ headers: hdrs })
+  if (!session?.user) return null
+  const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null; twoFactorEnabled?: boolean }
+  if (u.banned) return null
+  const sess = session.session as { id?: string; impersonatedBy?: string | null; activeOrganisationId?: string | null }
+  const impersonatedBy = sess.impersonatedBy ?? null
+  let activeOrganisationId = sess.activeOrganisationId ?? null
+  const sessionId = sess.id ?? null
+  let role: Role = isRole(u.role) ? u.role : "viewer"
+  // Permissions follow the role in the ACTIVE organisation (organisation_members.role), so changing someone's role in the team page
+  // takes effect immediately and a person with different roles in two organisations gets the right one in each. A role-preview
+  // (impersonation) session keeps the preview account's own role. With no membership the platform role is the fallback.
+  if (!impersonatedBy) {
+    const membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
+    if (membership) {
+      activeOrganisationId = membership.organisationId
+      if (isOrgRole(membership.role)) role = appRoleForOrgRole(membership.role)
+    }
+  }
+  return { id: u.id, name: u.name, email: u.email, role, twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy, activeOrganisationId, sessionId, platformRole: isRole(u.role) ? u.role : "viewer" }
+}
+
+const hasActiveOrganisation = async (user: CurrentUser) => !!(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))
+
+/** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
+export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
+  const user = await getCurrentUser()
+  if (!user) redirect("/login")
+  // A signed-in user without an organisation has no tenant data to show: send them to onboarding, never to a crashing page.
+  if (!(await hasActiveOrganisation(user))) redirect("/dashboard/onboarding")
+  if (!can(user.role, permission)) {
+    // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
+    // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
+    redirect(can(user.role, "reports:view") ? "/dashboard?denied=1" : can(user.role, "bd:view") ? "/dashboard/business-development?denied=1" : "/login")
+  }
+  // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.
+  const owner = moduleForPermission(permission)
+  if (owner && !(await isModuleEnabledFor(user, owner))) notFound()
+  return user
+}
+
+/** For pages that belong to a module but are opened with a shared permission (for example lead lists): 404 when the module is off. */
+export async function requireModulePage(id: ModuleId): Promise<void> {
+  const user = await getCurrentUser()
+  if (user && !(await isModuleEnabledFor(user, id))) notFound()
+}
+
+/** For server actions and route handlers: throws PermissionError (never redirects). */
+export async function requirePermission(permission: Permission): Promise<CurrentUser> {
+  const user = getRequestUser() ?? await getCurrentUser()
+  if (!user) throw new SessionEndedError()
+  if (!can(user.role, permission)) throw new PermissionError()
+  const owner = moduleForPermission(permission)
+  if (owner && !(await isModuleEnabledFor(user, owner))) throw new ModuleDisabledError(owner)
+  // Licence policy: while the licence is not active, anything that changes business data is refused (reading and exporting are not).
+  if ((LICENCE_WRITE_PERMISSIONS as readonly string[]).includes(permission)) {
+    const access = await licenceAccessFor(user)
+    if (!access.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
+  }
+  return user
+}
+
+/** Same as requireModule for the module that owns a lead type (candidate, employer, hr_service). Unknown types pass: other checks reject them. */
+export async function requireLeadTypeModule(leadType: string): Promise<void> {
+  const owner = moduleForLeadType(leadType)
+  if (owner) await requireModule(owner)
+}
+
+/** For server actions and route handlers of a module that is opened with a shared permission: throws when the module is off. */
+export async function requireModule(id: ModuleId): Promise<void> {
+  const user = getRequestUser() ?? (await getCurrentUser())
+  if (!user) throw new SessionEndedError()
+  if (!(await isModuleEnabledFor(user, id))) throw new ModuleDisabledError(id)
+}

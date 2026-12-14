@@ -1,0 +1,245 @@
+/**
+ * Meptor AI Assistant – POST /api/assistant
+ *
+ * 1. Check the session and the reports:view permission (same rule as every report page).
+ * 2. Validate the request (size, history length) and apply a per-user rate limit.
+ * 3. Greetings / small talk get a conversational reply (no database access).
+ * 4. Help guide: "how do I…" questions that match the built-in guide (knowledge-base.json) are answered
+ *    from it directly – no AI model needed, so this works when the AI is offline.
+ * 5. Plan: the model turns the question into a small, Zod-validated JSON plan (keyword fallback).
+ *    "help" plans (how-to, general questions) are answered by the model with the closest guides as reference.
+ * 6. Retrieve: predefined read-only lookups using Drizzle + the existing reporting engine.
+ * 7. Answer: the model phrases an answer from the minimal retrieved data (streamed).
+ *
+ * Each step is ONE OpenRouter request carrying the ordered, free-only model list; OpenRouter falls back
+ * between models itself. The model that answered is sent to the client as a "model" event.
+ *
+ * Response: newline-delimited JSON events (see StreamEventSchema). Records and links are built on the
+ * server from validated ids and approved routes – never from model output. Chat text is not logged.
+ */
+import { eq } from "drizzle-orm"
+import { getDb } from "@/db"
+import { organisationSettings } from "@/db/schema"
+import { getCurrentOrgId } from "@/db/rls"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { apiError } from "@/lib/api"
+import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
+import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeContext, knowledgeTopics, linksForRole, type KnowledgeAnswer, type KnowledgeEntry } from "@/lib/assistant/knowledge"
+import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
+import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
+import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
+import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
+import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
+import { ChatRequestSchema, LinkSchema, RecordCardSchema, StreamEventSchema, type ChatMessage, type Plan, type StreamEvent } from "@/lib/assistant/schema"
+import { loadEngine } from "@/lib/reporting/load"
+import { requirePermission } from "@/lib/session"
+
+const MAX_BODY_BYTES = 32 * 1024
+
+function json(status: number, error: string, headers: Record<string, string> = {}) {
+  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })
+}
+
+function plannerMessages(messages: ChatMessage[], system: string): LlmMessage[] {
+  const prior = messages
+    .slice(-5, -1)
+    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 300)}`)
+    .join("\n")
+  const question = messages.at(-1)!.content
+  return [
+    { role: "system", content: system },
+    { role: "user", content: `${prior ? `Earlier conversation:\n${prior}\n\n` : ""}Latest question: ${question}\n\nJSON plan:` },
+  ]
+}
+
+export async function POST(req: Request) {
+  let user
+  try {
+    user = await requirePermission("reports:view")
+  } catch (e) {
+    return apiError(e)
+  }
+
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json(413, "This conversation is too long. Please start a new conversation.")
+  const raw = await req.text().catch(() => "")
+  if (raw.length > MAX_BODY_BYTES) return json(413, "This conversation is too long. Please start a new conversation.")
+  let body: unknown
+  try {
+    body = JSON.parse(raw)
+  } catch {
+    return json(400, "Invalid request.")
+  }
+  const parsed = ChatRequestSchema.safeParse(body)
+  if (!parsed.success) return json(400, parsed.error.issues[0]?.message ?? "Invalid request.")
+
+  // Per-instance burst limit, then a shared limit across all serverless instances (60 requests per hour per user).
+  let limited = rateLimit(user.id)
+  if (limited.ok) {
+    try {
+      limited = await dbRateLimit(user.id, 60, 60 * 60_000)
+    } catch {
+      console.warn("[assistant] shared rate-limit store unavailable; per-instance limit applied")
+    }
+  }
+  if (!limited.ok) return json(429, `You're sending messages quickly. Please wait ${limited.retryAfter} seconds and try again.`, { "Retry-After": String(limited.retryAfter) })
+
+  const messages = parsed.data.messages
+  const question = messages.at(-1)!.content
+  const signal = req.signal
+  // The reporting engine (a full read of the organisation's MIS data) is loaded only when a branch needs it: greetings and
+  // help-guide answers never touch the database. The transaction closes before any model call, so no connection is held open.
+  let enginePromise: ReturnType<typeof loadEngine> | null = null
+  const getEngine = () => (enginePromise ??= withActiveOrganisationContext(user.id, user.activeOrganisationId, () => loadEngine(getDb())))
+
+  const body$ = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const enc = new TextEncoder()
+      const send = (ev: StreamEvent) => controller.enqueue(enc.encode(JSON.stringify(StreamEventSchema.parse(ev)) + "\n"))
+      try {
+        // Staging-only AI mock: requires server-side STAGING_AI_MOCK=true AND MEPTOR_ENV=staging AND VERCEL_ENV!==production.
+        // Impossible to activate from any client request or in production.
+        if (
+          process.env.STAGING_AI_MOCK === "true" &&
+          process.env.MEPTOR_ENV === "staging" &&
+          process.env.VERCEL_ENV !== "production"
+        ) {
+          send({ t: "delta", text: "[STAGING_MOCK] Deterministic capacity-test response (no external AI provider called)." })
+          send({ t: "done" })
+          return
+        }
+
+        // The organisation's AI switch is enforced before any provider call (nothing leaves the system when it is off).
+        const aiAllowed = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+          const [row] = await tx.select({ aiEnabled: organisationSettings.aiEnabled }).from(organisationSettings).where(eq(organisationSettings.organisationId, getCurrentOrgId()!)).limit(1)
+          return row?.aiEnabled !== false
+        })
+        const aiConfigured = aiAllowed && !!openRouterConfig()
+        let aiError: unknown = aiConfigured ? null : new OpenRouterError("config")
+
+        /** Stream an AI answer; returns false (nothing written) if no model could answer. */
+        const answer = async (llm: LlmMessage[], maxTokens: number) => {
+          let model: string | undefined
+          let wrote = false
+          try {
+            for await (const text of stream(llm, { signal, maxTokens, onModel: (m) => (model = m) })) {
+              send({ t: "delta", text })
+              wrote = true
+            }
+          } catch (e) {
+            if (signal.aborted) throw e
+            aiError = e
+            if (wrote) send({ t: "notice", message: aiErrorMessage(e) })
+          }
+          if (wrote && model) send({ t: "model", model })
+          return wrote
+        }
+
+        const history = messages.slice(0, -1)
+        const previousQuestion = history.findLast((m) => m.role === "user")?.content
+
+        /** Links from the help guide that this user's role may open. */
+        const guideLinks = (entry: KnowledgeEntry) => linksForRole(entry.links, user.role).filter((l) => LinkSchema.safeParse(l).success).slice(0, 6)
+
+        /** Answer straight from the help guide: no AI model, no database. */
+        const fromGuide = (a: KnowledgeAnswer, intro = "") => {
+          send({ t: "meta", records: [], links: guideLinks(a.entry) })
+          send({ t: "source", source: "guide", title: a.entry.title.slice(0, 120) })
+          send({ t: "delta", text: intro + formatKnowledgeAnswer(a, user.role) })
+        }
+
+        if (isSmallTalk(question)) {
+          if (!aiError && (await answer(chatMessages(history, question), 200))) return send({ t: "done" })
+          send({ t: "delta", text: smallTalkReply(question) })
+          send({ t: "done" })
+          return
+        }
+
+        // ── 1. help guide first: "how do I add a user?" is answered offline, instantly
+        const guide = answerFromKnowledge(question, previousQuestion)
+        if (guide) {
+          fromGuide(guide)
+          send({ t: "done" })
+          return
+        }
+
+        /** How-to / general questions the guide could not answer alone: the model answers, using the closest guides. */
+        const converse = async () => {
+          const context = knowledgeContext(question, previousQuestion)
+          if (context.length) send({ t: "meta", records: [], links: guideLinks(context[0]) })
+          if (!aiError && (await answer(chatMessages(history, question, context), 700))) return
+          if (context.length) {
+            fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
+          } else {
+            const topics = knowledgeTopics(6).map((t) => `- ${t}`).join("\n")
+            send({
+              t: "delta",
+              text: `I don't have a built-in guide for that${aiError ? ", and the AI models can't be reached right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
+            })
+          }
+          if (aiError) send({ t: "notice", message: aiErrorMessage(aiError) })
+        }
+
+        const engine = await getEngine()
+        const labels = stageLabels(engine)
+
+        // ── plan (one request; OpenRouter handles model fallback)
+        let plan: Plan | null = null
+        if (aiConfigured) {
+          try {
+            plan = parsePlan((await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal })).text)
+          } catch (e) {
+            if (signal.aborted) return
+            aiError = e
+          }
+        }
+        const planFromAi = !!plan
+        plan ??= heuristicPlan(messages, labels)
+
+        if (plan.intent === "help") {
+          await converse()
+          send({ t: "done" })
+          return
+        }
+
+        // ── retrieve (read-only)
+        const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => retrieve(getDb(), engine, plan!))
+
+        // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
+        if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {
+          send({ t: "error", message: ALL_BUSY_MESSAGE, retryable: true })
+          return
+        }
+
+        send({
+          t: "meta",
+          records: result.records.filter((r) => RecordCardSchema.safeParse(r).success).slice(0, 20),
+          links: result.links.filter((l) => LinkSchema.safeParse(l).success).slice(0, 6),
+          total: result.total,
+        })
+
+        // ── answer (skipped when the planning request already failed – no repeated failing calls)
+        const wrote = !aiError && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
+        if (!wrote) {
+          send({ t: "delta", text: result.summary })
+          if (aiError) send({ t: "notice", message: `${aiErrorMessage(aiError)} The figures above come straight from the MIS data.` })
+        }
+        send({ t: "done" })
+      } catch (e) {
+        if (!signal.aborted) {
+          console.error("[assistant] request failed:", e instanceof Error ? e.name : "unknown error")
+          try {
+            send({ t: "error", message: "Something went wrong while reading the MIS data. Please try again.", retryable: true })
+          } catch {}
+        }
+      } finally {
+        try {
+          controller.close()
+        } catch {}
+      }
+    },
+  })
+
+  return new Response(body$, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+  })
+}

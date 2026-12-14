@@ -1,0 +1,39 @@
+/**
+ * Which modules the signed-in user's organisation has switched on. Server only.
+ *
+ * The organisation always comes from the verified request context or the session's validated membership, never from the
+ * client. The read is per request (not the 60 s settings cache), because this is what denies access to a switched-off module.
+ */
+import "server-only"
+import { cache } from "react"
+import { getCurrentOrgId, withUserContext } from "@/db/rls"
+import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
+import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { DEFAULT_MODULES, enabledModuleIds } from "./config"
+import { readModules } from "./service"
+import type { ModuleId } from "./registry"
+
+type UserRef = { id: string; activeOrganisationId?: string | null }
+
+// Memoised per request (React cache) so the sidebar, the navbar and the page share one lookup. Never across requests.
+const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<ModuleId[]> => {
+  const organisationId = contextOrganisationId || (await resolveActiveOrganisation(userId, sessionOrganisationId || null))?.organisationId || null
+  if (!organisationId) return enabledModuleIds(DEFAULT_MODULES)
+  return enabledModuleIds(await withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)))
+})
+
+/**
+ * Enabled modules of the user's active organisation. A user with no organisation has no tenant data to protect (row-level
+ * security shows them nothing), so they get the defaults instead of an error.
+ */
+export async function enabledModulesFor(user: UserRef): Promise<ModuleId[]> {
+  const switchedOn = await lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? "")
+  // Third, separate check: the licence. A module the licence does not include is unavailable even if the organisation switched it on.
+  // With enforcement off (the default) every module is licensed, so nothing changes.
+  const licensed = new Set(licensedModules(await licenceAccessFor(user)))
+  return switchedOn.filter((m) => licensed.has(m))
+}
+
+export async function isModuleEnabledFor(user: UserRef, id: ModuleId): Promise<boolean> {
+  return (await enabledModulesFor(user)).includes(id)
+}
