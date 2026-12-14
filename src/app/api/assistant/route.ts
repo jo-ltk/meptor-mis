@@ -17,7 +17,10 @@
  * Response: newline-delimited JSON events (see StreamEventSchema). Records and links are built on the
  * server from validated ids and approved routes – never from model output. Chat text is not logged.
  */
+import { eq } from "drizzle-orm"
 import { getDb } from "@/db"
+import { organisationSettings } from "@/db/schema"
+import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { apiError } from "@/lib/api"
 import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
@@ -105,7 +108,12 @@ export async function POST(req: Request) {
           return
         }
 
-        const aiConfigured = !!openRouterConfig()
+        // The organisation's AI switch is enforced before any provider call (nothing leaves the system when it is off).
+        const aiAllowed = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+          const [row] = await tx.select({ aiEnabled: organisationSettings.aiEnabled }).from(organisationSettings).where(eq(organisationSettings.organisationId, getCurrentOrgId()!)).limit(1)
+          return row?.aiEnabled !== false
+        })
+        const aiConfigured = aiAllowed && !!openRouterConfig()
         let aiError: unknown = aiConfigured ? null : new OpenRouterError("config")
 
         /** Stream an AI answer; returns false (nothing written) if no model could answer. */

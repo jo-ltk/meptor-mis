@@ -15,10 +15,34 @@ import { getWebhookDb } from "@/db"
 import { getRazorpayAdapter } from "@/lib/billing"
 import { processRazorpayWebhookEvent } from "@/lib/billing/webhook-processor"
 
+const MAX_BODY_BYTES = 1024 * 1024
+
+/** Reads the body but stops (returns null) once it exceeds the limit, so an unsigned caller cannot force a huge buffer. */
+async function readBounded(request: NextRequest, limit: number): Promise<string | null> {
+  if (!request.body) return ""
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > limit) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString("utf8")
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Get raw body for signature verification
-    const rawBody = await request.text()
+    const declared = Number(request.headers.get("content-length") ?? 0)
+    if (declared > MAX_BODY_BYTES) return NextResponse.json({ error: "Payload too large" }, { status: 413 })
+    const rawBody = await readBounded(request, MAX_BODY_BYTES)
+    if (rawBody === null) return NextResponse.json({ error: "Payload too large" }, { status: 413 })
     const signature = request.headers.get("x-razorpay-signature")
     const eventId = request.headers.get("x-razorpay-event-id")
 
