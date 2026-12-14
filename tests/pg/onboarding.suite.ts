@@ -134,5 +134,37 @@ export function onboardingSuite() {
       })
       expect(visible.map((r) => r.provider)).toEqual(["resend"])
     })
+
+    it("lets a self-serve owner (platform role viewer) save settings in their own workspace, and still not an employee", async () => {
+      const selfServeId = `onboarding_selfserve_${randomUUID()}`
+      await owner`INSERT INTO "user" (id, name, email, role) VALUES (${selfServeId}, 'Self Serve', ${`${selfServeId}@example.com`}, 'viewer')`
+      let ownOrg = ""
+      try {
+        const [created] = await app`SELECT organisation_id FROM public.app_create_organisation(${selfServeId}, 'Self Serve Org', ${`selfserve-${randomUUID().slice(0, 8)}`})`
+        ownOrg = created.organisation_id
+        const ownerToken = await tokenFor(selfServeId, ownOrg)
+        const saved = await app.begin(async (tx) => {
+          await tx`SELECT set_config('app.identity_token', ${ownerToken}, true)`
+          return tx`
+            INSERT INTO settings (organisation_id, key, value, updated_by)
+            VALUES (${ownOrg}, 'onboarding', '{"status":"in_progress","step":0}'::jsonb, ${selfServeId})
+            RETURNING key
+          `
+        })
+        expect(saved).toHaveLength(1)
+
+        // The invitee holds platform role viewer and membership role employee in orgId: still no settings writes.
+        const employeeToken = await tokenFor(inviteeId, orgId)
+        await expect(
+          app.begin(async (tx) => {
+            await tx`SELECT set_config('app.identity_token', ${employeeToken}, true)`
+            return tx`INSERT INTO settings (organisation_id, key, value, updated_by) VALUES (${orgId}, 'onboarding', '{}'::jsonb, ${inviteeId})`
+          }),
+        ).rejects.toMatchObject(DENIED)
+      } finally {
+        if (ownOrg) await owner`DELETE FROM organisations WHERE id = ${ownOrg}`
+        await owner`DELETE FROM "user" WHERE id = ${selfServeId}`
+      }
+    })
   })
 }
