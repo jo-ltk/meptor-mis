@@ -32,7 +32,7 @@ function DropdownMenuContent({
   >) {
   const container = usePortalContainer()
   return (
-    <MenuPrimitive.Portal container={container}>
+    <MenuPrimitive.Portal container={container ?? undefined}>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}
