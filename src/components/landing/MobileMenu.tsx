@@ -2,7 +2,7 @@
 
 import { CurtainLink } from "@/components/site-ui/CurtainLink";
 import { Icon } from "@/components/site-ui/Icon";
-import { siteConfig } from "@/config/site";
+import { getStartedHref, siteConfig } from "@/config/site";
 import { useSignedIn } from "@/lib/use-signed-in";
 import { sectionNav } from "./Nav";
 
@@ -22,18 +22,29 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
         ))}
       </nav>
       <div className="menu-actions">
-        <CurtainLink className="mp-btn mp-btn--signal" href={routes.requestDemo} onNavigate={onClose}>
-          Request a Demo
-          <span className="mp-disc">
-            <Icon name="arrow-up-right" />
-          </span>
-        </CurtainLink>
-        <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo} onNavigate={onClose}>
-          Start Free Demo
-        </CurtainLink>
-        <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.getStarted} onNavigate={onClose}>
-          Get Started
-        </CurtainLink>
+        {siteConfig.leadForms ? (
+          <>
+            <CurtainLink className="mp-btn mp-btn--signal" href={routes.requestDemo} onNavigate={onClose}>
+              Request a Demo
+              <span className="mp-disc">
+                <Icon name="arrow-up-right" />
+              </span>
+            </CurtainLink>
+            <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo} onNavigate={onClose}>
+              Start Free Demo
+            </CurtainLink>
+            <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.getStarted} onNavigate={onClose}>
+              Get Started
+            </CurtainLink>
+          </>
+        ) : (
+          <CurtainLink className="mp-btn mp-btn--signal" href={getStartedHref} onNavigate={onClose}>
+            Get Started
+            <span className="mp-disc">
+              <Icon name="arrow-up-right" />
+            </span>
+          </CurtainLink>
+        )}
         <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={signedIn ? routes.dashboard : routes.login} onNavigate={onClose}>
           {signedIn ? "Open dashboard" : "Login"}
         </CurtainLink>

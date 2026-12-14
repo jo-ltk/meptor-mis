@@ -311,6 +311,21 @@ describe("POST /api/assistant", () => {
     vi.stubEnv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
   }
 
+  it("makes no provider call when the organisation has switched AI off", async () => {
+    configure()
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    await db.insert(s.organisationSettings).values({ organisationId: TEST_ORG_ID, aiEnabled: false }).onConflictDoUpdate({ target: s.organisationSettings.organisationId, set: { aiEnabled: false } })
+    try {
+      const { status, events } = await ask("Show me John Mathew")
+      expect(status).toBe(200)
+      expect(events.some((e) => e.t === "meta" || e.t === "delta")).toBe(true) // still answers from the keyword search
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      await db.update(s.organisationSettings).set({ aiEnabled: true }).where(eq(s.organisationSettings.organisationId, TEST_ORG_ID))
+    }
+  })
+
   it("refuses signed-out users", async () => {
     auth.role = null
     expect((await ask("Find John")).status).toBe(403)

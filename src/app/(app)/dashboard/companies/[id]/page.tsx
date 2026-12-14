@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { BdCard, BdCursorPager, BdError, BdLink, BdPage, BdSaved, ChangeList, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { assignableEmployees, bdLookups, companyDetail, companyHistory } from "@/lib/business-development/service"
 import { createEnquiryAction, updateCompanyAction } from "../../business-development/actions"
 
@@ -16,7 +16,7 @@ export default function CompanyPage({params,searchParams}:Props){
 }
 
 async function Content({params,searchParams}:Props){
-  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  const [{id},sp,user]=await Promise.all([params,searchParams,requireAreaPage("bd-companies","bd:view")])
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const detail=await companyDetail(id)
   if(!detail) notFound()

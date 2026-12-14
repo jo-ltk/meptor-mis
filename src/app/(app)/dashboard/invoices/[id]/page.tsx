@@ -9,7 +9,7 @@ import { updateInvoiceAction } from "../../business-development/actions"
 import { invoiceDetail, invoiceDocument } from "@/lib/business-development/service"
 import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Invoice"}
@@ -18,7 +18,7 @@ export default function InvoicePage({params,searchParams}:Props){
 }
 
 async function Content({params,searchParams}:Props){
-  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  const [{id},sp,user]=await Promise.all([params,searchParams,requireAreaPage("bd-invoices","bd:view")])
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const [d,doc]=await Promise.all([invoiceDetail(id),invoiceDocument(id)])
   if(!d||!doc) notFound()

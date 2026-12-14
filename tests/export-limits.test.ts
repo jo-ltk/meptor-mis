@@ -16,7 +16,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }))
 vi.mock("@/lib/rate-limit", () => ({ rateLimitedResponse: async () => null }))
-vi.mock("@/lib/modules/access", () => ({ isModuleEnabledFor: async () => true, enabledModulesFor: async () => ["recruitment", "hr-services", "business-development", "income"] }))
+vi.mock("@/lib/modules/access", () => ({ isModuleEnabledFor: async () => true, isPartEnabledFor: async () => true, disabledPartsFor: async () => [], enabledModulesFor: async () => ["recruitment", "hr-services", "business-development", "income"] }))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/export-limits", async (orig) => {
   const real = await orig<typeof import("@/lib/export-limits")>()

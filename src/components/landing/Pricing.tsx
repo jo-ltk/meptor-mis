@@ -1,5 +1,5 @@
 import { CurtainLink } from "@/components/site-ui/CurtainLink";
-import { formatInr, siteConfig } from "@/config/site";
+import { formatInr, getStartedHref, siteConfig } from "@/config/site";
 const routes = siteConfig.routes;
 
 export function Pricing() {
@@ -21,8 +21,8 @@ export function Pricing() {
               <li>Recruitment management</li><li>HR services</li><li>Business development</li><li>Income and expense tracking</li><li>Reports and analytics</li><li>User and role management</li><li>Notifications and activity tracking</li><li>Company branding</li>
             </ul>
             <div className="lic-actions">
-              <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.getStarted}>Get Started<span className="mp-disc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"></path></svg></span></CurtainLink>
-              <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={routes.requestDemo}>Request a Demo</CurtainLink>
+              <CurtainLink className="mp-btn mp-btn--primary mag" href={getStartedHref}>Get Started<span className="mp-disc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"></path></svg></span></CurtainLink>
+              {siteConfig.leadForms && <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={routes.requestDemo}>Request a Demo</CurtainLink>}
             </div>
             <span className="lic-sheen" aria-hidden="true" data-m="sheen"></span>
             <div className="lic-serial"><span>Licence holder: your company</span><span>Installed on: your server</span></div>

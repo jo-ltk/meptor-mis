@@ -108,18 +108,28 @@ export async function POST(req: Request) {
           return
         }
 
-        // The organisation's AI switch is enforced before any provider call (nothing leaves the system when it is off).
-        const aiAllowed = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-          const [row] = await tx.select({ aiEnabled: organisationSettings.aiEnabled }).from(organisationSettings).where(eq(organisationSettings.organisationId, getCurrentOrgId()!)).limit(1)
-          return row?.aiEnabled !== false
-        })
-        const aiConfigured = aiAllowed && !!openRouterConfig()
+        const aiConfigured = !!openRouterConfig()
+        // The organisation's AI switch is enforced before every provider call (nothing leaves the system when it is off). It is read
+        // only when a call is about to be made, so greetings and guide answers still touch no organisation data. Fails closed.
+        let aiAllowedMemo: boolean | undefined
+        const aiOn = async () => {
+          if (!aiConfigured) return false
+          aiAllowedMemo ??= await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+            const [row] = await tx.select({ aiEnabled: organisationSettings.aiEnabled }).from(organisationSettings).where(eq(organisationSettings.organisationId, getCurrentOrgId()!)).limit(1)
+            return row?.aiEnabled !== false
+          }).catch(() => false)
+          return aiAllowedMemo
+        }
         let aiError: unknown = aiConfigured ? null : new OpenRouterError("config")
 
         /** Stream an AI answer; returns false (nothing written) if no model could answer. */
         const answer = async (llm: LlmMessage[], maxTokens: number) => {
           let model: string | undefined
           let wrote = false
+          if (!(await aiOn())) {
+            aiError = new OpenRouterError("config")
+            return false
+          }
           try {
             for await (const text of stream(llm, { signal, maxTokens, onModel: (m) => (model = m) })) {
               send({ t: "delta", text })
@@ -184,13 +194,15 @@ export async function POST(req: Request) {
 
         // ── plan (one request; OpenRouter handles model fallback)
         let plan: Plan | null = null
-        if (aiConfigured) {
+        if (await aiOn()) {
           try {
             plan = parsePlan((await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal })).text)
           } catch (e) {
             if (signal.aborted) return
             aiError = e
           }
+        } else {
+          aiError ??= new OpenRouterError("config")
         }
         const planFromAi = !!plan
         plan ??= heuristicPlan(messages, labels)

@@ -12,6 +12,7 @@ import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sd
 import { googleErrorMessage, requestPasswordReset, signIn, signInWithGoogle } from "@/lib/auth-adapter";
 import { prefersReducedMotion } from "@/lib/motion/burst";
 import { safeRedirectPath } from "@/lib/safe-redirect";
+import { GoogleMark } from "@/components/auth/GoogleMark";
 import { siteConfig } from "@/config/site";
 import { EMAIL_HINT, isEmail } from "@/lib/validation";
 import { useSignedIn } from "@/lib/use-signed-in";
@@ -208,7 +209,7 @@ export function LoginForm() {
               }
             }}
           >
-            <span className="g-mark" aria-hidden="true">G</span>
+            <GoogleMark />
             Continue with Google
           </Button>
           <div className="or" data-in="">or sign in with email</div>

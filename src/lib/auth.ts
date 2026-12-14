@@ -8,7 +8,8 @@
  *  - Admin plugin provides roles (admin / manager / viewer), user listing, role changes, banning.
  *  - Sessions are stored in PostgreSQL (session table).
  */
-import { betterAuth } from "better-auth"
+import { betterAuth } from "better-auth"
+import { demoAccountIdentifier, demoSignupEnabled } from "@/lib/demo/model"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { nextCookies } from "better-auth/next-js"
@@ -80,8 +81,9 @@ export function googleProviderConfig(env: Record<string, string | undefined> = p
   const clientId = env.GOOGLE_CLIENT_ID?.trim()
   const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim()
   if (!clientId || !clientSecret) return undefined
-  // disableSignUp: an unknown Google account is refused (no public sign-up). prompt: let people pick the right Google account.
-  return { google: { clientId, clientSecret, disableSignUp: true, prompt: "select_account" as const } }
+  // An unknown Google account is refused (no public sign-up), except an explicit sign-up from the free-demo page (requestSignUp) while
+  // demo sign-up is on; plain "Continue with Google" on the login page never creates an account. prompt: pick the right Google account.
+  return { google: { clientId, clientSecret, disableImplicitSignUp: true, disableSignUp: !demoSignupEnabled(env), prompt: "select_account" as const } }
 }
 
 export const isGoogleSignInConfigured = (env: Record<string, string | undefined> = process.env) => !!googleProviderConfig(env)
@@ -93,6 +95,15 @@ export const OAUTH_TWO_FACTOR_REQUIRED = "two_factor_required"
 export function isOAuthSessionPath(path: string | undefined | null): boolean {
   if (!path) return false
   return path.startsWith("/callback/") || path.startsWith("/oauth2/") || path === "/sign-in/social" || path === "/one-tap/callback"
+}
+
+/**
+ * A Google sign-up can only come from the free-demo page (see googleProviderConfig), so an account created by an OAuth callback is a
+ * demo account: give it the same server-side marker createDemoAccount writes. Admin-created and e-mail demo accounts are not touched.
+ */
+export async function markOAuthSignUpAsDemo(user: { id: string }, ctx: { path?: string; context: { internalAdapter: { createVerificationValue(v: { identifier: string; value: string; expiresAt: Date }): Promise<unknown> } } } | null | undefined): Promise<void> {
+  if (!ctx || !isOAuthSessionPath(ctx.path)) return
+  await ctx.context.internalAdapter.createVerificationValue({ identifier: demoAccountIdentifier(user.id), value: "demo", expiresAt: new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000) })
 }
 
 type SessionHookContext = { path?: string; context: { internalAdapter: { findUserById(id: string): Promise<unknown> } } } | null | undefined
@@ -161,6 +172,7 @@ function createAuth() {
     },
     databaseHooks: {
       session: { create: { before: refuseOAuthSessionForTwoFactorUser } },
+      user: { create: { after: markOAuthSignUpAsDemo } },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7, // 7 days

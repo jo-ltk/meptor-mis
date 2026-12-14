@@ -15,8 +15,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { daysBetween, formatDate, formatRangeShort, inRange } from "@/lib/dates"
-import { moduleForLeadType } from "@/lib/modules/registry"
-import { requireModulePage } from "@/lib/session"
+import { moduleForLeadType, partForLeadType } from "@/lib/modules/registry"
+import { requireModulePage, requirePartPage } from "@/lib/session"
 import { LEAD_TYPE_LABEL, PAID_PLATFORM_LABEL, PLATFORM_LABEL, PLATFORMS, type LeadType, type Platform } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
@@ -60,7 +60,11 @@ type AdsPlatform = Exclude<Platform, "other">
  */
 export async function LeadModule({ type, searchParams, path, platform, intro }: { type: LeadType; searchParams: Promise<SearchParams>; path: string; platform?: AdsPlatform; intro?: React.ReactNode }) {
   // The Ads pages reuse this view for their own platform and stay available; the lead pages belong to their module.
-  if (!platform) await requireModulePage(moduleForLeadType(type)!)
+  if (!platform) {
+    await requireModulePage(moduleForLeadType(type)!)
+    const part = partForLeadType(type)
+    if (part) await requirePartPage(part)
+  }
   // Only this lead type's leads and history; no income, payments or targets (nothing on this page uses money).
   const ctx = await reportContext(searchParams, { platform, leadTypes: [type], money: false })
   const m = ctx.engine

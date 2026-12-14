@@ -17,7 +17,7 @@ import { Choice, ColourField, Section, TextField, Toggle } from "../admin/settin
 import { saveModulesAction } from "../admin/settings/modules/actions"
 import { AssetRejectedError, validateAsset, type AssetKind } from "@/lib/branding/assets"
 import { assetUrl, brandingToInput, COLOUR_KEYS, COLOUR_LABELS, DEFAULT_COLOURS, type Branding, type BrandingInput, type Scheme } from "@/lib/branding/model"
-import { moduleProblems, MODULE_IDS, MODULES, type ModuleId } from "@/lib/modules/registry"
+import { moduleProblems, MODULE_IDS, MODULES, partsOfModule, type ModuleId } from "@/lib/modules/registry"
 import type { ModulesConfig } from "@/lib/modules/config"
 import { BUSINESS_TYPES, companyInputSchema, COUNTRIES, LAST_STEP, ONBOARDING_STEPS, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
 import { cn } from "@/lib/utils"
@@ -80,6 +80,7 @@ export function OnboardingWizard(props: WizardProps) {
   const [scheme, setScheme] = useState<Scheme>("light")
   const [leaving, setLeaving] = useState(false)
   const [enabled, setEnabled] = useState(props.modules.enabled)
+  const [parts, setParts] = useState(props.modules.parts)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, run] = useTransition()
   const urls = useRef<string[]>([])
@@ -152,7 +153,7 @@ export function OnboardingWizard(props: WizardProps) {
     if (!selected.length) return "Choose at least one module to start with."
     const problems = moduleProblems(enabled)
     if (problems.length) return problems[0]
-    const r = await saveModulesAction({ enabled })
+    const r = await saveModulesAction({ enabled, parts })
     return r.ok ? null : r.error
   }
 
@@ -294,6 +295,13 @@ export function OnboardingWizard(props: WizardProps) {
         {MODULE_IDS.map((id: ModuleId) => (
           <li key={id} className={cn("rounded-xl border p-3", enabled[id] ? "border-primary bg-accent/40" : "bg-card")}>
             <Toggle label={MODULES[id].name} hint={MODULES[id].description} checked={enabled[id]} onChange={(v) => setEnabled((e) => ({ ...e, [id]: v }))} />
+            {enabled[id] && partsOfModule(id).length > 0 && (
+              <div className="mt-2 space-y-2 border-l pl-3">
+                {partsOfModule(id).map((p) => (
+                  <Toggle key={p.id} label={p.name} hint={p.description} checked={parts[p.id]} onChange={(v) => setParts((s) => ({ ...s, [p.id]: v }))} />
+                ))}
+              </div>
+            )}
           </li>
         ))}
         {!selected.length && <p role="alert" className="text-caption text-destructive">Choose at least one module to start with.</p>}

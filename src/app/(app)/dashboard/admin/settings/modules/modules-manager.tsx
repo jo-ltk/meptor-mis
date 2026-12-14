@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DEFAULT_MODULES, sameModules, type ModulesConfig } from "@/lib/modules/config"
-import { dependentsOf, MODULE_IDS, MODULES, type ModuleId } from "@/lib/modules/registry"
+import { dependentsOf, MODULE_IDS, MODULES, PARTS, partsOfModule, type ModuleId, type PartId } from "@/lib/modules/registry"
 import { navTitlesForModule } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 import { saveModulesAction } from "./actions"
@@ -53,12 +53,12 @@ function Switch({ checked, disabled, busy, label, onChange }: { checked: boolean
 
 export function ModulesManager({ saved, organisationName }: { saved: ModulesConfig; organisationName: string }) {
   const [config, setConfig] = useState(saved)
-  const [busy, setBusy] = useState<ModuleId | "reset" | null>(null)
+  const [busy, setBusy] = useState<ModuleId | PartId | "reset" | null>(null)
   const [, startSaving] = useTransition()
   const atDefaults = sameModules(config, DEFAULT_MODULES)
 
   /** Saves the whole map (the server validates it again) and keeps the last saved state on failure. */
-  function persist(next: ModulesConfig, who: ModuleId | "reset", success: string) {
+  function persist(next: ModulesConfig, who: ModuleId | PartId | "reset", success: string) {
     setBusy(who)
     startSaving(async () => {
       const r = await saveModulesAction(next)
@@ -75,7 +75,12 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
       const ok = await confirmDialog({ title: `Turn off ${MODULES[id].name}?`, description: DISABLE_WARNING, confirmLabel: "Turn off" })
       if (!ok) return
     }
-    persist({ enabled: { ...config.enabled, [id]: turningOn } }, id, `${MODULES[id].name} turned ${turningOn ? "on" : "off"}.`)
+    persist({ ...config, enabled: { ...config.enabled, [id]: turningOn } }, id, `${MODULES[id].name} turned ${turningOn ? "on" : "off"}.`)
+  }
+
+  function togglePart(id: PartId) {
+    const turningOn = !config.parts[id]
+    persist({ ...config, parts: { ...config.parts, [id]: turningOn } }, id, `${PARTS[id].name} turned ${turningOn ? "on" : "off"}.`)
   }
 
   return (
@@ -118,6 +123,19 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
                   <p className="text-caption text-muted-foreground">
                     <span className="font-medium text-foreground">Menu:</span> {entries.join(", ")}
                   </p>
+                )}
+                {on && partsOfModule(id).length > 0 && (
+                  <ul className="mt-2 space-y-1.5 border-l pl-3" aria-label={`${def.name} options`}>
+                    {partsOfModule(id).map((part) => (
+                      <li key={part.id} className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-body-sm font-medium">{part.name}</p>
+                          <p className="text-caption text-muted-foreground">{part.description}</p>
+                        </div>
+                        <Switch checked={config.parts[part.id]} disabled={busy !== null && busy !== part.id} busy={busy === part.id || busy === "reset"} label={`${part.name} in ${def.name}`} onChange={() => togglePart(part.id)} />
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 {!on && <p className="text-caption text-muted-foreground">{def.staysAvailable} Existing records are kept.</p>}
                 {locked && <p className="text-caption text-warning">{locked}</p>}

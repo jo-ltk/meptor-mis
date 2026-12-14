@@ -6,12 +6,14 @@
  * organisation on the modules it already uses.
  */
 import { z } from "zod"
-import { MODULE_IDS, MODULES, moduleProblems, type ModuleDefinitions, type ModuleId } from "./registry"
+import { MODULE_IDS, MODULES, PART_IDS, PARTS, moduleProblems, type ModuleDefinitions, type ModuleId, type PartId } from "./registry"
 
-export type ModulesConfig = { enabled: Record<ModuleId, boolean> }
+export type ModulesConfig = { enabled: Record<ModuleId, boolean>; parts: Record<PartId, boolean> }
+
+const allPartsOn = () => Object.fromEntries(PART_IDS.map((p) => [p, true])) as Record<PartId, boolean>
 
 export function defaultModules(defs: ModuleDefinitions = MODULES): ModulesConfig {
-  return { enabled: Object.fromEntries(Object.values(defs).map((d) => [d.id, d.defaultEnabled])) as Record<ModuleId, boolean> }
+  return { enabled: Object.fromEntries(Object.values(defs).map((d) => [d.id, d.defaultEnabled])) as Record<ModuleId, boolean>, parts: allPartsOn() }
 }
 
 export const DEFAULT_MODULES: ModulesConfig = defaultModules()
@@ -23,7 +25,7 @@ export const DEFAULT_MODULES: ModulesConfig = defaultModules()
 export function modulesInputSchema(defs: ModuleDefinitions = MODULES) {
   const shape = Object.fromEntries(Object.keys(defs).map((id) => [id, z.boolean()]))
   return z
-    .object({ enabled: z.object(shape).strict() })
+    .object({ enabled: z.object(shape).strict(), parts: z.object(Object.fromEntries(PART_IDS.map((p) => [p, z.boolean()]))).strict().default(allPartsOn()) })
     .strict()
     .superRefine((v, ctx) => {
       for (const message of moduleProblems(v.enabled as Record<string, boolean>, defs)) ctx.addIssue({ code: "custom", message, path: ["enabled"] })
@@ -51,7 +53,10 @@ export function normaliseModules(raw: unknown, defs: ModuleDefinitions = MODULES
         changed = true
       }
   }
-  return { enabled }
+  const storedParts = (raw && typeof raw === "object" ? (raw as { parts?: unknown }).parts : undefined) as Record<string, unknown> | undefined
+  const parts = {} as Record<PartId, boolean>
+  for (const p of PART_IDS) parts[p] = storedParts && typeof storedParts === "object" && typeof storedParts[p] === "boolean" ? (storedParts[p] as boolean) : true
+  return { enabled, parts }
 }
 
 /** Ids that are switched on, in registry order. */
@@ -60,5 +65,15 @@ export function enabledModuleIds(config: ModulesConfig): ModuleId[] {
 }
 
 export function sameModules(a: ModulesConfig, b: ModulesConfig): boolean {
-  return MODULE_IDS.every((id) => a.enabled[id] === b.enabled[id])
+  return MODULE_IDS.every((id) => a.enabled[id] === b.enabled[id]) && PART_IDS.every((p) => a.parts[p] === b.parts[p])
+}
+
+/** Parts the organisation has switched off on their own (a part of a module that is off is handled by the module switch). */
+export function disabledPartIds(config: ModulesConfig): PartId[] {
+  return PART_IDS.filter((p) => !config.parts[p])
+}
+
+/** Parts that are on, inside modules that are on. */
+export function enabledPartIds(config: ModulesConfig): PartId[] {
+  return PART_IDS.filter((p) => config.parts[p] && config.enabled[PARTS[p].module])
 }

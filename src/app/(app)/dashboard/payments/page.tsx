@@ -5,7 +5,7 @@ import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClas
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { allocatePaymentAction, reversePaymentAction } from "../business-development/actions"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -15,7 +15,7 @@ export default function PaymentsPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const [sp,user]=await Promise.all([searchParams,requirePage("bd:view")])
+  const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-invoices","bd:view")])
   if(user.role==="employee") return <BdPage title="Payments"><p className="text-sm text-muted-foreground">The payments register is available to finance staff. Your assigned invoices show their payment history on each invoice.</p></BdPage>
   const result=await paymentRegister({cursor:str(sp.cursor)||undefined})
   const finance=can(user.role,"bd:finance")

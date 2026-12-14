@@ -16,7 +16,7 @@ import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
 import { clientProfile } from "@/lib/client-profile"
-import { enabledModulesFor } from "@/lib/modules/access"
+import { disabledPartsFor, enabledModulesFor } from "@/lib/modules/access"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
@@ -26,8 +26,8 @@ import { licenceAccessFor } from "@/lib/licence/enforcement"
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  const [active, enabledModules] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user)])
-  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} />
+  const [active, enabledModules, disabledParts] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user), disabledPartsFor(user)])
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} />
 }
 
 async function UserMenu() {
@@ -53,7 +53,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} />
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} />
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */
@@ -100,7 +100,7 @@ async function DemoBanner() {
   )
 }
 
-/** Free demo workspace: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
+/** Trial workspace: says so, and when it ends. Decided on the server from the organisation's licence, not from anything the browser sends. */
 async function DemoWorkspaceBanner() {
   await connection()
   const user = await getCurrentUser()
@@ -113,10 +113,10 @@ async function DemoWorkspaceBanner() {
     <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-4 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
       <Badge variant="outline" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
-        FREE DEMO
+        TRIAL
       </Badge>
       <span>
-        {over ? "Your demo has ended, so this workspace is read-only." : ends ? `This is a free demo workspace. It ends on ${ends}.` : "This is a free demo workspace."} Not a paid licence.
+        {over ? "Your trial has ended, so this workspace is read-only." : ends ? `This workspace is on a trial. It ends on ${ends}.` : "This workspace is on a trial."} Contact us to activate your licence.
       </span>
     </div>
   )

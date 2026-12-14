@@ -6,7 +6,7 @@ import { BdCard, BdError, BdPage, buttonClass, inputClass, labelClass, money, st
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { companyDetail, invoicePage, listCompanies } from "@/lib/business-development/service"
 import { getSettings } from "@/lib/settings"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { createPaymentAction } from "../../business-development/actions"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
@@ -18,7 +18,7 @@ export default function NewPaymentPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const user=await requirePage("bd:finance")
+  const user=await requireAreaPage("bd-invoices","bd:finance")
   const sp=await searchParams, companyId=/^[0-9a-f-]{36}$/i.test(str(sp.company))?str(sp.company):"", preselect=str(sp.invoice)
   const settings=await withActiveOrganisationContext(user.id, user.activeOrganisationId, ()=>getSettings())
   if(!companyId){

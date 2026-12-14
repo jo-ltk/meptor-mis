@@ -12,11 +12,11 @@ import { getAuth } from "@/lib/auth"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { appRoleForOrgRole, isOrgRole } from "@/lib/organisation-invitations"
-import { isModuleEnabledFor } from "@/lib/modules/access"
+import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
 import { LicenceError, PermissionError } from "@/lib/errors"
-import { MODULES, moduleForLeadType, moduleForPermission, type ModuleId } from "@/lib/modules/registry"
+import { MODULES, PARTS, moduleForLeadType, moduleForPermission, partForLeadType, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 /** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
 export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null; /** The platform-wide account role (user.role), unaffected by the role held in an organisation. */ platformRole?: Role }
@@ -37,6 +37,14 @@ export class ModuleDisabledError extends PermissionError {
   constructor(id: ModuleId) {
     super(`${MODULES[id].name} is turned off for your organisation.`)
     this.name = "ModuleDisabledError"
+  }
+}
+
+/** The organisation has switched off this part of a module (for example Employers). Same answer as a switched-off module. */
+export class PartDisabledError extends PermissionError {
+  constructor(id: PartId) {
+    super(`${PARTS[id].name} is turned off for your organisation.`)
+    this.name = "PartDisabledError"
   }
 }
 
@@ -118,6 +126,19 @@ export async function requireModulePage(id: ModuleId): Promise<void> {
   if (user && !(await isModuleEnabledFor(user, id))) notFound()
 }
 
+/** requirePage for a page that belongs to one part of a module: signed in, allowed by role, and that part switched on (404 otherwise). */
+export async function requireAreaPage(part: PartId, permission: Permission = "reports:view"): Promise<CurrentUser> {
+  const user = await requirePage(permission)
+  if (!(await isPartEnabledFor(user, part))) notFound()
+  return user
+}
+
+/** Like requireModulePage for one part of a module (for example Companies): 404 when that part is switched off. */
+export async function requirePartPage(id: PartId): Promise<void> {
+  const user = await getCurrentUser()
+  if (user && !(await isPartEnabledFor(user, id))) notFound()
+}
+
 /** For server actions and route handlers: throws PermissionError (never redirects). */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
   const user = getRequestUser() ?? await getCurrentUser()
@@ -137,6 +158,15 @@ export async function requirePermission(permission: Permission): Promise<Current
 export async function requireLeadTypeModule(leadType: string): Promise<void> {
   const owner = moduleForLeadType(leadType)
   if (owner) await requireModule(owner)
+  const part = partForLeadType(leadType)
+  if (part) await requirePart(part)
+}
+
+/** For server actions and route handlers: throws when a part of a module (Candidates, Employers…) is switched off. */
+export async function requirePart(id: PartId): Promise<void> {
+  const user = getRequestUser() ?? (await getCurrentUser())
+  if (!user) throw new SessionEndedError()
+  if (!(await isPartEnabledFor(user, id))) throw new PartDisabledError(id)
 }
 
 /** For server actions and route handlers of a module that is opened with a shared permission: throws when the module is off. */

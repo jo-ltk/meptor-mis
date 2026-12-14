@@ -12,7 +12,7 @@ import { PageHero } from "@/components/page-hero"
 import { getDb } from "@/db"
 import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
-import { requireModulePage, requirePage } from "@/lib/session"
+import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { createCandidateAction } from "../../candidate-actions"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 
@@ -29,6 +29,7 @@ export default function NewCandidatePage({ searchParams }: { searchParams: Promi
 async function NewCandidateContent({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const user = await requirePage("imports:manage")
   await requireModulePage("recruitment")
+  await requirePartPage("candidates")
   const [{ error }, config] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => Promise.all([searchParams, getConfig(getDb())]))
   const stages = config.stageRows.filter((stage) => stage.leadType === "candidate" && stage.isActive)
   const sources = config.sourceRows.filter((source) => source.isActive)

@@ -7,7 +7,7 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { isISODate, today } from "@/lib/dates"
 import { getDataMode } from "@/lib/settings"
-import { requireLeadTypeModule, requireModule, requirePermission } from "@/lib/session"
+import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -33,7 +33,7 @@ const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
 export async function createCandidateAction(form: FormData) {
   const user = await requirePermission("imports:manage")
-  await requireModule("recruitment")
+  await requireLeadTypeModule("candidate")
   const leadId = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
   const parsed = candidateInput.safeParse({
     name: formValue(form, "name"),

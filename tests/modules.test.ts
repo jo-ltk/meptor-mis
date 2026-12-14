@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_MODULES, defaultModules, enabledModuleIds, modulesInputSchema, normaliseModules, sameModules } from "@/lib/modules/config"
-import { dependentsOf, moduleForLeadType, moduleForPath, moduleForPermission, moduleProblems, MODULE_IDS, MODULES, type ModuleDefinition, type ModuleDefinitions } from "@/lib/modules/registry"
+import { DEFAULT_MODULES, defaultModules, disabledPartIds, enabledPartIds, enabledModuleIds, modulesInputSchema, normaliseModules, sameModules } from "@/lib/modules/config"
+import { PART_IDS, PARTS, partForHref, partForLeadType, partForPath, partsOfModule, dependentsOf, moduleForLeadType, moduleForPath, moduleForPermission, moduleProblems, MODULE_IDS, MODULES, type ModuleDefinition, type ModuleDefinitions } from "@/lib/modules/registry"
 import { actionsForRole, moduleAvailable, navFor, NAV, NAV_ACTIONS, navTitlesForModule, SEARCH_TARGETS, searchTargetsForRole } from "@/lib/nav"
 import { PERMISSIONS, ROLES, can } from "@/lib/permissions"
 
@@ -75,13 +75,13 @@ describe("module configuration", () => {
   it("validates a submission strictly", () => {
     const schema = modulesInputSchema()
     const ok = { enabled: { recruitment: true, "hr-services": false, "business-development": true } }
-    expect(schema.parse(ok)).toEqual(ok)
+    expect(schema.parse(ok)).toEqual({ ...ok, parts: defaultModules().parts })
     expect(schema.safeParse({ enabled: { recruitment: true, "hr-services": true } }).success).toBe(false)
     expect(schema.safeParse({ enabled: { ...ok.enabled, payroll: true } }).success).toBe(false)
     expect(schema.safeParse({ enabled: { ...ok.enabled, recruitment: "yes" } }).success).toBe(false)
     expect(schema.safeParse({ ...ok, organisationId: "00000000-0000-0000-0000-000000000002" }).success).toBe(false)
     expect(schema.safeParse(null).success).toBe(false)
-    expect(sameModules(ok, DEFAULT_MODULES)).toBe(false)
+    expect(sameModules({ ...ok, parts: DEFAULT_MODULES.parts }, DEFAULT_MODULES)).toBe(false)
     expect(sameModules(DEFAULT_MODULES, defaultModules())).toBe(true)
   })
 
@@ -175,5 +175,75 @@ describe("navigation follows module availability, and permissions stay separate"
     expect(navTitlesForModule("recruitment")).toEqual(["Candidate leads", "Employer leads"])
     expect(navTitlesForModule("hr-services")).toEqual(["Other HR services"])
     expect(navTitlesForModule("business-development")).toEqual(["BD dashboard", "Companies", "Enquiries", "Quotations", "Work orders", "Invoices", "Payments"])
+  })
+})
+
+describe("parts (sub-options inside a module)", () => {
+  it("every part belongs to a real module, owns unique routes, and every route sits under its module's pages or API", () => {
+    const seen = new Set<string>()
+    for (const id of PART_IDS) {
+      const p = PARTS[id]
+      expect(Object.keys(MODULES)).toContain(p.module)
+      for (const r of p.routes) {
+        expect(seen.has(r)).toBe(false)
+        seen.add(r)
+        // a part never changes who owns the page: the module still owns it, so licence and module switches are unchanged
+        expect(moduleForPath(r)).toBe(p.module)
+      }
+    }
+    expect(partsOfModule("hr-services")).toEqual([])
+    expect(partsOfModule("recruitment").map((p) => p.id)).toEqual(["candidates", "employers"])
+  })
+
+  it("finds the part behind a page, a lead type and a menu link", () => {
+    expect(partForPath("/dashboard/companies/12?tab=x")).toBe("bd-companies")
+    expect(partForPath("/dashboard/payments/new")).toBe("bd-invoices")
+    expect(partForPath("/dashboard/companiesx")).toBeNull()
+    expect(partForPath("/dashboard/weekly")).toBeNull()
+    expect(partForLeadType("candidate")).toBe("candidates")
+    expect(partForLeadType("hr_service")).toBeNull()
+    expect(partForHref("/dashboard/leads/new?type=employer")).toBe("employers")
+    expect(partForHref("/dashboard/leads/new?type=hr_service")).toBeNull()
+  })
+
+  it("defaults to every part on and keeps older stored settings working", () => {
+    expect(disabledPartIds(DEFAULT_MODULES)).toEqual([])
+    const old = normaliseModules({ enabled: { recruitment: true } })
+    expect(Object.values(old.parts).every(Boolean)).toBe(true)
+    const some = normaliseModules({ parts: { employers: false, candidates: "no", unknown: false } })
+    expect(some.parts.employers).toBe(false)
+    expect(some.parts.candidates).toBe(true)
+    expect(some.parts).not.toHaveProperty("unknown")
+    expect(disabledPartIds(some)).toEqual(["employers"])
+  })
+
+  it("a part of a switched-off module is not offered", () => {
+    const c = normaliseModules({ enabled: { "business-development": false } })
+    expect(enabledPartIds(c)).toEqual(["candidates", "employers"])
+  })
+
+  it("rejects an unknown part or a non-boolean in a submission", () => {
+    const schema = modulesInputSchema()
+    const base = defaultModules()
+    expect(schema.safeParse({ enabled: base.enabled, parts: { ...base.parts, payroll: true } }).success).toBe(false)
+    expect(schema.safeParse({ enabled: base.enabled, parts: { ...base.parts, employers: "no" } }).success).toBe(false)
+    expect(schema.parse({ enabled: base.enabled }).parts).toEqual(base.parts)
+  })
+
+  it("hides only the switched-off part from the menu, shortcuts and search", () => {
+    const enabled = enabledModuleIds(DEFAULT_MODULES)
+    const titles = (off: string[]) => navFor("full", enabled, off as never).flatMap((g) => g.items.map((i) => i.href))
+    const all = titles([])
+    const noEmployers = titles(["employers"])
+    expect(all).toContain("/dashboard/employers")
+    expect(noEmployers).not.toContain("/dashboard/employers")
+    expect(noEmployers).toContain("/dashboard/candidates")
+    expect(moduleAvailable("/dashboard/companies", enabled, ["bd-companies"])).toBe(false)
+    expect(moduleAvailable("/dashboard/enquiries", enabled, ["bd-companies"])).toBe(true)
+    const actionHrefs = (off: string[]) => actionsForRole("admin", "full", enabled, off as never).map((a) => a.href)
+    expect(actionHrefs([])).toContain("/dashboard/leads/new?type=employer")
+    expect(actionHrefs(["employers"])).not.toContain("/dashboard/leads/new?type=employer")
+    expect(actionHrefs(["employers"])).toContain("/dashboard/candidates/new")
+    expect(searchTargetsForRole("admin", "full", enabled, ["bd-companies"] as never).map((t) => t.id)).not.toContain("companies")
   })
 })

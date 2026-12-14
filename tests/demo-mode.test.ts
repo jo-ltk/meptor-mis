@@ -108,11 +108,9 @@ describe("demo rules (pure)", () => {
     expect(isDemoLicence({ ref: newDemoRef() })).toBe(true)
     expect(isDemoLicence({ ref: "MEP-ABCD-EFGH-JKMN" })).toBe(false)
   })
-  it("always names and slugs a demo workspace as a demo", () => {
-    expect(demoOrganisationName("Acme")).toBe("Demo · Acme")
-    expect(demoOrganisationName("Demo · Acme")).toBe("Demo · Acme")
-    expect(demoOrganisationSlug("acme")).toBe("demo-acme")
-    expect(demoOrganisationSlug("demo-acme")).toBe("demo-acme")
+  it("keeps the name and slug the person typed (the trial is recognised by its licence reference, not the name)", () => {
+    expect(demoOrganisationName("  Acme  ")).toBe("Acme")
+    expect(demoOrganisationSlug("Acme-Co")).toBe("acme-co")
   })
   it("validates sign-up input and rejects unknown fields (no role or organisation can be supplied)", () => {
     expect(demoSignupSchema.safeParse({ name: "Jo", email: "jo@example.com", password: "a-long-enough-pass" }).success).toBe(true)

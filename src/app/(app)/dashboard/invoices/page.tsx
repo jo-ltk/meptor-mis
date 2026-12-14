@@ -3,7 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, money, str, tableClass } from "@/components/business-development/shared"
 import { invoicePage } from "@/lib/business-development/service"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { can } from "@/lib/permissions"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -15,7 +15,7 @@ export default function InvoicesPage({searchParams}:Props){
 const STATUSES=["Unpaid","Outstanding","Overdue","Partially paid","Paid"]
 
 async function Content({searchParams}:Props){
-  const [sp,user]=await Promise.all([searchParams,requirePage("bd:view")])
+  const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-invoices","bd:view")])
   const status=STATUSES.includes(str(sp.status))?str(sp.status):""
   const result=await invoicePage({status:status||undefined,cursor:str(sp.cursor)||undefined})
   return <BdPage title="Invoices" subtitle="Balances are calculated from payment allocations">

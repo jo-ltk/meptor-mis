@@ -15,7 +15,19 @@ export const siteConfig = {
     requestDemo: "/request-demo",
     getStarted: "/get-started",
     startDemo: "/start-demo",
+    /** Workspace set-up after sign-up (colours, logo, modules), then the dashboard. */
+    setup: "/get-started/setup",
   },
+
+  /**
+   * Show the "Request a Demo" and licence-request ("Get Started" form) screens, which only e-mail the team. Off: every
+   * "Get Started" button opens the self-serve sign-up (account, then colours/logo/modules, then the dashboard) and
+   * /request-demo and /get-started redirect there. The forms are kept, only hidden.
+   */
+  leadForms: false as boolean,
+
+  /** The three-colour page-transition curtain on the public site and sign-in/sign-up screens. Off: pages simply open. */
+  pageCurtain: false as boolean,
 
   /** Path to your logo in /public (for example "/brand/logo.svg"). Leave null to show the dashed logo slot from the design. */
   logoSrc: "/meptor-mark.png" as string | null,
@@ -28,5 +40,10 @@ export const siteConfig = {
 
   copyrightYear: 2026,
 } as const;
+
+/** The self-serve sign-up page. With the lead forms off it is /get-started itself; with them on it stays at /start-demo. */
+export const signUpPath = siteConfig.leadForms ? siteConfig.routes.startDemo : siteConfig.routes.getStarted;
+/** Where "Get Started" buttons lead. */
+export const getStartedHref = siteConfig.leadForms ? siteConfig.routes.getStarted : signUpPath;
 
 export const formatInr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");

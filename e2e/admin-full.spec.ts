@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 /**
- * Start Free Demo -> site-styled workspace set-up (/start-demo/setup) -> dashboard, then the Administration screens with dummy
+ * Get Started -> site-styled workspace set-up (/get-started/setup) -> dashboard, then the Administration screens with dummy
  * data: branding (theme, logo upload/replace/remove, colours applied before the first paint, no built-in teal glow left) and
  * Settings (stages, aliases, sources, lists: add / rename / deactivate / delete). Isolated e2e profile (throw-away PGlite);
  * needs DEMO_SIGNUP=on for the server.
@@ -39,8 +39,8 @@ async function signIn(page: Page) {
   expect(r.ok(), await r.text()).toBeTruthy()
 }
 
-test("Start Free Demo: sign-up shows Next, then the site-styled setup steps, and only then the dashboard", async ({ page }) => {
-  await page.goto("/start-demo")
+test("Get Started: sign-up shows Next, then the site-styled setup steps, and only then the dashboard", async ({ page }) => {
+  await page.goto("/get-started")
   await hydrated(page, "form[aria-labelledby='demo-start-title'] input")
   await expect(page.getByRole("button", { name: /create my demo/i })).toHaveCount(0)
   await page.getByLabel("Full name").fill(USER.name)
@@ -48,8 +48,8 @@ test("Start Free Demo: sign-up shows Next, then the site-styled setup steps, and
   await page.locator("#demo-password").fill(USER.password)
   await page.getByRole("button", { name: /^Next/ }).click()
 
-  await page.waitForURL("**/start-demo/setup", { timeout: 90_000 })
-  await expect(page.getByText("Try Meptor")).toBeVisible()
+  await page.waitForURL("**/get-started/setup", { timeout: 90_000 })
+  await expect(page.getByText("Set up Meptor")).toBeVisible()
   await expect(page.getByText(/Step 1 of 6/)).toBeVisible()
   await hydrated(page, "#setup-title ~ * input, form[aria-labelledby='setup-title'] input")
   await page.getByLabel("Company or workspace name").fill(COMPANY)
@@ -82,12 +82,12 @@ test("Start Free Demo: sign-up shows Next, then the site-styled setup steps, and
   await expect(page.getByText("Logo added · Warm Sunset theme")).toBeVisible()
   await page.getByRole("button", { name: /Finish setup/ }).click()
   await expect(page.getByRole("heading", { name: new RegExp(`${COMPANY}.* is ready`) })).toBeVisible({ timeout: 60_000 })
-  expect(new URL(page.url()).pathname).toBe("/start-demo/setup") // no dashboard before the person chooses to go
+  expect(new URL(page.url()).pathname).toBe("/get-started/setup") // no dashboard before the person chooses to go
   await page.getByRole("button", { name: /Go to your dashboard/ }).click()
   await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 90_000 })
 
   // Finished: the setup page shows the ready screen again, never the steps.
-  await page.goto("/start-demo/setup")
+  await page.goto("/get-started/setup")
   await expect(page.getByRole("heading", { name: new RegExp(`${COMPANY}.* is ready`) })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText(/Step \d of 6/)).toHaveCount(0)
 })

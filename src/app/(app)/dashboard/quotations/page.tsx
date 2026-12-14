@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/business-development/form-controls"
 import { QUOTATION_STATUSES } from "@/lib/business-development/rules"
 import { quotePage } from "@/lib/business-development/service"
 import { decideQuotationAction } from "../business-development/actions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { can } from "@/lib/permissions"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -16,7 +16,7 @@ export default function QuotationsPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const [sp,user]=await Promise.all([searchParams,requirePage("bd:view")])
+  const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-quotations","bd:view")])
   const status=(QUOTATION_STATUSES as readonly string[]).includes(str(sp.status))?str(sp.status):""
   const result=await quotePage({status:status||undefined,cursor:str(sp.cursor)||undefined})
   const actions=(quote:(typeof result.rows)[number]["quote"])=>(can(user.role,"bd:manage")&&(quote.status==="Draft"||quote.status==="Sent")?<div className="flex flex-wrap gap-2">{quote.status==="Draft"?<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={quote.id}/><input type="hidden" name="status" value="Sent"/><SubmitButton className={buttonClass} confirm={`Mark quotation ${quote.quoteNumber} as sent?`}>Sent</SubmitButton></form>:<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={quote.id}/><input type="hidden" name="status" value="Accepted"/><SubmitButton className={buttonClass} confirm={`Accept quotation ${quote.quoteNumber}? This creates a work order.`}>Accepted</SubmitButton></form>}<Link className="self-center text-sm text-primary hover:underline" href={`/dashboard/quotations/${quote.id}`}>Reject / expire…</Link></div>:<Link className="text-primary hover:underline" href={`/dashboard/quotations/${quote.id}`}>View</Link>)

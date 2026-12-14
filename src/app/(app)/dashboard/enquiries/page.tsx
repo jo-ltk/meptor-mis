@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
 import { assignableEmployees, enquiryPage, followUpQueue } from "@/lib/business-development/service"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Enquiries"}
@@ -17,7 +17,7 @@ export default function EnquiriesPage({searchParams}:Props){
 const QUEUES={due:"Follow-ups due today",overdue:"Overdue follow-ups",upcoming:"Upcoming follow-ups (next 7 days)"} as const
 
 async function Content({searchParams}:Props){
-  const [sp,user]=await Promise.all([searchParams,requirePage("bd:view")])
+  const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-enquiries","bd:view")])
   const status=str(sp.status), assignee=str(sp.assignee), queueKey=str(sp.queue) as keyof typeof QUEUES
   const queue=queueKey in QUEUES?queueKey:undefined
   const [result,employees,tasks]=await Promise.all([

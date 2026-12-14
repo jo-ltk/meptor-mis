@@ -1,6 +1,6 @@
 import type { ClientProfile } from "@/lib/client-profile"
 import { can, type Permission, type Role } from "@/lib/permissions"
-import { MODULE_IDS, MODULES, moduleForPath, type ModuleId } from "@/lib/modules/registry"
+import { MODULE_IDS, MODULES, moduleForPath, partForHref, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 export type NavItem = {
   title: string
@@ -130,17 +130,19 @@ export const RECRUITMENT_NAV: NavGroup[] = [
 export type EnabledModules = readonly ModuleId[] | undefined
 
 /** Entries outside every module's routes (dashboard, MIS, imports, administration…) are shared and always offered. */
-export function moduleAvailable(path: string, enabled: EnabledModules): boolean {
+export function moduleAvailable(path: string, enabled: EnabledModules, disabledParts: readonly PartId[] = []): boolean {
   if (!enabled) return true
   const owner = moduleForPath(path)
-  return !owner || enabled.includes(owner)
+  if (owner && !enabled.includes(owner)) return false
+  const part = partForHref(path)
+  return !part || !disabledParts.includes(part)
 }
 
 /** `navFor` with the organisation's disabled modules removed (empty groups dropped). Same array as before when no filter is given. */
-export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules): NavGroup[] {
+export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): NavGroup[] {
   const base = profile === "recruitment" ? RECRUITMENT_NAV : NAV
   if (!enabled) return base
-  return base.map((g) => ({ ...g, items: g.items.filter((i) => moduleAvailable(i.href, enabled)) })).filter((g) => g.items.length > 0)
+  return base.map((g) => ({ ...g, items: g.items.filter((i) => moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
 }
 
 export type NavModule = ModuleId
@@ -190,12 +192,12 @@ export function navItemVisible(item: Pick<NavItem, "permission" | "hideFor">, ro
 
 const inProfile = (profile: ClientProfile, module: NavModule) => profile !== "recruitment" || module !== "business-development"
 
-export function actionsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules): NavAction[] {
-  return NAV_ACTIONS.filter((a) => navItemVisible(a, role) && inProfile(profile, a.module) && (!enabled || enabled.includes(a.module)))
+export function actionsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): NavAction[] {
+  return NAV_ACTIONS.filter((a) => navItemVisible(a, role) && inProfile(profile, a.module) && (!enabled || (enabled.includes(a.module) && moduleAvailable(a.href, enabled, disabledParts))))
 }
 
-export function searchTargetsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules): SearchTarget[] {
-  return SEARCH_TARGETS.filter((t) => navItemVisible(t, role) && inProfile(profile, t.module) && (!enabled || enabled.includes(t.module)))
+export function searchTargetsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): SearchTarget[] {
+  return SEARCH_TARGETS.filter((t) => navItemVisible(t, role) && inProfile(profile, t.module) && (!enabled || (enabled.includes(t.module) && moduleAvailable(t.path, enabled, disabledParts))))
 }
 
 const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = { "Business Development": "business-development", "HR Services": "hr-services", Administration: "admin" }
