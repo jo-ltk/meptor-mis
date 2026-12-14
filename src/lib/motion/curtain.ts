@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 import type { MouseEvent, RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { gsap } from "gsap";
+import { siteConfig } from "@/config/site";
 import { prefersReducedMotion } from "./burst";
 
 /*
@@ -30,7 +31,7 @@ export function useCurtainLink() {
       const href = a.getAttribute("href");
       if (!href || !href.startsWith("/") || href.startsWith("//")) return;
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
-      if (prefersReducedMotion() || busy.current) return;
+      if (!siteConfig.pageCurtain || prefersReducedMotion() || busy.current) return;
       const bands = bandsIn();
       if (!bands.length) return;
       e.preventDefault();
@@ -76,7 +77,7 @@ export function useCurtainArrival(rootRef: RefObject<HTMLElement | null>, onLift
       arrived = false;
     }
     const bands = bandsIn(root);
-    if (!arrived || !bands.length || prefersReducedMotion()) {
+    if (!siteConfig.pageCurtain || !arrived || !bands.length || prefersReducedMotion()) {
       onLifted?.();
       return;
     }

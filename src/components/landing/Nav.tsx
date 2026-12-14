@@ -3,7 +3,7 @@
 import { CurtainLink } from "@/components/site-ui/CurtainLink";
 import { Icon } from "@/components/site-ui/Icon";
 import { Wordmark } from "@/components/site-ui/Wordmark";
-import { siteConfig } from "@/config/site";
+import { getStartedHref, siteConfig } from "@/config/site";
 import { useSignedIn } from "@/lib/use-signed-in";
 import { cx } from "@/lib/cx";
 
@@ -44,18 +44,29 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
         <CurtainLink className="nav-link" href={signedIn ? routes.dashboard : routes.login}>
           {signedIn ? "Open dashboard" : "Login"}
         </CurtainLink>
-        <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.startDemo}>
-          Start Free Demo
-        </CurtainLink>
-        <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.getStarted}>
-          Get Started
-        </CurtainLink>
-        <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.requestDemo}>
-          Request a Demo
-          <span className="mp-disc">
-            <Icon name="arrow-up-right" />
-          </span>
-        </CurtainLink>
+        {siteConfig.leadForms ? (
+          <>
+            <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.startDemo}>
+              Start Free Demo
+            </CurtainLink>
+            <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.getStarted}>
+              Get Started
+            </CurtainLink>
+            <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.requestDemo}>
+              Request a Demo
+              <span className="mp-disc">
+                <Icon name="arrow-up-right" />
+              </span>
+            </CurtainLink>
+          </>
+        ) : (
+          <CurtainLink className="mp-btn mp-btn--primary mag" href={getStartedHref}>
+            Get Started
+            <span className="mp-disc">
+              <Icon name="arrow-up-right" />
+            </span>
+          </CurtainLink>
+        )}
         <button className="menu-btn" type="button" aria-expanded={menuOpen} onClick={onToggleMenu}>
           <i aria-hidden="true" />
           {menuOpen ? "Close" : "Menu"}

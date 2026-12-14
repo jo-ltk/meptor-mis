@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@ui-sdk/react/button";
@@ -8,24 +8,27 @@ import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
 import { Icon } from "@/components/site-ui/Icon";
+import { GoogleMark } from "@/components/auth/GoogleMark";
 import { siteConfig } from "@/config/site";
-import { signIn } from "@/lib/auth-adapter";
+import { googleErrorMessage, signIn, signUpWithGoogle } from "@/lib/auth-adapter";
 import { useCurtainLink } from "@/lib/motion/curtain";
 import { EMAIL_HINT, isEmail } from "@/lib/validation";
 
-/** Side panel of the Start Free Demo screen. */
+const noSubscribe = () => () => {};
+
+/** Side panel of the Get Started (sign-up) screen. */
 export function DemoStartSide() {
   const leave = useCurtainLink();
   const steps: Array<[string, string]> = [
-    ["Create your account", "Your name, email and a password. No card, no waiting for approval."],
-    ["Set up your workspace", "Name it, choose colours, upload your logo and pick the modules you want."],
-    ["Explore for 14 days", "A private demo workspace with the full product, kept apart from every customer."],
+    ["Create your account", "Your name, work email and a password. It takes under a minute."],
+    ["Set up your workspace", "Add your company name, logo and colours, and choose the modules your team needs."],
+    ["Start working", "Your own private workspace, kept separate from every other company."],
   ];
   return (
     <>
       <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
         <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
-          Try Meptor <span style={{ fontWeight: 250 }}>for free.</span>
+          Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
         </h2>
         <ul className="expect">
           {steps.map(([b, small], i) => (
@@ -54,7 +57,30 @@ export function DemoStartForm() {
   const [f, setF] = useState({ name: "", email: "", password: "" });
   const [errs, setErrs] = useState({ name: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorState, setError] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  // A failed Google sign-up comes back here with ?error=…; it shows until the next attempt. Read after hydration (server snapshot null),
+  // so the static page needs no Suspense boundary (one made the entrance animation and hydration disagree).
+  const code = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("error"), () => null);
+  const urlError = attempted ? "" : ((code === "account_not_linked" ? "An account with this Google email already exists. Sign in instead." : googleErrorMessage(code)) ?? "");
+  const error = errorState || urlError;
+
+  const google = async () => {
+    setAttempted(true);
+    setBusy(true);
+    setError("");
+    try {
+      const r = await signUpWithGoogle();
+      // On success the browser is already on its way to Google; keep the button busy until it leaves.
+      if (!r.ok) {
+        setError(r.message ?? "Google sign-up could not start.");
+        setBusy(false);
+      }
+    } catch {
+      setError("Something went wrong. Try again in a moment.");
+      setBusy(false);
+    }
+  };
 
   const set = (k: keyof typeof f) => (v: string) => {
     setF((s) => ({ ...s, [k]: v }));
@@ -70,6 +96,7 @@ export function DemoStartForm() {
     };
     setErrs(next);
     setError("");
+    setAttempted(true);
     if (next.name || next.email || next.password) return;
     const website = ((e.currentTarget as HTMLFormElement).elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
     setBusy(true);
@@ -81,17 +108,17 @@ export function DemoStartForm() {
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setError(data.error ?? "We could not create your demo account. Please try again.");
+        setError(data.error ?? "We could not create your account. Please try again.");
         return;
       }
-      const s = await signIn({ email: f.email.trim(), password: f.password, remember: true, next: "/start-demo/setup" });
+      const s = await signIn({ email: f.email.trim(), password: f.password, remember: true, next: siteConfig.routes.setup });
       if (!s.ok) {
         setError("Your account was created, but signing in failed. Please log in with your email and password.");
         return;
       }
       if (s.twoFactor) return;
       // Workspace set-up continues on the site, in the same look; the dashboard opens only after it. A full load picks up the session cookie.
-      window.location.href = "/start-demo/setup";
+      window.location.href = siteConfig.routes.setup;
     } catch {
       setError("We could not reach the server. Check your connection and try again.");
     } finally {
@@ -103,12 +130,21 @@ export function DemoStartForm() {
     <form className="form" data-m="form" onSubmit={submit} aria-labelledby="demo-start-title" noValidate>
       <div data-in="">
         <h1 className="form-h" id="demo-start-title">
-          Start Free Demo
+          Get Started
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          Create your account and your own demo workspace in a few minutes.
+          Create your account to set up your company&apos;s Meptor workspace.
         </p>
       </div>
+      {siteConfig.googleSignIn && (
+        <>
+          <Button className="g-btn" type="button" data-in="" disabled={busy} onClick={google}>
+            <GoogleMark />
+            Continue with Google
+          </Button>
+          <div className="or" data-in="">or sign up with email</div>
+        </>
+      )}
       <Field name="name" className="field" invalid={errs.name ? true : undefined} data-in="">
         <FieldLabel>Full name</FieldLabel>
         <div className="input">
@@ -124,12 +160,12 @@ export function DemoStartForm() {
         {errs.email && <FieldError match className="fmsg">{errs.email}</FieldError>}
       </Field>
       <Field name="password" className="field" invalid={errs.password ? true : undefined} data-in="">
-        <FieldLabel>Password</FieldLabel>
+        <FieldLabel>Create password</FieldLabel>
         <PasswordInput className="input" autoComplete="new-password" value={f.password} onValueChange={set("password")}>
           <PasswordInputControl id="demo-password" style={{ paddingRight: 76 }} />
           <PasswordInputToggle className="reveal">{(state) => (state.visible ? "Hide" : "Show")}</PasswordInputToggle>
         </PasswordInput>
-        {errs.password && <FieldError match className="fmsg">{errs.password}</FieldError>}
+        {errs.password ? <FieldError match className="fmsg">{errs.password}</FieldError> : <p className="fmsg" style={{ color: "var(--ink-600)" }}>At least 12 characters.</p>}
       </Field>
       <div className="form-honeypot" aria-hidden="true">
         <label htmlFor="demo-start-website">Website</label>
@@ -140,10 +176,12 @@ export function DemoStartForm() {
         <span className="mp-disc"><Icon name="arrow-up-right" /></span>
       </Button>
       {error && <p className="status info" role="alert">{error}</p>}
-      <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
-        A demo workspace is a time-limited trial with sample limits. It is not a licence. Want a licence instead?{" "}
-        <Link href={siteConfig.routes.getStarted}>Request one</Link>.
-      </p>
+      {siteConfig.leadForms && (
+        <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
+          A demo workspace is a time-limited trial with sample limits. It is not a licence. Want a licence instead?{" "}
+          <Link href={siteConfig.routes.getStarted}>Request one</Link>.
+        </p>
+      )}
     </form>
   );
 }

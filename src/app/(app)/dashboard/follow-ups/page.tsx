@@ -1,4 +1,4 @@
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
@@ -42,7 +42,7 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 
 /** Leads whose next follow-up date has passed or is coming up, across candidate, employer and HR service leads (latest imported data). */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requirePage("bd:view")
+  await requireAreaPage("bd-follow-ups","bd:view")
   const sp = await searchParams
   // Follow-ups use leads only: skip income, payments and targets.
   const ctx = await reportContext(searchParams, { money: false })

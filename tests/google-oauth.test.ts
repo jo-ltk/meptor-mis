@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-import { googleProviderConfig, isGoogleSignInConfigured, isOAuthSessionPath, OAUTH_TWO_FACTOR_REQUIRED, refuseOAuthSessionForTwoFactorUser } from "@/lib/auth"
+import { demoAccountIdentifier } from "@/lib/demo/model"
+import { googleProviderConfig, isGoogleSignInConfigured, markOAuthSignUpAsDemo, isOAuthSessionPath, OAUTH_TWO_FACTOR_REQUIRED, refuseOAuthSessionForTwoFactorUser } from "@/lib/auth"
 import { googleErrorMessage } from "@/lib/auth-adapter"
 
 const ctx = (path: string, user: { twoFactorEnabled?: boolean } | null) => ({
@@ -25,7 +26,9 @@ describe("Google provider configuration", () => {
 
   it("never allows sign-up through Google", () => {
     const cfg = googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })
-    expect(cfg?.google).toMatchObject({ clientId: "id", clientSecret: "secret", disableSignUp: true })
+    expect(cfg?.google).toMatchObject({ clientId: "id", clientSecret: "secret", disableSignUp: true, disableImplicitSignUp: true })
+    // Free demo on: only an explicit sign-up (requestSignUp, from the demo page) may create an account; implicit sign-up stays off.
+    expect(googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DEMO_SIGNUP: "on" })?.google).toMatchObject({ disableSignUp: false, disableImplicitSignUp: true })
     expect(isGoogleSignInConfigured({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })).toBe(true)
   })
 })
@@ -60,5 +63,27 @@ describe("login page messages for Google errors", () => {
     expect(googleErrorMessage("signup_disabled")).toMatch(/administrator/)
     expect(googleErrorMessage("BANNED_USER")).toMatch(/disabled/)
     expect(googleErrorMessage("<script>")).toMatch(/did not complete/)
+  })
+})
+
+describe("Google sign-up from the free-demo page", () => {
+  const ctx = (path: string) => {
+    const created: Array<{ identifier: string; value: string }> = []
+    return { created, ctx: { path, context: { internalAdapter: { createVerificationValue: async (v: { identifier: string; value: string; expiresAt: Date }) => { created.push(v) } } } } }
+  }
+
+  it("marks an account created by the Google callback as a demo account", async () => {
+    const { created, ctx: c } = ctx("/callback/google")
+    await markOAuthSignUpAsDemo({ id: "u1" }, c)
+    expect(created).toEqual([expect.objectContaining({ identifier: demoAccountIdentifier("u1"), value: "demo" })])
+  })
+
+  it("leaves admin-created and e-mail accounts alone", async () => {
+    for (const path of ["/admin/create-user", "/sign-up/email"]) {
+      const { created, ctx: c } = ctx(path)
+      await markOAuthSignUpAsDemo({ id: "u1" }, c)
+      expect(created).toEqual([])
+    }
+    await markOAuthSignUpAsDemo({ id: "u1" }, null)
   })
 })

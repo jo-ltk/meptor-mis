@@ -32,7 +32,6 @@ export const DEMO_MAX_USERS = 3
 export const DEMO_EDITION: LicenceTerms["edition"] = "professional"
 export const DEMO_FEATURES: Feature[] = ["recruitment", "hr-services", "business-development", "dashboard-customization"]
 export const DEMO_REF_PREFIX = "DEMO-"
-export const DEMO_ORG_PREFIX = "Demo · "
 
 /** A demo licence is recognised by its reference, which only this module issues (vendor and platform references start with MEP-). */
 export function isDemoLicence(l: { ref: string }): boolean {
@@ -54,15 +53,16 @@ export function demoTerms(customerName: string, now: Date): LicenceTerms {
 /** `verification.identifier` of the server-written marker that says "this account was created through demo sign-up". */
 export const demoAccountIdentifier = (userId: string) => `meptor-demo-account:${userId}`
 
-/** The demo workspace name always carries the prefix, so it can never be mistaken for a customer organisation. */
+/**
+ * The workspace keeps the name and address the person typed. A trial workspace is recognised by its DEMO- licence reference
+ * (isDemoLicence), never by its name, so no prefix is needed.
+ */
 export function demoOrganisationName(name: string): string {
-  const clean = name.trim().replace(/^demo\s*[·\-–:]\s*/i, "")
-  return `${DEMO_ORG_PREFIX}${clean}`.slice(0, 100)
+  return name.trim().slice(0, 100)
 }
 
 export function demoOrganisationSlug(slug: string): string {
-  const clean = slug.trim().toLowerCase().replace(/^demo-+/, "")
-  return `demo-${clean}`.slice(0, 60).replace(/-+$/, "")
+  return slug.trim().toLowerCase().slice(0, 60).replace(/-+$/, "")
 }
 
 export const demoSignupSchema = z

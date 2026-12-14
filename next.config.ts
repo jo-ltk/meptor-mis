@@ -1,5 +1,6 @@
 import type { NextConfig } from "next"
 import { buildCsp } from "./src/lib/release/csp"
+import { siteConfig } from "./src/config/site"
 
 const nextConfig: NextConfig = {
   // Separate build folder for the demo dev server (pnpm dev:demo) so it can run beside `pnpm dev`.
@@ -16,6 +17,15 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "2mb" },
   },
   poweredByHeader: false,
+  // Lead forms hidden (siteConfig.leadForms): their pages send visitors to the self-serve sign-up. Temporary, so it can be switched back.
+  async redirects() {
+    if (siteConfig.leadForms) return []
+    const to: string = siteConfig.routes.getStarted
+    return [
+      ...[siteConfig.routes.requestDemo, siteConfig.routes.startDemo].map((source) => ({ source, destination: to, permanent: false })),
+      { source: "/start-demo/setup", destination: siteConfig.routes.setup, permanent: false },
+    ]
+  },
   async headers() {
     return [
       {

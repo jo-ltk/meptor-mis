@@ -34,10 +34,12 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
     const offs: Array<() => void> = [];
     const ctx = gsap.context(() => {
       const bands = qa('[data-m="curtain"] i');
-      gsap.set(bands, { scaleY: 1, transformOrigin: "50% 0%" });
-      showCurtain(bands, true);
       const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-      tl.to(bands, { scaleY: 0, duration: 1.1, ease: "power3.inOut", stagger: 0.09, onComplete: () => showCurtain(bands, false) }, 0.15);
+      if (siteConfig.pageCurtain) {
+        gsap.set(bands, { scaleY: 1, transformOrigin: "50% 0%" });
+        showCurtain(bands, true);
+        tl.to(bands, { scaleY: 0, duration: 1.1, ease: "power3.inOut", stagger: 0.09, onComplete: () => showCurtain(bands, false) }, 0.15);
+      }
       if (login) {
         const sps = qa(".sp");
         tl.from(q(".side-word"), { yPercent: 30, opacity: 0, duration: 1.6 }, 0.5)

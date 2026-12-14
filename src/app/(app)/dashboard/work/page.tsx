@@ -4,7 +4,7 @@ import Link from "next/link"
 import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, money, str, tableClass } from "@/components/business-development/shared"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { workPage } from "@/lib/business-development/service"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Work orders"}
@@ -13,7 +13,7 @@ export default function WorkPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const [sp]=await Promise.all([searchParams,requirePage("bd:view")])
+  const [sp]=await Promise.all([searchParams,requireAreaPage("bd-work-orders","bd:view")])
   const status=(WORK_STATUSES as readonly string[]).includes(str(sp.status))?str(sp.status):""
   const result=await workPage({status:status||undefined,cursor:str(sp.cursor)||undefined})
   return <BdPage title="Work orders" subtitle="Work confirmed from accepted quotations">

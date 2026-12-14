@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/business-development/form-controls"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { addWorkNoteAction, createInvoiceAction, updateWorkAction, updateWorkOrderAction } from "../../business-development/actions"
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -17,7 +17,7 @@ export default function WorkDetailPage({params,searchParams}:Props){
 }
 
 async function Content({params,searchParams}:Props){
-  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  const [{id},sp,user]=await Promise.all([params,searchParams,requireAreaPage("bd-work-orders","bd:view")])
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const item=await workDetail(id)
   if(!item)notFound()

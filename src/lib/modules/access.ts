@@ -9,17 +9,17 @@ import { cache } from "react"
 import { getCurrentOrgId, withUserContext } from "@/db/rls"
 import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
-import { DEFAULT_MODULES, enabledModuleIds } from "./config"
+import { DEFAULT_MODULES, disabledPartIds, enabledModuleIds, type ModulesConfig } from "./config"
 import { readModules } from "./service"
-import type { ModuleId } from "./registry"
+import type { ModuleId, PartId } from "./registry"
 
 type UserRef = { id: string; activeOrganisationId?: string | null }
 
 // Memoised per request (React cache) so the sidebar, the navbar and the page share one lookup. Never across requests.
-const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<ModuleId[]> => {
+const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<ModulesConfig> => {
   const organisationId = contextOrganisationId || (await resolveActiveOrganisation(userId, sessionOrganisationId || null))?.organisationId || null
-  if (!organisationId) return enabledModuleIds(DEFAULT_MODULES)
-  return enabledModuleIds(await withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)))
+  if (!organisationId) return DEFAULT_MODULES
+  return withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId))
 })
 
 /**
@@ -27,11 +27,20 @@ const lookup = cache(async (userId: string, sessionOrganisationId: string, conte
  * security shows them nothing), so they get the defaults instead of an error.
  */
 export async function enabledModulesFor(user: UserRef): Promise<ModuleId[]> {
-  const switchedOn = await lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? "")
+  const switchedOn = enabledModuleIds(await lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? ""))
   // Third, separate check: the licence. A module the licence does not include is unavailable even if the organisation switched it on.
   // With enforcement off (the default) every module is licensed, so nothing changes.
   const licensed = new Set(licensedModules(await licenceAccessFor(user)))
   return switchedOn.filter((m) => licensed.has(m))
+}
+
+/** Parts of the organisation's modules that were switched off on their own. Page, menu and shortcut checks only; see registry.ts. */
+export async function disabledPartsFor(user: UserRef): Promise<PartId[]> {
+  return disabledPartIds(await lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? ""))
+}
+
+export async function isPartEnabledFor(user: UserRef, id: PartId): Promise<boolean> {
+  return !(await disabledPartsFor(user)).includes(id)
 }
 
 export async function isModuleEnabledFor(user: UserRef, id: ModuleId): Promise<boolean> {

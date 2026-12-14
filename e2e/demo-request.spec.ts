@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { siteConfig } from "../src/config/site";
+
+// The request-demo form is hidden (it redirects to the self-serve sign-up) while siteConfig.leadForms is off.
+test.skip(!siteConfig.leadForms, "lead forms are hidden");
 
 test("demo confirmation follows Meptor light and dark theme tokens and fits mobile", async ({ page }) => {
   await page.route("**/api/demo-request", (route) => route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ok: true, received: true, emailStatus: "sent" }) }));

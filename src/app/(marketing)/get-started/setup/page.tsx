@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { signUpPath } from "@/config/site";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DemoSetupFlow } from "@/components/auth/DemoSetupFlow";
@@ -11,10 +12,10 @@ import { readCompany } from "@/lib/onboarding/service";
 import { can } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Set up your demo workspace" };
+export const metadata: Metadata = { title: "Set up your workspace" };
 
 /**
- * Second half of Start Free Demo: workspace set-up in the public site's look. Same rules as /dashboard/onboarding (which stays):
+ * Second half of the Get Started sign-up: workspace set-up in the public site's look. Same rules as /dashboard/onboarding (which stays):
  * signed-out people go back to the sign-up, non-administrators go to the dashboard, and a finished setup shows its ready screen.
  */
 export default function DemoSetupPage() {
@@ -27,7 +28,7 @@ export default function DemoSetupPage() {
 
 async function Content() {
   const user = await getCurrentUser();
-  if (!user) redirect("/start-demo");
+  if (!user) redirect(signUpPath);
   const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId);
   if (!active) return <DemoSetupFlow data={null} />;
   const state = await onboardingStateFor(user);

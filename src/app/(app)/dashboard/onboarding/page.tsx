@@ -40,7 +40,7 @@ async function Content() {
         <OnboardingForm />
         {demo && (
           <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
-            This is a free demo workspace: it is named as a demo, kept apart from every customer, limited to 3 people and 14 days, and is not a paid licence.
+            This workspace is on a trial: it is kept apart from every other company, limited to 3 people and 14 days, until your licence is activated.
           </p>
         )}
         <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">

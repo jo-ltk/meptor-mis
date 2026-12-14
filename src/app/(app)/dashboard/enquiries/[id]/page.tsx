@@ -8,7 +8,7 @@ import { QuotationItemsEditor } from "@/components/business-development/quotatio
 import { FOLLOW_UP_OUTCOMES } from "@/lib/business-development/rules"
 import { assignableEmployees, enquiryDetail, enquiryHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { addFollowUpAction, createQuotationAction, reopenEnquiryAction, updateEnquiryAction } from "../../business-development/actions"
@@ -22,7 +22,7 @@ export default function EnquiryPage({params,searchParams}:Props){
 }
 
 async function Content({params,searchParams}:Props){
-  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  const [{id},sp,user]=await Promise.all([params,searchParams,requireAreaPage("bd-enquiries","bd:view")])
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const detail=await enquiryDetail(id)
   if(!detail) notFound()

@@ -95,6 +95,61 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
   },
 }
 
+/**
+ * Parts: the areas inside a module that an organisation can switch off on their own (Recruitment: Candidates, Employers; Business
+ * Development: Companies, Enquiries, …). A part is a finer switch than a module, never a licence feature: the licence and the
+ * module switches work exactly as before, and a part only narrows what a switched-on module offers. Parts of a module that is off
+ * are off too. Like modules, parts hide pages, menu entries and shortcuts and never touch data.
+ */
+export const PART_IDS = ["candidates", "employers", "bd-companies", "bd-enquiries", "bd-quotations", "bd-work-orders", "bd-invoices", "bd-follow-ups"] as const
+export type PartId = (typeof PART_IDS)[number]
+
+export type PartDefinition = {
+  id: PartId
+  module: ModuleId
+  name: string
+  description: string
+  /** Page path prefixes that only exist for this part. */
+  routes: readonly string[]
+  /** Lead types (recruitment workflow) owned by the part. */
+  leadTypes: readonly ModuleLeadType[]
+}
+
+export const PARTS: Record<PartId, PartDefinition> = {
+  candidates: { id: "candidates", module: "recruitment", name: "Candidates", description: "Candidate leads and adding a candidate.", routes: ["/dashboard/candidates"], leadTypes: ["candidate"] },
+  employers: { id: "employers", module: "recruitment", name: "Employers", description: "Employer leads, companies that want to hire.", routes: ["/dashboard/employers"], leadTypes: ["employer"] },
+  "bd-companies": { id: "bd-companies", module: "business-development", name: "Companies", description: "Your client company records.", routes: ["/dashboard/companies"], leadTypes: [] },
+  "bd-enquiries": { id: "bd-enquiries", module: "business-development", name: "Enquiries", description: "Enquiries and their follow-through.", routes: ["/dashboard/enquiries"], leadTypes: [] },
+  "bd-quotations": { id: "bd-quotations", module: "business-development", name: "Quotations", description: "Quotations sent to companies.", routes: ["/dashboard/quotations"], leadTypes: [] },
+  "bd-work-orders": { id: "bd-work-orders", module: "business-development", name: "Work orders", description: "Accepted work and its progress.", routes: ["/dashboard/work"], leadTypes: [] },
+  "bd-invoices": { id: "bd-invoices", module: "business-development", name: "Invoices and payments", description: "Invoices raised and payments received.", routes: ["/dashboard/invoices", "/dashboard/payments"], leadTypes: [] },
+  "bd-follow-ups": { id: "bd-follow-ups", module: "business-development", name: "Follow-ups", description: "Reminders and calls still to make.", routes: ["/dashboard/follow-ups"], leadTypes: [] },
+}
+
+export const isPartId = (v: unknown): v is PartId => typeof v === "string" && (PART_IDS as readonly string[]).includes(v)
+
+/** Parts that belong to a module, in registry order. */
+export const partsOfModule = (id: string): PartDefinition[] => PART_IDS.map((p) => PARTS[p]).filter((p) => p.module === id)
+
+/** Part that owns a page path (query string and hash ignored), or null. */
+export function partForPath(path: string): PartId | null {
+  const clean = path.split("#")[0].split("?")[0]
+  for (const p of PART_IDS) if (PARTS[p].routes.some((r) => clean === r || clean.startsWith(r + "/"))) return p
+  return null
+}
+
+export function partForLeadType(type: string): PartId | null {
+  for (const p of PART_IDS) if ((PARTS[p].leadTypes as readonly string[]).includes(type)) return p
+  return null
+}
+
+/** Part behind a menu or shortcut link: its path, or the lead type on the shared add-lead page. */
+export function partForHref(href: string): PartId | null {
+  const [path, query = ""] = href.split("#")[0].split("?")
+  if (path === "/dashboard/leads/new") return partForLeadType(new URLSearchParams(query).get("type") ?? "")
+  return partForPath(path)
+}
+
 export type ModuleDefinitions = Readonly<Record<string, ModuleDefinition>>
 
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === "string" && (MODULE_IDS as readonly string[]).includes(v)

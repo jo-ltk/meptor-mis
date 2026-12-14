@@ -5,7 +5,7 @@ import { LiveSearchInput } from "@/components/business-development/live-search-i
 import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { companyPage, findCompanyDuplicates } from "@/lib/business-development/service"
 import { createCompanyAction } from "../business-development/actions"
 
@@ -16,7 +16,7 @@ export default function CompaniesPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const [user,sp]=await Promise.all([requirePage("bd:view"),searchParams])
+  const [user,sp]=await Promise.all([requireAreaPage("bd-companies","bd:view"),searchParams])
   const result=await companyPage({search:str(sp.q),cursor:str(sp.cursor)||undefined})
   const dupeIds=str(sp.duplicates).split(",").filter(Boolean)
   const dupes=dupeIds.length?await findCompanyDuplicates({name:str(sp.name),phone:str(sp.phone),email:str(sp.email)}):[]

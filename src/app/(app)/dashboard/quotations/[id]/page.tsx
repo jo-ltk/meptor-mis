@@ -6,7 +6,7 @@ import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, inputClass, labe
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { quotationDetail } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
-import { requirePage } from "@/lib/session"
+import { requireAreaPage } from "@/lib/session"
 import { decideQuotationAction } from "../../business-development/actions"
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -18,7 +18,7 @@ export default function QuotationPage({params,searchParams}:Props){
 const qty=(milli:number)=>(milli/1000).toLocaleString("en-IN",{maximumFractionDigits:3})
 
 async function Content({params,searchParams}:Props){
-  const [{id},sp,user]=await Promise.all([params,searchParams,requirePage("bd:view")])
+  const [{id},sp,user]=await Promise.all([params,searchParams,requireAreaPage("bd-quotations","bd:view")])
   if(!/^[0-9a-f-]{36}$/i.test(id)) notFound()
   const d=await quotationDetail(id)
   if(!d) notFound()

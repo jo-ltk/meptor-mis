@@ -6,6 +6,7 @@
  * Both functions return `{ ok, message }`; the forms show `message` under the button.
  */
 import { authClient } from "@/lib/auth-client"
+import { signUpPath, siteConfig } from "@/config/site"
 
 export interface AuthResult {
   ok: boolean
@@ -46,6 +47,19 @@ export async function signInWithGoogle(next: string): Promise<AuthResult> {
     errorCallbackURL: `/login?next=${encodeURIComponent(next)}`,
   })
   if (error) return { ok: false, message: detail(error, "Google sign-in could not start.") }
+  return { ok: true }
+}
+
+/** Sign-up with Google (Get Started page): the only place a Google account may create a Meptor account. Then the workspace set-up, as with e-mail. */
+export async function signUpWithGoogle(): Promise<AuthResult> {
+  const { error } = await authClient.signIn.social({
+    provider: "google",
+    requestSignUp: true,
+    callbackURL: siteConfig.routes.setup,
+    newUserCallbackURL: siteConfig.routes.setup,
+    errorCallbackURL: signUpPath,
+  })
+  if (error) return { ok: false, message: detail(error, "Google sign-up could not start.") }
   return { ok: true }
 }
 

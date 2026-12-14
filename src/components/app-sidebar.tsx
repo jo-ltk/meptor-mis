@@ -63,7 +63,7 @@ import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import { navFor } from "@/lib/nav"
-import type { ModuleId } from "@/lib/modules/registry"
+import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
@@ -128,8 +128,8 @@ export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProp
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[] }) {
-  const NAV = navFor(profile, enabledModules)
+export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules, disabledParts }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[] }) {
+  const NAV = navFor(profile, enabledModules, disabledParts)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
   const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))

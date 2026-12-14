@@ -10,7 +10,7 @@ import { clientIp, rateLimitedResponse } from "@/lib/rate-limit"
  */
 export async function POST(req: Request) {
   await connection()
-  if (!demoSignupEnabled()) return NextResponse.json({ ok: false, error: "Free demos are not available right now." }, { status: 404 })
+  if (!demoSignupEnabled()) return NextResponse.json({ ok: false, error: "Sign-up is not available right now." }, { status: 404 })
 
   let raw: unknown
   try {
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const r = await createDemoAccount(body)
   if (!r.ok) {
     if (r.code === "exists") return NextResponse.json({ ok: false, error: "An account with this email may already exist. Try signing in instead." }, { status: 409 })
-    return NextResponse.json({ ok: false, error: "We could not create your demo account. Please try again shortly." }, { status: 500 })
+    return NextResponse.json({ ok: false, error: "We could not create your account. Please try again shortly." }, { status: 500 })
   }
   return NextResponse.json({ ok: true }, { status: 201 })
 }

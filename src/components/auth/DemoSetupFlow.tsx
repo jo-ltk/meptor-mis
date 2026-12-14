@@ -11,19 +11,19 @@ import { saveModulesAction } from "@/app/(app)/dashboard/admin/settings/modules/
 import { AssetRejectedError, ASSET_LIMITS, validateAsset } from "@/lib/branding/assets";
 import { assetUrl, brandingToInput, COLOUR_KEYS, DEFAULT_COLOURS, type Branding, type BrandingInput } from "@/lib/branding/model";
 import { applyPreset, BRAND_PRESETS, DEFAULT_PRESET, matchPreset } from "@/lib/branding/presets";
-import { moduleProblems, MODULE_IDS, MODULES } from "@/lib/modules/registry";
+import { moduleProblems, MODULE_IDS, MODULES, PARTS, partsOfModule } from "@/lib/modules/registry";
 import type { ModulesConfig } from "@/lib/modules/config";
 import { BUSINESS_TYPES, companyInputSchema, COUNTRIES, LAST_STEP, ONBOARDING_STEPS, timeZoneList, type CompanyInput } from "@/lib/onboarding/model";
 
 /*
- * Workspace set-up of the Start Free Demo journey, in the look of the public site rather than the dashboard. It saves through
+ * Workspace set-up of the Get Started sign-up, in the look of the public site rather than the dashboard. It saves through
  * the same server actions as /dashboard/onboarding (that page stays as it is), so progress made here continues there and back.
  */
 
 export type DemoSetupData = { organisationName: string; initialStep: number; company: CompanyInput; branding: Branding; modules: ModulesConfig };
 
 const BLURBS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = {
-  welcome: "Name your demo workspace.",
+  welcome: "Name your workspace.",
   company: "Your company details.",
   branding: "A colour theme, your logo and a tagline.",
   modules: "The parts of Meptor you want to use.",
@@ -48,7 +48,7 @@ function SetupSide({ step }: { step: number }) {
     <>
       <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
         <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
-          Try Meptor <span style={{ fontWeight: 250 }}>for free.</span>
+          Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
         </h2>
         <ol className="expect setup-expect">
           {ONBOARDING_STEPS.map((s, i) => (
@@ -61,7 +61,7 @@ function SetupSide({ step }: { step: number }) {
         </ol>
       </div>
       <div className="side-foot">
-        <p>A private demo workspace: kept apart from every customer, up to 3 people, 14 days. You can change all of this later in Settings.</p>
+        <p>Your workspace is private to your company. You can change any of these settings later.</p>
       </div>
     </>
   );
@@ -152,13 +152,21 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/organisations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), slug: toSlug(name) }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
+      // The web address is made from the name and never shown, so if another company already has it, retry with a short unique ending.
+      const base = toSlug(name) || "workspace";
+      let res: Response | null = null;
+      let data: { error?: string } = {};
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const slug = attempt === 0 ? base : `${base.slice(0, 50)}-${Math.random().toString(36).slice(2, 6)}`;
+        res = await fetch("/api/organisations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim(), slug }),
+        });
+        data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (res.status !== 409) break;
+      }
+      if (!res || !res.ok) {
         setError(data.error ?? "We could not create your workspace. Please try again.");
         setBusy(false);
         return;
@@ -178,7 +186,7 @@ function WorkspaceStep({ onCreated }: { onCreated: () => void }) {
           Your workspace
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          What is your company called? We use it to name your demo workspace. It takes about three minutes to set up, and you can leave and come back.
+          What is your company called? We use it to name your workspace. It takes about three minutes to set up, and you can leave and come back.
         </p>
       </div>
       <div className={error ? "field is-error" : "field"} data-in="">
@@ -211,6 +219,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   const [logo, setLogo] = useState<Asset>(NO_ASSET);
   const [logoError, setLogoError] = useState("");
   const [enabled, setEnabled] = useState(data.modules.enabled);
+  const [parts, setParts] = useState(data.modules.parts);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
   const [leaving, setLeaving] = useState(false);
@@ -284,7 +293,9 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
     if (!selected.length) return "Choose at least one module to start with.";
     const problems = moduleProblems(enabled);
     if (problems.length) return problems[0];
-    const r = await saveModulesAction({ enabled });
+    const emptied = MODULE_IDS.find((id) => enabled[id] && partsOfModule(id).length > 0 && partsOfModule(id).every((p) => !parts[p.id]));
+    if (emptied) return `Choose at least one option under ${MODULES[emptied].name}, or turn it off.`;
+    const r = await saveModulesAction({ enabled, parts });
     return r.ok ? null : r.error;
   };
 
@@ -368,7 +379,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
           {displayName} is ready
         </h1>
         <p className="form-sub">
-          Your demo workspace is set up with {selected.map((m) => MODULES[m].name).join(", ")}. You can change any of this later in Settings.
+          Your workspace is set up with {selected.map((m) => MODULES[m].name).join(", ")}. You can change any of this later in Settings.
         </p>
         <PrimaryButton type="button" busy={leaving} onClick={openDashboard}>
           {leaving ? "Opening your dashboard" : "Go to your dashboard"}
@@ -462,19 +473,40 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
       "Choose what your company uses. Turning a module off only hides it; you can change this any time.",
       <>
         <ul className="setup-modules" aria-label="Modules">
-          {MODULE_IDS.map((id) => (
-            <li key={id}>
-              <button type="button" className="setup-card setup-card--row" aria-pressed={enabled[id]} onClick={() => setEnabled((e) => ({ ...e, [id]: !e[id] }))}>
-                <span className="cbx" aria-hidden="true" data-on={enabled[id] ? "" : undefined}>
-                  {enabled[id] && <Icon name="check" size={14} />}
-                </span>
-                <span>
-                  <b>{MODULES[id].name}</b>
-                  <small>{MODULES[id].description}</small>
-                </span>
-              </button>
-            </li>
-          ))}
+          {MODULE_IDS.map((id) => {
+            const subs = partsOfModule(id);
+            const on = enabled[id];
+            return (
+              <li key={id} className="setup-group" data-on={on ? "" : undefined}>
+                <button type="button" role="switch" className="setup-group-head" aria-checked={on} onClick={() => setEnabled((e) => ({ ...e, [id]: !e[id] }))}>
+                  <span>
+                    <b>{MODULES[id].name}</b>
+                    <small>{MODULES[id].description}</small>
+                  </span>
+                  <span className="setup-switch" aria-hidden="true" />
+                </button>
+                {on && subs.length > 0 && (
+                  <div className="setup-group-body">
+                    <ul className="setup-subs" aria-label={`${MODULES[id].name} options`}>
+                      {subs.map((p) => (
+                        <li key={p.id}>
+                          <button type="button" className="setup-sub" aria-pressed={parts[p.id]} onClick={() => setParts((s) => ({ ...s, [p.id]: !s[p.id] }))}>
+                            <span className="cbx" aria-hidden="true" data-on={parts[p.id] ? "" : undefined}>
+                              {parts[p.id] && <Icon name="check" size={12} />}
+                            </span>
+                            <span>
+                              <b>{PARTS[p.id].name}</b>
+                              <small>{PARTS[p.id].description}</small>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {!selected.length && <p className="fmsg" role="alert">Choose at least one module to start with.</p>}
       </>,
