@@ -10,13 +10,8 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { PortalContainerContext } from "@/components/ui/portal-container"
+import { Drawer, DrawerBackdrop, DrawerContent, DrawerDescription, DrawerTitle } from "@ui-sdk/react/drawer"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Tooltip,
@@ -30,7 +25,6 @@ const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 // Floating card: 248px visible + 12px gutter each side (design system: sidebar-width 248 / collapsed 64).
 const SIDEBAR_WIDTH = "17rem"
-const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "4rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
@@ -68,7 +62,7 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  // Below 1024px the sidebar becomes a Sheet.
+  // Below 1024px the sidebar becomes a ui-sdk Drawer (slides in from the edge, swipe or tap outside to close).
   const isMobile = useIsMobile(1024)
   const [openMobile, setOpenMobile] = React.useState(false)
 
@@ -166,6 +160,8 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  // Menus opened from inside the phone drawer render inside it (the drawer is in the top layer; anything outside paints underneath).
+  const [drawerEl, setDrawerEl] = React.useState<HTMLElement | null>(null)
 
   if (collapsible === "none") {
     return (
@@ -184,27 +180,26 @@ function Sidebar({
 
   if (isMobile) {
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
+      <Drawer open={openMobile} onOpenChange={setOpenMobile} side={side === "right" ? "right" : "left"} preventEdgeSwipe>
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-foreground/40 supports-backdrop-filter:backdrop-blur-xs" />
+        <DrawerContent
+          ref={setDrawerEl}
           dir={dir}
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-          style={
-            {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties
-          }
-          side={side}
+          aria-label="Main menu"
+          // Never wider than the phone (leaves a strip of the page to tap), as tall as the visible screen, clear of the notch / home bar.
+          className="flex h-dvh w-[min(20rem,calc(100vw-3rem))] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-2xl outline-none"
+          style={{ "--sidebar-width": "min(20rem, calc(100vw - 3rem))" } as React.CSSProperties}
         >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetContent>
-      </Sheet>
+          <DrawerTitle className="sr-only">Main menu</DrawerTitle>
+          <DrawerDescription className="sr-only">Pages of the workspace</DrawerDescription>
+          <PortalContainerContext.Provider value={drawerEl}>
+            <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+          </PortalContainerContext.Provider>
+        </DrawerContent>
+      </Drawer>
     )
   }
 

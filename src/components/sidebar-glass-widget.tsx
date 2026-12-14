@@ -12,6 +12,7 @@ const minuteNow = () => Math.floor(Date.now() / 60_000)
 
 const LENS_W = 124
 const LENS_H = 64
+// The pane is a little shorter on phones, and not shown at all on a short (landscape) screen where the menu needs the room.
 
 /**
  * The "glass pebble": a slow Meptor-teal aurora drifts inside a small pane at the foot of the sidebar,
@@ -44,8 +45,8 @@ export function SidebarGlassWidget() {
   }
 
   return (
-    <div className="px-1 pb-1 group-data-[collapsible=icon]:hidden print:hidden">
-      <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60">
+    <div className="px-1 pb-1 group-data-[collapsible=icon]:hidden max-lg:[@media(max-height:520px)]:hidden print:hidden">
+      <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60 max-lg:h-24">
         {/* Ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
         <FrostedCard
