@@ -53,7 +53,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} />
+  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} brand={<SidebarBrand />} />
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */

@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useState, useSyncExternalStore } from "react"
+import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -178,7 +178,7 @@ function timeAgo(at: number) {
  */
 const noSubscribe = () => () => {}
 
-export function AppNavbar({ user, demoRole = null, profile = "full", enabledModules, disabledParts }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[] }) {
+export function AppNavbar({ user, demoRole = null, profile = "full", enabledModules, disabledParts, brand }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[]; /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */ brand?: ReactNode }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false)
   const recent = useRecentPages(recentKey(user.email))
@@ -196,7 +196,7 @@ export function AppNavbar({ user, demoRole = null, profile = "full", enabledModu
       <FrostedCard tint={0.2} blur={4} rim={{ alpha: 0 }} className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3">
         <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
-          <Logo />
+          {brand ? <div className="flex min-w-0 max-w-[55vw] shrink items-center lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
