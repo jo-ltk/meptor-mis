@@ -5,9 +5,19 @@
  */
 import { ROLE_LABEL, type Role } from "@/lib/permissions"
 
-/** The preview account used for each role (created on the first switch; nobody signs in to it with a password). */
-export function demoRoleEmail(role: Role) {
-  return `preview-${role}@example.com`
+/**
+ * The preview account used for each role in one organisation (created on the first switch; nobody signs in to it with a password).
+ * It is a member of that organisation only, so the preview sees exactly that organisation's data with that role.
+ */
+export function demoRoleEmail(role: Role, organisationId: string) {
+  return `preview-${role}-${organisationId}@example.com`
+}
+
+/** SQL LIKE pattern matching every preview account. Preview members are left out of team lists, assignees and licence seats. */
+export const PREVIEW_EMAIL_LIKE = "preview-%@example.com"
+
+export function isPreviewEmail(email: string) {
+  return /^preview-.+@example\.com$/i.test(email)
 }
 
 export function demoRoleName(role: Role) {

@@ -39,33 +39,39 @@ function randomPassword() {
 
 export function AddUserDialog() {
   const [open, setOpen] = useState(false)
-  const [acceptUrl, setAcceptUrl] = useState<string | null>(null)
+  const [added, setAdded] = useState<{ email: string; password: string } | null>(null)
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", role: "viewer", password: "" } })
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setAcceptUrl(null) }}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setAdded(null) }}>
       <DialogTrigger render={<Button size="lg" />}>
         <UserPlusIcon />
         Add user
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{acceptUrl ? "Invitation created" : "Add a user"}</DialogTitle>
-          <DialogDescription>{acceptUrl ? "Share the temporary password and this invitation link with the person securely. They join the organisation when they sign in and accept it." : "Creates a sign-in and an invitation. The person joins the organisation, with this role, when they accept the invitation. There is no public sign-up."}</DialogDescription>
+          <DialogTitle>{added ? "User added" : "Add a user"}</DialogTitle>
+          <DialogDescription>{added ? "They can sign in now. Share the email and temporary password with them securely." : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}</DialogDescription>
         </DialogHeader>
-        {acceptUrl ? (
-          <Field>
-            <FieldLabel htmlFor="u-link">Invitation link</FieldLabel>
-            <Input id="u-link" readOnly value={acceptUrl} onFocus={(e) => e.currentTarget.select()} />
-          </Field>
+        {added ? (
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="u-done-email">Email</FieldLabel>
+              <Input id="u-done-email" readOnly value={added.email} onFocus={(e) => e.currentTarget.select()} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="u-done-pw">Temporary password</FieldLabel>
+              <Input id="u-done-pw" readOnly value={added.password} onFocus={(e) => e.currentTarget.select()} />
+            </Field>
+          </FieldGroup>
         ) : null}
         <form
           id="add-user"
-          hidden={Boolean(acceptUrl)}
+          hidden={Boolean(added)}
           onSubmit={form.handleSubmit(async (v) => {
             const r = await createUser(v)
             if (!r.ok) return toast.error(r.error)
-            toast.success(`${v.email} was invited.`)
-            setAcceptUrl(r.data.acceptUrl)
+            toast.success(`${v.email} was added.`)
+            setAdded({ email: v.email, password: v.password })
             form.reset()
           })}
         >
@@ -125,8 +131,8 @@ export function AddUserDialog() {
           </FieldGroup>
         </form>
         <DialogFooter>
-          {acceptUrl ? (
-            <Button type="button" onClick={() => { setOpen(false); setAcceptUrl(null) }}>Done</Button>
+          {added ? (
+            <Button type="button" onClick={() => { setOpen(false); setAdded(null) }}>Done</Button>
           ) : (
             <Button type="submit" form="add-user" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting && <Spinner />}

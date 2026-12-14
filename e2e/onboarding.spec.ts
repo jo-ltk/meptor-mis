@@ -56,11 +56,11 @@ async function createAndSwitch(page: Page, name: string, slug: string) {
   await fillStable(page, "#org-name", name)
   await fillStable(page, "#org-slug", slug)
   await page.getByRole("button", { name: /create organisation/i }).click()
-  await expect(page.getByText(/Step 1 of 6/)).toBeVisible({ timeout: 60_000 }) // the wizard replaces the creation form
+  await expect(page.getByText(/Step 1 of 7/)).toBeVisible({ timeout: 60_000 }) // the wizard replaces the creation form
 }
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-const stepText = (page: Page, n: number) => expect(page.getByText(new RegExp(`Step ${n} of 6`))).toBeVisible()
+const stepText = (page: Page, n: number) => expect(page.getByText(new RegExp(`Step ${n} of 7`))).toBeVisible()
 const next = (page: Page) => page.getByRole("button", { name: /Save and continue/ }).click()
 
 test.describe.configure({ mode: "serial" })
@@ -166,8 +166,12 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await page.getByText("Compact", { exact: true }).click()
   await next(page)
 
-  // Review, then edit a section and return.
+  // Team: skipped here (adding people is covered by its own test).
   await stepText(page, 6)
+  await next(page)
+
+  // Review, then edit a section and return.
+  await stepText(page, 7)
   await expect(page.getByText("Northwind Talent").first()).toBeVisible()
   await expect(page.getByText("Recruitment", { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/Logo added · Ocean Blue theme/)).toBeVisible()
@@ -177,6 +181,8 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await stepText(page, 5)
   await next(page)
   await stepText(page, 6)
+  await next(page)
+  await stepText(page, 7)
   await page.screenshot({ path: path.join(SHOTS, "step6-desktop.png"), fullPage: true })
   await page.getByRole("button", { name: "Complete setup" }).click()
   await expect(page.getByRole("heading", { name: "Northwind Talent is ready" })).toBeVisible()

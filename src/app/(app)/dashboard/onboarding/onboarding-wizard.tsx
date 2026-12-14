@@ -21,6 +21,7 @@ import { moduleProblems, MODULE_IDS, MODULES, partsOfModule, type ModuleId } fro
 import type { ModulesConfig } from "@/lib/modules/config"
 import { BUSINESS_TYPES, companyInputSchema, COUNTRIES, LAST_STEP, ONBOARDING_STEPS, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
 import { cn } from "@/lib/utils"
+import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step"
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "./actions"
 
 const SELECT = "h-9 w-full rounded-md border bg-card px-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -81,6 +82,7 @@ export function OnboardingWizard(props: WizardProps) {
   const [leaving, setLeaving] = useState(false)
   const [enabled, setEnabled] = useState(props.modules.enabled)
   const [parts, setParts] = useState(props.modules.parts)
+  const [team, setTeam] = useState<AddedMember[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, run] = useTransition()
   const urls = useRef<string[]>([])
@@ -202,7 +204,7 @@ export function OnboardingWizard(props: WizardProps) {
     </div>
   )
 
-  const summaryRow = (label: string, value: string, to: number) => (
+  const summaryRow = (label: string, value: ReactNode, to: number) => (
     <div className="flex items-start justify-between gap-3 py-2">
       <div className="min-w-0">
         <p className="text-caption text-muted-foreground">{label}</p>
@@ -227,7 +229,7 @@ export function OnboardingWizard(props: WizardProps) {
   } else if (step === 0) {
     body = frame(`Set up ${props.organisationName}`, "A few quick steps to make Meptor MIS fit your company. It takes about three minutes, and you can leave and come back.", (
       <ul className="space-y-2 text-body-sm">
-        {["Your company details", "Your logo and colours", "The modules you need", "How the workspace looks"].map((t) => (
+        {["Your company details", "Your logo and colours", "The modules you need", "How the workspace looks", "Your team"].map((t) => (
           <li key={t} className="flex items-center gap-2"><CheckIcon className="size-4 text-primary" aria-hidden /> {t}</li>
         ))}
       </ul>
@@ -316,6 +318,21 @@ export function OnboardingWizard(props: WizardProps) {
         <Choice name="ob-density" legend="Dashboard density" value={draft.dashboard.density} onChange={(density) => setB("dashboard", { density })} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} />
       </div>
     ), <>{back}{next("Save and continue", 5, saveBranding)}</>)
+  } else if (step === 5) {
+    body = frame("Add your team", "Add the administrators and employees who will use the workspace. Each person gets a temporary password and can sign in straight away. You can also do this later in Settings.", (
+      <TeamStepBody
+        added={team}
+        onAdded={(m) => setTeam((t) => [...t, m])}
+        Text={TextField}
+        Select={SelectField}
+        AddButton={({ busy, onClick, children }) => (
+          <Button type="button" variant="outline" onClick={onClick} disabled={busy}>
+            {busy && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
+            {children}
+          </Button>
+        )}
+      />
+    ), <>{back}{next("Save and continue", 6)}</>)
   } else {
     body = frame("Review your setup", "Check everything, edit anything, then finish.", (
       <Section title={displayName}>
@@ -326,6 +343,7 @@ export function OnboardingWizard(props: WizardProps) {
           {summaryRow("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : `custom colours (${draft.colours.primary})`}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
           {summaryRow("Modules", selected.map((m) => MODULES[m].name).join(", "), 3)}
           {summaryRow("Preferences", `${draft.theme.mode} theme · sidebar ${draft.sidebar.defaultState} · ${draft.dashboard.density} dashboard`, 4)}
+          {summaryRow("Team", <TeamSummaryText />, 5)}
         </div>
       </Section>
     ), <>{back}<Button type="button" onClick={complete} disabled={pending}>{pending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}Complete setup</Button></>)

@@ -14,7 +14,8 @@
  */
 import "server-only"
 import { cache } from "react"
-import { and, count, eq, gt } from "drizzle-orm"
+import { and, count, eq, gt, notLike } from "drizzle-orm"
+import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import { getCurrentOrgId, withUserContext } from "@/db/rls"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
@@ -91,15 +92,22 @@ export async function requireFeature(user: UserRef, feature: Feature): Promise<v
   if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
 }
 
-/** Seats in use = members + still-valid pending invitations. Refuses growth past the licensed user limit. */
+/** Seats in use = members (not role-preview accounts) + still-valid pending invitations. `max` is null when there is no user limit. */
+export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: string): Promise<{ used: number; max: number | null }> {
+  const a = await licenceAccessFor(user)
+  const [m] = await db.select({ n: count() }).from(s.organisationMembers).innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId)).where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
+  const [i] = await db.select({ n: count() }).from(s.organisationInvitations).where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.status, "pending"), gt(s.organisationInvitations.expiresAt, new Date())))
+  return { used: Number(m?.n ?? 0) + Number(i?.n ?? 0), max: a.enforced ? a.maxUsers : null }
+}
+
+/** Refuses growth past the licensed user limit. */
 export async function assertSeatAvailable(db: DbOrTx, user: UserRef, organisationId: string): Promise<void> {
   const a = await licenceAccessFor(user)
   if (!a.enforced) return
   if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
   if (a.maxUsers === null) return
-  const [m] = await db.select({ n: count() }).from(s.organisationMembers).where(eq(s.organisationMembers.organisationId, organisationId))
-  const [i] = await db.select({ n: count() }).from(s.organisationInvitations).where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.status, "pending"), gt(s.organisationInvitations.expiresAt, new Date())))
-  if (Number(m?.n ?? 0) + Number(i?.n ?? 0) >= a.maxUsers) throw new LicenceError(`Your licence allows ${a.maxUsers} users and they are all in use. Remove someone or upgrade the licence.`)
+  const { used } = await seatUsage(db, user, organisationId)
+  if (used >= a.maxUsers) throw new LicenceError(`Your licence allows ${a.maxUsers} users and they are all in use. Remove someone or upgrade the licence.`)
 }
 
 /** Explains a denial in terms of the three separate checks (for the licence page and support), without changing any of them. */

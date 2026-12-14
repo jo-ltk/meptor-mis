@@ -747,6 +747,24 @@ export const consultantBudgets = pgTable(
   (t) => [uniqueIndex("consultant_budget_uq").on(t.organisationId, t.consultantId, t.periodStart, t.currency), index("consultant_budget_period_idx").on(t.periodStart)]
 )
 
+/** Ad spend entered by hand per organisation, ad platform ("google" | "meta"), month and currency (0049). Read by the Ads pages. */
+export const adSpend = pgTable(
+  "ad_spend",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organisationId: uuid("organisation_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+    platform: text("platform").notNull(),
+    periodStart: day("period_start").notNull(),
+    currency: text("currency").notNull(),
+    amount: money("amount").notNull(),
+    notes: text("notes"),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ad_spend_uq").on(t.organisationId, t.platform, t.periodStart, t.currency)]
+)
+
 // ───────────────────────────────────────────── Audit
 export const auditLogs = pgTable(
   "audit_logs",

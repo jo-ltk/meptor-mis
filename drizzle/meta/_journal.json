@@ -307,6 +307,8 @@
     { "idx": 44, "version": "7", "when": 1796400000011, "tag": "0044_organisation_licences", "breakpoints": true },
     { "idx": 45, "version": "7", "when": 1796400000012, "tag": "0045_demo_request_idempotency", "breakpoints": true },
     { "idx": 46, "version": "7", "when": 1796400000013, "tag": "0046_demo_requests_resend_outbox", "breakpoints": true },
-    { "idx": 47, "version": "7", "when": 1796400000014, "tag": "0047_org_member_role_rls", "breakpoints": true }
+    { "idx": 47, "version": "7", "when": 1796400000014, "tag": "0047_org_member_role_rls", "breakpoints": true },
+    { "idx": 48, "version": "7", "when": 1796400000015, "tag": "0048_add_member_function", "breakpoints": true },
+    { "idx": 49, "version": "7", "when": 1796400000016, "tag": "0049_ad_spend", "breakpoints": true }
   ]
 }

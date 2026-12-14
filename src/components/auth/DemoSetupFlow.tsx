@@ -8,6 +8,7 @@ import { Icon } from "@/components/site-ui/Icon";
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "@/app/(app)/dashboard/onboarding/actions";
 import { saveBrandingAction } from "@/app/(app)/dashboard/admin/settings/branding/actions";
 import { saveModulesAction } from "@/app/(app)/dashboard/admin/settings/modules/actions";
+import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step";
 import { AssetRejectedError, ASSET_LIMITS, validateAsset } from "@/lib/branding/assets";
 import { assetUrl, brandingToInput, COLOUR_KEYS, DEFAULT_COLOURS, type Branding, type BrandingInput } from "@/lib/branding/model";
 import { applyPreset, BRAND_PRESETS, DEFAULT_PRESET, matchPreset } from "@/lib/branding/presets";
@@ -28,9 +29,10 @@ const BLURBS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = {
   branding: "A colour theme, your logo and a tagline.",
   modules: "The parts of Meptor you want to use.",
   preferences: "How the workspace looks for your team.",
+  team: "The administrators and employees who will use it.",
   review: "Check everything, then open your dashboard.",
 };
-const LABELS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = { welcome: "Workspace", company: "Company", branding: "Branding", modules: "Modules", preferences: "Preferences", review: "Review" };
+const LABELS: Record<(typeof ONBOARDING_STEPS)[number]["key"], string> = { welcome: "Workspace", company: "Company", branding: "Branding", modules: "Modules", preferences: "Preferences", team: "Team", review: "Review" };
 const DONE = LAST_STEP + 1;
 
 function toSlug(v: string) {
@@ -233,6 +235,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   const [logoError, setLogoError] = useState("");
   const [enabled, setEnabled] = useState(data.modules.enabled);
   const [parts, setParts] = useState(data.modules.parts);
+  const [team, setTeam] = useState<AddedMember[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
   const [leaving, setLeaving] = useState(false);
@@ -370,7 +373,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
       {pending ? "Saving" : label}
     </PrimaryButton>
   );
-  const row = (label: string, value: string, to: number) => (
+  const row = (label: string, value: ReactNode, to: number) => (
     <li>
       <div>
         <small>{label}</small>
@@ -547,6 +550,29 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
     );
   }
 
+  if (step === 5) {
+    return frame(
+      "Add your team",
+      "Add the administrators and employees who will use the workspace. Each person gets a temporary password and can sign in straight away. You can also do this later in Settings.",
+      <TeamStepBody
+        added={team}
+        onAdded={(m) => setTeam((t) => [...t, m])}
+        Text={TextField}
+        Select={SelectField}
+        AddButton={({ busy, onClick, children }) => (
+          <button type="button" className="mp-btn mp-btn--ghost" style={{ minHeight: 52, whiteSpace: "nowrap" }} disabled={busy} onClick={onClick}>
+            {children}
+          </button>
+        )}
+      />,
+      <>
+        {back}
+        {next("Next", 6)}
+      </>,
+      true,
+    );
+  }
+
   return frame(
     "Review",
     "Check everything, edit anything, then open your dashboard.",
@@ -557,6 +583,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
       {row("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : "custom colours"}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
       {row("Modules", selected.map((m) => MODULES[m].name).join(", "), 3)}
       {row("Preferences", `${draft.theme.mode} theme · sidebar ${draft.sidebar.defaultState} · ${draft.dashboard.density} dashboard`, 4)}
+      {row("Team", <TeamSummaryText />, 5)}
     </ul>,
     <>
       {back}
