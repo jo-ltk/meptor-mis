@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertTriangleIcon, CheckCircle2Icon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
+import { AlertTriangleIcon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -19,6 +19,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { BlockingOverlay } from "@/components/blocking-overlay"
+import { Mascot } from "@/components/fun/mascot"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
@@ -837,11 +838,9 @@ export function ImportWizard({
       {step === 3 && result && (
         <Card>
           <CardHeader className="items-center text-center">
-            <span className="mx-auto mb-1 flex size-11 items-center justify-center rounded-full bg-success-soft text-success">
-              <CheckCircle2Icon className="size-5" aria-hidden />
-            </span>
+            <Mascot name="laughing-cat" size={120} className="mx-auto mb-1" />
             <CardTitle className="text-section-title">Import saved</CardTitle>
-            <CardDescription>The dashboards and reports now include this data.</CardDescription>
+            <CardDescription>Your dashboards are up to date.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="mx-auto grid max-w-xl grid-cols-2 gap-3 text-center sm:grid-cols-5">

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowUpRightIcon } from "lucide-react"
 import { DeltaPill } from "@/components/dashboard/delta-pill"
 import { SurfaceCard } from "@/components/dashboard/glass-surface"
+import { CountUp } from "@/components/fun/count-up"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -100,7 +101,7 @@ export function KpiCard({
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 @[200px]/kpi:mt-4">
           <p className="text-[1.75rem] leading-none font-semibold tracking-tight tabular-nums text-foreground @[200px]/kpi:text-kpi-sm @[260px]/kpi:text-kpi">
-            {empty ? "—" : value}
+            {empty ? "—" : typeof value === "string" ? <CountUp text={value} /> : value}
           </p>
           {!empty && <DeltaPill value={delta} invert={invert} label={`${label} change`} />}
         </div>

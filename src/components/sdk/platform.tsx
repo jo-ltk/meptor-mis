@@ -94,11 +94,11 @@ export function splitSheetTitle(title: string): { code?: string; title: string }
 }
 
 /** A weekly MIS section with Google | Meta | Other | Total columns (Other muted). Plain sections show one value. */
-export function PlatformSectionTable({ section, title, description }: { section: ReportSection; title?: string; description?: React.ReactNode }) {
+export function PlatformSectionTable({ section, title, description, className }: { section: ReportSection; title?: string; description?: React.ReactNode; className?: string }) {
   const platform = section.kind === "platform"
   const split = splitSheetTitle(section.title)
   return (
-    <Panel title={title ?? split.title} code={split.code} description={description ?? section.note} className="break-inside-avoid">
+    <Panel title={title ?? split.title} code={split.code} description={description ?? section.note} className={cn("break-inside-avoid", className)}>
       {platform && (
         <ul aria-hidden className="-mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground sm:hidden">
           {PLATFORM_ORDER.map((p) => (

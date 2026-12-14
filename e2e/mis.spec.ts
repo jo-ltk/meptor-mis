@@ -148,7 +148,7 @@ async function ensureAdmin(page: Page) {
 
 test("empty database shows a helpful empty state", async ({ page }) => {
   await ensureAdmin(page)
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening),/, level: 1 })).toBeVisible()
   await expect(page.getByText("No data yet")).toBeVisible()
   await expect(page.getByRole("link", { name: "Upload an Excel file" })).toBeVisible()
 })
@@ -633,8 +633,8 @@ test("Business Development Viewer is read-only on the server", async ({ page }) 
 test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions dialog and metric tooltips", async ({ page }, testInfo) => {
   await login(page, ADMIN)
   await page.goto("/?period=last_12_months")
-  await expect(page.getByRole("heading", { name: "Enquiries and conversion" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Outcomes and income" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Enquiries", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Results and income" })).toBeVisible()
 
   const tabs = page.getByRole("tablist", { name: "Dashboard sections" })
   await expect(tabs.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")

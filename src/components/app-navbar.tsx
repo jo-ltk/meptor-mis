@@ -57,6 +57,7 @@ import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand-mark"
 import { FrostedCard } from "@/components/frosted-card"
+import { NotificationBell } from "@/components/notifications/notification-bell"
 
 export type NavbarUser = { name: string; email: string; role: Role }
 
@@ -205,6 +206,7 @@ export function AppNavbar({ user, demoRole = null, profile = "full", enabledModu
         <div className="flex shrink-0 items-center justify-end gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
+          <NotificationBell email={user.email} />
           <ThemeToggle />
           <ProfileMenu user={user} demoRole={demoRole} />
         </div>

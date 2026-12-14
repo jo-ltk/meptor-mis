@@ -7,6 +7,7 @@ import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
+import { FunFx } from "@/components/fun/fx"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -163,6 +164,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Suspense fallback={null}>
           <Assistant />
         </Suspense>
+        <FunFx />
       </SidebarProvider>
     </NavigationProgressProvider>
   )

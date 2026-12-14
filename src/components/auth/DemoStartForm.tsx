@@ -26,7 +26,7 @@ export function DemoStartSide() {
   ];
   return (
     <>
-      <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
+      <div className="side-body" style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
         <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
           Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
         </h2>
@@ -176,6 +176,10 @@ export function DemoStartForm() {
         <span className="mp-disc"><Icon name="arrow-up-right" /></span>
       </Button>
       {error && <p className="status info" role="alert">{error}</p>}
+      {/* Phones hide the dark panel's footer, so the login link moves into the form there. */}
+      <p className="form-sub auth-phone-only" style={{ fontSize: 15 }}>
+        Already have an account? <Link href={siteConfig.routes.login}>Login</Link>
+      </p>
       {siteConfig.leadForms && (
         <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
           A demo workspace is a time-limited trial with sample limits. It is not a licence. Want a licence instead?{" "}

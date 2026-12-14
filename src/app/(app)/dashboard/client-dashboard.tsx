@@ -15,6 +15,7 @@ import { INCOME_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { reportContext } from "@/lib/page-context"
 import { clientDashboard } from "@/lib/reporting/client"
+import { HeroGreeting } from "@/components/fun/greeting"
 import { ClientEnquiryTrends, ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
@@ -71,7 +72,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
         {cur - prev > 0 ? "+" : cur - prev < 0 ? "−" : ""}
         {formatInt(Math.abs(cur - prev))}
       </b>{" "}
-      vs previous period
+      vs last period
     </>
   )
 
@@ -79,7 +80,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
     <PageContainer>
       <PageHero
         eyebrow={formatLongDate(ctx.today)}
-        title="Dashboard"
+        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} />}
         subtitle={periodName}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
@@ -161,7 +162,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             />
           </section>
 
-          <Section id="d-leads" title="Lead performance" description="How far each business progressed in the period: candidates, employers and HR services are kept apart" href="/dashboard/candidates" linkLabel="Open Candidate Leads">
+          <Section id="d-leads" title="Lead performance" description="Candidates, employers and HR services, kept apart" href="/dashboard/candidates" linkLabel="Open Candidate Leads">
             <ClientFunnels funnels={d.funnels} periodName={periodName} />
             <ClientEnquiryTrends byType={d.enquiryTrend} paid={d.paidTrend} periodName={periodName} />
             <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -210,7 +211,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </div>
           </Section>
 
-          <Section id="d-paid" title="Google Ads vs Meta Ads" description="Paid Ads use the same candidate, employer and HR service leads; the platform comes from the lead source">
+          <Section id="d-paid" title="Google Ads vs Meta Ads" description="Leads by ad platform">
             <ClientPaidAdsChart
               platforms={d.paid.platforms.map((p, i) => ({ key: p.platform, label: p.label, value: p.enquiries, color: (i === 0 ? 1 : 2) as 1 | 2 }))}
               byType={d.paid.platforms[0].types.map((t, i) => ({ type: t.label, google: d.paid.platforms[0].types[i].enquiries, meta: d.paid.platforms[1].types[i].enquiries }))}
@@ -256,7 +257,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </Card>
           </Section>
 
-          <Section id="d-income" title="Income" description="Collected by payment date, per currency. Currencies are never added together." href="/dashboard/income" linkLabel="Open Income Generation">
+          <Section id="d-income" title="Income" description="Money received, per currency" href="/dashboard/income" linkLabel="Open Income Generation">
             {d.money.length === 0 ? (
               <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
             ) : (
@@ -322,7 +323,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             ))}
           </Section>
 
-          <Section id="d-recent" title="Recent enquiries" description="The latest enquiries dated in the period; select a name to open the record">
+          <Section id="d-recent" title="Recent enquiries" description="Newest enquiries. Click a name to open it.">
             <Card>
               <CardContent className="pt-4">
                 {d.recent.length ? (

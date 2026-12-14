@@ -2,6 +2,7 @@ import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { DashboardSummary } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
+import { Mascot } from "@/components/fun/mascot"
 
 type Tone = "up" | "down" | "flat"
 type Item = { tone: Tone; text: React.ReactNode }
@@ -13,9 +14,9 @@ const ICON = { up: TrendingUpIcon, down: TrendingDownIcon, flat: MinusIcon }
 const TONE = { up: "text-success", down: "text-destructive", flat: "text-muted-foreground" }
 
 function changeWords(change: number | null, prev: number) {
-  if (change === null) return prev === 0 ? "none in the previous period" : null
-  if (Math.abs(change) < 0.05) return "same as the previous period"
-  return `${change > 0 ? "up" : "down"} ${formatPct(Math.abs(change))} on the previous period`
+  if (change === null) return prev === 0 ? "none last period" : null
+  if (Math.abs(change) < 0.05) return "same as last period"
+  return `${change > 0 ? "up" : "down"} ${formatPct(Math.abs(change))} vs last period`
 }
 
 /** Up to three plain-language sentences built from the dashboard figures – the story before the numbers. */
@@ -89,9 +90,21 @@ export function glanceItems(d: DashboardSummary): Item[] {
 
 export function DashboardGlance({ d }: { d: DashboardSummary }) {
   const items = glanceItems(d)
+  // The enquiry trend picks the character: up (or a first busy period after none) · down · steady.
+  const k = d.kpis
+  const total = k.candidateEnquiries.value + k.employerEnquiries.value + k.hrEnquiries.value
+  const change = pctChange(total, k.candidateEnquiries.previous + k.employerEnquiries.previous + k.hrEnquiries.previous)
+  const mood = change === null ? (total > 0 ? "up" : "flat") : toneOf(change)
+  const cheer =
+    mood === "up"
+      ? { name: "music-frog" as const, text: "Numbers are up! 🎶" }
+      : mood === "down"
+        ? { name: "think-about-it" as const, text: "Slow period. A few calls today?" }
+        : { name: "loafing-cat" as const, text: "Steady period. Keep it rolling." }
   return (
-    <section aria-label="This period at a glance" className="rounded-xl border bg-card px-5 py-4 shadow-card">
-      <h2 className="mb-2 text-overline font-medium text-muted-foreground uppercase">This period at a glance</h2>
+    <section aria-label="This period at a glance" className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-card">
+      <div className="min-w-0 flex-1">
+      <h2 className="mb-2 text-overline font-medium text-muted-foreground uppercase">Quick look</h2>
       <ul className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-2 lg:grid-cols-3">
         {items.map((it, i) => {
           const Icon = ICON[it.tone]
@@ -103,6 +116,13 @@ export function DashboardGlance({ d }: { d: DashboardSummary }) {
           )
         })}
       </ul>
+      </div>
+      {(
+        <div className="hidden shrink-0 items-center gap-3 border-l pl-4 sm:flex">
+          <Mascot name={cheer.name} size={64} />
+          <p className="max-w-36 text-body-sm font-medium text-foreground">{cheer.text}</p>
+        </div>
+      )}
     </section>
   )
 }
