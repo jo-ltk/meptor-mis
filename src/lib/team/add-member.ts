@@ -1,0 +1,42 @@
+import "server-only"
+import { eq, sql } from "drizzle-orm"
+import { getAuthDb, getDb } from "@/db"
+import * as s from "@/db/schema"
+import { audit } from "@/lib/audit"
+import { getAuth } from "@/lib/auth"
+import { assertSeatAvailable } from "@/lib/licence/enforcement"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import type { OrgRole } from "@/lib/organisation-invitations"
+import { appRoleForOrgRole } from "@/lib/organisation-invitations"
+import { PermissionError, type CurrentUser } from "@/lib/session"
+
+export type NewMember = { name: string; email: string; role: OrgRole; password: string }
+
+/**
+ * Creates a sign-in with a temporary password AND adds it to the organisation in one step, so the person can sign in at once.
+ * The caller must already have checked the administrator's permission. The database function app_add_organisation_member re-checks
+ * that the actor is an owner/administrator of the organisation (migration 0048). The sign-in is created after the checks commit
+ * (Better Auth cannot run inside the open transaction on the single-connection local database).
+ */
+export async function addMemberWithSignIn(actor: CurrentUser, organisationId: string, input: NewMember): Promise<{ userId: string; memberId: string }> {
+  const email = input.email.trim().toLowerCase()
+  await withActiveOrganisationContext(actor.id, organisationId, async (tx) => {
+    const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
+    if (exists) throw new PermissionError("A user with this email already exists.")
+    await assertSeatAvailable(tx, actor, organisationId)
+  })
+  // Better Auth's own role is the account role; the organisation role decides permissions inside this organisation.
+  const userId = (await getAuth().api.createUser({ body: { name: input.name.trim(), email, password: input.password, role: appRoleForOrgRole(input.role) } })).user.id
+  try {
+    const res = await getDb().execute(sql`SELECT public.app_add_organisation_member(${actor.id}, ${organisationId}::uuid, ${userId}, ${input.role}) AS id`)
+    const rows = Array.isArray(res) ? (res as unknown as { id: string }[]) : ((res as unknown as { rows?: { id: string }[] }).rows ?? [])
+    const memberId = rows[0]?.id
+    if (!memberId) throw new PermissionError("The person could not be added.")
+    await audit({ userId: actor.id, userEmail: actor.email, organisationId, action: "user.create", entity: "user", entityId: userId, details: { email, role: input.role } })
+    return { userId, memberId }
+  } catch (e) {
+    // Do not leave a sign-in that belongs to nobody behind.
+    await getAuthDb().delete(s.user).where(eq(s.user.id, userId)).catch(() => {})
+    throw e
+  }
+}

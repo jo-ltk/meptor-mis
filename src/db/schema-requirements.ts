@@ -6,6 +6,7 @@
 export const REQUIRED_RELATIONS = [
   "public.dashboard_preferences", // 0043, read by /dashboard
   "public.organisation_licences", // 0044, read by every licence check
+  "public.ad_spend", // 0049, read by the Google Ads and Meta Ads pages
 ] as const
 
 /** Rows from db.execute (postgres-js returns an array, PGlite an object with rows). */

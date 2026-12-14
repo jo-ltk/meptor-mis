@@ -50,13 +50,13 @@ test("Get Started: sign-up shows Next, then the site-styled setup steps, and onl
 
   await page.waitForURL("**/get-started/setup", { timeout: 90_000 })
   await expect(page.getByText("Set up Meptor")).toBeVisible()
-  await expect(page.getByText(/Step 1 of 6/)).toBeVisible()
+  await expect(page.getByText(/Step 1 of 7/)).toBeVisible()
   await hydrated(page, "#setup-title ~ * input, form[aria-labelledby='setup-title'] input")
   await page.getByLabel("Company or workspace name").fill(COMPANY)
   await page.getByRole("button", { name: /^Next/ }).click()
 
   // Company: required fields are validated before anything is saved.
-  await expect(page.getByText(/Step 2 of 6/)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText(/Step 2 of 7/)).toBeVisible({ timeout: 90_000 })
   await page.getByLabel("Contact email").fill("")
   await page.getByRole("button", { name: /^Next/ }).click()
   await expect(page.getByText("Fix the highlighted fields first.")).toBeVisible()
@@ -65,20 +65,22 @@ test("Get Started: sign-up shows Next, then the site-styled setup steps, and onl
   await page.getByRole("button", { name: /^Next/ }).click()
 
   // Branding: a theme and a logo.
-  await expect(page.getByText(/Step 3 of 6/)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/Step 3 of 7/)).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: /Warm Sunset/ }).click()
   await expect(page.getByRole("button", { name: /Warm Sunset/ })).toHaveAttribute("aria-pressed", "true")
   await page.locator("input[type=file]").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG_A })
   await expect(page.getByRole("img", { name: /logo/ })).toBeVisible()
   await page.getByRole("button", { name: /^Next/ }).click()
 
-  await expect(page.getByText(/Step 4 of 6/)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/Step 4 of 7/)).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: /^Next/ }).click()
-  await expect(page.getByText(/Step 5 of 6/)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/Step 5 of 7/)).toBeVisible({ timeout: 60_000 })
   await page.getByRole("button", { name: "Light", exact: true }).click()
   await page.getByRole("button", { name: /^Next/ }).click()
 
-  await expect(page.getByText(/Step 6 of 6/)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/Step 6 of 7/)).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("button", { name: /^Next/ }).click()
+  await expect(page.getByText(/Step 7 of 7/)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText("Logo added · Warm Sunset theme")).toBeVisible()
   await page.getByRole("button", { name: /Finish setup/ }).click()
   await expect(page.getByRole("heading", { name: new RegExp(`${COMPANY}.* is ready`) })).toBeVisible({ timeout: 60_000 })
@@ -89,7 +91,7 @@ test("Get Started: sign-up shows Next, then the site-styled setup steps, and onl
   // Finished: the setup page shows the ready screen again, never the steps.
   await page.goto("/get-started/setup")
   await expect(page.getByRole("heading", { name: new RegExp(`${COMPANY}.* is ready`) })).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByText(/Step \d of 6/)).toHaveCount(0)
+  await expect(page.getByText(/Step \d of 7/)).toHaveCount(0)
 })
 
 test("branding colours apply everywhere, before the first paint, with no built-in teal glow", async ({ page }) => {

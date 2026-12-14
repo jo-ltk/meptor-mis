@@ -41,6 +41,8 @@ describe("proxy matcher: skipped (served without a function)", () => {
     "/site.webmanifest",
     "/_next/static/chunks/main.js",
     "/_next/image?url=%2Fimages%2Fa.png&w=640&q=75",
+    // Mascot animations: also shown on the signed-out 404 page.
+    "/lottie/laughing-cat.json",
   ])("%s", (url) => {
     expect(runs(url)).toBe(false)
   })

@@ -3,7 +3,8 @@
  * the verified identity (withOrganisationContext) and takes the organisation id from the verified membership, never from the client.
  * The organisation row is locked so two administrators acting at once cannot both pass the "last administrator" check.
  */
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, ne, notLike, sql } from "drizzle-orm"
+import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
 import { organisationInvitations, organisationMembers, user } from "@/db/schema"
 import { INVITATION_TTL_MS, invitationDisplayStatus, type OrgRole } from "@/lib/organisation-invitations"
@@ -18,7 +19,7 @@ export async function listTeam(tx: Tx, organisationId: string): Promise<{ member
     .select({ memberId: organisationMembers.id, userId: organisationMembers.userId, name: user.name, email: user.email, role: organisationMembers.role, banned: user.banned, joinedAt: organisationMembers.createdAt })
     .from(organisationMembers)
     .innerJoin(user, eq(organisationMembers.userId, user.id))
-    .where(eq(organisationMembers.organisationId, organisationId))
+    .where(and(eq(organisationMembers.organisationId, organisationId), notLike(user.email, PREVIEW_EMAIL_LIKE)))
     .orderBy(asc(user.name))
   const invitations = await tx
     .select({ id: organisationInvitations.id, email: organisationInvitations.email, role: organisationInvitations.role, status: organisationInvitations.status, expiresAt: organisationInvitations.expiresAt, createdAt: organisationInvitations.createdAt })

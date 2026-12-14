@@ -1,6 +1,7 @@
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { LEAD_TYPE_LABEL, LEAD_TYPES, PAID_PLATFORM_LABEL, type LeadType } from "@/lib/domain"
 import { first, type SearchParams } from "@/lib/period"
+import { AdSpendPanel } from "./ad-spend-panel"
 import { LeadModule } from "./lead-module"
 
 export type AdsPlatform = "meta" | "google"
@@ -31,7 +32,12 @@ export async function AdsModule({ platform, path, searchParams }: { platform: Ad
       platform={platform}
       searchParams={searchParams}
       path={path}
-      intro={<LinkTabs value={tab.value} label={`${PAID_PLATFORM_LABEL[platform]} lead types`} items={TABS.map((t) => ({ value: t.value, label: t.label, href: href(t.value) }))} />}
+      intro={
+        <>
+          <AdSpendPanel platform={platform} searchParams={searchParams} />
+          <LinkTabs value={tab.value} label={`${PAID_PLATFORM_LABEL[platform]} lead types`} items={TABS.map((t) => ({ value: t.value, label: t.label, href: href(t.value) }))} />
+        </>
+      }
     />
   )
 }

@@ -1,19 +1,17 @@
 "use server"
 
-import { and, eq, sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
-import { createHash, randomBytes } from "node:crypto"
 import { z } from "zod"
 import { getAuthDb } from "@/db"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { addMemberWithSignIn } from "@/lib/team/add-member"
 import { prepareActivation } from "@/lib/team/service"
 import * as s from "@/db/schema"
 import { friendlyError, runAction, type ActionResult } from "@/lib/api"
 import { audit } from "@/lib/audit"
-import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { getAuth } from "@/lib/auth"
-import { createOrganisationInvitation } from "@/lib/organisation-invitations"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { ROLES } from "@/lib/permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
@@ -26,54 +24,19 @@ const createSchema = z.object({
 })
 
 /**
- * "Add user": creates the sign-in (there is no public sign-up) AND a pending organisation invitation in one step. Membership and
- * role in the organisation only exist once the person accepts the invitation, exactly like any other invitee. Creating accounts
- * over the HTTP admin endpoint is refused (src/lib/admin-tenant-guard.ts), so this is the only path.
+ * "Add user": creates the sign-in with a temporary password AND adds the person to this organisation with the chosen role in one
+ * step, so they can sign in straight away. Creating accounts over the HTTP admin endpoint is still refused
+ * (src/lib/admin-tenant-guard.ts); this server action is the path.
  */
-export async function createUser(input: z.infer<typeof createSchema>): Promise<ActionResult<{ acceptUrl: string }>> {
+export async function createUser(input: z.infer<typeof createSchema>): Promise<ActionResult<{ userId: string }>> {
   try {
     const me = await requirePermission("users:manage")
     const v = createSchema.parse(input)
-    const email = v.email.toLowerCase()
-    // The session may not store an active organisation: resolve it (and require invitation rights) from the verified membership.
-    const { membership } = await requireOrganisationPermission("org:invitations:manage")
-    const organisationId = membership.organisationId
-    const rawToken = randomBytes(32).toString("hex")
-    // Database checks and the invitation run in one organisation-scoped transaction. The sign-in is created AFTER it commits: on the
-    // single-connection local database, calling Better Auth from inside an open transaction would wait on that transaction forever.
-    const invited = await withActiveOrganisationContext(me.id, organisationId, async (tx) => {
-      const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
-      if (exists) throw new PermissionError("A user with this email already exists.")
-      const [pending] = await tx
-        .select({ id: s.organisationInvitations.id })
-        .from(s.organisationInvitations)
-        .where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.email, email), eq(s.organisationInvitations.status, "pending"), sql`${s.organisationInvitations.expiresAt} > now()`))
-      if (pending) throw new PermissionError("An active invitation already exists for this email.")
-      await assertSeatAvailable(tx, me, organisationId)
-      const result = await createOrganisationInvitation(tx, {
-        organisationId,
-        invitedByUserId: me.id,
-        email,
-        role: v.role,
-        tokenHash: createHash("sha256").update(rawToken).digest("hex"),
-      })
-      if ("conflict" in result) throw new PermissionError(result.conflict)
-      return result.created
-    })
-    let userId: string
-    try {
-      // Server-side call without the request headers: the organisation administrator was already authorised above, and Better Auth would
-      // otherwise re-check the PLATFORM role, which an organisation administrator does not necessarily hold.
-      userId = (await getAuth().api.createUser({ body: { name: v.name, email, password: v.password, role: v.role } })).user.id
-    } catch (e) {
-      // No sign-in was created: do not leave a dangling invitation behind.
-      await withActiveOrganisationContext(me.id, organisationId, (tx) => tx.update(s.organisationInvitations).set({ status: "revoked" }).where(and(eq(s.organisationInvitations.id, invited.id), eq(s.organisationInvitations.organisationId, organisationId)))).catch(() => {})
-      throw e
-    }
-    await audit({ userId: me.id, userEmail: me.email, organisationId, action: "user.create", entity: "user", entityId: userId, details: { email, role: v.role, invitationId: invited.id } })
+    // The session may not store an active organisation: resolve it (and require member-management rights) from the verified membership.
+    const { membership } = await requireOrganisationPermission("org:members:manage")
+    const { userId } = await addMemberWithSignIn(me, membership.organisationId, { name: v.name, email: v.email, role: v.role, password: v.password })
     revalidatePath("/dashboard/admin/users")
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || ""
-    return { ok: true, data: { acceptUrl: `${baseUrl}/dashboard/invitations/accept?token=${rawToken}` } }
+    return { ok: true, data: { userId } }
   } catch (e) {
     return { ok: false, error: friendlyError(e) }
   }

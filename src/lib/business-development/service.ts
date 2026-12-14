@@ -1,5 +1,6 @@
 import "server-only"
-import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, gt, ilike, inArray, isNull, lt, lte, ne, notLike, or, sql, type SQL } from "drizzle-orm"
+import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -974,7 +975,7 @@ async function _workHistory(workOrderId: string, cursor?: string | null) {
 /** Active, non-banned Employee accounts (the only valid assignees). */
 async function _assignableEmployees() {
   await requirePermission("bd:view")
-  return getUserDb().select({ id: s.user.id, name: s.user.name }).from(s.user).where(and(eq(s.user.role, "employee"), sql`coalesce(${s.user.banned}, false) = false`)).orderBy(asc(s.user.name))
+  return getUserDb().select({ id: s.user.id, name: s.user.name }).from(s.user).where(and(eq(s.user.role, "employee"), sql`coalesce(${s.user.banned}, false) = false`, notLike(s.user.email, PREVIEW_EMAIL_LIKE))).orderBy(asc(s.user.name))
 }
 
 async function _companyPage(opts: { search?: string; page?: number; cursor?: string | null } = {}) {

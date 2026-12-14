@@ -4,7 +4,8 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
-import { count, eq } from "drizzle-orm"
+import { and, count, eq, notLike } from "drizzle-orm"
+import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import * as s from "@/db/schema"
 import { licenceEnforced } from "@/lib/licence/enforcement"
 import { entitlementsOf } from "@/lib/licence/model"
@@ -30,7 +31,7 @@ async function Content() {
   const { licence, events, members } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const licence = await readLicence(tx, active.organisationId)
     const events = licence ? await readLicenceEvents(tx, active.organisationId) : []
-    const [m] = await tx.select({ n: count() }).from(s.organisationMembers).where(eq(s.organisationMembers.organisationId, active.organisationId))
+    const [m] = await tx.select({ n: count() }).from(s.organisationMembers).innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId)).where(and(eq(s.organisationMembers.organisationId, active.organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
     return { licence, events, members: Number(m?.n ?? 0) }
   })
   const view: LicenceView | null = licence

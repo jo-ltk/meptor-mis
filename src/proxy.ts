@@ -54,6 +54,6 @@ export function proxy(request: NextRequest) {
  */
 export const config = {
   matcher: [
-    "/((?!$|index(?:\\.rsc$|\\.segments/)|(?:login|request-demo|get-started|start-demo|setup|api/auth|api/storage/local|api/webhooks/razorpay)(?:/|$|\\.rsc$|\\.segments/|\\.json$)|_next/static|_next/image|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff2?|ttf|otf|txt|xml|webmanifest|map)$).*)",
+    "/((?!$|index(?:\\.rsc$|\\.segments/)|(?:login|request-demo|get-started|start-demo|setup|api/auth|api/storage/local|api/webhooks/razorpay)(?:/|$|\\.rsc$|\\.segments/|\\.json$)|_next/static|_next/image|lottie/|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|bmp|woff2?|ttf|otf|txt|xml|webmanifest|map)$).*)",
   ],
 }

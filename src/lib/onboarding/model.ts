@@ -19,6 +19,7 @@ export const ONBOARDING_STEPS = [
   { key: "branding", title: "Branding" },
   { key: "modules", title: "Modules" },
   { key: "preferences", title: "Preferences" },
+  { key: "team", title: "Team" },
   { key: "review", title: "Review" },
 ] as const
 export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"]

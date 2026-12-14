@@ -78,7 +78,7 @@ const brandingForm = (input: unknown) => {
 }
 async function reachReview() {
   expect((await saveCompanyAction(COMPANY)).ok).toBe(true)
-  for (const n of [3, 4, 5]) expect((await advanceOnboardingAction(n)).ok, `step ${n}`).toBe(true)
+  for (const n of [3, 4, 5, 6]) expect((await advanceOnboardingAction(n)).ok, `step ${n}`).toBe(true)
 }
 
 beforeAll(async () => {
@@ -216,7 +216,7 @@ describe("starting, saving, resuming and completing", () => {
     expect((await completeOnboardingAction()).ok).toBe(false)
     expect((await readOnboarding(db, TEST_ORG_ID)).status).toBe("in_progress")
 
-    for (const n of [3, 4, 5]) await advanceOnboardingAction(n)
+    for (const n of [3, 4, 5, 6]) await advanceOnboardingAction(n)
     const done = await completeOnboardingAction()
     expect(done.ok).toBe(true)
     expect(await readOnboarding(db, TEST_ORG_ID)).toMatchObject({ status: "completed", completedBy: "ob-admin" })
@@ -307,7 +307,7 @@ describe("organisation isolation", () => {
 
     asOrg(ORG_B)
     await saveCompanyAction({ ...COMPANY, companyName: "Org B Ltd", timeZone: "Europe/London" })
-    for (const n of [3, 4, 5]) await advanceOnboardingAction(n)
+    for (const n of [3, 4, 5, 6]) await advanceOnboardingAction(n)
     await completeOnboardingAction()
     expect((await readOnboarding(db, ORG_B)).status).toBe("completed")
     expect((await readOnboarding(db, TEST_ORG_ID)).status).toBe("in_progress")

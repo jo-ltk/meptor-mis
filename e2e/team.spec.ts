@@ -62,18 +62,24 @@ test("Team page: add a person, filter, resend, revoke, role reference", async ({
   await fillStable(page, "#u-email", "pat-employee@example.com")
   await fillStable(page, "#u-pw", "Temp-password-4567!")
   await page.getByRole("button", { name: "Create user" }).click()
-  await expect(page.getByLabel("Invitation link")).toBeVisible({ timeout: 120_000 })
-  const link = await page.getByLabel("Invitation link").inputValue()
-  expect(link).toContain("/dashboard/invitations/accept?token=")
+  // "Add user" makes the person a member straight away (no invitation link).
+  await expect(page.getByRole("heading", { name: "User added" })).toBeVisible({ timeout: 120_000 })
   await page.getByRole("button", { name: "Done" }).click()
+  const member = page.getByRole("row", { name: /pat-employee@example.com/ })
+  await expect(member.getByText("Active")).toBeVisible()
 
-  const row = page.getByRole("row", { name: /pat-employee@example.com/ })
+  // Invitations (sent from the API / e-mail flow) can still be resent and revoked from the page.
+  const invited = await api(page, "/api/organisations/current/invitations", "POST", { email: "pat-invited@example.com", role: "employee" })
+  expect(invited.status).toBeLessThan(300)
+  const link = String(invited.body.acceptUrl)
+  await page.reload()
+  const row = page.getByRole("row", { name: /pat-invited@example.com/ })
   await expect(row).toBeVisible()
   await expect(row.getByText("Invited")).toBeVisible()
 
   await page.getByPlaceholder("Search by name or email…").fill("no-such-person")
   await expect(page.getByText("No records match these filters")).toBeVisible()
-  await page.getByPlaceholder("Search by name or email…").fill("pat-employee")
+  await page.getByPlaceholder("Search by name or email…").fill("pat-invited")
   await expect(row).toBeVisible()
 
   await row.getByRole("button", { name: /Actions for/ }).click()

@@ -247,24 +247,17 @@ test("User management UI under real roles: add, duplicate, role change, password
     await page.getByRole("button", { name: "Create user" }).click()
   }
   await add(ui.email)
-  // "Add user" creates the sign-in plus a pending invitation; there is no organisation membership until the invitation is accepted.
-  const link = page.locator("#u-link")
-  await expect(link).toBeVisible()
-  const acceptUrl = await link.inputValue()
-  const token = new URL(acceptUrl, ORIGIN).searchParams.get("token")
-  expect(token).toBeTruthy()
+  // "Add user" creates the sign-in AND the membership with the chosen role in one step: there is no invitation to accept.
+  await expect(page.getByRole("heading", { name: "User added" })).toBeVisible()
+  await expect(page.locator("#u-done-pw")).toHaveValue(ui.password)
   await page.getByRole("button", { name: "Done" }).click()
-  const inv = await owner`select i.role, i.status from organisation_invitations i where i.email=${ui.email}`
-  expect(inv).toHaveLength(1)
-  expect(inv[0]).toMatchObject({ role: "viewer", status: "pending" })
-  expect(await owner`select m.id from organisation_members m join "user" u on u.id = m.user_id where u.email=${ui.email}`).toHaveLength(0)
-  // The invitee signs in and accepts: that creates the membership with the invited role.
-  await logoutViaApi(page)
-  await login(page, { email: ui.email, password: ui.password })
-  const accepted = await page.request.post("/api/organisations/invitations/accept", { data: { token }, headers: { origin: ORIGIN } })
-  expect(accepted.ok(), "accept invitation").toBeTruthy()
+  expect(await owner`select i.id from organisation_invitations i where i.email=${ui.email}`).toHaveLength(0)
   const mem = await owner`select m.role from organisation_members m join "user" u on u.id = m.user_id where u.email=${ui.email}`
   expect(mem).toEqual([{ role: "viewer" }])
+  // The new person signs in straight away and lands in the organisation.
+  await logoutViaApi(page)
+  await login(page, { email: ui.email, password: ui.password })
+  await expect(page.getByText("Something went wrong")).toHaveCount(0)
   await logoutViaApi(page)
   await login(page, U.admin)
   await page.goto("/dashboard/admin/users")
