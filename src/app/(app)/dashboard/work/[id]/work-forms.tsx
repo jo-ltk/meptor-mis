@@ -1,6 +1,6 @@
 "use client"
 
-import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { addWorkNoteAction, createInvoiceAction, updateWorkAction, updateWorkOrderAction } from "../../business-development/actions"
 import { buttonClass } from "@/components/business-development/shared"
@@ -18,7 +18,7 @@ export function WorkStatusForm({ id, status, today }: { id:string; status:string
 }
 
 export function WorkNoteForm({ id }: { id:string }) {
-  return <ValidatedForm action={addWorkNoteAction} errorTitle="Progress note not saved" className="mb-4 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+  return <ValidatedForm action={addWorkNoteAction} resetOnSuccess errorTitle="Progress note not saved" className="mb-4 grid gap-x-4 gap-y-3 sm:grid-cols-2">
     <input type="hidden" name="workOrderId" value={id}/>
     <TextField name="note" label="Progress note" required maxLength={2000} className="sm:col-span-2"/>
     <SubmitButton className="sm:col-span-2">Add note</SubmitButton>
@@ -44,7 +44,7 @@ export function CreateInvoiceForm({ workOrderId, today, remaining, currency }: {
     <TextField name="invoiceNumber" label="Invoice number" required maxLength={80}/>
     <DateField name="invoiceDate" label="Invoice date" required defaultValue={today}/>
     <DateField name="dueDate" label="Due date"/>
-    <TextField name="amount" label={`Amount (blank invoices remaining ${remaining})`} inputMode="decimal" allow={/^\d*\.?\d{0,2}$/} validate={(v)=>!v||Number(v)>0?null:"Enter an amount above 0."} placeholder="Remaining amount" hint={`Currency: ${currency}`}/>
+    <TextField name="amount" label={`Amount (blank invoices remaining ${remaining})`} inputMode="decimal" allow={MONEY_TYPING} validate={(v)=>!v||moneyNumber(v)>0?null:"Enter an amount above 0."} placeholder="Remaining amount" hint={`Currency: ${currency}`}/>
     <SubmitButton className={`${buttonClass} sm:col-span-2`}>Issue invoice</SubmitButton>
   </ValidatedForm>
 }

@@ -16,3 +16,9 @@ export function phoneProblem(raw: string): string | null {
 }
 
 export const PHONE_TYPING = /^\+?[0-9\s().\-/]*$/
+
+// Business Development records use a stricter pattern than recruitment leads (no "/"), see phoneField in the BD service.
+export const BD_PHONE_TYPING = /^[0-9+()\-\s.]*$/
+export function bdPhoneProblem(raw: string): string | null {
+  return phoneProblem(raw) ?? (/[^0-9+()\-\s.]/.test(raw) ? "Use digits, spaces, +, ( ) and - only." : null)
+}

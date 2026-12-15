@@ -6,7 +6,7 @@
  * server action returns an error. Use it for every new or reworked create/edit form.
  */
 import { controlClass } from "@/components/ui/control"
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
 import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, type LucideIcon } from "lucide-react"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import {
@@ -35,6 +35,7 @@ export type Validator = (value: string, values: FormValues) => string | null | u
 export type FormActionResult = { error?: string; fields?: Record<string, string> } | void | undefined
 
 const SETTLE_MS = 450
+const NONE = "__none__"
 
 const CONTROL = controlClass
 
@@ -68,11 +69,17 @@ export function ValidatedForm({
   children,
   className,
   errorTitle = "Not saved",
+  beforeSubmit,
+  resetOnSuccess,
 }: {
   action: (form: FormData) => Promise<FormActionResult>
   children: ReactNode
   className?: string
   errorTitle?: string
+  /** Runs after validation passes; return false to cancel (for example a confirmation dialog). */
+  beforeSubmit?: (data: FormData) => boolean | Promise<boolean>
+  /** Clear the fields after a save that stays on the same page. */
+  resetOnSuccess?: boolean
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
@@ -81,6 +88,7 @@ export function ValidatedForm({
   const [formError, setFormError] = useState<string | null>(null)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
+  const [formKey, setFormKey] = useState(0)
 
   const setValue = useCallback((name: string, value: string) => setValues((v) => (v[name] === value ? v : { ...v, [name]: value })), [])
   const register = useCallback((name: string, check: () => string | null) => {
@@ -107,21 +115,35 @@ export function ValidatedForm({
     event.preventDefault()
     if (pending) return
     setSubmitted(true)
+    setFormError(null)
     const firstInvalid = [...checks.current].find(([, check]) => check())?.[0]
     if (firstInvalid) {
-      setFormError(null)
       focusField(firstInvalid)
+      return
+    }
+    // Plain controls that are not part of the kit (for example the quotation item rows) keep their native rules.
+    const plainInvalid = [...event.currentTarget.elements].find(
+      (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) && !el.closest("[data-form-field]") && !el.checkValidity()
+    )
+    if (plainInvalid) {
+      plainInvalid.reportValidity()
       return
     }
     const data = new FormData(event.currentTarget)
     startTransition(async () => {
+      if (beforeSubmit && !(await beforeSubmit(data))) return
       const result = await action(data)
+      setFormError(result?.error ?? null)
+      setServerErrors(result?.fields ?? {})
       if (result?.error || result?.fields) {
-        setFormError(result.error ?? null)
-        setServerErrors(result.fields ?? {})
         const first = Object.keys(result.fields ?? {})[0]
         if (first) focusField(first)
         else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+      } else if (resetOnSuccess) {
+        setValues({})
+        setSubmitted(false)
+        setFormKey((k) => k + 1)
       }
     })
   }
@@ -140,7 +162,7 @@ export function ValidatedForm({
             </div>
           </div>
         )}
-        {children}
+        <Fragment key={formKey}>{children}</Fragment>
       </form>
     </Ctx.Provider>
   )
@@ -151,9 +173,11 @@ type FieldRules = {
   required?: boolean
   requiredMessage?: string
   validate?: Validator
+  /** A problem decided outside the value, for example text typed into a date box that is not a date yet. */
+  extra?: string | null
 }
 
-function useValidatedField(name: string, initial: string, { label, required, requiredMessage, validate }: FieldRules) {
+function useValidatedField(name: string, initial: string, { label, required, requiredMessage, validate, extra }: FieldRules, sync?: string) {
   const form = useFormCtx()
   const [value, setLocal] = useState(initial)
   const [touched, setTouched] = useState(false)
@@ -162,7 +186,17 @@ function useValidatedField(name: string, initial: string, { label, required, req
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const { setValue, register, clearServerError } = form
 
-  const problem = (v: string, all: FormValues) => (!v.trim() ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(v, all) ?? null)
+  const problem = (v: string, all: FormValues) => (!v.trim() ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(v, all) ?? null) ?? extra ?? null
+
+  const [syncSeen, setSyncSeen] = useState(sync)
+  if (sync !== undefined && sync !== syncSeen) {
+    setSyncSeen(sync)
+    setLocal(sync)
+    setDirty(true)
+  }
+  useEffect(() => {
+    if (sync !== undefined) setValue(name, sync)
+  }, [sync, name, setValue])
   const error = problem(value, form.values)
   const latest = useRef(() => error)
   useEffect(() => {
@@ -244,9 +278,14 @@ export function TextField({
   className,
   allow,
   type = "text",
+  value: controlledValue,
+  onTextChange,
   ...input
 }: FieldRules & {
   name: string
+  id?: string
+  value?: string
+  onTextChange?: (value: string) => void
   defaultValue?: string
   hint?: ReactNode
   icon?: LucideIcon
@@ -259,7 +298,7 @@ export function TextField({
   autoFocus?: boolean
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
 }) {
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate })
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate }, controlledValue)
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <div className="relative">
@@ -272,6 +311,7 @@ export function TextField({
           onValueChange={(v, details) => {
             if (allow && !allow.test(v)) return details.cancel()
             f.change(v)
+            onTextChange?.(v)
           }}
           onBlur={f.blur}
           className={cn(CONTROL, icon && "ps-9", "pe-9")}
@@ -336,17 +376,21 @@ export function SelectField({
   hint,
   icon,
   className,
-}: FieldRules & { name: string; options: Option[]; placeholder?: string; defaultValue?: string; hint?: ReactNode; icon?: LucideIcon; className?: string }) {
+  emptyLabel = "Clear selection",
+}: FieldRules & { name: string; options: Option[]; placeholder?: string; defaultValue?: string; hint?: ReactNode; icon?: LucideIcon; className?: string; emptyLabel?: string }) {
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Choose a ${label.toLowerCase()}.`, validate })
+  const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
+  // An optional select must be able to go back to empty once something is chosen.
+  const list = !required && f.value && !known.some((o) => o.value === NONE) ? [{ value: NONE, label: emptyLabel }, ...known] : known
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <Select
         name={name}
         required={required}
         placeholder={placeholder}
-        items={options}
+        items={list}
         value={f.value || null}
-        onValueChange={(v) => f.change(typeof v === "string" ? v : "")}
+        onValueChange={(v) => f.change(typeof v === "string" && v !== NONE ? v : "")}
         onOpenChange={(open) => !open && f.blur()}
       >
         <SelectTrigger className={cn(CONTROL, "relative flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring data-open:ring-3 data-open:ring-ring/20", icon && "ps-9")}>
@@ -356,7 +400,7 @@ export function SelectField({
         </SelectTrigger>
         <SelectContent className={cn(POPUP, "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) overflow-y-auto p-1")}>
           {options.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing to choose yet.</p>}
-          {options.map((o) => (
+          {list.map((o) => (
             <SelectItem
               key={o.value}
               value={o.value}
@@ -388,7 +432,8 @@ export function DateField({
   hint,
   className,
 }: FieldRules & { name: string; defaultValue?: string; min?: string; max?: string; hint?: ReactNode; className?: string }) {
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`, validate })
+  const [draftBad, setDraftBad] = useState(false)
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`, validate, extra: draftBad ? "Enter a complete date, like 15/12/2026." : null })
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <DatePicker
@@ -399,12 +444,20 @@ export function DateField({
         max={max}
         value={f.value || null}
         onValueChange={(v) => {
+          setDraftBad(false)
           f.change(typeof v === "string" ? v : "")
           f.blur()
         }}
       >
         <div className="relative">
-          <DatePickerInput placeholder="dd/mm/yyyy" onBlur={f.blur} className={cn(CONTROL, "pe-11 tabular-nums")} />
+          <DatePickerInput
+            placeholder="dd/mm/yyyy"
+            onBlur={(e) => {
+              f.blur()
+              const input = e.currentTarget
+              setTimeout(() => setDraftBad(input.hasAttribute("data-invalid")), 0)
+            }}
+            className={cn(CONTROL, "pe-11 tabular-nums")} />
           <DatePickerTrigger aria-label={`Choose ${label.toLowerCase()} from a calendar`} className={cn(NAV_BUTTON, "absolute end-1.5 top-1/2 -translate-y-1/2 data-open:bg-accent data-open:text-primary")}>
             <CalendarIcon aria-hidden className="size-4" />
           </DatePickerTrigger>
@@ -492,6 +545,10 @@ export function SubmitButton({ children, pendingText = "Saving…", className }:
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+/** Amounts may be typed with thousands separators ("1,000.50"); the server strips them too. */
+export const MONEY_TYPING = /^[\d,]*\.?\d{0,2}$/
+export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
 
 export const validators = {
   email: ((v) => (EMAIL.test(v.trim()) ? null : "Enter a valid email address, like name@example.com.")) as Validator,

@@ -23,7 +23,7 @@ export function FollowUpForm({ enquiryId, today }: { enquiryId:string; today:str
   return <ValidatedForm action={addFollowUpAction} errorTitle="Follow-up not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
     <input type="hidden" name="enquiryId" value={enquiryId}/>
     <DateField name="actualDate" label="Actual date" required defaultValue={today} max={today}/>
-    <SelectField name="outcome" label="Outcome" options={FOLLOW_UP_OUTCOMES.map(value=>({value,label:value}))}/>
+    <SelectField name="outcome" label="Outcome" required options={FOLLOW_UP_OUTCOMES.map(value=>({value,label:value}))}/>
     <TextField name="nextAction" label="Next action" maxLength={500}/>
     <DateField name="scheduledDate" label="Schedule next action" min={today}/>
     <TextareaField name="notes" label="Notes" maxLength={4000} className="sm:col-span-2"/>

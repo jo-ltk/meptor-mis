@@ -23,7 +23,7 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
-import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
 
 export type IncomeRow = {
   id: string
@@ -138,7 +138,7 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
         <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate??""} />
         <SelectField name="incomeType" label="Type" options={typeOptions.map(t=>({value:t,label:INCOME_TYPE_LABEL[t]}))} defaultValue={record?.type??typeOptions[0]} />
         <SelectField name="status" label="Status" options={Object.entries(INCOME_STATUS_LABEL).map(([value,label])=>({value,label}))} defaultValue={record?.status??"proposed"} />
-        <TextField name="amount" label="Total amount" inputMode="decimal" allow={/^\d*\.?\d{0,2}$/} validate={(v)=>Number(v)>0?null:"Enter an amount above 0."} required defaultValue={String(record?.amount??"")} />
+        <TextField name="amount" label="Total amount" inputMode="decimal" allow={MONEY_TYPING} validate={(v)=>moneyNumber(v)>0?null:"Enter an amount above 0."} required defaultValue={String(record?.amount??"")} />
         <SelectField name="currency" label="Currency" options={currencies.map(value=>({value,label:value}))} defaultValue={record?.currency??currencies[0]} />
         <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate??""} />
         <TextField name="relatedExternalId" label="Related candidate/employer ID" maxLength={180} defaultValue={record?.related??""} className="sm:col-span-2" />

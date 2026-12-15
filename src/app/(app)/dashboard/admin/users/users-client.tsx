@@ -62,6 +62,8 @@ export function AddUserDialog() {
           if (!r.ok) return { error: r.error }
           toast.success(`${input.email} was added.`)
           setAdded({ email: input.email, password: input.password })
+          setPassword("")
+          setPasswordVersion((v) => v + 1)
         }} errorTitle="User not created" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           <TextField name="name" label="Full name" required validate={(v) => v.trim().length >= 2 ? null : "Enter a name."} defaultValue="" />
           <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />

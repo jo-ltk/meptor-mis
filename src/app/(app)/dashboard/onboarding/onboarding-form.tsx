@@ -7,9 +7,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { BrandedLoader } from "@/components/branding/branded-loader"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 
+function toSlug(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
+}
+
 export function OnboardingForm() {
   const router = useRouter()
   const [name, setName] = useState("")
+  const [slug, setSlug] = useState("")
+  const [slugTouched, setSlugTouched] = useState(false)
   const [created, setCreated] = useState(false)
 
   if (created) return <BrandedLoader message="Creating your workspace…" name={name.trim()} />
@@ -41,8 +47,8 @@ export function OnboardingForm() {
               return { error: "Network error while creating organisation." }
             }
           }} errorTitle="Organisation not created" className="grid gap-x-4 gap-y-3">
-            <TextField name="name" label="Organisation name" required validate={(v) => v.trim().length >= 2 ? null : "Enter at least 2 characters."} maxLength={100} placeholder="Acme Consulting" autoFocus />
-            <TextField name="slug" label="Organisation slug" required validate={(v) => /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(v) ? null : "Use lowercase letters, numbers, and hyphens; start and end with a letter or number."} allow={/^[a-z0-9-]*$/} maxLength={60} placeholder="acme-consulting" hint="Lowercase letters, numbers, and hyphens only. Must be unique." />
+            <TextField id="org-name" name="name" label="Organisation name" value={name} onTextChange={(v) => { setName(v); if (!slugTouched) setSlug(toSlug(v)) }} required validate={(v) => v.trim().length >= 2 ? null : "Enter at least 2 characters."} maxLength={100} placeholder="Acme Consulting" autoFocus />
+            <TextField id="org-slug" name="slug" label="Organisation slug" value={slug} onTextChange={(v) => { setSlug(v); setSlugTouched(true) }} required validate={(v) => /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(v) ? null : "Use lowercase letters, numbers, and hyphens; start and end with a letter or number."} allow={/^[a-z0-9-]*$/} maxLength={60} placeholder="acme-consulting" hint="Lowercase letters, numbers, and hyphens only. Must be unique." />
             <SubmitButton className="w-full">Create organisation</SubmitButton>
           </ValidatedForm>
         </CardContent>

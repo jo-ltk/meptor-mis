@@ -1,7 +1,7 @@
 "use client"
 
 import { CheckboxField, SubmitButton, TextField, TextareaField, ValidatedForm, validators } from "@/components/form/form-kit"
-import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
+import { BD_PHONE_TYPING, bdPhoneProblem } from "@/lib/phone"
 import { MailIcon, PhoneIcon } from "lucide-react"
 import { createCompanyAction } from "../business-development/actions"
 import { buttonClass } from "@/components/business-development/shared"
@@ -11,7 +11,7 @@ export function CompanyCreateForm({ initial }: { initial: Record<string, string>
     <TextField name="name" label="Company name" required maxLength={180} defaultValue={initial.name} autoFocus className="sm:col-span-2" />
     <TextField name="industry" label="Industry" maxLength={120} defaultValue={initial.industry} />
     <TextField name="contact" label="Contact person" maxLength={180} defaultValue={initial.contact} />
-    <TextField name="phone" label="Phone" type="tel" inputMode="tel" allow={PHONE_TYPING} validate={(v) => phoneProblem(v)} icon={PhoneIcon} maxLength={80} defaultValue={initial.phone} />
+    <TextField name="phone" label="Phone" type="tel" inputMode="tel" allow={BD_PHONE_TYPING} validate={bdPhoneProblem} icon={PhoneIcon} maxLength={40} defaultValue={initial.phone} />
     <TextField name="email" label="Email" type="email" inputMode="email" validate={validators.email} icon={MailIcon} maxLength={180} defaultValue={initial.email} />
     <TextField name="address" label="Address" maxLength={600} defaultValue={initial.address} className="sm:col-span-2" />
     <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={initial.notes} className="sm:col-span-2" />

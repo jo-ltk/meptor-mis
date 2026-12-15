@@ -5,6 +5,7 @@ import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, money, str, tab
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { workPage } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
+import { isPartEnabledFor } from "@/lib/modules/access"
 import { requireAreaPage } from "@/lib/session"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -17,7 +18,8 @@ async function Content({searchParams}:Props){
   const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-work-orders","bd:view")])
   const status=(WORK_STATUSES as readonly string[]).includes(str(sp.status))?str(sp.status):""
   const result=await workPage({status:status||undefined,cursor:str(sp.cursor)||undefined})
-  return <BdPage title="Work orders" subtitle="Work confirmed from accepted quotations" action={can(user.role,"bd:manage")?<BdAddAction href="/dashboard/quotations?intent=work">New work order</BdAddAction>:undefined}>
+  const canAdd=can(user.role,"bd:manage")&&await isPartEnabledFor(user,"bd-quotations")
+  return <BdPage title="Work orders" subtitle="Work confirmed from accepted quotations" action={canAdd?<BdAddAction href="/dashboard/quotations?intent=work">New work order</BdAddAction>:undefined}>
     {str(sp.intent)==="invoice"&&<BdIntentHint>To create an invoice, open the work order it is for and use <strong>Create invoice</strong>.</BdIntentHint>}
     <BdCard title="Work register">
       <form className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap" method="get"><select className={`${inputClass} min-w-0 max-w-xs`} name="status" aria-label="Status" defaultValue={status}><option value="">All statuses</option>{WORK_STATUSES.map((x)=><option key={x}>{x}</option>)}</select><button className={buttonClass}>Filter</button></form>
