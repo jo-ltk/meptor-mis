@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   ArchiveIcon,
   DatabaseIcon,
@@ -25,6 +25,9 @@ import {
   PaletteIcon,
   BlocksIcon,
   MessageSquareTextIcon,
+  ShieldCheckIcon,
+  PlugIcon,
+  CalendarClockIcon,
   ReceiptIcon,
   SettingsIcon,
   ShieldIcon,
@@ -62,7 +65,7 @@ import {
 import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
-import { navFor } from "@/lib/nav"
+import { ACCOUNT_NAV, navFor, navPathFor } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
 import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
 
@@ -75,6 +78,9 @@ export const ICONS: Record<string, LucideIcon> = {
   "briefcase-business": BriefcaseBusinessIcon,
   "building-2": Building2Icon,
   "message-square-text": MessageSquareTextIcon,
+  "shield-check": ShieldCheckIcon,
+  plug: PlugIcon,
+  "calendar-clock": CalendarClockIcon,
   "clipboard-check": ClipboardCheckIcon,
   receipt: ReceiptIcon,
   handshake: HandshakeIcon,
@@ -130,16 +136,17 @@ export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProp
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
 export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules, disabledParts }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[] }) {
   const NAV = navFor(profile, enabledModules, disabledParts)
-  const pathname = usePathname()
+  const pathname = navPathFor(usePathname(), useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
   const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))
-  const activeHref = NAV.flatMap((g) => g.items)
+  const activeHref = [...NAV, ACCOUNT_NAV].flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
   return (
     <>
-      {NAV.map((group) => {
-        const items = group.items.filter((i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role))
+      {[...NAV, ACCOUNT_NAV].map((group) => {
+        // The Account group is for everyone; other entries follow the role (and organisation) permission.
+        const items = group === ACCOUNT_NAV ? group.items : group.items.filter((i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role))
         if (!items.length) return null
         return (
           <SidebarGroup key={group.label}>

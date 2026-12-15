@@ -31,7 +31,7 @@ describe("recruitment-client navigation", () => {
 
   it("offers exactly the client modules in the agreed order", () => {
     const titles = items.map((i) => i.title)
-    expect(titles).toEqual(["Dashboard", "Weekly MIS", "Monthly MIS", "Candidate Leads", "Employer Leads", "Other HR Services", "Income Generation", "Meta Ads", "Google Ads", "Excel Imports", "Import history", "Reports and exports", "Organisation", "User management", "Settings", "Branding", "Modules", "Audit logs", "Archived records", "Backups"])
+    expect(titles).toEqual(["Dashboard", "Weekly MIS", "Monthly MIS", "Candidate Leads", "Employer Leads", "Other HR Services", "Income Generation", "Meta Ads", "Google Ads", "Excel Imports", "Import history", "Reports and exports", "Organisation", "User management", "Settings", "Branding", "Modules", "Integrations", "Audit logs", "Archived records", "Backups"])
   })
 
   it("hides the Business Development modules and Follow-ups from the client menu only", () => {

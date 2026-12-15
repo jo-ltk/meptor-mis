@@ -45,6 +45,7 @@ export const NAV: NavGroup[] = [
       { title: "BD dashboard", href: "/dashboard/business-development", icon: "briefcase-business", permission: "bd:view" },
       { title: "Companies", href: "/dashboard/companies", icon: "building-2", permission: "bd:view" },
       { title: "Enquiries", href: "/dashboard/enquiries", icon: "message-square-text", permission: "bd:view" },
+      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
       { title: "Quotations", href: "/dashboard/quotations", icon: "file-text", permission: "bd:view" },
       { title: "Work orders", href: "/dashboard/work", icon: "clipboard-check", permission: "bd:view" },
       { title: "Invoices", href: "/dashboard/invoices", icon: "receipt", permission: "bd:view" },
@@ -71,6 +72,7 @@ export const NAV: NavGroup[] = [
       { title: "Settings", href: "/dashboard/admin/settings", icon: "settings", permission: "settings:manage" },
       { title: "Branding", href: "/dashboard/admin/settings/branding", icon: "palette", permission: "settings:manage" },
       { title: "Modules", href: "/dashboard/admin/settings/modules", icon: "blocks", permission: "settings:manage" },
+      { title: "Integrations", href: "/dashboard/admin/integrations", icon: "plug", permission: "settings:manage" },
       { title: "Audit logs", href: "/dashboard/admin/audit", icon: "file-text", permission: "audit:view" },
       { title: "Archived records", href: "/dashboard/admin/archived", icon: "archive", permission: "records:archive" },
       { title: "Backups", href: "/dashboard/admin/backups", icon: "database", permission: "settings:manage" },
@@ -221,4 +223,16 @@ export function titleForPath(pathname: string): { group?: string; title: string 
       if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   return best ? { group: best.group, title: best.item.title } : { title: "Meptor MIS" }
+}
+
+/** Pages that are not menu entries but belong to one: the shared "add lead" page highlights the list it adds to. */
+export function navPathFor(pathname: string, leadType?: string | null): string {
+  if (pathname === "/dashboard/leads/new") return leadType === "hr_service" ? "/dashboard/hr-services" : "/dashboard/employers"
+  return pathname
+}
+
+/** Shown to every signed-in user at the end of the sidebar, whatever their role or modules: their own sign-in and 2FA settings. */
+export const ACCOUNT_NAV: NavGroup = {
+  label: "Account",
+  items: [{ title: "Account security", href: "/dashboard/account/security", icon: "shield-check", permission: "reports:view" }],
 }
