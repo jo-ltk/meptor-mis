@@ -64,6 +64,10 @@ export function useFormValues() {
   return useFormCtx().values
 }
 
+export function useServerError(name: string) {
+  return useFormCtx().serverErrors[name] ?? null
+}
+
 export function ValidatedForm({
   action,
   children,

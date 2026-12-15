@@ -117,7 +117,7 @@ export async function addWorkNoteAction(form: FormData): Promise<{ error?: strin
   const id=value(form,"workOrderId"), path=`/dashboard/work/${id}`
   const result=await runAction(()=>bd.addWorkNote(id,value(form,"note")))
   if(!result.ok) return { error: result.error }
-  revalidatePath(path); redirect(`${path}?saved=note`)
+  revalidatePath(path)
 }
 
 export async function createInvoiceAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {

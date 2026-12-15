@@ -34,7 +34,7 @@ export function AddUserDialog() {
   const [password, setPassword] = useState("")
   const [passwordVersion, setPasswordVersion] = useState(0)
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setAdded(null) }}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setAdded(null); setPassword(""); setPasswordVersion((v) => v + 1) } }}>
       <DialogTrigger render={<Button size="lg" />}>
         <UserPlusIcon />
         Add user
@@ -72,7 +72,7 @@ export function AddUserDialog() {
           <Button type="button" variant="outline" onClick={() => { setPassword(randomPassword()); setPasswordVersion((v) => v + 1) }}>Generate</Button>
           <DialogFooter className="sm:col-span-2"><SubmitButton>Create user</SubmitButton></DialogFooter>
         </ValidatedForm>}
-        {added&&<DialogFooter><Button type="button" onClick={() => { setOpen(false); setAdded(null) }}>Done</Button></DialogFooter>}
+        {added&&<DialogFooter><Button type="button" onClick={() => { setOpen(false); setAdded(null); setPassword(""); setPasswordVersion((v) => v + 1) }}>Done</Button></DialogFooter>}
       </DialogContent>
     </Dialog>
   )
