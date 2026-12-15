@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
+import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -72,20 +73,17 @@ function AliasChips({ aliases, onDelete }: { aliases: Alias[]; onDelete: (id: nu
 }
 
 function InlineAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (v: string) => Promise<boolean> }) {
-  const [v, setV] = useState("")
+  const [key, setKey] = useState(0)
   return (
-    <form
-      className="flex gap-1"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (v.trim() && (await onAdd(v))) setV("")
-      }}
-    >
-      <Input className="h-8 w-40 text-xs" placeholder={placeholder} value={v} onChange={(e) => setV(e.target.value)} />
-      <Button type="submit" size="icon-sm" variant="outline" aria-label="Add">
-        <PlusIcon />
-      </Button>
-    </form>
+    <ValidatedForm action={async (form) => {
+      const value = String(form.get("value") ?? "")
+      if (!value.trim()) return { error: "Enter a value." }
+      if (await onAdd(value)) { setKey((k) => k + 1); return }
+      return { error: "Could not add this value. Check it and try again." }
+    }} errorTitle="Value not added" className="flex items-end gap-1">
+      <TextField key={key} name="value" label={placeholder} placeholder={placeholder} defaultValue="" />
+      <SubmitButton className="h-9 w-9 shrink-0 px-2"><PlusIcon /><span className="sr-only">Add</span></SubmitButton>
+    </ValidatedForm>
   )
 }
 

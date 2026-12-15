@@ -9,15 +9,16 @@ import { OverdueBadge, overdueStrip } from "@/components/sdk/overdue-badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
-import { XIcon } from "lucide-react"
+import { BriefcaseIcon, ContactIcon, MailIcon, PhoneIcon, UserIcon, XIcon } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { EVENT_SOURCE_LABEL, type EventSource, type LeadType } from "@/lib/domain"
+import { EVENT_SOURCE_LABEL, HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES, type EventSource, type LeadType } from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
-import { EmployerStatusInputs, HrStatusInputs, LeadDateInputs } from "@/components/lead-form-fields"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
+import { DateField, FormSection, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, validators } from "@/components/form/form-kit"
+import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -51,7 +52,6 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
   const [open, setOpen] = useState<Opened | null>(null)
   const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
-  const [saving, setSaving] = useState(false)
   const [archiving, setArchiving] = useState(false)
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
@@ -271,25 +271,32 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                 {editable && (
                   <section aria-labelledby="lead-edit-heading" className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-6">
                     <h3 id="lead-edit-heading" className="text-label font-semibold">Edit this record</h3>
-                    <form id="lead-edit-form" onSubmit={async(e)=>{e.preventDefault();if(saving)return;setSaving(true);try{const result=await updateRecruitmentLead(new FormData(e.currentTarget));if(result.ok){toast.success("Record updated.");setOpen(null);router.refresh()}else toast.error(result.error)}finally{setSaving(false)}}} className="grid gap-3 sm:grid-cols-2">
+                    <ValidatedForm action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) return { error: result.error }; toast.success("Record updated."); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                       <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/><input type="hidden" name="version" value={detail.lead.version}/>
-                      <label className="grid gap-1">Name<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="name" required maxLength={180} defaultValue={detail.lead.name}/></label>
-                      <label className="grid gap-1">Enquiry date<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" type="date" name="enquiryDate" required defaultValue={detail.lead.enquiryDate}/></label>
-                      <label className="grid gap-1">Lead source<select className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="sourceId" defaultValue={detail.lead.sourceId ?? ""} required><option value="">Choose source</option>{detail.sources.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-                      <label className="grid gap-1">Current stage<select className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="stageId" defaultValue={detail.lead.stageId}>{detail.stages.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
-                      <label className="grid gap-1">Contact person<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="contactPerson" defaultValue={detail.lead.contactPerson ?? ""} maxLength={180}/></label>
-                      <label className="grid gap-1">Phone<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="phone" defaultValue={detail.lead.phone ?? ""} maxLength={80}/></label>
-                      <label className="grid gap-1">Email<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" type="email" name="email" defaultValue={detail.lead.email ?? ""} maxLength={254}/></label>
-                      <label className="grid gap-1">Location<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="location" defaultValue={detail.lead.location ?? ""} maxLength={180}/></label>
-                      {type === "candidate" && <label className="grid gap-1">Job role<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="jobRole" defaultValue={detail.lead.jobRole ?? ""} maxLength={180}/></label>}
-                      {type === "employer" && <><label className="grid gap-1">Positions required<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="positionsRequired" defaultValue={detail.lead.positionsRequired ?? ""} maxLength={100}/></label><label className="grid gap-1">Payment model<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="paymentModel" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/></label><label className="grid gap-1">Fee discussion<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="feeDiscussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/></label><EmployerStatusInputs recruitmentStatus={detail.lead.recruitmentStatus} placementStatus={detail.lead.placementStatus}/></>}
-                      {type === "hr_service" && <><label className="grid gap-1">Service type<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="serviceType" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/></label><label className="grid gap-1">Follow-up date<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" type="date" name="followUpDate" defaultValue={detail.lead.hr?.followUpDate ?? ""}/></label><HrStatusInputs values={detail.lead.hr}/></>}
-                      <label className="grid gap-1">Assigned to<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="assignedTo" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180}/></label>
-                      <label className="grid gap-1">Date of a stage change <span className="text-xs text-muted-foreground">(only if you change the stage; empty = today)</span><input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" type="date" name="stageDate"/></label>
-                      <LeadDateInputs type={type} values={detail.lead.dates}/>
-                      <label className="grid gap-1">Non-conversion reason<input className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-3" name="nonConversionReason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/></label>
-                      <label className="grid gap-1 sm:col-span-2">{type === "hr_service" ? "Remarks" : "Other / notes"}<textarea className="min-h-20 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2" name="notes" defaultValue={detail.lead.notes ?? ""} maxLength={4000}/></label>
-                    </form>
+                      <FormSection icon={UserIcon} title="Record" description="Core details and current pipeline position." className="sm:col-span-2">
+                        <TextField name="name" label="Name" required maxLength={180} defaultValue={detail.lead.name} autoFocus className="sm:col-span-2" />
+                        <DateField name="enquiryDate" label="Enquiry date" required defaultValue={detail.lead.enquiryDate} />
+                        <SelectField name="sourceId" label="Lead source" required options={detail.sources.map((x) => ({ value: String(x.id), label: x.name }))} defaultValue={String(detail.lead.sourceId ?? "")} placeholder="Choose source" />
+                        <SelectField name="stageId" label="Current stage" options={detail.stages.map((x) => ({ value: String(x.id), label: x.label }))} defaultValue={String(detail.lead.stageId ?? "")} placeholder="Choose stage" />
+                      </FormSection>
+                      <FormSection icon={ContactIcon} title="Contact" description="Contact details for this record." className="sm:col-span-2">
+                        <TextField name="contactPerson" label="Contact person" defaultValue={detail.lead.contactPerson ?? ""} maxLength={180} />
+                        <TextField name="phone" label="Phone" type="tel" inputMode="tel" allow={PHONE_TYPING} validate={(v) => phoneProblem(v)} icon={PhoneIcon} defaultValue={detail.lead.phone ?? ""} maxLength={80} />
+                        <TextField name="email" label="Email" type="email" inputMode="email" validate={validators.email} icon={MailIcon} defaultValue={detail.lead.email ?? ""} maxLength={254} />
+                        <TextField name="location" label="Location" defaultValue={detail.lead.location ?? ""} maxLength={180} />
+                        {type === "candidate" && <TextField name="jobRole" label="Job role" defaultValue={detail.lead.jobRole ?? ""} maxLength={180} />}
+                        {type === "employer" && <><TextField name="positionsRequired" label="Positions required" inputMode="numeric" allow={/^\d*$/} defaultValue={String(detail.lead.positionsRequired ?? "")} maxLength={100}/><TextField name="paymentModel" label="Payment model" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/><TextField name="feeDiscussion" label="Fee discussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/><TextField name="recruitmentStatus" label="Recruitment status" defaultValue={detail.lead.recruitmentStatus ?? ""} maxLength={200}/><TextField name="placementStatus" label="Placement status" defaultValue={detail.lead.placementStatus ?? ""} maxLength={200}/></>}
+                        {type === "hr_service" && <><TextField name="serviceType" label="Service type" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/><DateField name="followUpDate" label="Follow-up date" defaultValue={detail.lead.hr?.followUpDate ?? ""}/>{([["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES, detail.lead.hr?.consultationStatus], ["proposalAgreementStatus", "Proposal / agreement status", HR_PROPOSAL_AGREEMENT_STATUSES, detail.lead.hr?.proposalAgreementStatus], ["followUpStatus", "Follow-up status", HR_FOLLOW_UP_STATUSES, detail.lead.hr?.followUpStatus], ["conversionStatus", "Conversion status", HR_CONVERSION_STATUSES, detail.lead.hr?.conversionStatus]] as const).map(([name, label, values, current]) => <SelectField key={name} name={name} label={label} options={values.map((value) => ({ value, label: value }))} defaultValue={current ?? ""} placeholder="Not recorded" />)}<TextareaField name="commercialDetails" label="Commercial details" maxLength={2000} rows={2} defaultValue={detail.lead.hr?.commercialDetails ?? ""} className="sm:col-span-2" /></>}
+                        <TextField name="assignedTo" label="Assigned to" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180}/>
+                      </FormSection>
+                      <FormSection icon={BriefcaseIcon} title="Stage and notes" description="Record stage changes, milestones, and notes." className="sm:col-span-2">
+                        <DateField name="stageDate" label="Date of a stage change" />
+                        {LEAD_DATE_FIELDS[type].map((f) => <DateField key={f.key} name={`date_${f.key}`} label={`${f.label} date`} defaultValue={detail.lead.dates[f.key] ?? ""} />)}
+                        <TextField name="nonConversionReason" label="Non-conversion reason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/>
+                        <TextareaField name="notes" label={type === "hr_service" ? "Remarks" : "Other / notes"} defaultValue={detail.lead.notes ?? ""} maxLength={4000} rows={4} className="sm:col-span-2" />
+                      </FormSection>
+                      <SubmitButton className="sm:col-span-2">Save changes</SubmitButton>
+                    </ValidatedForm>
                   </section>
                 )}
               </div>
@@ -326,9 +333,6 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
               )}
               <div className="ms-auto flex gap-2">
                 <DialogClose render={<Button variant="outline" />}>{editable ? "Cancel" : "Close"}</DialogClose>
-                {editable && (
-                  <Button type="submit" form="lead-edit-form" disabled={saving} aria-busy={saving}>{saving ? "Saving…" : "Save changes"}</Button>
-                )}
               </div>
             </div>
           )}

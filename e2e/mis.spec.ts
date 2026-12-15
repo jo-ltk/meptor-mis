@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs"
 import crypto from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
+import { waitForHydration } from "./first-admin"
 
 test.describe.configure({ mode: "serial" })
 
@@ -19,6 +20,7 @@ const workbookDate = (iso:string) => new Date(`${iso}T00:00:00`).toLocaleDateStr
 
 async function login(page: Page, who: { email: string; password: string }) {
   await page.goto("/login")
+  await waitForHydration(page, "#email")
   await page.fill("#email", who.email)
   await page.fill("#password", who.password)
   await page.click("button[type=submit]")
@@ -50,7 +52,7 @@ test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, requ
   expect(csp).toContain("frame-ancestors 'none'")
   expect(csp).toContain("object-src 'none'")
   await page.goto("/dashboard/weekly")
-  await expect(page).toHaveURL(/\/login\?next=%2Fweekly/)
+  await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fweekly/)
   const r = await request.get("/api/template")
   expect(r.status()).toBe(401)
   const e = await request.get("/api/exports/weekly")
@@ -59,6 +61,7 @@ test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, requ
 
 test("one-time setup creates the first administrator, then locks itself", async ({ page }) => {
   await page.goto("/setup")
+  await waitForHydration(page, "#token")
   await page.fill("#token", "wrong-token")
   await page.fill("#name", "E2E Admin")
   await page.fill("#email", ADMIN.email)
@@ -92,13 +95,14 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   await page.getByRole("button",{name:"E2E Admin"}).click()
   await page.getByRole("menuitem",{name:"Sign out"}).click()
   await page.goto("/login")
+  await waitForHydration(page, "#email")
   await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
   await expect(page).toHaveURL(/\/login\/two-factor/)
   // Verify a recovery code through the authenticated Better Auth endpoint; this also proves single-use consumption and session creation.
   const recoveryResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", { data: { code: recovery }, headers: { origin: ORIGIN } })
   expect(recoveryResponse.status(), await recoveryResponse.text()).toBe(200)
   await page.goto("/dashboard")
-  await expect(page).toHaveURL(`${ORIGIN}/`)
+  await expect(page).toHaveURL(`${ORIGIN}/dashboard`)
   await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.getByRole("button",{name:"Rotate recovery codes"}).click()
@@ -109,6 +113,7 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
   await page.getByRole("button",{name:"E2E Admin"}).click()
   await page.getByRole("menuitem",{name:"Sign out"}).click()
   await page.goto("/login")
+  await waitForHydration(page, "#email")
   await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
   await expect(page).toHaveURL(/\/login\/two-factor/)
   const oldCodeResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:initialCodes[1]},headers:{origin:ORIGIN}})
@@ -137,12 +142,12 @@ async function ensureAdmin(page: Page) {
   await login(page, ADMIN)
   // The first administrator owns the organisation created during setup, so sign-in lands on the dashboard. A user without one is
   // redirected to /onboarding by the app itself; wait for whichever page the app chose instead of probing instantly.
-  await page.waitForURL((u) => u.pathname === "/" || u.pathname.startsWith("/dashboard/onboarding"), { timeout: 60_000 })
+  await page.waitForURL((u) => u.pathname === "/dashboard" || u.pathname.startsWith("/dashboard/onboarding"), { timeout: 60_000 })
   if (new URL(page.url()).pathname.startsWith("/dashboard/onboarding")) {
     await page.locator("#org-name").fill("E2E Default Org")
     await page.locator("#org-slug").fill("e2e-default-org")
     await page.getByRole("button", { name: /create organisation/i }).click()
-    await page.waitForURL("/", { timeout: 60_000 })
+    await page.waitForURL("/dashboard", { timeout: 60_000 })
   }
 }
 
@@ -159,21 +164,30 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await ensureAdmin(page)
   await page.goto("/dashboard/imports")
   await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
+  const importStamp = Date.now()
   const csv = [
     "Lead ID,Created On,Full Name,Mobile,Lead Source,Status",
-    `E1,${isoDaysAgo(3)},Asha (E2E),9000000001,Google,Contacted`,
-    `E2,${isoDaysAgo(2)},Ravi (E2E),9000000002,Facebook,Waiting room`,
-    `E3,${isoDaysAgo(1)},Meera (E2E),9000000003,Instagram,New Enquiry`,
-    `E4,31/02/2026,Bad Date (E2E),9000000004,Google,Contacted`,
+    `E1-${importStamp},${isoDaysAgo(3)},Asha (E2E) ${importStamp},900${String(importStamp).slice(-7)},Google,Contacted`,
+    `E2-${importStamp},${isoDaysAgo(2)},Ravi (E2E) ${importStamp},901${String(importStamp).slice(-7)},Facebook,Completely Unknown E2E Stage`,
+    `E3-${importStamp},${isoDaysAgo(1)},Meera (E2E) ${importStamp},902${String(importStamp).slice(-7)},Instagram,New Enquiry`,
+    `E4-${importStamp},31/02/2026,Bad Date (E2E) ${importStamp},903${String(importStamp).slice(-7)},Google,Contacted`,
   ].join("\n")
   await page.setInputFiles("#file", { name: "crm-export.csv", mimeType: "text/csv", buffer: Buffer.from(csv) })
   await expect(page.getByRole("button", { name: "Check the data" })).toBeVisible()
   // Auto-matched columns
   await expect(page.getByRole("combobox", { name: "Column for Candidate name" })).toHaveText(/Full Name/)
+  await expect(page.getByRole("combobox", { name: "Column for Current stage" })).toHaveText(/Status/)
+  console.log("import map", await page.locator("[role=combobox]").allInnerTexts())
   await page.getByRole("button", { name: "Check the data" }).click()
+  console.log("review snapshot", (await page.locator("main").innerText()).slice(-1800))
+  const newTab = page.getByRole("tab", { name: /^New \(/ })
+  if (await newTab.count()) {
+    await newTab.click()
+    console.log("new staged rows", await page.locator("table").innerText())
+  }
 
   await expect(page.getByText("Values we do not recognise")).toBeVisible()
-  await expect(page.getByText('"Waiting room"', { exact: true })).toBeVisible()
+  await expect(page.getByText('"Completely Unknown E2E Stage"', { exact: true })).toBeVisible()
   // The stage select uses Base UI. Use keyboard navigation for reliable selection.
   const unknownCard = page.locator("[data-slot=card]").filter({ hasText: "Values we do not recognise" })
   const trigger = unknownCard.locator("[data-slot=select-trigger]").first()
@@ -201,12 +215,12 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
 
   await page.goto("/dashboard/candidates?period=last_12_months")
-  await expect(page.getByText("Asha (E2E)")).toBeVisible()
+  await expect(page.getByText(`Asha (E2E) ${importStamp}`)).toBeVisible()
   await page.goto("/dashboard/imports/history")
   const originalFile = page.getByRole("link", { name: "crm-export.csv" })
   await expect(originalFile).toBeVisible()
   const batchUrl = await originalFile.getAttribute("href")
-  expect(batchUrl).toMatch(/^\/imports\/[0-9a-f-]+$/)
+  expect(batchUrl).toMatch(/^\/dashboard\/imports\/[0-9a-f-]+$/)
   await page.goto(batchUrl!)
   const originalLink = page.getByRole("button", { name: "Original file" })
   await expect(originalLink).toBeVisible()
@@ -336,7 +350,7 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
 
   for (const path of ["/dashboard/imports", "/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/audit"]) {
     await page.goto(path)
-    await expect(page).toHaveURL(/\/\?denied=1/)
+    await expect(page).toHaveURL(/\/dashboard\?denied=1/)
   }
   await expect(page.getByText("Your role does not have access to that page.")).toBeVisible()
 

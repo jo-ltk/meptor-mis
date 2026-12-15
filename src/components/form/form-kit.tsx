@@ -1,0 +1,560 @@
+"use client"
+
+/**
+ * Shared form kit on ui-sdk primitives, styled with Meptor tokens. Fields validate while the user types (after a
+ * short pause), at once on blur, and all together on submit; the form stays on screen with its values when the
+ * server action returns an error. Use it for every new or reworked create/edit form.
+ */
+import { controlClass } from "@/components/ui/control"
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
+import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, type LucideIcon } from "lucide-react"
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
+import {
+  CalendarDay,
+  CalendarGrid,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrevious,
+  CalendarWeekday,
+  CalendarWeekdays,
+  CalendarWeeks,
+  DatePicker,
+  DatePickerContent,
+  DatePickerInput,
+  DatePickerTrigger,
+} from "@ui-sdk/react/date-picker"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
+import { Textarea } from "@ui-sdk/react/textarea"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+
+export type FormValues = Record<string, string>
+export type Validator = (value: string, values: FormValues) => string | null | undefined
+export type FormActionResult = { error?: string; fields?: Record<string, string> } | void | undefined
+
+const SETTLE_MS = 450
+const NONE = "__none__"
+
+const CONTROL = controlClass
+
+const POPUP =
+  "z-50 rounded-xl border border-border bg-popover text-popover-foreground shadow-pop origin-(--transform-origin) transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
+
+type FormCtx = {
+  values: FormValues
+  setValue: (name: string, value: string) => void
+  register: (name: string, check: () => string | null) => () => void
+  submitted: boolean
+  pending: boolean
+  serverErrors: Record<string, string>
+  clearServerError: (name: string) => void
+}
+
+const Ctx = createContext<FormCtx | null>(null)
+
+function useFormCtx() {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error("Form fields must be inside <ValidatedForm>.")
+  return ctx
+}
+
+export function useFormValues() {
+  return useFormCtx().values
+}
+
+export function useServerError(name: string) {
+  return useFormCtx().serverErrors[name] ?? null
+}
+
+export function ValidatedForm({
+  action,
+  children,
+  className,
+  errorTitle = "Not saved",
+  beforeSubmit,
+  resetOnSuccess,
+}: {
+  action: (form: FormData) => Promise<FormActionResult>
+  children: ReactNode
+  className?: string
+  errorTitle?: string
+  /** Runs after validation passes; return false to cancel (for example a confirmation dialog). */
+  beforeSubmit?: (data: FormData) => boolean | Promise<boolean>
+  /** Clear the fields after a save that stays on the same page. */
+  resetOnSuccess?: boolean
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const checks = useRef(new Map<string, () => string | null>())
+  const [values, setValues] = useState<FormValues>({})
+  const [submitted, setSubmitted] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
+  const [pending, startTransition] = useTransition()
+  const [formKey, setFormKey] = useState(0)
+
+  const setValue = useCallback((name: string, value: string) => setValues((v) => (v[name] === value ? v : { ...v, [name]: value })), [])
+  const register = useCallback((name: string, check: () => string | null) => {
+    checks.current.set(name, check)
+    return () => void checks.current.delete(name)
+  }, [])
+  const clearServerError = useCallback(
+    (name: string) => setServerErrors((e) => {
+      if (!(name in e)) return e
+      const rest = { ...e }
+      delete rest[name]
+      return rest
+    }),
+    []
+  )
+
+  const focusField = (name: string) => {
+    const el = formRef.current?.querySelector<HTMLElement>(`[data-form-field="${CSS.escape(name)}"] :is(input:not([type=hidden]),textarea,button)`)
+    el?.focus()
+    el?.scrollIntoView({ block: "center", behavior: "smooth" })
+  }
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (pending) return
+    setSubmitted(true)
+    setFormError(null)
+    const firstInvalid = [...checks.current].find(([, check]) => check())?.[0]
+    if (firstInvalid) {
+      focusField(firstInvalid)
+      return
+    }
+    // Plain controls that are not part of the kit (for example the quotation item rows) keep their native rules.
+    const plainInvalid = [...event.currentTarget.elements].find(
+      (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) && !el.closest("[data-form-field]") && !el.checkValidity()
+    )
+    if (plainInvalid) {
+      plainInvalid.reportValidity()
+      return
+    }
+    const data = new FormData(event.currentTarget)
+    startTransition(async () => {
+      if (beforeSubmit && !(await beforeSubmit(data))) return
+      const result = await action(data)
+      setFormError(result?.error ?? null)
+      setServerErrors(result?.fields ?? {})
+      if (result?.error || result?.fields) {
+        const first = Object.keys(result.fields ?? {})[0]
+        if (first) focusField(first)
+        else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+      } else if (resetOnSuccess) {
+        setValues({})
+        setSubmitted(false)
+        setFormKey((k) => k + 1)
+      }
+    })
+  }
+
+  const ctx = useMemo<FormCtx>(() => ({ values, setValue, register, submitted, pending, serverErrors, clearServerError }), [values, setValue, register, submitted, pending, serverErrors, clearServerError])
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={pending} className={cn("min-w-0", className)}>
+        {formError && (
+          <div role="alert" className="col-span-full flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+            <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+            <div className="grid gap-0.5">
+              <p className="font-medium text-destructive">{errorTitle}</p>
+              <p className="text-foreground/90">{formError}</p>
+            </div>
+          </div>
+        )}
+        <Fragment key={formKey}>{children}</Fragment>
+      </form>
+    </Ctx.Provider>
+  )
+}
+
+type FieldRules = {
+  label: string
+  required?: boolean
+  requiredMessage?: string
+  validate?: Validator
+  /** A problem decided outside the value, for example text typed into a date box that is not a date yet. */
+  extra?: string | null
+}
+
+function useValidatedField(name: string, initial: string, { label, required, requiredMessage, validate, extra }: FieldRules, sync?: string) {
+  const form = useFormCtx()
+  const [value, setLocal] = useState(initial)
+  const [touched, setTouched] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [settled, setSettled] = useState(true)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const { setValue, register, clearServerError } = form
+
+  const problem = (v: string, all: FormValues) => (!v.trim() ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(v, all) ?? null) ?? extra ?? null
+
+  const [syncSeen, setSyncSeen] = useState(sync)
+  if (sync !== undefined && sync !== syncSeen) {
+    setSyncSeen(sync)
+    setLocal(sync)
+    setDirty(true)
+  }
+  useEffect(() => {
+    if (sync !== undefined) setValue(name, sync)
+  }, [sync, name, setValue])
+  const error = problem(value, form.values)
+  const latest = useRef(() => error)
+  useEffect(() => {
+    latest.current = () => problem(value, form.values)
+  })
+
+  useEffect(() => setValue(name, initial), [name, initial, setValue])
+  useEffect(() => register(name, () => latest.current()), [name, register])
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const change = (v: string) => {
+    setLocal(v)
+    setValue(name, v)
+    setDirty(true)
+    clearServerError(name)
+    setSettled(false)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setSettled(true), SETTLE_MS)
+  }
+
+  const visible = form.serverErrors[name] ?? (error && (form.submitted || touched || (dirty && settled)) ? error : null)
+  return { value, change, blur: () => setTouched(true), error: visible, ok: !error && dirty && settled && !!value.trim() }
+}
+
+type ShellProps = {
+  name: string
+  label: string
+  required?: boolean
+  hint?: ReactNode
+  aside?: ReactNode
+  error: string | null
+  className?: string
+  children: ReactNode
+}
+
+function FieldShell({ name, label, required, hint, aside, error, className, children }: ShellProps) {
+  return (
+    <Field name={name} invalid={!!error} data-form-field={name} className={cn("group/field grid min-w-0 content-start gap-1.5", className)}>
+      <div className="flex min-h-5 items-baseline justify-between gap-2">
+        <FieldLabel className="text-label text-foreground">
+          {label}
+          {required && <span aria-hidden className="ms-0.5 text-destructive">*</span>}
+        </FieldLabel>
+        {aside ?? (!required && <span className="text-caption text-muted-foreground">Optional</span>)}
+      </div>
+      {children}
+      <div className="min-h-4">
+        {error ? (
+          <FieldError match className="flex items-start gap-1 text-caption text-destructive animate-in fade-in-0 slide-in-from-top-0.5">
+            <AlertCircleIcon aria-hidden className="mt-px size-3.5 shrink-0" />
+            <span>{error}</span>
+          </FieldError>
+        ) : hint ? (
+          <FieldDescription className="text-caption text-muted-foreground">{hint}</FieldDescription>
+        ) : null}
+      </div>
+    </Field>
+  )
+}
+
+function Adornment({ icon: Icon, ok }: { icon?: LucideIcon; ok?: boolean }) {
+  return (
+    <>
+      {Icon && <Icon aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/field:text-primary" />}
+      {ok && <CheckIcon aria-hidden className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-primary" />}
+    </>
+  )
+}
+
+export function TextField({
+  name,
+  label,
+  required,
+  requiredMessage,
+  validate,
+  defaultValue = "",
+  hint,
+  icon,
+  className,
+  allow,
+  type = "text",
+  value: controlledValue,
+  onTextChange,
+  ...input
+}: FieldRules & {
+  name: string
+  id?: string
+  value?: string
+  onTextChange?: (value: string) => void
+  defaultValue?: string
+  hint?: ReactNode
+  icon?: LucideIcon
+  className?: string
+  allow?: RegExp
+  type?: "text" | "email" | "tel" | "url"
+  placeholder?: string
+  maxLength?: number
+  autoComplete?: string
+  autoFocus?: boolean
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
+}) {
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate }, controlledValue)
+  return (
+    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+      <div className="relative">
+        <Input
+          {...input}
+          type={type}
+          name={name}
+          required={required}
+          value={f.value}
+          onValueChange={(v, details) => {
+            if (allow && !allow.test(v)) return details.cancel()
+            f.change(v)
+            onTextChange?.(v)
+          }}
+          onBlur={f.blur}
+          className={cn(CONTROL, icon && "ps-9", "pe-9")}
+        />
+        <Adornment icon={icon} ok={f.ok} />
+      </div>
+    </FieldShell>
+  )
+}
+
+export function TextareaField({
+  name,
+  label,
+  required,
+  requiredMessage,
+  validate,
+  defaultValue = "",
+  hint,
+  className,
+  maxLength,
+  rows = 4,
+  placeholder,
+}: FieldRules & { name: string; defaultValue?: string; hint?: ReactNode; className?: string; maxLength?: number; rows?: number; placeholder?: string }) {
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate })
+  const near = maxLength && f.value.length > maxLength * 0.9
+  return (
+    <FieldShell
+      name={name}
+      label={label}
+      required={required}
+      hint={hint}
+      error={f.error}
+      className={className}
+      aside={maxLength ? <span className={cn("text-caption tabular-nums text-muted-foreground", near && "text-destructive")}>{f.value.length} / {maxLength}</span> : undefined}
+    >
+      <Textarea
+        name={name}
+        required={required}
+        rows={rows}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        value={f.value}
+        onValueChange={f.change}
+        onBlur={f.blur}
+        className={cn(CONTROL, "h-auto min-h-24 resize-y py-2.5 leading-relaxed sm:h-auto")}
+      />
+    </FieldShell>
+  )
+}
+
+export type Option = { value: string; label: string }
+
+export function SelectField({
+  name,
+  label,
+  required,
+  requiredMessage,
+  validate,
+  options,
+  placeholder = "Select…",
+  defaultValue = "",
+  hint,
+  icon,
+  className,
+  emptyLabel = "Clear selection",
+}: FieldRules & { name: string; options: Option[]; placeholder?: string; defaultValue?: string; hint?: ReactNode; icon?: LucideIcon; className?: string; emptyLabel?: string }) {
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Choose a ${label.toLowerCase()}.`, validate })
+  const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
+  // An optional select must be able to go back to empty once something is chosen.
+  const list = !required && f.value && !known.some((o) => o.value === NONE) ? [{ value: NONE, label: emptyLabel }, ...known] : known
+  return (
+    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+      <Select
+        name={name}
+        required={required}
+        placeholder={placeholder}
+        items={list}
+        value={f.value || null}
+        onValueChange={(v) => f.change(typeof v === "string" && v !== NONE ? v : "")}
+        onOpenChange={(open) => !open && f.blur()}
+      >
+        <SelectTrigger className={cn(CONTROL, "relative flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring data-open:ring-3 data-open:ring-ring/20", icon && "ps-9")}>
+          {icon && <Adornment icon={icon} />}
+          <SelectValue className="truncate data-placeholder:text-muted-foreground/70" />
+          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform in-data-open:rotate-180" />
+        </SelectTrigger>
+        <SelectContent className={cn(POPUP, "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) overflow-y-auto p-1")}>
+          {options.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing to choose yet.</p>}
+          {list.map((o) => (
+            <SelectItem
+              key={o.value}
+              value={o.value}
+              className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none select-none data-highlighted:bg-accent data-selected:font-medium"
+            >
+              <SelectItemText>{o.label}</SelectItemText>
+              <SelectItemIndicator>
+                <CheckIcon aria-hidden className="size-4 text-primary" />
+              </SelectItemIndicator>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldShell>
+  )
+}
+
+const NAV_BUTTON = "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
+export function DateField({
+  name,
+  label,
+  required,
+  requiredMessage,
+  validate,
+  defaultValue = "",
+  min,
+  max,
+  hint,
+  className,
+}: FieldRules & { name: string; defaultValue?: string; min?: string; max?: string; hint?: ReactNode; className?: string }) {
+  const [draftBad, setDraftBad] = useState(false)
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`, validate, extra: draftBad ? "Enter a complete date, like 15/12/2026." : null })
+  return (
+    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+      <DatePicker
+        name={name}
+        required={required}
+        locale="en-IN"
+        min={min}
+        max={max}
+        value={f.value || null}
+        onValueChange={(v) => {
+          setDraftBad(false)
+          f.change(typeof v === "string" ? v : "")
+          f.blur()
+        }}
+      >
+        <div className="relative">
+          <DatePickerInput
+            placeholder="dd/mm/yyyy"
+            onBlur={(e) => {
+              f.blur()
+              const input = e.currentTarget
+              setTimeout(() => setDraftBad(input.hasAttribute("data-invalid")), 0)
+            }}
+            className={cn(CONTROL, "pe-11 tabular-nums")} />
+          <DatePickerTrigger aria-label={`Choose ${label.toLowerCase()} from a calendar`} className={cn(NAV_BUTTON, "absolute end-1.5 top-1/2 -translate-y-1/2 data-open:bg-accent data-open:text-primary")}>
+            <CalendarIcon aria-hidden className="size-4" />
+          </DatePickerTrigger>
+        </div>
+        <DatePickerContent className={cn(POPUP, "m-0 p-3")}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <CalendarPrevious className={NAV_BUTTON}>
+              <ChevronLeftIcon aria-hidden className="size-4" />
+            </CalendarPrevious>
+            <CalendarHeading className="text-sm font-semibold" />
+            <CalendarNext className={NAV_BUTTON}>
+              <ChevronRightIcon aria-hidden className="size-4" />
+            </CalendarNext>
+          </div>
+          <CalendarGrid className="border-collapse">
+            <CalendarWeekdays>{(index) => <CalendarWeekday index={index} className="size-9 p-0 text-center align-middle text-caption font-medium text-muted-foreground" />}</CalendarWeekdays>
+            <CalendarWeeks>
+              {(cell) => (
+                <CalendarDay
+                  value={cell.date}
+                  className="size-9 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-today:font-semibold data-today:text-primary data-outside:text-muted-foreground/50 data-selected:bg-primary data-selected:text-primary-foreground data-disabled:pointer-events-none data-disabled:opacity-30"
+                />
+              )}
+            </CalendarWeeks>
+          </CalendarGrid>
+        </DatePickerContent>
+      </DatePicker>
+    </FieldShell>
+  )
+}
+
+export function CheckboxField({ name, value = "yes", children, highlight, className }: { name: string; value?: string; children: ReactNode; highlight?: boolean; className?: string }) {
+  const id = useId()
+  return (
+    <label
+      htmlFor={id}
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-lg border border-transparent p-2 text-sm leading-snug transition-colors hover:bg-accent/60",
+        highlight && "border-destructive/40 bg-destructive/5",
+        className
+      )}
+    >
+      <Checkbox
+        id={id}
+        name={name}
+        value={value}
+        className="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-[5px] border border-input bg-input-background transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground"
+      >
+        <CheckboxIndicator>
+          <CheckIcon aria-hidden className="size-3.5" strokeWidth={3} />
+        </CheckboxIndicator>
+      </Checkbox>
+      <span>{children}</span>
+    </label>
+  )
+}
+
+export function FormSection({ title, description, icon: Icon, children, className }: { title: string; description?: ReactNode; icon?: LucideIcon; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn("rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-6", className)}>
+      <header className="mb-5 flex items-start gap-3">
+        {Icon && (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon aria-hidden className="size-4.5" />
+          </span>
+        )}
+        <div className="grid gap-0.5">
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
+      </header>
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">{children}</div>
+    </section>
+  )
+}
+
+export function SubmitButton({ children, pendingText = "Saving…", className }: { children: ReactNode; pendingText?: string; className?: string }) {
+  const { pending } = useFormCtx()
+  return (
+    <Button type="submit" size="lg" disabled={pending} aria-busy={pending} className={className}>
+      {pending && <Loader2Icon aria-hidden className="animate-spin" />}
+      {pending ? pendingText : children}
+    </Button>
+  )
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+/** Amounts may be typed with thousands separators ("1,000.50"); the server strips them too. */
+export const MONEY_TYPING = /^[\d,]*\.?\d{0,2}$/
+export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
+
+export const validators = {
+  email: ((v) => (EMAIL.test(v.trim()) ? null : "Enter a valid email address, like name@example.com.")) as Validator,
+  maxLength: (max: number): Validator => (v) => (v.length > max ? `Keep it under ${max} characters.` : null),
+}

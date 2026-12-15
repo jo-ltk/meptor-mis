@@ -2,13 +2,12 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
-import { BdCard, BdError, BdPage, buttonClass, inputClass, labelClass, money, str } from "@/components/business-development/shared"
-import { SubmitButton } from "@/components/business-development/form-controls"
+import { BdCard, BdError, BdPage, buttonClass, inputClass, money, str } from "@/components/business-development/shared"
 import { companyDetail, invoicePage, listCompanies } from "@/lib/business-development/service"
 import { getSettings } from "@/lib/settings"
 import { requireAreaPage } from "@/lib/session"
-import { createPaymentAction } from "../../business-development/actions"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { PaymentForm } from "./payment-form"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"})
@@ -34,21 +33,7 @@ async function Content({searchParams}:Props){
   const [detail,invoices]=await Promise.all([companyDetail(companyId),invoicePage({companyId,status:"Unpaid"})])
   if(!detail) return <BdPage title="Record payment"><BdError message="Company not found."/></BdPage>
   return <BdPage title="Record payment" subtitle={`${detail.company.name} · only allocated amounts count as collected income`}>
-    <BdError message={str(sp.error)||undefined}/>
-    <BdCard title="Payment details"><form action={createPaymentAction} className="grid gap-4 lg:grid-cols-2">
-      <input type="hidden" name="idempotencyKey" value={crypto.randomUUID()}/>
-      <input type="hidden" name="companyId" value={companyId}/>
-      <label className={labelClass}>Payment received date<input className={inputClass} type="date" name="paymentDate" required defaultValue={today()} max={today()}/></label>
-      <label className={labelClass}>Amount<input className={inputClass} name="amount" inputMode="decimal" placeholder="0.00" required pattern="[0-9,]+(\.[0-9]{1,2})?" title="A positive amount with up to two decimals"/></label>
-      <label className={labelClass}>Currency<select className={inputClass} name="currency" defaultValue={settings.baseCurrency}>{settings.currencies.map((c)=><option key={c}>{c}</option>)}</select></label>
-      <label className={labelClass}>Method<input className={inputClass} name="method" placeholder="Bank transfer, UPI, cheque" maxLength={80}/></label>
-      <label className={labelClass}>Reference<input className={inputClass} name="reference" placeholder="Unique per company" maxLength={120}/></label>
-      <label className={labelClass}>Notes<textarea className={`${inputClass} min-h-16 py-2`} name="notes" maxLength={4000}/></label>
-      <div className="grid gap-3 lg:col-span-2"><h2 className="font-semibold">Allocate to invoices (optional)</h2><p className="text-sm text-muted-foreground">Only this company&apos;s unpaid invoices are listed. Allocations must match the payment currency and cannot exceed the payment or an invoice&apos;s outstanding balance. Unallocated amounts can be applied later from the Payments register.</p>
-        {invoices.rows.length?Array.from({length:Math.min(4,invoices.rows.length)},(_,i)=><div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(120px,1fr)]" key={i}><label className={labelClass}>Invoice {i+1}<select className={inputClass} name="invoiceId" defaultValue={i===0&&preselect?preselect:""}><option value="">Unallocated</option>{invoices.rows.map((x)=><option key={x.invoice.id} value={x.invoice.id}>{x.invoice.invoiceNumber} · {x.invoice.currency} · outstanding {money(x.outstandingMinor,x.invoice.currency)}</option>)}</select></label><label className={labelClass}>Allocation amount<input className={inputClass} name="allocationAmount" inputMode="decimal" placeholder="0.00"/></label></div>):<p className="text-sm text-muted-foreground">This company has no unpaid invoices; the payment will be recorded as unapplied.</p>}
-      </div>
-      <SubmitButton className={`${buttonClass} lg:col-span-2`} pendingText="Recording…">Record payment</SubmitButton>
-    </form></BdCard>
+    <BdCard title="Payment details"><PaymentForm idempotencyKey={crypto.randomUUID()} companyId={companyId} today={today()} currencies={settings.currencies} baseCurrency={settings.baseCurrency} preselect={preselect} invoices={invoices.rows.map((x)=>({value:x.invoice.id,label:`${x.invoice.invoiceNumber} · ${x.invoice.currency} · outstanding ${money(x.outstandingMinor,x.invoice.currency)}`}))} /></BdCard>
     <div className="flex gap-4"><Link className="text-primary hover:underline" href="/dashboard/payments">← Payments</Link><Link className="text-primary hover:underline" href={`/dashboard/companies/${companyId}/balance`}>Company balance</Link></div>
   </BdPage>
 }

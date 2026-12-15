@@ -242,7 +242,7 @@ export function LoginForm() {
         {busy ? "Signing in" : "Sign in"}
       </Button>
       {status && (
-        <p className={cx("status", statusOk ? "ok" : "info")} role="status">
+        <p className={cx("status", statusOk ? "ok" : "info")} role={statusOk ? "status" : "alert"}>
           {status}
         </p>
       )}

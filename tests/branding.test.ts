@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
 import { contrast, ensureContrast, isHex, normaliseHex, readableOn } from "@/lib/branding/colour"
-import { brandingCss, brandingInputSchema, brandingToInput, brandingTokens, DEFAULT_BRANDING, DEFAULT_BRANDING_INPUT, normaliseBranding, type BrandingInput } from "@/lib/branding/model"
+import { brandingCss, brandingInputSchema, brandingToInput, brandingTokens, DEFAULT_BRANDING, DEFAULT_BRANDING_INPUT, DEFAULT_COLOURS, normaliseBranding, type BrandingInput } from "@/lib/branding/model"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -61,6 +61,15 @@ describe("design tokens", () => {
     }
     const dark = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#101040" } }), "dark").root
     expect(contrast(dark["--primary"], "#0a1b1f")).toBeGreaterThanOrEqual(4.5)
+  })
+  it("tints chart comparison and neutral series with a custom primary", () => {
+    const colours = { ...DEFAULT_BRANDING_INPUT.colours, primary: "#5b3cc4" }
+    for (const scheme of ["light", "dark"] as const) {
+      const t = brandingTokens(input({ colours }), scheme).root
+      expect(t["--chart-1"]).not.toBe(DEFAULT_COLOURS.primary)
+      expect(t["--chart-2"]).not.toBe("#7dbdb8")
+      expect(t["--chart-4"]).not.toBe("#9aa7a9")
+    }
   })
   it("keeps text readable on custom dark backgrounds, surfaces and sidebars", () => {
     const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, background: "#101820", surface: "#18222c", sidebar: "#0b1218" } }), "light")

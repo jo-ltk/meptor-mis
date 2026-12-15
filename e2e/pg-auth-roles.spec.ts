@@ -4,6 +4,7 @@
  * Runs AFTER mis.spec.ts (alphabetical order), which creates the first administrator and the viewer through the real UI.
  * Direct DB access here is only for ASSERTIONS (owner/auth/app clients on the disposable database).
  */
+import { waitForHydration } from "./first-admin"
 import { expect, test, type Page } from "@playwright/test"
 import postgres from "postgres"
 import { appClient, ensureVerified, ownerClient } from "../tests/pg/env"
@@ -47,6 +48,8 @@ test.afterAll(async () => {
 
 async function login(page: Page, who: Who) {
   await page.goto("/login")
+
+  await waitForHydration(page, "#email")
   await page.fill("#email", who.email)
   await page.fill("#password", who.password)
   await page.click("button[type=submit]")
@@ -99,6 +102,8 @@ test("invalid credentials are rejected without a session and without revealing w
     ["nobody-here@example.com", "definitely-wrong-password"],
   ]) {
     await page.goto("/login")
+
+    await waitForHydration(page, "#email")
     await page.fill("#email", email)
     await page.fill("#password", password)
     await page.click("button[type=submit]")
@@ -136,7 +141,7 @@ test("login creates a session; cookie is HttpOnly; session survives refresh; use
   expect(decodeURIComponent(cookie!.value)).toContain(".")
   // Refresh + new navigation keep the session.
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ })).toBeVisible()
   await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/weekly/)
   // User lookup: the signed-in identity shown in the app is the DB user.
@@ -180,14 +185,14 @@ test("logout destroys the session server-side; the old cookie cannot be replayed
   // Use the real sidebar sign-out.
   await page.getByRole("button", { name: /E2E Admin/ }).click()
   await page.getByRole("menuitem", { name: /sign out|log out/i }).click()
-  await page.waitForURL(/\/login/)
+  await page.waitForURL(/\/$/)
   expect((await owner`select count(*)::int n from session`)[0].n).toBe(n0 - 1)
   expect((await sessionCookie(page))?.value ?? "").toBe("")
   // Replay the captured cookie in a fresh browser context.
   const ctx = await browser.newContext()
   await ctx.addCookies([{ ...stolen!, url: ORIGIN }].map(({ name, value }) => ({ name, value, url: ORIGIN })))
   const p2 = await ctx.newPage()
-  await p2.goto(`${ORIGIN}/weekly`)
+  await p2.goto(`${ORIGIN}/dashboard/weekly`)
   await expect(p2).toHaveURL(/\/login/)
   const r = await ctx.request.get(`${ORIGIN}/api/exports/weekly?format=csv`)
   expect(r.status()).toBe(401)
@@ -294,6 +299,8 @@ test("User management UI under real roles: add, duplicate, role change, password
   await logoutViaApi(page)
   // New password works; old one does not.
   await page.goto("/login")
+
+  await waitForHydration(page, "#email")
   await page.fill("#email", ui.email)
   await page.fill("#password", ui.password)
   await page.click("button[type=submit]")
@@ -639,7 +646,7 @@ test("onboarding: a signed-in user without an organisation is redirected, can cr
   await page.getByRole("button", { name: /create organisation/i }).click()
   const createdRes = await created
   expect(createdRes.status(), `create organisation: ${(await createdRes.text().catch(() => "")).slice(0, 200)}`).toBe(201)
-  await page.waitForURL((u) => u.pathname === "/", { timeout: 60_000 })
+  await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 60_000 })
   // With an organisation, onboarding bounces back to the dashboard (no loop) and the user owns the new organisation with defaults.
   await page.goto("/dashboard/onboarding")
   await expect(page).toHaveURL(/\/$/)

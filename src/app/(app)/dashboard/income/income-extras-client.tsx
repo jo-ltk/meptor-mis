@@ -1,5 +1,6 @@
 "use client"
 
+import { controlClass } from "@/components/ui/control"
 import { useState } from "react"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
@@ -15,7 +16,7 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 
-const SELECT = "h-9 rounded-md border border-input bg-card px-3 text-sm"
+const SELECT = controlClass
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = { id: string; externalId: string; typeLabel: string; currency: string; amount: number; paid: number; related: string | null }

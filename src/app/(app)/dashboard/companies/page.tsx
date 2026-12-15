@@ -2,12 +2,11 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
-import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, labelClass, str, tableClass } from "@/components/business-development/shared"
-import { SubmitButton } from "@/components/business-development/form-controls"
+import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, str, tableClass, BdAddAction, BdIntentHint } from "@/components/business-development/shared"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
-import { companyPage, findCompanyDuplicates } from "@/lib/business-development/service"
-import { createCompanyAction } from "../business-development/actions"
+import { companyPage } from "@/lib/business-development/service"
+import { CompanyCreateForm } from "./company-create-form"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Companies"}
@@ -18,9 +17,8 @@ export default function CompaniesPage({searchParams}:Props){
 async function Content({searchParams}:Props){
   const [user,sp]=await Promise.all([requireAreaPage("bd-companies","bd:view"),searchParams])
   const result=await companyPage({search:str(sp.q),cursor:str(sp.cursor)||undefined})
-  const dupeIds=str(sp.duplicates).split(",").filter(Boolean)
-  const dupes=dupeIds.length?await findCompanyDuplicates({name:str(sp.name),phone:str(sp.phone),email:str(sp.email)}):[]
-  return <BdPage title="Companies" subtitle="Business Development company records">
+  return <BdPage title="Companies" subtitle="Business Development company records" action={can(user.role,"bd:manage")?<BdAddAction href="#add-company">Add company</BdAddAction>:undefined}>
+    {str(sp.intent)==="enquiry"&&<BdIntentHint>To add an enquiry, open the company it is for and use <strong>Add enquiry</strong>. A new company? Add it first with the form below.</BdIntentHint>}
     <BdError message={str(sp.error)||undefined}/>
     <BdSaved saved={sp.saved}/>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
@@ -32,22 +30,7 @@ async function Content({searchParams}:Props){
         </>}
         <BdCursorPager total={result.total} shown={result.rows.length} prevCursor={result.prevCursor} nextCursor={result.nextCursor} params={sp} path="/dashboard/companies"/>
       </BdCard>
-      {can(user.role,"bd:manage")&&<BdCard title="Add company"><form action={createCompanyAction} className="grid gap-3" id="add-company">
-        {dupes.length>0&&<div role="alert" className="grid gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
-          <strong>Possible duplicate company</strong>
-          <p>These existing records share the same name, phone or email:</p>
-          <ul className="list-disc pl-5">{dupes.map((d)=><li key={d.id}><Link className="underline" href={`/dashboard/companies/${d.id}`}>{d.name}</Link>{d.email?` · ${d.email}`:""}{d.phone?` · ${d.phone}`:""}</li>)}</ul>
-          <label className="flex items-center gap-2 font-medium"><input type="checkbox" name="confirmDuplicate" value="yes" required/> This is a different company — create it anyway</label>
-        </div>}
-        <label className={labelClass}>Company name<input name="name" className={inputClass} required maxLength={180} defaultValue={str(sp.name)}/></label>
-        <label className={labelClass}>Industry<input name="industry" className={inputClass} maxLength={120} defaultValue={str(sp.industry)}/></label>
-        <label className={labelClass}>Contact person<input name="contact" className={inputClass} maxLength={180} defaultValue={str(sp.contact)}/></label>
-        <label className={labelClass}>Phone<input name="phone" type="tel" className={inputClass} maxLength={80} pattern="[0-9+()\-\s]{6,40}" title="Digits, spaces, +, ( ) and - only" defaultValue={str(sp.phone)}/></label>
-        <label className={labelClass}>Email<input type="email" name="email" className={inputClass} maxLength={180} defaultValue={str(sp.email)}/></label>
-        <label className={labelClass}>Address<input name="address" className={inputClass} maxLength={600} defaultValue={str(sp.address)}/></label>
-        <label className={labelClass}>Notes<textarea name="notes" className={`${inputClass} min-h-20 py-2`} maxLength={4000} defaultValue={str(sp.notes)}/></label>
-        <SubmitButton className={buttonClass}>Create company</SubmitButton>
-      </form></BdCard>}
+      {can(user.role,"bd:manage")&&<div id="add-company" className="scroll-mt-24"><BdCard title="Add company"><CompanyCreateForm initial={{name:str(sp.name),industry:str(sp.industry),contact:str(sp.contact),phone:str(sp.phone),email:str(sp.email),address:str(sp.address),notes:str(sp.notes)}} /></BdCard></div>}
     </div>
   </BdPage>
 }

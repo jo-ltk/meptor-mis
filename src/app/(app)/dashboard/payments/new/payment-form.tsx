@@ -1,0 +1,36 @@
+"use client"
+
+import { DateField, FormSection, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
+import type { Option } from "@/components/form/form-kit"
+import { CreditCardIcon, FileTextIcon, NotebookPenIcon } from "lucide-react"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { createPaymentAction } from "../../business-development/actions"
+
+export function PaymentForm({ idempotencyKey, companyId, today, currencies, baseCurrency, invoices, preselect }: { idempotencyKey: string; companyId: string; today: string; currencies: string[]; baseCurrency: string; invoices: Option[]; preselect: string }) {
+  const currencyOptions: Option[] = currencies.map((value) => ({ value, label: value }))
+  return <ValidatedForm action={createPaymentAction} errorTitle="Payment not saved" className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+    <input type="hidden" name="companyId" value={companyId} />
+    <div className="grid min-w-0 gap-4">
+      <FormSection icon={CreditCardIcon} title="Payment" description="Enter the payment received and its reference details.">
+        <DateField name="paymentDate" label="Payment received date" required defaultValue={today} max={today} />
+        <TextField name="amount" label="Amount" required inputMode="decimal" allow={MONEY_TYPING} validate={(v) => moneyNumber(v) > 0 ? null : "Enter an amount above 0."} placeholder="0.00" />
+        <SelectField name="currency" label="Currency" options={currencyOptions} defaultValue={baseCurrency} />
+        <TextField name="method" label="Method" placeholder="Bank transfer, UPI, cheque" maxLength={80} />
+        <TextField name="reference" label="Reference" placeholder="Unique per company" maxLength={120} />
+      </FormSection>
+      <FormSection icon={FileTextIcon} title="Allocate to invoices" description="Allocations are optional. They must match the payment currency and cannot exceed the payment or an invoice's outstanding balance.">
+        {invoices.length ? Array.from({ length: Math.min(4, invoices.length) }, (_, i) => <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2" key={i}><SelectField name="invoiceId" label={`Invoice ${i + 1}`} options={[{ value: "", label: "Unallocated" }, ...invoices]} defaultValue={i === 0 ? preselect : ""} placeholder="Unallocated" /><TextField name="allocationAmount" label="Allocation amount" inputMode="decimal" allow={MONEY_TYPING} placeholder="0.00" /></div>) : <p className="text-sm text-muted-foreground sm:col-span-2">This company has no unpaid invoices; the payment will be recorded as unapplied.</p>}
+        <p className="text-sm text-muted-foreground sm:col-span-2">Unallocated amounts can be applied later from the Payments register.</p>
+      </FormSection>
+      <FormSection icon={NotebookPenIcon} title="Notes"><TextareaField name="notes" label="Notes" maxLength={4000} rows={4} className="sm:col-span-2" /></FormSection>
+    </div>
+    <aside className="grid min-w-0 gap-4 lg:sticky lg:top-4">
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <div className="grid gap-2"><SubmitButton className="w-full">Record payment</SubmitButton><Button nativeButton={false} variant="outline" size="lg" className="w-full" render={<Link href="/dashboard/payments" />}>Cancel</Button></div>
+        <p className="text-caption text-muted-foreground">Fields marked <span className="text-destructive">*</span> are required.</p>
+      </div>
+    </aside>
+  </ValidatedForm>
+}

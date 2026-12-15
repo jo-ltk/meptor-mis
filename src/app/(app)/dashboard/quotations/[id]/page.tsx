@@ -2,12 +2,13 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, inputClass, labelClass, money, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, money, str, tableClass } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { quotationDetail } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { decideQuotationAction } from "../../business-development/actions"
+import { QuotationDecisionForm } from "./quotation-decision-form"
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
 export const metadata={title:"Business Development · Quotation"}
@@ -40,7 +41,7 @@ async function Content({params,searchParams}:Props){
         {manage&&open&&<BdCard title="Decision"><div className="grid gap-4">
           {q.status==="Draft"&&<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={q.id}/><input type="hidden" name="back" value="detail"/><input type="hidden" name="status" value="Sent"/><SubmitButton className={buttonClass} confirm="Mark this quotation as sent?">Mark as sent</SubmitButton></form>}
           {q.status==="Sent"&&<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={q.id}/><input type="hidden" name="back" value="detail"/><input type="hidden" name="status" value="Accepted"/><SubmitButton className={buttonClass} confirm="Accept this quotation? A work order is created once.">Accept and create work order</SubmitButton></form>}
-          <form action={decideQuotationAction} className="grid gap-2"><input type="hidden" name="quotationId" value={q.id}/><input type="hidden" name="back" value="detail"/><label className={labelClass}>Reason<input className={inputClass} name="reason" required maxLength={500} placeholder="Why it was rejected or expired"/></label><div className="flex flex-wrap gap-2"><SubmitButton className={secondaryButtonClass} name="status" value="Rejected" confirm="Reject this quotation?">Reject</SubmitButton>{q.status==="Sent"&&<SubmitButton className={secondaryButtonClass} name="status" value="Expired" confirm="Mark this quotation as expired?">Mark expired</SubmitButton>}</div></form>
+          <QuotationDecisionForm id={q.id} canExpire={q.status==="Sent"}/>
         </div></BdCard>}
         {!open&&<p className="text-sm text-muted-foreground">This quotation is {q.status.toLowerCase()} and can no longer change. <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${q.enquiryId}`}>Create a new quotation</Link> from the enquiry if needed.</p>}
       </div>

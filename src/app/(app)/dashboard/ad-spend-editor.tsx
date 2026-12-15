@@ -46,14 +46,15 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
       router.refresh()
     })
 
-  const remove = (row: Row) =>
+  const remove = async (row: Row) => {
+    if (!(await confirmDialog({ title: "Delete this spend?", description: `${label} spend for ${monthLabel(row.periodStart)} will be removed.`, confirmLabel: "Delete", destructive: true }))) return
     run(async () => {
-      if (!(await confirmDialog({ title: "Delete this spend?", description: `${label} spend for ${monthLabel(row.periodStart)} will be removed.`, confirmLabel: "Delete", destructive: true }))) return
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
       toast.success("Spend deleted.")
       router.refresh()
     })
+  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

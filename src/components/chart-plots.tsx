@@ -141,7 +141,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             />
           }
         />
-        <Bar isAnimationActive={animate} dataKey="total" fill="var(--color-total)" radius={PILL} maxBarSize={18}>
+        <Bar isAnimationActive={animate} dataKey="total" fill="var(--chart-1)" radius={PILL} maxBarSize={18}>
           <LabelList dataKey="total" position="right" className="fill-foreground" fontSize={11} formatter={(v: unknown) => formatInt(Number(v))} />
         </Bar>
       </BarChart>

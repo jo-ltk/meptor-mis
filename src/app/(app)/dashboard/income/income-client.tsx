@@ -23,6 +23,7 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
+import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
 
 export type IncomeRow = {
   id: string
@@ -110,13 +111,11 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const [record,setRecord]=useState<IncomeRow|null>(null)
   const [creating,setCreating]=useState(false)
-  const [busy,setBusy]=useState(false)
   const columns:ColumnDef<IncomeRow,unknown>[]=[...incomeColumns,...(canManage?[{id:"actions",header:"",enableHiding:false,cell:({row}: {row:{original:IncomeRow}})=><Button size="icon-sm" variant="ghost" aria-label={`Edit income ${row.original.externalId}`} onClick={()=>setRecord(row.original)}><PencilIcon/></Button>} as ColumnDef<IncomeRow,unknown>]:[])]
   async function submit(form:FormData){
-    setBusy(true)
-    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:Number(form.get("amount")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),consultantId:String(form.get("consultantId")??""),notes:String(form.get("notes")??"")})
-    setBusy(false)
-    if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false)}else toast.error(res.error)
+    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:moneyNumber(String(form.get("amount")??"")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),consultantId:String(form.get("consultantId")??""),notes:String(form.get("notes")??"")})
+    if(res.ok){toast.success(record?"Income record updated.":"Income record created.");setRecord(null);setCreating(false);return}
+    return { error: res.error }
   }
   return (
     <div className="space-y-3">
@@ -134,19 +133,19 @@ export function IncomeTable({ data, canManage = false, currencies = ["INR"], con
       mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
     />
     {canManage&&<Dialog open={creating||!!record} onOpenChange={(open)=>{if(!open){setCreating(false);setRecord(null)}}}><DialogContent><DialogHeader><DialogTitle>{record?"Edit income record":"Add income record"}</DialogTitle><DialogDescription>Received payments are preserved and cannot be edited here.</DialogDescription></DialogHeader>
-      <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2">
-        <label className="grid gap-1 sm:col-span-2">Record ID<Input name="externalId" required maxLength={180} defaultValue={record?.externalId??""}/></label>
-        <label className="grid gap-1">Income date<Input name="incomeDate" type="date" required defaultValue={record?.incomeDate??""}/></label>
-        <label className="grid gap-1">Type<select className="h-9 rounded-md border bg-card px-3" name="incomeType" defaultValue={record?.type??typeOptions[0]}>{typeOptions.map(t=><option key={t} value={t}>{INCOME_TYPE_LABEL[t]}</option>)}</select></label>
-        <label className="grid gap-1">Status<select className="h-9 rounded-md border bg-card px-3" name="status" defaultValue={record?.status??"proposed"}>{Object.entries(INCOME_STATUS_LABEL).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="grid gap-1">Total amount<Input name="amount" type="number" min="0.01" step="0.01" required defaultValue={record?.amount??""}/></label>
-        <label className="grid gap-1">Currency<select className="h-9 rounded-md border bg-card px-3" name="currency" defaultValue={record?.currency??currencies[0]}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>
-        <label className="grid gap-1">Invoice date<Input name="invoiceDate" type="date" defaultValue={record?.invoiceDate??""}/></label>
-        <label className="grid gap-1 sm:col-span-2">Related candidate/employer ID<Input name="relatedExternalId" maxLength={180} defaultValue={record?.related??""}/></label>
-        <label className="grid gap-1 sm:col-span-2">Consultant (HR service income only)<select className="h-9 rounded-md border bg-card px-3" name="consultantId" defaultValue={record?.consultantId??""}><option value="">No consultant assigned</option>{consultants.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label className="grid gap-1 sm:col-span-2">Notes<Textarea name="notes" maxLength={4000}/></label>
-        <DialogFooter className="sm:col-span-2"><Button type="submit" disabled={busy}>{busy?<Spinner/>:null}{record?"Save changes":"Create record"}</Button></DialogFooter>
-      </form></DialogContent></Dialog>}
+      <ValidatedForm action={submit} errorTitle="Income record not saved" className="grid max-h-[70vh] gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2">
+        <TextField name="externalId" label="Record ID" required maxLength={180} defaultValue={record?.externalId??""} className="sm:col-span-2" />
+        <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate??""} />
+        <SelectField name="incomeType" label="Type" options={typeOptions.map(t=>({value:t,label:INCOME_TYPE_LABEL[t]}))} defaultValue={record?.type??typeOptions[0]} />
+        <SelectField name="status" label="Status" options={Object.entries(INCOME_STATUS_LABEL).map(([value,label])=>({value,label}))} defaultValue={record?.status??"proposed"} />
+        <TextField name="amount" label="Total amount" inputMode="decimal" allow={MONEY_TYPING} validate={(v)=>moneyNumber(v)>0?null:"Enter an amount above 0."} required defaultValue={String(record?.amount??"")} />
+        <SelectField name="currency" label="Currency" options={currencies.map(value=>({value,label:value}))} defaultValue={record?.currency??currencies[0]} />
+        <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate??""} />
+        <TextField name="relatedExternalId" label="Related candidate/employer ID" maxLength={180} defaultValue={record?.related??""} className="sm:col-span-2" />
+        <SelectField name="consultantId" label="Consultant (HR service income only)" options={[{value:"",label:"No consultant assigned"},...consultants.map(c=>({value:c.id,label:c.name}))]} defaultValue={record?.consultantId??""} className="sm:col-span-2" />
+        <TextareaField name="notes" label="Notes" maxLength={4000} className="sm:col-span-2" />
+        <DialogFooter className="sm:col-span-2"><SubmitButton>{record?"Save changes":"Create record"}</SubmitButton></DialogFooter>
+      </ValidatedForm></DialogContent></Dialog>}
     </div>
   )
 }

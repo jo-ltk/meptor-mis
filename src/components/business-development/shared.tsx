@@ -1,11 +1,24 @@
+import { controlClass } from "@/components/ui/control"
 import Link from "next/link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
+import { Button } from "@/components/ui/button"
+import { PlusIcon } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
-export function BdPage({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return <PageContainer><PageHero eyebrow="Business Development" title={title} subtitle={subtitle} />{children}</PageContainer>
+export function BdPage({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return <PageContainer><PageHero eyebrow="Business Development" title={title} subtitle={subtitle} action={action} />{children}</PageContainer>
+}
+
+/** The one "add something" button in a page header. */
+export function BdAddAction({ href, children }: { href: string; children: React.ReactNode }) {
+  return <Button nativeButton={false} render={<Link href={href} />}><PlusIcon />{children}</Button>
+}
+
+/** Shown after a header button sends the user here from another page: says what to do next. */
+export function BdIntentHint({ children }: { children: React.ReactNode }) {
+  return <Alert><AlertDescription>{children}</AlertDescription></Alert>
 }
 
 export function BdError({ message }: { message?: string }) {
@@ -20,7 +33,7 @@ export function BdLink({ href, children }: { href: string; children: React.React
   return <Link className="inline-flex min-h-8 items-center text-primary underline-offset-4 hover:underline" href={href}>{children}</Link>
 }
 
-export const inputClass="h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
+export const inputClass=controlClass
 export const buttonClass="inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
 export const secondaryButtonClass="inline-flex min-h-10 items-center justify-center rounded-md border border-input bg-input-background px-4 py-2 text-sm font-medium hover:bg-muted"
 export const labelClass="grid gap-1.5 text-sm font-medium"

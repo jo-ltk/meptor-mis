@@ -140,8 +140,11 @@ export function DonutChart({
   ...card
 }: { data: { key: string; label: string; value: number; color: ChartColorIndex }[]; centerLabel?: string; donut?: boolean } & ChartCardProps) {
   const total = data.reduce((a, d) => a + d.value, 0)
-  const config: ChartConfig = Object.fromEntries(data.map((d) => [d.key, { label: d.label, color: `var(--chart-${d.color})` }]))
-  const chartData = data.filter((d) => d.value > 0).map((d) => ({ key: d.key, label: d.label, value: d.value, fill: `var(--color-${d.key})` }))
+  const positiveData = data.filter((d) => d.value > 0)
+  const chartData = positiveData.map((d, i) => ({ key: `slice-${i}`, label: d.label, value: d.value, fill: `var(--chart-${d.color})` }))
+  const config: ChartConfig = Object.fromEntries(
+    positiveData.map((d, i) => [`slice-${i}`, { label: d.label, color: `var(--chart-${d.color})` }]),
+  )
   return (
     <ChartCard {...card} config={config} state={total ? "ready" : "empty"} height="h-[200px] md:h-[240px]">
       <Plot kind="donut" config={config} data={chartData} total={total} donut={donut} centerLabel={centerLabel} />

@@ -3,6 +3,7 @@
  * table, and the recruitment record table. Seeds fictional rows through the owner role into the first administrator's
  * organisation, then clicks through the real UI as that administrator.
  */
+import { waitForHydration } from "./first-admin"
 import { expect, test, type Page } from "@playwright/test"
 import { ensureVerified, ownerClient } from "../tests/pg/env"
 
@@ -16,6 +17,8 @@ let companyId = ""
 
 async function login(page: Page) {
   await page.goto("/login")
+
+  await waitForHydration(page, "#email")
   await page.fill("#email", ADMIN.email)
   await page.fill("#password", ADMIN.password)
   await page.click("button[type=submit]")

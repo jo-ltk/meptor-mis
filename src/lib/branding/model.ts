@@ -164,6 +164,8 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
       "--sidebar-primary-foreground": readableOn(primary),
       "--sidebar-ring": primary,
       "--chart-1": primary,
+      "--chart-2": scheme === "dark" ? mix(primary, DARK_BASE, 0.45) : mix(primary, WHITE, 0.55),
+      "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.30) : mix(primary, WHITE, 0.72),
       "--chart-5": strong,
       // Dashboard hero band follows the brand: a deep shade of the primary, a light tint for its glow, and its secondary text
       // (dates, subtitles) a pale tint of the brand instead of the built-in teal-grey.

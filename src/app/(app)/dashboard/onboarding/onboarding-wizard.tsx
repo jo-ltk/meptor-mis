@@ -1,5 +1,6 @@
 "use client"
 
+import { controlClass } from "@/components/ui/control"
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils"
 import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step"
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "./actions"
 
-const SELECT = "h-9 w-full rounded-md border bg-card px-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const SELECT = controlClass
 type Asset = { file: File | null; url: string | null; remove: boolean }
 const NO_ASSET: Asset = { file: null, url: null, remove: false }
 const DONE = LAST_STEP + 1 // the completion screen

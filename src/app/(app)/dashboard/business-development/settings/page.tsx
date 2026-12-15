@@ -1,9 +1,9 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
-import { BdCard, BdError, BdPage, buttonClass, inputClass, labelClass, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdPage, tableClass } from "@/components/business-development/shared"
 import { settingsRows } from "@/lib/business-development/service"
 import { requirePage } from "@/lib/session"
-import { addSettingAction } from "../actions"
+import { AddSettingForm } from "./add-setting-form"
 import type { SearchParams } from "@/lib/period"
 
 type Props={searchParams:Promise<SearchParams>}
@@ -21,7 +21,7 @@ async function Content({searchParams}:Props){
     <div className="grid gap-4 lg:grid-cols-2">
       {([["service","Service types",rows.services],["source","Lead sources",rows.sources]] as const).map(([type,title,items])=><BdCard title={title} key={type}>
         <div className="overflow-x-auto"><table className={tableClass}><thead><tr><th>Name</th><th>Active</th></tr></thead><tbody>{items.map((x)=><tr key={x.id}><td>{x.name}</td><td>{x.active?"Yes":"No"}</td></tr>)}</tbody></table></div>
-        <form action={addSettingAction} className="mt-4 flex flex-wrap items-end gap-3"><input type="hidden" name="type" value={type}/><label className={`${labelClass} min-w-56 flex-1`}>Add {title.toLowerCase()}<input className={inputClass} name="name" required maxLength={120}/></label><button className={buttonClass}>Add</button></form>
+        <AddSettingForm type={type} title={title}/>
       </BdCard>)}
     </div>
   </BdPage>
