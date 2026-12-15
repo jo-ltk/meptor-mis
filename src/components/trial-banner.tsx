@@ -1,0 +1,57 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { FlaskConicalIcon, XIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+
+export const TRIAL_BANNER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
+export const TRIAL_BANNER_URGENT_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+export function TrialBanner({ bannerKey, over, expiresAt, children }: { bannerKey: string; over: boolean; expiresAt?: string | null; children: React.ReactNode }) {
+  const [visible, setVisible] = useState(false)
+  const storageKey = `meptor.trial-banner.dismissed.${bannerKey}`
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const dismissedAt = Number(window.localStorage.getItem(storageKey) ?? "0")
+        const expiresIn = expiresAt ? new Date(expiresAt).getTime() - Date.now() : null
+        const urgent = over || (expiresIn !== null && expiresIn <= TRIAL_BANNER_INTERVAL_MS)
+        const interval = urgent ? TRIAL_BANNER_URGENT_INTERVAL_MS : TRIAL_BANNER_INTERVAL_MS
+        setVisible(!dismissedAt || Date.now() - dismissedAt >= interval)
+      } catch {
+        setVisible(true)
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [storageKey, over, expiresAt])
+
+  function dismiss() {
+    try {
+      window.localStorage.setItem(storageKey, String(Date.now()))
+    } catch {
+      // The banner can still be dismissed for this render when storage is unavailable.
+    }
+    setVisible(false)
+  }
+
+  if (!visible) return null
+
+  return (
+    <div role="status" className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
+      <Badge variant="outline" className="gap-1 bg-card font-semibold">
+        <FlaskConicalIcon />
+        TRIAL
+      </Badge>
+      <span>{children}</span>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss trial reminder"
+        className="absolute top-1.5 right-2 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <XIcon className="size-4" aria-hidden />
+      </button>
+    </div>
+  )
+}

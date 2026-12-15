@@ -23,6 +23,7 @@ import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { getDataMode } from "@/lib/settings"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
+import { TrialBanner } from "@/components/trial-banner"
 
 async function NavForUser() {
   const user = await getCurrentUser()
@@ -110,16 +111,16 @@ async function DemoWorkspaceBanner() {
   if (!a.demo) return null
   const ends = a.expiresAt ? a.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null
   const over = !a.writable
+  const bannerKey = a.expiresAt ? a.expiresAt.toISOString() : "open"
+  const message = over
+    ? "Your trial has ended, so this workspace is read-only."
+    : ends
+      ? `This workspace is on a trial. It ends on ${ends}.`
+      : "This workspace is on a trial."
   return (
-    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-4 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
-      <Badge variant="outline" className="gap-1 bg-card font-semibold">
-        <FlaskConicalIcon />
-        TRIAL
-      </Badge>
-      <span>
-        {over ? "Your trial has ended, so this workspace is read-only." : ends ? `This workspace is on a trial. It ends on ${ends}.` : "This workspace is on a trial."} Contact us to activate your licence.
-      </span>
-    </div>
+    <TrialBanner bannerKey={bannerKey} over={over} expiresAt={a.expiresAt?.toISOString()}>
+      {message} Contact us to activate your licence.
+    </TrialBanner>
   )
 }
 
