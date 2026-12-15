@@ -120,6 +120,17 @@ function checkForm(form: HTMLFormElement) {
 }
 
 export function LiveValidation() {
+  // Chrome autofill fires keydown events without a `key`. ui-sdk's document-level shortcut handlers read `event.key.length`
+  // and throw on them ("Cannot read properties of undefined (reading 'length')"). Window capture runs before any
+  // document listener, so those key-less events are stopped here; they carry nothing a shortcut could use.
+  useEffect(() => {
+    const dropKeyless = (e: KeyboardEvent) => {
+      if (typeof e.key !== "string") e.stopImmediatePropagation()
+    }
+    window.addEventListener("keydown", dropKeyless, { capture: true })
+    return () => window.removeEventListener("keydown", dropKeyless, { capture: true })
+  }, [])
+
   useEffect(() => {
     const timers = new WeakMap<Control, ReturnType<typeof setTimeout>>()
     let focusedThisSubmit = false
