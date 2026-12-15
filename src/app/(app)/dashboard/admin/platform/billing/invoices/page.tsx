@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { apiRequest } from "@/lib/api-client"
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
+import { apiPagedQuery, isDenied } from "@/lib/query/api"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,49 +29,30 @@ type Invoice = {
 }
 
 export default function PlatformBillingInvoicesPage() {
-  const [loading, setLoading] = useState(true)
-  const [denied, setDenied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [invoices, setInvoices] = useState<Invoice[]>([])
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("")
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-
-  // Debounced and abortable: typing in the search box sends one request after a pause, and an older response can never
-  // overwrite a newer one (each change aborts the previous request).
+  // Typing sends one request after a 300 ms pause; a filter change is immediate. Each filter set is its own cached query,
+  // so an older answer can never overwrite a newer one, and going back to an earlier filter repaints at once.
+  const [debounced, setDebounced] = useState("")
   useEffect(() => {
-    const ctrl = new AbortController()
-    const timer = setTimeout(async () => {
-      setError(null)
-      const r = await apiRequest<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { query: { search, status: statusFilter }, signal: ctrl.signal })
-      if (!r.ok && r.aborted) return
-      if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
-      else if (!r.ok) setError(r.error)
-      else {
-        setInvoices(r.data.invoices ?? [])
-        setNextCursor(r.data.nextCursor ?? null)
-      }
-      setLoading(false)
-    }, search ? 300 : 0)
-    return () => {
-      clearTimeout(timer)
-      ctrl.abort()
-    }
-  }, [search, statusFilter])
+    const timer = setTimeout(() => setDebounced(search), search ? 300 : 0)
+    return () => clearTimeout(timer)
+  }, [search])
+
+  const q = useInfiniteQuery({
+    ...apiPagedQuery<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { search: debounced, status: statusFilter }),
+    placeholderData: keepPreviousData,
+  })
+  const loading = q.isPending
+  const denied = isDenied(q.error)
+  const error = q.error && !denied ? q.error.message : null
+  const invoices = q.data?.pages.flatMap((p) => p.invoices ?? []) ?? []
+  const nextCursor = q.hasNextPage ? "more" : null
+  const loadingMore = q.isFetchingNextPage
 
   /** Next page (newest first, 50 per page) with the same filters; appended below the current rows. */
-  async function loadMore() {
-    if (!nextCursor) return
-    setLoadingMore(true)
-    const r = await apiRequest<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { query: { search, status: statusFilter, cursor: nextCursor } })
-    setLoadingMore(false)
-    if (!r.ok) {
-      setError(r.error)
-      return
-    }
-    setInvoices((cur) => [...cur, ...(r.data.invoices ?? [])])
-    setNextCursor(r.data.nextCursor ?? null)
+  function loadMore() {
+    if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage()
   }
 
   if (loading) {

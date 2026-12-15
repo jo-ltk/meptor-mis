@@ -24,8 +24,8 @@ const TABS: [string, string][] = [
 const RESULT: Record<string, string> = { inserted: "Added", updated: "Updated", unchanged: "Unchanged", skipped: "Skipped", rejected: "Not imported" }
 
 export function ResumeImportButton({batchId}:{batchId:string}){
- const router=useRouter();const [busy,setBusy]=useState(false)
- return <Button disabled={busy} onClick={async()=>{setBusy(true);const r=await resumeImport(batchId);setBusy(false);if(r.ok){toast.success(r.data.complete?`Import completed: ${r.data.inserted} added, ${r.data.updated} updated.`:`Import progress saved: ${r.data.inserted+r.data.updated+r.data.unchanged+r.data.skipped+r.data.rejected} rows processed. Resume again to continue.`);router.refresh()}else toast.error(r.error)}}>{busy?<Spinner/>:null}{busy?"Resuming…":"Resume import"}</Button>
+ const [busy,setBusy]=useState(false)
+ return <Button disabled={busy} onClick={async()=>{setBusy(true);const r=await resumeImport(batchId);setBusy(false);if(r.ok){toast.success(r.data.complete?`Import completed: ${r.data.inserted} added, ${r.data.updated} updated.`:`Import progress saved: ${r.data.inserted+r.data.updated+r.data.unchanged+r.data.skipped+r.data.rejected} rows processed. Resume again to continue.`)}else toast.error(r.error)}}>{busy?<Spinner/>:null}{busy?"Resuming…":"Resume import"}</Button>
 }
 
 export function BatchRows({ batchId }: { batchId: string }) {

@@ -6,7 +6,7 @@
  * server action returns an error. Use it for every new or reworked create/edit form.
  */
 import { controlClass } from "@/components/ui/control"
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react"
 import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, type LucideIcon } from "lucide-react"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import {
@@ -42,8 +42,44 @@ const CONTROL = controlClass
 const POPUP =
   "z-50 rounded-xl border border-border bg-popover text-popover-foreground shadow-pop origin-(--transform-origin) transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
 
+/**
+ * Field values live in this small store, not in React state, so typing in one field does not re-render every field of
+ * the form (it used to: about 250 component renders per keystroke on the lead form). Readers subscribe to just what they
+ * show: a field to its own error message, `useFormValue` to one value, `useFormValues` to all of them.
+ */
+type ValueStore = {
+  get: () => FormValues
+  set: (name: string, value: string) => void
+  reset: () => void
+  subscribe: (listener: () => void) => () => void
+}
+
+function createValueStore(): ValueStore {
+  let values: FormValues = {}
+  const listeners = new Set<() => void>()
+  const emit = () => listeners.forEach((l) => l())
+  return {
+    get: () => values,
+    set: (name, value) => {
+      if (values[name] === value) return
+      values = { ...values, [name]: value }
+      emit()
+    },
+    reset: () => {
+      values = {}
+      emit()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+
+const NO_VALUES: FormValues = {}
+
 type FormCtx = {
-  values: FormValues
+  store: ValueStore
   setValue: (name: string, value: string) => void
   register: (name: string, check: () => string | null) => () => void
   submitted: boolean
@@ -54,6 +90,12 @@ type FormCtx = {
 
 const Ctx = createContext<FormCtx | null>(null)
 
+/** The current value of another field in the same form (for hints that follow a choice). */
+export function useFormValue(name: string): string | undefined {
+  const { store } = useFormCtx()
+  return useSyncExternalStore(store.subscribe, () => store.get()[name], () => undefined)
+}
+
 function useFormCtx() {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error("Form fields must be inside <ValidatedForm>.")
@@ -61,7 +103,8 @@ function useFormCtx() {
 }
 
 export function useFormValues() {
-  return useFormCtx().values
+  const { store } = useFormCtx()
+  return useSyncExternalStore(store.subscribe, store.get, () => NO_VALUES)
 }
 
 export function useServerError(name: string) {
@@ -87,14 +130,14 @@ export function ValidatedForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
-  const [values, setValues] = useState<FormValues>({})
+  const [store] = useState(createValueStore)
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
   const [formKey, setFormKey] = useState(0)
 
-  const setValue = useCallback((name: string, value: string) => setValues((v) => (v[name] === value ? v : { ...v, [name]: value })), [])
+  const setValue = store.set
   const register = useCallback((name: string, check: () => string | null) => {
     checks.current.set(name, check)
     return () => void checks.current.delete(name)
@@ -145,14 +188,14 @@ export function ValidatedForm({
         if (first) focusField(first)
         else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
       } else if (resetOnSuccess) {
-        setValues({})
+        store.reset()
         setSubmitted(false)
         setFormKey((k) => k + 1)
       }
     })
   }
 
-  const ctx = useMemo<FormCtx>(() => ({ values, setValue, register, submitted, pending, serverErrors, clearServerError }), [values, setValue, register, submitted, pending, serverErrors, clearServerError])
+  const ctx = useMemo<FormCtx>(() => ({ store, setValue, register, submitted, pending, serverErrors, clearServerError }), [store, setValue, register, submitted, pending, serverErrors, clearServerError])
 
   return (
     <Ctx.Provider value={ctx}>
@@ -188,7 +231,7 @@ function useValidatedField(name: string, initial: string, { label, required, req
   const [dirty, setDirty] = useState(false)
   const [settled, setSettled] = useState(true)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { setValue, register, clearServerError } = form
+  const { store, setValue, register, clearServerError } = form
 
   const problem = (v: string, all: FormValues) => (!v.trim() ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(v, all) ?? null) ?? extra ?? null
 
@@ -201,10 +244,12 @@ function useValidatedField(name: string, initial: string, { label, required, req
   useEffect(() => {
     if (sync !== undefined) setValue(name, sync)
   }, [sync, name, setValue])
-  const error = problem(value, form.values)
+  // Re-renders when this field's own message changes, including one caused by another field (a date that must not be
+  // before the enquiry date), but not on every keystroke elsewhere in the form.
+  const error = useSyncExternalStore(store.subscribe, () => problem(value, store.get()), () => problem(value, NO_VALUES))
   const latest = useRef(() => error)
   useEffect(() => {
-    latest.current = () => problem(value, form.values)
+    latest.current = () => problem(value, store.get())
   })
 
   useEffect(() => setValue(name, initial), [name, initial, setValue])
@@ -538,10 +583,10 @@ export function FormSection({ title, description, icon: Icon, children, classNam
   )
 }
 
-export function SubmitButton({ children, pendingText = "Saving…", className }: { children: ReactNode; pendingText?: string; className?: string }) {
+export function SubmitButton({ children, pendingText = "Saving…", className, variant }: { children: ReactNode; pendingText?: string; className?: string; variant?: "default" | "outline" | "destructive" }) {
   const { pending } = useFormCtx()
   return (
-    <Button type="submit" size="lg" disabled={pending} aria-busy={pending} className={className}>
+    <Button type="submit" size="lg" variant={variant} disabled={pending} aria-busy={pending} className={className}>
       {pending && <Loader2Icon aria-hidden className="animate-spin" />}
       {pending ? pendingText : children}
     </Button>

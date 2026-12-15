@@ -20,7 +20,8 @@ import { getCurrentOrgId, withUserContext } from "@/db/rls"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { LicenceError } from "@/lib/errors"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
+import { requestMemo } from "@/lib/request-memo"
 import type { ModuleId } from "@/lib/modules/registry"
 import { MODULE_IDS } from "@/lib/modules/registry"
 import { demoSignupEnabled, isDemoLicence } from "@/lib/demo/model"
@@ -71,9 +72,10 @@ const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: stri
   // Not enforced: nothing is read and nothing changes, EXCEPT on a deployment that offers free demos, where a demo workspace is always
   // restricted to its demo licence (expiry, user limit, modules) even if the deployment does not enforce licences for customers.
   if (!enforced && !demoSignupEnabled()) return accessFromRecord(null, false)
-  const organisationId = contextOrg || (await resolveActiveOrganisation(userId, sessionOrg || null))?.organisationId || null
+  const organisationId = contextOrg || (await resolveActiveOrganisationMemo(userId, sessionOrg || null))?.organisationId || null
   if (!organisationId) return accessFromRecord(null, enforced)
-  const record = await withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId))
+  // Shared across the render passes of a read-only request only (request-memo.ts); writes always read the licence afresh.
+  const record = await requestMemo("licence", [userId, organisationId], () => withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId)))
   if (enforced) return accessFromRecord(record, true)
   return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
 })

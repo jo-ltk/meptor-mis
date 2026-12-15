@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
-import { apiRequest } from "@/lib/api-client"
+import { useQuery } from "@tanstack/react-query"
+import { apiQuery, isDenied } from "@/lib/query/api"
 import { CreditCard, DollarSign, Loader2, ShieldAlert, ShieldCheck, TrendingUp, Users, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -42,28 +42,11 @@ type BillingOverview = {
 }
 
 export default function PlatformBillingPage() {
-  const [loading, setLoading] = useState(true)
-  const [denied, setDenied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [overview, setOverview] = useState<BillingOverview | null>(null)
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setError(null)
-    const r = await apiRequest<{ overview?: BillingOverview }>("/platform/billing/overview", { signal })
-    if (!r.ok && r.aborted) return
-    if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
-    else if (!r.ok) setError(r.error)
-    else setOverview(r.data.overview ?? null)
-    setLoading(false)
-  }, [])
-
-  useEffect(() => {
-    const ctrl = new AbortController()
-    ;(async () => {
-      await load(ctrl.signal)
-    })()
-    return () => ctrl.abort()
-  }, [load])
+  const q = useQuery(apiQuery<{ overview?: BillingOverview }>("/platform/billing/overview"))
+  const loading = q.isPending
+  const denied = isDenied(q.error)
+  const error = q.error && !denied ? q.error.message : null
+  const overview = q.data?.overview ?? null
 
   if (loading) {
     return (

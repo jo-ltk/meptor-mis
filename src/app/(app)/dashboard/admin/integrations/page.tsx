@@ -1,7 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiRequest } from "@/lib/api-client"
+import { ApiError, apiKey, apiQuery, isDenied } from "@/lib/query/api"
 import { KeyRound, Loader2, Plug, ShieldAlert, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,66 +30,52 @@ const PROVIDERS = [
 ] as const
 
 export default function OrganisationIntegrationsPage() {
-  const [loading, setLoading] = useState(true)
-  const [denied, setDenied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
-  const [items, setItems] = useState<IntegrationItem[]>([])
   const [secrets, setSecrets] = useState<Record<string, string>>({})
-  const [saving, setSaving] = useState<string | null>(null)
 
   type IntegrationList = { integrations?: IntegrationItem[] }
+  const PATH = "/organisations/current/integrations"
+  const queryClient = useQueryClient()
+  const list = useQuery(apiQuery<IntegrationList>(PATH))
+  const loading = list.isPending
+  const denied = isDenied(list.error)
+  const items = list.data?.integrations ?? []
 
-  // Shared same-origin client: typed result, consistent errors, and the first load is aborted if the screen closes.
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setError(null)
-    const r = await apiRequest<IntegrationList>("/organisations/current/integrations", { signal })
-    if (!r.ok && r.aborted) return
-    if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
-    else if (!r.ok) setError(r.error)
-    else setItems(r.data.integrations ?? [])
-    setLoading(false)
-  }, [])
+  // Save or remove one provider's credentials; on success the list is re-read from the server (never patched locally).
+  const change = useMutation({
+    mutationFn: async ({ provider, secret }: { provider: string; secret?: string }) => {
+      const r = secret
+        ? await apiRequest(PATH, { method: "PUT", body: { provider, secret, status: "configured" } })
+        : await apiRequest(`${PATH}/${encodeURIComponent(provider)}`, { method: "DELETE" })
+      if (!r.ok) throw new ApiError(r.error, r.status)
+    },
+    onMutate: () => {
+      setActionError(null)
+      setSuccess(null)
+    },
+    onSuccess: (_, { provider, secret }) => {
+      if (secret) setSecrets((prev) => ({ ...prev, [provider]: "" }))
+      setSuccess(secret ? `Saved ${provider} credentials securely.` : `Removed ${provider} credentials.`)
+      return queryClient.invalidateQueries({ queryKey: apiKey(PATH) })
+    },
+    onError: (e) => setActionError(e.message),
+  })
+  const saving = change.isPending ? change.variables.provider : null
+  const error = actionError ?? (list.error && !denied ? list.error.message : null)
 
-  useEffect(() => {
-    const ctrl = new AbortController()
-    ;(async () => {
-      await load(ctrl.signal)
-    })()
-    return () => ctrl.abort()
-  }, [load])
-
-  async function handleSave(provider: string) {
+  function handleSave(provider: string) {
     const secret = secrets[provider]?.trim()
     if (!secret) {
-      setError("Enter a credential or secret before saving.")
+      setActionError("Enter a credential or secret before saving.")
       return
     }
-    setSaving(provider)
-    setError(null)
-    setSuccess(null)
-    const r = await apiRequest("/organisations/current/integrations", { method: "PUT", body: { provider, secret, status: "configured" } })
-    if (!r.ok) setError(r.error)
-    else {
-      setSecrets((prev) => ({ ...prev, [provider]: "" }))
-      setSuccess(`Saved ${provider} credentials securely.`)
-      await load()
-    }
-    setSaving(null)
+    change.mutate({ provider, secret })
   }
 
-  async function handleDelete(provider: string) {
+  function handleDelete(provider: string) {
     if (!window.confirm(`Remove ${provider} credentials for this organisation?`)) return
-    setSaving(provider)
-    setError(null)
-    setSuccess(null)
-    const r = await apiRequest(`/organisations/current/integrations/${encodeURIComponent(provider)}`, { method: "DELETE" })
-    if (!r.ok) setError(r.error)
-    else {
-      setSuccess(`Removed ${provider} credentials.`)
-      await load()
-    }
-    setSaving(null)
+    change.mutate({ provider })
   }
 
   if (loading) {

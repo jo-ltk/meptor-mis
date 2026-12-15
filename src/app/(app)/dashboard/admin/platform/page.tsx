@@ -1,7 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query"
 import { apiRequest } from "@/lib/api-client"
+import { apiPagedQuery, isDenied } from "@/lib/query/api"
 import { Building2, CreditCard, Loader2, Mail, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -19,60 +21,41 @@ type PlatformOrg = {
 }
 
 export default function PlatformAdminPage() {
-  const [loading, setLoading] = useState(true)
-  const [denied, setDenied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [orgs, setOrgs] = useState<PlatformOrg[]>([])
+  const [actionError, setActionError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-
   type OrgPage = { organisations?: PlatformOrg[]; nextCursor?: string | null }
+  const queryClient = useQueryClient()
+  const pagesQuery = apiPagedQuery<OrgPage>("/platform/organisations")
+  // Newest first, 50 per page; "Load more" fetches the next keyset page. Cancelled if the screen closes first.
+  const q = useInfiniteQuery(pagesQuery)
+  const loading = q.isPending
+  const denied = isDenied(q.error)
+  const error = actionError ?? (q.error && !denied ? q.error.message : null)
+  const orgs = q.data?.pages.flatMap((p) => p.organisations ?? []) ?? []
+  const nextCursor = q.hasNextPage ? "more" : null
+  const loadingMore = q.isFetchingNextPage
 
-  // First page on mount (newest first, 50 per page). Aborted on unmount so a late response never updates a closed screen.
-  useEffect(() => {
-    const ctrl = new AbortController()
-    ;(async () => {
-      const r = await apiRequest<OrgPage>("/platform/organisations", { signal: ctrl.signal })
-      if (!r.ok && r.aborted) return
-      if (!r.ok && (r.status === 401 || r.status === 403)) setDenied(true)
-      else if (!r.ok) setError(r.error)
-      else {
-        setOrgs(r.data.organisations ?? [])
-        setNextCursor(r.data.nextCursor ?? null)
-      }
-      setLoading(false)
-    })()
-    return () => ctrl.abort()
-  }, [])
-
-  async function loadMore() {
-    if (!nextCursor) return
-    setLoadingMore(true)
-    const r = await apiRequest<OrgPage>("/platform/organisations", { query: { cursor: nextCursor } })
-    setLoadingMore(false)
-    if (!r.ok) {
-      setError(r.error)
-      return
-    }
-    setOrgs((cur) => [...cur, ...(r.data.organisations ?? [])])
-    setNextCursor(r.data.nextCursor ?? null)
+  function loadMore() {
+    if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage()
   }
 
   async function toggleStatus(org: PlatformOrg) {
     const nextStatus = org.status === "active" ? "suspended" : "active"
     if (!window.confirm(`${nextStatus === "suspended" ? "Suspend" : "Activate"} ${org.name}?`)) return
     setUpdatingId(org.id)
-    setError(null)
+    setActionError(null)
     const r = await apiRequest<{ organisation?: { status?: string } }>(`/platform/organisations/${encodeURIComponent(org.id)}/status`, { method: "PATCH", body: { status: nextStatus } })
     setUpdatingId(null)
     if (!r.ok) {
-      setError(r.error)
+      setActionError(r.error)
       return
     }
     // Update the one row from the server's answer instead of reloading every page of organisations.
-    setOrgs((cur) => cur.map((o) => (o.id === org.id ? { ...o, status: r.data.organisation?.status ?? nextStatus } : o)))
+    const status = r.data.organisation?.status ?? nextStatus
+    queryClient.setQueryData<InfiniteData<OrgPage, string | null>>(pagesQuery.queryKey, (cur) =>
+      cur && { ...cur, pages: cur.pages.map((p) => ({ ...p, organisations: p.organisations?.map((o) => (o.id === org.id ? { ...o, status } : o)) })) }
+    )
   }
 
   if (loading) {

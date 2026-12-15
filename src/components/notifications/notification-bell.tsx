@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { BellIcon, CheckCheckIcon } from "lucide-react"
@@ -9,10 +10,19 @@ import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, 
 import { Mascot } from "@/components/fun/mascot"
 import { buttonClass, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
+import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { cn } from "@/lib/utils"
 
 const POLL_MS = 60_000
+/** Coming back to the tab re-checks only when the list is older than this (the old code re-checked on every return). */
+const FOCUS_STALE_MS = 15_000
 const KEEP = 200
+
+async function fetchNotifications({ signal }: { signal: AbortSignal }) {
+  const res = await fetch("/api/notifications", { cache: "no-store", signal })
+  if (!res.ok) throw new ApiError("Notifications unavailable.", res.status)
+  return ((await res.json()) as { items: NotificationItem[] }).items
+}
 
 /* Read state lives in this browser, per signed-in email: `seen` (bell opened on them) and `known` (already popped up). */
 type Store = { seen: string[]; known: string[] | null }
@@ -50,10 +60,8 @@ function timeAgo(iso: string) {
 export function NotificationBell({ email }: { email: string }) {
   const router = useRouter()
   const key = storeKey(email)
-  const [items, setItems] = useState<NotificationItem[]>([])
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
   const [openUnread, setOpenUnread] = useState<ReadonlySet<string>>(new Set())
-  const stopped = useRef(false)
 
   const announce = useCallback(
     (fresh: NotificationItem[]) => {
@@ -71,39 +79,26 @@ export function NotificationBell({ email }: { email: string }) {
     [router]
   )
 
-  const load = useCallback(async () => {
-    if (stopped.current || document.hidden) return
-    try {
-      const res = await fetch("/api/notifications", { cache: "no-store" })
-      if (res.status === 401 || res.status === 403) {
-        stopped.current = true
-        return
-      }
-      if (!res.ok) return
-      const { items: next } = (await res.json()) as { items: NotificationItem[] }
+  // One shared query: polled once a minute while the tab is visible, re-checked on return to the tab, and stopped for good
+  // after a sign-in or permission refusal (the same rules the hand-written poller had).
+  // Each fresh answer pops up what is new since last time and is remembered in this browser (once per fetch, as before).
+  const { data: items = [] } = useQuery({
+    queryKey: apiKey("/notifications"),
+    queryFn: async (ctx) => {
+      const next = await fetchNotifications(ctx)
       const store = readStore(key)
       const known = store.known ? new Set(store.known) : null
       announce(toAnnounce(next, known))
       writeStore(key, { seen: store.seen, known: [...(store.known ?? []), ...next.map((n) => n.id).filter((id) => !known?.has(id))] })
       setSeen(new Set(store.seen))
-      setItems(next)
-    } catch {
-      /* offline or the server is restarting: try again on the next tick */
-    }
-  }, [announce, key])
-
-  useEffect(() => {
-    // First load on the next tick, then once a minute (and again when the tab comes back).
-    const first = window.setTimeout(load, 0)
-    const id = window.setInterval(load, POLL_MS)
-    const onVisible = () => !document.hidden && void load()
-    document.addEventListener("visibilitychange", onVisible)
-    return () => {
-      window.clearTimeout(first)
-      window.clearInterval(id)
-      document.removeEventListener("visibilitychange", onVisible)
-    }
-  }, [load])
+      return next
+    },
+    staleTime: FOCUS_STALE_MS,
+    refetchInterval: (q) => (isDenied(q.state.error) ? false : POLL_MS),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: (q) => !isDenied(q.state.error),
+    retry: false,
+  })
 
   const unread = unreadOf(items, seen)
   const markAllRead = () => {

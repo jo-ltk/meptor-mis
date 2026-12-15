@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { ArrowDownIcon, ArrowUpIcon, LayoutDashboardIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -24,7 +23,6 @@ const DENSITY_LABEL = { layout: "Layout default", comfortable: "Comfortable", co
  * Nothing is saved until "Save". The server re-validates everything and decides what is allowed; this only offers the choices.
  */
 export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganisation, followsOrganisation }: { widgets: CustomizeWidget[]; mine: Arrangement; organisation: Arrangement; canEditOrganisation: boolean; followsOrganisation: boolean }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [scope, setScope] = useState<Scope>("me")
   const [state, setState] = useState<Arrangement>(mine)
@@ -72,7 +70,7 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
     if (!r.ok) return toast.error(r.error)
     toast.success(message)
     setOpen(false)
-    router.refresh()
+    // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response.
   }
   const save = () =>
     run(

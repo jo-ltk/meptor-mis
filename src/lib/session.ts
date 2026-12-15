@@ -9,6 +9,7 @@ import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
+import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { appRoleForOrgRole, isOrgRole } from "@/lib/organisation-invitations"
@@ -65,7 +66,8 @@ const lookups = new Map<string, Promise<CurrentUser | null>>()
  */
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
   const hdrs = await headers()
-  const rid = hdrs.get("x-vercel-id")
+  // Vercel request id (as before), else the proxy's render id, which exists only on a GET that is not a server action.
+  const rid = hdrs.get("x-vercel-id") ?? (hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER))
   if (!rid) return lookupUser(hdrs)
   const key = `${rid}|${hdrs.get("cookie") ?? ""}`
   let p = lookups.get(key)

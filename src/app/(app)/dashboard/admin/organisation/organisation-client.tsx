@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -40,6 +41,7 @@ import {
 } from "@ui-sdk/react/select"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import type { KeysetPage } from "@/lib/pagination"
+import { apiQuery, BILLING_FRESH_MS, PLAN_CATALOGUE_FRESH_MS } from "@/lib/query/api"
 import type {
   OrganisationInvitationRow,
   OrganisationMemberRow,
@@ -161,63 +163,45 @@ export function OrganisationClient({
   const [inviteEmailError, setInviteEmailError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
+  // The new invitation's link, shown when the e-mail could not be sent so the admin can share it another way.
+  const [inviteLink, setInviteLink] = useState<string | null>(null)
   const [inviting, setInviting] = useState(false)
-  const [billingLoaded, setBillingLoaded] = useState(false)
-  const [billingLoading, setBillingLoading] = useState(false)
-  const billingStarted = useRef(false)
-  const [billingError, setBillingError] = useState<string | null>(null)
-  const [subscription, setSubscription] = useState<Subscription | null>(null)
-  const [plans, setPlans] = useState<Plan[]>([])
-  const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [invoicePagination, setInvoicePagination] = useState<BillingHistoryResponse["invoicePagination"] | null>(null)
-  const [paymentPagination, setPaymentPagination] = useState<BillingHistoryResponse["paymentPagination"] | null>(null)
-  const [invoiceCursor, setInvoiceCursor] = useState<string | null>(null)
-  const [paymentCursor, setPaymentCursor] = useState<string | null>(null)
+  // Billing loads the first time its tab is shown: subscription, plans and history in parallel (it used to wait for the
+  // first two before asking for the history). The keys are shared with Administration → Billing, so whichever screen is
+  // opened second shows the data at once and only re-checks it with the server.
+  const queryClient = useQueryClient()
+  const [billingSeen, setBillingSeen] = useState(selectedTab === "billing")
+  if (selectedTab === "billing" && !billingSeen) setBillingSeen(true)
+  const [historyCursors, setHistoryCursors] = useState<{ invoiceCursor: string | null; paymentCursor: string | null }>({ invoiceCursor: null, paymentCursor: null })
+  const [pageError, setPageError] = useState<string | null>(null)
+  const historyQuery = (c: typeof historyCursors) => ({
+    ...apiQuery<BillingHistoryResponse>("/organisations/current/billing/history", c.invoiceCursor || c.paymentCursor ? { invoiceCursor: c.invoiceCursor, paymentCursor: c.paymentCursor } : undefined),
+    staleTime: BILLING_FRESH_MS,
+  })
+  const subscriptionQuery = useQuery({ ...apiQuery<{ subscription?: Subscription | null }>("/organisations/current/billing/subscription"), enabled: billingSeen, staleTime: BILLING_FRESH_MS })
+  const plansQuery = useQuery({ ...apiQuery<{ plans?: Plan[] }>("/organisations/current/billing/plans"), enabled: billingSeen, staleTime: PLAN_CATALOGUE_FRESH_MS })
+  const historyResult = useQuery({ ...historyQuery(historyCursors), enabled: billingSeen })
+  const billingLoading = billingSeen && (subscriptionQuery.isPending || plansQuery.isPending || historyResult.isPending)
+  // Data, not status: a failed background re-check keeps what was shown and adds the error above it.
+  const billingLoaded = subscriptionQuery.data !== undefined && plansQuery.data !== undefined && historyResult.data !== undefined
+  const billingError = pageError ?? (subscriptionQuery.error ?? plansQuery.error ?? historyResult.error)?.message ?? null
+  const subscription = subscriptionQuery.data?.subscription ?? null
+  const plans = plansQuery.data?.plans ?? []
+  const invoices = historyResult.data?.invoices ?? []
+  const payments = historyResult.data?.payments ?? []
+  const invoicePagination = historyResult.data?.invoicePagination ?? null
+  const paymentPagination = historyResult.data?.paymentPagination ?? null
 
-  const fetchBillingHistory = useCallback(async (nextInvoiceCursor: string | null, nextPaymentCursor: string | null) => {
-    const params = new URLSearchParams()
-    if (nextInvoiceCursor) params.set("invoiceCursor", nextInvoiceCursor)
-    if (nextPaymentCursor) params.set("paymentCursor", nextPaymentCursor)
-    const response = await fetch(`/api/organisations/current/billing/history?${params}`)
-    const data = (await response.json()) as BillingHistoryResponse
-    if (!response.ok) throw new Error(data.error ?? "Failed to load billing history.")
-    setInvoices(data.invoices)
-    setPayments(data.payments)
-    setInvoicePagination(data.invoicePagination)
-    setPaymentPagination(data.paymentPagination)
-    setInvoiceCursor(nextInvoiceCursor)
-    setPaymentCursor(nextPaymentCursor)
-  }, [])
-
-  useEffect(() => {
-    if (selectedTab !== "billing" || billingStarted.current) return
-    billingStarted.current = true
-    setBillingLoading(true)
-    setBillingError(null)
-    void (async () => {
-      try {
-        const [subscriptionResponse, plansResponse] = await Promise.all([
-          fetch("/api/organisations/current/billing/subscription"),
-          fetch("/api/organisations/current/billing/plans"),
-        ])
-        const [subscriptionData, plansData] = await Promise.all([
-          subscriptionResponse.json() as Promise<{ subscription?: Subscription | null; error?: string }>,
-          plansResponse.json() as Promise<{ plans?: Plan[]; error?: string }>,
-        ])
-        if (!subscriptionResponse.ok) throw new Error(subscriptionData.error ?? "Failed to load subscription.")
-        if (!plansResponse.ok) throw new Error(plansData.error ?? "Failed to load plans.")
-        await fetchBillingHistory(null, null)
-        setSubscription(subscriptionData.subscription ?? null)
-        setPlans(plansData.plans ?? [])
-        setBillingLoaded(true)
-      } catch (error) {
-        setBillingError(error instanceof Error ? error.message : "Failed to load billing data.")
-      } finally {
-        setBillingLoading(false)
-      }
-    })()
-  }, [fetchBillingHistory, selectedTab])
+  /** Shows another history page only once it has loaded; on failure the current page stays with an error above it. */
+  async function changeHistoryPage(next: typeof historyCursors, failure: string) {
+    setPageError(null)
+    try {
+      await queryClient.fetchQuery(historyQuery(next))
+      setHistoryCursors(next)
+    } catch (error) {
+      setPageError(error instanceof Error && error.message ? error.message : failure)
+    }
+  }
 
   function navigateCursor(tab: "members" | "invitations", parameter: string, cursor: string | null) {
     const params = new URLSearchParams({ tab })
@@ -232,13 +216,14 @@ export function OrganisationClient({
     setInviteEmailError(null)
     setActionError(null)
     setActionMessage(null)
+    setInviteLink(null)
     try {
       const response = await fetch("/api/organisations/current/invitations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
       })
-      const result = (await response.json()) as { error?: string; emailSent?: boolean }
+      const result = (await response.json()) as { error?: string; emailSent?: boolean; acceptUrl?: string }
       if (!response.ok) {
         if (response.status === 409) {
           setInviteEmailError(result.error ?? "An active invitation already exists for this email.")
@@ -250,11 +235,11 @@ export function OrganisationClient({
       setInviteOpen(false)
       setInviteEmail("")
       setInviteRole("viewer")
-      setActionMessage(
-        result.emailSent
-          ? "Invitation created and email sent."
-          : "Invitation created. Email delivery is not configured; no invitation link is shown here.",
-      )
+      if (result.emailSent) setActionMessage("Invitation created and email sent.")
+      else {
+        setActionMessage("Invitation created, but the email could not be sent. Copy this link and send it to the person yourself (valid for 7 days):")
+        setInviteLink(result.acceptUrl ?? null)
+      }
       router.refresh()
     } catch {
       setActionError("Network error while creating the invitation.")
@@ -320,22 +305,12 @@ export function OrganisationClient({
 
   async function changeInvoicePage(cursor: string | null) {
     if (!cursor) return
-    setBillingError(null)
-    try {
-      await fetchBillingHistory(cursor, paymentCursor)
-    } catch (error) {
-      setBillingError(error instanceof Error ? error.message : "Failed to load invoice page.")
-    }
+    await changeHistoryPage({ invoiceCursor: cursor, paymentCursor: historyCursors.paymentCursor }, "Failed to load invoice page.")
   }
 
   async function changePaymentPage(cursor: string | null) {
     if (!cursor) return
-    setBillingError(null)
-    try {
-      await fetchBillingHistory(invoiceCursor, cursor)
-    } catch (error) {
-      setBillingError(error instanceof Error ? error.message : "Failed to load payment page.")
-    }
+    await changeHistoryPage({ invoiceCursor: historyCursors.invoiceCursor, paymentCursor: cursor }, "Failed to load payment page.")
   }
 
   const memberCountLabel = overview.memberCount.toLocaleString("en-IN")
@@ -353,6 +328,12 @@ export function OrganisationClient({
         <div className="space-y-2">
           {actionError && <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p>}
           {actionMessage && <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground">{actionMessage}</p>}
+          {inviteLink && (
+            <div className="flex gap-2">
+              <Input aria-label="Invitation link" readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1" />
+              <Button type="button" className={BUTTON} onClick={() => navigator.clipboard.writeText(inviteLink).then(() => setActionMessage("Link copied. Send it to the person you invited."), () => setActionError("Could not copy. Select the link and copy it."))}>Copy link</Button>
+            </div>
+          )}
         </div>
       )}
 

@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { apiQuery, isDenied } from "@/lib/query/api"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -23,42 +24,11 @@ type Plan = {
 }
 
 export default function PlatformBillingPlansPage() {
-  const [loading, setLoading] = useState(true)
-  const [denied, setDenied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [plans, setPlans] = useState<Plan[]>([])
-
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const res = await fetch("/api/platform/billing/plans")
-      if (res.status === 401 || res.status === 403) {
-        setDenied(true)
-        setLoading(false)
-        return
-      }
-      const data = (await res.json()) as { plans?: Plan[]; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to load plans.")
-      } else {
-        setPlans(data.plans ?? [])
-      }
-    } catch {
-      setError("Network error while loading plans.")
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    ;(async () => {
-      if (active) await load()
-    })()
-    return () => {
-      active = false
-    }
-  }, [load])
+  const q = useQuery(apiQuery<{ plans?: Plan[] }>("/platform/billing/plans"))
+  const loading = q.isPending
+  const denied = isDenied(q.error)
+  const error = q.error && !denied ? q.error.message : null
+  const plans = q.data?.plans ?? []
 
   if (loading) {
     return (

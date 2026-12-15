@@ -1,7 +1,9 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { OrganisationClient } from "@/app/(app)/dashboard/admin/organisation/organisation-client"
+import { makeQueryClient } from "@/lib/query/api"
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/admin/organisation",
@@ -18,8 +20,9 @@ const overview = {
 }
 
 function renderPaymentsTab(role: "admin" | "viewer") {
+  // The dashboard layout provides the query cache (billing data); the payments tab must still make no request.
   return renderToStaticMarkup(
-    createElement(OrganisationClient, {
+    createElement(QueryClientProvider, { client: makeQueryClient() }, createElement(OrganisationClient, {
       overview,
       role,
       userName: "Example User",
@@ -29,7 +32,7 @@ function renderPaymentsTab(role: "admin" | "viewer") {
       membersPage: null,
       invitationsPage: null,
       initialTab: "payments",
-    }),
+    })),
   )
 }
 

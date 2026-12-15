@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -21,7 +20,6 @@ const thisMonth = () => new Date().toISOString().slice(0, 7)
 
 /** Enter or correct the monthly spend of one ad platform. Entering a month again replaces its amount. */
 export function AdSpendEditor({ platform, label, currency, rows }: { platform: "google" | "meta"; label: string; currency: string; rows: Row[] }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(thisMonth)
   const [amount, setAmount] = useState("")
@@ -43,7 +41,7 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
       toast.success(`${label} spend for ${monthLabel(`${month}-01`)} saved.`)
       setAmount("")
       setNotes("")
-      router.refresh()
+      // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response.
     })
 
   const remove = async (row: Row) => {
@@ -52,7 +50,6 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
       toast.success("Spend deleted.")
-      router.refresh()
     })
   }
 

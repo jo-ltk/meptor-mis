@@ -1,0 +1,153 @@
+/**
+ * Reporting-history cache (loadEngine `cacheScope`): reused only while nothing in a reporting table changed, never shared
+ * between scopes, and always giving exactly the figures of a fresh, uncached load.
+ */
+import { PGlite } from "@electric-sql/pglite"
+import { eq, sql } from "drizzle-orm"
+import { drizzle } from "drizzle-orm/pglite"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { setDbForTests, type Db } from "@/db"
+import { ensureDefaults, runMigrations } from "@/db/bootstrap"
+import * as s from "@/db/schema"
+import type { AppSettings } from "@/lib/config/defaults"
+import { clearEngineDataCache, engineCacheScope, loadEngine, reportDataFingerprint } from "@/lib/reporting/load"
+import type { MisEngine } from "@/lib/reporting/engine"
+import { dashboard, incomeSummary } from "@/lib/reporting/reports"
+import { getSettings } from "@/lib/settings"
+import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
+
+const TODAY = "2026-11-20"
+const RANGE = { from: "2026-10-01", to: "2026-11-30" }
+const SCOPE = engineCacheScope("mgr", TEST_ORG_ID, "admin", "manager")
+let client: PGlite
+let db: Db
+let settings: AppSettings
+
+const plain = (v: unknown) => JSON.parse(JSON.stringify(v))
+const view = (m: MisEngine) =>
+  plain({
+    dashboard: dashboard(m, RANGE),
+    income: incomeSummary(m, RANGE),
+    leads: m.leadsOf({}).map((l) => [l.id, l.name, m.currentStage(l)?.label, l.nextFollowUp]),
+  })
+const load = (cacheScope?: string) => loadEngine(db, { today: TODAY, settings, dataMode: "live", cacheScope })
+/** Cached result must always equal a fresh uncached read of the same data. */
+async function expectFresh(m: MisEngine) {
+  expect(view(m)).toEqual(view(await load()))
+}
+
+beforeAll(async () => {
+  client = new PGlite()
+  db = drizzle({ client, schema: s }) as unknown as Db
+  setDbForTests(db)
+  await runMigrations(db, "pglite")
+  await ensureDefaults(db)
+  await ensureTestUserWithOrg(db, { id: "mgr", name: "Manager", email: "mgr@example.com", role: "manager" })
+  settings = await getSettings(db)
+  const stages = (await db.select().from(s.stageDefinitions)).filter((x) => x.leadType === "candidate" && x.rank !== null).sort((a, b) => a.rank! - b.rank!)
+  const leads = Array.from({ length: 30 }, (_, i) => ({
+    organisationId: TEST_ORG_ID, id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, leadType: "candidate", externalId: `C${i}`, name: `Lead ${i}`,
+    enquiryDate: `2026-10-${String(1 + (i % 28)).padStart(2, "0")}`, platform: i % 2 ? "google" : "meta", stageId: stages[i % stages.length].id,
+  }))
+  await db.insert(s.leads).values(leads)
+  await db.insert(s.leadStageEvents).values(leads.map((l, i) => ({ organisationId: TEST_ORG_ID, leadId: l.id, stageId: stages[1 + (i % (stages.length - 1))].id, eventSource: "confirmed", eventDate: "2026-11-02" })))
+  await db.insert(s.incomeEntries).values({ organisationId: TEST_ORG_ID, id: "00000000-0000-4000-9000-000000000001", externalId: "I1", incomeDate: "2026-11-01", incomeType: "candidate", status: "invoiced", amount: 1000, currency: "INR" })
+}, 120_000)
+afterAll(async () => {
+  setDbForTests(undefined)
+  await client.close()
+})
+beforeEach(() => clearEngineDataCache())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe("reporting-history cache", () => {
+  it("reuses the rows when nothing changed: one fingerprint query, no history query, same figures", async () => {
+    const first = await load(SCOPE)
+    const exec = vi.spyOn(db, "execute")
+    const second = await load(SCOPE)
+    expect(exec).toHaveBeenCalledTimes(1) // fingerprint only
+    expect(second).not.toBe(first) // a new engine per request
+    expect(second.leadsOf({})[0]).not.toBe(first.leadsOf({})[0]) // with new lead objects
+    await expectFresh(second)
+  })
+
+  it("re-reads after any insert, update or delete in a reporting table", async () => {
+    await load(SCOPE)
+    const changes: (() => Promise<unknown>)[] = [
+      () => db.update(s.leads).set({ name: "Renamed" }).where(eq(s.leads.externalId, "C3")),
+      () => db.update(s.leads).set({ nextFollowUpDate: "2026-11-25" }).where(eq(s.leads.externalId, "C4")),
+      () => db.update(s.incomeEntries).set({ amount: 2500 }).where(eq(s.incomeEntries.externalId, "I1")),
+      () => db.insert(s.incomePayments).values({ organisationId: TEST_ORG_ID, incomeEntryId: "00000000-0000-4000-9000-000000000001", paymentDate: "2026-11-10", amount: 400, currency: "INR", dedupeKey: "cache-test" }),
+      () => db.execute(sql`DELETE FROM lead_stage_events WHERE id = (SELECT min(id) FROM lead_stage_events)`),
+      () => db.update(s.leads).set({ archivedAt: new Date("2026-11-15T00:00:00Z") }).where(eq(s.leads.externalId, "C5")),
+    ]
+    for (const change of changes) {
+      const before = await reportDataFingerprint(db)
+      await change()
+      expect(await reportDataFingerprint(db)).not.toBe(before)
+      const exec = vi.spyOn(db, "execute")
+      const m = await load(SCOPE)
+      expect(exec).toHaveBeenCalledTimes(2) // fingerprint + history: the stored copy was not used
+      exec.mockRestore()
+      await expectFresh(m)
+    }
+  })
+
+  it("never shares rows between scopes (user, organisation or roles)", async () => {
+    await load(SCOPE)
+    for (const other of [
+      engineCacheScope("someone-else", TEST_ORG_ID, "admin", "manager"),
+      engineCacheScope("mgr", "00000000-0000-0000-0000-000000000002", "admin", "manager"),
+      engineCacheScope("mgr", TEST_ORG_ID, "member", "manager"),
+      engineCacheScope("mgr", TEST_ORG_ID, "admin", "viewer"),
+    ]) {
+      const exec = vi.spyOn(db, "execute")
+      await load(other)
+      expect(exec).toHaveBeenCalledTimes(2)
+      exec.mockRestore()
+    }
+  })
+
+  it("keeps load variants apart (lead types, money)", async () => {
+    await loadEngine(db, { today: TODAY, settings, dataMode: "live", cacheScope: SCOPE, leadTypes: ["candidate"], money: false })
+    const exec = vi.spyOn(db, "execute")
+    const full = await load(SCOPE)
+    expect(exec).toHaveBeenCalledTimes(2)
+    await expectFresh(full)
+  })
+
+  it("drops entries after 5 minutes and keeps at most 8", async () => {
+    const t0 = Date.now()
+    const now = vi.spyOn(Date, "now").mockReturnValue(t0)
+    await load(SCOPE)
+    now.mockReturnValue(t0 + 5 * 60_000 + 1)
+    let exec = vi.spyOn(db, "execute")
+    await load(SCOPE)
+    expect(exec).toHaveBeenCalledTimes(2) // expired: read again
+    exec.mockRestore()
+    for (let i = 0; i < 8; i++) await load(engineCacheScope(`user-${i}`, TEST_ORG_ID, "admin", "manager"))
+    exec = vi.spyOn(db, "execute")
+    await load(SCOPE) // the oldest entry was evicted by the 8 newer ones
+    expect(exec).toHaveBeenCalledTimes(2)
+    exec.mockRestore()
+    exec = vi.spyOn(db, "execute")
+    await load(engineCacheScope("user-7", TEST_ORG_ID, "admin", "manager")) // a recent one is still there
+    expect(exec).toHaveBeenCalledTimes(1)
+  })
+
+  it("is off without a scope and with MIS_ENGINE_CACHE=off", async () => {
+    await load()
+    let exec = vi.spyOn(db, "execute")
+    await load()
+    expect(exec).toHaveBeenCalledTimes(1) // history query, no fingerprint
+    exec.mockRestore()
+    vi.stubEnv("MIS_ENGINE_CACHE", "off")
+    await load(SCOPE)
+    exec = vi.spyOn(db, "execute")
+    await load(SCOPE)
+    expect(exec).toHaveBeenCalledTimes(1)
+  })
+})

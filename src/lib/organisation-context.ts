@@ -5,6 +5,7 @@ import { getAuthDb, getDb, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { organisationMembers, organisations, session } from "@/db/schema"
+import { requestMemo, requestMemoSeed } from "@/lib/request-memo"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -91,7 +92,22 @@ export async function resolveActiveOrganisation(
  * share one membership lookup instead of each running it. Never shared across requests. Use only while rendering pages; server
  * actions and route handlers keep calling resolveActiveOrganisation so a membership change in the same request is seen.
  */
-export const resolveActiveOrganisationForRender = cache(resolveActiveOrganisation)
+export const resolveActiveOrganisationForRender = cache((userId: string, sessionActiveOrgId?: string | null) =>
+  resolveActiveOrganisationMemo(userId, sessionActiveOrgId),
+)
+
+/**
+ * resolveActiveOrganisation shared by every lookup of one read-only page request, across its render passes (request-memo.ts).
+ * In server actions and mutating routes there is no request id, so this is exactly resolveActiveOrganisation.
+ */
+export function resolveActiveOrganisationMemo(userId: string, sessionActiveOrgId?: string | null): Promise<ValidatedMembership | null> {
+  return requestMemo("active-organisation", [userId, sessionActiveOrgId ?? ""], async () => {
+    const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+    // Validating the resolved organisation directly returns this same membership, so later lookups keyed by it reuse it.
+    if (membership && membership.organisationId !== sessionActiveOrgId) await requestMemoSeed("active-organisation", [userId, membership.organisationId], membership)
+    return membership
+  })
+}
 
 /**
  * Securely switches the active organisation on a server-side session after
@@ -140,7 +156,8 @@ export async function withActiveOrganisationContext<T>(
   sessionActiveOrgId: string | null | undefined,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+  // Shared within a read-only request only (request-memo.ts); server actions and mutating routes resolve afresh as before.
+  const membership = await resolveActiveOrganisationMemo(userId, sessionActiveOrgId)
   if (!membership) {
     throw new OrganisationAccessError("No active organisation membership found for this user.")
   }
@@ -255,4 +272,9 @@ export async function createOrganisationForUser(input: {
     role: "owner",
     isDefault: org.is_default,
   }
+}
+
+/** listUserOrganisations for page rendering (the organisation switcher): one read per read-only request, see request-memo.ts. */
+export function listUserOrganisationsForRender(userId: string): Promise<ValidatedMembership[]> {
+  return requestMemo("user-organisations", [userId], () => listUserOrganisations(userId))
 }
