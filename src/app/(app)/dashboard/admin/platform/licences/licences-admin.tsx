@@ -1,5 +1,6 @@
 "use client"
 
+import { controlClass } from "@/components/ui/control"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -14,7 +15,7 @@ import { createLicenceAction, setLicenceStatusAction, updateLicenceTermsAction }
 export type PlatformLicenceView = { organisationId: string; organisationName: string; ref: string; customerName: string; edition: string; status: LicenceStatus; source: string; expiresAt: string | null; explicitFeatures: Feature[] | null; explicitMaxUsers: number | null }
 type Terms = { customerName: string; edition: Edition; features: Feature[] | null; maxUsers: number | null; expiresAt: string | null }
 
-const FIELD = "h-9 w-full rounded-lg border bg-background px-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const FIELD = controlClass
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null)
 
 export function LicencesAdmin({ rows, unlicensed }: { rows: PlatformLicenceView[]; unlicensed: { id: string; name: string }[] }) {

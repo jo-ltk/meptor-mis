@@ -5,9 +5,9 @@
  * all match (country code and trunk prefix ignored). Numbers with fewer than 7 digits are never matched.
  */
 import { sql, type SQL, type AnyColumn } from "drizzle-orm"
+import { PHONE_MIN_DIGITS } from "@/lib/phone"
 
-export const PHONE_MIN_DIGITS = 7
-export const PHONE_MAX_DIGITS = 15 // E.164
+export { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, phoneProblem } from "@/lib/phone"
 const PHONE_KEY_DIGITS = 10
 
 /** The comparable key for a phone number, or null when it is too short to match on. */
@@ -19,19 +19,6 @@ export function phoneKey(raw: unknown): string | null {
 export function emailKey(raw: unknown): string | null {
   const e = String(raw ?? "").trim().toLowerCase()
   return e || null
-}
-
-/**
- * Validation for a typed phone number: only digits, spaces, "+", "-", ".", "/" and brackets, with 7–15 digits.
- * Returns an error message, or null when the value is empty or valid.
- */
-export function phoneProblem(raw: string): string | null {
-  const v = raw.trim()
-  if (!v) return null
-  const digits = v.replace(/\D/g, "").length
-  if (!/^\+?[0-9\s().\-/]+$/.test(v) || digits < PHONE_MIN_DIGITS || digits > PHONE_MAX_DIGITS)
-    return `Enter a valid phone number (${PHONE_MIN_DIGITS}–${PHONE_MAX_DIGITS} digits; only digits, spaces, +, -, brackets).`
-  return null
 }
 
 /** SQL expression matching a phone column against phoneKey(). */

@@ -31,10 +31,13 @@ const candidateInput = z.object({
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
-export async function createCandidateAction(form: FormData) {
+export type CandidateFormResult = { error?: string; fields?: Record<string, string> }
+
+/** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
+export async function createCandidateAction(form: FormData): Promise<CandidateFormResult | undefined> {
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule("candidate")
-  const leadId = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+  const outcome = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx): Promise<{ id: string } | CandidateFormResult> => {
   const parsed = candidateInput.safeParse({
     name: formValue(form, "name"),
     enquiryDate: formValue(form, "enquiryDate"),
@@ -48,16 +51,21 @@ export async function createCandidateAction(form: FormData) {
     notes: formValue(form, "notes"),
   })
   if (!parsed.success) {
-    redirect(`/dashboard/candidates/new?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form fields.")}`)
+    const fields: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? "")
+      if (key && !fields[key]) fields[key] = issue.message
+    }
+    return { error: "Some fields need attention.", fields }
   }
   const dates = readLeadDates("candidate", (k) => formValue(form, k))
   const dateProblem = checkLeadDates("candidate", dates, parsed.data.enquiryDate, today())
-  if (dateProblem) redirect(`/dashboard/candidates/new?error=${encodeURIComponent(dateProblem)}`)
+  if (dateProblem) return { error: dateProblem }
 
   const [stage] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, parsed.data.stageId))
   const [source] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, parsed.data.sourceId))
   if (!stage?.isActive || stage.leadType !== "candidate" || !source?.isActive) {
-    redirect("/dashboard/candidates/new?error=Choose%20an%20active%20candidate%20stage%20and%20lead%20source.")
+    return { error: "Choose an active candidate stage and lead source." }
   }
 
   // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
@@ -71,7 +79,7 @@ export async function createCandidateAction(form: FormData) {
       phone ? sql`${phoneKeySql(s.leads.phone)} = ${phone}` : undefined,
       email ? sql`${emailKeySql(s.leads.email)} = ${email}` : undefined,
     ))).limit(1)
-    if (dup) redirect(`/dashboard/candidates/new?error=${encodeURIComponent(`A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}${dup.archivedAt ? ", archived" : ""}). Tick the confirmation box to save anyway.`)}`)
+    if (dup) return { error: `A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}${dup.archivedAt ? ", archived" : ""}). Tick the confirmation box to save anyway.`, fields: { confirmDuplicate: "duplicate" } }
   }
 
   const isDemo = (await getDataMode(tx)) === "demo"
@@ -116,46 +124,47 @@ export async function createCandidateAction(form: FormData) {
       entityId: lead.id,
       details: { leadType: "candidate", stage: stage.label, source: source.name },
     }, tx)
-  return lead.id
+  return { id: lead.id }
   })
+  if (!("id" in outcome)) return outcome
   revalidatePath("/dashboard", "layout")
   revalidatePath("/dashboard/candidates")
-  redirect(`/dashboard/candidates?scope=all&lead=${leadId}`)
+  redirect(`/dashboard/candidates?scope=all&lead=${outcome.id}`)
 }
 
 const leadCreateSchema = z.object({
-  leadType: z.enum(["employer", "hr_service"]), name: z.string().trim().min(1).max(180),
-  enquiryDate: z.string().refine(isISODate), sourceId: z.coerce.number().int().positive(), stageId: z.coerce.number().int().positive(),
-  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80).superRefine((v, ctx) => { const m = phoneProblem(v); if (m) ctx.addIssue({ code: "custom", message: m }) }), email: z.union([z.literal(""),z.email()]).pipe(z.string().max(254)),
-  location: z.string().trim().max(180), notes: z.string().trim().max(4000), positionsRequired: z.string().trim().max(9).regex(/^\d*$/),
+  leadType: z.enum(["employer", "hr_service"]), name: z.string().trim().min(1, "Enter the name.").max(180),
+  enquiryDate: z.string().refine(isISODate, "Enter a valid enquiry date."), sourceId: z.coerce.number().int().positive("Choose a source."), stageId: z.coerce.number().int().positive("Choose a stage."),
+  contactPerson: z.string().trim().max(180), phone: z.string().trim().max(80).superRefine((v, ctx) => { const m = phoneProblem(v); if (m) ctx.addIssue({ code: "custom", message: m }) }), email: z.union([z.literal(""),z.email("Enter a valid email address.")]).pipe(z.string().max(254)),
+  location: z.string().trim().max(180), notes: z.string().trim().max(4000), positionsRequired: z.string().trim().max(9, "Positions required is too large.").regex(/^\d*$/, "Positions required must be a whole number."),
   paymentModel: z.string().trim().max(100), feeDiscussion: z.string().trim().max(1000), serviceType: z.string().trim().max(180),
-  conversionStatus: z.string().trim().max(100), followUpDate: z.union([z.literal(""),z.string().refine(isISODate)]), confirmDuplicate: z.boolean(),
+  conversionStatus: z.string().trim().max(100), followUpDate: z.union([z.literal(""),z.string().refine(isISODate, "Enter a valid follow-up date.")]), confirmDuplicate: z.boolean(),
   assignedTo: z.string().trim().max(180), recruitmentStatus: z.string().trim().max(200), placementStatus: z.string().trim().max(200),
-  consultationStatus: z.enum(["", ...HR_CONSULTATION_STATUSES]), commercialDetails: z.string().trim().max(2000),
-  proposalAgreementStatus: z.enum(["", ...HR_PROPOSAL_AGREEMENT_STATUSES]), followUpStatus: z.enum(["", ...HR_FOLLOW_UP_STATUSES]),
+  consultationStatus: z.enum(["", ...HR_CONSULTATION_STATUSES], "Choose a valid consultation status."), commercialDetails: z.string().trim().max(2000),
+  proposalAgreementStatus: z.enum(["", ...HR_PROPOSAL_AGREEMENT_STATUSES], "Choose a valid proposal status."), followUpStatus: z.enum(["", ...HR_FOLLOW_UP_STATUSES], "Choose a valid follow-up status."),
 })
 
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
-export async function createRecruitmentLeadAction(form: FormData) {
+export async function createRecruitmentLeadAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
-  const id = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+  const outcome = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx): Promise<{ id: string } | { error?: string; fields?: Record<string, string> }> => {
   const raw = Object.fromEntries(["leadType","name","enquiryDate","sourceId","stageId","contactPerson","phone","email","location","notes","positionsRequired","paymentModel","feeDiscussion","serviceType","conversionStatus","followUpDate","assignedTo","recruitmentStatus","placementStatus","consultationStatus","commercialDetails","proposalAgreementStatus","followUpStatus"].map((k)=>[k,String(form.get(k)??"")]))
   const p = leadCreateSchema.safeParse({...raw,confirmDuplicate:form.get("confirmDuplicate")==="yes"})
-  if(!p.success) redirect(`/dashboard/leads/new?type=${raw.leadType}&error=${encodeURIComponent(p.error.issues[0]?.message??"Check the form fields.")}`)
+  if(!p.success) { const fields: Record<string, string> = {}; for (const issue of p.error.issues) { const key = String(issue.path[0] ?? ""); if (key && !fields[key]) fields[key] = issue.message }; return { error: "Some fields need attention.", fields } }
   const [stage]=await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id,p.data.stageId))
   const [source]=await tx.select().from(s.leadSources).where(eq(s.leadSources.id,p.data.sourceId))
-  if(!stage?.isActive||stage.leadType!==p.data.leadType||!source?.isActive) redirect(`/dashboard/leads/new?type=${p.data.leadType}&error=${encodeURIComponent("Choose an active source and stage.")}`)
-  if(p.data.leadType==="hr_service"&&p.data.conversionStatus&&!(HR_CONVERSION_STATUSES as readonly string[]).includes(p.data.conversionStatus)) redirect(`/dashboard/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(`Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.`)}`)
+  if(!stage?.isActive||stage.leadType!==p.data.leadType||!source?.isActive) return { error: "Choose an active source and stage." }
+  if(p.data.leadType==="hr_service"&&p.data.conversionStatus&&!(HR_CONVERSION_STATUSES as readonly string[]).includes(p.data.conversionStatus)) return { error: `Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.` }
   const dates=readLeadDates(p.data.leadType,(k)=>String(form.get(k)??""))
   const dateProblem=checkLeadDates(p.data.leadType,dates,p.data.enquiryDate,today())
-  if(dateProblem) redirect(`/dashboard/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(dateProblem)}`)
+  if(dateProblem) return { error: dateProblem }
   const phone=phoneKey(p.data.phone); const email=emailKey(p.data.email)
   await lockContacts(tx,contactLockKeys(p.data.leadType,phone,email))
   if(!p.data.confirmDuplicate&&(phone||email)){
     const [duplicate]=await tx.select({name:s.leads.name}).from(s.leads).where(and(eq(s.leads.leadType,p.data.leadType),or(phone?sql`${phoneKeySql(s.leads.phone)} = ${phone}`:undefined,email?sql`${emailKeySql(s.leads.email)} = ${email}`:undefined))).limit(1)
-    if(duplicate) redirect(`/dashboard/leads/new?type=${p.data.leadType}&error=${encodeURIComponent(`A matching record already exists (${duplicate.name}). Confirm only if this is a separate record.`)}`)
+    if(duplicate) return { error: `A matching record already exists (${duplicate.name}). Confirm only if this is a separate record.`, fields: { confirmDuplicate: "duplicate" } }
   }
   const demo=(await getDataMode(tx))==="demo"
     const orgId=getCurrentOrgId()!
@@ -164,8 +173,9 @@ export async function createRecruitmentLeadAction(form: FormData) {
     await tx.insert(s.leadStageEvents).values({organisationId:orgId,leadId:lead.id,stageId:stage.id,eventSource:stage.rank===1?"confirmed":"baseline",eventDate:stage.rank===1?p.data.enquiryDate:today()}).onConflictDoNothing()
     await recordMilestoneEvents(tx,lead.id,p.data.leadType,{},dates)
     await audit({userId:user.id,userEmail:user.email,action:`${p.data.leadType}.create.manual`,entity:"lead",entityId:lead.id,details:{leadType:p.data.leadType,stage:stage.label,source:source.name}},tx)
-  return lead.id
+  return { id: lead.id }
   })
+  if (!("id" in outcome)) return outcome
   revalidatePath("/dashboard"); revalidatePath("/dashboard/employers"); revalidatePath("/dashboard/hr-services")
-  redirect(`/dashboard/${destination}?scope=all&lead=${id}`)
+  redirect(`/dashboard/${destination}?scope=all&lead=${outcome.id}`)
 }

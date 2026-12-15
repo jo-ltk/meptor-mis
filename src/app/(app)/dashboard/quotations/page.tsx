@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, money, str, tableClass, BdAddAction, BdIntentHint } from "@/components/business-development/shared"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { QUOTATION_STATUSES } from "@/lib/business-development/rules"
 import { quotePage } from "@/lib/business-development/service"
@@ -20,7 +20,8 @@ async function Content({searchParams}:Props){
   const status=(QUOTATION_STATUSES as readonly string[]).includes(str(sp.status))?str(sp.status):""
   const result=await quotePage({status:status||undefined,cursor:str(sp.cursor)||undefined})
   const actions=(quote:(typeof result.rows)[number]["quote"])=>(can(user.role,"bd:manage")&&(quote.status==="Draft"||quote.status==="Sent")?<div className="flex flex-wrap gap-2">{quote.status==="Draft"?<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={quote.id}/><input type="hidden" name="status" value="Sent"/><SubmitButton className={buttonClass} confirm={`Mark quotation ${quote.quoteNumber} as sent?`}>Sent</SubmitButton></form>:<form action={decideQuotationAction}><input type="hidden" name="quotationId" value={quote.id}/><input type="hidden" name="status" value="Accepted"/><SubmitButton className={buttonClass} confirm={`Accept quotation ${quote.quoteNumber}? This creates a work order.`}>Accepted</SubmitButton></form>}<Link className="self-center text-sm text-primary hover:underline" href={`/dashboard/quotations/${quote.id}`}>Reject / expire…</Link></div>:<Link className="text-primary hover:underline" href={`/dashboard/quotations/${quote.id}`}>View</Link>)
-  return <BdPage title="Quotations" subtitle="Drafts, decisions, and accepted work">
+  return <BdPage title="Quotations" subtitle="Drafts, decisions, and accepted work" action={can(user.role,"bd:manage")?<BdAddAction href="/dashboard/enquiries?intent=quotation">New quotation</BdAddAction>:undefined}>
+    {str(sp.intent)==="work"&&<BdIntentHint>A work order is created when a quotation is accepted. Open the quotation and choose <strong>Accept</strong>.</BdIntentHint>}
     <BdError message={str(sp.error)||undefined}/>
     <BdSaved saved={sp.saved}/>
     <BdCard title="Quotation register">

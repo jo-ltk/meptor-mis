@@ -2,64 +2,15 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Building2, Loader2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Building2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { BrandedLoader } from "@/components/branding/branded-loader"
-
-function toSlug(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-}
+import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 
 export function OnboardingForm() {
   const router = useRouter()
   const [name, setName] = useState("")
-  const [slug, setSlug] = useState("")
-  const [slugTouched, setSlugTouched] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState(false)
-
-  function handleNameChange(value: string) {
-    setName(value)
-    if (!slugTouched) {
-      setSlug(toSlug(value))
-    }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (submitting) return
-    setSubmitting(true)
-    setError(null)
-
-    try {
-      const res = await fetch("/api/organisations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), slug: slug.trim() }),
-      })
-      const data = (await res.json()) as { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? "Failed to create organisation.")
-        setSubmitting(false)
-        return
-      }
-      setCreated(true)
-      router.replace("/dashboard/onboarding")
-      router.refresh()
-    } catch {
-      setError("Network error while creating organisation.")
-      setSubmitting(false)
-    }
-  }
 
   if (created) return <BrandedLoader message="Creating your workspace…" name={name.trim()} />
   return (
@@ -75,61 +26,25 @@ export function OnboardingForm() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="org-name">Organisation name</Label>
-              <Input
-                id="org-name"
-                name="name"
-                placeholder="Acme Consulting"
-                value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                required
-                minLength={2}
-                maxLength={100}
-                disabled={submitting}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="org-slug">Organisation slug</Label>
-              <Input
-                id="org-slug"
-                name="slug"
-                placeholder="acme-consulting"
-                value={slug}
-                onChange={(e) => {
-                  setSlugTouched(true)
-                  setSlug(e.target.value.toLowerCase())
-                }}
-                required
-                minLength={2}
-                maxLength={60}
-                pattern="[a-z0-9][a-z0-9-]*[a-z0-9]"
-                disabled={submitting}
-              />
-              <p className="text-xs text-muted-foreground">
-                Lowercase letters, numbers, and hyphens only. Must be unique.
-              </p>
-            </div>
-
-            {error && (
-              <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            )}
-
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating organisation...
-                </>
-              ) : (
-                "Create organisation"
-              )}
-            </Button>
-          </form>
+          <ValidatedForm action={async (form) => {
+            const orgName = String(form.get("name") ?? "").trim()
+            const slug = String(form.get("slug") ?? "").trim()
+            setName(orgName)
+            try {
+              const res = await fetch("/api/organisations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: orgName, slug }) })
+              const data = (await res.json()) as { error?: string }
+              if (!res.ok) return { error: data.error ?? "Failed to create organisation." }
+              setCreated(true)
+              router.replace("/dashboard/onboarding")
+              router.refresh()
+            } catch {
+              return { error: "Network error while creating organisation." }
+            }
+          }} errorTitle="Organisation not created" className="grid gap-x-4 gap-y-3">
+            <TextField name="name" label="Organisation name" required validate={(v) => v.trim().length >= 2 ? null : "Enter at least 2 characters."} maxLength={100} placeholder="Acme Consulting" autoFocus />
+            <TextField name="slug" label="Organisation slug" required validate={(v) => /^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(v) ? null : "Use lowercase letters, numbers, and hyphens; start and end with a letter or number."} allow={/^[a-z0-9-]*$/} maxLength={60} placeholder="acme-consulting" hint="Lowercase letters, numbers, and hyphens only. Must be unique." />
+            <SubmitButton className="w-full">Create organisation</SubmitButton>
+          </ValidatedForm>
         </CardContent>
       </Card>
     </div>

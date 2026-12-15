@@ -1,9 +1,10 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, money, str, tableClass, BdAddAction, BdIntentHint } from "@/components/business-development/shared"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { workPage } from "@/lib/business-development/service"
+import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -13,10 +14,11 @@ export default function WorkPage({searchParams}:Props){
 }
 
 async function Content({searchParams}:Props){
-  const [sp]=await Promise.all([searchParams,requireAreaPage("bd-work-orders","bd:view")])
+  const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-work-orders","bd:view")])
   const status=(WORK_STATUSES as readonly string[]).includes(str(sp.status))?str(sp.status):""
   const result=await workPage({status:status||undefined,cursor:str(sp.cursor)||undefined})
-  return <BdPage title="Work orders" subtitle="Work confirmed from accepted quotations">
+  return <BdPage title="Work orders" subtitle="Work confirmed from accepted quotations" action={can(user.role,"bd:manage")?<BdAddAction href="/dashboard/quotations?intent=work">New work order</BdAddAction>:undefined}>
+    {str(sp.intent)==="invoice"&&<BdIntentHint>To create an invoice, open the work order it is for and use <strong>Create invoice</strong>.</BdIntentHint>}
     <BdCard title="Work register">
       <form className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap" method="get"><select className={`${inputClass} min-w-0 max-w-xs`} name="status" aria-label="Status" defaultValue={status}><option value="">All statuses</option>{WORK_STATUSES.map((x)=><option key={x}>{x}</option>)}</select><button className={buttonClass}>Filter</button></form>
       <ul className="divide-y divide-border sm:hidden" aria-label="Work orders">{result.rows.map(({work,company,assignee})=><li key={work.id} className="py-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><Link className="font-medium text-primary" href={`/dashboard/work/${work.id}`}>{work.orderNumber}</Link><Link className="line-clamp-2 text-sm" href={`/dashboard/companies/${company.id}`}>{company.name}</Link></div><div className="shrink-0 text-right"><p className="font-semibold tabular-nums">{money(work.agreedAmountMinor,work.currency)}</p><p className="text-xs text-muted-foreground">{work.status}</p></div></div><p className="mt-1 text-xs text-muted-foreground">{assignee??"Unassigned"} · <span className="whitespace-nowrap">{work.startDate??"—"}</span> → <span className="whitespace-nowrap">{work.expectedEndDate??"—"}</span></p></li>)}{!result.rows.length&&<li className="py-8 text-center text-muted-foreground">{status?"No work orders with this status.":"Accepted quotations create work orders automatically."}</li>}</ul>

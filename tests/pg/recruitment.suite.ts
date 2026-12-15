@@ -26,6 +26,18 @@ async function redirectOf(p: Promise<unknown>): Promise<string> {
   throw new Error("Expected the action to redirect.")
 }
 
+/** The redirect target on success, or "error:<message>" when the action returned a validation result. */
+async function outcomeOf(p: Promise<{ error?: string } | undefined | void>): Promise<string> {
+  try {
+    const result = await p
+    return `error:${result?.error ?? ""}`
+  } catch (e) {
+    const m = String((e as Error)?.message ?? e).match(/^REDIRECT:(.*)$/)
+    if (m) return m[1]
+    throw e
+  }
+}
+
 function form(values: Record<string, string>) {
   const f = new FormData()
   for (const [k, v] of Object.entries(values)) f.set(k, v)
@@ -104,17 +116,18 @@ export function recruitmentSuite() {
     it("a duplicate e-mail asks for confirmation and saves nothing until confirmed", async () => {
       act("admin")
       const name = `PG Duplicate ${run}`
-      const url = await redirectOf(candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com` })))
-      expect(url).toMatch(/^\/candidates\/new\?error=/)
+      const result = await candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com` }))
+      expect(result?.error).toMatch(/same phone or email already exists/)
+      expect(result?.fields).toEqual({ confirmDuplicate: "duplicate" })
       expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
       await redirectOf(candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com`, confirmDuplicate: "yes" })))
       expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(1)
     })
 
-    it("invalid input redirects back with an error and writes nothing", async () => {
+    it("invalid input returns field errors and writes nothing", async () => {
       act("admin")
-      const url = await redirectOf(candidates.createCandidateAction(candidate("", {})))
-      expect(url).toMatch(/^\/candidates\/new\?error=/)
+      const result = await candidates.createCandidateAction(candidate("", {}))
+      expect(result?.fields?.name).toBe("Enter the candidate's name.")
     })
 
     it("editing a candidate updates it and appends an attributed audit row", async () => {
@@ -159,23 +172,23 @@ export function recruitmentSuite() {
 
     it("QA50 B5: free text in the phone field is refused on create; a formatted number with country code matches the same candidate", async () => {
       act("admin")
-      const bad = await redirectOf(candidates.createCandidateAction(candidate(`PG Bad phone ${run}`, { phone: "call me maybe" })))
-      expect(decodeURIComponent(bad)).toMatch(/valid phone number/)
+      const bad = await candidates.createCandidateAction(candidate(`PG Bad phone ${run}`, { phone: "call me maybe" }))
+      expect(bad?.fields?.phone).toMatch(/valid phone number/)
       expect(await owner`select 1 from leads where name = ${`PG Bad phone ${run}`}`).toHaveLength(0)
       const tail = String(Math.floor(Math.random() * 90000) + 10000)
       await redirectOf(candidates.createCandidateAction(candidate(`PG Phone A ${run}`, { phone: `07700 9${tail}` })))
-      const dup = await redirectOf(candidates.createCandidateAction(candidate(`PG Phone B ${run}`, { phone: `+44 7700 9${tail}` })))
-      expect(decodeURIComponent(dup)).toMatch(/same phone or email already exists \(PG Phone A/)
+      const dup = await candidates.createCandidateAction(candidate(`PG Phone B ${run}`, { phone: `+44 7700 9${tail}` }))
+      expect(dup?.error).toMatch(/same phone or email already exists \(PG Phone A/)
       expect(await owner`select 1 from leads where name = ${`PG Phone B ${run}`}`).toHaveLength(0)
     })
 
     it("QA50 B3: ten simultaneous identical submissions create exactly one candidate; the rest get the duplicate warning", async () => {
       act("admin")
       const email = `double-${run}@example.com`
-      const urls = await Promise.all(Array.from({ length: 10 }, () => redirectOf(candidates.createCandidateAction(candidate(`PG Double ${run}`, { email })))))
+      const urls = await Promise.all(Array.from({ length: 10 }, () => outcomeOf(candidates.createCandidateAction(candidate(`PG Double ${run}`, { email })))))
       expect(await owner`select 1 from leads where email = ${email}`).toHaveLength(1)
       expect(urls.filter((u) => u.startsWith("/dashboard/candidates?scope=all&lead="))).toHaveLength(1)
-      expect(urls.filter((u) => u.startsWith("/dashboard/candidates/new?error="))).toHaveLength(9)
+      expect(urls.filter((u) => u.startsWith("error:A candidate with the same phone or email"))).toHaveLength(9)
     })
 
     it("QA50 B4: a save based on an outdated copy is refused instead of silently overwriting; simultaneous saves keep exactly one", async () => {

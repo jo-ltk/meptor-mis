@@ -3,9 +3,10 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { Badge } from "@/components/ui/badge"
-import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, secondaryButtonClass, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdPage, BdCursorPager, buttonClass, inputClass, secondaryButtonClass, str, tableClass, BdAddAction, BdIntentHint } from "@/components/business-development/shared"
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
 import { assignableEmployees, enquiryPage, followUpQueue } from "@/lib/business-development/service"
+import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 
 type Props={searchParams:Promise<Record<string,string|string[]|undefined>>}
@@ -25,7 +26,8 @@ async function Content({searchParams}:Props){
     assignableEmployees(),
     queue?followUpQueue(queue,str(sp.qcursor)||undefined):Promise.resolve(null),
   ])
-  return <BdPage title="Enquiries" subtitle="Company enquiries and follow-up activity">
+  return <BdPage title="Enquiries" subtitle="Company enquiries and follow-up activity" action={can(user.role,"bd:manage")?<BdAddAction href="/dashboard/companies?intent=enquiry">New enquiry</BdAddAction>:undefined}>
+    {str(sp.intent)==="quotation"&&<BdIntentHint>To create a quotation, open the enquiry it is for and use <strong>Create quotation</strong>.</BdIntentHint>}
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap max-sm:[&>a]:min-h-9 max-sm:[&>a]:px-3.5">{(Object.keys(QUEUES) as (keyof typeof QUEUES)[]).map((k)=><Link key={k} className={queue===k?buttonClass:secondaryButtonClass} href={`/dashboard/enquiries?queue=${k}`}>{QUEUES[k]}</Link>)}<Link className="self-center px-1 text-primary underline-offset-4 hover:underline" href="/dashboard/companies">Companies</Link></div>
     {queue&&tasks&&<BdCard title={QUEUES[queue]}><ul className="divide-y divide-border sm:hidden" aria-label={QUEUES[queue]}>{tasks.rows.map((t)=><li key={t.task.id} className="py-3"><div className="flex items-start justify-between gap-3"><Link className="min-w-0 truncate font-medium text-primary" href={`/dashboard/enquiries/${t.enquiry.id}`}>{t.company.name}</Link><span className={queue==="overdue"?"shrink-0 text-sm font-semibold text-destructive":"shrink-0 text-sm text-muted-foreground"}>{t.task.scheduledDate}</span></div><p className="mt-0.5 text-sm">{t.task.nextAction}</p><p className="mt-0.5 text-xs text-muted-foreground">{t.assignee??"Unassigned"} · {t.enquiry.status}</p></li>)}{!tasks.rows.length&&<li className="py-6 text-center text-muted-foreground">Nothing in this queue.</li>}</ul><div className="hidden overflow-x-auto sm:block"><table className={tableClass}><thead><tr><th>Scheduled</th><th>Company</th><th>Next action</th><th>Assignee</th><th>Enquiry status</th></tr></thead><tbody>{tasks.rows.map((t)=><tr key={t.task.id}><td className={queue==="overdue"?"font-semibold text-destructive":""}>{t.task.scheduledDate}</td><td><Link className="text-primary hover:underline" href={`/dashboard/enquiries/${t.enquiry.id}`}>{t.company.name}</Link></td><td>{t.task.nextAction}</td><td>{t.assignee??"Unassigned"}</td><td>{t.enquiry.status}</td></tr>)}{!tasks.rows.length&&<tr><td colSpan={5} className="py-6 text-center text-muted-foreground">Nothing in this queue.</td></tr>}</tbody></table></div><BdCursorPager shown={tasks.rows.length} prevCursor={tasks.prevCursor} nextCursor={tasks.nextCursor} params={sp} path="/dashboard/enquiries" cursorParam="qcursor"/><Link className="mt-3 inline-block text-sm text-primary hover:underline" href={`/dashboard/enquiries?queue=${queue}`}>First page</Link> · <Link className="text-sm text-primary hover:underline" href="/dashboard/enquiries">Clear queue view</Link></BdCard>}
     <BdCard title="Enquiry pipeline">

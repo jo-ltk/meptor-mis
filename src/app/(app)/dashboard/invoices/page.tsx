@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdPage, BdCursorPager, BdSaved, buttonClass, inputClass, money, str, tableClass, BdAddAction } from "@/components/business-development/shared"
 import { invoicePage } from "@/lib/business-development/service"
 import { requireAreaPage } from "@/lib/session"
 import { can } from "@/lib/permissions"
@@ -18,7 +18,7 @@ async function Content({searchParams}:Props){
   const [sp,user]=await Promise.all([searchParams,requireAreaPage("bd-invoices","bd:view")])
   const status=STATUSES.includes(str(sp.status))?str(sp.status):""
   const result=await invoicePage({status:status||undefined,cursor:str(sp.cursor)||undefined})
-  return <BdPage title="Invoices" subtitle="Balances are calculated from payment allocations">
+  return <BdPage title="Invoices" subtitle="Balances are calculated from payment allocations" action={can(user.role,"bd:finance")?<BdAddAction href="/dashboard/work?intent=invoice">New invoice</BdAddAction>:undefined}>
     <BdError message={str(sp.error)||undefined}/>
     <BdSaved saved={sp.saved}/>
     <div className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap">{can(user.role,"bd:finance")&&<Link className={buttonClass} href="/dashboard/payments/new">Record payment</Link>}{user.role!=="employee"&&<Link className="self-center text-primary hover:underline" href="/dashboard/payments">Payments register</Link>}<Link className="self-center text-primary hover:underline" href="/dashboard/work">Work orders</Link></div>

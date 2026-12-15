@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { ThemeProvider } from "next-themes"
 import { ConfirmDialogHost } from "@/components/confirm-dialog"
+import { LiveValidation } from "@/components/form/live-validation"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { BRANDING_BOOT } from "@/components/branding/branding-cache"
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster richColors position="top-right" />
           <ConfirmDialogHost />
+          <LiveValidation />
         </ThemeProvider>
       </body>
     </html>

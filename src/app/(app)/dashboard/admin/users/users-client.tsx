@@ -2,19 +2,16 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
 import { KeyRoundIcon, MoreHorizontalIcon, SendIcon, UserPlusIcon } from "lucide-react"
-import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
-import { z } from "zod"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
@@ -22,14 +19,8 @@ import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 import { assignableOrgRoles, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive } from "./actions"
+import { SelectField, SubmitButton, TextField, ValidatedForm, validators } from "@/components/form/form-kit"
 
-
-const schema = z.object({
-  name: z.string().trim().min(2, "Enter a name."),
-  email: z.email("Enter a valid email."),
-  role: z.enum(ROLES),
-  password: z.string().min(12, "Use at least 12 characters."),
-})
 
 function randomPassword() {
   const a = new Uint8Array(12)
@@ -40,7 +31,8 @@ function randomPassword() {
 export function AddUserDialog() {
   const [open, setOpen] = useState(false)
   const [added, setAdded] = useState<{ email: string; password: string } | null>(null)
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { name: "", email: "", role: "viewer", password: "" } })
+  const [password, setPassword] = useState("")
+  const [passwordVersion, setPasswordVersion] = useState(0)
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setAdded(null) }}>
       <DialogTrigger render={<Button size="lg" />}>
@@ -64,82 +56,21 @@ export function AddUserDialog() {
             </Field>
           </FieldGroup>
         ) : null}
-        <form
-          id="add-user"
-          hidden={Boolean(added)}
-          onSubmit={form.handleSubmit(async (v) => {
-            const r = await createUser(v)
-            if (!r.ok) return toast.error(r.error)
-            toast.success(`${v.email} was added.`)
-            setAdded({ email: v.email, password: v.password })
-            form.reset()
-          })}
-        >
-          <FieldGroup>
-            {(["name", "email"] as const).map((n) => (
-              <Controller
-                key={n}
-                name={n}
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={`u-${n}`}>{n === "name" ? "Full name" : "Email"}</FieldLabel>
-                    <Input id={`u-${n}`} type={n === "email" ? "email" : "text"} {...field} aria-invalid={fieldState.invalid} />
-                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                  </Field>
-                )}
-              />
-            ))}
-            <Controller
-              name="role"
-              control={form.control}
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel>Role</FieldLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue>{ROLE_LABEL[field.value]}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ROLES.map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {ROLE_LABEL[r]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription>{ROLE_DESCRIPTION[field.value]}</FieldDescription>
-                </Field>
-              )}
-            />
-            <Controller
-              name="password"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="u-pw">Temporary password</FieldLabel>
-                  <div className="flex gap-2">
-                    <Input id="u-pw" {...field} aria-invalid={fieldState.invalid} autoComplete="new-password" />
-                    <Button type="button" variant="outline" onClick={() => form.setValue("password", randomPassword(), { shouldValidate: true })}>
-                      Generate
-                    </Button>
-                  </div>
-                  {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                </Field>
-              )}
-            />
-          </FieldGroup>
-        </form>
-        <DialogFooter>
-          {added ? (
-            <Button type="button" onClick={() => { setOpen(false); setAdded(null) }}>Done</Button>
-          ) : (
-            <Button type="submit" form="add-user" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting && <Spinner />}
-              Create user
-            </Button>
-          )}
-        </DialogFooter>
+        {!added&&<ValidatedForm action={async (formData) => {
+          const input = { name: String(formData.get("name") ?? ""), email: String(formData.get("email") ?? ""), role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number], password: String(formData.get("password") ?? "") }
+          const r = await createUser(input)
+          if (!r.ok) return { error: r.error }
+          toast.success(`${input.email} was added.`)
+          setAdded({ email: input.email, password: input.password })
+        }} errorTitle="User not created" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <TextField name="name" label="Full name" required validate={(v) => v.trim().length >= 2 ? null : "Enter a name."} defaultValue="" />
+          <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />
+          <SelectField name="role" label="Role" required options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))} defaultValue="viewer" hint={ROLE_DESCRIPTION.viewer} />
+          <TextField key={passwordVersion} name="password" label="Temporary password" required type={"password" as "text"} autoComplete="new-password" validate={(v) => v.length >= 12 ? null : "Use at least 12 characters."} defaultValue={password} />
+          <Button type="button" variant="outline" onClick={() => { setPassword(randomPassword()); setPasswordVersion((v) => v + 1) }}>Generate</Button>
+          <DialogFooter className="sm:col-span-2"><SubmitButton>Create user</SubmitButton></DialogFooter>
+        </ValidatedForm>}
+        {added&&<DialogFooter><Button type="button" onClick={() => { setOpen(false); setAdded(null) }}>Done</Button></DialogFooter>}
       </DialogContent>
     </Dialog>
   )

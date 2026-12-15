@@ -1,8 +1,9 @@
+import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
-import { BdCard, BdLink, BdPage, buttonClass } from "@/components/business-development/shared"
+import { BdCard, BdLink, BdPage, buttonClass, BdAddAction } from "@/components/business-development/shared"
 import { dashboardData } from "@/lib/business-development/service"
 import { formatMinorAmount } from "@/lib/business-development/rules"
 import { BdCharts } from "./bd-charts"
@@ -15,7 +16,7 @@ export default function BusinessDevelopmentPage(){
 }
 
 async function Content(){
-  await requirePage("bd:view")
+  const user=await requirePage("bd:view")
   const data=await dashboardData()
   // [label, value, link, what it means, tone when the number needs attention]
   const metrics:[string,number,string,string,"warn"|"alert"|null][]=[
@@ -30,7 +31,7 @@ async function Content(){
     ["Work in progress",data.counts.workInProgress,"/dashboard/work?status=In+Progress","Being delivered now",null],
     ["Work completed",data.counts.workCompleted,"/dashboard/work?status=Completed","Done - ready to invoice",null],
   ]
-  return <BdPage title="Business Development" subtitle={`Live pipeline and financial balances · ${data.today}`}>
+  return <BdPage title="Business Development" subtitle={`Live pipeline and financial balances · ${data.today}`} action={can(user.role,"bd:manage")?<BdAddAction href="/dashboard/companies#add-company">Add company</BdAddAction>:undefined}>
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap max-sm:[&>a]:min-h-9 max-sm:[&>a]:px-3.5"><Link className={buttonClass} href="/dashboard/companies">Companies</Link><Link className={buttonClass} href="/dashboard/enquiries">Enquiries</Link><Link className={buttonClass} href="/dashboard/quotations">Quotations</Link><Link className={buttonClass} href="/dashboard/work">Work</Link><Link className={buttonClass} href="/dashboard/invoices">Invoices</Link></div>
     <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">{metrics.map(([label,value,href,hint,tone])=>{const hot=tone&&value>0;return <Link href={href} key={label} className={cn("flex min-w-0 flex-col gap-1 rounded-xl border bg-card px-3.5 py-3 transition-colors hover:bg-muted/40 sm:gap-1.5 sm:px-5 sm:py-4",hot&&(tone==="alert"?"border-destructive/40":"border-warning/40"))}><span className="line-clamp-2 min-h-[2lh] text-caption font-medium text-muted-foreground sm:min-h-0 sm:text-sm sm:font-normal">{label}</span><span className={cn("text-2xl leading-none sm:text-3xl font-semibold tabular-nums",hot&&(tone==="alert"?"text-destructive":"text-warning"))}>{value}</span><span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground/80 sm:text-xs">{hint}</span></Link>})}</div>
     <BdCharts d={{ currencies: data.currencies, ...data.charts }} />
