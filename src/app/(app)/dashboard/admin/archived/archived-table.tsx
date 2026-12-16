@@ -41,7 +41,7 @@ function RestoreButton({ row }: { row: ArchivedRow }) {
         const r = await restoreLead({ id: row.id })
         setBusy(false)
         if (r.ok) {
-          toast.success("Record restored.")
+          toast.success("Record restored.", { description: "It is back in its usual list." })
         } else toast.error(r.error)
       }}
     >

@@ -13,19 +13,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       icons={{
         success: (
-          <CircleCheckIcon className="size-4" />
+          <span className="toast-icon-chip"><CircleCheckIcon className="size-4" /></span>
         ),
         info: (
-          <InfoIcon className="size-4" />
+          <span className="toast-icon-chip"><InfoIcon className="size-4" /></span>
         ),
         warning: (
-          <TriangleAlertIcon className="size-4" />
+          <span className="toast-icon-chip"><TriangleAlertIcon className="size-4" /></span>
         ),
         error: (
-          <OctagonXIcon className="size-4" />
+          <span className="toast-icon-chip"><OctagonXIcon className="size-4" /></span>
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin" />
+          <span className="toast-icon-chip"><Loader2Icon className="size-4 animate-spin" /></span>
         ),
       }}
       style={
@@ -34,6 +34,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius-lg)",
+          // One standard toast size everywhere (sonner falls back to full width on phones).
+          "--width": "380px",
         } as React.CSSProperties
       }
       toastOptions={{

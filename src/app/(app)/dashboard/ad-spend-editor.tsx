@@ -49,7 +49,7 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
     run(async () => {
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
-      toast.success("Spend deleted.")
+      toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
     })
   }
 

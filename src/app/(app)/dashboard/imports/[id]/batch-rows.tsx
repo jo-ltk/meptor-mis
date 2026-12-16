@@ -131,7 +131,7 @@ export function CancelBatchButton({ batchId }: { batchId: string }) {
         const r = await cancelImport(batchId)
         setBusy(false)
         if (r.ok) {
-          toast("Import cancelled. Nothing was saved.")
+          toast("Import cancelled.", { description: "Nothing was saved." })
           router.refresh()
         } else toast.error(r.error)
       }}

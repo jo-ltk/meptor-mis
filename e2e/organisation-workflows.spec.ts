@@ -44,7 +44,7 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     await page.locator("#org-name").fill(alpha.name)
     await page.locator("#org-slug").fill(alpha.slug)
     await page.getByRole("button", { name: /create organisation/i }).click()
-    await expect(page.getByText(/Step 1 of 7/)).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText(/Step 1 of 7/).first()).toBeVisible({ timeout: 60_000 })
 
     // 4–5. The onboarding form is only for users without an organisation, so further organisations go through the same
     // endpoint it posts to (the switcher's "Create organisation" path). A duplicate slug is refused; Beta is created.

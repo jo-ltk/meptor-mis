@@ -98,11 +98,11 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
     setLogo({ ...NO_ASSET, remove: !!base.assets.logoKey })
     setFavicon({ ...NO_ASSET, remove: !!base.assets.faviconKey })
     setAssetError({})
-    toast.message("Defaults loaded. Save to apply them, or Discard to go back.")
+    toast.message("Defaults loaded.", { description: "Save to apply them, or Discard to go back." })
   }
 
   function save() {
-    if (hasErrors) return toast.error("Fix the highlighted fields first.")
+    if (hasErrors) return toast.error("Fix the highlighted fields first.", { description: "Nothing was saved." })
     const form = new FormData()
     form.set("settings", JSON.stringify(draft))
     if (logo.file) form.set("logo", logo.file)
@@ -119,7 +119,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       setDraft(brandingToInput(r.data))
       setLogo(NO_ASSET)
       setFavicon(NO_ASSET)
-      toast.success("Branding saved.")
+      toast.success("Branding saved.", { description: "Your colours and logo now apply across the app." })
     })
   }
 

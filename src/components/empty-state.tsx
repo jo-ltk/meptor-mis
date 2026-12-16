@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { DownloadIcon, UploadIcon, type LucideIcon } from "lucide-react"
 import { buttonClass } from "@/components/sdk/styles"
-import { Mascot } from "@/components/fun/mascot"
+import { Mascot, type MascotName } from "@/components/fun/mascot"
 import { cn } from "@/lib/utils"
 
 /**
@@ -14,6 +14,7 @@ export function EmptyState({
   description,
   action,
   bordered = true,
+  mascot = "curious-ghost",
   className,
 }: {
   /** Kept so existing callers still compile; the ghost replaces the icon. */
@@ -22,6 +23,8 @@ export function EmptyState({
   description?: React.ReactNode
   action?: React.ReactNode
   bordered?: boolean
+  /** The animated character; defaults to the ghost ("nothing here"). Use loafing-cat for "all caught up". */
+  mascot?: MascotName
   className?: string
 }) {
   return (
@@ -34,7 +37,7 @@ export function EmptyState({
     >
       <div className="flex max-w-sm flex-col items-center gap-2">
         {/* "Nothing here": a little ghost looking around, on the page itself (no tile, no icon). */}
-        <Mascot name="curious-ghost" size={bordered ? 96 : 72} plain className="mb-1" />
+        <Mascot name={mascot} size={bordered ? 96 : 72} plain className="mb-1" />
         <p className="font-heading text-card-title text-foreground">{title}</p>
         {description && <p className="text-body-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary">{description}</p>}
       </div>

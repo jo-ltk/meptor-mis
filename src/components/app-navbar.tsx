@@ -308,7 +308,7 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
         shortcut="mod+k"
         aria-label="Search and quick actions"
         className={cn(
-          "inline-flex h-9 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
+          "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
           "w-9 justify-center hover:bg-accent hover:text-foreground",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS

@@ -27,10 +27,10 @@ export function BackupNow({ storageAvailable }: { storageAvailable: boolean }) {
     setBusy(false)
     if (r.ok) {
       setResult(r.data)
-      toast.success("Backup saved")
+      toast.success("Backup saved.", { description: "The details are shown on this page." })
     } else {
       setError(r.error)
-      toast.error("Backup failed")
+      toast.error("Backup failed.", { description: "Nothing was saved. The reason is shown on this page." })
     }
   }
 

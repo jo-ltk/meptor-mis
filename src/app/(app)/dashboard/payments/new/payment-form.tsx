@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { DateField, FormSection, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
 import type { Option } from "@/components/form/form-kit"
 import { CreditCardIcon, FileTextIcon, NotebookPenIcon } from "lucide-react"
@@ -7,14 +8,18 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { createPaymentAction } from "../../business-development/actions"
 
-export function PaymentForm({ idempotencyKey, companyId, today, currencies, baseCurrency, invoices, preselect }: { idempotencyKey: string; companyId: string; today: string; currencies: string[]; baseCurrency: string; invoices: Option[]; preselect: string }) {
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+
+export function PaymentForm({ companyId, currencies, baseCurrency, invoices, preselect }: { companyId: string; currencies: string[]; baseCurrency: string; invoices: Option[]; preselect: string }) {
+  const [idempotencyKey] = useState<string>(() => crypto.randomUUID())
+  const [paymentDate] = useState<string>(() => today())
   const currencyOptions: Option[] = currencies.map((value) => ({ value, label: value }))
   return <ValidatedForm action={createPaymentAction} errorTitle="Payment not saved" className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
     <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
     <input type="hidden" name="companyId" value={companyId} />
     <div className="grid min-w-0 gap-4">
       <FormSection icon={CreditCardIcon} title="Payment" description="Enter the payment received and its reference details.">
-        <DateField name="paymentDate" label="Payment received date" required defaultValue={today} max={today} />
+        <DateField name="paymentDate" label="Payment received date" required defaultValue={paymentDate} max={paymentDate} />
         <TextField name="amount" label="Amount" required inputMode="decimal" allow={MONEY_TYPING} validate={(v) => moneyNumber(v) > 0 ? null : "Enter an amount above 0."} placeholder="0.00" />
         <SelectField name="currency" label="Currency" options={currencyOptions} defaultValue={baseCurrency} />
         <TextField name="method" label="Method" placeholder="Bank transfer, UPI, cheque" maxLength={80} />

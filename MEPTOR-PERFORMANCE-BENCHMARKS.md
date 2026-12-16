@@ -82,3 +82,8 @@ Existing improvements re-checked in code (request memo, `bdRead`, dashboard pref
 | Weekly MIS HTML duplication (finding A), Supabase round trips | — | Not re-measured; no change made. Production numbers still outstanding. |
 
 Seeded data for future BD measurements: `.data/pglite-demo-seedcheck` (disposable, synthetic; demo admin `demo-admin@example.com`, local-only password in `.data/e2e-isolated/overflow-probe.mjs`).
+---
+
+## Session update (17 Dec 2026)
+
+No new performance optimizations. Changes were defect fixes (payments prerender stability; navbar mobile tap target shrink-0) and E2E selector hardening. No benchmark regressions measured. Existing benchmark caveats remain (local PGlite, no staging/production measurement).

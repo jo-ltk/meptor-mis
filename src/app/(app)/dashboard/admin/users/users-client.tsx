@@ -60,7 +60,7 @@ export function AddUserDialog() {
           const input = { name: String(formData.get("name") ?? ""), email: String(formData.get("email") ?? ""), role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number], password: String(formData.get("password") ?? "") }
           const r = await createUser(input)
           if (!r.ok) return { error: r.error }
-          toast.success(`${input.email} was added.`)
+          toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
           setAdded({ email: input.email, password: input.password })
           setPassword("")
           setPasswordVersion((v) => v + 1)

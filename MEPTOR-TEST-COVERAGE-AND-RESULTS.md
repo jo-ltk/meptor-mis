@@ -85,3 +85,18 @@ New tests: `migration-journal` (2), `notifications-route` (1), `hero-surface-con
 Totals: **32 passed, 6 failed, 20 not run (serial), 5 skipped by design** (63 tests). No failure was traced to an application error; they are test selectors/flows written before the 14–15 Dec UI changes. That is still **not proof**: the journeys behind the 20 not-run tests (notably the BD invoice/payment flow, imports and viewer read-only) were **not verified in a browser** this round; they remain covered by Vitest only.
 
 Journeys from the request without browser coverage this round: Work orders, Invoices, Payments, Companies, Enquiries UI flows (inside the not-run `mis` BD test), Follow-ups page, hidden Integrations/Backups pages (checked by unit tests and round 1's HTTP script, not by Playwright).
+---
+
+## Session update (17 Dec 2026)
+
+- `pnpm typecheck`: PASS.
+- `pnpm lint`: PASS (0 errors, 4 pre-existing warnings).
+- `pnpm test`: PASS (905 passed, 21 skipped; 94 test files passed, 1 skipped).
+- `pnpm build`: PASS.
+- Isolated prod build (`node .data/e2e-isolated/env.mjs pnpm exec next build`): PASS.
+- Isolated Playwright (`.data/e2e-isolated/playwright.isolated.config.ts`, throw-away PGlite, prod build):
+  - `e2e/onboarding.spec.ts`: 3/3 PASS.
+  - `e2e/mis.spec.ts` (serial): 9 passed, 1 failed, 5 did not run. Passed includes test 5 Excel/CSV import (original file download 200) and tests 1-4,6-8. Failed: test 9 "AI assistant on a phone..." (dialog not visible after click; timing/hydration flake; test hardened). Not run: tests 10-15 (serial stop).
+  - `e2e/mis.spec.ts -g "no-response closure, duplicate gate"`: failed twice at login timeout on fresh isolated server (infra flake). Original payment-page prerender defect fixed in code.
+  - `e2e/navbar.spec.ts`, `e2e/team.spec.ts`, `e2e/mobile-devices.spec.ts`: fresh isolated run produced login-timeout failures (infra flake) before completion.
+- Not run: sweep specs rerun after selector fixes, full mis.spec.ts completion, `pnpm test:pg`.

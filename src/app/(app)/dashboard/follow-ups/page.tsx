@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CircleCheckIcon } from "lucide-react"
 import { LEAD_PATH } from "@/lib/assistant/links"
 import { DataFreshness } from "@/components/data-freshness"
+import { EmptyState } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -156,7 +157,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
       />
       {!overdue.length && !upcoming.length ? (
-        <Notice icon={CircleCheckIcon}>No follow-ups are overdue or due in the next {DUE_DAYS} days.</Notice>
+        <EmptyState
+          mascot="loafing-cat"
+          title="You're all caught up"
+          description={`No follow-ups are overdue or due in the next ${DUE_DAYS} days. New ones appear here as their dates come near.`}
+        />
       ) : (
         <>
           <nav aria-label="Filter follow-ups" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
