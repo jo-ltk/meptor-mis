@@ -1,12 +1,13 @@
 /**
  * Ready-made colour themes for organisation branding. Pure, shared by the onboarding wizard and the branding settings.
  *
- * A preset only fills the six stored brand colours (and, for Midnight, the default light/dark mode). Everything else in the
+ * A preset only fills the six stored brand colours (and, when a preset sets one, the default light/dark mode). Everything else in the
  * colour system (text, muted text, borders, inputs, hover tints, dark-mode variants) is derived from them by `brandingTokens`,
  * which enforces readable contrast. Success, warning and error keep the app's own accessible status colours so that a red
  * "overdue" never turns into a brand colour. Choosing a preset stores plain colours in the existing `branding` setting:
  * nothing new is persisted, and the selection is recognised again by comparing colours.
  */
+import { ensureContrast, mix, normaliseHex, WHITE } from "./colour"
 import { COLOUR_KEYS, type BrandingInput, type ColourKey, type THEME_MODES } from "./model"
 
 export type BrandPreset = {
@@ -32,16 +33,10 @@ export const BRAND_PRESETS: readonly BrandPreset[] = [
     colours: { primary: "#1d4ed8", secondary: "#dce6fa", accent: "#edf3fd", background: "#f5f7fa", sidebar: "#ffffff", surface: "#ffffff" },
   },
   {
-    id: "royal-purple",
-    name: "Royal Purple",
-    description: "Modern purple with soft lilac support.",
-    colours: { primary: "#5b3cc4", secondary: "#e7e1f8", accent: "#f2eefc", background: "#f7f6fb", sidebar: "#ffffff", surface: "#ffffff" },
-  },
-  {
-    id: "emerald-green",
-    name: "Emerald Green",
-    description: "Fresh emerald with deep green accents.",
-    colours: { primary: "#047857", secondary: "#d6efe4", accent: "#ebf7f1", background: "#f4f8f6", sidebar: "#ffffff", surface: "#ffffff" },
+    id: "crimson-red",
+    name: "Crimson Red",
+    description: "Confident red for bold, energetic brands.",
+    colours: { primary: "#b91c1c", secondary: "#f8dddd", accent: "#fcefef", background: "#faf6f6", sidebar: "#ffffff", surface: "#ffffff" },
   },
   {
     id: "warm-sunset",
@@ -50,11 +45,16 @@ export const BRAND_PRESETS: readonly BrandPreset[] = [
     colours: { primary: "#c2410c", secondary: "#fbe2d5", accent: "#fdf0e8", background: "#faf6f2", sidebar: "#fffdfb", surface: "#fffdfb" },
   },
   {
-    id: "midnight",
-    name: "Midnight",
-    description: "Dark workspace with a calm indigo accent.",
-    colours: { primary: "#4338ca", secondary: "#e2e4f5", accent: "#eef0fa", background: "#f3f4f8", sidebar: "#ffffff", surface: "#ffffff" },
-    mode: "dark",
+    id: "golden-amber",
+    name: "Golden Amber",
+    description: "Warm gold for finance, hospitality and premium brands.",
+    colours: { primary: "#a15c07", secondary: "#f7e7cf", accent: "#fbf3e6", background: "#faf7f1", sidebar: "#fffefb", surface: "#fffefb" },
+  },
+  {
+    id: "slate-grey",
+    name: "Slate Grey",
+    description: "Quiet, neutral grey that suits any logo.",
+    colours: { primary: "#334155", secondary: "#e2e6ec", accent: "#f0f2f5", background: "#f6f7f9", sidebar: "#ffffff", surface: "#ffffff" },
   },
 ]
 
@@ -71,5 +71,22 @@ export function applyPreset(input: BrandingInput, preset: BrandPreset): Branding
     ...input,
     colours: { ...preset.colours },
     theme: { ...input.theme, brandColours: true, ...(preset.mode ? { mode: preset.mode } : {}) },
+  }
+}
+
+/**
+ * A full colour set built from one brand colour (for example the main colour of an uploaded logo). The colour is darkened
+ * only as far as needed for white button text to stay readable (WCAG AA); the soft tints and the page background are mixed
+ * from it, so the workspace keeps the brand's hue without turning loud.
+ */
+export function themeFromColour(colour: string): Record<ColourKey, string> {
+  const primary = ensureContrast(normaliseHex(colour) ?? DEFAULT_PRESET.colours.primary, WHITE, 4.6)
+  return {
+    primary,
+    secondary: mix(primary, WHITE, 0.86),
+    accent: mix(primary, WHITE, 0.93),
+    background: mix(primary, "#f7f7f5", 0.96),
+    sidebar: WHITE,
+    surface: WHITE,
   }
 }

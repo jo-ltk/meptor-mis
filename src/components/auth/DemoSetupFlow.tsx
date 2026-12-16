@@ -10,7 +10,8 @@ import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } 
 import { saveBrandingAction } from "@/app/(app)/dashboard/admin/settings/branding/actions";
 import { saveModulesAction } from "@/app/(app)/dashboard/admin/settings/modules/actions";
 import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step";
-import { AssetRejectedError, ASSET_LIMITS, validateAsset } from "@/lib/branding/assets";
+import { LogoTheme, WorkspacePreview } from "@/components/onboarding/logo-theme";
+import { AssetRejectedError, validateAsset } from "@/lib/branding/assets";
 import { assetUrl, brandingToInput, COLOUR_KEYS, DEFAULT_COLOURS, type Branding, type BrandingInput } from "@/lib/branding/model";
 import { applyPreset, BRAND_PRESETS, DEFAULT_PRESET, matchPreset } from "@/lib/branding/presets";
 import { moduleProblems, MODULE_IDS, MODULES, PARTS, partsOfModule } from "@/lib/modules/registry";
@@ -221,6 +222,8 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   const [draft, setDraft] = useState<BrandingInput>(() => startingDraft(data.branding));
   const [logo, setLogo] = useState<Asset>(NO_ASSET);
   const [logoError, setLogoError] = useState("");
+  /** Colours last built from the logo, to show that theme as the one in use. */
+  const [logoColours, setLogoColours] = useState<BrandingInput["colours"] | null>(null);
   const [enabled, setEnabled] = useState(data.modules.enabled);
   const [parts, setParts] = useState(data.modules.parts);
   const [team, setTeam] = useState<AddedMember[]>([]);
@@ -244,6 +247,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   const setB = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) => setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }));
   const logoShown = logo.remove ? null : (logo.url ?? (saved.assets.logoKey ? assetUrl("logo", saved.assets.version) : null));
   const preset = matchPreset(draft.colours);
+  const logoThemeOn = !!logoColours && COLOUR_KEYS.every((k) => draft.colours[k] === logoColours[k]);
   const displayName = company.companyName.trim() || data.organisationName;
   const selected = MODULE_IDS.filter((id) => enabled[id]);
 
@@ -418,11 +422,27 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   if (step === 2) {
     return frame(
       "Branding",
-      "Pick a colour theme and add your logo. Nothing is applied until you continue.",
+      "Upload your logo and we'll build a colour theme from it, or pick one of ours. Nothing is applied until you continue.",
       <>
+        <LogoTheme
+          logoUrl={logoShown}
+          file={logo.file}
+          companyName={displayName}
+          error={logoError}
+          active={logoThemeOn}
+          onPick={(file) => void pickLogo(file)}
+          onRemove={() => {
+            setLogoError("");
+            setLogo({ file: null, url: null, remove: true });
+          }}
+          onTheme={(colours) => {
+            setLogoColours(colours);
+            setDraft((d) => ({ ...d, colours, theme: { ...d.theme, brandColours: true } }));
+          }}
+        />
         <fieldset className="setup-choice">
-          <legend>Colour theme</legend>
-          <div className="setup-cards">
+          <legend>Or pick a ready-made theme</legend>
+          <div className="setup-cards setup-cards--themes">
             {BRAND_PRESETS.map((p) => (
               <button key={p.id} type="button" className="setup-card" aria-pressed={preset?.id === p.id} onClick={() => setDraft((d) => applyPreset(d, p))}>
                 <span className="setup-swatch" aria-hidden="true">
@@ -435,28 +455,10 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
               </button>
             ))}
           </div>
-          {!preset && <p className="form-sub" style={{ fontSize: 14 }}>Using your own colours.</p>}
+          {!preset && !logoThemeOn && <p className="form-sub" style={{ fontSize: 14 }}>Using your own colours.</p>}
         </fieldset>
-        <div className="field">
-          <span className="flabel">Logo (optional)</span>
-          <div className="setup-logo">
-            <span className="setup-logo-box">{logoShown ? <img src={logoShown} alt={`${displayName} logo`} /> : displayName.slice(0, 2).toUpperCase()}</span>
-            <div style={{ display: "grid", gap: 6 }}>
-              <label className="mp-btn mp-btn--ghost mp-btn--plain setup-upload">
-                {logoShown ? "Replace logo" : "Upload logo"}
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ""; }} />
-              </label>
-              {logoShown && (
-                <button type="button" className="link-btn" style={{ justifySelf: "start" }} onClick={() => { setLogoError(""); setLogo({ file: null, url: null, remove: true }); }}>
-                  Remove logo
-                </button>
-              )}
-              <small className="form-sub" style={{ fontSize: 13 }}>{ASSET_LIMITS.logo.label}</small>
-            </div>
-          </div>
-          {logoError && <p className="fmsg" role="alert">{logoError}</p>}
-        </div>
         <TextField label="Tagline (optional)" value={draft.identity.tagline} onChange={(v) => setB("identity", { tagline: v })} maxLength={120} placeholder="What your company does, in a line" />
+        <WorkspacePreview colours={draft.colours} logoUrl={logoShown} name={displayName} tagline={draft.identity.tagline} />
       </>,
       <>
         {back}
@@ -568,7 +570,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
       {row("Company", [displayName, company.businessType, company.industry].filter(Boolean).join(" · "), 1)}
       {row("Contact", [company.contactEmail, company.phone, company.website].filter(Boolean).join(" · "), 1)}
       {row("Location", [company.address, COUNTRIES.find((c) => c.code === company.country)?.name, company.timeZone].filter(Boolean).join(" · "), 1)}
-      {row("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : "custom colours"}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
+      {row("Branding", `${logoShown ? "Logo added" : "No logo"} · ${preset ? `${preset.name} theme` : logoThemeOn ? "colours from your logo" : "custom colours"}${draft.identity.tagline ? ` · “${draft.identity.tagline}”` : ""}`, 2)}
       {row("Modules", selected.map((m) => MODULES[m].name).join(", "), 3)}
       {row("Preferences", `${draft.theme.mode} theme · sidebar ${draft.sidebar.defaultState} · ${draft.dashboard.density} dashboard`, 4)}
       {row("Team", <TeamSummaryText />, 5)}

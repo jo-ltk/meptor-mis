@@ -15,6 +15,10 @@ import "server-only"
 
 export type LlmMessage = { role: "system" | "user" | "assistant"; content: string }
 
+/** A message that can carry an image (OpenAI-compatible content parts), for vision models. */
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+export type VisionMessage = { role: "system" | "user"; content: string | ContentPart[] }
+
 export type OpenRouterErrorKind = "config" | "auth" | "rate_limit" | "unavailable" | "timeout" | "bad_response"
 
 export class OpenRouterError extends Error {
@@ -87,7 +91,21 @@ function classify(status: number): OpenRouterErrorKind {
   return "unavailable" // 402, 502, 503 and anything else: no configured model could answer
 }
 
-export type CallOptions = { maxTokens?: number; temperature?: number; signal?: AbortSignal; timeoutMs?: number }
+/** `models` replaces the configured model list for one request (for example the vision models). */
+export type CallOptions = { maxTokens?: number; temperature?: number; signal?: AbortSignal; timeoutMs?: number; models?: string[] }
+
+/** Free models on OpenRouter that accept images (checked against the public model list, 2026-12-16). */
+export const DEFAULT_VISION_MODELS = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"]
+
+/**
+ * Models for requests that carry an image: OPENROUTER_VISION_MODEL (+ OPENROUTER_VISION_FALLBACK_MODELS) when set, else
+ * DEFAULT_VISION_MODELS. The same free-only and format rules as the chat models apply.
+ */
+export function visionModels(env: Record<string, string | undefined> = process.env) {
+  const primary = env.OPENROUTER_VISION_MODEL?.trim()
+  const fallbacks = primary ? (env.OPENROUTER_VISION_FALLBACK_MODELS ?? "") : DEFAULT_VISION_MODELS.slice(1).join(",")
+  return resolveModels({ ...env, OPENROUTER_MODEL: primary || DEFAULT_VISION_MODELS[0], OPENROUTER_FALLBACK_MODELS: fallbacks }).models
+}
 
 /** Free models are often briefly rate-limited: retry a busy / unavailable request ONCE after a short pause. */
 const RETRYABLE: OpenRouterErrorKind[] = ["rate_limit", "unavailable", "timeout"]
@@ -122,7 +140,7 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
         "X-Title": "Meptor MIS",
       },
       body: JSON.stringify({
-        models: cfg.models,
+        models: opts.models?.length ? opts.models : cfg.models,
         provider: { allow_fallbacks: true, ...(cfg.allowPaid ? {} : { max_price: { prompt: 0, completion: 0, request: 0 } }) },
         ...body,
       }),
@@ -150,7 +168,7 @@ function recordServedModel(model: string | undefined, cfg: { models: string[]; a
 }
 
 /** One non-streamed completion. Returns the text and the model that actually answered. */
-export async function complete(messages: LlmMessage[], opts: CallOptions = {}) {
+export async function complete(messages: (LlmMessage | VisionMessage)[], opts: CallOptions = {}) {
   const { res, cfg } = await post({ messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 }, opts, 25_000)
   const json = (await res.json().catch(() => null)) as { model?: unknown; choices?: { message?: { content?: unknown } }[]; error?: { code?: number } } | null
   if (json?.error) throw new OpenRouterError(classify(Number(json.error.code) || 502), Number(json.error.code) || undefined)

@@ -273,3 +273,66 @@ html.dark .done-confirmed .form-sub { color: rgba(241, 240, 234, 0.8); }
   .side-swap { animation: none; }
   .side-count i::after { transition: none; }
 }
+
+/* Set-up branding step: theme from the logo (logo-theme.tsx) and the live workspace preview. Kept quiet: one card,
+   plain borders, no gradients. */
+.setup-cards--themes { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+.logo-theme { display: grid; gap: 8px; }
+.logo-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-100); box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow 160ms; }
+.logo-card[data-empty] { background: transparent; box-shadow: none; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+.logo-card[data-drag] { outline: 2px solid var(--cobalt-500); outline-offset: -2px; }
+.logo-preview { display: grid; place-items: center; flex: none; width: 56px; height: 56px; overflow: hidden; border-radius: 50%; background: #ffffff; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-600); font: 500 12px/1 var(--font-text); }
+.logo-preview img { width: 100%; height: 100%; padding: 9px; object-fit: contain; }
+.logo-info { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.logo-info b { font: 600 15px/1.3 var(--font-text); }
+.logo-info small { display: flex; align-items: center; gap: 8px; color: var(--ink-600); font: 400 13px/1.4 var(--font-text); }
+.logo-swatches { display: flex; flex: none; padding: 5px 8px 5px 14px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px transparent; cursor: pointer; transition: box-shadow 160ms; animation: logo-fade 300ms ease both; }
+.logo-swatches:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.logo-swatches[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--cobalt-500); }
+.logo-swatches:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.logo-swatches i { width: 22px; height: 22px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-100), inset 0 0 0 1px rgba(13, 20, 17, 0.12); }
+.logo-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.logo-btn { position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-btn); background: var(--surface-000); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-900); font: 500 14px/1 var(--font-text); white-space: nowrap; cursor: pointer; transition: box-shadow 160ms; }
+.logo-btn:hover { box-shadow: inset 0 0 0 1px var(--ink-600); }
+.logo-btn:focus-within, .logo-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.logo-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.logo-icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-600); cursor: pointer; transition: background 160ms, color 160ms; }
+.logo-icon-btn:hover { background: var(--surface-000); color: var(--danger, #b42318); }
+.logo-icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.logo-spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--cobalt-500); animation: logo-spin 800ms linear infinite; }
+
+.ws-preview { display: grid; gap: 8px; margin: 0; }
+.ws-preview figcaption { color: var(--ink-600); font: 500 13px/1.2 var(--font-text); }
+.ws-frame { display: grid; grid-template-columns: 150px minmax(0, 1fr); min-height: 200px; overflow: hidden; border-radius: var(--radius-sm); background: var(--wp-bg); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background 300ms; }
+.ws-frame * { transition: background 300ms, color 300ms; }
+.ws-side { display: grid; align-content: start; gap: 3px; padding: 14px 10px; background: var(--wp-sidebar); border-right: 1px solid color-mix(in srgb, var(--wp-primary) 12%, transparent); }
+.ws-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+.ws-brand b { overflow: hidden; color: #101828; font: 650 12px/1.2 var(--font-text); text-overflow: ellipsis; white-space: nowrap; }
+.ws-logo { display: grid; place-items: center; flex: none; width: 28px; height: 28px; overflow: hidden; border-radius: 8px; background: var(--wp-primary); color: var(--wp-on-primary); font: 700 10px/1 var(--font-display); }
+.ws-logo:has(img) { width: 44px; background: #ffffff; box-shadow: inset 0 0 0 1px rgba(16, 24, 40, 0.08); }
+.ws-logo img { width: 100%; height: 100%; padding: 3px; object-fit: contain; }
+.ws-nav { padding: 6px 8px; border-radius: 8px; color: #475467; font: 400 12px/1.2 var(--font-text); }
+.ws-nav[data-on] { background: var(--wp-accent); color: var(--wp-primary); font-weight: 650; }
+.ws-main { display: grid; align-content: start; gap: 10px; padding: 16px; min-width: 0; }
+.ws-main > small { overflow: hidden; color: #667085; font: 400 11px/1.2 var(--font-text); text-overflow: ellipsis; white-space: nowrap; }
+.ws-title { margin-top: -6px; color: #101828; font: 700 18px/1.2 var(--font-display); }
+.ws-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ws-card { display: grid; gap: 4px; padding: 10px; border-radius: 10px; background: var(--wp-surface); box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.07); }
+.ws-card small { color: #667085; font: 400 10px/1.2 var(--font-text); }
+.ws-card b { color: #101828; font: 700 17px/1 var(--font-display); }
+.ws-card i { display: block; height: 4px; border-radius: 4px; background: var(--wp-primary); }
+.ws-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ws-btn { padding: 7px 12px; border-radius: 8px; background: var(--wp-primary); color: var(--wp-on-primary); font: 600 12px/1 var(--font-text); }
+.ws-chip { padding: 5px 10px; border-radius: 999px; background: var(--wp-secondary); color: var(--wp-primary); font: 600 11px/1 var(--font-text); }
+
+@keyframes logo-spin { to { transform: rotate(360deg); } }
+@keyframes logo-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 599.98px) {
+  .logo-card { flex-wrap: wrap; }
+  .logo-actions { width: 100%; }
+  .ws-frame { grid-template-columns: 108px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-spin, .logo-swatches { animation: none; }
+  .ws-frame, .ws-frame * { transition: none; }
+}
