@@ -59,7 +59,7 @@ async function createAndSwitch(page: Page, name: string, slug: string) {
   await fillStable(page, "#org-name", name)
   await fillStable(page, "#org-slug", slug)
   await page.getByRole("button", { name: /create organisation/i }).click()
-  await expect(page.getByText(/Step 1 of 7/)).toBeVisible({ timeout: 60_000 }) // the wizard replaces the creation form
+  await expect(page.getByText(/Step 1 of 7/).first()).toBeVisible({ timeout: 60_000 }) // the wizard replaces the creation form
 }
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
