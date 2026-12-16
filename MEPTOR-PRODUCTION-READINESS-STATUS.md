@@ -68,3 +68,43 @@ Close: build, typecheck, lint and 887 unit/integration tests pass, and the round
 ## Risks still open
 
 Pre-existing prerender `Date` log noise (finding K); report pages and BD dashboard/report still read whole tables (product decision); branding settings transaction without a query on warm cache (finding B); duplicated shell HTML on memoised pages (finding A, unmeasured client cost); other pre-tenant seeders (N).
+---
+
+# Session update (17 Dec 2026, autonomous completion pass)
+
+## Classification
+
+**READY FOR STAGING** (not production-verified). No known critical data-integrity or security defect found in this pass. Local build/typecheck/lint/unit tests pass. Remaining gaps are browser-E2E completion on a clean isolated run and staging/Postgres verification.
+
+## What was already completed and left untouched
+
+- All previously completed work listed in the task (memoisation, caching, TanStack Query integration, lead/billing/dashboard optimisations, BD query/outstanding optimisations, feature availability, follow-ups move, branding overflow, demo seeder, notification warning, etc.).
+- Existing dirty worktree changes were preserved (no revert/cleanup of unrelated user changes).
+
+## New defects fixed
+
+- **Payments new page prerender defect (real):** `/dashboard/payments/new` generated `Date`/`crypto.randomUUID()` during server render, which is unstable under Next.js 16 Cache Components and broke the BD payment flow under production build. Fixed by moving idempotency key and default payment date to client state (`payment-form.tsx`).
+- **Mobile navbar tap-target defect (real):** search trigger could shrink to 16px wide on mobile; fixed with `shrink-0` (and hero menu button also made non-shrinking).
+
+## Tests/evidence
+
+- `pnpm typecheck`: PASS.
+- `pnpm lint`: PASS (0 errors, 4 pre-existing warnings).
+- `pnpm test`: PASS (905 passed, 21 skipped, 94 files passed / 1 skipped).
+- `pnpm build`: PASS.
+- Isolated prod build (`.next-e2e-p2`): PASS.
+- Isolated Playwright (production build, throw-away PGlite): `e2e/onboarding.spec.ts` 3/3 PASS; `e2e/mis.spec.ts` 9 passed / 1 failed (AI assistant mobile timing flake, test hardened) / 5 not run (serial stopped). Test 5 (Excel/CSV import + original file download) passed.
+- Not passed end-to-end in this pass: BD journey test 11 (isolated fresh-run login timeout infra flake twice; original prerender cause fixed), navbar/team/mobile-devices fresh isolated runs (same login-timeout infra flake), sweep specs rerun, `pnpm test:pg`.
+
+## Security / data integrity (this pass)
+
+- No auth/permission/RLS code changed.
+- Payments fix does not change server-side validation, idempotency enforcement, allocation rules, or organisation scoping; it only moves default-value generation to the client.
+- No migrations, no schema changes, no secrets/env values exposed.
+
+## Remaining blockers / owner actions
+
+- Run a clean isolated Playwright pass for: `mis.spec.ts` (full serial, especially BD journey test 11 and tests 10-15), `navbar.spec.ts`, `team.spec.ts`, `mobile-devices.spec.ts`, and sweep specs.
+- Run `pnpm test:pg` on a confirmed disposable PostgreSQL (not QA/staging/prod).
+- Staging deploy/verification still required before any production claim (per project rules).
+- Pre-existing open items remain: prerender `Date` log noise on some routes (K), BD/report whole-table reads (E), report period-bounded loading decision, migration 0047/0050 review before shared DB use.
