@@ -312,3 +312,8 @@ export const TEMPLATE_SHEETS: { type: DataType; sheet: string }[] = [
   { type: "income", sheet: "Income" },
   { type: "targets", sheet: "Targets" },
 ]
+
+/** The template's help worksheet ("Instructions"): never imported as data. */
+export function isInstructionsSheet(name: string): boolean {
+  return /^\s*(instructions?|read ?me|help)\s*$/i.test(name)
+}

@@ -19,7 +19,7 @@ import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 import { assignableOrgRoles, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive } from "./actions"
-import { SelectField, SubmitButton, TextField, ValidatedForm, validators } from "@/components/form/form-kit"
+import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 
 
 function randomPassword() {
@@ -67,7 +67,7 @@ export function AddUserDialog() {
         }} errorTitle="User not created" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           <TextField name="name" label="Full name" required validate={(v) => v.trim().length >= 2 ? null : "Enter a name."} defaultValue="" />
           <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />
-          <SelectField name="role" label="Role" required options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))} defaultValue="viewer" hint={ROLE_DESCRIPTION.viewer} />
+          <SelectField name="role" label="Role" required options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))} defaultValue="viewer" hint={<RoleHint />} />
           <TextField key={passwordVersion} name="password" label="Temporary password" required type={"password" as "text"} autoComplete="new-password" validate={(v) => v.length >= 12 ? null : "Use at least 12 characters."} defaultValue={password} />
           <Button type="button" variant="outline" onClick={() => { setPassword(randomPassword()); setPasswordVersion((v) => v + 1) }}>Generate</Button>
           <DialogFooter className="sm:col-span-2"><SubmitButton>Create user</SubmitButton></DialogFooter>
@@ -323,4 +323,10 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       </Confirm>
     </>
   )
+}
+
+/** The description of the role currently chosen in the "Add a user" form. */
+function RoleHint() {
+  const role = useFormValue("role") as (typeof ROLES)[number] | undefined
+  return <>{ROLE_DESCRIPTION[role && role in ROLE_DESCRIPTION ? role : "viewer"]}</>
 }

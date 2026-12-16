@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server"
+import { integrationsOffered } from "@/lib/feature-availability"
 import { deleteOrganisationIntegration, isIntegrationProvider } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
+/** Integrations are not offered in this release (src/lib/feature-availability.ts): no credential is read, stored or removed. */
+function notOffered() {
+  return NextResponse.json({ error: "Integrations are not available." }, { status: 404 })
+}
+
 export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ provider: string }> },
 ) {
+  if (!integrationsOffered()) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     const { provider } = await context.params

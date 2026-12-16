@@ -213,7 +213,7 @@ export function recruitmentSuite() {
       for (const who of ["e1", "viewer"] as const) {
         act(who)
         const name = `PG Blocked ${who} ${run}`
-        await expect(candidates.createCandidateAction(candidate(name))).rejects.toThrow()
+        expect(await candidates.createCandidateAction(candidate(name))).toMatchObject({ error: expect.any(String) })
         expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
         const [lead] = await owner`select id from leads where name = ${`PG Candidate admin ${run}`}`
         const result = await leads.updateRecruitmentLead(form({ id: String(lead.id), leadType: "candidate", name: "tampered", enquiryDate: today, sourceId: String(sourceId), stageId: String(stageId) }))
@@ -228,7 +228,7 @@ export function recruitmentSuite() {
       process.env.DATABASE_IDENTITY_KEY_ID = "not-provisioned"
       try {
         const name = `PG Unverified ${run}`
-        await expect(candidates.createCandidateAction(candidate(name))).rejects.toThrow()
+        expect(await candidates.createCandidateAction(candidate(name))).toMatchObject({ error: expect.any(String) })
         expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
       } finally {
         process.env.DATABASE_IDENTITY_KEY_ID = saved

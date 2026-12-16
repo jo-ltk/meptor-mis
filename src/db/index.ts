@@ -81,6 +81,15 @@ export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, st
   return env.VERCEL === "1" ? 1 : Math.min(requested, 3)
 }
 
+/**
+ * Opt-in SQL trace for performance work (MIS_QUERY_LOG=1): one "[sql]" line per statement, so the queries a page runs can be
+ * counted. Off by default; statement text only, never parameter values.
+ */
+const queryLogger =
+  process.env.MIS_QUERY_LOG === "1"
+    ? { logQuery: (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) }
+    : undefined
+
 function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
   if (url.startsWith("pglite:")) {
     const target = url.slice("pglite:".length)
@@ -97,7 +106,7 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
       acquireLock(dir)
       client = new PGlite(dir)
     }
-    const db = drizzle({ client, schema }) as unknown as Db
+    const db = drizzle({ client, schema, logger: queryLogger }) as unknown as Db
     return { db, kind: "pglite", close: () => client.close(), ready: client.waitReady }
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -115,7 +124,7 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
     max_lifetime: 120,
     connect_timeout: 15,
   })
-  const db = drizzle({ client: sql, schema }) as unknown as Db
+  const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db
   return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
 }
 

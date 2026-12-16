@@ -68,7 +68,7 @@ export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input
             <span className="grid size-6 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">AB</span>
           </header>
           <div className={cn("flex flex-1 flex-col p-3", compactDash ? "gap-2" : "gap-3")}>
-            <section className="hero-surface hero-scope rounded-xl px-4 py-3">
+            <section className="hero-surface hero-scope relative isolate overflow-hidden rounded-xl px-4 py-3">
               <p className="text-overline uppercase text-hero-muted">{identity.tagline || "Today"}</p>
               <p className="text-section-title">{dash.welcomeMessage || "Dashboard"}</p>
             </section>

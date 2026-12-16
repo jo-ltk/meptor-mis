@@ -537,8 +537,9 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
       return
     }
     setSwitching(false)
-    router.push("/dashboard")
-    router.refresh()
+    // A full load, like the organisation switcher: nothing rendered or cached in this tab for the previous identity survives.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point (identity changed)
+    window.location.href = "/dashboard"
   }
   const signOut = async () => {
     const ok = await confirmDialog({ title: "Sign out of Meptor MIS?", description: "You will need to sign in again to continue.", confirmLabel: "Sign out" })

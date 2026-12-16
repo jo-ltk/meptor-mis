@@ -26,6 +26,8 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Candidate leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
       { title: "Employer leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      // Follow-ups lists recruitment leads, so it sits here. Its permission and route gating (BD part "bd-follow-ups") are unchanged.
+      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
     ],
   },
   {
@@ -71,6 +73,7 @@ export const NAV: NavGroup[] = [
       { title: "Settings", href: "/dashboard/admin/settings", icon: "settings", permission: "settings:manage" },
       { title: "Branding", href: "/dashboard/admin/settings/branding", icon: "palette", permission: "settings:manage" },
       { title: "Modules", href: "/dashboard/admin/settings/modules", icon: "blocks", permission: "settings:manage" },
+      { title: "Integrations", href: "/dashboard/admin/integrations", icon: "plug", permission: "settings:manage" },
       { title: "Audit logs", href: "/dashboard/admin/audit", icon: "file-text", permission: "audit:view" },
       { title: "Archived records", href: "/dashboard/admin/archived", icon: "archive", permission: "records:archive" },
       { title: "Backups", href: "/dashboard/admin/backups", icon: "database", permission: "settings:manage" },
@@ -138,11 +141,14 @@ export function moduleAvailable(path: string, enabled: EnabledModules, disabledP
   return !part || !disabledParts.includes(part)
 }
 
-/** `navFor` with the organisation's disabled modules removed (empty groups dropped). Same array as before when no filter is given. */
-export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): NavGroup[] {
+/**
+ * `navFor` with the organisation's disabled modules and this environment's unavailable features (`unavailableNavHrefs()` in
+ * src/lib/feature-availability.ts) removed; empty groups dropped. Same array as before when no filter is given.
+ */
+export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = [], unavailable: readonly string[] = []): NavGroup[] {
   const base = profile === "recruitment" ? RECRUITMENT_NAV : NAV
-  if (!enabled) return base
-  return base.map((g) => ({ ...g, items: g.items.filter((i) => moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
+  if (!enabled && unavailable.length === 0) return base
+  return base.map((g) => ({ ...g, items: g.items.filter((i) => !unavailable.includes(i.href) && moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
 }
 
 export type NavModule = ModuleId
@@ -221,4 +227,16 @@ export function titleForPath(pathname: string): { group?: string; title: string 
       if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   return best ? { group: best.group, title: best.item.title } : { title: "Meptor MIS" }
+}
+
+/** Pages that are not menu entries but belong to one: the shared "add lead" page highlights the list it adds to. */
+export function navPathFor(pathname: string, leadType?: string | null): string {
+  if (pathname === "/dashboard/leads/new") return leadType === "hr_service" ? "/dashboard/hr-services" : "/dashboard/employers"
+  return pathname
+}
+
+/** Shown to every signed-in user at the end of the sidebar, whatever their role or modules: their own sign-in and 2FA settings. */
+export const ACCOUNT_NAV: NavGroup = {
+  label: "Account",
+  items: [{ title: "Account security", href: "/dashboard/account/security", icon: "shield-check", permission: "reports:view" }],
 }

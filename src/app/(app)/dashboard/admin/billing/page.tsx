@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
-import { apiRequest } from "@/lib/api-client"
+import { useQuery } from "@tanstack/react-query"
+import { apiQuery, BILLING_FRESH_MS } from "@/lib/query/api"
 import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -66,37 +66,16 @@ function formatMoney(amountMinor: number, currency: string) {
  * success or a dead checkout/cancel action. Provider-independent subscription data is still shown read-only.
  */
 export default function BillingPage() {
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [subscription, setSubscription] = useState<Subscription | null>(null)
-  const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [payments, setPayments] = useState<Payment[]>([])
-
-  // Both requests in parallel through the shared same-origin client; aborted if the screen closes before they finish.
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setError(null)
-    const [sub, history] = await Promise.all([
-      apiRequest<{ subscription?: Subscription }>("/organisations/current/billing/subscription", { signal }),
-      apiRequest<{ invoices?: Invoice[]; payments?: Payment[] }>("/organisations/current/billing/history", { signal }),
-    ])
-    if ((!sub.ok && sub.aborted) || (!history.ok && history.aborted)) return
-    if (!sub.ok) setError(sub.error)
-    else if (!history.ok) setError(history.error)
-    else {
-      setSubscription(sub.data.subscription ?? null)
-      setInvoices(history.data.invoices ?? [])
-      setPayments(history.data.payments ?? [])
-    }
-    setLoading(false)
-  }, [])
-
-  useEffect(() => {
-    const ctrl = new AbortController()
-    ;(async () => {
-      await load(ctrl.signal)
-    })()
-    return () => ctrl.abort()
-  }, [load])
+  // Both requests in parallel, cached per signed-in session (shared with any other screen using the same keys), re-checked
+  // with the server on every visit, and cancelled if the screen closes first.
+  const sub = useQuery({ ...apiQuery<{ subscription?: Subscription }>("/organisations/current/billing/subscription"), staleTime: BILLING_FRESH_MS })
+  const history = useQuery({ ...apiQuery<{ invoices?: Invoice[]; payments?: Payment[] }>("/organisations/current/billing/history"), staleTime: BILLING_FRESH_MS })
+  const loading = sub.isPending || history.isPending
+  const error = sub.error?.message ?? history.error?.message ?? null
+  const failed = Boolean(sub.error || history.error)
+  const subscription = failed ? null : (sub.data?.subscription ?? null)
+  const invoices = failed ? [] : (history.data?.invoices ?? [])
+  const payments = failed ? [] : (history.data?.payments ?? [])
 
   if (loading) {
     return (

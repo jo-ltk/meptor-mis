@@ -8,7 +8,8 @@ import "server-only"
 import { cache } from "react"
 import { getCurrentOrgId, withUserContext } from "@/db/rls"
 import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
-import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
+import { requestMemo } from "@/lib/request-memo"
 import { DEFAULT_MODULES, disabledPartIds, enabledModuleIds, type ModulesConfig } from "./config"
 import { readModules } from "./service"
 import type { ModuleId, PartId } from "./registry"
@@ -17,9 +18,10 @@ type UserRef = { id: string; activeOrganisationId?: string | null }
 
 // Memoised per request (React cache) so the sidebar, the navbar and the page share one lookup. Never across requests.
 const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<ModulesConfig> => {
-  const organisationId = contextOrganisationId || (await resolveActiveOrganisation(userId, sessionOrganisationId || null))?.organisationId || null
+  const organisationId = contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
   if (!organisationId) return DEFAULT_MODULES
-  return withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId))
+  // Shared by the layout (outside a transaction) and the page (inside one) of a read-only request; see request-memo.ts.
+  return requestMemo("modules", [userId, organisationId], () => withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)))
 })
 
 /**

@@ -635,11 +635,14 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   height: 28px !important;
   margin-inline: -4px 4px !important;
   border-radius: 9999px;
-  display: grid;
-  place-items: center;
+  /* Sonner's own [data-styled] rule is more specific and left-aligns the svg; force it centred. */
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   background: color-mix(in oklab, currentColor 13%, transparent);
   animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
 }
+.cn-toast [data-icon] svg { margin: 0 !important; }
 .cn-toast [data-title] { font-weight: 600; }
 @keyframes toast-icon-pop {
   from { transform: scale(0.3) rotate(-25deg); opacity: 0; }

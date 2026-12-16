@@ -36,7 +36,7 @@ export function RecruitmentLeadForm({ type, stages, sources, today }: { type: "e
           <TextField name="location" label="Location" maxLength={180} icon={MapPinIcon} />
         </FormSection>
         {type === "employer" ? <FormSection icon={BriefcaseIcon} title="Hiring" description="Hiring needs and recruitment progress.">
-          <TextField name="positionsRequired" label="Positions required" inputMode="numeric" allow={/^\d*$/} />
+          <TextField name="positionsRequired" label="Positions required" inputMode="numeric" maxLength={9} validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")} />
           <TextField name="paymentModel" label="Payment model" maxLength={100} />
           <TextField name="feeDiscussion" label="Fee discussion" maxLength={1000} className="sm:col-span-2" />
           <TextField name="recruitmentStatus" label="Recruitment status" maxLength={200} placeholder="e.g. 3 of 5 positions in progress" />

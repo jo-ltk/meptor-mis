@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
@@ -44,13 +45,22 @@ export type LeadRow = {
 
 type Detail = Extract<Awaited<ReturnType<typeof getLeadDetail>>, { ok: true }>["data"]
 
+/**
+ * Lead details are kept in the session's query cache: reopening a lead within LEAD_DETAIL_FRESH_MS shows it without asking
+ * the server again; after that the cached copy is shown at once and re-checked. Saving or archiving drops the entry, and
+ * an edit made from an older copy is still refused by the server (the `version` token), so a cached copy can never
+ * overwrite newer data.
+ */
+const LEAD_DETAIL_FRESH_MS = 30_000
+const leadDetailKey = (id: string) => ["lead-detail", id] as const
+
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
 export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState<Opened | null>(null)
-  const [loaded, setLoaded] = useState<{ id: string; detail: Detail | null } | null>(null)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [archiving, setArchiving] = useState(false)
 
@@ -61,18 +71,23 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
   }
 
   const openId = open?.id
+  const detailQuery = useQuery({
+    queryKey: leadDetailKey(openId ?? ""),
+    queryFn: async (): Promise<Detail | null> => {
+      const r = await getLeadDetail(openId!)
+      return r.ok ? r.data : null
+    },
+    enabled: !!openId,
+    staleTime: LEAD_DETAIL_FRESH_MS,
+    refetchOnWindowFocus: false,
+  })
+  const current = openId && detailQuery.isSuccess ? detailQuery : null
+  const detail = current?.data ?? null
+  const forgetLead = (id: string) => queryClient.removeQueries({ queryKey: leadDetailKey(id) })
+  // New table data from the server (a save, an import, a refresh) may mean changed records: re-check cached details on next open.
   useEffect(() => {
-    if (!openId) return
-    let live = true
-    getLeadDetail(openId).then((r) => {
-      if (live) setLoaded({ id: openId, detail: r.ok ? r.data : null })
-    })
-    return () => {
-      live = false
-    }
-  }, [openId])
-  const current = loaded && loaded.id === openId ? loaded : null
-  const detail = current?.detail ?? null
+    void queryClient.invalidateQueries({ queryKey: ["lead-detail"], refetchType: "none" })
+  }, [data, queryClient])
   const editable = canEdit && !!detail && !detail.lead.archived
 
   function closeSheet() {
@@ -87,7 +102,8 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
   const extra1 = type === "candidate" ? "Job role" : type === "employer" ? "Positions" : "Service"
   const extra2 = type === "candidate" ? null : type === "employer" ? "Payment model" : "Conversion"
 
-  const columns: ColumnDef<LeadRow, unknown>[] = [
+  // Memoised so opening or closing the record dialog does not re-render every row of the table.
+  const columns = useMemo<ColumnDef<LeadRow, unknown>[]>(() => [
     {
       accessorKey: "name",
       header: ({ column }) => <SortHeader column={column} title={type === "candidate" ? "Candidate" : "Employer"} />,
@@ -142,10 +158,9 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         ),
       meta: { label: "Follow-up" },
     },
-  ]
+  ], [type, extra1, extra2])
 
-  return (
-    <>
+  const table = useMemo(() => (
       <DataTable
         columns={columns}
         data={data}
@@ -159,6 +174,11 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         rowAccent={(r) => overdueStrip(r.overdueDays)}
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
+  ), [columns, data])
+
+  return (
+    <>
+      {table}
       <Dialog open={!!open} onOpenChange={(o) => !o && closeSheet()}>
         <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <DialogContent
@@ -271,7 +291,10 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                 {editable && (
                   <section aria-labelledby="lead-edit-heading" className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-6">
                     <h3 id="lead-edit-heading" className="text-label font-semibold">Edit this record</h3>
-                    <ValidatedForm action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) return { error: result.error }; toast.success("Record updated."); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                    {/* Keyed by version: the fields and the hidden version token always come from the same copy of the record. A cached
+                        copy re-checked in the background remounts the form with the newer values instead of pairing old values with the
+                        new token (which would let a save overwrite someone else's change). A refused save marks the cached copy stale. */}
+                    <ValidatedForm key={detail.lead.version} action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) { void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" }); return { error: result.error } } forgetLead(detail.lead.id); toast.success("Record updated."); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                       <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/><input type="hidden" name="version" value={detail.lead.version}/>
                       <FormSection icon={UserIcon} title="Record" description="Core details and current pipeline position." className="sm:col-span-2">
                         <TextField name="name" label="Name" required maxLength={180} defaultValue={detail.lead.name} autoFocus className="sm:col-span-2" />
@@ -285,7 +308,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                         <TextField name="email" label="Email" type="email" inputMode="email" validate={validators.email} icon={MailIcon} defaultValue={detail.lead.email ?? ""} maxLength={254} />
                         <TextField name="location" label="Location" defaultValue={detail.lead.location ?? ""} maxLength={180} />
                         {type === "candidate" && <TextField name="jobRole" label="Job role" defaultValue={detail.lead.jobRole ?? ""} maxLength={180} />}
-                        {type === "employer" && <><TextField name="positionsRequired" label="Positions required" inputMode="numeric" allow={/^\d*$/} defaultValue={String(detail.lead.positionsRequired ?? "")} maxLength={100}/><TextField name="paymentModel" label="Payment model" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/><TextField name="feeDiscussion" label="Fee discussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/><TextField name="recruitmentStatus" label="Recruitment status" defaultValue={detail.lead.recruitmentStatus ?? ""} maxLength={200}/><TextField name="placementStatus" label="Placement status" defaultValue={detail.lead.placementStatus ?? ""} maxLength={200}/></>}
+                        {type === "employer" && <><TextField name="positionsRequired" label="Positions required" inputMode="numeric" validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")} defaultValue={String(detail.lead.positionsRequired ?? "")} maxLength={9}/><TextField name="paymentModel" label="Payment model" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/><TextField name="feeDiscussion" label="Fee discussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/><TextField name="recruitmentStatus" label="Recruitment status" defaultValue={detail.lead.recruitmentStatus ?? ""} maxLength={200}/><TextField name="placementStatus" label="Placement status" defaultValue={detail.lead.placementStatus ?? ""} maxLength={200}/></>}
                         {type === "hr_service" && <><TextField name="serviceType" label="Service type" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/><DateField name="followUpDate" label="Follow-up date" defaultValue={detail.lead.hr?.followUpDate ?? ""}/>{([["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES, detail.lead.hr?.consultationStatus], ["proposalAgreementStatus", "Proposal / agreement status", HR_PROPOSAL_AGREEMENT_STATUSES, detail.lead.hr?.proposalAgreementStatus], ["followUpStatus", "Follow-up status", HR_FOLLOW_UP_STATUSES, detail.lead.hr?.followUpStatus], ["conversionStatus", "Conversion status", HR_CONVERSION_STATUSES, detail.lead.hr?.conversionStatus]] as const).map(([name, label, values, current]) => <SelectField key={name} name={name} label={label} options={values.map((value) => ({ value, label: value }))} defaultValue={current ?? ""} placeholder="Not recorded" />)}<TextareaField name="commercialDetails" label="Commercial details" maxLength={2000} rows={2} defaultValue={detail.lead.hr?.commercialDetails ?? ""} className="sm:col-span-2" /></>}
                         <TextField name="assignedTo" label="Assigned to" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180}/>
                       </FormSection>
@@ -322,6 +345,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                     const r = await archiveLead({ id: detail.lead.id, reason })
                     setArchiving(false)
                     if (r.ok) {
+                      forgetLead(detail.lead.id)
                       toast.success("Record archived.")
                       closeSheet()
                       router.refresh()

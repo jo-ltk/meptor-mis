@@ -8,6 +8,7 @@ import {
 } from "@/lib/organisation-page-data"
 import type { KeysetPage } from "@/lib/pagination"
 import { isPlatformAdmin } from "@/lib/platform-admin"
+import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
 import { OrganisationClient } from "./organisation-client"
 
 export const metadata: Metadata = { title: "Organisation" }
@@ -50,8 +51,7 @@ async function OrganisationContent({ searchParams }: { searchParams: Promise<Sea
   const platformAdmin = isPlatformAdmin(user)
   const availableTabs = new Set([
     "overview",
-    "billing",
-    "payments",
+    ...(ORGANISATION_BILLING_TABS ? ORGANISATION_BILLING_TAB_IDS : []),
     ...(canViewMembers ? ["members"] : []),
     ...(canManageInvitations ? ["invitations"] : []),
     ...(platformAdmin ? ["platform"] : []),

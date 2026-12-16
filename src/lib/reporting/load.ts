@@ -32,6 +32,80 @@ export type LoadEngineOptions = {
    * is set. Used by the dashboard when the "Charts and analysis" widget is hidden.
    */
   dateRange?: { from: string; to: string }
+  /**
+   * Reuse the loaded history across requests for this caller: `user|organisation|roles` (see `engineCacheScope`).
+   * Every request still runs a cheap fingerprint query inside its own RLS transaction; the stored rows are used only when
+   * nothing in any reporting table changed since they were read. Omit it (exports, the assistant) to always read afresh.
+   */
+  cacheScope?: string
+}
+
+type BatchRow = {
+  stages: (typeof s.stageDefinitions.$inferSelect)[]
+  leadRows: (typeof s.leads.$inferSelect)[]
+  hrRows: (typeof s.hrServiceLeads.$inferSelect)[]
+  sources: (typeof s.leadSources.$inferSelect)[]
+  events: (typeof s.leadStageEvents.$inferSelect)[]
+  income: (typeof s.incomeEntries.$inferSelect)[]
+  payments: (typeof s.incomePayments.$inferSelect)[]
+  targets: (typeof s.targets.$inferSelect)[]
+  fx: (typeof s.exchangeRates.$inferSelect)[]
+  lastImportDate: string | null
+  baselineEvents: number
+}
+
+/*
+ * Reporting-history cache. The full history (every lead and stage event of the organisation) is ~3.6 MB / ~350 ms for 6,000
+ * leads and was read again on every report page, search and paging click. It is now kept per caller scope + load variant,
+ * and reused only while the data fingerprint below is unchanged.
+ *
+ * Fingerprint: per table, the visible row count and the sum of the row versions (xmin). Any insert, update or delete gives
+ * the changed row a new xmin or changes the count, so the fingerprint changes and the next request reads afresh. It is
+ * taken inside the caller's RLS transaction (only this organisation's rows) and BEFORE the data, so a write racing with a
+ * read can only make the stored copy newer than its fingerprint (the next request re-reads), never older.
+ *
+ * The rows are never handed out: every request builds new lead/event/income objects and a new engine from them, with its
+ * own date and settings. Bounded: at most ENGINE_DATA_MAX entries, each dropped after ENGINE_DATA_TTL_MS.
+ * Off switch: MIS_ENGINE_CACHE=off.
+ */
+const REPORT_TABLES = ["stage_definitions", "leads", "hr_service_leads", "lead_sources", "lead_stage_events", "income_entries", "income_payments", "targets", "exchange_rates", "import_batches"] as const
+const ENGINE_DATA_TTL_MS = 5 * 60_000
+const ENGINE_DATA_MAX = 8
+const engineData = new Map<string, { fingerprint: string; batch: BatchRow; expires: number }>()
+
+/** Cache scope for one caller: the data a user can read depends on the organisation and on both roles (RLS). */
+export const engineCacheScope = (userId: string, organisationId: string, orgRole: string, platformRole: string) => [userId, organisationId, orgRole, platformRole].join("|")
+
+export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
+  const parts = REPORT_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`)
+  const res = await db.execute(sql`SELECT concat_ws('|', ${sql.join(parts, sql`, `)}) AS fp`)
+  const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
+  return String(row.fp)
+}
+
+async function cachedBatch(db: DbOrTx, variant: string | null, read: () => Promise<BatchRow>): Promise<BatchRow> {
+  if (!variant || process.env.MIS_ENGINE_CACHE === "off") return read()
+  const fingerprint = await reportDataFingerprint(db)
+  const now = Date.now()
+  const hit = engineData.get(variant)
+  if (hit) {
+    engineData.delete(variant)
+    if (hit.fingerprint === fingerprint && hit.expires > now) {
+      engineData.set(variant, hit) // most recently used last
+      if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
+      return hit.batch
+    }
+  }
+  if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] miss")
+  const batch = await read()
+  engineData.set(variant, { fingerprint, batch, expires: now + ENGINE_DATA_TTL_MS })
+  while (engineData.size > ENGINE_DATA_MAX) engineData.delete(engineData.keys().next().value!)
+  return batch
+}
+
+/** Tests only. */
+export function clearEngineDataCache() {
+  engineData.clear()
 }
 
 export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions = {}) {
@@ -58,6 +132,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   // Baseline count uses baseLeads (no lead_type filter, matching the original behaviour for scoped loads) plus the date filter when dateRange is set.
   const baselineLeads = opts.dateRange ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}` : baseLeads
   const baselineWhere = (scope || opts.dateRange) ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})` : sql``
+  const variant = opts.cacheScope ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}` : null
+  const batch = await cachedBatch(db, variant, async () => {
   const res = await db.execute(sql`
     SELECT
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
@@ -115,20 +191,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       ) t) AS fx,
       (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate"
   `)
-  type BatchRow = {
-    stages: (typeof s.stageDefinitions.$inferSelect)[]
-    leadRows: (typeof s.leads.$inferSelect)[]
-    hrRows: (typeof s.hrServiceLeads.$inferSelect)[]
-    sources: (typeof s.leadSources.$inferSelect)[]
-    events: (typeof s.leadStageEvents.$inferSelect)[]
-    income: (typeof s.incomeEntries.$inferSelect)[]
-    payments: (typeof s.incomePayments.$inferSelect)[]
-    targets: (typeof s.targets.$inferSelect)[]
-    fx: (typeof s.exchangeRates.$inferSelect)[]
-    lastImportDate: string | null
-    baselineEvents: number
-  }
-  const batch = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+  return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+  })
   const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))

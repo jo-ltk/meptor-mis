@@ -1,7 +1,9 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { OrganisationClient } from "@/app/(app)/dashboard/admin/organisation/organisation-client"
+import { makeQueryClient } from "@/lib/query/api"
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/admin/organisation",
@@ -18,8 +20,9 @@ const overview = {
 }
 
 function renderPaymentsTab(role: "admin" | "viewer") {
+  // The dashboard layout provides the query cache (billing data); the payments tab must still make no request.
   return renderToStaticMarkup(
-    createElement(OrganisationClient, {
+    createElement(QueryClientProvider, { client: makeQueryClient() }, createElement(OrganisationClient, {
       overview,
       role,
       userName: "Example User",
@@ -29,31 +32,22 @@ function renderPaymentsTab(role: "admin" | "viewer") {
       membersPage: null,
       invitationsPage: null,
       initialTab: "payments",
-    }),
+    })),
   )
 }
 
-describe("organisation payments placeholder", () => {
+describe("organisation billing tabs (not offered in this release)", () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it("renders identical static content for admin and viewer without controls or requests", () => {
+  it("renders neither the billing nor the Razorpay tab, falls back to the overview, and makes no request", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch")
-    const adminMarkup = renderPaymentsTab("admin")
-    const viewerMarkup = renderPaymentsTab("viewer")
-    const extractPanel = (markup: string) => {
-      const panelStart = markup.indexOf("Online payments with Razorpay")
-      const panelEnd = markup.indexOf("</section>", panelStart)
-      return markup.slice(panelStart, panelEnd)
+    for (const role of ["admin", "viewer"] as const) {
+      const markup = renderPaymentsTab(role)
+      expect(markup).not.toContain("Plan and billing")
+      expect(markup).not.toContain("Payments (Razorpay)")
+      expect(markup).not.toContain("Coming soon")
+      expect(markup).toContain("Organisation overview")
     }
-    const adminPanel = extractPanel(adminMarkup)
-
-    expect(adminMarkup).toContain("Coming soon")
-    expect(viewerMarkup).toContain("Coming soon")
-    expect(adminPanel).toContain("Card and UPI payments")
-    expect(adminPanel).toContain("Automatic invoices")
-    expect(adminPanel).toContain("Payment history")
-    expect(adminPanel).toBe(extractPanel(viewerMarkup))
-    expect(adminPanel).not.toMatch(/<(?:button|input|select|textarea|form|a)\b/i)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

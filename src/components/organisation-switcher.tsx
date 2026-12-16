@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { apiRequest } from "@/lib/api-client"
 import { useRouter } from "next/navigation"
-import { Building2, Check, ChevronsUpDown, Loader2, Plus, Settings } from "lucide-react"
+import { Building2, Check, ChevronsUpDown, Loader2, Settings } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
@@ -101,17 +101,16 @@ export function OrganisationSwitcher({
               )
             })
           )}
-          <DropdownMenuSeparator />
+          {/* "Create organisation" is hidden until organisation creation for existing members exists: onboarding redirects them. */}
           {canManage && (
-            <DropdownMenuItem onClick={() => router.push("/dashboard/admin/organisation")} className="flex items-center gap-2">
-              <Settings className="h-4 w-4" />
-              <span>Organisation settings</span>
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => router.push("/dashboard/admin/organisation")} className="flex items-center gap-2">
+                <Settings className="h-4 w-4" />
+                <span>Organisation settings</span>
+              </DropdownMenuItem>
+            </>
           )}
-          <DropdownMenuItem onClick={() => router.push("/dashboard/onboarding")} className="flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            <span>Create organisation</span>
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {error && (

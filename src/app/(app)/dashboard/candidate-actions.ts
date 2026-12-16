@@ -7,7 +7,8 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { isISODate, today } from "@/lib/dates"
 import { getDataMode } from "@/lib/settings"
-import { requireLeadTypeModule, requirePermission } from "@/lib/session"
+import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib/session"
+import { OrganisationAccessError } from "@/lib/organisation-context"
 import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -34,7 +35,7 @@ const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 export type CandidateFormResult = { error?: string; fields?: Record<string, string> }
 
 /** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
-export async function createCandidateAction(form: FormData): Promise<CandidateFormResult | undefined> {
+async function createCandidate(form: FormData): Promise<CandidateFormResult | undefined> {
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule("candidate")
   const outcome = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx): Promise<{ id: string } | CandidateFormResult> => {
@@ -145,7 +146,7 @@ const leadCreateSchema = z.object({
 })
 
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
-export async function createRecruitmentLeadAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+async function createRecruitmentLead(form: FormData): Promise<CandidateFormResult | undefined> {
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
@@ -178,4 +179,26 @@ export async function createRecruitmentLeadAction(form: FormData): Promise<{ err
   if (!("id" in outcome)) return outcome
   revalidatePath("/dashboard"); revalidatePath("/dashboard/employers"); revalidatePath("/dashboard/hr-services")
   redirect(`/dashboard/${destination}?scope=all&lead=${outcome.id}`)
+}
+
+/**
+ * Guard failures (session ended, no permission, module/part off, licence or trial not active, no organisation access)
+ * come back as a form message. Thrown, they reach the client as an opaque 500 and replace the form with the error page.
+ * Anything else (including Next's redirect) is rethrown unchanged.
+ */
+async function asFormResult(run: () => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof PermissionError || error instanceof OrganisationAccessError) return { error: error.message }
+    throw error
+  }
+}
+
+export async function createCandidateAction(form: FormData): Promise<CandidateFormResult | undefined> {
+  return asFormResult(() => createCandidate(form))
+}
+
+export async function createRecruitmentLeadAction(form: FormData): Promise<CandidateFormResult | undefined> {
+  return asFormResult(() => createRecruitmentLead(form))
 }

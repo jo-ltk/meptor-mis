@@ -283,7 +283,7 @@ export function OnboardingWizard(props: WizardProps) {
             <h2 className="text-card-title">Live preview</h2>
             <div role="group" aria-label="Preview mode" className="inline-flex rounded-full border bg-card p-0.5">
               {(["light", "dark"] as const).map((sc) => (
-                <button key={sc} type="button" aria-pressed={scheme === sc} onClick={() => setScheme(sc)} className={cn("rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring", scheme === sc ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{sc}</button>
+                <button key={sc} type="button" aria-pressed={scheme === sc} onClick={() => setScheme(sc)} className={cn("min-h-6 rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring", scheme === sc ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>{sc}</button>
               ))}
             </div>
           </div>

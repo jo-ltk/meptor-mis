@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server"
+import { connection, NextRequest, NextResponse } from "next/server"
+import { integrationsOffered } from "@/lib/feature-availability"
 import {
   isIntegrationProvider,
   listOrganisationIntegrations,
@@ -18,7 +19,14 @@ function handleError(err: unknown) {
   return NextResponse.json({ error: "Internal server error." }, { status: 500 })
 }
 
+/** Integrations are not offered in this release (src/lib/feature-availability.ts): no credential is read, stored or removed. */
+function notOffered() {
+  return NextResponse.json({ error: "Integrations are not available." }, { status: 404 })
+}
+
 export async function GET() {
+  await connection()
+  if (!integrationsOffered()) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     // organisation_integrations is tenant-owned and RLS-protected: read it inside the verified org context.
@@ -32,6 +40,7 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  if (!integrationsOffered()) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
     const body = (await req.json()) as {

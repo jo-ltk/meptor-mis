@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
@@ -9,10 +10,12 @@ import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { FunFx } from "@/components/fun/fx"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
+import { QueryProvider } from "@/lib/query/provider"
+import { QueryScope } from "@/lib/query/scope"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
-import { listUserOrganisations, resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import { listUserOrganisationsForRender, resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
@@ -29,14 +32,14 @@ async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
   const [active, enabledModules, disabledParts] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user), disabledPartsFor(user)])
-  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} />
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} unavailable={unavailableNavHrefs()} />
 }
 
 async function UserMenu() {
   const user = await getCurrentUser()
   if (!user) return null
   const [organisations, active] = await Promise.all([
-    listUserOrganisations(user.id),
+    listUserOrganisationsForRender(user.id),
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
   ])
   return (
@@ -55,7 +58,11 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} brand={<SidebarBrand />} />
+  return <>
+    {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
+    <QueryScope scope={[user.id, user.activeOrganisationId ?? "", user.role, user.impersonatedBy ?? ""].join("|")} />
+    <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} brand={<SidebarBrand />} />
+  </>
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */
@@ -126,6 +133,7 @@ async function DemoWorkspaceBanner() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
+    <QueryProvider>
     <NavigationProgressProvider>
       <SidebarProvider>
         <Suspense fallback={null}>
@@ -168,5 +176,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <FunFx />
       </SidebarProvider>
     </NavigationProgressProvider>
+    </QueryProvider>
   )
 }

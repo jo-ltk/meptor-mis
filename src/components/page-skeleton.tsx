@@ -55,7 +55,7 @@ export function PageSkeleton({ cards = 4, charts = 2, variant = "dashboard", row
 
 function HeroSkeleton() {
   return (
-    <div className="hero-surface hero-scope rounded-2xl px-5 pt-6 pb-6 sm:px-6 lg:pt-8">
+    <div className="hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-5 pt-6 pb-6 sm:px-6 lg:pt-8">
       <div className="flex items-start gap-3">
         <div className="flex-1 space-y-3">
           <Skeleton className="h-3.5 w-40 bg-hero-chip" />

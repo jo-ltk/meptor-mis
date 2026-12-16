@@ -2,13 +2,12 @@
 
 import { Suspense, useState } from "react"
 import { apiRequest } from "@/lib/api-client"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { CheckCircle2, Loader2, MailCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 function AcceptInvitationInner() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const token = searchParams.get("token") ?? ""
 
@@ -27,9 +26,10 @@ function AcceptInvitationInner() {
       return
     }
     setAccepted(true)
-    // Route-handler result: the client router cache does not know about the new membership, so the refresh stays.
-    router.push("/dashboard")
-    router.refresh()
+    // The new organisation becomes the active one: a full load (like the organisation switcher) so nothing rendered or
+    // cached in this tab for the previous organisation survives.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point (identity changed)
+    window.location.href = "/dashboard"
   }
 
   return (
@@ -46,7 +46,10 @@ function AcceptInvitationInner() {
         </CardHeader>
         <CardContent className="space-y-4">
           {!token ? (
-            <p className="text-sm text-destructive">Missing invitation token.</p>
+            <div className="space-y-2 text-sm">
+              <p className="font-medium">This page needs the link from your invitation.</p>
+              <p className="text-muted-foreground">Open the link in the invitation email, or ask your administrator to resend it (Administration → User management → Resend). They can also copy the link and send it to you directly.</p>
+            </div>
           ) : accepted ? (
             <div className="flex items-center gap-2 text-sm text-emerald-600">
               <CheckCircle2 className="h-4 w-4" />

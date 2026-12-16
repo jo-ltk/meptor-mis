@@ -21,7 +21,7 @@ import { today as todayFn, type DateFormat, type ISODate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
 import { audit } from "@/lib/audit"
-import { FIELDS } from "./fields"
+import { FIELDS, isInstructionsSheet } from "./fields"
 import { parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
@@ -363,6 +363,7 @@ export async function stageImport(db: Db, p: StageParams) {
   const parsed = await parseFile(p.filename, p.buffer, settings.maxImportRows)
   const sheet = parsed.sheets.find((x) => x.name === p.sheetName) ?? (parsed.sheets.length === 1 ? parsed.sheets[0] : null)
   if (!sheet) throw new ImportError("Please choose which worksheet to import.")
+  if (isInstructionsSheet(sheet.name)) throw new ImportError(`"${sheet.name}" is the help sheet of the template, not data. Choose the worksheet that holds your records.`)
   if (!sheet.rows.length) throw new ImportError("This worksheet has no data rows under the header row.")
   if (sheet.truncated) throw new ImportError(`This worksheet has more than ${settings.maxImportRows.toLocaleString()} rows. Please split it into smaller files.`)
 

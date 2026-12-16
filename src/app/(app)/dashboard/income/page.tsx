@@ -22,13 +22,15 @@ import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { lastImports } from "@/lib/imports/service"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
-import { loadEngine } from "@/lib/reporting/load"
+import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
 import { can } from "@/lib/permissions"
 import { first, PRESETS, rangeFromParams, type SearchParams } from "@/lib/period"
 import { incomeSummary } from "@/lib/reporting/reports"
+import { REPORT_CONTEXT_TTL_MS } from "@/lib/page-context"
+import { requestMemo } from "@/lib/request-memo"
 import { requirePage } from "@/lib/session"
 import { getDataMode, getSettings } from "@/lib/settings"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
@@ -57,14 +59,16 @@ async function Content({ searchParams }: Props) {
     requirePage("reports:view"),
     searchParams,
   ])
-  const { settings, today, preset, range, engine: m, imports, extra } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+  // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
+  const { settings, today, preset, range, engine: m, imports, extra } = await requestMemo("income-page", [user.id, user.activeOrganisationId ?? "", JSON.stringify(sp)], () => withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const db = getDb()
     const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
     const today = todayFn(settings.timeZone)
     const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
     const demoFlag = dataMode === "demo"
     const [engine, imports, extraRes] = await Promise.all([
-      loadEngine(db, { today, settings, dataMode }),
+      // Same validated history cache as the other report pages (loadEngine cacheScope).
+      resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null).then((mb) => loadEngine(db, { today, settings, dataMode, cacheScope: mb ? engineCacheScope(user.id, mb.organisationId, mb.role, user.role) : undefined })),
       lastImports(db),
       db.execute(sql`
         SELECT
@@ -93,7 +97,7 @@ async function Content({ searchParams }: Props) {
     }
     const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
     return { settings, today, preset, range, engine, imports, extra: row }
-  })
+  }), { ttlMs: REPORT_CONTEXT_TTL_MS })
   const ctx = { user, sp, settings, today, preset, range, engine: m, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
   const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
   const types: readonly IncomeType[] = SECTIONS[section].types

@@ -58,9 +58,9 @@ test("Team page: add a person, filter, resend, revoke, role reference", async ({
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
 
   await page.getByRole("button", { name: "Add user" }).click()
-  await fillStable(page, "#u-name", "Pat Employee")
-  await fillStable(page, "#u-email", "pat-employee@example.com")
-  await fillStable(page, "#u-pw", "Temp-password-4567!")
+  await fillStable(page, 'input[name="name"]', "Pat Employee")
+  await fillStable(page, 'input[name="email"]', "pat-employee@example.com")
+  await fillStable(page, 'input[name="password"]', "Temp-password-4567!")
   await page.getByRole("button", { name: "Create user" }).click()
   // "Add user" makes the person a member straight away (no invitation link).
   await expect(page.getByRole("heading", { name: "User added" })).toBeVisible({ timeout: 120_000 })
@@ -75,7 +75,7 @@ test("Team page: add a person, filter, resend, revoke, role reference", async ({
   await page.reload()
   const row = page.getByRole("row", { name: /pat-invited@example.com/ })
   await expect(row).toBeVisible()
-  await expect(row.getByText("Invited")).toBeVisible()
+  await expect(row.getByText("Invited", { exact: true })).toBeVisible()
 
   await page.getByPlaceholder("Search by name or email…").fill("no-such-person")
   await expect(page.getByText("No records match these filters")).toBeVisible()
@@ -92,8 +92,10 @@ test("Team page: add a person, filter, resend, revoke, role reference", async ({
 
   await page.screenshot({ path: path.join(SHOTS, "team-desktop.png"), fullPage: true })
 
-  await row.getByRole("button", { name: /Actions for/ }).click()
-  await page.getByRole("menuitem", { name: /Revoke invitation/ }).click()
+  await expect(async () => {
+    await row.getByRole("button", { name: /Actions for/ }).click()
+    await page.getByRole("menuitem", { name: /Revoke invitation/ }).click({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole("button", { name: "Revoke", exact: true }).click()
   await expect(row.getByText("Invitation revoked")).toBeVisible()
 
@@ -136,7 +138,7 @@ test("Organisation switching A to B and back follows the session", async ({ page
   await page.goto("/dashboard/admin/users")
   await expect(page.getByText("pat-employee@example.com")).toBeVisible()
   const invA = (await api(page, "/api/organisations/current/invitations")).body as { invitations: { email: string }[] }
-  expect(invA.invitations.map((i) => i.email)).toContain("pat-employee@example.com")
+  expect(invA.invitations.map((i) => i.email)).toContain("pat-invited@example.com")
   expect(JSON.stringify(invA)).not.toMatch(/token/i)
 
   const denied = await api(page, "/api/organisations/switch", "POST", { organisationId: "00000000-0000-4000-8000-000000000999" })

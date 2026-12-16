@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server"
 import { getSessionCookie } from "better-auth/cookies"
 import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
+import { REQUEST_ID_HEADER } from "@/lib/request-id"
 
 /** "/" is matched exactly; everything else here is a path prefix. Most of these never reach the proxy (see config.matcher). */
 const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
@@ -17,16 +18,28 @@ const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setu
 const HEALTH = ["/api/health", "/api/health/live", "/api/health/ready"]
 const PUBLIC_CHECKED = ["/api/demo-request", "/api/demo/start"]
 
+/**
+ * Passes the request on. A client can never supply the render request id: it is removed here, and set only for a signed-in
+ * GET that is not a server action, so lookups are shared within one page render but never across a mutation (request-memo.ts).
+ */
+function pass(request: NextRequest, withRequestId = false) {
+  const headers = new Headers(request.headers)
+  headers.delete(REQUEST_ID_HEADER)
+  // MIS_REQUEST_MEMO=off turns the shared lookups off without a code change: every lookup then reads afresh, as before.
+  if (withRequestId && process.env.MIS_REQUEST_MEMO !== "off" && request.method === "GET" && !headers.has("next-action")) headers.set(REQUEST_ID_HEADER, crypto.randomUUID())
+  return NextResponse.next({ request: { headers } })
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  if (request.method === "GET" && HEALTH.includes(pathname)) return NextResponse.next()
+  if (request.method === "GET" && HEALTH.includes(pathname)) return pass(request)
   const publicChecked = PUBLIC_CHECKED.includes(pathname)
   const isPublic = pathname === "/" || PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))
-  if (isPublic && !publicChecked) return NextResponse.next()
+  if (isPublic && !publicChecked) return pass(request)
   if (pathname.startsWith("/api/") && isCrossSiteMutation(request.method, request.headers, allowedHostsFor(request))) {
     return NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 })
   }
-  if (publicChecked) return NextResponse.next()
+  if (publicChecked) return pass(request)
   if (!getSessionCookie(request, { cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis" })) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Please sign in." }, { status: 401 })
     const url = new URL("/login", request.url)
@@ -38,7 +51,7 @@ export function proxy(request: NextRequest) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Not found." }, { status: 404 })
     return NextResponse.redirect(new URL("/dashboard?denied=1", request.url))
   }
-  return NextResponse.next()
+  return pass(request, true)
 }
 
 /**

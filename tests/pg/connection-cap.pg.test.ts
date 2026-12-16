@@ -34,6 +34,7 @@ vi.mock("@/lib/session", async () => {
       if (!can(authState.user.role, permission)) throw new PermissionError("Forbidden")
       return authState.user
     },
+    requireLeadTypeModule: async () => authState.user,
   }
 })
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`) } }))
@@ -106,13 +107,13 @@ describe("local PostgreSQL pool cap", () => {
     } catch (error) {
       redirect = String((error as Error).message)
     }
-    expect(redirect).toMatch(/^REDIRECT:\/candidates\?scope=all&lead=/)
+    expect(redirect).toMatch(/^REDIRECT:\/dashboard\/candidates\?scope=all&lead=/)
     leadId = redirect.split("lead=")[1]
     const audits = await owner`select user_id, action from audit_logs where entity_id = ${leadId}`
     expect(audits).toEqual([{ user_id: identityId, action: "candidate.create.manual" }])
 
     authState.user = { ...authState.user, role: "viewer" }
-    await expect(candidates.createCandidateAction(form)).rejects.toThrow("Forbidden")
+    expect(await candidates.createCandidateAction(form)).toMatchObject({ error: "Forbidden" })
     authState.user = { ...authState.user, role: "admin" }
   })
 

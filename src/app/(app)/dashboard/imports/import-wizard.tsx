@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Spinner } from "@/components/ui/spinner"
 import { BlockingOverlay } from "@/components/blocking-overlay"
 import { Mascot } from "@/components/fun/mascot"
+import { isInstructionsSheet } from "@/lib/imports/fields"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
@@ -155,10 +156,13 @@ export function ImportWizard({
       const an = await analyzeUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt, filename: f.name, dataType })
       if (!an.ok) throw new Error(an.error)
       setAnalysis(an.data)
-      const best = an.data.sheets.find((s) => s.rowCount > 0) ?? an.data.sheets[0]
+      // The template's "Instructions" sheet is help text, never data: don't pick it.
+      const dataSheets = an.data.sheets.filter((s) => !isInstructionsSheet(s.name))
       // Prefer a worksheet named like the data type (template workbooks have one sheet per type).
-      const named = an.data.sheets.find((s) => s.name.toLowerCase().includes(DATA_TYPE_LABEL[dataType].split(" ")[0].toLowerCase()) && s.rowCount > 0)
-      applySheet(an.data, (named ?? best).name)
+      const named = dataSheets.find((s) => s.name.toLowerCase().includes(DATA_TYPE_LABEL[dataType].split(" ")[0].toLowerCase()) && s.rowCount > 0)
+      const best = named ?? dataSheets.find((s) => s.rowCount > 0)
+      if (!best) throw new Error(`No data found in this file. Type or paste your ${DATA_TYPE_LABEL[dataType].toLowerCase()} into the matching worksheet (not "Instructions") and upload it again.`)
+      applySheet(an.data, best.name)
       setStep(1)
     } catch (e) {
       setError(e instanceof Error ? e.message : "The file could not be read.")
