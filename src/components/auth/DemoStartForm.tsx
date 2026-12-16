@@ -9,6 +9,7 @@ import { Input } from "@ui-sdk/react/input";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
 import { Icon } from "@/components/site-ui/Icon";
 import { GoogleMark } from "@/components/auth/GoogleMark";
+import { SideCopy, SidePhoto } from "@/components/auth/SideStory";
 import { siteConfig } from "@/config/site";
 import { googleErrorMessage, signIn, signUpWithGoogle } from "@/lib/auth-adapter";
 import { useCurtainLink } from "@/lib/motion/curtain";
@@ -19,35 +20,17 @@ const noSubscribe = () => () => {};
 /** Side panel of the Get Started (sign-up) screen. */
 export function DemoStartSide() {
   const leave = useCurtainLink();
-  const steps: Array<[string, string]> = [
-    ["Create your account", "Your name, work email and a password. It takes under a minute."],
-    ["Set up your workspace", "Add your company name, logo and colours, and choose the modules your team needs."],
-    ["Start working", "Your own private workspace, kept separate from every other company."],
-  ];
   return (
     <>
-      <div className="side-body" style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
-        <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
-          Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
-        </h2>
-        <ul className="expect">
-          {steps.map(([b, small], i) => (
-            <li data-in="" key={b}>
-              <span>{String(i + 1).padStart(2, "0")}</span>
-              <b>{b}</b>
-              <small>{small}</small>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="side-foot">
-        <p>
+      <SidePhoto scene="account" />
+      <SideCopy scene="account" eyebrow="Get started">
+        <p className="side-login">
           Already have an account?{" "}
-          <Link href={siteConfig.routes.login} onClick={leave} style={{ color: "#ddee6b" }}>
+          <Link href={siteConfig.routes.login} onClick={leave}>
             Login
           </Link>
         </p>
-      </div>
+      </SideCopy>
     </>
   );
 }

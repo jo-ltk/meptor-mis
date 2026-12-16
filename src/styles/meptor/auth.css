@@ -227,3 +227,49 @@ html.dark .done-confirmed .form-sub { color: rgba(241, 240, 234, 0.8); }
   .app-shell[data-mroot="demo"] .auth-phone-only { display: block; }
   .app-shell[data-mroot="demo"] .setup-peek { margin-top: 6px; }
 }
+
+/* Get Started / set-up: photo side panel (SideStory.tsx). The photo fills a rounded card inset in the panel, edge to
+   edge with its proportions kept (cover, never stretched); only a short caption sits at its foot. Step changes
+   cross-fade the photo and replay the caption. */
+.side:has(.side-photo) { justify-content: space-between; background: var(--forest-900); }
+.side-photo { position: absolute; inset: 12px; z-index: 0; overflow: hidden; border-radius: 28px; background: var(--forest-700); box-shadow: inset 0 0 0 1px rgba(241, 240, 234, 0.08); }
+.side-photo img { object-fit: cover; opacity: 0; transition: opacity 1s cubic-bezier(0.22, 1, 0.36, 1); }
+.side-photo img[data-on] { opacity: 1; }
+.side-scrim { position: absolute; inset: 0; z-index: 1; pointer-events: none; background:
+  linear-gradient(180deg, rgba(8, 16, 13, 0.55) 0%, rgba(8, 16, 13, 0) 18%),
+  linear-gradient(0deg, rgba(8, 16, 13, 0.88) 0%, rgba(8, 16, 13, 0.55) 18%, rgba(8, 16, 13, 0) 40%); }
+.side:has(.side-photo) .side-top { padding: 4px 4px 0; }
+.side:has(.side-photo) .back { background: rgba(10, 20, 16, 0.28); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.side:has(.side-photo) .back:hover { background: rgba(10, 20, 16, 0.45); }
+
+.side-story { position: relative; z-index: 4; display: flex; flex-direction: column; justify-content: flex-end; flex: 1; gap: 14px; padding: 0 4px 4px; }
+.side-caption { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.side-swap { display: grid; gap: 14px; animation: side-swap 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes side-swap { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.side-eyebrow { justify-self: start; padding: 6px 11px; border-radius: 999px; background: rgba(241, 240, 234, 0.14); box-shadow: inset 0 0 0 1px rgba(241, 240, 234, 0.24); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font: 600 12px/1 var(--font-text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-forest); }
+.side-title { font: 700 clamp(36px, 3.9vw, 62px)/0.98 var(--font-display); letter-spacing: -0.04em; text-wrap: balance; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.3); }
+.side-title span { font-weight: 250; }
+.side-lede { max-width: 50ch; margin-top: 2px; color: rgba(241, 240, 234, 0.88); font: 400 clamp(16px, 1.15vw, 18px)/1.55 var(--font-text); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
+
+/* Step counter: 03 ——— 07, the line filled to the current step. */
+.side-count { display: flex; align-items: center; gap: 10px; flex: none; margin: 0 0 6px; font: 500 13px/1 var(--font-display); letter-spacing: 0.08em; color: rgba(241, 240, 234, 0.6); }
+.side-count b { color: var(--on-forest); font-weight: 650; }
+.side-count i { position: relative; width: 72px; height: 2px; border-radius: 2px; background: rgba(241, 240, 234, 0.25); overflow: hidden; }
+.side-count i::after { content: ""; position: absolute; inset: 0; background: var(--signal-300); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.side-login { color: rgba(241, 240, 234, 0.8); font: 400 15px/1.4 var(--font-text); }
+.side-login a { color: var(--signal-300); font-weight: 600; }
+
+@media (max-width: 899.98px) {
+  .side-photo { inset: 0; border-radius: 0 0 22px 22px; }
+  .side:has(.side-photo) { min-height: 210px; }
+  .side-story { gap: 8px; padding: 0; }
+  .side-swap { gap: 8px; }
+  .side-eyebrow { padding: 5px 9px; font-size: 10px; }
+  .side-count, .side-login, .side-lede { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-photo img { transition: opacity 200ms linear; }
+  .side-swap { animation: none; }
+  .side-count i::after { transition: none; }
+}

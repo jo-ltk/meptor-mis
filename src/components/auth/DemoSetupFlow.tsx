@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { SideCopy, SidePhoto } from "@/components/auth/SideStory";
 import { Icon } from "@/components/site-ui/Icon";
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "@/app/(app)/dashboard/onboarding/actions";
 import { saveBrandingAction } from "@/app/(app)/dashboard/admin/settings/branding/actions";
@@ -46,25 +47,12 @@ function startingDraft(b: Branding): BrandingInput {
 }
 
 function SetupSide({ step }: { step: number }) {
+  const done = step > LAST_STEP;
+  const key = done ? null : ONBOARDING_STEPS[step].key;
   return (
     <>
-      <div className="side-body" style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
-        <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
-          Set up Meptor <span style={{ fontWeight: 250 }}>for your business.</span>
-        </h2>
-        <ol className="expect setup-expect">
-          {ONBOARDING_STEPS.map((s, i) => (
-            <li data-in="" key={s.key} aria-current={i === step ? "step" : undefined} data-state={i < step ? "done" : i === step ? "now" : "next"}>
-              <span>{i < step ? <Icon name="check" size={16} /> : String(i + 1).padStart(2, "0")}</span>
-              <b>{LABELS[s.key]}</b>
-              <small>{BLURBS[s.key]}</small>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="side-foot">
-        <p>Your workspace is private to your company. You can change any of these settings later.</p>
-      </div>
+      <SidePhoto scene={key ?? "done"} />
+      <SideCopy scene={key ?? "done"} eyebrow={key ? LABELS[key] : "Setup complete"} count={{ at: Math.min(step + 1, ONBOARDING_STEPS.length), of: ONBOARDING_STEPS.length }} />
     </>
   );
 }
