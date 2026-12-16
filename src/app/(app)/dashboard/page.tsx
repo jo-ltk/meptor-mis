@@ -22,6 +22,7 @@ import { redirect } from "next/navigation"
 import type { ModuleId } from "@/lib/modules/registry"
 import { navFor } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
+import { requestMemo } from "@/lib/request-memo"
 import type { SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboardCharts, dashboardSummary } from "@/lib/reporting/reports"
@@ -124,7 +125,8 @@ async function Dashboard({ searchParams }: Props) {
   // Dashboard arrangement: the user's own choice, else the organisation default, else the built-in layout. Widgets the user may not see
   // (module off / no permission) are dropped here on the server, so they are never rendered.
   const orgMembership = await resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
-  const myPrefs = orgMembership ? await withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) => readUserDashboard(tx, orgMembership.organisationId, ctx.user.id)) : null
+  // Read once per read-only request (both render passes share it; request-memo.ts). Saves go through a server action, which never uses the memo.
+  const myPrefs = orgMembership ? await requestMemo("dashboard-prefs", [ctx.user.id, orgMembership.organisationId], () => withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) => readUserDashboard(tx, orgMembership.organisationId, ctx.user.id))) : null
   const orgConfig = normaliseDashboard(ctx.settings.dashboard)
   const resolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: myPrefs })
   const orgResolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: null })

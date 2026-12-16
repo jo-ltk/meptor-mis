@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { BellIcon, BlocksIcon, DatabaseIcon, KeyRoundIcon, PaletteIcon, ShieldCheckIcon, SlidersHorizontalIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { BlocksIcon, DatabaseIcon, KeyRoundIcon, PaletteIcon, SlidersHorizontalIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { localBackupsOffered } from "@/lib/feature-availability"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -11,9 +12,7 @@ export const SETTINGS_SECTIONS: Entry[] = [
   { key: "branding", title: "Branding & appearance", icon: PaletteIcon, href: "/dashboard/admin/settings/branding" },
   { key: "modules", title: "Modules", icon: BlocksIcon, href: "/dashboard/admin/settings/modules" },
   { key: "users", title: "Users & permissions", icon: UsersIcon, href: "/dashboard/admin/users" },
-  { key: "notifications", title: "Notifications", icon: BellIcon, phase: "Planned" },
   { key: "data", title: "Data management", icon: DatabaseIcon, href: "/dashboard/admin/backups" },
-  { key: "security", title: "Security", icon: ShieldCheckIcon, phase: "Planned" },
   { key: "licence", title: "Licence", icon: KeyRoundIcon, href: "/dashboard/admin/settings/licence" },
 ]
 
@@ -21,7 +20,7 @@ export function SettingsNav({ current }: { current: string }) {
   return (
     <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
       <ul className="flex w-max min-w-full gap-1.5">
-        {SETTINGS_SECTIONS.map(({ key, title, icon: Icon, href, phase }) => {
+        {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, icon: Icon, href, phase }) => {
           const base = "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
           if (!href)
             return (

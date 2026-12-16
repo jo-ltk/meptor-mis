@@ -134,8 +134,8 @@ export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProp
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules, disabledParts }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[] }) {
-  const NAV = navFor(profile, enabledModules, disabledParts)
+export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules, disabledParts, unavailable }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[]; unavailable?: readonly string[] }) {
+  const NAV = navFor(profile, enabledModules, disabledParts, unavailable)
   const pathname = navPathFor(usePathname(), useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
   const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))

@@ -1,4 +1,4 @@
--- Milestone 4 performance: indexes for the reporting query patterns used by loadEngine.
+-- Renumbered from 0047 (never journalled, so never applied). Milestone 4 performance: indexes for the reporting query patterns used by loadEngine.
 --
 -- loadEngine filters leads on is_demo + archived_at IS NULL (+ optionally platform / lead_type),
 -- income_entries on is_demo, and income_payments by income_entry_id IN (subquery).

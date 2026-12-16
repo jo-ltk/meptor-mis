@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
@@ -31,7 +32,7 @@ async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
   const [active, enabledModules, disabledParts] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user), disabledPartsFor(user)])
-  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} />
+  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} unavailable={unavailableNavHrefs()} />
 }
 
 async function UserMenu() {

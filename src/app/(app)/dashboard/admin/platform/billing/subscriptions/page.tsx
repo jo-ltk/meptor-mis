@@ -150,11 +150,6 @@ export default function PlatformBillingSubscriptionsPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm">
-                    View Details
-                  </Button>
-                </div>
               </div>
             ))}
           </div>

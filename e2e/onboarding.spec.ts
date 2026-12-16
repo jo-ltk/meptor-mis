@@ -1,6 +1,9 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 
+/** The app not-found page (src/app/(app)/dashboard/not-found.tsx): its h1 is the only reliable sign; "404" is in a paragraph. */
+const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page doesn.t exist/i, level: 1 })
+
 /**
  * Browser verification of Phase 3 (company onboarding) on the isolated e2e profile (throw-away PGlite database). Viewports are
  * resized, not device-emulated. Screenshots go to ONBOARDING_SHOTS (default test-results/onboarding).
@@ -60,7 +63,7 @@ async function createAndSwitch(page: Page, name: string, slug: string) {
 }
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-const stepText = (page: Page, n: number) => expect(page.getByText(new RegExp(`Step ${n} of 7`))).toBeVisible()
+const stepText = (page: Page, n: number) => expect(page.getByText(new RegExp(`Step ${n} of 7`)).first()).toBeVisible()
 const next = (page: Page) => page.getByRole("button", { name: /Save and continue/ }).click()
 
 test.describe.configure({ mode: "serial" })
@@ -69,7 +72,7 @@ test("existing organisation goes straight to the dashboard and never sees onboar
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page)
   await page.goto("/dashboard")
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
   await page.goto("/dashboard/onboarding")
   await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 30_000 })
 })
@@ -188,7 +191,9 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await expect(page.getByRole("heading", { name: "Northwind Talent is ready" })).toBeVisible()
   await page.screenshot({ path: path.join(SHOTS, "done-desktop.png") })
 
-  await page.getByRole("button", { name: "Go to your dashboard" }).click()
+  // Completing setup revalidates the page, and the onboarding route sends a finished organisation to the dashboard on its own,
+  // so the "ready" screen may already be gone: click its button only if it is still there.
+  await page.getByRole("button", { name: "Go to your dashboard" }).click({ timeout: 10_000 }).catch(() => undefined)
   await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 60_000 })
   const sidebar = page.locator("[data-slot=sidebar], [data-sidebar=sidebar]").first()
   await expect(sidebar).toContainText("Northwind Talent")
@@ -198,10 +203,10 @@ test("a new organisation is guided through setup, can leave and resume, and land
   // The saved theme and logo are live in the app shell.
   await expect(sidebar.locator("img[src*='/api/branding/asset?kind=logo']")).toBeVisible()
   expect(await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--primary:#1d4ed8")))).toBe(true)
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
   // A direct reload of the dashboard works too.
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
 
   // Completed: onboarding is not shown again, and the dashboard no longer redirects.
   await page.goto("/dashboard/onboarding")
@@ -209,7 +214,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await page.goto("/dashboard")
   await expect(page).toHaveURL(/\/dashboard$/)
   await page.goto("/dashboard/companies")
-  await expect(page.getByRole("heading", { name: /404/ })).toBeVisible()
+  await expect(notFoundHeading(page)).toBeVisible()
 })
 
 test("onboarding layout on tablet and mobile", async ({ page }) => {
@@ -235,6 +240,6 @@ test("onboarding layout on tablet and mobile", async ({ page }) => {
   await page.screenshot({ path: path.join(SHOTS, "step3-mobile.png"), fullPage: true })
   for (const el of await page.getByRole("button").all()) {
     const box = await el.boundingBox()
-    if (box) expect(box.height >= 24 && box.width >= 24, "button target size").toBe(true)
+    if (box) expect(box.height >= 24 && box.width >= 24, `button target size (${await el.innerText().catch(() => "")} ${JSON.stringify(box)})`).toBe(true)
   }
 })

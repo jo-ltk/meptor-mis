@@ -107,6 +107,8 @@ test("branding colours apply everywhere, before the first paint, with no built-i
   await expect(page.locator("style[data-branding]")).toHaveCount(1, { timeout: 90_000 })
   expect(await primaryOf(page)).toBe(SUNSET)
   // Second load: the cached colours are there from the very first frame (the refresh used to flash teal first).
+  // The browser stores them once the page has hydrated (BrandingCache effect), so wait for that before reloading.
+  await page.waitForFunction(() => !!localStorage.getItem("meptor-branding-css"), null, { timeout: 60_000 })
   await page.reload()
   await expect(page.locator("style[data-branding]")).toHaveCount(1, { timeout: 90_000 })
   const first = await page.evaluate(() => (window as unknown as { __firstPrimary?: string }).__firstPrimary ?? "")

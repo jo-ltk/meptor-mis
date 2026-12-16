@@ -43,11 +43,15 @@ test("admin opens Organisation, switches tabs, and opens the invitation dialog",
     ])
   }
 
+  // The first administrator already belongs to the default organisation (onboarding then redirects); create one only if asked.
   await page.goto("/dashboard/onboarding")
-  await page.locator("#org-name").fill("E2E Organisation Admin Corp")
-  await page.locator("#org-slug").fill("e2e-organisation-admin-corp")
-  await page.getByRole("button", { name: /create organisation/i }).click()
-  await page.waitForURL("/", { timeout: 60_000 })
+  if (await page.locator("#org-name").isVisible().catch(() => false)) {
+    await page.locator("#org-name").fill("E2E Organisation Admin Corp")
+    await page.locator("#org-slug").fill("e2e-organisation-admin-corp")
+    await page.getByRole("button", { name: /create organisation/i }).click()
+    await page.waitForURL("/", { timeout: 60_000 })
+  }
+  await page.goto("/dashboard")
 
   await page.getByRole("link", { name: "Organisation" }).click()
   await expect(page.getByRole("heading", { name: "Organisation", level: 1 })).toBeVisible()
@@ -61,14 +65,10 @@ test("admin opens Organisation, switches tabs, and opens the invitation dialog",
   await expect(page.getByLabel("Email address")).toBeVisible()
 
   await page.getByRole("button", { name: "Cancel" }).click()
-  await page.getByRole("tab", { name: "Plan and billing" }).click()
-  await expect(page.getByText("No subscription. Billing is not enabled.")).toBeVisible()
-  await page.evaluate(() => {
-    window.__organisationFetchCalls = []
-  })
-  await page.getByRole("tab", { name: "Payments (Razorpay)" }).click()
-  const paymentPanel = page.getByRole("tabpanel")
-  await expect(paymentPanel.getByText("Coming soon")).toBeVisible()
-  await expect(paymentPanel.locator("button, input, select, textarea, form, a")).toHaveCount(0)
-  expect(await page.evaluate(() => window.__organisationFetchCalls)).toEqual([])
+  // Billing is not offered in this release: neither tab is shown, and a direct ?tab= link falls back to the overview.
+  await expect(page.getByRole("tab", { name: "Plan and billing" })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Payments (Razorpay)" })).toHaveCount(0)
+  await page.goto("/dashboard/admin/organisation?tab=payments")
+  await expect(page.getByRole("heading", { name: "Organisation overview" })).toBeVisible()
+  await expect(page.getByText("Coming soon")).toHaveCount(0)
 })

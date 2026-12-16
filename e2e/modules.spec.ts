@@ -1,6 +1,9 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 
+/** The app not-found page (src/app/(app)/dashboard/not-found.tsx): its h1 is the only reliable sign; "404" is in a paragraph. */
+const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page doesn.t exist/i, level: 1 })
+
 /**
  * Browser verification of Phase 1 (branding) and Phase 2 (module management) on the isolated e2e profile (throw-away PGlite
  * database). Viewports are resized, not device-emulated: they check layout and overflow, not touch hardware or iOS rendering.
@@ -109,7 +112,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   // Typing the address is not a way around it: pages say not found, the API says forbidden.
   for (const p of ["/dashboard/companies", "/dashboard/business-development", "/dashboard/invoices"]) {
     await page.goto(p)
-    await expect(page.getByRole("heading", { name: /404/ }), p).toBeVisible()
+    await expect(notFoundHeading(page), p).toBeVisible()
   }
   const api = await page.request.get("/api/business-development/invoices/00000000-0000-4000-8000-0000000000aa/pdf")
   expect(api.status()).toBe(403)
@@ -129,13 +132,13 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await expect(page.getByText("Recruitment turned off.")).toBeVisible()
   for (const p of ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/candidates/new", "/dashboard/leads/new?type=employer"]) {
     await page.goto(p)
-    await expect(page.getByRole("heading", { name: /404/ }), p).toBeVisible()
+    await expect(notFoundHeading(page), p).toBeVisible()
   }
   await page.goto("/dashboard")
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
   for (const p of ["/dashboard/imports", "/dashboard/income", "/dashboard/reports", "/dashboard/admin/settings/modules"]) {
     await page.goto(p)
-    await expect(page.getByRole("heading", { name: /404/ }), p).toHaveCount(0)
+    await expect(notFoundHeading(page), p).toHaveCount(0)
   }
 
   // Other settings pages are unaffected; turn everything back on (no confirmation needed to enable).
@@ -146,9 +149,9 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   for (const sw of [bd, hr, rec]) await expect(sw).toHaveAttribute("aria-checked", "true")
   await expect(sidebarLink(page, "Companies")).toBeVisible()
   await page.goto("/dashboard/companies")
-  await expect(page.getByRole("heading", { name: /404/ })).toHaveCount(0)
+  await expect(notFoundHeading(page)).toHaveCount(0)
   await page.goto("/dashboard/candidates")
-  await expect(page.getByRole("heading", { name: /404/ })).toHaveCount(0)
+  await expect(notFoundHeading(page)).toHaveCount(0)
   void request
 })
 

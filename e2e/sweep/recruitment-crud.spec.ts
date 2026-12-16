@@ -21,10 +21,10 @@ test("candidate create, update, stale-version refusal, archive and restore", asy
   if (!leadId) throw new Error("Candidate save did not return the new lead id.")
 
   // The post-create URL includes ?lead=<id>, so the detail sheet opens directly.
-  const edit = page.locator("#lead-edit-form")
+  const edit = page.getByRole("dialog").locator("form").first()
   await expect(edit).toBeVisible({ timeout: 30_000 })
   const staleVersion = await edit.locator('[name="version"]').inputValue()
-  await edit.getByLabel("Name", { exact: true }).fill(`${name} Updated`)
+  await edit.locator('input[name="name"]').fill(`${name} Updated`)
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText("Record updated.")).toBeVisible()
 
@@ -33,10 +33,10 @@ test("candidate create, update, stale-version refusal, archive and restore", asy
   await expect(page.getByRole("button", { name: `${name} Updated`, exact: true })).toBeVisible({ timeout: 30_000 })
   await page.goto(`/dashboard/candidates?scope=all&lead=${leadId}`)
 
-  const staleEdit = page.locator("#lead-edit-form")
+  const staleEdit = page.getByRole("dialog").locator("form").first()
   await expect(staleEdit).toBeVisible()
   await staleEdit.locator('[name="version"]').evaluate((el, value) => { (el as HTMLInputElement).value = value }, staleVersion)
-  await staleEdit.getByLabel("Name", { exact: true }).fill(`${name} Stale`)
+  await staleEdit.locator('input[name="name"]').fill(`${name} Stale`)
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText(/Someone else changed this record/)).toBeVisible()
 

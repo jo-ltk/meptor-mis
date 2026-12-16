@@ -148,3 +148,22 @@ export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number,
 export function normaliseContact(value: string | null | undefined) {
   return value?.trim().toLowerCase().replace(/[\s()-]+/g, "") || null
 }
+
+/**
+ * Outstanding amount of a set of invoices as of `todayDate` (IST): per invoice, its amount minus the allocations from payments
+ * dated on or before today and allocated by the end of today (reversals subtract), never below zero; summed. Allocations are
+ * grouped by invoice once, so the cost grows with invoices + allocations rather than their product (BD dashboard).
+ */
+export function outstandingAsOf(
+  invoices: readonly { id: string; amountMinor: number }[],
+  allocations: readonly { allocation: { invoiceId: string; amountMinor: number; allocatedAt: Date | string; reversesAllocationId: string | null }; payment: { paymentDate: string } }[],
+  todayDate: string,
+): number {
+  const cutoff = new Date(`${todayDate}T23:59:59.999+05:30`).getTime()
+  const applied = new Map<string, number>()
+  for (const x of allocations) {
+    if (!(x.payment.paymentDate <= todayDate && new Date(x.allocation.allocatedAt).getTime() <= cutoff)) continue
+    applied.set(x.allocation.invoiceId, (applied.get(x.allocation.invoiceId) ?? 0) + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor))
+  }
+  return invoices.reduce((sum, invoice) => sum + Math.max(invoice.amountMinor - (applied.get(invoice.id) ?? 0), 0), 0)
+}

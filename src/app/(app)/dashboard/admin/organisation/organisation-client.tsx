@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -156,7 +157,7 @@ export function OrganisationClient({
 }: Props) {
   const router = useRouter()
   const pathname = usePathname()
-  const [selectedTab, setSelectedTab] = useState(initialTab)
+  const [selectedTab, setSelectedTab] = useState(!ORGANISATION_BILLING_TABS && (ORGANISATION_BILLING_TAB_IDS as readonly string[]).includes(initialTab) ? "overview" : initialTab)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteRole, setInviteRole] = useState<string>("viewer")
@@ -321,7 +322,7 @@ export function OrganisationClient({
       <header className="space-y-1">
         <p className="text-xs font-semibold tracking-[0.12em] text-primary uppercase">Administration</p>
         <h1 className="text-page-title text-foreground">Organisation</h1>
-        <p className="text-sm text-muted-foreground">Organisation details, membership, invitations, and billing status.</p>
+        <p className="text-sm text-muted-foreground">Organisation details, membership and invitations.</p>
       </header>
 
       {(actionError || actionMessage) && (
@@ -342,8 +343,8 @@ export function OrganisationClient({
           <TabsTab value="overview" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Overview</TabsTab>
           {membersPage && <TabsTab value="members" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Members</TabsTab>}
           {canManageInvitations && <TabsTab value="invitations" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Invitations</TabsTab>}
-          <TabsTab value="billing" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Plan and billing</TabsTab>
-          <TabsTab value="payments" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Payments (Razorpay)</TabsTab>
+          {ORGANISATION_BILLING_TABS && <TabsTab value="billing" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Plan and billing</TabsTab>}
+          {ORGANISATION_BILLING_TABS && <TabsTab value="payments" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Payments (Razorpay)</TabsTab>}
           {isPlatformAdmin && <TabsTab value="platform" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Platform</TabsTab>}
         </TabsList>
 
@@ -577,6 +578,8 @@ export function OrganisationClient({
           </TabsPanel>
         )}
 
+        {ORGANISATION_BILLING_TABS && (
+          <>
         <TabsPanel value="billing" className="mt-5 space-y-5 outline-none">
           <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
             <h2 className="text-section-title text-foreground">Plan and billing</h2>
@@ -681,6 +684,8 @@ export function OrganisationClient({
             </div>
           </section>
         </TabsPanel>
+          </>
+        )}
 
         {isPlatformAdmin && (
           <TabsPanel value="platform" className="mt-5 space-y-4 outline-none">

@@ -11,11 +11,12 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
 import { ModuleDisabledError, PermissionError, SessionEndedError, getCurrentUser, getRequestUser, requirePermission as requireSessionPermission, type CurrentUser } from "@/lib/session"
 import { isModuleEnabledFor } from "@/lib/modules/access"
+import { requestMemo } from "@/lib/request-memo"
 import { getSettings } from "@/lib/settings"
 import { buildInvoiceDocument } from "./invoice-document"
 import { builtInInvoiceLogo } from "./brand-logo"
 import { clampPageSize, decodeCursor, finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, splitCursorPage, stableKey } from "@/lib/pagination"
-import { BusinessRuleError, computeQuoteTotals, ENQUIRY_STATUSES, normaliseContact, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
+import { BusinessRuleError, computeQuoteTotals, ENQUIRY_STATUSES, normaliseContact, outstandingAsOf, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, statusAfterFollowUp, validateAllocation, validateFollowUp, validateInvoiceTotal, type FollowUpOutcome } from "./rules"
 
 const isoToday = () => today("Asia/Kolkata")
 const currencyCode = (v: string) => {
@@ -56,6 +57,26 @@ function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
       if (!nested && !(await isModuleEnabledFor(user, "business-development"))) throw new ModuleDisabledError("business-development")
       return fn(...args)
     }))
+  }
+}
+
+/**
+ * `bd()` for read-only operations used while rendering pages. A page is rendered in more than one pass per request; this loads the
+ * data once per read-only request through request-memo.ts (keyed by the proxy's request id plus the cookie, never shared across
+ * requests or users, and off for server actions and non-GET requests). Calls nested inside another operation, and arguments that
+ * cannot be serialised, simply run as before. Only list functions here that change nothing.
+ */
+function bdRead<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>) {
+  const run = bd(fn)
+  return async (...args: A): Promise<R> => {
+    if (verifiedUser.getStore() !== undefined) return run(...args)
+    let key: string
+    try {
+      key = JSON.stringify(args) ?? ""
+    } catch {
+      return run(...args)
+    }
+    return requestMemo(`bd:${name}`, [key], () => run(...args))
   }
 }
 
@@ -545,10 +566,7 @@ async function _dashboardData() {
   const currencyList = [...new Set([...quotes.map((x) => x.currency), ...invoices.map((x) => x.currency)])].sort()
   const financial = currencyList.map((currency) => {
     const inv = invoices.filter((x) => x.currency === currency)
-    const outstanding = inv.reduce((sum, invoice) => {
-      const rows = allocations.filter((x) => x.allocation.invoiceId === invoice.id && x.payment.paymentDate <= todayDate && new Date(x.allocation.allocatedAt).getTime() <= new Date(`${todayDate}T23:59:59.999+05:30`).getTime())
-      return sum + Math.max(invoice.amountMinor - rows.reduce((a, x) => a + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0), 0)
-    }, 0)
+    const outstanding = outstandingAsOf(inv, allocations, todayDate)
     const collected = allocations.filter((x) => x.payment.currency === currency && x.payment.paymentDate === todayDate && !x.payment.reversesPaymentId).reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
     return { currency, invoicedMinor: inv.reduce((sum, x) => sum + x.amountMinor, 0), collectedMinor: collected, outstandingMinor: outstanding }
   })
@@ -1256,17 +1274,17 @@ async function _listWorkCursor(cursorRaw: string | null | undefined, pageSize = 
   return splitCursorPage(rows, size, (r) => stableKey(r.work.createdAt), (r) => r.work.id)
 }
 
-export const listCompaniesCursor = bd(_listCompaniesCursor)
-export const listEnquiriesCursor = bd(_listEnquiriesCursor)
-export const listInvoicesCursor = bd(_listInvoicesCursor)
-export const listQuotesCursor = bd(_listQuotesCursor)
-export const listWorkCursor = bd(_listWorkCursor)
+export const listCompaniesCursor = bdRead("listCompaniesCursor", _listCompaniesCursor)
+export const listEnquiriesCursor = bdRead("listEnquiriesCursor", _listEnquiriesCursor)
+export const listInvoicesCursor = bdRead("listInvoicesCursor", _listInvoicesCursor)
+export const listQuotesCursor = bdRead("listQuotesCursor", _listQuotesCursor)
+export const listWorkCursor = bdRead("listWorkCursor", _listWorkCursor)
 
-export const listCompanies = bd(_listCompanies)
-export const listEnquiries = bd(_listEnquiries)
-export const companyDetail = bd(_companyDetail)
-export const enquiryDetail = bd(_enquiryDetail)
-export const settingsRows = bd(_settingsRows)
+export const listCompanies = bdRead("listCompanies", _listCompanies)
+export const listEnquiries = bdRead("listEnquiries", _listEnquiries)
+export const companyDetail = bdRead("companyDetail", _companyDetail)
+export const enquiryDetail = bdRead("enquiryDetail", _enquiryDetail)
+export const settingsRows = bdRead("settingsRows", _settingsRows)
 export const createCompany = bd(_createCompany)
 export const createEnquiry = bd(_createEnquiry)
 export const addFollowUp = bd(_addFollowUp)
@@ -1278,36 +1296,36 @@ export const createInvoice = bd(_createInvoice)
 export const updateInvoice = bd(_updateInvoice)
 export const recordPayment = bd(_recordPayment)
 export const reversePayment = bd(_reversePayment)
-export const listInvoices = bd(_listInvoices)
-export const workDetail = bd(_workDetail)
-export const invoiceBalance = bd(_invoiceBalance)
-export const invoiceRegister = bd(_invoiceRegister)
-export const unallocatedPayments = bd(_unallocatedPayments)
-export const listQuotes = bd(_listQuotes)
-export const listWork = bd(_listWork)
-export const dashboardData = bd(_dashboardData)
-export const bdReport = bd(_bdReport)
+export const listInvoices = bdRead("listInvoices", _listInvoices)
+export const workDetail = bdRead("workDetail", _workDetail)
+export const invoiceBalance = bdRead("invoiceBalance", _invoiceBalance)
+export const invoiceRegister = bdRead("invoiceRegister", _invoiceRegister)
+export const unallocatedPayments = bdRead("unallocatedPayments", _unallocatedPayments)
+export const listQuotes = bdRead("listQuotes", _listQuotes)
+export const listWork = bdRead("listWork", _listWork)
+export const dashboardData = bdRead("dashboardData", _dashboardData)
+export const bdReport = bdRead("bdReport", _bdReport)
 export const addSetting = bd(_addSetting)
-export const bdLookups = bd(_bdLookups)
+export const bdLookups = bdRead("bdLookups", _bdLookups)
 export const updateCompany = bd(_updateCompany)
 export const findCompanyDuplicates = bd(_findCompanyDuplicates)
 export const updateEnquiry = bd(_updateEnquiry)
 export const updateWorkOrder = bd(_updateWorkOrder)
 export const addWorkNote = bd(_addWorkNote)
 export const allocatePayment = bd(_allocatePayment)
-export const paymentRegister = bd(_paymentRegister)
-export const invoiceDetail = bd(_invoiceDetail)
-export const quotationDetail = bd(_quotationDetail)
+export const paymentRegister = bdRead("paymentRegister", _paymentRegister)
+export const invoiceDetail = bdRead("invoiceDetail", _invoiceDetail)
+export const quotationDetail = bdRead("quotationDetail", _quotationDetail)
 export const invoiceDocument = bd(_invoiceDocument)
-export const companyHistory = bd(_companyHistory)
-export const enquiryHistory = bd(_enquiryHistory)
-export const workHistory = bd(_workHistory)
-export const assignableEmployees = bd(_assignableEmployees)
-export const companyPage = bd(_companyPage)
-export const enquiryPage = bd(_enquiryPage)
-export const followUpQueue = bd(_followUpQueue)
+export const companyHistory = bdRead("companyHistory", _companyHistory)
+export const enquiryHistory = bdRead("enquiryHistory", _enquiryHistory)
+export const workHistory = bdRead("workHistory", _workHistory)
+export const assignableEmployees = bdRead("assignableEmployees", _assignableEmployees)
+export const companyPage = bdRead("companyPage", _companyPage)
+export const enquiryPage = bdRead("enquiryPage", _enquiryPage)
+export const followUpQueue = bdRead("followUpQueue", _followUpQueue)
 export const notificationFeed = bd(_notificationFeed)
-export const quotePage = bd(_quotePage)
-export const workPage = bd(_workPage)
-export const invoicePage = bd(_invoicePage)
-export const unpaidInvoicesByCompany = bd(_unpaidInvoicesByCompany)
+export const quotePage = bdRead("quotePage", _quotePage)
+export const workPage = bdRead("workPage", _workPage)
+export const invoicePage = bdRead("invoicePage", _invoicePage)
+export const unpaidInvoicesByCompany = bdRead("unpaidInvoicesByCompany", _unpaidInvoicesByCompany)

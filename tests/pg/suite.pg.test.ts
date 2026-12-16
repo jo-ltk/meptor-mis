@@ -14,15 +14,22 @@ vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
   const { auth } = await import("./auth-state")
   class PermissionError extends Error {}
+  class SessionEndedError extends PermissionError {}
   const getCurrentUser = async () => auth.user
+  const requirePermission = async (permission: Parameters<typeof can>[1]) => {
+    if (!auth.user) throw new SessionEndedError("Your session has ended. Please sign in again.")
+    if (!can(auth.user.role, permission)) throw new PermissionError("Forbidden")
+    return auth.user
+  }
   return {
     PermissionError,
+    SessionEndedError,
     getCurrentUser,
     getRequestUser: () => undefined,
     withRequestUser: async (_user: unknown, fn: () => Promise<unknown>) => fn(),
-    requirePermission: async (permission: Parameters<typeof can>[1]) => {
-      if (!auth.user) throw new PermissionError("Your session has ended. Please sign in again.")
-      if (!can(auth.user.role, permission)) throw new PermissionError("Forbidden")
+    requirePermission,
+    requireLeadTypeModule: async () => {
+      if (!auth.user) throw new SessionEndedError("Your session has ended. Please sign in again.")
       return auth.user
     },
   }

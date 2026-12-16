@@ -32,6 +32,7 @@ import { ensureDatabase } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import * as s from "@/db/schema"
 import { getAuth } from "@/lib/auth"
+import { createOrganisationForUser } from "@/lib/organisation-context"
 import { computeQuoteTotals } from "@/lib/business-development/rules"
 import { DEFAULT_INVOICE_ISSUER, DEFAULT_LOOKUPS, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { addDays, addMonths, today as todayFn, type ISODate } from "@/lib/dates"
@@ -117,6 +118,16 @@ const PEOPLE = [
   { key: "former", email: "vivek.rao@example.com", name: "Vivek Rao", role: "employee", since: "2026-03-28", banned: "Left the organisation in September 2026 (DEMO)" },
 ] as const
 type PersonKey = (typeof PEOPLE)[number]["key"]
+
+// ───────────────────────────── organisation
+// Every tenant row carries organisation_id (migrations 0019-0038). The demo lives in one organisation of its own, owned by the
+// demo administrator; every other demo person is a member with the same role. Nothing is written to any other organisation.
+const DEMO_ORG = { name: "Meptor HR Solutions (DEMO)", slug: "meptor-demo" }
+let ORG = ""
+function orgId() {
+  if (!ORG) throw new Error("The demo organisation is not set up yet.")
+  return ORG
+}
 
 // Recruitment owners (free text in the CRM export) – the same people as the user accounts.
 const RECRUITERS = ["Anitha Joseph", "Rejin Mathew", "Sruthi Menon"]
@@ -295,7 +306,7 @@ async function stageFile(type: DataType, rows: Record<string, unknown>[], asOf: 
   const { cols, buf } = await workbook(type, rows)
   const key = newStorageKey("xlsx")
   await getStorage().write(key, buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-  return withUserContext(user.id, () =>
+  return withUserContext(user.id, orgId(), () =>
     stageImport(getDb(), { dataType: type, filename, storageKey: key, buffer: buf, fileHash: sha256(buf), sheetName: "Export", columnMap: suggestMapping(type, cols), dateFormat: "DMY", defaultCurrency: null, reportingDate: asOf, userId: user.id })
   )
 }
@@ -306,14 +317,14 @@ async function importFile(type: DataType, rows: Record<string, unknown>[], asOf:
   const staged = await stageFile(type, rows, asOf, user, filename)
   let res: Awaited<ReturnType<typeof commitBatch>>
   do {
-    res = await withUserContext(user.id, () => commitBatch(getDb(), { batchId: staged.batchId, userId: user.id, userEmail: user.email, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true }))
+    res = await withUserContext(user.id, orgId(), () => commitBatch(getDb(), { batchId: staged.batchId, userId: user.id, userEmail: user.email, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true }))
   } while (!res.complete)
   const uploaded = at(asOf, "10:05")
   const committed = at(asOf, "10:20")
   const db = getDb()
   await db.update(s.importBatches).set({ uploadedAt: uploaded, committedAt: committed }).where(eq(s.importBatches.id, staged.batchId))
   await db.update(s.auditLogs).set({ createdAt: committed }).where(and(eq(s.auditLogs.entityId, staged.batchId), eq(s.auditLogs.action, "import.commit")))
-  await db.insert(s.auditLogs).values({ userId: user.id, userEmail: user.email, action: "import.upload", entity: "import_batch", entityId: staged.batchId, details: { dataType: type, file: filename, rows: staged.counts.total }, createdAt: uploaded })
+  await db.insert(s.auditLogs).values({ organisationId: orgId(), userId: user.id, userEmail: user.email, action: "import.upload", entity: "import_batch", entityId: staged.batchId, details: { dataType: type, file: filename, rows: staged.counts.total }, createdAt: uploaded })
   console.log(`  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.skipped} held, ${res.rejected} rejected`)
   return staged.batchId
 }
@@ -343,10 +354,22 @@ async function ensureUsers() {
   return users
 }
 
+/** The demo organisation (created once through the app's own path, reused on later runs) with every demo person as a member. */
+async function ensureOrganisation(users: Record<PersonKey, U>) {
+  const db = getDb()
+  const [existing] = await db.select({ id: s.organisations.id }).from(s.organisations).where(eq(s.organisations.slug, DEMO_ORG.slug)).limit(1)
+  ORG = existing?.id ?? (await createOrganisationForUser({ userId: users.admin.id, name: DEMO_ORG.name, slug: DEMO_ORG.slug })).organisationId
+  for (const p of PEOPLE) {
+    // isDefault: this is their only organisation, so sign-in opens it.
+    if (p.key !== "admin") await db.insert(s.organisationMembers).values({ organisationId: ORG, userId: users[p.key].id, role: p.role, isDefault: true }).onConflictDoNothing()
+  }
+  console.log(`Demo organisation: ${DEMO_ORG.name} (${existing ? "existing" : "created"}), ${PEOPLE.length} members`)
+}
+
 async function configure(users: Record<PersonKey, U>) {
   const db = getDb()
   const admin = users.admin
-  await setSetting("dataMode", "demo", admin.id)
+  await setSetting("dataMode", "demo", admin.id, getDb(), orgId())
   await setSetting(
     "invoiceIssuer",
     {
@@ -365,16 +388,18 @@ async function configure(users: Record<PersonKey, U>) {
       paymentTerms: "Payment due within 30 days of the invoice date.",
       notes: "DEMO DATA – synthetic invoice for presentation only.",
     },
-    admin.id
+    admin.id,
+    getDb(),
+    orgId()
   )
-  await db.insert(s.exchangeRates).values({ fromCurrency: "AED", toCurrency: "INR", rate: 22.7, effectiveFrom: START, verified: true, source: "DEMO: RBI reference rate, 1 Apr 2026", createdBy: users.finance.id }).onConflictDoNothing()
+  await db.insert(s.exchangeRates).values({ organisationId: orgId(), fromCurrency: "AED", toCurrency: "INR", rate: 22.7, effectiveFrom: START, verified: true, source: "DEMO: RBI reference rate, 1 Apr 2026", createdBy: users.finance.id }).onConflictDoNothing()
   // Extra BD settings: two more active sources, one retired source, one extra service type.
-  await db.insert(s.bdLeadSources).values([{ name: "LinkedIn", sortOrder: 7 }, { name: "Trade Expo", sortOrder: 8 }, { name: "Newspaper", sortOrder: 9, active: false }]).onConflictDoNothing()
-  await db.insert(s.bdServiceTypes).values([{ name: "Executive Search", sortOrder: 7 }, { name: "Background Verification", sortOrder: 8 }]).onConflictDoNothing()
+  await db.insert(s.bdLeadSources).values([{ name: "LinkedIn", sortOrder: 7 }, { name: "Trade Expo", sortOrder: 8 }, { name: "Newspaper", sortOrder: 9, active: false }].map((r) => ({ ...r, organisationId: orgId() }))).onConflictDoNothing()
+  await db.insert(s.bdServiceTypes).values([{ name: "Executive Search", sortOrder: 7 }, { name: "Background Verification", sortOrder: 8 }].map((r) => ({ ...r, organisationId: orgId() }))).onConflictDoNothing()
   // Saved column matching (Import configuration).
   for (const [type, name] of [["candidate", "Zoho CRM – candidate export"], ["employer", "Zoho CRM – employer export"], ["hr_service", "HR services tracker"], ["income", "Tally income register"]] as const) {
     const cols = leadColumns(type)
-    await db.insert(s.importMappings).values({ dataType: type, name, columnMap: suggestMapping(type, cols), dateFormat: "DMY", defaultCurrency: type === "income" ? "INR" : null, createdBy: users.manager.id, createdAt: at("2026-04-03"), updatedAt: at("2026-04-03") }).onConflictDoNothing()
+    await db.insert(s.importMappings).values({ organisationId: orgId(), dataType: type, name, columnMap: suggestMapping(type, cols), dateFormat: "DMY", defaultCurrency: type === "income" ? "INR" : null, createdBy: users.manager.id, createdAt: at("2026-04-03"), updatedAt: at("2026-04-03") }).onConflictDoNothing()
   }
 }
 
@@ -418,7 +443,7 @@ async function seedRecruitment(users: Record<PersonKey, U>, leads: SimLead[]) {
   if (!(await batchByName(cancelled))) {
     const rows = leads.filter((l) => l.type === "hr_service").map((l) => exportRow(l, addDays(T, -3))).filter(Boolean).slice(0, 12) as Record<string, unknown>[]
     const staged = await stageFile("hr_service", rows, addDays(T, -3), users.admin, cancelled)
-    await withUserContext(users.admin.id, () => cancelBatch(getDb(), staged.batchId, users.admin.id))
+    await withUserContext(users.admin.id, orgId(), () => cancelBatch(getDb(), staged.batchId, users.admin.id))
     await getDb().update(s.importBatches).set({ uploadedAt: at(addDays(T, -3), "16:40") }).where(eq(s.importBatches.id, staged.batchId))
     console.log(`  ${cancelled}: staged and cancelled`)
   }
@@ -919,7 +944,7 @@ async function seedBD(users: Record<PersonKey, U>) {
   // Insert in foreign-key order, in chunks.
   await db.transaction(async (tx) => {
     const putTx = async <R,>(table: Parameters<typeof tx.insert>[0], rows: R[]) => {
-      for (let i = 0; i < rows.length; i += 200) if (rows.slice(i, i + 200).length) await tx.insert(table).values(rows.slice(i, i + 200) as never).onConflictDoNothing()
+      for (let i = 0; i < rows.length; i += 200) if (rows.slice(i, i + 200).length) await tx.insert(table).values(rows.slice(i, i + 200).map((r) => ("organisationId" in table ? { ...r, organisationId: orgId() } : r)) as never).onConflictDoNothing()
     }
     await putTx(s.bdCompanies, companies)
     await putTx(s.bdCompanyHistory, companyHistory)
@@ -951,7 +976,7 @@ async function seedGovernance(users: Record<PersonKey, U>) {
   if (n) return console.log("Governance extras already present – skipped.")
   const g = { demoSeed: "governance" }
   const rows: (typeof s.auditLogs.$inferInsert)[] = []
-  const a = (u: U, action: string, entity: string | null, entityId: string | null, when: Date, details: Record<string, unknown>) => rows.push({ userId: u.id, userEmail: u.email, action, entity, entityId, details: { ...details, ...g }, createdAt: when })
+  const a = (u: U, action: string, entity: string | null, entityId: string | null, when: Date, details: Record<string, unknown>) => rows.push({ organisationId: orgId(), userId: u.id, userEmail: u.email, action, entity, entityId, details: { ...details, ...g }, createdAt: when })
 
   for (const p of PEOPLE) if (p.key !== "admin") a(users.admin, "user.create", "user", users[p.key].id, at(p.since, "09:31"), { email: p.email, role: p.role })
   a(users.admin, "user.set_role", "user", users.finance.id, at("2026-04-01", "10:00"), { from: "viewer", to: "manager" })
@@ -1008,6 +1033,7 @@ async function main() {
   }
   console.log(`DEMO data window: ${START} → ${T}`)
   const users = await ensureUsers()
+  await ensureOrganisation(users)
   await configure(users)
   const leads = simulateLeads()
   await seedRecruitment(users, leads)

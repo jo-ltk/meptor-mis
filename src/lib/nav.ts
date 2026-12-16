@@ -26,6 +26,8 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Candidate leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
       { title: "Employer leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      // Follow-ups lists recruitment leads, so it sits here. Its permission and route gating (BD part "bd-follow-ups") are unchanged.
+      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
     ],
   },
   {
@@ -45,7 +47,6 @@ export const NAV: NavGroup[] = [
       { title: "BD dashboard", href: "/dashboard/business-development", icon: "briefcase-business", permission: "bd:view" },
       { title: "Companies", href: "/dashboard/companies", icon: "building-2", permission: "bd:view" },
       { title: "Enquiries", href: "/dashboard/enquiries", icon: "message-square-text", permission: "bd:view" },
-      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
       { title: "Quotations", href: "/dashboard/quotations", icon: "file-text", permission: "bd:view" },
       { title: "Work orders", href: "/dashboard/work", icon: "clipboard-check", permission: "bd:view" },
       { title: "Invoices", href: "/dashboard/invoices", icon: "receipt", permission: "bd:view" },
@@ -140,11 +141,14 @@ export function moduleAvailable(path: string, enabled: EnabledModules, disabledP
   return !part || !disabledParts.includes(part)
 }
 
-/** `navFor` with the organisation's disabled modules removed (empty groups dropped). Same array as before when no filter is given. */
-export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): NavGroup[] {
+/**
+ * `navFor` with the organisation's disabled modules and this environment's unavailable features (`unavailableNavHrefs()` in
+ * src/lib/feature-availability.ts) removed; empty groups dropped. Same array as before when no filter is given.
+ */
+export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = [], unavailable: readonly string[] = []): NavGroup[] {
   const base = profile === "recruitment" ? RECRUITMENT_NAV : NAV
-  if (!enabled) return base
-  return base.map((g) => ({ ...g, items: g.items.filter((i) => moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
+  if (!enabled && unavailable.length === 0) return base
+  return base.map((g) => ({ ...g, items: g.items.filter((i) => !unavailable.includes(i.href) && moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
 }
 
 export type NavModule = ModuleId
