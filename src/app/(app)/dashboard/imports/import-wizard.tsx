@@ -224,7 +224,7 @@ export function ImportWizard({
     })
     setBusy(null)
     if (!res.ok) return setError(res.error)
-    toast.success("Mappings saved. They will be used for future imports too.")
+    toast.success("Mappings saved.", { description: "They will be used for future imports too." })
     setStageMap({})
     setSourceMap({})
     await runValidation(batchId)
@@ -249,7 +249,7 @@ export function ImportWizard({
     if (!res.ok) return setError(res.error)
     setResult(res.data)
     setStep(3)
-    toast.success("Import saved. Dashboards now include this data.")
+    toast.success("Import saved.", { description: "Dashboards now include this data." })
     router.refresh()
   }
 
@@ -257,7 +257,7 @@ export function ImportWizard({
     if (batchId) {
       const res = await cancelImport(batchId)
       if (!res.ok) return setError(res.error)
-      toast("Import cancelled. Nothing was saved.")
+      toast("Import cancelled.", { description: "Nothing was saved." })
     }
     reset()
   }
@@ -512,7 +512,7 @@ export function ImportWizard({
                   disabled={!mappingName.trim()}
                   onClick={async () => {
                     const res = await saveColumnMapping({ dataType, name: mappingName, columnMap, dateFormat, defaultCurrency })
-                    if (res.ok) toast.success("Column matching saved.")
+                    if (res.ok) toast.success("Column matching saved.", { description: "Future imports with the same columns will match them automatically." })
                     else toast.error(res.error)
                   }}
                 >

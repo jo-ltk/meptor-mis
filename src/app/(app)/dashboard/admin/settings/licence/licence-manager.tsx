@@ -56,7 +56,7 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
       const r = await activateLicenceAction({ token })
       if (!r.ok) return setError(r.error)
       setToken("")
-      toast.success("Licence activated.")
+      toast.success("Licence activated.", { description: "The features it covers are available now." })
     })
   }
 
@@ -66,7 +66,7 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
     start(async () => {
       const r = await deactivateLicenceAction()
       if (!r.ok) return void toast.error(r.error)
-      toast.success("Licence deactivated.")
+      toast.success("Licence deactivated.", { description: "You can activate a licence again at any time." })
     })
   }
 
@@ -176,7 +176,7 @@ function Item({ label, value, mono, copy }: { label: string; value: string; mono
       <dd className={`flex items-center gap-1.5 break-all text-body-sm ${mono ? "font-mono" : ""}`}>
         {value}
         {copy && (
-          <button type="button" aria-label={`Copy ${label}`} className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => void navigator.clipboard?.writeText(value).then(() => toast.success("Copied."))}>
+          <button type="button" aria-label={`Copy ${label}`} className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => void navigator.clipboard?.writeText(value).then(() => toast.success("Copied.", { description: "It is on your clipboard." }))}>
             <CopyIcon className="size-3.5" aria-hidden />
           </button>
         )}

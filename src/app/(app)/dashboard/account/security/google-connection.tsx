@@ -49,7 +49,7 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
       setError("Google could not be disconnected. Try again in a moment.")
       return
     }
-    toast.success("Google sign-in disconnected.")
+    toast.success("Google sign-in disconnected.", { description: "You can connect it again from this page at any time." })
     router.refresh()
   }
 

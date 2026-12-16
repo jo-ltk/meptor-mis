@@ -33,7 +33,7 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
     const res = await recordIncomePayment({ incomeEntryId: entryId, paymentDate: String(form.get("paymentDate") ?? ""), amount: Number(form.get("amount")), reference: String(form.get("reference") ?? "") })
     setBusy(false)
     if (res.ok) {
-      toast.success("Payment recorded.")
+      toast.success("Payment recorded.", { description: "The amount still due is updated." })
       setOpen(false)
       setEntryId("")
     } else toast.error(res.error)
@@ -117,7 +117,7 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
     const res = await saveTargetReasons({ id: edit.id, shortfallReason: String(form.get("reason") ?? ""), improvementSuggestion: String(form.get("suggestion") ?? "") })
     setBusy(false)
     if (res.ok) {
-      toast.success("Saved.")
+      toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
       setEdit(null)
     } else toast.error(res.error)
   }
@@ -231,7 +231,7 @@ export function ConsultantsCard({
     })
     setBusy(false)
     if (res.ok) {
-      toast.success("Consultant details saved.")
+      toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
       setOpen(false)
       setEdit(null)
     } else toast.error(res.error)
@@ -302,7 +302,7 @@ export function ConsultantsCard({
                             if (!ok) return
                             const r = await deleteConsultantBudget(b.id)
                             if (r.ok) {
-                              toast.success("Deleted.")
+                              toast.success("Entry deleted.", { description: "Its budget, feedback and suggestions for that month are removed." })
                             } else toast.error(r.error)
                           }}
                         >

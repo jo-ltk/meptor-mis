@@ -628,22 +628,35 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .cn-toast {
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: 0 14px 34px -14px rgba(12, 35, 40, 0.35), 0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
-}
-.cn-toast [data-icon] {
-  width: 28px !important;
-  height: 28px !important;
-  margin-inline: -4px 4px !important;
-  border-radius: 9999px;
-  /* Sonner's own [data-styled] rule is more specific and left-aligns the svg; force it centred. */
-  display: flex !important;
+  /* A slim accent stripe on the leading edge in the toast's own tone, plus a soft lift. */
+  box-shadow: inset 3px 0 0 color-mix(in oklab, currentColor 70%, transparent), 0 14px 34px -14px rgba(12, 35, 40, 0.35), 0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
+  gap: 12px !important;
+  /* Standard size: same width (set on the toaster), padding and minimum height for every toast. */
+  min-height: 68px;
+  padding: 14px 16px !important;
   align-items: center !important;
-  justify-content: center !important;
-  background: color-mix(in oklab, currentColor 13%, transparent);
-  animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
+}
+/* Sonner sizes and left-aligns [data-icon] itself; pin it to a fixed square and let the chip inside do the centring. */
+.cn-toast [data-icon] {
+  width: 32px !important;
+  height: 32px !important;
+  margin: 0 !important;
+  display: grid !important;
+  place-items: center !important;
 }
 .cn-toast [data-icon] svg { margin: 0 !important; }
-.cn-toast [data-title] { font-weight: 600; }
+.toast-icon-chip {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in oklab, currentColor 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+  animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
+}
+.cn-toast [data-title] { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.cn-toast [data-description] { margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: color-mix(in oklab, currentColor 78%, transparent) !important; }
 @keyframes toast-icon-pop {
   from { transform: scale(0.3) rotate(-25deg); opacity: 0; }
   to { transform: scale(1) rotate(0); opacity: 1; }
@@ -679,7 +692,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 
 @media (prefers-reduced-motion: reduce) {
   .app-fx { display: none; }
-  .hero-surface::after, .hero-wave, .cn-toast [data-icon], .loading-line, .fx-rise > :not(.glass-backdrop) { animation: none; }
+  .hero-surface::after, .hero-wave, .toast-icon-chip, .loading-line, .fx-rise > :not(.glass-backdrop) { animation: none; }
   .mascot-tile, .mascot-tile:hover, .fx-rise [data-slot="card"]:hover { transform: none; }
 }
 @media print {
@@ -693,5 +706,5 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   5%, 15%, 25% { transform: rotate(14deg); }
   10%, 20%, 30% { transform: rotate(-12deg); }
 }
-.cn-toast [data-icon]:has(.toast-mascot) { width: 40px !important; height: 40px !important; background: none; overflow: hidden; border-radius: 12px; }
+.cn-toast [data-icon]:has(.toast-mascot) { width: 40px !important; height: 40px !important; overflow: hidden; border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .bell-ring svg { animation: none; } }

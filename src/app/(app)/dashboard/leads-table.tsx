@@ -294,7 +294,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                     {/* Keyed by version: the fields and the hidden version token always come from the same copy of the record. A cached
                         copy re-checked in the background remounts the form with the newer values instead of pairing old values with the
                         new token (which would let a save overwrite someone else's change). A refused save marks the cached copy stale. */}
-                    <ValidatedForm key={detail.lead.version} action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) { void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" }); return { error: result.error } } forgetLead(detail.lead.id); toast.success("Record updated."); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                    <ValidatedForm key={detail.lead.version} action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) { void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" }); return { error: result.error } } forgetLead(detail.lead.id); toast.success("Record updated.", { description: "Your changes are saved." }); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                       <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/><input type="hidden" name="version" value={detail.lead.version}/>
                       <FormSection icon={UserIcon} title="Record" description="Core details and current pipeline position." className="sm:col-span-2">
                         <TextField name="name" label="Name" required maxLength={180} defaultValue={detail.lead.name} autoFocus className="sm:col-span-2" />
@@ -346,7 +346,7 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                     setArchiving(false)
                     if (r.ok) {
                       forgetLead(detail.lead.id)
-                      toast.success("Record archived.")
+                      toast.success("Record archived.", { description: "An admin can restore it from Archived records." })
                       closeSheet()
                       router.refresh()
                     } else toast.error(r.error)

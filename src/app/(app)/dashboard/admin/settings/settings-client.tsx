@@ -608,8 +608,8 @@ const LOGO_MAX_BYTES = 300 * 1024
 function LogoField({ logo, width, onChange }: { logo: string; width: number; onChange: (logo: string, width: number) => void }) {
   const pick = (file: File | undefined) => {
     if (!file) return
-    if (!["image/png", "image/jpeg"].includes(file.type)) return void toast.error("Upload the logo as a PNG or JPEG image.")
-    if (file.size > LOGO_MAX_BYTES) return void toast.error("The logo must be 300 KB or smaller.")
+    if (!["image/png", "image/jpeg"].includes(file.type)) return void toast.error("Upload the logo as a PNG or JPEG image.", { description: "Choose another file." })
+    if (file.size > LOGO_MAX_BYTES) return void toast.error("The logo must be 300 KB or smaller.", { description: "Choose a smaller file." })
     const reader = new FileReader()
     reader.onload = () => typeof reader.result === "string" && onChange(reader.result, width)
     reader.readAsDataURL(file)
