@@ -88,6 +88,7 @@ describe("storage privacy check", () => {
 describe("storage backup and restore", () => {
   const K1 = "imports/2026/11/11111111-1111-4111-8111-111111111111.csv"
   const K2 = "imports/2026/10/22222222-2222-4222-8222-222222222222.xlsx"
+  const K3 = "branding/33333333-3333-4333-8333-333333333333/44444444-4444-4444-8444-444444444444.png"
   // Fake Supabase Storage: folders have id null; files are served from a Map.
   function fake(files: Map<string, string>, bucket = "mis-imports", failSignFor?: string) {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -139,6 +140,42 @@ describe("storage backup and restore", () => {
     expect(r).toMatchObject({ restored: 1, skipped: 1 })
     expect(rebuilt.get(K1)).toBe("a,b;1,2;")
     expect(rebuilt.get(K2)).toBe("xlsx-bytes")
+  })
+  it("backs up branding logos alongside import originals (shared bucket)", async () => {
+    const source = new Map([[K1, "a,b;1,2;"], [K3, "png-bytes"]])
+    const disk = new Map<string, Uint8Array>()
+    const backup = await backupBucket({ ...o, fetchImpl: fake(source) }, { write: async (k, d) => void disk.set(k, d) })
+    expect(backup.files).toBe(2)
+    expect([...disk.keys()].sort()).toEqual([K1, K3].sort())
+    const target = new Map<string, string>()
+    const r = await restoreBucket({ ...o, fetchImpl: fake(target) }, { list: async () => [...disk.keys()], read: async (k) => disk.get(k)! }, backup.manifest, "mis-imports")
+    expect(r).toEqual({ restored: 2, skipped: 0, verified: 2 })
+    expect(target.get(K3)).toBe("png-bytes")
+  })
+  it("rejects branding keys that are traversal, non-UUID, wrong extension or wrong depth", async () => {
+    const org = "33333333-3333-4333-8333-333333333333"
+    const id = "44444444-4444-4444-8444-444444444444"
+    const bad = [
+      `branding/../${id}.png`,
+      `branding/${org}/../${id}.png`,
+      `branding/${org}/${id}.svg`,
+      `branding/${org}/${id}.gif`,
+      `branding/${org}/${id}.png.exe`,
+      `branding/not-a-uuid/${id}.png`,
+      `branding/${org}/logo.png`,
+      `branding/${org}/sub/${id}.png`,
+      `branding/${id}.png`,
+      `other/${org}/${id}.png`,
+    ]
+    for (const key of bad) {
+      await expect(backupBucket({ ...o, fetchImpl: fake(new Map([[key, "x"]])) }, { write: async () => {} })).rejects.toThrow(/unsupported object key/)
+      await expect(restoreBucket({ ...o, fetchImpl: fake(new Map()) }, { list: async () => [key], read: async () => new Uint8Array() }, { createdAt: "now", bucket: o.bucket, files: [] })).rejects.toThrow(/unsupported object key/)
+    }
+    for (const ext of ["png", "jpg", "webp", "ico"]) {
+      const key = `branding/${org}/${id}.${ext}`
+      const r = await backupBucket({ ...o, fetchImpl: fake(new Map([[key, "x"]])) }, { write: async () => {} })
+      expect(r.files).toBe(1)
+    }
   })
   it("restores and verifies to the same bucket named by the source manifest", async () => {
     const source = new Map([[K1, "a,b;1,2;"]])

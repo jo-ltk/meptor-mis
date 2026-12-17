@@ -9,13 +9,22 @@ type F = typeof fetch
 export type ManifestEntry = { key: string; bytes: number; sha256: string }
 export type Manifest = { createdAt: string; bucket: string; files: ManifestEntry[] }
 export const sha256Hex = (data: Uint8Array) => createHash("sha256").update(data).digest("hex")
-const contentTypeFor = (key: string) => (key.endsWith(".csv") ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+const contentTypeFor = (key: string) =>
+  key.endsWith(".csv") ? "text/csv"
+  : key.endsWith(".png") ? "image/png"
+  : key.endsWith(".jpg") ? "image/jpeg"
+  : key.endsWith(".webp") ? "image/webp"
+  : key.endsWith(".ico") ? "image/x-icon"
+  : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 export type BackupIo = {
   write(key: string, data: Uint8Array): Promise<void>
   read(key: string): Promise<Uint8Array>
   list(): Promise<string[]>
 }
-const KEY = /^imports\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(xlsx|csv)$/i
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+// The bucket holds import originals (imports/YYYY/MM/<uuid>.xlsx|csv) and branding logos
+// (branding/<org uuid>/<uuid>.png|jpg|webp|ico) — both are business files and both must be backed up.
+const KEY = new RegExp(`^(?:imports/\\d{4}/\\d{2}/${UUID}\\.(?:xlsx|csv)|branding/${UUID}/${UUID}\\.(?:png|jpg|webp|ico))$`, "i")
 const BUCKET = /^[a-z0-9][a-z0-9._-]{0,99}$/i
 
 function assertBucket(bucket: string) {
