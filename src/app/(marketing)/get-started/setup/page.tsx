@@ -12,7 +12,10 @@ import { readCompany } from "@/lib/onboarding/service";
 import { can } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Set up your workspace" };
+export const metadata: Metadata = {
+  title: "Set up your workspace",
+  description: "Configure your Meptor MIS organisation, add users, set up modules, and customise branding.",
+};
 
 /**
  * Second half of the Get Started sign-up: workspace set-up in the public site's look. Same rules as /dashboard/onboarding (which stays):
