@@ -5,6 +5,9 @@ allowBuilds:
 overrides:
   "@esbuild-kit/core-utils>esbuild": 0.25.12
   "exceljs>uuid": 11.1.1
-  "@ts-morph/common>minimatch": 11.0.1
-  "@typescript-eslint/typescript-estree>minimatch": 11.0.1
-  cross-spawn: 7.1.0
+  "exceljs>glob": 14.0.6
+  "archiver-utils>glob": 14.0.6
+  "exceljs>unzipper": 0.12.5
+  "@ts-morph/common>minimatch": 11.0.10
+  "@typescript-eslint/typescript-estree>minimatch": 11.0.10
+  cross-spawn: 7.1.1
