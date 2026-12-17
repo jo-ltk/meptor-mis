@@ -296,7 +296,7 @@ async function Dashboard({ searchParams }: Props) {
       <GlassStage className={"fx-rise " + (resolved.density === "compact" ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2" : "gap-6")}>
       <PageHero
         eyebrow={formatLongDate(ctx.today)}
-        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} />}
+        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date(ctx.today + "T00:00:00Z")} />}
         subtitle={welcome ? <>{welcome} <span className="opacity-70">· {periodName}</span></> : periodName}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}

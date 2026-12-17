@@ -50,7 +50,7 @@ test("Get Started: sign-up shows Next, then the site-styled setup steps, and onl
 
   await page.waitForURL("**/get-started/setup", { timeout: 90_000 })
   await page.waitForLoadState("networkidle")
-  await expect(page.getByText("Set up Meptor")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Your workspace", level: 1 })).toBeVisible()
   await expect(page.getByText(/Step 1 of 7/).first()).toBeVisible()
   await hydrated(page, "#setup-title ~ * input, form[aria-labelledby='setup-title'] input")
   await page.getByLabel("Company or workspace name").fill(COMPANY)

@@ -34,7 +34,8 @@ async function signIn(page: Page) {
   await fillStable(page, "#email", ADMIN.email)
   await fillStable(page, "#password", ADMIN.password)
   await page.click("button[type=submit]")
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
+  // Poll instead of waitForURL: the post-login client navigation can abort the load-wait (ERR_ABORTED).
+  await expect(page).toHaveURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
 }
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 

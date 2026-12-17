@@ -100,3 +100,11 @@ Journeys from the request without browser coverage this round: Work orders, Invo
   - `e2e/mis.spec.ts -g "no-response closure, duplicate gate"`: failed twice at login timeout on fresh isolated server (infra flake). Original payment-page prerender defect fixed in code.
   - `e2e/navbar.spec.ts`, `e2e/team.spec.ts`, `e2e/mobile-devices.spec.ts`: fresh isolated run produced login-timeout failures (infra flake) before completion.
 - Not run: sweep specs rerun after selector fixes, full mis.spec.ts completion, `pnpm test:pg`.
+
+## Final mission results (17 Dec 2026)
+
+Full detail in `MEPTOR-TEST-AND-VERIFICATION-RESULTS.md`. Headline, all executed this session:
+
+- `pnpm typecheck` PASS · `pnpm lint` PASS (0 errors, 4 warnings) · `pnpm test` **905 passed / 21 skipped** · `pnpm build` PASS · `pnpm audit` **clean**
+- `pnpm test:pg` **207/207 PASS** (guarded disposable PostgreSQL)
+- Isolated production-build Playwright, per-file runs: **59 passed / 0 failed** — mis 15/15 (BD journey complete in browser), navbar 7/7, team 3/3, mobile-devices 2/2, onboarding 3/3, modules 3/3, dashboard 2/2, licence 2/2, organisation-admin 1/1, organisation-workflows 2/2, admin-full 4/4, billing 5/5, sweep 9/9. Harness-only defects fixed in specs; no assertions weakened. App defect fixed: collapsed sidebar links now carry `aria-label`.

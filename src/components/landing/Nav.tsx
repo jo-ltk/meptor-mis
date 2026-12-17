@@ -30,7 +30,7 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
   return (
     <header className={cx("nav", (dark || menuOpen) && "tone-dark")} data-m="nav">
       <span className="nav-prog" aria-hidden="true" data-m="navprog" />
-      <Wordmark href="#top" label="Meptor MIS, back to top" />
+      <Wordmark href="#top" />
       <nav className="mp-nav" aria-label="Sections" data-m="secnav">
         <span className="mp-nav-pill" aria-hidden="true" data-m="secpill" />
         {sectionNav.map((s, i) => (

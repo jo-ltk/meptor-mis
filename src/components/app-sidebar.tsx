@@ -160,7 +160,7 @@ export function SidebarNav({ role, profile = "full", canViewOrganisation = false
                       isActive={item.href === activeHref}
                       tooltip={item.title}
                       render={
-                        <Link href={item.href} prefetch={false} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
+                        <Link href={item.href} prefetch={false} aria-label={item.title} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
                       }
                     >
                       <Icon />
