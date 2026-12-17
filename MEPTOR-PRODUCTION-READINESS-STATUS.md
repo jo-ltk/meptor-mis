@@ -108,3 +108,34 @@ Pre-existing prerender `Date` log noise (finding K); report pages and BD dashboa
 - Run `pnpm test:pg` on a confirmed disposable PostgreSQL (not QA/staging/prod).
 - Staging deploy/verification still required before any production claim (per project rules).
 - Pre-existing open items remain: prerender `Date` log noise on some routes (K), BD/report whole-table reads (E), report period-bounded loading decision, migration 0047/0050 review before shared DB use.
+
+---
+
+# Final mission update (17 Dec 2026): **READY FOR STAGING**
+
+Supersedes the classification above. Fresh verification on `main` @ `d0299fe` + this session's 12-file diff (working tree was clean at start; the earlier "48 modified files" had already merged):
+
+- `pnpm typecheck` PASS; `pnpm lint` PASS (0 errors, 4 pre-existing warnings); `pnpm test` **905 passed / 21 skipped**; `pnpm build` PASS.
+- `pnpm test:pg` **207/207 PASS** on the guarded disposable PostgreSQL — the real-Postgres RLS gate is now closed locally.
+- Isolated production-build E2E, per-file: mis 15/15 (incl. full BD journey browser-proven), navbar 7/7, team 3/3, mobile-devices 2/2, onboarding 3/3, modules 3/3, dashboard 2/2, licence 2/2, organisation-admin 1/1, organisation-workflows 2/2, admin-full 4/4, billing 5/5, sweep 9/9. **59 passed, 0 failed.**
+- `pnpm audit` clean (was 2 moderate + 3 high) via smallest-compatible overrides.
+- Lighthouse: home a11y 91→100 (4 fixes), BP 100, SEO 100 on tested public routes; login desktop 99/100/100/100. Details: `MEPTOR-LIGHTHOUSE-OPTIMIZATION-REPORT.md`.
+- Not done (owner-authorised only): staging deploy/verification, production env audit against Vercel values, migration application, backup-environment confirmation. See `MEPTOR-STAGING-RELEASE-CHECKLIST.md` and `MEPTOR-REMAINING-ISSUES.md`.
+
+---
+
+# Staging execution attempt (17 Dec 2026): still **READY FOR STAGING** — verification blocked
+
+Read-only checks executed (report: `MEPTOR-STAGING-VERIFICATION-REPORT.md`). No deploy/commit/migration/restore performed (none authorised).
+
+- **Backups broken:** last success 1 Dec (encrypted db+storage artifacts, restore test passed; expire ~31 Dec). DB job failing since 3 Dec (`EAUTHQUERY` pooler auth — backup secret likely stale vs live project; prod app itself HTTP 200). Storage job failing since 15 Dec — root cause fixed locally (branding keys now covered by `storage-backup.ts`, tests 18/18) but uncommitted, so nightly runs still fail.
+- **Staging Supabase unreachable:** pooler EAUTHQUERY + direct DNS ENOTFOUND → project appears paused. Migration journal unreadable.
+- **Vercel blocked:** local CLI login lacks team project access (403); env-name audit pending owner re-auth. `.vercel` untouched.
+
+Unblock order: unpause staging project → fix backup DB secret + dispatch manual backup → authorise commit of storage fix → Vercel re-auth + env audit → explicit staging deploy authorisation.
+
+---
+
+# Blocker resolution evidence (17 Dec 2026, second pass)
+
+Root causes confirmed (see `MEPTOR-STAGING-VERIFICATION-REPORT.md` §Final blocker resolution): backup secrets created 1 Dec 20:31 UTC and **never updated**; DB password on target project changed after the successful 1 Dec 20:53 run (password-auth failures 3–15 Dec), project unavailable via pooler from 16 Dec (EAUTHQUERY). Storage fixed locally (branding keys; 18/18 tests re-verified today), uncommitted. Latest artifacts: DB 1 Dec (expires **31 Dec 2026**), storage 14 Dec (expires 13 Jan 2027). Staging project still unreachable (owner-confirmed ref `cgswknpladbtlwzfyxby`; production `ctazrgfjmvgyyurvdcre`). No secret values accessed/printed; nothing deployed, committed, migrated, or restored. Status unchanged: **READY FOR STAGING**.
