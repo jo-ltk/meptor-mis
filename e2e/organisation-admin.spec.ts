@@ -51,7 +51,8 @@ test("admin opens Organisation, switches tabs, and opens the invitation dialog",
     await page.getByRole("button", { name: /create organisation/i }).click()
     await page.waitForURL("/", { timeout: 60_000 })
   }
-  await page.goto("/dashboard")
+  // The onboarding page redirects to /dashboard; that in-flight navigation can interrupt this goto.
+  await expect(async () => { await page.goto("/dashboard") }).toPass({ timeout: 60_000 })
 
   await page.getByRole("link", { name: "Organisation" }).click()
   await expect(page.getByRole("heading", { name: "Organisation", level: 1 })).toBeVisible()

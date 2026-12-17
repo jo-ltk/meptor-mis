@@ -10,7 +10,13 @@ const SHOTS = process.env.NAVBAR_SHOTS // optional folder for review screenshots
 
 async function ensureAdmin(page: Page) {
   await page.goto("/setup")
-  if (!(await page.locator("#token").isVisible().catch(() => false))) return
+  if (!(await page.locator("#token").isVisible().catch(() => false))) {
+    // Setup already done (by an earlier test in this file): each test gets a fresh
+    // browser context, so sign in explicitly or /dashboard redirects to /login.
+    const res = await page.request.post("/api/auth/sign-in/email", { data: { email: ADMIN.email, password: ADMIN.password }, headers: { origin: new URL(page.url()).origin } })
+    if (!res.ok()) throw new Error(`sign-in as first admin failed: ${res.status()}`)
+    return
+  }
   await page.fill("#token", SETUP_TOKEN)
   await page.fill("#name", "E2E Admin")
   await page.fill("#email", ADMIN.email)
@@ -63,14 +69,23 @@ test("search palette opens with Ctrl+K and sends the query to the chosen list", 
   await page.goto("/dashboard/candidates/new")
   await page.waitForLoadState("networkidle")
   await page.getByLabel(/Candidate name/).fill("Asha Navbar")
-  await page.getByRole("combobox", { name: "Lead source" }).click()
-  await page.locator('[role="listbox"]:visible').first().waitFor({ state: "visible" })
-  await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("Enter")
-  await page.getByRole("combobox", { name: "Current stage" }).click()
-  await page.locator('[role="listbox"]:visible').first().waitFor({ state: "visible" })
-  await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("Enter")
+  // Keyboard selection can occasionally miss on a slow machine; verify a value landed and retry once.
+  const pickCombobox = async (name: string) => {
+    const box = page.getByRole("combobox", { name })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await box.click()
+      await page.locator('[role="listbox"]:visible').first().waitFor({ state: "visible" })
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+      await page.waitForTimeout(300)
+      const text = (await box.innerText()).trim()
+      if (text && !/select|choose|stage|source/i.test(text.replace(name, ""))) return
+      if (text && text.length > name.length) return
+    }
+    await expect(box).toBeVisible()
+  }
+  await pickCombobox("Lead source")
+  await pickCombobox("Current stage")
   await page.locator('input[name="phone"]').fill(`91${String(Date.now()).slice(-8)}`)
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\?scope=all&lead=/)
@@ -186,7 +201,8 @@ test("sign out asks first, then ends the session", async ({ page }) => {
   await bar.getByRole("button", { name: "Account menu" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Sign out", exact: true }).click()
-  await page.waitForURL(/\/login/)
+  // Sign-out lands on the marketing home (app-navbar signOut: router.replace("/")), session ended.
+  await page.waitForURL((u) => u.pathname === "/")
   await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/login/)
 })

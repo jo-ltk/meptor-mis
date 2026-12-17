@@ -41,6 +41,14 @@ async function signIn(page: Page) {
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
 }
 
+/** The ui-sdk alert dialog remounts its content during its enter animation on this slow host, so Playwright's
+ *  stability check never passes; once visible, click the live node (real DOM click, real handler). */
+async function confirmTurnOff(page: Page) {
+  const btn = page.getByRole("alertdialog").getByRole("button", { name: "Turn off" })
+  await expect(btn).toBeVisible()
+  await btn.evaluate((el) => (el as HTMLButtonElement).click())
+}
+
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const sidebarLink = (page: Page, name: string) => page.locator("[data-sidebar=sidebar], [data-slot=sidebar]").getByRole("link", { name, exact: true })
 
@@ -101,7 +109,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
 
   // Confirm turns it off, with feedback and without a reload.
   await bd.click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click()
+  await confirmTurnOff(page)
   await expect(page.getByText("Business Development turned off.")).toBeVisible()
   await expect(bd).toHaveAttribute("aria-checked", "false")
   await expect(sidebarLink(page, "Companies")).toHaveCount(0)
@@ -125,10 +133,10 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   // Turn HR Services and Recruitment off too: the lead pages go, the shared ones stay.
   await page.goto("/dashboard/admin/settings/modules")
   await hr.click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click()
+  await confirmTurnOff(page)
   await expect(page.getByText("HR Services turned off.")).toBeVisible()
   await rec.click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click()
+  await confirmTurnOff(page)
   await expect(page.getByText("Recruitment turned off.")).toBeVisible()
   for (const p of ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/candidates/new", "/dashboard/leads/new?type=employer"]) {
     await page.goto(p)

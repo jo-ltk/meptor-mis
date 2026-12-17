@@ -32,11 +32,11 @@ export function Closing() {
           <p>Self-hosted business management for recruitment, HR services and business development, on a one-time licence.</p>
         </div>
         <div>
-          <h4 className="label">Platform</h4>
+          <h3 className="label">Platform</h3>
           <nav aria-label="Platform"><a href="#recruitment">Recruitment</a><a href="#hr">HR Services</a><a href="#bizdev">Business Development</a><a href="#analytics">Analytics</a><a href="#pricing">Pricing</a></nav>
         </div>
         <div>
-          <h4 className="label">Account</h4>
+          <h3 className="label">Account</h3>
           <nav aria-label="Account"><CurtainLink  href={routes.login}>Login</CurtainLink>{siteConfig.leadForms && <CurtainLink  href={routes.requestDemo}>Request a Demo</CurtainLink>}<CurtainLink  href={getStartedHref}>Get Started</CurtainLink></nav>
         </div>
         <div className="foot-mark" aria-hidden="true" data-m="footmark"><span>M</span><span>e</span><span>p</span><span>t</span><span>o</span><span>r</span></div>
