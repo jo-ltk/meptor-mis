@@ -18,6 +18,7 @@ import {
   getSubscriptionStatus,
   type CreateSubscriptionInput,
 } from "@/lib/billing"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET() {
   try {
@@ -42,7 +43,7 @@ export async function GET() {
 
     return NextResponse.json({ subscription, status })
   } catch (error) {
-    console.error("Failed to get subscription:", error)
+    console.error("Failed to get subscription:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to get subscription" }, { status: 500 })
   }
 }
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ subscription }, { status: 201 })
   } catch (error) {
-    console.error("Failed to manage subscription:", error)
+    console.error("Failed to manage subscription:", safeErrorFacts(error))
     return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to manage subscription" }, { status: 500 })
   }
 }
