@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { listActivePlans, createPlan, type CreatePlanInput } from "@/lib/billing"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET() {
   try {
@@ -21,7 +22,7 @@ export async function GET() {
     if (error instanceof Error && error.message.includes("Platform administrator")) {
       return NextResponse.json({ error: error.message }, { status: 403 })
     }
-    console.error("Failed to list plans:", error)
+    console.error("Failed to list plans:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to list plans" }, { status: 500 })
   }
 }
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof Error && error.message.includes("Platform administrator")) {
       return NextResponse.json({ error: error.message }, { status: 403 })
     }
-    console.error("Failed to create plan:", error)
+    console.error("Failed to create plan:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to create plan" }, { status: 500 })
   }
 }
