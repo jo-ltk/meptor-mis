@@ -20,14 +20,22 @@ async function main() {
   const email = arg("email")?.toLowerCase()
   const name = arg("name") ?? email?.split("@")[0]
   const role = arg("role") ?? "admin"
-  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Usage: pnpm admin:create --email you@company.com --name "Your Name" [--role admin|manager|viewer]')
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+    throw new Error('Usage: pnpm admin:create --email you@company.com --name "Your Name" [--role admin|manager|viewer]')
   if (!isRole(role)) throw new Error("Role must be admin, manager or viewer.")
   const generated = !process.env.ADMIN_PASSWORD
   const password = process.env.ADMIN_PASSWORD ?? crypto.randomBytes(15).toString("base64url")
   if (password.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters.")
   await ensureDatabase()
   const res = await getAuth().api.createUser({ body: { email, password, name: name!, role } })
-  await audit({ userId: res.user.id, userEmail: email, action: "user.create_cli", entity: "user", entityId: res.user.id, details: { role } })
+  await audit({
+    userId: res.user.id,
+    userEmail: email,
+    action: "user.create_cli",
+    entity: "user",
+    entityId: res.user.id,
+    details: { role },
+  })
   console.log(`Created ${role} ${email}.`)
   if (generated) console.log(`Temporary password (shown once – change it after signing in): ${password}`)
   await closeDb()

@@ -41,8 +41,8 @@ test.beforeAll(async () => {
   auth = postgres(authUrl, { max: 1, onnotice: () => {} })
 })
 test.afterAll(async () => {
-  fs.mkdirSync("artifacts/release-qa/real-pg", { recursive: true })
-  fs.writeFileSync("artifacts/release-qa/real-pg/browser-results.json", JSON.stringify(results, null, 2))
+  fs.mkdirSync("test-results/real-pg", { recursive: true })
+  fs.writeFileSync("test-results/real-pg/browser-results.json", JSON.stringify(results, null, 2))
   await Promise.allSettled([owner?.end(), app?.end(), auth?.end()])
 })
 
@@ -64,21 +64,28 @@ const kochiToday = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().sli
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 
 test("PostgreSQL roles: app, auth and migrator connect as intended and the app/auth roles are restricted", async () => {
-  const [a] = await app`select current_user u, current_database() d, (select rolsuper from pg_roles where rolname=current_user) su, (select rolbypassrls from pg_roles where rolname=current_user) bp`
-  const [b] = await auth`select current_user u, (select rolsuper from pg_roles where rolname=current_user) su, (select rolbypassrls from pg_roles where rolname=current_user) bp`
+  const [a] =
+    await app`select current_user u, current_database() d, (select rolsuper from pg_roles where rolname=current_user) su, (select rolbypassrls from pg_roles where rolname=current_user) bp`
+  const [b] =
+    await auth`select current_user u, (select rolsuper from pg_roles where rolname=current_user) su, (select rolbypassrls from pg_roles where rolname=current_user) bp`
   expect(a).toMatchObject({ u: "meptor_app", d: "meptor_mis_test", su: false, bp: false })
   expect(b).toMatchObject({ u: "meptor_auth", su: false, bp: false })
   // The auth role can touch the Better Auth tables (+ the login rate-limit counters) and nothing else.
   const rows = await owner`select table_name, has_table_privilege('meptor_auth', format('public.%I', table_name), 'SELECT') as sel
                            from information_schema.tables where table_schema='public' and table_type='BASE TABLE'`
-  const authReadable = rows.filter((r) => r.sel).map((r) => r.table_name).sort()
+  const authReadable = rows
+    .filter((r) => r.sel)
+    .map((r) => r.table_name)
+    .sort()
   expect(authReadable).toEqual(["account", "rate_limit", "session", "two_factor", "user", "verification"])
   // The runtime role has NO row access to sessions / password hashes / verification tokens (RLS has no policy for it).
   for (const t of ["session", "account", "two_factor", "verification"]) {
     const n = await app.unsafe(`select count(*)::int n from "${t}"`)
     expect(n[0].n, `meptor_app must see 0 rows of ${t}`).toBe(0)
   }
-  await expect(app.unsafe(`insert into "session"(id, expires_at, token, created_at, updated_at, user_id) values ('x', now(), 'x', now(), now(), 'x')`)).rejects.toThrow()
+  await expect(
+    app.unsafe(`insert into "session"(id, expires_at, token, created_at, updated_at, user_id) values ('x', now(), 'x', now(), now(), 'x')`),
+  ).rejects.toThrow()
   results.roles = { app: a, auth: b, authReadable }
 })
 
@@ -112,13 +119,22 @@ test("invalid credentials are rejected without a session and without revealing w
     expect(await sessionCookie(page)).toBeUndefined()
   }
   // Direct API: same generic failure for wrong password and unknown user (no user enumeration).
-  const bad = await page.request.post("/api/auth/sign-in/email", { data: { email: U.admin.email, password: "nope-nope-nope" }, headers: { origin: ORIGIN } })
-  const unknown = await page.request.post("/api/auth/sign-in/email", { data: { email: "ghost@example.com", password: "nope-nope-nope" }, headers: { origin: ORIGIN } })
+  const bad = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: U.admin.email, password: "nope-nope-nope" },
+    headers: { origin: ORIGIN },
+  })
+  const unknown = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: "ghost@example.com", password: "nope-nope-nope" },
+    headers: { origin: ORIGIN },
+  })
   expect(bad.status()).toBe(401)
   expect(unknown.status()).toBe(401)
   expect((await bad.json()).message).toBe((await unknown.json()).message)
   // Public sign-up is disabled.
-  const signup = await page.request.post("/api/auth/sign-up/email", { data: { email: "self@example.com", password: "Self-signup-password-1", name: "Self" }, headers: { origin: ORIGIN } })
+  const signup = await page.request.post("/api/auth/sign-up/email", {
+    data: { email: "self@example.com", password: "Self-signup-password-1", name: "Self" },
+    headers: { origin: ORIGIN },
+  })
   expect(signup.ok()).toBeFalsy()
   expect((await owner`select count(*)::int n from "user" where email='self@example.com'`)[0].n).toBe(0)
 })
@@ -131,7 +147,8 @@ test("login creates a session; cookie is HttpOnly; session survives refresh; use
   expect(cookie!.httpOnly).toBe(true)
   expect(cookie!.sameSite).toBe("Lax")
   expect(cookie!.path).toBe("/")
-  const after = await owner`select s.id, s.token, s.expires_at, s.user_id, u.email from session s join "user" u on u.id=s.user_id order by s.created_at desc limit 1`
+  const after =
+    await owner`select s.id, s.token, s.expires_at, s.user_id, u.email from session s join "user" u on u.id=s.user_id order by s.created_at desc limit 1`
   expect((await owner`select count(*)::int n from session`)[0].n).toBe(before + 1)
   expect(after[0].email).toBe(U.admin.email)
   const days = (new Date(after[0].expires_at).getTime() - Date.now()) / 86400_000
@@ -149,7 +166,8 @@ test("login creates a session; cookie is HttpOnly; session survives refresh; use
   expect((await me.json()).user.email).toBe(U.admin.email)
   // The browser never receives the password hash or the DB URLs.
   const html = await page.content()
-  for (const needle of ["postgres://", "meptor_app", "meptor_auth", "meptor_migrator", "BETTER_AUTH_SECRET"]) expect(html).not.toContain(needle)
+  for (const needle of ["postgres://", "meptor_app", "meptor_auth", "meptor_migrator", "BETTER_AUTH_SECRET"])
+    expect(html).not.toContain(needle)
   const sessionJson = JSON.stringify(await (await page.request.get("/api/auth/get-session")).json())
   expect(sessionJson).not.toMatch(/password|hash/i)
   await logoutViaApi(page)
@@ -159,7 +177,8 @@ test("session expiry: an expired session is refused; a deleted session is refuse
   await login(page, U.admin)
   await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/weekly/)
-  const [{ id }] = await owner`select s.id from session s join "user" u on u.id=s.user_id where u.email=${U.admin.email} order by s.created_at desc limit 1`
+  const [{ id }] =
+    await owner`select s.id from session s join "user" u on u.id=s.user_id where u.email=${U.admin.email} order by s.created_at desc limit 1`
   await auth`update session set expires_at = now() - interval '1 minute' where id=${id}`
   await page.goto("/dashboard/weekly")
   await expect(page).toHaveURL(/\/login/)
@@ -212,8 +231,16 @@ test("password and session data are protected in the database", async () => {
 
 test("admin creates manager, two employees and a user to ban (real create-user + User management page)", async ({ page }) => {
   await login(page, U.admin)
-  for (const [who, role] of [[U.manager, "manager"], [U.employee, "employee"], [U.employee2, "employee"], [U.banned, "viewer"]] as const) {
-    const r = await page.request.post("/api/auth/admin/create-user", { data: { email: who.email, password: who.password, name: who.name, role }, headers: { origin: ORIGIN } })
+  for (const [who, role] of [
+    [U.manager, "manager"],
+    [U.employee, "employee"],
+    [U.employee2, "employee"],
+    [U.banned, "viewer"],
+  ] as const) {
+    const r = await page.request.post("/api/auth/admin/create-user", {
+      data: { email: who.email, password: who.password, name: who.name, role },
+      headers: { origin: ORIGIN },
+    })
     expect(r.ok(), `create ${role}`).toBeTruthy()
     // Creating a sign-in does not place the user in a tenant. Members join the administrator's organisation (the real app does this
     // through an invitation); without it they are sent to /onboarding, which would make the role-matrix tests below meaningless.
@@ -240,7 +267,9 @@ test("admin creates manager, two employees and a user to ban (real create-user +
   await expect(page.getByText("Something went wrong")).toHaveCount(0)
 })
 
-test("User management UI under real roles: add, duplicate, role change, password reset, deactivate/activate, last-admin protection, audit", async ({ page }) => {
+test("User management UI under real roles: add, duplicate, role change, password reset, deactivate/activate, last-admin protection, audit", async ({
+  page,
+}) => {
   const ui = { email: "pg-ui-user@example.com", name: "PG UI User", password: PW("ui-first"), next: PW("ui-second") }
   await login(page, U.admin)
   await page.goto("/dashboard/admin/users")
@@ -295,7 +324,8 @@ test("User management UI under real roles: add, duplicate, role change, password
   expect((await owner`select role from "user" where email=${U.admin.email}`)[0].role).toBe("admin")
   // Audit trail written under meptor_app, attributed to the administrator.
   const acts = new Set((await owner`select action from audit_logs where user_email=${U.admin.email}`).map((r) => r.action))
-  for (const a of ["user.create", "user.set_role", "user.reset_password", "user.deactivate", "user.activate"]) expect(acts.has(a), a).toBe(true)
+  for (const a of ["user.create", "user.set_role", "user.reset_password", "user.deactivate", "user.activate"])
+    expect(acts.has(a), a).toBe(true)
   await logoutViaApi(page)
   // New password works; old one does not.
   await page.goto("/login")
@@ -379,7 +409,14 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
         // Next streams the shell first and the redirect() of a denied page arrives right after: wait for it before judging.
         await page.waitForURL(/denied=1|\/login/, { timeout: allowed ? 1500 : 20000 }).catch(() => {})
         const url = new URL(page.url())
-        outcome = url.searchParams.get("denied") === "1" ? "denied" : url.pathname.startsWith("/login") ? "login" : resp && resp.status() >= 500 ? `error-${resp.status()}` : "ok"
+        outcome =
+          url.searchParams.get("denied") === "1"
+            ? "denied"
+            : url.pathname.startsWith("/login")
+              ? "login"
+              : resp && resp.status() >= 500
+                ? `error-${resp.status()}`
+                : "ok"
         if (outcome === "ok") await expect(page.getByText(/Something went wrong|Application error|Internal Server Error/)).toHaveCount(0)
       } catch (e) {
         outcome = `nav-error: ${(e as Error).message.split("\n")[0].slice(0, 80)}`
@@ -396,11 +433,13 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     }
     // Sidebar shows only what the role may open.
     await page.goto(can(role as Role, "reports:view") ? "/" : "/dashboard/business-development")
-    for (const g of NAV) for (const i of g.items) {
-      const link = page.getByRole("link", { name: i.title, exact: true })
-      if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
-      else await expect(link, `${role} must not see ${i.title}`).toHaveCount(0)
-    }
+    for (const g of NAV)
+      for (const i of g.items) {
+        const link = page.getByRole("link", { name: i.title, exact: true })
+        if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role))
+          await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
+        else await expect(link, `${role} must not see ${i.title}`).toHaveCount(0)
+      }
 
     const uuid = "00000000-0000-4000-8000-000000000000"
     const post = (path: string, data: unknown) => page.request.post(path, { data, headers: { origin: ORIGIN } })
@@ -410,9 +449,20 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     api["GET /api/imports/:id/file"] = (await page.request.get(`/api/imports/${uuid}/file`)).status()
     api["GET /api/imports/:id/rejected"] = (await page.request.get(`/api/imports/${uuid}/rejected`)).status()
     api["POST /api/assistant"] = (await post("/api/assistant", { messages: [{ role: "user", content: "Hi" }] })).status()
-    api["POST /api/business-development/companies"] = (await post("/api/business-development/companies", { name: `API-${role} Co (PG)`, email: `api-${role}@example.com` })).status()
-    api["GET /api/business-development/invoices/:id/balance"] = (await page.request.get(`/api/business-development/invoices/${uuid}/balance`)).status()
-    api["POST /api/auth/admin/create-user"] = (await post("/api/auth/admin/create-user", { email: `n-${role}@example.com`, password: "Whatever-password-1", name: "N", role: "viewer" })).status()
+    api["POST /api/business-development/companies"] = (
+      await post("/api/business-development/companies", { name: `API-${role} Co (PG)`, email: `api-${role}@example.com` })
+    ).status()
+    api["GET /api/business-development/invoices/:id/balance"] = (
+      await page.request.get(`/api/business-development/invoices/${uuid}/balance`)
+    ).status()
+    api["POST /api/auth/admin/create-user"] = (
+      await post("/api/auth/admin/create-user", {
+        email: `n-${role}@example.com`,
+        password: "Whatever-password-1",
+        name: "N",
+        role: "viewer",
+      })
+    ).status()
     const ok = (s: number) => s >= 200 && s < 300
     expect(ok(api["GET /api/exports/weekly"])).toBe(can(role as Role, "reports:export"))
     if (!can(role as Role, "reports:export")) expect(api["GET /api/exports/weekly"]).toBe(403)
@@ -433,7 +483,10 @@ test("employee sees only assigned Business Development records (UI and direct UR
   // Admin builds two companies/enquiries, assigned to different employees (company page uses the real user directory).
   await login(page, U.admin)
   const ids: Record<string, string> = {}
-  for (const [label, assignee] of [["RLS Alpha", U.employee], ["RLS Beta", U.employee2]] as const) {
+  for (const [label, assignee] of [
+    ["RLS Alpha", U.employee],
+    ["RLS Beta", U.employee2],
+  ] as const) {
     await page.goto("/dashboard/companies")
     await page.getByLabel("Company name").fill(`${label} Co (PG)`)
     await page.getByLabel("Contact person").fill("Fictional Contact")
@@ -478,7 +531,9 @@ test("employee sees only assigned Business Development records (UI and direct UR
     await page.getByLabel("Outcome", { exact: true }).selectOption({ label: "Interested" })
     await page.getByRole("button", { name: "Save follow-up" }).click()
     await expect
-      .poll(async () => (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${mine}:enquiry`]}`)[0].n, { timeout: 20000 })
+      .poll(async () => (await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${mine}:enquiry`]}`)[0].n, {
+        timeout: 20000,
+      })
       .toBe(1)
     // The other employee's enquiry received nothing.
     expect((await owner`select count(*)::int n from bd_follow_ups where enquiry_id=${ids[`${other}:enquiry`]}`)[0].n).toBe(otherBefore)
@@ -520,7 +575,16 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await login(page, U.manager)
 
   // Employers
-  await importCsv(page, "Employer Leads", ["enquiry_date,employer_name,source,current_stage,external_id", `${d(2)},Fictional Employer One (PG),Google,New Enquiry,PGE1`, `${d(1)},Fictional Employer Two (PG),Google,Contacted,PGE2`].join("\n"), "employers.csv")
+  await importCsv(
+    page,
+    "Employer Leads",
+    [
+      "enquiry_date,employer_name,source,current_stage,external_id",
+      `${d(2)},Fictional Employer One (PG),Google,New Enquiry,PGE1`,
+      `${d(1)},Fictional Employer Two (PG),Google,Contacted,PGE2`,
+    ].join("\n"),
+    "employers.csv",
+  )
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
@@ -529,7 +593,12 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await expect(page.getByText("Fictional Employer One (PG)").filter({ visible: true }).first()).toBeVisible()
 
   // HR services
-  await importCsv(page, "Other HR Services", ["enquiry_date,employer_name,source,current_stage,external_id", `${d(2)},Fictional HR Client (PG),Google,New Enquiry,PGH1`].join("\n"), "hr.csv")
+  await importCsv(
+    page,
+    "Other HR Services",
+    ["enquiry_date,employer_name,source,current_stage,external_id", `${d(2)},Fictional HR Client (PG),Google,New Enquiry,PGH1`].join("\n"),
+    "hr.csv",
+  )
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
@@ -537,7 +606,16 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await expect(page.getByText("Fictional HR Client (PG)").filter({ visible: true }).first()).toBeVisible()
 
   // Income (one valid row, one rejected row with a negative amount) -> rejected-rows download
-  await importCsv(page, "Income & Payments", ["external_id,income_date,income_type,status,amount,currency", `PGI1,${d(1)},employer,invoiced,25000,INR`, `PGI2,${d(1)},employer,invoiced,-5,INR`].join("\n"), "income.csv")
+  await importCsv(
+    page,
+    "Income & Payments",
+    [
+      "external_id,income_date,income_type,status,amount,currency",
+      `PGI1,${d(1)},employer,invoiced,25000,INR`,
+      `PGI2,${d(1)},employer,invoiced,-5,INR`,
+    ].join("\n"),
+    "income.csv",
+  )
   const dl = page.getByRole("button", { name: /Download rows with errors/ })
   await expect(dl).toBeVisible()
   const rej = await page.request.get((await dl.getAttribute("href"))!)
@@ -548,7 +626,12 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
 
   // Targets via import, and via the Set target dialog
-  await importCsv(page, "Targets", ["period_start,income_type,target_amount,currency", `${dmy(today.slice(0, 8) + "01")},all,100000,INR`].join("\n"), "targets.csv")
+  await importCsv(
+    page,
+    "Targets",
+    ["period_start,income_type,target_amount,currency", `${dmy(today.slice(0, 8) + "01")},all,100000,INR`].join("\n"),
+    "targets.csv",
+  )
   await page.getByRole("button", { name: "Save to MIS…" }).click()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
@@ -558,7 +641,12 @@ test("legacy modules as Manager: employers, HR services, income, targets, import
   await page.locator("#ps").fill(today.slice(0, 8) + "01")
   await page.locator("#amt").fill("123456")
   await page.getByRole("button", { name: "Save target" }).click()
-  await expect(page.getByText(/1,23,456|123,456/).filter({ visible: true }).first()).toBeVisible()
+  await expect(
+    page
+      .getByText(/1,23,456|123,456/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible()
 
   // Import history shows uploader names (user table read under signed-in context) and the rejected-rows count.
   await page.goto("/dashboard/imports/history")
@@ -594,7 +682,15 @@ test("legacy modules: viewer reads reports, cannot import/target; employee canno
   await logoutViaApi(page)
 
   await login(page, U.employee)
-  for (const p of ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/income", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/imports/history"]) {
+  for (const p of [
+    "/dashboard/candidates",
+    "/dashboard/employers",
+    "/dashboard/hr-services",
+    "/dashboard/income",
+    "/dashboard/weekly",
+    "/dashboard/monthly",
+    "/dashboard/imports/history",
+  ]) {
     await page.goto(p)
     await expect(page, p).toHaveURL(/denied=1/)
   }
@@ -602,11 +698,13 @@ test("legacy modules: viewer reads reports, cannot import/target; employee canno
 })
 
 test("recruitment tables return no rows to meptor_app without a verified user context", async () => {
-  const r = await app`select (select count(*)::int from leads) leads, (select count(*)::int from hr_service_leads) hr, (select count(*)::int from income_entries) income, (select count(*)::int from targets) targets`
+  const r =
+    await app`select (select count(*)::int from leads) leads, (select count(*)::int from hr_service_leads) hr, (select count(*)::int from income_entries) income, (select count(*)::int from targets) targets`
   results.recruitmentHiddenFromRuntimeRoleWithoutContext = r[0]
   expect(r[0]).toEqual({ leads: 0, hr: 0, income: 0, targets: 0 })
   // Auth tables and BD data remain hidden from the shared runtime role too.
-  const bd = await app`select (select count(*)::int from bd_companies) c, (select count(*)::int from "user") u, (select count(*)::int from session) s`
+  const bd =
+    await app`select (select count(*)::int from bd_companies) c, (select count(*)::int from "user") u, (select count(*)::int from session) s`
   expect(bd[0]).toMatchObject({ c: 0, u: 0, s: 0 })
 })
 
@@ -628,7 +726,10 @@ test("financial append-only protection holds through the real role", async () =>
 test("onboarding: a signed-in user without an organisation is redirected, can create one, and cannot loop", async ({ page }) => {
   const newcomer = { email: "pg-newcomer@example.com", password: PW("newcomer"), name: "PG Newcomer" }
   await login(page, U.admin)
-  const made = await page.request.post("/api/auth/admin/create-user", { data: { ...newcomer, role: "viewer" }, headers: { origin: ORIGIN } })
+  const made = await page.request.post("/api/auth/admin/create-user", {
+    data: { ...newcomer, role: "viewer" },
+    headers: { origin: ORIGIN },
+  })
   expect(made.ok(), "create newcomer").toBeTruthy()
   await logoutViaApi(page)
   await login(page, newcomer)
@@ -650,7 +751,8 @@ test("onboarding: a signed-in user without an organisation is redirected, can cr
   // With an organisation, onboarding bounces back to the dashboard (no loop) and the user owns the new organisation with defaults.
   await page.goto("/dashboard/onboarding")
   await expect(page).toHaveURL(/\/$/)
-  const rows = await owner`select om.role, (select count(*)::int from stage_definitions s where s.organisation_id = om.organisation_id) as stages
+  const rows =
+    await owner`select om.role, (select count(*)::int from stage_definitions s where s.organisation_id = om.organisation_id) as stages
     from organisation_members om join "user" u on u.id = om.user_id where u.email = ${newcomer.email}`
   expect(rows).toHaveLength(1)
   expect(rows[0].role).toBe("owner")

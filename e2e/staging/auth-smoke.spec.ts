@@ -24,6 +24,7 @@ test("staging admin authentication smoke", async ({ page, context }) => {
 
   const sessionResponse = await context.request.get("/api/auth/get-session")
   if (!sessionResponse.ok()) throw new Error(`Staging session lookup failed: HTTP ${sessionResponse.status()}.`)
-  const session = await sessionResponse.json().catch(() => null) as { user?: { email?: string; role?: string } } | null
-  if (session?.user?.email !== email || session.user.role !== "admin") throw new Error("Staging session does not match the configured admin test account.")
+  const session = (await sessionResponse.json().catch(() => null)) as { user?: { email?: string; role?: string } } | null
+  if (session?.user?.email !== email || session.user.role !== "admin")
+    throw new Error("Staging session does not match the configured admin test account.")
 })

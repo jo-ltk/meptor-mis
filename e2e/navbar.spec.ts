@@ -1,40 +1,17 @@
 import { expect, test, type Page } from "@playwright/test"
+import { FIRST_ADMIN, signInAsFirstAdmin } from "./first-admin"
 
 // Global top navbar (src/components/app-navbar.tsx): breadcrumb, search palette, + New, recent pages, theme, account.
-// Creates the first admin when this file runs on its own (mis.spec.ts normally does that first).
+// Uses the shared first admin (e2e/first-admin.ts): creates it if this file runs first, otherwise signs in.
 test.describe.configure({ mode: "serial" })
 
-const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { email: "e2e-admin@example.com", password: "E2E-admin-password-123" }
+let ADMIN = { ...FIRST_ADMIN }
 const SHOTS = process.env.NAVBAR_SHOTS // optional folder for review screenshots
 
 async function ensureAdmin(page: Page) {
-  await page.goto("/setup")
-  if (!(await page.locator("#token").isVisible().catch(() => false))) {
-    // Setup already done (by an earlier test in this file): each test gets a fresh
-    // browser context, so sign in explicitly or /dashboard redirects to /login.
-    const res = await page.request.post("/api/auth/sign-in/email", { data: { email: ADMIN.email, password: ADMIN.password }, headers: { origin: new URL(page.url()).origin } })
-    if (!res.ok()) throw new Error(`sign-in as first admin failed: ${res.status()}`)
-    return
-  }
-  await page.fill("#token", SETUP_TOKEN)
-  await page.fill("#name", "E2E Admin")
-  await page.fill("#email", ADMIN.email)
-  await page.fill("#password", ADMIN.password)
-  await page.fill("#confirm", ADMIN.password)
-  await page.click("button[type=submit]")
-  await expect(page.getByText("Administrator created")).toBeVisible()
-  if (await page.locator("#token").isVisible().catch(() => false)) {
-    await page.fill("#token", SETUP_TOKEN)
-    await page.fill("#name", "E2E Admin")
-    await page.fill("#email", ADMIN.email)
-    await page.fill("#password", ADMIN.password)
-    await page.fill("#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await login(page)
-  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible({ timeout: 30_000 })
+  ADMIN = await signInAsFirstAdmin(page)
+  await page.goto("/dashboard")
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/, level: 1 })).toBeVisible({ timeout: 30_000 })
 }
 
 async function login(page: Page) {
@@ -119,7 +96,8 @@ test("+ New menu starts records from anywhere", async ({ page }) => {
   await page.goto("/dashboard/weekly")
   await navbar(page).getByRole("button", { name: "Create new" }).click()
   const menu = page.getByRole("menu")
-  for (const name of [/Candidate lead/, /Employer lead/, /Upload Excel/, /Company/, /Payment received/]) await expect(menu.getByRole("menuitem", { name })).toBeVisible()
+  for (const name of [/Candidate lead/, /Employer lead/, /Upload Excel/, /Company/, /Payment received/])
+    await expect(menu.getByRole("menuitem", { name })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/new-menu.png` })
   await menu.getByRole("menuitem", { name: /Employer lead/ }).click()
   await page.waitForURL(/\/leads\/new\?type=employer/)
@@ -172,11 +150,15 @@ test("theme toggle and profile menu", async ({ page }) => {
 
 test("phone and tablet keep every control reachable", async ({ page }) => {
   await login(page)
-  for (const size of [{ width: 390, height: 844 }, { width: 820, height: 1100 }]) {
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 820, height: 1100 },
+  ]) {
     await page.setViewportSize(size)
     await page.goto("/dashboard/weekly")
     const bar = navbar(page)
-    for (const name of ["Search and quick actions", "Create new", "Toggle dark mode", "Account menu"]) await expect(bar.getByRole("button", { name })).toBeVisible()
+    for (const name of ["Search and quick actions", "Create new", "Toggle dark mode", "Account menu"])
+      await expect(bar.getByRole("button", { name })).toBeVisible()
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/bar-${size.width}.png` })
   }
   await page.setViewportSize({ width: 390, height: 844 })

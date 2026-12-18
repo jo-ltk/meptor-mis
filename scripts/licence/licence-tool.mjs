@@ -14,7 +14,10 @@ import { join } from "node:path"
 
 const [cmd, ...rest] = process.argv.slice(2)
 const flags = Object.fromEntries(rest.filter((a) => a.startsWith("--")).map((a) => [a.slice(2), rest[rest.indexOf(a) + 1]]))
-const die = (m) => { console.error(m); process.exit(1) }
+const die = (m) => {
+  console.error(m)
+  process.exit(1)
+}
 const b64 = (b) => Buffer.from(b).toString("base64url")
 const EDITIONS = ["starter", "professional", "enterprise"]
 const FEATURES = ["recruitment", "hr-services", "business-development", "dashboard-customization"]
@@ -30,8 +33,12 @@ if (cmd === "keygen") {
   writeFileSync(join(dir, "licence-public.pem"), publicKey.export({ type: "spki", format: "pem" }))
   console.log(`Wrote ${priv} (secret) and licence-public.pem (deploy as LICENCE_PUBLIC_KEY).`)
 } else if (cmd === "issue") {
-  if (!flags.key || !flags.org || !flags.customer || !flags.edition) die("Usage: issue --key <private.pem> --org <uuid> --customer <name> --edition <starter|professional|enterprise> [--features a,b] [--max-users n] [--expires YYYY-MM-DD]")
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(flags.org)) die("--org must be the organisation UUID shown on the customer's Licence page.")
+  if (!flags.key || !flags.org || !flags.customer || !flags.edition)
+    die(
+      "Usage: issue --key <private.pem> --org <uuid> --customer <name> --edition <starter|professional|enterprise> [--features a,b] [--max-users n] [--expires YYYY-MM-DD]",
+    )
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(flags.org))
+    die("--org must be the organisation UUID shown on the customer's Licence page.")
   if (!EDITIONS.includes(flags.edition)) die(`--edition must be one of ${EDITIONS.join(", ")}`)
   const features = flags.features ? flags.features.split(",").map((f) => f.trim()) : null
   if (features?.some((f) => !FEATURES.includes(f))) die(`--features must be from ${FEATURES.join(", ")}`)
@@ -43,8 +50,20 @@ if (cmd === "keygen") {
     if (Number.isNaN(d.getTime())) die("--expires must be YYYY-MM-DD.")
     expiresAt = Math.floor(d.getTime() / 1000)
   }
-  const ref = "MEP-" + Array.from({ length: 3 }, () => Array.from(randomBytes(4), (b) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b % 31]).join("")).join("-")
-  const payload = { v: 1, ref, org: flags.org.toLowerCase(), customer: flags.customer, edition: flags.edition, features, maxUsers, issuedAt: Math.floor(Date.now() / 1000), expiresAt }
+  const ref =
+    "MEP-" +
+    Array.from({ length: 3 }, () => Array.from(randomBytes(4), (b) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b % 31]).join("")).join("-")
+  const payload = {
+    v: 1,
+    ref,
+    org: flags.org.toLowerCase(),
+    customer: flags.customer,
+    edition: flags.edition,
+    features,
+    maxUsers,
+    issuedAt: Math.floor(Date.now() / 1000),
+    expiresAt,
+  }
   const body = `MEPLIC1.${b64(JSON.stringify(payload))}`
   const sig = sign(null, Buffer.from(body), createPrivateKey(readFileSync(flags.key)))
   console.log(`${body}.${b64(sig)}`)

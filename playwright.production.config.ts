@@ -9,14 +9,19 @@ if (process.env.STAGING_BASE_URL || process.env.STAGING_ALLOWED_HOSTS) {
   throw new Error("Production-targeted Playwright config is disabled in staging environments.")
 }
 if (process.env.ENABLE_PRODUCTION_QA !== "I_ACKNOWLEDGE_THIS_TARGETS_PRODUCTION") {
-  throw new Error("Production-targeted Playwright config is disabled unless explicitly acknowledged; use playwright.staging.config.ts for staging.")
+  throw new Error(
+    "Production-targeted Playwright config is disabled unless explicitly acknowledged; use playwright.staging.config.ts for staging.",
+  )
 }
 
 const productionUrl = "https://meptor-mis.vercel.app"
 const credentialFile = "C:/Users/joelt/meptor-secrets/qa-login.env"
 const projectRoot = resolve(process.cwd())
 const relCredentialPath = relative(projectRoot, credentialFile)
-const credentialPathIsOutsideRepo = isAbsolute(relCredentialPath) || relCredentialPath === ".." || relCredentialPath.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`)
+const credentialPathIsOutsideRepo =
+  isAbsolute(relCredentialPath) ||
+  relCredentialPath === ".." ||
+  relCredentialPath.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`)
 
 if (!credentialPathIsOutsideRepo) {
   throw new Error("Production QA credential file must be outside the repository.")
@@ -40,9 +45,7 @@ for (const line of readFileSync(credentialFile, "utf8").split(/\r?\n/)) {
 if ([...expectedNames].some((name) => !parsedCredentials[name])) {
   throw new Error("Production QA credential file is missing one or more required variables; values are withheld.")
 }
-const normalizedQaBaseUrl = parsedCredentials.QA_BASE_URL
-  .replace(/^https\\:/, "https:")
-  .replace(/[\\/]+$/, "")
+const normalizedQaBaseUrl = parsedCredentials.QA_BASE_URL.replace(/^https\\:/, "https:").replace(/[\\/]+$/, "")
 if (normalizedQaBaseUrl !== productionUrl) {
   throw new Error("QA_BASE_URL must exactly match the configured production URL; no test was run.")
 }

@@ -36,8 +36,9 @@
     "storage:check": "tsx scripts/check-storage.ts",
     "storage:backup": "tsx scripts/backup-storage.ts",
     "storage:inventory": "tsx --env-file-if-exists=.env.local scripts/storage-inventory.ts",
-    "format": "prettier --write src tests scripts docs",
-    "format:check": "prettier --check src tests scripts docs"
+    "format": "prettier --write src tests scripts e2e docs/CI-POSTGRES-E2E.md docs/STRICT-TYPESCRIPT.md docs/OPERATIONS-RHYTHM.md docs/STAFF-TEST-CHECKLIST.md docs/USER-MANUAL.md README.md CLAUDE.md AGENTS.md \"*.json\" \"*.ts\" \"*.mjs\" .github",
+    "format:check": "prettier --check src tests scripts e2e docs/CI-POSTGRES-E2E.md docs/STRICT-TYPESCRIPT.md docs/OPERATIONS-RHYTHM.md docs/STAFF-TEST-CHECKLIST.md docs/USER-MANUAL.md README.md CLAUDE.md AGENTS.md \"*.json\" \"*.ts\" \"*.mjs\" .github",
+    "typecheck:strict": "tsc -p tsconfig.strict.json"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

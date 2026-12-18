@@ -15,7 +15,9 @@ const DIST = process.env.MIS_PG_DIST_DIR || ".next-qa50"
 let manifest: Record<string, string> | null = null
 export function actionId(name: string): string {
   if (!manifest) {
-    const m = JSON.parse(fs.readFileSync(path.resolve(DIST, "server/server-reference-manifest.json"), "utf8")) as { node: Record<string, { exportedName?: string }> }
+    const m = JSON.parse(fs.readFileSync(path.resolve(DIST, "server/server-reference-manifest.json"), "utf8")) as {
+      node: Record<string, { exportedName?: string }>
+    }
     manifest = {}
     for (const [id, v] of Object.entries(m.node)) if (v.exportedName) manifest[v.exportedName] ??= id
   }
@@ -93,7 +95,9 @@ async function post(name: string, page: string, cookie: string | null, body: Bod
 
 // React's own reply encoder (the one Next.js ships), so arguments are encoded exactly as the browser encodes them.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { encodeReply } = require("next/dist/compiled/react-server-dom-turbopack/client.edge") as { encodeReply: (v: unknown[]) => Promise<string | FormData> }
+const { encodeReply } = require("next/dist/compiled/react-server-dom-turbopack/client.edge") as {
+  encodeReply: (v: unknown[]) => Promise<string | FormData>
+}
 
 async function encoded(args: unknown[]) {
   const body = await encodeReply(args)
@@ -116,7 +120,11 @@ export async function callFormAction(name: string, fields: Record<string, string
 
 export async function get(pathname: string, cookie: string | null, init: RequestInit = {}) {
   const t0 = performance.now()
-  const r = await fetch(`${ORIGIN}${pathname}`, { ...init, headers: { ...(init.headers ?? {}), ...(cookie ? { cookie } : {}), origin: ORIGIN }, redirect: "manual" })
+  const r = await fetch(`${ORIGIN}${pathname}`, {
+    ...init,
+    headers: { ...(init.headers ?? {}), ...(cookie ? { cookie } : {}), origin: ORIGIN },
+    redirect: "manual",
+  })
   const buf = Buffer.from(await r.arrayBuffer())
   return { status: r.status, ms: performance.now() - t0, headers: r.headers, body: buf }
 }

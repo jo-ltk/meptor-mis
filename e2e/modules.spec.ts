@@ -1,5 +1,6 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
+import { signInAsFirstAdmin } from "./first-admin"
 
 /** The app not-found page (src/app/(app)/dashboard/not-found.tsx): its h1 is the only reliable sign; "404" is in a paragraph. */
 const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page doesn.t exist/i, level: 1 })
@@ -9,36 +10,11 @@ const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page 
  * database). Viewports are resized, not device-emulated: they check layout and overflow, not touch hardware or iOS rendering.
  * Screenshots go to MODULES_SHOTS (default test-results/modules).
  */
-const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { name: "Modules Admin", email: "e2e-modules-admin@example.com", password: "E2E-modules-password-123" }
 const SHOTS = process.env.MODULES_SHOTS || path.join("test-results", "modules")
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
 
-async function fillStable(page: Page, selector: string, value: string) {
-  await expect(async () => {
-    await page.fill(selector, value)
-    await expect(page.locator(selector)).toHaveValue(value, { timeout: 2_000 })
-  }).toPass({ timeout: 30_000 })
-}
-
 async function signIn(page: Page) {
-  await page.goto("/setup")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  if (await page.locator("#token").count()) {
-    await fillStable(page, "#token", SETUP_TOKEN)
-    await fillStable(page, "#name", ADMIN.name)
-    await fillStable(page, "#email", ADMIN.email)
-    await fillStable(page, "#password", ADMIN.password)
-    await fillStable(page, "#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await page.goto("/login")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  await fillStable(page, "#email", ADMIN.email)
-  await fillStable(page, "#password", ADMIN.password)
-  await page.click("button[type=submit]")
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
+  await signInAsFirstAdmin(page)
 }
 
 /** The ui-sdk alert dialog remounts its content during its enter animation on this slow host, so Playwright's
@@ -50,7 +26,8 @@ async function confirmTurnOff(page: Page) {
 }
 
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-const sidebarLink = (page: Page, name: string) => page.locator("[data-sidebar=sidebar], [data-slot=sidebar]").getByRole("link", { name, exact: true })
+const sidebarLink = (page: Page, name: string) =>
+  page.locator("[data-sidebar=sidebar], [data-slot=sidebar]").getByRole("link", { name, exact: true })
 
 test.describe.configure({ mode: "serial" })
 
@@ -138,7 +115,13 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await rec.click()
   await confirmTurnOff(page)
   await expect(page.getByText("Recruitment turned off.")).toBeVisible()
-  for (const p of ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/candidates/new", "/dashboard/leads/new?type=employer"]) {
+  for (const p of [
+    "/dashboard/candidates",
+    "/dashboard/employers",
+    "/dashboard/hr-services",
+    "/dashboard/candidates/new",
+    "/dashboard/leads/new?type=employer",
+  ]) {
     await page.goto(p)
     await expect(notFoundHeading(page), p).toBeVisible()
   }

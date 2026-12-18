@@ -24,20 +24,40 @@ test("candidate form: messages appear before Save", async ({ page }) => {
   await expect(phone).toHaveValue("123")
 
   // 3. short phone -> live message after a pause
-  await expect(page.locator("main").getByText(/Enter a valid phone number/).first()).toBeVisible({ timeout: 3000 })
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Enter a valid phone number/)
+      .first(),
+  ).toBeVisible({ timeout: 3000 })
 
   // 4. bad email -> message after typing, before leaving
   const email = page.locator('input[name="email"]')
   await email.pressSequentially("abc")
-  await expect(page.locator("main").getByText(/Enter a valid email address/).first()).toBeVisible({ timeout: 3000 })
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Enter a valid email address/)
+      .first(),
+  ).toBeVisible({ timeout: 3000 })
   await email.fill("a@b.co")
-  await expect(page.locator("main").getByText(/Enter a valid email address/).first()).toHaveCount(0, { timeout: 3000 })
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Enter a valid email address/)
+      .first(),
+  ).toHaveCount(0, { timeout: 3000 })
 
   // 5. required dropdown skipped -> message after opening and closing it
   const source = page.getByRole("combobox", { name: /Lead source/ })
   await source.click()
   await page.keyboard.press("Escape")
-  await expect(page.locator("main").getByText(/Choose where this candidate came from/).first()).toBeVisible()
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Choose where this candidate came from/)
+      .first(),
+  ).toBeVisible()
 
   // 6. Save with problems: stays on the page, no network redirect
   await page.getByRole("button", { name: "Save candidate" }).click()
@@ -68,9 +88,19 @@ test("company form: required name and phone/email messages before Save", async (
   await waitForHydration(page, 'input[name="name"]')
   await name.click()
   await page.keyboard.press("Tab")
-  await expect(page.locator("main").getByText(/Company name is required/).first()).toBeVisible({ timeout: 10_000 })
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Company name is required/)
+      .first(),
+  ).toBeVisible({ timeout: 10_000 })
   await page.locator('input[name="email"]').first().pressSequentially("nope")
-  await expect(page.locator("main").getByText(/Enter a valid email address/).first()).toBeVisible({ timeout: 3000 })
+  await expect(
+    page
+      .locator("main")
+      .getByText(/Enter a valid email address/)
+      .first(),
+  ).toBeVisible({ timeout: 3000 })
   await page.screenshot({ path: "test-results/company-validation.png", fullPage: true })
 })
 

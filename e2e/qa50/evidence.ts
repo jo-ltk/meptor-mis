@@ -3,7 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { ensureVerified, ownerClient } from "../../tests/pg/env"
 
-export const OUT = path.resolve("artifacts/qa50")
+export const OUT = path.resolve("test-results/qa50")
 export const SCREENS = path.join(OUT, "screens")
 fs.mkdirSync(SCREENS, { recursive: true })
 fs.mkdirSync(path.join(OUT, "results"), { recursive: true })

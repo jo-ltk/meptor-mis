@@ -1,12 +1,12 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
+import { FIRST_ADMIN, signInAsFirstAdmin } from "./first-admin"
 
 /**
  * Browser verification of Phase 4 (team, invitations, roles, organisation switching) on the isolated e2e profile (throw-away PGlite
  * database). Viewports are resized, not device-emulated. Screenshots go to TEAM_SHOTS (default test-results/team).
  */
-const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { name: "Team Admin", email: "e2e-team-admin@example.com", password: "E2E-team-password-123" }
+let ADMIN = { ...FIRST_ADMIN }
 const SHOTS = process.env.TEAM_SHOTS || path.join("test-results", "team")
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
 
@@ -18,30 +18,18 @@ async function fillStable(page: Page, selector: string, value: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/setup")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  if (await page.locator("#token").count()) {
-    await fillStable(page, "#token", SETUP_TOKEN)
-    await fillStable(page, "#name", ADMIN.name)
-    await fillStable(page, "#email", ADMIN.email)
-    await fillStable(page, "#password", ADMIN.password)
-    await fillStable(page, "#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await page.goto("/login")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  await fillStable(page, "#email", ADMIN.email)
-  await fillStable(page, "#password", ADMIN.password)
-  await page.click("button[type=submit]")
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
+  ADMIN = await signInAsFirstAdmin(page)
 }
 
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const api = (page: Page, url: string, method = "GET", body?: unknown) =>
   page.evaluate(
     async ([u, m, b]) => {
-      const res = await fetch(u as string, { method: m as string, headers: b ? { "Content-Type": "application/json" } : undefined, body: b ? JSON.stringify(b) : undefined })
+      const res = await fetch(u as string, {
+        method: m as string,
+        headers: b ? { "Content-Type": "application/json" } : undefined,
+        body: b ? JSON.stringify(b) : undefined,
+      })
       return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> }
     },
     [url, method, body] as const,

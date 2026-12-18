@@ -1,25 +1,26 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import { defineConfig, globalIgnores } from "eslint/config"
+import nextVitals from "eslint-config-next/core-web-vitals"
+import nextTs from "eslint-config-next/typescript"
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // UI SDK only: files already migrated to src/components/sdk must not import shadcn parts again.
-  // Add files here as each redesign phase migrates them; once every file is listed, apply it to src/**.
+  // shadcn/ui only: files already migrated off the beta @ui-sdk must not import it again.
+  // Add files here as each remaining @ui-sdk usage migrates; once every file is listed, apply it to src/**.
+  // src/components/sdk/link-tabs.tsx is the one sdk wrapper still on @ui-sdk (tabs), so it is excluded.
   {
     files: [
       "src/components/sdk/**",
-      "src/components/report-actions.tsx",
       "src/components/data-freshness.tsx",
       "src/components/empty-state.tsx",
-      "src/components/business-development/mis-block.tsx",
       "src/app/(app)/dashboard/weekly/**",
+      "src/app/(app)/dashboard/follow-ups/**",
     ],
+    ignores: ["src/components/sdk/link-tabs.tsx"],
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: ["@/components/ui/*"], message: "Use the ui-sdk based components in @/components/sdk instead of shadcn/ui." }] },
+        { patterns: [{ regex: "^@ui-sdk/", message: "Use the shadcn/ui components in @/components/ui instead of the beta @ui-sdk." }] },
       ],
     },
   },
@@ -42,6 +43,6 @@ const eslintConfig = defineConfig([
     "test-results/**",
     "playwright-report/**",
   ]),
-]);
+])
 
-export default eslintConfig;
+export default eslintConfig

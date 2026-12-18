@@ -24,14 +24,18 @@ async function main() {
   try {
     await db.begin(async (tx) => {
       const where = tx`(external_id like ${`${RUN_ID}-%`} or position(${TAG} in coalesce(notes, '')) > 0 or lower(coalesce(email, '')) like ${`%@${DOMAIN}`})`
-      const leads = await tx`select id, lead_type, name, external_id, archived_at is not null as archived from leads where ${where} order by external_id nulls last, name`
+      const leads =
+        await tx`select id, lead_type, name, external_id, archived_at is not null as archived from leads where ${where} order by external_id nulls last, name`
       const unrelated = await tx`select count(*)::int n from leads where not ${where}`
       const batches = await tx`select id, original_filename, status from import_batches where original_filename like 'QA50-%'`
       const audits = await tx`select count(*)::int n from audit_logs where entity_id in ${tx(leads.map((l) => String(l.id)).concat(["-"]))}`
       const qaUsers = await tx`select id, email from "user" where email like ${`%@${DOMAIN}`}`
-      console.log(`Selected ${leads.length} test leads (${leads.filter((l) => l.archived).length} archived), ${batches.length} import batches, ${qaUsers.length} QA users.`)
+      console.log(
+        `Selected ${leads.length} test leads (${leads.filter((l) => l.archived).length} archived), ${batches.length} import batches, ${qaUsers.length} QA users.`,
+      )
       console.log(`Untouched: ${unrelated[0].n} unrelated leads; ${audits[0].n} audit entries about the test leads are kept as evidence.`)
-      for (const l of leads) console.log(`  ${l.external_id ?? "(no CRM ID)"}  ${String(l.name).slice(0, 60)}${l.archived ? "  [archived]" : ""}`)
+      for (const l of leads)
+        console.log(`  ${l.external_id ?? "(no CRM ID)"}  ${String(l.name).slice(0, 60)}${l.archived ? "  [archived]" : ""}`)
       if (!apply) {
         console.log("\nDry run - nothing changed. Re-run with --apply to delete.")
         return
@@ -45,7 +49,9 @@ async function main() {
       const auditAfter = (await tx`select count(*)::int n from audit_logs`)[0].n
       if (del.count !== leads.length || left !== 0 || unrelatedAfter !== unrelated[0].n || auditAfter !== auditBefore)
         throw new Error("Cleanup verification failed - rolled back, nothing was deleted.")
-      console.log(`\nDeleted ${del.count} test leads and ${batches.length} import batches${users ? ` and ${qaUsers.length} QA users` : ""}. Unrelated leads: ${unrelatedAfter} (unchanged). Audit entries: ${auditAfter} (unchanged).`)
+      console.log(
+        `\nDeleted ${del.count} test leads and ${batches.length} import batches${users ? ` and ${qaUsers.length} QA users` : ""}. Unrelated leads: ${unrelatedAfter} (unchanged). Audit entries: ${auditAfter} (unchanged).`,
+      )
     })
   } finally {
     await db.end()

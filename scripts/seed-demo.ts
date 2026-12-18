@@ -59,20 +59,73 @@ function rnd() {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1))
-const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]
+const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]
 const chance = (p: number) => rnd() < p
 
-const FIRST = ["Aarav", "Diya", "Kiran", "Meera", "Rahul", "Sneha", "Arjun", "Fathima", "Joseph", "Lakshmi", "Nikhil", "Priya", "Rohan", "Sara", "Vivek", "Anjali", "Faisal", "Gautam", "Hari", "Irene"]
+const FIRST = [
+  "Aarav",
+  "Diya",
+  "Kiran",
+  "Meera",
+  "Rahul",
+  "Sneha",
+  "Arjun",
+  "Fathima",
+  "Joseph",
+  "Lakshmi",
+  "Nikhil",
+  "Priya",
+  "Rohan",
+  "Sara",
+  "Vivek",
+  "Anjali",
+  "Faisal",
+  "Gautam",
+  "Hari",
+  "Irene",
+]
 const LAST = ["Nair", "Menon", "Pillai", "Kumar", "Thomas", "Varghese", "Iyer", "Das", "Rao", "Khan", "George", "Mathew"]
-const ROLES = ["Staff Nurse", "Accountant", "Sales Executive", "Electrician", "Software Developer", "HR Executive", "Driver", "Warehouse Assistant", "Receptionist", "Civil Engineer"]
+const ROLES = [
+  "Staff Nurse",
+  "Accountant",
+  "Sales Executive",
+  "Electrician",
+  "Software Developer",
+  "HR Executive",
+  "Driver",
+  "Warehouse Assistant",
+  "Receptionist",
+  "Civil Engineer",
+]
 const PLACES = ["Kochi", "Thiruvananthapuram", "Kozhikode", "Thrissur", "Bengaluru", "Dubai", "Abu Dhabi", "Chennai"]
 const OWNERS = ["Demo Recruiter A", "Demo Recruiter B", "Demo Recruiter C", "Demo Consultant D"]
 const SOURCES = ["Google Ads", "Google Ads", "Meta Ads", "Facebook", "Instagram", "Website", "Referral"]
-const COMPANY = ["Harbour", "Spice Coast", "Lakeview", "Malabar", "Greenleaf", "Coastal", "Sunrise", "Westgate", "Bluewave", "Summit", "Palm Grove", "Riverside"]
+const COMPANY = [
+  "Harbour",
+  "Spice Coast",
+  "Lakeview",
+  "Malabar",
+  "Greenleaf",
+  "Coastal",
+  "Sunrise",
+  "Westgate",
+  "Bluewave",
+  "Summit",
+  "Palm Grove",
+  "Riverside",
+]
 const COMPANY_KIND = ["Hospitals", "Traders", "Logistics", "Builders", "Retail", "Foods", "Tech Solutions", "Engineering"]
 
 type Path = { key: string; date: ISODate }[]
-type SimLead = { type: LeadType; id: string; enquiry: ISODate; path: Path; exportsDates: boolean; data: Record<string, unknown>; reason: string | null }
+type SimLead = {
+  type: LeadType
+  id: string
+  enquiry: ISODate
+  path: Path
+  exportsDates: boolean
+  data: Record<string, unknown>
+  reason: string | null
+}
 
 function simulatePath(type: LeadType, enquiry: ISODate, end: ISODate): { path: Path; reason: string | null } {
   const pipeline = DEFAULT_STAGES[type].filter((x) => x.category === "open" || x.category === "won").map((x) => x.key)
@@ -137,15 +190,29 @@ async function importFile(type: DataType, rows: Record<string, unknown>[], asOf:
     reportingDate: asOf,
     userId,
   })
-  const res = await commitBatch(getDb(), { batchId: staged.batchId, userId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
-  console.log(`  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`)
+  const res = await commitBatch(getDb(), {
+    batchId: staged.batchId,
+    userId,
+    includeRowIds: [],
+    applyUpdates: true,
+    acknowledgeDuplicateFile: true,
+  })
+  console.log(
+    `  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`,
+  )
 }
 
 async function main() {
   await ensureDatabase()
   const db = getDb()
-  const [{ live }] = await db.select({ live: sql<number>`count(*)::int` }).from(s.leads).where(sql`${s.leads.isDemo} = false`)
-  const [{ liveIncome }] = await db.select({ liveIncome: sql<number>`count(*)::int` }).from(s.incomeEntries).where(sql`${s.incomeEntries.isDemo} = false`)
+  const [{ live }] = await db
+    .select({ live: sql<number>`count(*)::int` })
+    .from(s.leads)
+    .where(sql`${s.leads.isDemo} = false`)
+  const [{ liveIncome }] = await db
+    .select({ liveIncome: sql<number>`count(*)::int` })
+    .from(s.incomeEntries)
+    .where(sql`${s.incomeEntries.isDemo} = false`)
   if (live || liveIncome) {
     console.error("Refusing: this database contains non-demo records. Demo data must live in its own database.")
     process.exit(1)
@@ -162,9 +229,15 @@ async function main() {
   const users: Record<string, string> = {}
   for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     const email = `demo-${role}@example.com`
-    const [u] = await db.select().from(s.user).where(sql`${s.user.email} = ${email}`)
+    const [u] = await db
+      .select()
+      .from(s.user)
+      .where(sql`${s.user.email} = ${email}`)
     if (u) users[role] = u.id
-    else users[role] = (await getAuth().api.createUser({ body: { email, password, name: `Demo ${role[0].toUpperCase() + role.slice(1)} (DEMO)`, role } })).user.id
+    else
+      users[role] = (
+        await getAuth().api.createUser({ body: { email, password, name: `Demo ${role[0].toUpperCase() + role.slice(1)} (DEMO)`, role } })
+      ).user.id
   }
   const importer = users.manager
 
@@ -226,7 +299,15 @@ async function main() {
       notes: "Synthetic DEMO record",
     }
     if (l.type === "candidate")
-      return { ...base, candidate_name: l.data.name, job_role: l.data.job_role, cv_shared_date: d("cv_shared"), interview_date: d("interview"), selection_date: d("selected"), joining_date: d("joined") }
+      return {
+        ...base,
+        candidate_name: l.data.name,
+        job_role: l.data.job_role,
+        cv_shared_date: d("cv_shared"),
+        interview_date: d("interview"),
+        selection_date: d("selected"),
+        joining_date: d("joined"),
+      }
     if (l.type === "employer")
       return {
         ...base,
@@ -250,7 +331,8 @@ async function main() {
       proposal_date: d("proposal_sent"),
       agreement_date: d("agreement_signed"),
       follow_up_date: closed ? null : fmt(addDays(asOf, int(-10, 14))),
-      conversion_status: st.key === "converted" ? "Converted" : st.key === "not_converted" || st.key === "lost" ? "Not Converted" : "Pending",
+      conversion_status:
+        st.key === "converted" ? "Converted" : st.key === "not_converted" || st.key === "lost" ? "Not Converted" : "Pending",
     }
   }
 
@@ -261,7 +343,11 @@ async function main() {
         .filter((l) => l.type === type)
         .map((l) => {
           const r = exportRow(l, asOf)
-          if (r && type !== "hr_service" && !["Joined", "Joining Confirmed", "Rejected", "Lost", "Not Interested"].includes(String(r.current_stage)))
+          if (
+            r &&
+            type !== "hr_service" &&
+            !["Joined", "Joining Confirmed", "Rejected", "Lost", "Not Interested"].includes(String(r.current_stage))
+          )
             (r as Record<string, unknown>).next_follow_up_date = fmt(addDays(asOf, int(-8, 14)))
           return r
         })
@@ -284,7 +370,14 @@ async function main() {
     const currency = l.data.location === "Dubai" || l.data.location === "Abu Dhabi" ? "AED" : "INR"
     const amount = currency === "AED" ? int(3, 15) * 1000 : l.type === "candidate" ? int(5, 15) * 1000 : int(40, 220) * 1000
     const id = `INC-${String(5000 + inc)}`
-    const base = { external_id: id, income_type: l.type, related_record_external_id: l.id, amount, currency, notes: "Synthetic DEMO income" }
+    const base = {
+      external_id: id,
+      income_type: l.type,
+      related_record_external_id: l.id,
+      amount,
+      currency,
+      notes: "Synthetic DEMO income",
+    }
     if (!agreed) {
       income.push({ ...base, income_date: fmt(proposed), status: "proposed" })
       continue
@@ -301,20 +394,64 @@ async function main() {
     }
     const full = chance(0.65)
     const first = full ? amount : Math.round(amount * 0.5)
-    income.push({ ...base, income_date: fmt(agreed), status: full ? "paid" : "partly_paid", invoice_date: fmt(invoice), paid_date: fmt(p1), paid_amount: first, payment_reference: `DEMO-RCPT-${inc}A` })
+    income.push({
+      ...base,
+      income_date: fmt(agreed),
+      status: full ? "paid" : "partly_paid",
+      invoice_date: fmt(invoice),
+      paid_date: fmt(p1),
+      paid_amount: first,
+      payment_reference: `DEMO-RCPT-${inc}A`,
+    })
     const p2 = addDays(p1, int(10, 30))
     if (!full && p2 <= T && chance(0.6)) {
-      income.push({ ...base, income_date: fmt(agreed), status: "partly_paid", invoice_date: fmt(invoice), paid_date: fmt(p2), paid_amount: Math.round(amount * 0.25), payment_reference: `DEMO-RCPT-${inc}B` })
+      income.push({
+        ...base,
+        income_date: fmt(agreed),
+        status: "partly_paid",
+        invoice_date: fmt(invoice),
+        paid_date: fmt(p2),
+        paid_amount: Math.round(amount * 0.25),
+        payment_reference: `DEMO-RCPT-${inc}B`,
+      })
     }
   }
   await importFile("income", income, T, importer, "income export")
 
   const targets: Record<string, unknown>[] = []
   for (let m = fiscalYearStart(T); m <= addMonths(monthStart(T), 2); m = addMonths(m, 1)) {
-    targets.push({ period_type: "month", period_start: fmt(m), income_type: "candidate", target_amount: 60000, currency: "INR", notes: "DEMO target" })
-    targets.push({ period_type: "month", period_start: fmt(m), income_type: "employer", target_amount: 450000, currency: "INR", notes: "DEMO target" })
-    targets.push({ period_type: "month", period_start: fmt(m), income_type: "hr_service", target_amount: 300000, currency: "INR", notes: "DEMO target" })
-    targets.push({ period_type: "month", period_start: fmt(m), income_type: "employer", target_amount: 20000, currency: "AED", notes: "DEMO target" })
+    targets.push({
+      period_type: "month",
+      period_start: fmt(m),
+      income_type: "candidate",
+      target_amount: 60000,
+      currency: "INR",
+      notes: "DEMO target",
+    })
+    targets.push({
+      period_type: "month",
+      period_start: fmt(m),
+      income_type: "employer",
+      target_amount: 450000,
+      currency: "INR",
+      notes: "DEMO target",
+    })
+    targets.push({
+      period_type: "month",
+      period_start: fmt(m),
+      income_type: "hr_service",
+      target_amount: 300000,
+      currency: "INR",
+      notes: "DEMO target",
+    })
+    targets.push({
+      period_type: "month",
+      period_start: fmt(m),
+      income_type: "employer",
+      target_amount: 20000,
+      currency: "AED",
+      notes: "DEMO target",
+    })
   }
   await importFile("targets", targets, T, importer, "targets")
 
@@ -348,8 +485,16 @@ async function importFileWithExtras(type: DataType, rows: Record<string, unknown
     reportingDate: asOf,
     userId,
   })
-  const res = await commitBatch(getDb(), { batchId: staged.batchId, userId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
-  console.log(`  DEMO ${label}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`)
+  const res = await commitBatch(getDb(), {
+    batchId: staged.batchId,
+    userId,
+    includeRowIds: [],
+    applyUpdates: true,
+    acknowledgeDuplicateFile: true,
+  })
+  console.log(
+    `  DEMO ${label}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`,
+  )
 }
 
 main().catch(async (e) => {

@@ -41,7 +41,11 @@ async function login(page: Page, who: QaUser) {
   sessions.set(who.email, await page.context().cookies())
 }
 
-async function fillCandidate(page: Page, p: Pick<Profile, "name" | "enquiryDate" | "source" | "phone" | "email" | "jobRole" | "location" | "notes">, stage = "New Enquiry") {
+async function fillCandidate(
+  page: Page,
+  p: Pick<Profile, "name" | "enquiryDate" | "source" | "phone" | "email" | "jobRole" | "location" | "notes">,
+  stage = "New Enquiry",
+) {
   await page.goto("/dashboard/candidates/new")
   await page.locator('input[name="name"]').fill(p.name)
   await page.locator('input[name="enquiryDate"]').fill(p.enquiryDate)
@@ -58,12 +62,18 @@ const leadIdFromUrl = (u: string) => new URL(u).searchParams.get("lead")!
 
 test("staging identity: app is the local production build on meptor_mis_test, not production", async () => {
   const db = await readDb()
-  const [r] = await db`select current_database() db, shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') marker,
+  const [r] =
+    await db`select current_database() db, shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') marker,
     (select max(id) from drizzle.__drizzle_migrations) migrations, (select count(*)::int from leads) leads, (select count(*)::int from "user") users`
   expect(r).toMatchObject({ db: "meptor_mis_test", marker: "meptor-disposable-test-database" })
   const res = await fetch(`${ORIGIN}/login`)
   expect(res.status).toBe(200)
-  record("ui.json", "environment", { app: ORIGIN, build: "next build + next start (production mode), profile pg", database: r, verifiedAt: new Date().toISOString() })
+  record("ui.json", "environment", {
+    app: ORIGIN,
+    build: "next build + next start (production mode), profile pg",
+    database: r,
+    verifiedAt: new Date().toISOString(),
+  })
 })
 
 test("first administrator via /setup UI, then recruiter/employee/viewer accounts", async ({ page }) => {
@@ -78,7 +88,10 @@ test("first administrator via /setup UI, then recruiter/employee/viewer accounts
   await shot(page, "00-setup-admin-created")
   await login(page, QA_USERS.admin)
   for (const u of [QA_USERS.recruiter, QA_USERS.recruiter2, QA_USERS.employee, QA_USERS.viewer]) {
-    const r = await page.request.post("/api/auth/admin/create-user", { data: { email: u.email, password: u.password, name: u.name, role: u.role }, headers: { origin: ORIGIN } })
+    const r = await page.request.post("/api/auth/admin/create-user", {
+      data: { email: u.email, password: u.password, name: u.name, role: u.role },
+      headers: { origin: ORIGIN },
+    })
     expect(r.ok(), `create ${u.role}`).toBeTruthy()
   }
   const db = await readDb()
@@ -120,7 +133,10 @@ test("UI validation: required fields, server-side checks, e-mail and phone valid
 
   // 3. Missing source / stage (bypassing the browser).
   await fillCandidate(page, { ...byCode("C06"), name: "QA50 Source Probe", notes: `${TAG} source probe` })
-  await page.locator('select[name="sourceId"]').evaluate((el: HTMLSelectElement) => { el.querySelectorAll("option").forEach((o) => (o.disabled = false)); el.value = "" })
+  await page.locator('select[name="sourceId"]').evaluate((el: HTMLSelectElement) => {
+    el.querySelectorAll("option").forEach((o) => (o.disabled = false))
+    el.value = ""
+  })
   await page.locator("form").evaluate((f: HTMLFormElement) => (f.noValidate = true))
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\/new\?error=/)
@@ -146,24 +162,42 @@ async function createViaUi(page: Page, p: Profile, label: string) {
 test("UI creation of C01-C04 by admin and recruiter: record, stage history and audit verified in the database", async ({ page }) => {
   const db = await readDb()
   const result: Record<string, unknown> = {}
-  for (const [code, who] of [["C01", QA_USERS.admin], ["C02", QA_USERS.recruiter], ["C03", QA_USERS.recruiter], ["C04", QA_USERS.recruiter2]] as const) {
+  for (const [code, who] of [
+    ["C01", QA_USERS.admin],
+    ["C02", QA_USERS.recruiter],
+    ["C03", QA_USERS.recruiter],
+    ["C04", QA_USERS.recruiter2],
+  ] as const) {
     await login(page, who)
     const p = byCode(code)
     const t0 = Date.now()
     ids[code] = await createViaUi(page, p, `10-ui-create-${code}`)
-    const [lead] = await db`select l.name, l.email, l.phone, l.job_role, l.location, l.notes, l.enquiry_date::text enquiry_date, s.label stage, src.name source
+    const [lead] =
+      await db`select l.name, l.email, l.phone, l.job_role, l.location, l.notes, l.enquiry_date::text enquiry_date, s.label stage, src.name source
       from leads l join stage_definitions s on s.id = l.stage_id left join lead_sources src on src.id = l.source_id where l.id = ${ids[code]}`
-    expect(lead).toMatchObject({ name: p.name, email: p.email, phone: p.phone, job_role: p.jobRole, location: p.location, stage: "New Enquiry", source: p.source, enquiry_date: p.enquiryDate })
+    expect(lead).toMatchObject({
+      name: p.name,
+      email: p.email,
+      phone: p.phone,
+      job_role: p.jobRole,
+      location: p.location,
+      stage: "New Enquiry",
+      source: p.source,
+      enquiry_date: p.enquiryDate,
+    })
     const events = await db`select event_source, event_date::text event_date from lead_stage_events where lead_id = ${ids[code]}`
     expect(events).toEqual([{ event_source: "confirmed", event_date: p.enquiryDate }])
-    const audits = await db`select a.action, u.email from audit_logs a left join "user" u on u.id = a.user_id where a.entity_id = ${ids[code]}`
+    const audits =
+      await db`select a.action, u.email from audit_logs a left join "user" u on u.id = a.user_id where a.entity_id = ${ids[code]}`
     expect(audits).toEqual([{ action: "candidate.create.manual", email: who.email }])
     result[code] = { id: ids[code], by: who.role, ms: Date.now() - t0, stage: lead.stage, audit: audits[0].action }
   }
   record("ui.json", "created", result)
 })
 
-test("duplicate gate (C05 = C02 re-entered with another phone format and upper-case e-mail), then explicit confirmation", async ({ page }) => {
+test("duplicate gate (C05 = C02 re-entered with another phone format and upper-case e-mail), then explicit confirmation", async ({
+  page,
+}) => {
   await login(page, QA_USERS.recruiter)
   const db = await readDb()
   const p = byCode("C05")
@@ -182,17 +216,27 @@ test("duplicate gate (C05 = C02 re-entered with another phone format and upper-c
   record("ui.json", "duplicate", { warning: message, savedAfterConfirmation: ids.C05 })
 })
 
-test("XSS + junk-phone probe (C06): junk phone refused with a clear message; script-like name stored as text, rendered inert", async ({ page }) => {
+test("XSS + junk-phone probe (C06): junk phone refused with a clear message; script-like name stored as text, rendered inert", async ({
+  page,
+}) => {
   await login(page, QA_USERS.admin)
   let dialogFired = false
-  page.on("dialog", async (d) => { dialogFired = true; await d.dismiss() })
+  page.on("dialog", async (d) => {
+    dialogFired = true
+    await d.dismiss()
+  })
   const p = byCode("C06")
   // QA50 B5 (fixed): free text in the phone field is refused and nothing is saved.
   await fillCandidate(page, { ...p, phone: "call me maybe" })
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\/new\?error=/)
   await expect(page.getByText(/valid phone number/).first()).toBeVisible()
-  const phoneError = (await page.getByText(/valid phone number/).first().innerText()).trim()
+  const phoneError = (
+    await page
+      .getByText(/valid phone number/)
+      .first()
+      .innerText()
+  ).trim()
   expect(phoneError).toMatch(/valid phone number/)
   const db = await readDb()
   expect((await db`select count(*)::int n from leads where name = ${p.name}`)[0].n).toBe(0)
@@ -211,10 +255,18 @@ test("XSS + junk-phone probe (C06): junk phone refused with a clear message; scr
   const [row] = await db`select name, phone from leads where id = ${ids.C06}`
   expect(dialogFired).toBe(false)
   expect(injectedImages).toBe(0)
-  record("ui.json", "xssAndPhone", { storedName: row.name, storedPhone: row.phone, scriptExecuted: dialogFired, injectedImgElements: injectedImages, junkPhone: phoneError })
+  record("ui.json", "xssAndPhone", {
+    storedName: row.name,
+    storedPhone: row.phone,
+    scriptExecuted: dialogFired,
+    injectedImgElements: injectedImages,
+    junkPhone: phoneError,
+  })
 })
 
-test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, preview, validation, partial failure, include possible duplicate", async ({ page }) => {
+test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, preview, validation, partial failure, include possible duplicate", async ({
+  page,
+}) => {
   test.setTimeout(600_000)
   await login(page, QA_USERS.recruiter)
   const buf = await buildMainWorkbook(P)
@@ -224,11 +276,16 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
   await page.getByText("Candidate Leads", { exact: true }).click()
   await page.locator("#asof").fill("2026-11-22")
   const t0 = Date.now()
-  await page.setInputFiles("#file", { name: "QA50-candidates-import.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: buf })
+  await page.setInputFiles("#file", {
+    name: "QA50-candidates-import.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: buf,
+  })
   await expect(page.getByRole("button", { name: "Check the data" })).toBeVisible()
   out.uploadAnalyseMs = Date.now() - t0
   const mapping: Record<string, string> = {}
-  for (const cb of await page.getByRole("combobox", { name: /^Column for / }).all()) mapping[(await cb.getAttribute("aria-label"))!.replace("Column for ", "")] = (await cb.innerText()).trim()
+  for (const cb of await page.getByRole("combobox", { name: /^Column for / }).all())
+    mapping[(await cb.getAttribute("aria-label"))!.replace("Column for ", "")] = (await cb.innerText()).trim()
   out.autoMapping = mapping
   await shot(page, "20-import-column-mapping")
   const t1 = Date.now()
@@ -257,7 +314,10 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
   await expect(c50Row.getByRole("checkbox", { name: "Import as new" })).toBeChecked()
   await page.getByRole("tab", { name: /^All/ }).click()
   await page.getByRole("button", { name: "Save to MIS…" }).click()
-  out.confirmText = await page.getByRole("alertdialog").innerText().catch(async () => page.getByRole("dialog").innerText())
+  out.confirmText = await page
+    .getByRole("alertdialog")
+    .innerText()
+    .catch(async () => page.getByRole("dialog").innerText())
   await shot(page, "23-import-confirm")
   const t2 = Date.now()
   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
@@ -266,7 +326,8 @@ test("Excel import of 44 valid + 9 invalid rows through the wizard: mapping, pre
   await shot(page, "24-import-saved")
 
   const db = await readDb()
-  const [batch] = await db`select id, status, total_rows, new_rows, updated_rows, duplicate_rows, review_rows, rejected_rows, warning_rows, committed_at from import_batches where original_filename = 'QA50-candidates-import.xlsx' order by uploaded_at desc limit 1`
+  const [batch] =
+    await db`select id, status, total_rows, new_rows, updated_rows, duplicate_rows, review_rows, rejected_rows, warning_rows, committed_at from import_batches where original_filename = 'QA50-candidates-import.xlsx' order by uploaded_at desc limit 1`
   out.batch = batch
   const rows = await db`select r.row_number, r.status, r.decision, r.result, r.external_id, r.normalized->>'name' as name,
       (select string_agg(i.code || ':' || i.severity, ',' order by i.code) from import_row_issues i where i.row_id = r.id) issues
@@ -304,7 +365,9 @@ async function moveStage(page: Page, id: string, stage: string, opts: { reason?:
   if (await err.isVisible()) throw new Error(`Stage change to ${stage} failed: ${await err.innerText()}`)
 }
 
-test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid data); restore and re-archive from the admin page", async ({ page }) => {
+test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid data); restore and re-archive from the admin page", async ({
+  page,
+}) => {
   const db = await readDb()
   // Undetected / confirmed duplicates block every edit of the original record (hard duplicate gate on edit).
   await login(page, QA_USERS.recruiter)
@@ -325,8 +388,11 @@ test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid
   const managerSeesArchive = await page.getByRole("button", { name: "Archive this record" }).count()
   const managerArchivedPage = await page.request.get("/dashboard/admin/archived", { maxRedirects: 0 })
   await login(page, QA_USERS.admin)
-  for (const [code, reason] of [["C05", "Duplicate of C02 (same person, re-entered)"], ["C06", "Invalid data: script-like name and non-numeric phone"],
-    ["C50", "Duplicate of C03 (same phone, imported without CRM ID)"]] as const) {
+  for (const [code, reason] of [
+    ["C05", "Duplicate of C02 (same person, re-entered)"],
+    ["C06", "Invalid data: script-like name and non-numeric phone"],
+    ["C50", "Duplicate of C03 (same phone, imported without CRM ID)"],
+  ] as const) {
     await page.goto(`/dashboard/candidates?scope=all&lead=${ids[code]}`)
     await page.getByRole("button", { name: "Archive this record" }).click()
     const confirm = page.getByRole("alertdialog")
@@ -351,9 +417,17 @@ test("UI archive with confirmation + reason (C05/C49/C50 duplicates, C06 invalid
   await page.getByRole("alertdialog").getByLabel("Reason (required)").fill("Invalid data: script-like name and non-numeric phone")
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive record" }).click()
   await expect(page.getByText("Record archived.")).toBeVisible()
-  const audits = await db`select a.action, a.entity_id, u.email, a.details->>'reason' reason from audit_logs a left join "user" u on u.id = a.user_id
+  const audits =
+    await db`select a.action, a.entity_id, u.email, a.details->>'reason' reason from audit_logs a left join "user" u on u.id = a.user_id
     where a.action in ('lead.archive','lead.restore') and a.entity_id in (${ids.C05}, ${ids.C06}) order by a.id`
-  record("archive.json", "ui", { managerSeesArchiveControl: managerSeesArchive, managerArchivedPageStatus: managerArchivedPage.status(), managerArchivedPageLocation: managerArchivedPage.headers().location ?? null, c05StillListedAfterArchive: c05StillListed, c06RestoredThenReArchived: restored, audits })
+  record("archive.json", "ui", {
+    managerSeesArchiveControl: managerSeesArchive,
+    managerArchivedPageStatus: managerArchivedPage.status(),
+    managerArchivedPageLocation: managerArchivedPage.headers().location ?? null,
+    c05StillListedAfterArchive: c05StillListed,
+    c06RestoredThenReArchived: restored,
+    audits,
+  })
   expect(managerSeesArchive).toBe(0)
   expect(c05StillListed).toBe(0)
   expect(audits.map((a) => a.action)).toEqual(["lead.archive", "lead.archive", "lead.restore", "lead.archive"])
@@ -371,17 +445,29 @@ test("UI lifecycle: C01 full walk to Joined, C02 to Interview, C03 to Rejected, 
     for (const [i, stage] of path.entries()) {
       const last = i === path.length - 1
       const t0 = Date.now()
-      await moveStage(page, ids[code], stage, { reason: last ? REASON[p.scenario] : undefined, note: `${p.notes} Moved to ${stage} via UI.` })
+      await moveStage(page, ids[code], stage, {
+        reason: last ? REASON[p.scenario] : undefined,
+        note: `${p.notes} Moved to ${stage} via UI.`,
+      })
       timings.push(Date.now() - t0)
     }
     await page.goto(`/dashboard/candidates?scope=all&lead=${ids[code]}`)
     await expect(page.getByRole("dialog").getByText("Stage history")).toBeVisible()
     await shot(page, `30-ui-lifecycle-${code}`)
-    const [l] = await db`select s.label stage, l.non_conversion_reason reason from leads l join stage_definitions s on s.id = l.stage_id where l.id = ${ids[code]}`
-    const events = await db`select s.label, e.event_source, e.event_date::text event_date from lead_stage_events e join stage_definitions s on s.id = e.stage_id where e.lead_id = ${ids[code]} order by e.id`
+    const [l] =
+      await db`select s.label stage, l.non_conversion_reason reason from leads l join stage_definitions s on s.id = l.stage_id where l.id = ${ids[code]}`
+    const events =
+      await db`select s.label, e.event_source, e.event_date::text event_date from lead_stage_events e join stage_definitions s on s.id = e.stage_id where e.lead_id = ${ids[code]} order by e.id`
     const audits = await db`select count(*)::int n from audit_logs where entity_id = ${ids[code]} and action = 'candidate.update.manual'`
     expect(l.stage).toBe(path[path.length - 1])
-    out[code] = { finalStage: l.stage, reason: l.reason, transitions: path.length, events, updateAudits: audits[0].n, msPerTransition: timings }
+    out[code] = {
+      finalStage: l.stage,
+      reason: l.reason,
+      transitions: path.length,
+      events,
+      updateAudits: audits[0].n,
+      msPerTransition: timings,
+    }
   }
   record("lifecycle.json", "ui", out)
 })

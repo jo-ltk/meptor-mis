@@ -57,11 +57,17 @@ async function main() {
 
       if (remove) {
         const rows = await tx`select id, name, archived_at is not null archived from leads where ${marker} order by external_id`
-        console.log(`Removal: ${rows.length} sample candidates selected; ${before - rows.length} other records untouched; audit log untouched.`)
+        console.log(
+          `Removal: ${rows.length} sample candidates selected; ${before - rows.length} other records untouched; audit log untouched.`,
+        )
         if (!apply) return console.log("Dry run - nothing changed. Add --apply to remove.")
         const del = await tx`delete from leads where ${marker}`
         const after = (await tx`select count(*)::int n from leads`)[0].n as number
-        if (del.count !== rows.length || after !== before - rows.length || (await tx`select count(*)::int n from audit_logs`)[0].n !== auditBefore)
+        if (
+          del.count !== rows.length ||
+          after !== before - rows.length ||
+          (await tx`select count(*)::int n from audit_logs`)[0].n !== auditBefore
+        )
           throw new Error("Removal verification failed - rolled back.")
         return console.log(`Removed ${del.count} sample candidates. Leads now ${after}.`)
       }
@@ -73,7 +79,8 @@ async function main() {
       const sourceBy = new Map(sources.map((s) => [String(s.name), s]))
       const entry = stages.find((s) => Number(s.rank) === 1)
       if (!entry) throw new Error("No entry stage (rank 1) for candidates.")
-      for (const label of new Set(Object.values(PATH).flat())) if (!stageBy.has(label)) throw new Error(`Stage "${label}" does not exist in this database.`)
+      for (const label of new Set(Object.values(PATH).flat()))
+        if (!stageBy.has(label)) throw new Error(`Stage "${label}" does not exist in this database.`)
 
       const P = buildProfiles()
       // C06 was a stored-XSS probe on staging; production gets an ordinary fictional name instead.
@@ -90,20 +97,37 @@ async function main() {
         return { p, source, archived, events, final, milestones, fu: followUp(p) }
       })
       const counts: Record<string, number> = {}
-      for (const x of plan) counts[x.archived ? "(archived)" : String(x.final.label)] = (counts[x.archived ? "(archived)" : String(x.final.label)] ?? 0) + 1
+      for (const x of plan)
+        counts[x.archived ? "(archived)" : String(x.final.label)] = (counts[x.archived ? "(archived)" : String(x.final.label)] ?? 0) + 1
       console.log(`Production now: ${before} candidates/leads. Will add ${plan.length} sample candidates:`, counts)
       if (!apply) return console.log("Dry run - nothing changed. Add --apply to insert.")
 
       for (const x of plan) {
         const { p } = x
         const [lead] = await tx`insert into leads ${tx({
-          lead_type: "candidate", external_id: p.externalId ?? `${RUN_ID}-${String(p.no).padStart(3, "0")}`, name: p.name,
-          enquiry_date: p.enquiryDate, source_raw: x.source.name, source_id: x.source.id, platform: x.source.platform,
-          stage_id: x.final.id, phone: p.phone, email: p.email.toLowerCase(), job_role: p.jobRole, location: p.location,
-          assigned_to: p.recruiter, notes: `${p.notes} Sample data loaded for review on ${TODAY}.`,
-          non_conversion_reason: REASON[p.scenario] ?? null, next_follow_up_date: x.fu.next, last_contacted_date: x.fu.last,
-          milestone_dates: x.milestones, extra: { sample: RUN_ID }, is_demo: false,
-          archived_at: x.archived ? new Date() : null, archived_by: null, archive_reason: x.archived ? ARCHIVE_REASON[p.code] : null,
+          lead_type: "candidate",
+          external_id: p.externalId ?? `${RUN_ID}-${String(p.no).padStart(3, "0")}`,
+          name: p.name,
+          enquiry_date: p.enquiryDate,
+          source_raw: x.source.name,
+          source_id: x.source.id,
+          platform: x.source.platform,
+          stage_id: x.final.id,
+          phone: p.phone,
+          email: p.email.toLowerCase(),
+          job_role: p.jobRole,
+          location: p.location,
+          assigned_to: p.recruiter,
+          notes: `${p.notes} Sample data loaded for review on ${TODAY}.`,
+          non_conversion_reason: REASON[p.scenario] ?? null,
+          next_follow_up_date: x.fu.next,
+          last_contacted_date: x.fu.last,
+          milestone_dates: x.milestones,
+          extra: { sample: RUN_ID },
+          is_demo: false,
+          archived_at: x.archived ? new Date() : null,
+          archived_by: null,
+          archive_reason: x.archived ? ARCHIVE_REASON[p.code] : null,
         })} returning id`
         for (const e of x.events)
           await tx`insert into lead_stage_events (lead_id, stage_id, event_source, event_date) values (${lead.id}, ${e.stage.id}, 'confirmed', ${e.date}) on conflict do nothing`
@@ -111,7 +135,8 @@ async function main() {
       }
       const added = (await tx`select count(*)::int n from leads where ${marker}`)[0].n as number
       const after = (await tx`select count(*)::int n from leads`)[0].n as number
-      if (added !== 50 || after !== before + 50) throw new Error(`Verification failed (added ${added}, total ${before} -> ${after}) - rolled back.`)
+      if (added !== 50 || after !== before + 50)
+        throw new Error(`Verification failed (added ${added}, total ${before} -> ${after}) - rolled back.`)
       console.log(`Inserted 50 sample candidates (46 active, 4 archived). Leads ${before} -> ${after}.`)
     })
   } finally {

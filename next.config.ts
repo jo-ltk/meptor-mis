@@ -11,7 +11,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "exceljs"],
   // Migrations are read from ./drizzle at runtime (local PGlite / AUTO_MIGRATE).
   // Invoice PDFs embed Inter (₹ glyph) and the built-in Meptor logo from ./assets at runtime.
-  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"], "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"], "/invoices/*": ["./assets/brand/*"] },
+  outputFileTracingIncludes: {
+    "/**": ["./drizzle/**/*"],
+    "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
+    "/invoices/*": ["./assets/brand/*"],
+  },
   experimental: {
     globalNotFound: true,
     serverActions: { bodySizeLimit: "2mb" },

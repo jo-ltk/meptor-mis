@@ -2,7 +2,7 @@
 # QA50: wipe + re-migrate the DISPOSABLE staging database (meptor_mis_test, guarded by its marker), then start the
 # production build on :3003. Never touches any other database. Run from the repository root.
 set -euo pipefail
-LOG="${QA50_SERVER_LOG:-artifacts/qa50-server.log}"
+LOG="${QA50_SERVER_LOG:-test-results/qa50-server.log}"
 if curl -s -o /dev/null http://localhost:3003/login; then
   echo "Port 3003 is still serving - stop the staging server first." >&2; exit 1
 fi

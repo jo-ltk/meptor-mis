@@ -5,7 +5,10 @@ const cleanup = args.includes("--cleanup")
 const runIdIndex = args.indexOf("--run-id")
 const runId = runIdIndex >= 0 ? args[runIdIndex + 1] : undefined
 
-if (args.some((arg, index) => arg === "--run-id" && !args[index + 1]) || args.some((arg) => !["--cleanup", "--run-id", runId].includes(arg))) {
+if (
+  args.some((arg, index) => arg === "--run-id" && !args[index + 1]) ||
+  args.some((arg) => !["--cleanup", "--run-id", runId].includes(arg))
+) {
   throw new Error("Usage: pnpm qa:bd:seed [--run-id <id>] [--cleanup]")
 }
 async function main() {

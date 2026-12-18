@@ -1,41 +1,16 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
+import { signInAsFirstAdmin } from "./first-admin"
 
 /**
  * Browser verification of Phase 5 (dashboard customisation) on the isolated e2e profile (throw-away PGlite
  * database). Viewports are resized, not device-emulated. Screenshots go to DASH_SHOTS (default test-results/dashboard).
  */
-const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { name: "Dash Admin", email: "e2e-dash-admin@example.com", password: "E2E-dash-password-123" }
 const SHOTS = process.env.DASH_SHOTS || path.join("test-results", "dashboard")
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
 
-async function fillStable(page: Page, selector: string, value: string) {
-  await expect(async () => {
-    await page.fill(selector, value)
-    await expect(page.locator(selector)).toHaveValue(value, { timeout: 2_000 })
-  }).toPass({ timeout: 30_000 })
-}
-
 async function signIn(page: Page) {
-  await page.goto("/setup")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  if (await page.locator("#token").count()) {
-    await fillStable(page, "#token", SETUP_TOKEN)
-    await fillStable(page, "#name", ADMIN.name)
-    await fillStable(page, "#email", ADMIN.email)
-    await fillStable(page, "#password", ADMIN.password)
-    await fillStable(page, "#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await page.goto("/login")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  await fillStable(page, "#email", ADMIN.email)
-  await fillStable(page, "#password", ADMIN.password)
-  await page.click("button[type=submit]")
-  // Poll instead of waitForURL: the post-login client navigation can abort the load-wait (ERR_ABORTED).
-  await expect(page).toHaveURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
+  await signInAsFirstAdmin(page)
 }
 const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -69,7 +44,9 @@ test("Customize dashboard: preview, reorder, save, reload, cancel and restore", 
   await expect(page.getByText("Your dashboard was saved.")).toBeVisible()
   await page.reload()
   await page.getByRole("button", { name: "Customize" }).click()
-  await expect(page.getByTestId("dashboard-preview")).toContainText("At a glance → Enquiries and conversion → Charts and analysis → Outcomes and income")
+  await expect(page.getByTestId("dashboard-preview")).toContainText(
+    "At a glance → Enquiries and conversion → Charts and analysis → Outcomes and income",
+  )
   await expect(page.getByTestId("dashboard-preview")).not.toContainText("Latest imports")
 
   // A layout swaps the arrangement; restore returns to the organisation default.
@@ -79,7 +56,9 @@ test("Customize dashboard: preview, reorder, save, reload, cancel and restore", 
   await page.getByRole("button", { name: "Use organisation default" }).click()
   await expect(page.getByText("Back to the organisation default.")).toBeVisible()
   await page.getByRole("button", { name: "Customize" }).click()
-  await expect(page.getByTestId("dashboard-preview")).toContainText("At a glance → Enquiries and conversion → Outcomes and income → Charts and analysis → Latest imports")
+  await expect(page.getByTestId("dashboard-preview")).toContainText(
+    "At a glance → Enquiries and conversion → Outcomes and income → Charts and analysis → Latest imports",
+  )
 
   // The administrator can switch to the organisation default scope.
   await page.getByRole("combobox", { name: "Apply to" }).click()
