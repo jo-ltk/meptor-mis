@@ -318,6 +318,13 @@
     font-optical-sizing: auto;
     letter-spacing: -0.006em;
     line-height: 1.5;
+    /* Mobile: no sideways page scroll from wide cards/tables, no grey tap flash. */
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+  img,
+  video {
+    max-width: 100%;
   }
   html {
     @apply font-sans;
@@ -717,34 +724,21 @@
   }
 }
 
-/* Toasts: frosted, softly tinted in the brand family (no bright green), with a popping icon bubble. */
-html [data-sonner-toaster][data-sonner-theme="light"] {
-  --success-bg: rgba(238, 246, 245, 0.92);
-  --success-border: #cfe3e0;
-  --success-text: #1f4a50;
-  --info-bg: rgba(240, 245, 250, 0.92);
-  --info-border: #d3e1ec;
-  --info-text: #28506e;
-  --warning-bg: rgba(252, 246, 233, 0.94);
-  --warning-border: #efdcae;
-  --warning-text: #7a5a14;
-  --error-bg: rgba(253, 242, 240, 0.94);
-  --error-border: #f2cfc9;
-  --error-text: #9b3328;
-}
-html [data-sonner-toaster][data-sonner-theme="dark"] {
-  --success-bg: rgba(19, 46, 50, 0.92);
-  --success-border: #2c5a5f;
-  --success-text: #bfe3df;
-  --info-bg: rgba(20, 38, 54, 0.92);
-  --info-border: #2d4a63;
-  --info-text: #c4dcef;
-  --warning-bg: rgba(52, 42, 20, 0.92);
-  --warning-border: #6b5520;
-  --warning-text: #f3dca3;
-  --error-bg: rgba(58, 26, 24, 0.92);
-  --error-border: #74352f;
-  --error-text: #f6c3bc;
+/* Toasts: theme tokens only (light, dark and brand presets all follow the same tokens).
+   No hardcoded teal/green: success uses --success, info uses --primary, warning/error their tokens. */
+html [data-sonner-toaster] {
+  --success-bg: color-mix(in oklab, var(--success-soft) 92%, transparent);
+  --success-border: color-mix(in oklab, var(--success) 35%, var(--border));
+  --success-text: var(--success);
+  --info-bg: color-mix(in oklab, var(--accent) 92%, transparent);
+  --info-border: color-mix(in oklab, var(--primary) 30%, var(--border));
+  --info-text: var(--primary-strong);
+  --warning-bg: color-mix(in oklab, var(--warning-soft) 94%, transparent);
+  --warning-border: color-mix(in oklab, var(--warning) 35%, var(--border));
+  --warning-text: var(--warning);
+  --error-bg: color-mix(in oklab, var(--destructive-soft) 94%, transparent);
+  --error-border: color-mix(in oklab, var(--destructive) 35%, var(--border));
+  --error-text: var(--destructive);
 }
 .cn-toast {
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
@@ -805,7 +799,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 
 /* Mascots (components/fun/mascot): a warm little stage for each animation; pressing it bounces. */
 .mascot-tile {
-  background: radial-gradient(circle at 30% 25%, #fffaf0, #f5ead3 62%, #ecdfc3);
+  background: radial-gradient(circle at 30% 25%, var(--accent), var(--muted) 62%, var(--secondary));
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .mascot-tile:hover {
@@ -813,9 +807,6 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .mascot-tile:active {
   transform: scale(0.96);
-}
-.dark .mascot-tile {
-  background: radial-gradient(circle at 30% 25%, #2d5a60, #1b3d42 62%, #14302f);
 }
 .loading-line {
   animation: loading-breathe 1.6s ease-in-out infinite;

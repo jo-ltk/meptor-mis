@@ -9,6 +9,7 @@ import { BusinessRuleError } from "@/lib/business-development/rules"
 import { OnboardingStateError } from "@/lib/onboarding/service"
 import type { Tx } from "@/db"
 import { RateLimitedError } from "@/lib/rate-limit"
+import { BodyTooLargeError } from "@/lib/json-body"
 
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
@@ -18,7 +19,8 @@ export function friendlyError(e: unknown): string {
     e instanceof FileRejectedError ||
     e instanceof BusinessRuleError ||
     e instanceof OnboardingStateError ||
-    e instanceof RateLimitedError
+    e instanceof RateLimitedError ||
+    e instanceof BodyTooLargeError
   )
     return e.message
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check the form values and try again."
@@ -56,15 +58,17 @@ export function safeErrorFacts(e: unknown): Record<string, string> {
 
 export function apiError(e: unknown) {
   const status =
-    e instanceof RateLimitedError
-      ? 429
-      : (e as { name?: string } | null)?.name === "SessionEndedError"
-      ? 401
-      : e instanceof PermissionError
-        ? 403
-        : e instanceof ImportError || e instanceof FileRejectedError || e instanceof BusinessRuleError || e instanceof z.ZodError
-          ? 400
-          : 500
+    e instanceof BodyTooLargeError
+      ? 413
+      : e instanceof RateLimitedError
+        ? 429
+        : (e as { name?: string } | null)?.name === "SessionEndedError"
+          ? 401
+          : e instanceof PermissionError
+            ? 403
+            : e instanceof ImportError || e instanceof FileRejectedError || e instanceof BusinessRuleError || e instanceof z.ZodError
+              ? 400
+              : 500
   return NextResponse.json({ error: friendlyError(e) }, { status })
 }
 

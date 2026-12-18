@@ -118,7 +118,7 @@ export function OrganisationIntegrationsClient() {
           {error}
         </p>
       )}
-      {success && <p className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">{success}</p>}
+      {success && <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-success">{success}</p>}
 
       <div className="grid gap-4 md:grid-cols-2">
         {PROVIDERS.map((p) => {

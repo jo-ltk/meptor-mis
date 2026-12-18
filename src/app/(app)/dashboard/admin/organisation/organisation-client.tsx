@@ -98,8 +98,7 @@ const SELECT_CONTENT = `z-50 m-0 min-w-(--anchor-width) rounded-lg border border
 const DIALOG_BACKDROP =
   "fixed inset-0 z-50 bg-foreground/30 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none"
 const DIALOG_CONTENT = `fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[min(90dvh,720px)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop ${POPUP_MOTION}`
-const BADGE =
-  "inline-flex items-center rounded-full border border-[#b8cecb] bg-[#e6f0ef] px-2.5 py-1 text-xs font-medium text-[#173f45] dark:border-[#426368] dark:bg-[#203a3e] dark:text-[#d4e8e5]"
+const BADGE = "inline-flex items-center rounded-full border border-border bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground"
 
 function dateLabel(value: string | null) {
   if (!value) return "—"

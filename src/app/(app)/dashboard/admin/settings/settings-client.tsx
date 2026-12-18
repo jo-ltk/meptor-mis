@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
@@ -75,13 +74,12 @@ type Fx = {
 type Mapping = { id: number; dataType: string; name: string; columns: number; updatedAt: string }
 
 function useRun() {
-  const router = useRouter()
   return async (p: Promise<{ ok: boolean; error?: string }>, msg = "Saved.") => {
     const r = await p
     if (!r.ok) toast.error(r.error)
     else {
       toast.success(msg)
-      router.refresh()
+      // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
     }
     return r.ok
   }

@@ -6,6 +6,7 @@ import { getAuthDb, getDb } from "@/db"
 import { session } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { getCurrentUser } from "@/lib/session"
+import { readJsonBody } from "@/lib/json-body"
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex")
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   let body: { token?: unknown }
   try {
-    body = (await req.json()) as { token?: unknown }
+    body = await readJsonBody<{ token?: unknown }>(req)
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
   }

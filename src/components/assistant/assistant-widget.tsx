@@ -251,7 +251,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
               data-testid="assistant-button"
               onClick={() => setOpen((o) => !o)}
               className={cn(
-                "fixed right-5 bottom-5 z-40 size-14 rounded-full bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-105 hover:bg-primary-strong print:hidden md:right-6 md:bottom-6",
+                "fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-12 rounded-full sm:right-5 sm:bottom-5 sm:size-14 bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-105 hover:bg-primary-strong print:hidden md:right-6 md:bottom-6",
                 open && isMobile && "hidden",
               )}
             />

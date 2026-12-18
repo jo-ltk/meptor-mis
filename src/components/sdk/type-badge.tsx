@@ -2,11 +2,11 @@ import { BriefcaseBusinessIcon, Building2Icon, UserRoundIcon } from "lucide-reac
 import { LEAD_TYPE_LABEL, isLeadType } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 
-/** Lead type: a tinted icon beside plain text (candidate teal, employer gold, HR service slate). No filled pill, so it stays calm in dense tables. */
+/** Lead type: a tinted icon beside plain text (theme tokens only). No filled pill, so it stays calm in dense tables. */
 const TYPE = {
   candidate: { icon: UserRoundIcon, tone: "text-primary" },
   employer: { icon: Building2Icon, tone: "text-gold-ink" },
-  hr_service: { icon: BriefcaseBusinessIcon, tone: "text-slate-500 dark:text-slate-300" },
+  hr_service: { icon: BriefcaseBusinessIcon, tone: "text-muted-foreground" },
 } as const
 
 export function TypeBadge({ type, className }: { type: string; className?: string }) {
