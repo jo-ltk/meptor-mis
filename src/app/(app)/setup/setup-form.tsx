@@ -27,14 +27,21 @@ type Values = z.infer<typeof schema>
 export function SetupForm() {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { token: "", name: "", email: "", password: "", confirm: "" } })
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { token: "", name: "", email: "", password: "", confirm: "" },
+  })
 
   if (done)
     return (
       <Alert>
         <AlertTitle>Administrator created</AlertTitle>
         <AlertDescription>
-          You can now <Link className="underline" href="/login">sign in</Link>. Remove SETUP_TOKEN from the environment.
+          You can now{" "}
+          <Link className="underline" href="/login">
+            sign in
+          </Link>
+          . Remove SETUP_TOKEN from the environment.
         </AlertDescription>
       </Alert>
     )

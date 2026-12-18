@@ -1,16 +1,16 @@
-import { cx } from "@/lib/cx";
+import { cx } from "@/lib/cx"
 
 interface KpiPanelProps {
-  label: string;
-  period: string;
-  value: string;
+  label: string
+  period: string
+  value: string
   /** count-up target, read by the landing motion */
-  count?: number;
-  inr?: boolean;
-  delta?: string;
-  bars?: boolean;
-  spark?: boolean;
-  night?: boolean;
+  count?: number
+  inr?: boolean
+  delta?: string
+  bars?: boolean
+  spark?: boolean
+  night?: boolean
 }
 
 /** A small floating figure panel. */
@@ -40,5 +40,5 @@ export function KpiPanel({ label, period, value, count, inr, delta, bars, spark,
         </svg>
       )}
     </div>
-  );
+  )
 }

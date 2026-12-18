@@ -59,7 +59,9 @@ export async function POST(req: NextRequest) {
       const existing = await demoWorkspaceOf(user.id)
       if (existing) {
         await ensureDemoLicence(user.id, existing.organisationId, existing.name)
-        await withOrganisationContext(user.id, existing.organisationId, (tx) => startOnboarding(tx, { organisationId: existing.organisationId, userId: user.id }))
+        await withOrganisationContext(user.id, existing.organisationId, (tx) =>
+          startOnboarding(tx, { organisationId: existing.organisationId, userId: user.id }),
+        )
         return NextResponse.json({ organisation: existing }, { status: 200 })
       }
     }
@@ -67,7 +69,11 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       sessionId: user.sessionId,
       name: demo ? demoOrganisationName(body.name) : body.name,
-      slug: demo ? demoOrganisationSlug(typeof body.slug === "string" && body.slug ? body.slug : body.name) : typeof body.slug === "string" ? body.slug : undefined,
+      slug: demo
+        ? demoOrganisationSlug(typeof body.slug === "string" && body.slug ? body.slug : body.name)
+        : typeof body.slug === "string"
+          ? body.slug
+          : undefined,
     })
     if (demo) await ensureDemoLicence(user.id, organisation.organisationId, organisation.name)
 
@@ -82,9 +88,9 @@ export async function POST(req: NextRequest) {
     }).catch(() => {})
 
     // A brand-new organisation gets the guided setup. Best effort: without the marker it simply behaves like any existing organisation.
-    await withOrganisationContext(user.id, organisation.organisationId, (tx) => startOnboarding(tx, { organisationId: organisation.organisationId, userId: user.id })).catch((e) =>
-      console.error("[organisations] onboarding marker failed:", e instanceof Error ? e.name : "UnknownError"),
-    )
+    await withOrganisationContext(user.id, organisation.organisationId, (tx) =>
+      startOnboarding(tx, { organisationId: organisation.organisationId, userId: user.id }),
+    ).catch((e) => console.error("[organisations] onboarding marker failed:", e instanceof Error ? e.name : "UnknownError"))
 
     revalidatePath("/dashboard", "layout")
     return NextResponse.json({ organisation }, { status: 201 })
@@ -95,6 +101,9 @@ export async function POST(req: NextRequest) {
     // Database errors can carry SQL text and parameters; never return them to the browser.
     console.error("[organisations] create failed:", err instanceof Error ? err.name : "UnknownError")
     const known = err instanceof Error && /^Organisation (name|slug) /.test(err.message)
-    return NextResponse.json({ error: known ? (err as Error).message : "The organisation could not be created. Please try again." }, { status: known ? 400 : 500 })
+    return NextResponse.json(
+      { error: known ? (err as Error).message : "The organisation could not be created. Please try again." },
+      { status: known ? 400 : 500 },
+    )
   }
 }

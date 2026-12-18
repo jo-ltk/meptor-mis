@@ -12,9 +12,23 @@ type Variant = "dashboard" | "table" | "detail" | "form"
  * - detail: hero · summary band · field grid · line items (record pages)
  * - form: hero · form fields (create / settings pages)
  */
-export function PageSkeleton({ cards = 4, charts = 2, variant = "dashboard", rows = 8 }: { cards?: number; charts?: number; variant?: Variant; rows?: number }) {
+export function PageSkeleton({
+  cards = 4,
+  charts = 2,
+  variant = "dashboard",
+  rows = 8,
+}: {
+  cards?: number
+  charts?: number
+  variant?: Variant
+  rows?: number
+}) {
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-4 md:p-6 lg:px-3 lg:pt-3" aria-busy="true" aria-label="Loading">
+    <div
+      className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-4 md:p-6 lg:px-3 lg:pt-3"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       <HeroSkeleton />
       <div className="flex items-center justify-center gap-3 text-body-sm text-muted-foreground">
         <Mascot name="loafing-cat" size={64} plain />

@@ -28,7 +28,11 @@ export function CountUp({ text, duration = 900 }: { text: string; duration?: num
     const decimals = raw.includes(".") ? raw.split(".")[1]!.length : 0
     // "1,23,456" is Indian grouping; "123,456" is international; no comma means no grouping.
     const grouping = !raw.includes(",") ? false : /^\d{1,2},\d{2},/.test(raw) || /,\d{2},\d{3}/.test(raw) ? "en-IN" : "en-US"
-    const fmt = new Intl.NumberFormat(grouping || "en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: !!grouping })
+    const fmt = new Intl.NumberFormat(grouping || "en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+      useGrouping: !!grouping,
+    })
     const before = text.slice(0, match.index)
     const after = text.slice(match.index + raw.length)
 

@@ -38,12 +38,15 @@ function Plot({ className, style, ...plot }: PlotProps) {
   React.useEffect(() => {
     const el = ref.current
     if (!el || near) return
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setNear(true)
-        io.disconnect()
-      }
-    }, { rootMargin: "200px" })
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: "200px" },
+    )
     io.observe(el)
     return () => io.disconnect()
   }, [near])
@@ -80,8 +83,28 @@ export function TrendChart({
 } & ChartCardProps) {
   const config = configOf(series)
   return (
-    <ChartCard {...card} config={config} state={hasValues(data, series.map((s) => s.key)) ? "ready" : "empty"}>
-      <Plot kind="trend" config={config} data={data} series={series} line={kind === "line"} stacked={stacked} xKey={xKey} currency={currency} />
+    <ChartCard
+      {...card}
+      config={config}
+      state={
+        hasValues(
+          data,
+          series.map((s) => s.key),
+        )
+          ? "ready"
+          : "empty"
+      }
+    >
+      <Plot
+        kind="trend"
+        config={config}
+        data={data}
+        series={series}
+        line={kind === "line"}
+        stacked={stacked}
+        xKey={xKey}
+        currency={currency}
+      />
     </ChartCard>
   )
 }
@@ -108,14 +131,39 @@ export function BarsChart({
 } & ChartCardProps) {
   const config = configOf(series)
   return (
-    <ChartCard {...card} config={config} height={height} state={hasValues(data as Record<string, unknown>[], series.map((s) => s.key)) ? "ready" : "empty"}>
-      <Plot kind="bars" config={config} data={data} series={series} xKey={xKey} stacked={stacked} horizontal={horizontal} currency={currency} labels={labels} />
+    <ChartCard
+      {...card}
+      config={config}
+      height={height}
+      state={
+        hasValues(
+          data as Record<string, unknown>[],
+          series.map((s) => s.key),
+        )
+          ? "ready"
+          : "empty"
+      }
+    >
+      <Plot
+        kind="bars"
+        config={config}
+        data={data}
+        series={series}
+        xKey={xKey}
+        stacked={stacked}
+        horizontal={horizontal}
+        currency={currency}
+        labels={labels}
+      />
     </ChartCard>
   )
 }
 
 /** Stage funnel as a horizontal bar chart (a funnel shape adds nothing a sorted bar does not show). */
-export function FunnelChart({ rows, ...card }: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
+export function FunnelChart({
+  rows,
+  ...card
+}: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
   const config: ChartConfig = { total: { label: "Leads", color: "var(--chart-1)" } }
   const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries }))
   return (
@@ -138,7 +186,11 @@ export function DonutChart({
   centerLabel,
   donut = true,
   ...card
-}: { data: { key: string; label: string; value: number; color: ChartColorIndex }[]; centerLabel?: string; donut?: boolean } & ChartCardProps) {
+}: {
+  data: { key: string; label: string; value: number; color: ChartColorIndex }[]
+  centerLabel?: string
+  donut?: boolean
+} & ChartCardProps) {
   const total = data.reduce((a, d) => a + d.value, 0)
   const positiveData = data.filter((d) => d.value > 0)
   const chartData = positiveData.map((d, i) => ({ key: `slice-${i}`, label: d.label, value: d.value, fill: `var(--chart-${d.color})` }))
@@ -156,7 +208,11 @@ export function DonutChart({
  * Collected (chart-1 bars) vs target (gold dashed step line) on ONE money axis for a single currency.
  * The part of a month's target not yet collected is drawn as a hatched remainder on top of the bar.
  */
-export function IncomeVsTargetChart({ data, currency, ...card }: { data: Record<string, string | number>[]; currency: string } & ChartCardProps) {
+export function IncomeVsTargetChart({
+  data,
+  currency,
+  ...card
+}: { data: Record<string, string | number>[]; currency: string } & ChartCardProps) {
   const ck = `collected_${currency}`
   const tk = `target_${currency}`
   const rk = `remaining_${currency}`

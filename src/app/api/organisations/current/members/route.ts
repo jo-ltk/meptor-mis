@@ -28,13 +28,26 @@ export async function GET(request?: NextRequest) {
         })
         .from(organisationMembers)
         .innerJoin(user, eq(organisationMembers.userId, user.id))
-        .where(and(eq(organisationMembers.organisationId, membership.organisationId), cursor ? sql`(${user.name}, ${organisationMembers.id}::text) > (${cursor.k}, ${cursor.id})` : undefined))
+        .where(
+          and(
+            eq(organisationMembers.organisationId, membership.organisationId),
+            cursor ? sql`(${user.name}, ${organisationMembers.id}::text) > (${cursor.k}, ${cursor.id})` : undefined,
+          ),
+        )
         .orderBy(asc(user.name), asc(sql`${organisationMembers.id}::text`))
         .limit(pageSize + 1),
     )
-    const page = splitCursorPage(rows, pageSize, (r) => r.name, (r) => String(r.id))
+    const page = splitCursorPage(
+      rows,
+      pageSize,
+      (r) => r.name,
+      (r) => String(r.id),
+    )
 
-    return NextResponse.json({ members: page.rows, currentRole: membership.role, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize }, { headers: { "Cache-Control": "private, no-store" } })
+    return NextResponse.json(
+      { members: page.rows, currentRole: membership.role, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize },
+      { headers: { "Cache-Control": "private, no-store" } },
+    )
   } catch (err) {
     if (err instanceof SessionEndedError) {
       return NextResponse.json({ error: err.message }, { status: 401 })

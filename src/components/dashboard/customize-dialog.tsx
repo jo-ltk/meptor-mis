@@ -22,7 +22,19 @@ const DENSITY_LABEL = { layout: "Layout default", comfortable: "Comfortable", co
  * Customise the dashboard: show/hide, reorder (buttons, keyboard-accessible), layout and density, with a live summary of the result.
  * Nothing is saved until "Save". The server re-validates everything and decides what is allowed; this only offers the choices.
  */
-export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganisation, followsOrganisation }: { widgets: CustomizeWidget[]; mine: Arrangement; organisation: Arrangement; canEditOrganisation: boolean; followsOrganisation: boolean }) {
+export function CustomizeDashboard({
+  widgets,
+  mine,
+  organisation,
+  canEditOrganisation,
+  followsOrganisation,
+}: {
+  widgets: CustomizeWidget[]
+  mine: Arrangement
+  organisation: Arrangement
+  canEditOrganisation: boolean
+  followsOrganisation: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [scope, setScope] = useState<Scope>("me")
   const [state, setState] = useState<Arrangement>(mine)
@@ -54,7 +66,8 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
       ;[items[i], items[j]] = [items[j], items[i]]
       return { ...s, items }
     })
-  const toggle = (id: WidgetId, visible: boolean) => setState((s) => ({ ...s, items: s.items.map((it) => (it.id === id ? { ...it, visible } : it)) }))
+  const toggle = (id: WidgetId, visible: boolean) =>
+    setState((s) => ({ ...s, items: s.items.map((it) => (it.id === id ? { ...it, visible } : it)) }))
   const pickLayout = (layout: LayoutId) =>
     setState((s) => {
       const preset = LAYOUTS[layout]
@@ -76,7 +89,12 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
     run(
       saveDashboardAction({
         scope,
-        config: { layout: state.layout, order: state.items.map((i) => i.id), hidden: state.items.filter((i) => !i.visible).map((i) => i.id), density: state.density },
+        config: {
+          layout: state.layout,
+          order: state.items.map((i) => i.id),
+          hidden: state.items.filter((i) => !i.visible).map((i) => i.id),
+          density: state.density,
+        },
       }),
       scope === "me" ? "Your dashboard was saved." : "Organisation default saved.",
     )
@@ -92,7 +110,11 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
         <DialogHeader>
           <DialogTitle>Customize dashboard</DialogTitle>
           <DialogDescription>
-            {scope === "me" ? (followsOrganisation ? "You are following your organisation's default. Saving makes this your own arrangement." : "This is your own arrangement.") : "This is the default for everyone in your organisation who has not made their own arrangement."}
+            {scope === "me"
+              ? followsOrganisation
+                ? "You are following your organisation's default. Saving makes this your own arrangement."
+                : "This is your own arrangement."
+              : "This is the default for everyone in your organisation who has not made their own arrangement."}
           </DialogDescription>
         </DialogHeader>
 
@@ -100,7 +122,9 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
           <Field>
             <FieldLabel>Apply to</FieldLabel>
             <Select value={scope} onValueChange={(v) => begin(v as Scope)}>
-              <SelectTrigger className="w-full" aria-label="Apply to"><SelectValue>{scope === "me" ? "Just me" : "Organisation default"}</SelectValue></SelectTrigger>
+              <SelectTrigger className="w-full" aria-label="Apply to">
+                <SelectValue>{scope === "me" ? "Just me" : "Organisation default"}</SelectValue>
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="me">Just me</SelectItem>
                 <SelectItem value="organisation">Organisation default</SelectItem>
@@ -113,17 +137,34 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
           <Field>
             <FieldLabel>Layout</FieldLabel>
             <Select value={state.layout} onValueChange={(v) => pickLayout(v as LayoutId)}>
-              <SelectTrigger className="w-full" aria-label="Layout"><SelectValue>{LAYOUTS[state.layout].name}</SelectValue></SelectTrigger>
-              <SelectContent>{LAYOUT_IDS.map((l) => <SelectItem key={l} value={l}>{LAYOUTS[l].name}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-full" aria-label="Layout">
+                <SelectValue>{LAYOUTS[state.layout].name}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {LAYOUT_IDS.map((l) => (
+                  <SelectItem key={l} value={l}>
+                    {LAYOUTS[l].name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
             <FieldDescription>{LAYOUTS[state.layout].description}</FieldDescription>
           </Field>
           <Field>
             <FieldLabel>Density</FieldLabel>
-            <Select value={state.density ?? "layout"} onValueChange={(v) => setState((s) => ({ ...s, density: v === "layout" ? null : (v as Density) }))}>
-              <SelectTrigger className="w-full" aria-label="Density"><SelectValue>{DENSITY_LABEL[state.density ?? "layout"]}</SelectValue></SelectTrigger>
+            <Select
+              value={state.density ?? "layout"}
+              onValueChange={(v) => setState((s) => ({ ...s, density: v === "layout" ? null : (v as Density) }))}
+            >
+              <SelectTrigger className="w-full" aria-label="Density">
+                <SelectValue>{DENSITY_LABEL[state.density ?? "layout"]}</SelectValue>
+              </SelectTrigger>
               <SelectContent>
-                {(Object.keys(DENSITY_LABEL) as (keyof typeof DENSITY_LABEL)[]).map((d) => <SelectItem key={d} value={d}>{DENSITY_LABEL[d]}</SelectItem>)}
+                {(Object.keys(DENSITY_LABEL) as (keyof typeof DENSITY_LABEL)[]).map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {DENSITY_LABEL[d]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -135,28 +176,61 @@ export function CustomizeDashboard({ widgets, mine, organisation, canEditOrganis
             if (!w) return null
             return (
               <li key={it.id} className="flex items-center gap-3 p-3">
-                <Checkbox checked={it.visible} disabled={!w.canHide} onCheckedChange={(v) => toggle(it.id, v === true)} aria-label={`Show ${w.name}`} />
+                <Checkbox
+                  checked={it.visible}
+                  disabled={!w.canHide}
+                  onCheckedChange={(v) => toggle(it.id, v === true)}
+                  aria-label={`Show ${w.name}`}
+                />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-label font-medium">{w.name}</div>
                   <div className="truncate text-xs text-muted-foreground">{w.description}</div>
                 </div>
-                <Button type="button" variant="ghost" size="icon-sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${w.name} up`}><ArrowUpIcon /></Button>
-                <Button type="button" variant="ghost" size="icon-sm" disabled={i === state.items.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${w.name} down`}><ArrowDownIcon /></Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  aria-label={`Move ${w.name} up`}
+                >
+                  <ArrowUpIcon />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={i === state.items.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label={`Move ${w.name} down`}
+                >
+                  <ArrowDownIcon />
+                </Button>
               </li>
             )
           })}
         </ul>
 
         <p className="text-body-sm text-muted-foreground" aria-live="polite" data-testid="dashboard-preview">
-          <b className="text-foreground">Preview:</b> {shown.length ? shown.join(" → ") : "Nothing selected. The dashboard will show only its header."}
+          <b className="text-foreground">Preview:</b>{" "}
+          {shown.length ? shown.join(" → ") : "Nothing selected. The dashboard will show only its header."}
         </p>
 
         <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => run(resetDashboardAction({ scope }), scope === "me" ? "Back to the organisation default." : "Organisation default restored.")}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              run(resetDashboardAction({ scope }), scope === "me" ? "Back to the organisation default." : "Organisation default restored.")
+            }
+          >
             {scope === "me" ? "Use organisation default" : "Restore built-in default"}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
             <Button type="button" disabled={busy} onClick={save}>
               {busy && <Spinner />}
               Save

@@ -17,7 +17,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const doc = await withRequestUser(user, () => invoiceDocument(id))
     if (!doc) return NextResponse.json({ error: "Invoice not found." }, { status: 404 })
     const pdf = await renderInvoicePdf(doc)
-    await audit({ userId: user.id, userEmail: user.email, action: "bd.invoice.pdf", entity: "bd_invoice", entityId: id, details: { invoiceNumber: doc.number } })
+    await audit({
+      userId: user.id,
+      userEmail: user.email,
+      action: "bd.invoice.pdf",
+      entity: "bd_invoice",
+      entityId: id,
+      details: { invoiceNumber: doc.number },
+    })
     const inline = new URL(request.url).searchParams.get("inline") === "1"
     return new Response(new Uint8Array(pdf), {
       headers: {

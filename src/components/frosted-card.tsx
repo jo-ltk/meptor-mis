@@ -35,7 +35,7 @@ export function FrostedCard({ children, tint = 0.7, blur = 5, rim, className = "
         corners,
         positioned,
         "isolate border border-(--frost-rim) bg-white/(--glass-card-tint) text-neutral-900 backdrop-blur-(--glass-card-blur) dark:border-(--frost-rim-dark) dark:bg-black/(--glass-card-tint) dark:text-white",
-        className
+        className,
       )}
       style={{ ...vars, ...style }}
       {...rest}

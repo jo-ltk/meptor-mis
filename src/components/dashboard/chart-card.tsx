@@ -129,7 +129,15 @@ export function ChartCard({
   )
 }
 
-export function ChartEmpty({ message = "No data for this period", periodName, className }: { message?: string; periodName?: string; className?: string }) {
+export function ChartEmpty({
+  message = "No data for this period",
+  periodName,
+  className,
+}: {
+  message?: string
+  periodName?: string
+  className?: string
+}) {
   return (
     <div className={cn("flex flex-col items-center justify-center gap-1 rounded-lg bg-muted/60 px-4 text-center", className)}>
       <p className="text-label text-foreground">{message}</p>

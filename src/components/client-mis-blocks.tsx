@@ -31,12 +31,22 @@ function signed(row: ComparisonRow) {
   return `${sign}${v}`
 }
 
-export function ComparisonBlock({ rows, currentLabel, previousLabel }: { rows: ComparisonRow[]; currentLabel: string; previousLabel: string }) {
+export function ComparisonBlock({
+  rows,
+  currentLabel,
+  previousLabel,
+}: {
+  rows: ComparisonRow[]
+  currentLabel: string
+  previousLabel: string
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Compared with {previousLabel}</CardTitle>
-        <CardDescription>Enquiries, conversions and income collected, {currentLabel} against {previousLabel}. Income is per currency and never combined.</CardDescription>
+        <CardDescription>
+          Enquiries, conversions and income collected, {currentLabel} against {previousLabel}. Income is per currency and never combined.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
@@ -56,7 +66,11 @@ export function ComparisonBlock({ rows, currentLabel, previousLabel }: { rows: C
                 <TableCell className="text-right font-semibold tabular-nums">{formatValue(r.current, r.fmt)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatValue(r.previous, r.fmt)}</TableCell>
                 <TableCell className="text-right tabular-nums">{signed(r)}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.fmt === "pct" || r.changePct === null ? "—" : `${r.changePct > 0 ? "+" : r.changePct < 0 ? "−" : ""}${Math.abs(r.changePct).toFixed(1)}%`}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {r.fmt === "pct" || r.changePct === null
+                    ? "—"
+                    : `${r.changePct > 0 ? "+" : r.changePct < 0 ? "−" : ""}${Math.abs(r.changePct).toFixed(1)}%`}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -76,7 +90,8 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
       <CardHeader>
         <CardTitle>{p.label}</CardTitle>
         <CardDescription>
-          {formatInt(p.enquiries)} enquiries ({formatInt(p.previousEnquiries)} in {previousLabel}) · {formatInt(p.converted)} conversions · {formatPct(p.conversionRate)} conversion. Stage-wise counts are leads that first reached the stage in the period.
+          {formatInt(p.enquiries)} enquiries ({formatInt(p.previousEnquiries)} in {previousLabel}) · {formatInt(p.converted)} conversions ·{" "}
+          {formatPct(p.conversionRate)} conversion. Stage-wise counts are leads that first reached the stage in the period.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -116,9 +131,22 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
 }
 
 /** Paid Ads: an overview card (total + one row per platform + Both / Google / Meta filter), then a separate section for Google Ads and for Meta Ads. `hrefFor` builds the filter link and keeps the period. */
-export function PaidAdsBlock({ paid, previousLabel, filter = null, hrefFor }: { paid: ClientBlocks["paid"]; previousLabel: string; filter?: AdsFilter; hrefFor?: (ads: AdsFilter) => string }) {
+export function PaidAdsBlock({
+  paid,
+  previousLabel,
+  filter = null,
+  hrefFor,
+}: {
+  paid: ClientBlocks["paid"]
+  previousLabel: string
+  filter?: AdsFilter
+  hrefFor?: (ads: AdsFilter) => string
+}) {
   const shown = filter ? paid.platforms.filter((p) => p.platform === filter) : paid.platforms
-  const options: { value: AdsFilter; label: string }[] = [{ value: null, label: "Both" }, ...paid.platforms.map((p) => ({ value: p.platform as AdsFilter, label: p.label }))]
+  const options: { value: AdsFilter; label: string }[] = [
+    { value: null, label: "Both" },
+    ...paid.platforms.map((p) => ({ value: p.platform as AdsFilter, label: p.label })),
+  ]
   const totalConverted = shown.reduce((a, p) => a + p.converted, 0)
   const totalEnquiries = shown.reduce((a, p) => a + p.enquiries, 0)
   const totalPrevious = shown.reduce((a, p) => a + p.previousEnquiries, 0)
@@ -128,7 +156,8 @@ export function PaidAdsBlock({ paid, previousLabel, filter = null, hrefFor }: { 
         <CardHeader>
           <CardTitle>Paid Ads</CardTitle>
           <CardDescription>
-            {formatInt(paid.paidEnquiries)} Paid Ads enquiries ({formatInt(paid.previousPaidEnquiries)} in {previousLabel}) · {formatInt(paid.otherEnquiries)} from other sources.
+            {formatInt(paid.paidEnquiries)} Paid Ads enquiries ({formatInt(paid.previousPaidEnquiries)} in {previousLabel}) ·{" "}
+            {formatInt(paid.otherEnquiries)} from other sources.
           </CardDescription>
           {hrefFor && (
             <nav aria-label="Paid Ads platform" className="flex flex-wrap gap-2 pt-1">
@@ -167,7 +196,9 @@ export function PaidAdsBlock({ paid, previousLabel, filter = null, hrefFor }: { 
                   <TableCell className="text-right tabular-nums">{formatInt(totalEnquiries)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(totalPrevious)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(totalConverted)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatPct(totalEnquiries ? (totalConverted / totalEnquiries) * 100 : null)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatPct(totalEnquiries ? (totalConverted / totalEnquiries) * 100 : null)}
+                  </TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -188,7 +219,8 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
         <CardHeader>
           <CardTitle>Employer leads summary</CardTitle>
           <CardDescription>
-            {formatInt(employers.enquiries)} enquiries · <b>{formatInt(employers.positionsRequired)}</b> positions required · {formatInt(employers.placements)} placements in the period
+            {formatInt(employers.enquiries)} enquiries · <b>{formatInt(employers.positionsRequired)}</b> positions required ·{" "}
+            {formatInt(employers.placements)} placements in the period
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -206,7 +238,9 @@ export function EmployerHrBlock({ employers, hr }: { employers: ClientBlocks["em
         <CardHeader>
           <CardTitle>HR services summary and follow-ups</CardTitle>
           <CardDescription>
-            {formatInt(hr.enquiries)} enquiries · {formatInt(hr.converted)} converted ({formatPct(hr.conversionRate)}) · follow-ups: {formatInt(hr.followUpsDue)} due, {formatInt(hr.followUpsOverdue)} overdue (latest data), {formatInt(hr.followUpsCompleted)} marked completed
+            {formatInt(hr.enquiries)} enquiries · {formatInt(hr.converted)} converted ({formatPct(hr.conversionRate)}) · follow-ups:{" "}
+            {formatInt(hr.followUpsDue)} due, {formatInt(hr.followUpsOverdue)} overdue (latest data), {formatInt(hr.followUpsCompleted)}{" "}
+            marked completed
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -261,7 +295,10 @@ export function ShortfallBlock({ targets }: { targets: ClientBlocks["targets"] }
     <Card>
       <CardHeader>
         <CardTitle>Reasons for target shortfall</CardTitle>
-        <CardDescription>Targets of finished periods that were not reached, with the reason and suggestion your team recorded. Add or change them on Income Generation.</CardDescription>
+        <CardDescription>
+          Targets of finished periods that were not reached, with the reason and suggestion your team recorded. Add or change them on Income
+          Generation.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {rows.length ? (
@@ -280,12 +317,16 @@ export function ShortfallBlock({ targets }: { targets: ClientBlocks["targets"] }
             <TableBody>
               {rows.map((t) => (
                 <TableRow key={`${t.periodType}-${t.periodStart}-${t.incomeType}-${t.currency}`}>
-                  <TableCell className="whitespace-nowrap">{t.periodType === "month" ? formatMonth(t.periodStart) : `${t.periodType} from ${formatDate(t.periodStart)}`}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {t.periodType === "month" ? formatMonth(t.periodStart) : `${t.periodType} from ${formatDate(t.periodStart)}`}
+                  </TableCell>
                   <TableCell>{t.incomeLabel}</TableCell>
                   <TableCell className="text-right">{formatMoney(t.target, t.currency)}</TableCell>
                   <TableCell className="text-right">{formatMoney(t.collected, t.currency)}</TableCell>
                   <TableCell className="text-right font-semibold">{formatMoney(t.shortfall, t.currency)}</TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">{t.reason ?? <span className="text-muted-foreground">Not recorded</span>}</TableCell>
+                  <TableCell className="max-w-64 whitespace-normal">
+                    {t.reason ?? <span className="text-muted-foreground">Not recorded</span>}
+                  </TableCell>
                   <TableCell className="max-w-64 whitespace-normal">{t.suggestion ?? "—"}</TableCell>
                 </TableRow>
               ))}
@@ -304,7 +345,10 @@ export function ConsultantBlock({ consultants }: { consultants: ClientBlocks["co
     <Card>
       <CardHeader>
         <CardTitle>HR service consultants: budget and feedback</CardTitle>
-        <CardDescription>Income collected on HR-service income assigned to each consultant, against the budget entered for the month. An empty budget means none was set.</CardDescription>
+        <CardDescription>
+          Income collected on HR-service income assigned to each consultant, against the budget entered for the month. An empty budget means
+          none was set.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {consultants.length ? (
@@ -324,7 +368,9 @@ export function ConsultantBlock({ consultants }: { consultants: ClientBlocks["co
                 <TableRow key={`${c.consultantId}-${c.currency}`}>
                   <TableCell className="font-medium">{c.consultant}</TableCell>
                   <TableCell className="text-right">{formatMoney(c.collected, c.currency)}</TableCell>
-                  <TableCell className="text-right">{c.budget === null ? <span className="text-muted-foreground">Not set</span> : formatMoney(c.budget, c.currency)}</TableCell>
+                  <TableCell className="text-right">
+                    {c.budget === null ? <span className="text-muted-foreground">Not set</span> : formatMoney(c.budget, c.currency)}
+                  </TableCell>
                   <TableCell className="text-right">{c.budgetUsedPct === null ? "—" : formatPct(c.budgetUsedPct)}</TableCell>
                   <TableCell className="max-w-64 whitespace-normal">{c.feedback.join(" · ") || "—"}</TableCell>
                   <TableCell className="max-w-64 whitespace-normal">{c.suggestions.join(" · ") || "—"}</TableCell>

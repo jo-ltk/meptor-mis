@@ -26,14 +26,19 @@ export async function GET(req: Request) {
   const ok = check(new URL(req.url))
   if (!ok) return NextResponse.json({ error: "This download link has expired." }, { status: 403 })
   let user: Awaited<ReturnType<typeof requirePermission>>
-  try { user = await requirePermission("imports:manage") }
-  catch (e) {
+  try {
+    user = await requirePermission("imports:manage")
+  } catch (e) {
     if (e instanceof PermissionError) return NextResponse.json({ error: e.message }, { status: 403 })
     return NextResponse.json({ error: "Sign in and try again." }, { status: 401 })
   }
   await ensureDatabase()
   const batch = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
-    const [row] = await getDb().select({ id: s.importBatches.id }).from(s.importBatches).where(eq(s.importBatches.storageKey, ok.key)).limit(1)
+    const [row] = await getDb()
+      .select({ id: s.importBatches.id })
+      .from(s.importBatches)
+      .where(eq(s.importBatches.storageKey, ok.key))
+      .limit(1)
     return row
   })
   if (!batch) return NextResponse.json({ error: "Import not found." }, { status: 404 })

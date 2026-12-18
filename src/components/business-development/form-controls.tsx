@@ -9,7 +9,23 @@ import { Spinner } from "@/components/ui/spinner"
  * twice. Optional confirmation through the app's shared popup (`confirmDialog`). (Server-side protections -
  * idempotency keys, row locks and unique keys - still apply; this only stops accidental duplicate clicks.)
  */
-export function SubmitButton({ children, className, confirm, confirmLabel, pendingText = "Saving…", name, value }: { children: React.ReactNode; className: string; confirm?: string; confirmLabel?: string; pendingText?: string; name?: string; value?: string }) {
+export function SubmitButton({
+  children,
+  className,
+  confirm,
+  confirmLabel,
+  pendingText = "Saving…",
+  name,
+  value,
+}: {
+  children: React.ReactNode
+  className: string
+  confirm?: string
+  confirmLabel?: string
+  pendingText?: string
+  name?: string
+  value?: string
+}) {
   const { pending } = useFormStatus()
   return (
     <button

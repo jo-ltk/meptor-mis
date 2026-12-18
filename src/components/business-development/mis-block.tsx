@@ -1,9 +1,9 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 
-import { Badge } from "@/components/sdk/badge"
+import { Badge } from "@/components/ui/badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { Panel } from "@/components/sdk/surface"
-import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatMinorAmount } from "@/lib/business-development/rules"
 import type { bdReport } from "@/lib/business-development/service"
 import { formatDate } from "@/lib/dates"
@@ -19,10 +19,41 @@ type Stat = readonly [label: string, value: number, alert?: boolean]
 export function BdMISBlock({ report }: { report: Report }) {
   const { enquiries, followUps, quotations, work, invoices } = report
   const groups: { title: string; stats: Stat[] }[] = [
-    { title: "Enquiries", stats: [["Enquiries received", enquiries.received], ["Interested", enquiries.interested], ["Not interested", enquiries.notInterested], ["Closed - no response", enquiries.closedNoResponse]] },
-    { title: "Follow-ups", stats: [["Follow-ups completed", followUps.completed], ["Due at period end", followUps.due], ["Overdue follow-ups", followUps.overdue, followUps.overdue > 0]] },
-    { title: "Quotations", stats: [["Quotes created", quotations.created], ["Quotes sent", quotations.sent], ["Quotes accepted", quotations.accepted], ["Quotes rejected", quotations.rejected]] },
-    { title: "Work and invoices", stats: [["Work started", work.started], ["Work completed", work.completed], ["Invoiced", invoices.issued], ["Overdue invoices", invoices.overdue, invoices.overdue > 0]] },
+    {
+      title: "Enquiries",
+      stats: [
+        ["Enquiries received", enquiries.received],
+        ["Interested", enquiries.interested],
+        ["Not interested", enquiries.notInterested],
+        ["Closed - no response", enquiries.closedNoResponse],
+      ],
+    },
+    {
+      title: "Follow-ups",
+      stats: [
+        ["Follow-ups completed", followUps.completed],
+        ["Due at period end", followUps.due],
+        ["Overdue follow-ups", followUps.overdue, followUps.overdue > 0],
+      ],
+    },
+    {
+      title: "Quotations",
+      stats: [
+        ["Quotes created", quotations.created],
+        ["Quotes sent", quotations.sent],
+        ["Quotes accepted", quotations.accepted],
+        ["Quotes rejected", quotations.rejected],
+      ],
+    },
+    {
+      title: "Work and invoices",
+      stats: [
+        ["Work started", work.started],
+        ["Work completed", work.completed],
+        ["Invoiced", invoices.issued],
+        ["Overdue invoices", invoices.overdue, invoices.overdue > 0],
+      ],
+    },
   ]
   const dimensions = [
     { value: "source", label: "Lead source", rows: report.bySource },
@@ -50,7 +81,9 @@ export function BdMISBlock({ report }: { report: Report }) {
               {g.stats.map(([label, value, alert]) => (
                 <div key={label} className="flex items-baseline justify-between gap-3">
                   <dt className="text-muted-foreground">{label}</dt>
-                  <dd className={alert ? "font-semibold text-destructive tabular-nums" : "font-semibold tabular-nums"}>{formatInt(value)}</dd>
+                  <dd className={alert ? "font-semibold text-destructive tabular-nums" : "font-semibold tabular-nums"}>
+                    {formatInt(value)}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -58,38 +91,70 @@ export function BdMISBlock({ report }: { report: Report }) {
         ))}
       </div>
       <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
-        <Panel title="Finance by currency" description="Collections use payment date; outstanding is a balance at period end.">
+        <Panel
+          title="Finance by currency"
+          description="Quoted is non-draft quotations by quote date; payments received is gross cash in (net of reversals); collected is the part allocated to invoices; outstanding is a balance at period end."
+        >
           <Table>
-            <THead>
-              <Tr>
-                <Th>Currency</Th>
-                <Th numeric>Invoiced</Th>
-                <Th numeric>Collected</Th>
-                <Th numeric>Outstanding</Th>
-              </Tr>
-            </THead>
-            <TBody>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Currency
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                  Quoted
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                  Invoiced
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                  Payments received
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                  Collected (allocated)
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                  Outstanding
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {report.finance.map((x) => (
-                <Tr key={x.currency}>
-                  <Td className="font-medium">{x.currency}</Td>
-                  <Td numeric>{formatMinorAmount(x.invoicedMinor, x.currency)}</Td>
-                  <Td numeric>{formatMinorAmount(x.collectedMinor, x.currency)}</Td>
-                  <Td numeric className="font-semibold">{formatMinorAmount(x.outstandingMinor, x.currency)}</Td>
-                </Tr>
+                <TableRow key={x.currency}>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 font-medium">{x.currency}</TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                    {formatMinorAmount(x.quotedMinor, x.currency)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                    {formatMinorAmount(x.invoicedMinor, x.currency)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                    {formatMinorAmount(x.paymentsReceivedMinor, x.currency)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                    {formatMinorAmount(x.collectedMinor, x.currency)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                    {formatMinorAmount(x.outstandingMinor, x.currency)}
+                  </TableCell>
+                </TableRow>
               ))}
               {!report.finance.length && (
-                <Tr className="hover:bg-transparent">
-                  <Td colSpan={4} className="h-16 text-center text-muted-foreground">
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 h-16 text-center text-muted-foreground">
                     No BD finance records.
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               )}
-            </TBody>
+            </TableBody>
           </Table>
         </Panel>
         <Panel title="Source, service and employee" description="Enquiries received during this period.">
           <Tabs defaultValue={dimensions[0].value} className="flex min-w-0 flex-col gap-3">
-            <TabsList aria-label="Enquiry breakdown" className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1">
+            <TabsList
+              aria-label="Enquiry breakdown"
+              className="inline-flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-card p-1"
+            >
               {dimensions.map((d) => (
                 <TabsTab
                   key={d.value}
@@ -104,27 +169,33 @@ export function BdMISBlock({ report }: { report: Report }) {
             {dimensions.map((d) => (
               <TabsPanel key={d.value} value={d.value} className="min-w-0">
                 <Table>
-                  <THead>
-                    <Tr>
-                      <Th>{d.label}</Th>
-                      <Th numeric>Enquiries</Th>
-                    </Tr>
-                  </THead>
-                  <TBody>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col" className="px-2 sm:px-4">
+                        {d.label}
+                      </TableHead>
+                      <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                        Enquiries
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {d.rows.map((x) => (
-                      <Tr key={x.id}>
-                        <Td className="whitespace-normal break-words">{x.name}</Td>
-                        <Td numeric className="font-semibold">{formatInt(x.count)}</Td>
-                      </Tr>
+                      <TableRow key={x.id}>
+                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal break-words">{x.name}</TableCell>
+                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                          {formatInt(x.count)}
+                        </TableCell>
+                      </TableRow>
                     ))}
                     {!d.rows.length && (
-                      <Tr className="hover:bg-transparent">
-                        <Td colSpan={2} className="h-16 text-center text-muted-foreground">
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={2} className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 h-16 text-center text-muted-foreground">
                           No records.
-                        </Td>
-                      </Tr>
+                        </TableCell>
+                      </TableRow>
                     )}
-                  </TBody>
+                  </TableBody>
                 </Table>
               </TabsPanel>
             ))}

@@ -39,7 +39,10 @@ export async function GET(request: NextRequest) {
       paidAt: r["paid_at"],
       createdAt: r["created_at"],
     }))
-    return NextResponse.json({ invoices, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize }, { headers: { "Cache-Control": "private, no-store" } })
+    return NextResponse.json(
+      { invoices, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize },
+      { headers: { "Cache-Control": "private, no-store" } },
+    )
   } catch (error) {
     if (error instanceof InvalidCursorError) return NextResponse.json({ error: error.message }, { status: 400 })
     if (error instanceof Error && error.message.includes("Platform administrator")) {

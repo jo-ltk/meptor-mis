@@ -1,0 +1,331 @@
+"use client"
+
+/**
+ * CV sharing + vacancies inside the lead detail sheet.
+ * Candidate: suitable open vacancies, CVs shared (employer, date, interview stage, outcome),
+ * and a simple "share CV" form. Employer: its vacancies and CVs received.
+ * Staff simplicity first: one form, plain selects, outcome updated in place.
+ */
+import { useState, useTransition } from "react"
+import Link from "next/link"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { controlClass } from "@/components/ui/control"
+import { formatDate, today } from "@/lib/dates"
+import {
+  SUBMISSION_OUTCOMES,
+  SUBMISSION_OUTCOME_LABEL,
+  SUBMISSION_STAGES,
+  SUBMISSION_STAGE_LABEL,
+  VACANCY_STATUS_LABEL,
+  type SubmissionOutcome,
+  type SubmissionStage,
+  type VacancyStatus,
+} from "@/lib/domain"
+import { createSubmissionAction, getCandidateRecruitment, getEmployerRecruitment, updateSubmissionAction } from "./recruitment-actions"
+
+type CandidateData = Extract<Awaited<ReturnType<typeof getCandidateRecruitment>>, { ok: true }>["data"]
+type EmployerData = Extract<Awaited<ReturnType<typeof getEmployerRecruitment>>, { ok: true }>["data"]
+type Submission = CandidateData["submissions"][number]
+
+const outcomeVariant = (o: string) =>
+  (o === "joined" || o === "selected" ? "secondary" : o === "rejected" || o === "withdrawn" ? "destructive" : "outline") as
+    | "secondary"
+    | "destructive"
+    | "outline"
+
+function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: () => void }) {
+  const [stage, setStage] = useState(x.interviewStage)
+  const [outcome, setOutcome] = useState(x.outcome)
+  const [interviewDate, setInterviewDate] = useState(x.interviewDate ?? "")
+  const [pending, run] = useTransition()
+  const dirty = stage !== x.interviewStage || outcome !== x.outcome || interviewDate !== (x.interviewDate ?? "")
+  return (
+    <li className="rounded-lg border border-border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">{x.candidateName ?? x.employerName}</span>
+        {x.vacancyTitle && <span className="text-muted-foreground">· {x.vacancyTitle}</span>}
+        <Badge variant={outcomeVariant(x.outcome)}>{SUBMISSION_OUTCOME_LABEL[x.outcome as SubmissionOutcome] ?? x.outcome}</Badge>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        CV shared {formatDate(x.sharedDate)} · {SUBMISSION_STAGE_LABEL[x.interviewStage as SubmissionStage] ?? x.interviewStage}
+        {x.interviewDate ? ` · Interview ${formatDate(x.interviewDate)}` : ""}
+        {x.notes ? ` · ${x.notes}` : ""}
+      </p>
+      {canEdit && (
+        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Interview stage
+            <select aria-label="Interview stage" className={controlClass} value={stage} onChange={(e) => setStage(e.target.value)}>
+              {SUBMISSION_STAGES.map((v) => (
+                <option key={v} value={v}>
+                  {SUBMISSION_STAGE_LABEL[v]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Outcome
+            <select aria-label="Outcome" className={controlClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+              {SUBMISSION_OUTCOMES.map((v) => (
+                <option key={v} value={v}>
+                  {SUBMISSION_OUTCOME_LABEL[v]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Interview date
+            <input
+              aria-label="Interview date"
+              type="date"
+              className={controlClass}
+              value={interviewDate}
+              onChange={(e) => setInterviewDate(e.target.value)}
+            />
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            className="self-end"
+            disabled={!dirty || pending}
+            onClick={() =>
+              run(async () => {
+                const r = await updateSubmissionAction({ id: x.id, interviewStage: stage, outcome, interviewDate, notes: x.notes ?? "" })
+                if (!r.ok) return void toast.error(r.error)
+                toast.success("CV submission updated.")
+                onSaved()
+              })
+            }
+          >
+            Save
+          </Button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateId: string; canEdit: boolean }) {
+  const queryClient = useQueryClient()
+  const [pending, run] = useTransition()
+  const [vacancyId, setVacancyId] = useState("")
+  const [employerId, setEmployerId] = useState("")
+  const [sharedDate, setSharedDate] = useState(() => today())
+  const query = useQuery({
+    queryKey: ["candidate-recruitment", candidateId],
+    queryFn: async (): Promise<CandidateData | null> => {
+      const r = await getCandidateRecruitment(candidateId)
+      return r.ok ? r.data : null
+    },
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["candidate-recruitment", candidateId] })
+  if (query.isPending) return <p className="text-muted-foreground">Loading CV sharing…</p>
+  const data = query.data
+  if (!data) return null
+  return (
+    <div className="space-y-5">
+      <section aria-label="Suitable vacancies" className="space-y-2">
+        <h3 className="text-label font-semibold">Suitable open vacancies</h3>
+        {data.suggestions.length ? (
+          <ul className="space-y-2">
+            {data.suggestions.map((x) => (
+              <li key={x.vacancyId} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{x.title}</span>
+                  <span className="text-muted-foreground">at {x.employerName}</span>
+                  <Badge variant="secondary">{x.score}% match</Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {[x.location, `${x.positions} position${x.positions === 1 ? "" : "s"}`, x.reasons.join(" · ")]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={() => {
+                      setVacancyId(x.vacancyId)
+                      setEmployerId("")
+                    }}
+                  >
+                    Share CV for this vacancy
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">
+            No open vacancy matches this candidate&apos;s role, skills or location yet. Add vacancies on the{" "}
+            <Link className="underline" href="/dashboard/vacancies">
+              Vacancies page
+            </Link>
+            .
+          </p>
+        )}
+      </section>
+
+      <section aria-label="CV sharing and interviews" className="space-y-2">
+        <h3 className="text-label font-semibold">CV sharing &amp; interviews</h3>
+        {data.submissions.length ? (
+          <ul className="space-y-2">
+            {data.submissions.map((x) => (
+              <SubmissionRow key={`${x.id}-${x.updatedAt}`} x={x} canEdit={canEdit} onSaved={refresh} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">This CV has not been shared with any employer yet.</p>
+        )}
+        {canEdit && (
+          <form
+            className="grid gap-2 rounded-lg border border-border p-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              run(async () => {
+                const r = await createSubmissionAction({
+                  candidateLeadId: candidateId,
+                  vacancyId,
+                  employerLeadId: employerId,
+                  sharedDate,
+                  interviewStage: "cv_shared",
+                  outcome: "pending",
+                  interviewDate: "",
+                  notes: "",
+                })
+                if (!r.ok) return void toast.error(r.error)
+                toast.success("CV sharing recorded.")
+                setVacancyId("")
+                setEmployerId("")
+                refresh()
+              })
+            }}
+          >
+            <p className="font-medium">Share CV</p>
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Vacancy (optional)
+              <select
+                aria-label="Vacancy"
+                className={controlClass}
+                value={vacancyId}
+                onChange={(e) => {
+                  setVacancyId(e.target.value)
+                  if (e.target.value) setEmployerId("")
+                }}
+              >
+                <option value="">No specific vacancy</option>
+                {data.openVacancies.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.title} — {v.employerName}
+                    {v.location ? ` (${v.location})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!vacancyId && (
+              <label className="grid gap-1 text-xs text-muted-foreground">
+                Employer
+                <select
+                  aria-label="Employer"
+                  className={controlClass}
+                  value={employerId}
+                  onChange={(e) => setEmployerId(e.target.value)}
+                  required
+                >
+                  <option value="">Choose employer</option>
+                  {data.employers.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                      {v.location ? ` (${v.location})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Date shared
+              <input
+                aria-label="Date shared"
+                type="date"
+                className={controlClass}
+                value={sharedDate}
+                onChange={(e) => setSharedDate(e.target.value)}
+                required
+              />
+            </label>
+            <Button type="submit" size="sm" disabled={pending || (!vacancyId && !employerId)}>
+              Record CV shared
+            </Button>
+          </form>
+        )}
+      </section>
+    </div>
+  )
+}
+
+export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: string; canEdit: boolean }) {
+  const queryClient = useQueryClient()
+  const query = useQuery({
+    queryKey: ["employer-recruitment", employerId],
+    queryFn: async (): Promise<EmployerData | null> => {
+      const r = await getEmployerRecruitment(employerId)
+      return r.ok ? r.data : null
+    },
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
+  if (query.isPending) return <p className="text-muted-foreground">Loading vacancies…</p>
+  const data = query.data
+  if (!data) return null
+  return (
+    <div className="space-y-5">
+      <section aria-label="Vacancies" className="space-y-2">
+        <h3 className="text-label font-semibold">Vacancies</h3>
+        {data.vacancies.length ? (
+          <ul className="space-y-2">
+            {data.vacancies.map((v) => (
+              <li key={v.id} className="rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{v.title}</span>
+                  <Badge variant={v.status === "open" ? "secondary" : "outline"}>
+                    {VACANCY_STATUS_LABEL[v.status as VacancyStatus] ?? v.status}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {v.positions} position{v.positions === 1 ? "" : "s"}
+                    {v.location ? ` · ${v.location}` : ""} · opened {formatDate(v.openedDate)}
+                  </span>
+                </div>
+                {v.requirements && <p className="mt-1 text-xs text-muted-foreground">{v.requirements}</p>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">No vacancies recorded for this employer yet.</p>
+        )}
+        <Button nativeButton={false} size="sm" variant="outline" render={<Link href={`/dashboard/vacancies?employer=${employerId}`} />}>
+          {canEdit ? "Add / edit vacancies" : "Open vacancies"}
+        </Button>
+      </section>
+      <section aria-label="CVs received" className="space-y-2">
+        <h3 className="text-label font-semibold">CVs received</h3>
+        {data.submissions.length ? (
+          <ul className="space-y-2">
+            {data.submissions.map((x) => (
+              <SubmissionRow key={`${x.id}-${x.updatedAt}`} x={{ ...x, employerName: "" }} canEdit={canEdit} onSaved={refresh} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">No CVs have been shared with this employer yet.</p>
+        )}
+      </section>
+    </div>
+  )
+}

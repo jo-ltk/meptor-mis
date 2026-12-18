@@ -291,11 +291,7 @@
 
 /* Hatched fill = "remaining to target" or "in progress" – nothing else. */
 @utility bg-hatch {
-  background-image: repeating-linear-gradient(
-    135deg,
-    var(--hatch-color, var(--chart-4)) 0 1.5px,
-    transparent 1.5px 7px
-  );
+  background-image: repeating-linear-gradient(135deg, var(--hatch-color, var(--chart-4)) 0 1.5px, transparent 1.5px 7px);
 }
 
 @layer base {
@@ -374,8 +370,12 @@
 
 /* Global navigation progress bar (components/navigation-progress.tsx) – indeterminate sweep. */
 @keyframes nav-progress-sweep {
-  0% { left: -35%; }
-  100% { left: 100%; }
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
 }
 .nav-progress-bar {
   animation: nav-progress-sweep 1.1s ease-in-out infinite;
@@ -402,10 +402,15 @@
   animation: skeleton-shimmer 1.6s ease-in-out infinite;
 }
 @keyframes skeleton-shimmer {
-  100% { transform: translateX(100%); }
+  100% {
+    transform: translateX(100%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-shimmer::after { animation: none; display: none; }
+  .skeleton-shimmer::after {
+    animation: none;
+    display: none;
+  }
 }
 
 /* Dashboard frosted-glass backdrop: soft light in the theme colours behind the frosted cards (teal on the built-in
@@ -424,9 +429,17 @@
   height: 160%;
   background:
     radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
-    radial-gradient(34rem 30rem at 88% 24%, color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 50%, transparent), transparent 70%),
+    radial-gradient(
+      34rem 30rem at 88% 24%,
+      color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 50%, transparent),
+      transparent 70%
+    ),
     radial-gradient(36rem 30rem at 30% 62%, rgba(185, 164, 122, 0.4), transparent 70%),
-    radial-gradient(30rem 26rem at 80% 92%, color-mix(in oklab, color-mix(in oklab, var(--primary) 75%, black) 45%, transparent), transparent 70%);
+    radial-gradient(
+      30rem 26rem at 80% 92%,
+      color-mix(in oklab, color-mix(in oklab, var(--primary) 75%, black) 45%, transparent),
+      transparent 70%
+    );
   animation: glass-drift 18s ease-in-out infinite alternate;
   will-change: transform;
 }
@@ -434,16 +447,26 @@
   background:
     radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 28%, transparent), transparent 70%),
     radial-gradient(34rem 30rem at 88% 24%, color-mix(in oklab, var(--chart-2) 50%, transparent), transparent 70%),
-    radial-gradient(36rem 30rem at 30% 62%, color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 55%, transparent), transparent 70%),
+    radial-gradient(
+      36rem 30rem at 30% 62%,
+      color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 55%, transparent),
+      transparent 70%
+    ),
     radial-gradient(30rem 26rem at 80% 92%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
 }
 
 @keyframes glass-drift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-37.5%, -37.5%, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-37.5%, -37.5%, 0);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glass-backdrop::before { animation: none; }
+  .glass-backdrop::before {
+    animation: none;
+  }
 }
 
 /* Sidebar "glass pebble": a slow aurora behind the frosted clock (see sidebar-glass-widget.tsx). Built from the theme
@@ -451,19 +474,35 @@
 .glass-aurora {
   background:
     radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 85%, transparent), transparent 70%),
-    radial-gradient(55% 80% at 85% 75%, color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 80%, transparent), transparent 70%),
+    radial-gradient(
+      55% 80% at 85% 75%,
+      color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 80%, transparent),
+      transparent 70%
+    ),
     radial-gradient(45% 70% at 55% 10%, rgba(185, 164, 122, 0.6), transparent 70%),
     linear-gradient(135deg, color-mix(in oklab, var(--aqua) 22%, var(--background)), var(--background));
-  background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
+  background-size:
+    220% 220%,
+    200% 200%,
+    180% 180%,
+    100% 100%;
   animation: glass-aurora 14s ease-in-out infinite alternate;
 }
 .dark .glass-aurora {
   background:
     radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
     radial-gradient(55% 80% at 85% 75%, color-mix(in oklab, var(--chart-2) 85%, transparent), transparent 70%),
-    radial-gradient(45% 70% at 55% 10%, color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 90%, transparent), transparent 70%),
+    radial-gradient(
+      45% 70% at 55% 10%,
+      color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 90%, transparent),
+      transparent 70%
+    ),
     linear-gradient(135deg, var(--sidebar), var(--card));
-  background-size: 220% 220%, 200% 200%, 180% 180%, 100% 100%;
+  background-size:
+    220% 220%,
+    200% 200%,
+    180% 180%,
+    100% 100%;
 }
 .glass-aurora-ribbon {
   background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0 6px, transparent 6px 18px);
@@ -471,15 +510,38 @@
   animation: glass-ribbon 3s linear infinite;
 }
 @keyframes glass-aurora {
-  0% { background-position: 0% 0%, 100% 100%, 50% 0%, 0 0; }
-  50% { background-position: 100% 40%, 0% 60%, 0% 100%, 0 0; }
-  100% { background-position: 40% 100%, 60% 0%, 100% 50%, 0 0; }
+  0% {
+    background-position:
+      0% 0%,
+      100% 100%,
+      50% 0%,
+      0 0;
+  }
+  50% {
+    background-position:
+      100% 40%,
+      0% 60%,
+      0% 100%,
+      0 0;
+  }
+  100% {
+    background-position:
+      40% 100%,
+      60% 0%,
+      100% 50%,
+      0 0;
+  }
 }
 @keyframes glass-ribbon {
-  to { background-position: 36px 0; }
+  to {
+    background-position: 36px 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glass-aurora, .glass-aurora-ribbon { animation: none; }
+  .glass-aurora,
+  .glass-aurora-ribbon {
+    animation: none;
+  }
 }
 
 /* ---- Liquid-glass popups: selects, menus, popovers, dialogs, sheets, tooltips ----
@@ -520,8 +582,12 @@
     inset 0 -18px 28px -22px color-mix(in oklab, var(--primary) 25%, transparent) !important;
   border-radius: 1rem;
 }
-[data-slot="tooltip-content"] { border-radius: 0.6rem; }
-[data-slot="sheet-content"] { border-radius: 0; }
+[data-slot="tooltip-content"] {
+  border-radius: 0.6rem;
+}
+[data-slot="sheet-content"] {
+  border-radius: 0;
+}
 /* Modal dialogs hold forms and long text, so they stay solid (white in light mode) instead of glass. */
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"] {
@@ -531,7 +597,9 @@
 }
 [data-slot="select-content"],
 [data-slot="dropdown-menu-content"],
-[data-slot="combobox-content"] { padding: 0.3rem; }
+[data-slot="combobox-content"] {
+  padding: 0.3rem;
+}
 [data-slot="select-item"],
 [data-slot="dropdown-menu-item"],
 [data-slot="dropdown-menu-checkbox-item"],
@@ -549,9 +617,13 @@
 [data-slot="combobox-item"][data-highlighted] {
   background-color: var(--glass-pop-item) !important;
 }
-[data-slot="select-item"][data-selected] { font-weight: 600; }
+[data-slot="select-item"][data-selected] {
+  font-weight: 600;
+}
 [data-slot="select-scroll-up-button"],
-[data-slot="select-scroll-down-button"] { background: transparent !important; }
+[data-slot="select-scroll-down-button"] {
+  background: transparent !important;
+}
 /* Dimmed, softly blurred scrim behind modal surfaces */
 [data-slot="dialog-overlay"],
 [data-slot="alert-dialog-overlay"],
@@ -562,10 +634,19 @@
   backdrop-filter: blur(6px);
 }
 @media (prefers-reduced-transparency: reduce) {
-  [data-slot="select-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"], [data-slot="combobox-content"], [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"],
-  [data-slot="tooltip-content"] { background-color: var(--popover) !important; backdrop-filter: none; }
+  [data-slot="select-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="combobox-content"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-popup"],
+  [data-slot="tooltip-content"] {
+    background-color: var(--popover) !important;
+    backdrop-filter: none;
+  }
 }
 
 /* iOS Safari zooms the page when a text field under 16px is focused. Touch screens and tablets/phones get 16px fields (desktop keeps the compact size). */
@@ -580,7 +661,13 @@
 /* ── Fun layer (components/fun) ───────────────────────────────────────────────────────────────────────────
    Pearl-dot bursts, the warm hero light, friendlier toasts, mascots and the dashboard entrance.
    Everything here is decorative and switches off for reduced motion. */
-.app-fx { position: fixed; inset: 0; z-index: 100000; overflow: hidden; pointer-events: none; }
+.app-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  overflow: hidden;
+  pointer-events: none;
+}
 .app-fx-dot {
   position: absolute;
   border-radius: 9999px;
@@ -602,34 +689,71 @@
   animation: hero-warm-drift 22s ease-in-out infinite alternate;
 }
 @keyframes hero-warm-drift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(12%, -6%, 0); }
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(12%, -6%, 0);
+  }
 }
-.hero-wave { display: inline-block; transform-origin: 70% 80%; animation: hero-wave 2.4s ease-in-out 0.6s 2; }
+.hero-wave {
+  display: inline-block;
+  transform-origin: 70% 80%;
+  animation: hero-wave 2.4s ease-in-out 0.6s 2;
+}
 @keyframes hero-wave {
-  0%, 60%, 100% { transform: rotate(0); }
-  10%, 30% { transform: rotate(14deg); }
-  20%, 40% { transform: rotate(-8deg); }
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30% {
+    transform: rotate(14deg);
+  }
+  20%,
+  40% {
+    transform: rotate(-8deg);
+  }
 }
 
 /* Toasts: frosted, softly tinted in the brand family (no bright green), with a popping icon bubble. */
 html [data-sonner-toaster][data-sonner-theme="light"] {
-  --success-bg: rgba(238, 246, 245, 0.92); --success-border: #cfe3e0; --success-text: #1f4a50;
-  --info-bg: rgba(240, 245, 250, 0.92); --info-border: #d3e1ec; --info-text: #28506e;
-  --warning-bg: rgba(252, 246, 233, 0.94); --warning-border: #efdcae; --warning-text: #7a5a14;
-  --error-bg: rgba(253, 242, 240, 0.94); --error-border: #f2cfc9; --error-text: #9b3328;
+  --success-bg: rgba(238, 246, 245, 0.92);
+  --success-border: #cfe3e0;
+  --success-text: #1f4a50;
+  --info-bg: rgba(240, 245, 250, 0.92);
+  --info-border: #d3e1ec;
+  --info-text: #28506e;
+  --warning-bg: rgba(252, 246, 233, 0.94);
+  --warning-border: #efdcae;
+  --warning-text: #7a5a14;
+  --error-bg: rgba(253, 242, 240, 0.94);
+  --error-border: #f2cfc9;
+  --error-text: #9b3328;
 }
 html [data-sonner-toaster][data-sonner-theme="dark"] {
-  --success-bg: rgba(19, 46, 50, 0.92); --success-border: #2c5a5f; --success-text: #bfe3df;
-  --info-bg: rgba(20, 38, 54, 0.92); --info-border: #2d4a63; --info-text: #c4dcef;
-  --warning-bg: rgba(52, 42, 20, 0.92); --warning-border: #6b5520; --warning-text: #f3dca3;
-  --error-bg: rgba(58, 26, 24, 0.92); --error-border: #74352f; --error-text: #f6c3bc;
+  --success-bg: rgba(19, 46, 50, 0.92);
+  --success-border: #2c5a5f;
+  --success-text: #bfe3df;
+  --info-bg: rgba(20, 38, 54, 0.92);
+  --info-border: #2d4a63;
+  --info-text: #c4dcef;
+  --warning-bg: rgba(52, 42, 20, 0.92);
+  --warning-border: #6b5520;
+  --warning-text: #f3dca3;
+  --error-bg: rgba(58, 26, 24, 0.92);
+  --error-border: #74352f;
+  --error-text: #f6c3bc;
 }
 .cn-toast {
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   backdrop-filter: blur(14px) saturate(1.4);
   /* A slim accent stripe on the leading edge in the toast's own tone, plus a soft lift. */
-  box-shadow: inset 3px 0 0 color-mix(in oklab, currentColor 70%, transparent), 0 14px 34px -14px rgba(12, 35, 40, 0.35), 0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
+  box-shadow:
+    inset 3px 0 0 color-mix(in oklab, currentColor 70%, transparent),
+    0 14px 34px -14px rgba(12, 35, 40, 0.35),
+    0 2px 6px -2px rgba(12, 35, 40, 0.12) !important;
   gap: 12px !important;
   /* Standard size: same width (set on the toaster), padding and minimum height for every toast. */
   min-height: 68px;
@@ -644,7 +768,9 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   display: grid !important;
   place-items: center !important;
 }
-.cn-toast [data-icon] svg { margin: 0 !important; }
+.cn-toast [data-icon] svg {
+  margin: 0 !important;
+}
 .toast-icon-chip {
   display: grid;
   place-items: center;
@@ -655,11 +781,26 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
   animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
 }
-.cn-toast [data-title] { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
-.cn-toast [data-description] { margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: color-mix(in oklab, currentColor 78%, transparent) !important; }
+.cn-toast [data-title] {
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.cn-toast [data-description] {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in oklab, currentColor 78%, transparent) !important;
+}
 @keyframes toast-icon-pop {
-  from { transform: scale(0.3) rotate(-25deg); opacity: 0; }
-  to { transform: scale(1) rotate(0); opacity: 1; }
+  from {
+    transform: scale(0.3) rotate(-25deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
 }
 
 /* Mascots (components/fun/mascot): a warm little stage for each animation; pressing it bounces. */
@@ -667,44 +808,116 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   background: radial-gradient(circle at 30% 25%, #fffaf0, #f5ead3 62%, #ecdfc3);
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.mascot-tile:hover { transform: scale(1.05) rotate(-2deg); }
-.mascot-tile:active { transform: scale(0.96); }
-.dark .mascot-tile { background: radial-gradient(circle at 30% 25%, #2d5a60, #1b3d42 62%, #14302f); }
-.loading-line { animation: loading-breathe 1.6s ease-in-out infinite; }
-@keyframes loading-breathe { 50% { opacity: 0.45; } }
+.mascot-tile:hover {
+  transform: scale(1.05) rotate(-2deg);
+}
+.mascot-tile:active {
+  transform: scale(0.96);
+}
+.dark .mascot-tile {
+  background: radial-gradient(circle at 30% 25%, #2d5a60, #1b3d42 62%, #14302f);
+}
+.loading-line {
+  animation: loading-breathe 1.6s ease-in-out infinite;
+}
+@keyframes loading-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
 
 /* Dashboard entrance: sections rise in one after another (first visit of the page only; filters do not replay it). */
-.fx-rise > :not(.glass-backdrop) { animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-.fx-rise > :nth-child(3) { animation-delay: 0.06s; }
-.fx-rise > :nth-child(4) { animation-delay: 0.12s; }
-.fx-rise > :nth-child(5) { animation-delay: 0.18s; }
-.fx-rise > :nth-child(6) { animation-delay: 0.24s; }
-.fx-rise > :nth-child(n + 7) { animation-delay: 0.3s; }
+.fx-rise > :not(.glass-backdrop) {
+  animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.fx-rise > :nth-child(3) {
+  animation-delay: 0.06s;
+}
+.fx-rise > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+.fx-rise > :nth-child(5) {
+  animation-delay: 0.18s;
+}
+.fx-rise > :nth-child(6) {
+  animation-delay: 0.24s;
+}
+.fx-rise > :nth-child(n + 7) {
+  animation-delay: 0.3s;
+}
 @keyframes fx-rise {
-  from { opacity: 0; transform: translateY(14px); }
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }
 
 /* Dashboard cards lift a little under the pointer. */
 @media (hover: hover) {
-  .fx-rise [data-slot="card"] { transition: transform 0.25s ease, box-shadow 0.25s ease; }
-  .fx-rise [data-slot="card"]:hover { transform: translateY(-2px); }
+  .fx-rise [data-slot="card"] {
+    transition:
+      transform 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+  .fx-rise [data-slot="card"]:hover {
+    transform: translateY(-2px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-fx { display: none; }
-  .hero-surface::after, .hero-wave, .toast-icon-chip, .loading-line, .fx-rise > :not(.glass-backdrop) { animation: none; }
-  .mascot-tile, .mascot-tile:hover, .fx-rise [data-slot="card"]:hover { transform: none; }
+  .app-fx {
+    display: none;
+  }
+  .hero-surface::after,
+  .hero-wave,
+  .toast-icon-chip,
+  .loading-line,
+  .fx-rise > :not(.glass-backdrop) {
+    animation: none;
+  }
+  .mascot-tile,
+  .mascot-tile:hover,
+  .fx-rise [data-slot="card"]:hover {
+    transform: none;
+  }
 }
 @media print {
-  .hero-surface::after, .app-fx { display: none; }
+  .hero-surface::after,
+  .app-fx {
+    display: none;
+  }
 }
 
 /* Notification bell: a short ring while there is something new; toasts make room for their animation. */
-.bell-ring svg { transform-origin: 50% 2px; animation: bell-ring 2.4s ease-in-out 0.4s 2; }
-@keyframes bell-ring {
-  0%, 40%, 100% { transform: rotate(0); }
-  5%, 15%, 25% { transform: rotate(14deg); }
-  10%, 20%, 30% { transform: rotate(-12deg); }
+.bell-ring svg {
+  transform-origin: 50% 2px;
+  animation: bell-ring 2.4s ease-in-out 0.4s 2;
 }
-.cn-toast [data-icon]:has(.toast-mascot) { width: 40px !important; height: 40px !important; overflow: hidden; border-radius: 12px; }
-@media (prefers-reduced-motion: reduce) { .bell-ring svg { animation: none; } }
+@keyframes bell-ring {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0);
+  }
+  5%,
+  15%,
+  25% {
+    transform: rotate(14deg);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(-12deg);
+  }
+}
+.cn-toast [data-icon]:has(.toast-mascot) {
+  width: 40px !important;
+  height: 40px !important;
+  overflow: hidden;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell-ring svg {
+    animation: none;
+  }
+}

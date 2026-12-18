@@ -23,14 +23,39 @@ import { organisationSettings } from "@/db/schema"
 import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { apiError } from "@/lib/api"
-import { aiErrorMessage, ALL_BUSY_MESSAGE, complete, isBusyError, openRouterConfig, OpenRouterError, stream, type LlmMessage } from "@/lib/assistant/openrouter"
-import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeContext, knowledgeTopics, linksForRole, type KnowledgeAnswer, type KnowledgeEntry } from "@/lib/assistant/knowledge"
+import {
+  aiErrorMessage,
+  ALL_BUSY_MESSAGE,
+  complete,
+  isBusyError,
+  openRouterConfig,
+  OpenRouterError,
+  stream,
+  type LlmMessage,
+} from "@/lib/assistant/openrouter"
+import {
+  answerFromKnowledge,
+  formatKnowledgeAnswer,
+  knowledgeContext,
+  knowledgeTopics,
+  linksForRole,
+  type KnowledgeAnswer,
+  type KnowledgeEntry,
+} from "@/lib/assistant/knowledge"
 import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
-import { ChatRequestSchema, LinkSchema, RecordCardSchema, StreamEventSchema, type ChatMessage, type Plan, type StreamEvent } from "@/lib/assistant/schema"
+import {
+  ChatRequestSchema,
+  LinkSchema,
+  RecordCardSchema,
+  StreamEventSchema,
+  type ChatMessage,
+  type Plan,
+  type StreamEvent,
+} from "@/lib/assistant/schema"
 import { loadEngine } from "@/lib/reporting/load"
 import { requirePermission } from "@/lib/session"
 
@@ -60,7 +85,8 @@ export async function POST(req: Request) {
     return apiError(e)
   }
 
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json(413, "This conversation is too long. Please start a new conversation.")
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES)
+    return json(413, "This conversation is too long. Please start a new conversation.")
   const raw = await req.text().catch(() => "")
   if (raw.length > MAX_BODY_BYTES) return json(413, "This conversation is too long. Please start a new conversation.")
   let body: unknown
@@ -81,7 +107,10 @@ export async function POST(req: Request) {
       console.warn("[assistant] shared rate-limit store unavailable; per-instance limit applied")
     }
   }
-  if (!limited.ok) return json(429, `You're sending messages quickly. Please wait ${limited.retryAfter} seconds and try again.`, { "Retry-After": String(limited.retryAfter) })
+  if (!limited.ok)
+    return json(429, `You're sending messages quickly. Please wait ${limited.retryAfter} seconds and try again.`, {
+      "Retry-After": String(limited.retryAfter),
+    })
 
   const messages = parsed.data.messages
   const question = messages.at(-1)!.content
@@ -98,11 +127,7 @@ export async function POST(req: Request) {
       try {
         // Staging-only AI mock: requires server-side STAGING_AI_MOCK=true AND MEPTOR_ENV=staging AND VERCEL_ENV!==production.
         // Impossible to activate from any client request or in production.
-        if (
-          process.env.STAGING_AI_MOCK === "true" &&
-          process.env.MEPTOR_ENV === "staging" &&
-          process.env.VERCEL_ENV !== "production"
-        ) {
+        if (process.env.STAGING_AI_MOCK === "true" && process.env.MEPTOR_ENV === "staging" && process.env.VERCEL_ENV !== "production") {
           send({ t: "delta", text: "[STAGING_MOCK] Deterministic capacity-test response (no external AI provider called)." })
           send({ t: "done" })
           return
@@ -118,7 +143,11 @@ export async function POST(req: Request) {
         const aiOn = async () => {
           if (!aiConfigured) return false
           aiAllowedMemo ??= await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-            const [row] = await tx.select({ aiEnabled: organisationSettings.aiEnabled }).from(organisationSettings).where(eq(organisationSettings.organisationId, getCurrentOrgId()!)).limit(1)
+            const [row] = await tx
+              .select({ aiEnabled: organisationSettings.aiEnabled })
+              .from(organisationSettings)
+              .where(eq(organisationSettings.organisationId, getCurrentOrgId()!))
+              .limit(1)
             return row?.aiEnabled === true
           }).catch(() => false)
           return aiAllowedMemo
@@ -151,7 +180,10 @@ export async function POST(req: Request) {
         const previousQuestion = history.findLast((m) => m.role === "user")?.content
 
         /** Links from the help guide that this user's role may open. */
-        const guideLinks = (entry: KnowledgeEntry) => linksForRole(entry.links, user.role).filter((l) => LinkSchema.safeParse(l).success).slice(0, 6)
+        const guideLinks = (entry: KnowledgeEntry) =>
+          linksForRole(entry.links, user.role)
+            .filter((l) => LinkSchema.safeParse(l).success)
+            .slice(0, 6)
 
         /** Answer straight from the help guide: no AI model, no database. */
         const fromGuide = (a: KnowledgeAnswer, intro = "") => {
@@ -183,7 +215,9 @@ export async function POST(req: Request) {
           if (context.length) {
             fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
           } else {
-            const topics = knowledgeTopics(6).map((t) => `- ${t}`).join("\n")
+            const topics = knowledgeTopics(6)
+              .map((t) => `- ${t}`)
+              .join("\n")
             send({
               t: "delta",
               text: `I don't have a built-in guide for that${aiError ? ", and the AI models can't be reached right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
@@ -199,7 +233,9 @@ export async function POST(req: Request) {
         let plan: Plan | null = null
         if (await aiOn()) {
           try {
-            plan = parsePlan((await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal })).text)
+            plan = parsePlan(
+              (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal })).text,
+            )
           } catch (e) {
             if (signal.aborted) return
             aiError = e

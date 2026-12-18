@@ -20,7 +20,14 @@ import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, Columns3Icon, SearchXIcon 
 import { EmptyState } from "@/components/empty-state"
 import { FacetFilter, FilterToolbar, ToolbarSearch, type FacetOption } from "@/components/filter-toolbar"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { formatInt } from "@/lib/format"
@@ -32,7 +39,11 @@ export function SortHeader<T>({ column, title, className }: { column: Column<T, 
     <Button
       variant="ghost"
       size="xs"
-      className={cn("-ml-2.5 h-7 gap-1 px-2.5 text-xs font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground", s && "text-foreground", className)}
+      className={cn(
+        "-ml-2.5 h-7 gap-1 px-2.5 text-xs font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground",
+        s && "text-foreground",
+        className,
+      )}
       onClick={() => column.toggleSorting(s === "asc")}
       aria-label={`Sort by ${title}${s ? (s === "asc" ? ", sorted ascending" : ", sorted descending") : ""}`}
     >
@@ -113,7 +124,7 @@ export function DataTable<T>({
 
   const effectiveVisibility = useMemo(
     () => (isMobile && mobileHidden.length ? { ...visibility, ...Object.fromEntries(mobileHidden.map((id) => [id, false])) } : visibility),
-    [isMobile, mobileHidden, visibility]
+    [isMobile, mobileHidden, visibility],
   )
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table is the documented shadcn Data Table base
@@ -166,7 +177,11 @@ export function DataTable<T>({
   return (
     <div className="min-w-0 space-y-4">
       <FilterToolbar
-        search={searchPlaceholder !== null ? <ToolbarSearch value={globalFilter} onChange={setGlobalFilter} placeholder={searchPlaceholder} /> : undefined}
+        search={
+          searchPlaceholder !== null ? (
+            <ToolbarSearch value={globalFilter} onChange={setGlobalFilter} placeholder={searchPlaceholder} />
+          ) : undefined
+        }
         activeCount={activeFacets}
         onReset={resetFilters}
         view={
@@ -256,7 +271,9 @@ export function DataTable<T>({
       {filtered > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm text-muted-foreground">
           <span className="tabular-nums">
-            {from === 1 && to === filtered ? `${formatInt(filtered)} ${filtered === 1 ? "record" : "records"}` : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} records`}
+            {from === 1 && to === filtered
+              ? `${formatInt(filtered)} ${filtered === 1 ? "record" : "records"}`
+              : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} records`}
             {filtered !== data.length && ` (filtered from ${formatInt(data.length)})`}
           </span>
           {table.getPageCount() > 1 && (

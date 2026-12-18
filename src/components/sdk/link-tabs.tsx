@@ -13,7 +13,10 @@ export type LinkTabItem = { value: string; label: string; href: string }
 export function LinkTabs({ value, items, label, className }: { value: string; items: LinkTabItem[]; label: string; className?: string }) {
   return (
     <Tabs value={value} className={cn("min-w-0", className)}>
-      <TabsList aria-label={label} className="inline-flex max-w-full flex-wrap gap-1 rounded-full border border-border bg-card p-1 shadow-card">
+      <TabsList
+        aria-label={label}
+        className="inline-flex max-w-full flex-wrap gap-1 rounded-full border border-border bg-card p-1 shadow-card"
+      >
         {items.map((item) => (
           <TabsTab
             key={item.value}

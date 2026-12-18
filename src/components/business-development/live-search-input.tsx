@@ -23,7 +23,12 @@ export function LiveSearchInput({ param = "q", delay = 300, defaultValue = "", .
   const [pending, startTransition] = useTransition()
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
 
   function onChange(value: string) {
     if (timer.current) clearTimeout(timer.current)

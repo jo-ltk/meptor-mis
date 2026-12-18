@@ -6,10 +6,10 @@ export function Curtain() {
       <i />
       <i />
     </div>
-  );
+  )
 }
 
-const DOTS = ["c1", "c2", "c3", "c4", "c1", "c3", "c2", "c4", "c1", "c3"];
+const DOTS = ["c1", "c2", "c3", "c4", "c1", "c3", "c2", "c4", "c1", "c3"]
 
 /** The fixed layer that holds the pool of pearl-dot bursts for clicks and taps. */
 export function BurstLayer({ groups = 3 }: { groups?: number }) {
@@ -23,5 +23,5 @@ export function BurstLayer({ groups = 3 }: { groups?: number }) {
         </span>
       ))}
     </div>
-  );
+  )
 }

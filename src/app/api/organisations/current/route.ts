@@ -21,35 +21,32 @@ export async function GET() {
   try {
     const { user, membership } = await requireOrganisationPermission("org:view")
 
-    const [[org], [settings]] = await withOrganisationContext(
-      user.id,
-      membership.organisationId,
-      (tx) =>
-        Promise.all([
-          tx
-            .select({
-              id: organisations.id,
-              name: organisations.name,
-              slug: organisations.slug,
-              status: organisations.status,
-              plan: organisations.plan,
-              createdAt: organisations.createdAt,
-            })
-            .from(organisations)
-            .where(eq(organisations.id, membership.organisationId))
-            .limit(1),
-          tx
-            .select({
-              currency: organisationSettings.currency,
-              fiscalYearStart: organisationSettings.fiscalYearStart,
-              dataMode: organisationSettings.dataMode,
-              aiEnabled: organisationSettings.aiEnabled,
-              updatedAt: organisationSettings.updatedAt,
-            })
-            .from(organisationSettings)
-            .where(eq(organisationSettings.organisationId, membership.organisationId))
-            .limit(1),
-        ]),
+    const [[org], [settings]] = await withOrganisationContext(user.id, membership.organisationId, (tx) =>
+      Promise.all([
+        tx
+          .select({
+            id: organisations.id,
+            name: organisations.name,
+            slug: organisations.slug,
+            status: organisations.status,
+            plan: organisations.plan,
+            createdAt: organisations.createdAt,
+          })
+          .from(organisations)
+          .where(eq(organisations.id, membership.organisationId))
+          .limit(1),
+        tx
+          .select({
+            currency: organisationSettings.currency,
+            fiscalYearStart: organisationSettings.fiscalYearStart,
+            dataMode: organisationSettings.dataMode,
+            aiEnabled: organisationSettings.aiEnabled,
+            updatedAt: organisationSettings.updatedAt,
+          })
+          .from(organisationSettings)
+          .where(eq(organisationSettings.organisationId, membership.organisationId))
+          .limit(1),
+      ]),
     )
 
     return NextResponse.json({
@@ -79,10 +76,7 @@ export async function PATCH(req: NextRequest) {
       body.expectedOrganisationId.trim() &&
       body.expectedOrganisationId.trim() !== membership.organisationId
     ) {
-      return NextResponse.json(
-        { error: "Active organisation changed in another tab. Please reload and try again." },
-        { status: 409 },
-      )
+      return NextResponse.json({ error: "Active organisation changed in another tab. Please reload and try again." }, { status: 409 })
     }
 
     if (body.name !== undefined) {
@@ -121,10 +115,7 @@ export async function PATCH(req: NextRequest) {
       }
 
       if (Object.keys(settingsPatch).length > 1) {
-        await tx
-          .update(organisationSettings)
-          .set(settingsPatch)
-          .where(eq(organisationSettings.organisationId, membership.organisationId))
+        await tx.update(organisationSettings).set(settingsPatch).where(eq(organisationSettings.organisationId, membership.organisationId))
       }
     })
 

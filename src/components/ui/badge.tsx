@@ -16,6 +16,7 @@ const badgeVariants = cva(
         warning: "bg-warning-soft text-warning",
         target: "bg-gold-soft text-gold-ink",
         neutral: "bg-muted text-foreground",
+        muted: "bg-muted text-muted-foreground",
         outline: "border-border text-foreground [a]:hover:bg-accent",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
@@ -24,7 +25,7 @@ const badgeVariants = cva(
     defaultVariants: {
       variant: "default",
     },
-  }
+  },
 )
 
 function Badge({
@@ -39,7 +40,7 @@ function Badge({
       {
         className: cn(badgeVariants({ variant }), className),
       },
-      props
+      props,
     ),
     render,
     state: {

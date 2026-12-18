@@ -113,7 +113,12 @@ function initials(name: string) {
 }
 
 /** Sidebar shell: rendered immediately (no Suspense) so mobile/desktop hydration always matches. */
-export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode; brand: React.ReactNode }) {
+export function AppSidebar({
+  nav,
+  footer,
+  brand,
+  ...props
+}: React.ComponentProps<typeof Sidebar> & { nav: React.ReactNode; footer: React.ReactNode; brand: React.ReactNode }) {
   return (
     <Sidebar collapsible="icon" variant="sidebar" {...props}>
       {/* Same height and bottom line as the top navbar (h-14 + border-b), so the two read as one bar. */}
@@ -134,19 +139,40 @@ export function AppSidebar({ nav, footer, brand, ...props }: React.ComponentProp
 }
 
 /** Navigation filtered by role (hiding items is convenience only – pages check permissions on the server). */
-export function SidebarNav({ role, profile = "full", canViewOrganisation = false, enabledModules, disabledParts, unavailable }: { role: Role; profile?: ClientProfile; canViewOrganisation?: boolean; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[]; unavailable?: readonly string[] }) {
+export function SidebarNav({
+  role,
+  profile = "full",
+  canViewOrganisation = false,
+  enabledModules,
+  disabledParts,
+  unavailable,
+}: {
+  role: Role
+  profile?: ClientProfile
+  canViewOrganisation?: boolean
+  enabledModules?: readonly ModuleId[]
+  disabledParts?: readonly PartId[]
+  unavailable?: readonly string[]
+}) {
   const NAV = navFor(profile, enabledModules, disabledParts, unavailable)
   const pathname = navPathFor(usePathname(), useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
-  const isActive = (href: string) => (href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/"))
-  const activeHref = [...NAV, ACCOUNT_NAV].flatMap((g) => g.items)
+  const isActive = (href: string) =>
+    href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
+  const activeHref = [...NAV, ACCOUNT_NAV]
+    .flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
   return (
     <>
       {[...NAV, ACCOUNT_NAV].map((group) => {
         // The Account group is for everyone; other entries follow the role (and organisation) permission.
-        const items = group === ACCOUNT_NAV ? group.items : group.items.filter((i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role))
+        const items =
+          group === ACCOUNT_NAV
+            ? group.items
+            : group.items.filter(
+                (i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role),
+              )
         if (!items.length) return null
         return (
           <SidebarGroup key={group.label}>
@@ -160,7 +186,13 @@ export function SidebarNav({ role, profile = "full", canViewOrganisation = false
                       isActive={item.href === activeHref}
                       tooltip={item.title}
                       render={
-                        <Link href={item.href} prefetch={false} aria-label={item.title} aria-current={item.href === activeHref ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)} />
+                        <Link
+                          href={item.href}
+                          prefetch={false}
+                          aria-label={item.title}
+                          aria-current={item.href === activeHref ? "page" : undefined}
+                          onClick={() => isMobile && setOpenMobile(false)}
+                        />
                       }
                     >
                       <Icon />
@@ -187,7 +219,9 @@ export function NavUser({ user }: { user: SidebarUser }) {
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-popup-open:bg-sidebar-accent" />}>
             <Avatar className="size-8">
-              <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">{initials(user.name)}</AvatarFallback>
+              <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
+                {initials(user.name)}
+              </AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
               <span className="truncate font-medium">{user.name}</span>

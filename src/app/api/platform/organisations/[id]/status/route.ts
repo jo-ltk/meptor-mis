@@ -3,10 +3,7 @@ import { revalidatePath } from "next/cache"
 import { requirePlatformAdmin, updatePlatformOrganisationStatus } from "@/lib/platform-admin"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
-export async function PATCH(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const adminUser = await requirePlatformAdmin()
     const { id } = await context.params

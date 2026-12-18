@@ -47,7 +47,7 @@ export function PageHero({
       className={cn(
         "hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-5 pt-6 sm:px-6 lg:pt-8",
         tabs?.length ? "pb-0" : "pb-6",
-        className
+        className,
       )}
     >
       {/* Phone-only depth: a second soft aqua glow (bottom-left) and a hairline highlight on the top edge. */}
@@ -106,7 +106,7 @@ export function PageHero({
                     "focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-inset",
                     t.active
                       ? "bg-hero-chip text-hero-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-hero-foreground"
-                      : "text-hero-muted hover:text-hero-foreground"
+                      : "text-hero-muted hover:text-hero-foreground",
                   )}
                 >
                   {t.label}
@@ -122,7 +122,7 @@ export function PageHero({
               className={cn(
                 // Phone: controls share the row equally (one control fills it); md+: natural width, right-aligned.
                 "flex flex-wrap items-center gap-2 *:flex-1 *:justify-center max-md:[&>a]:h-10 max-md:[&>button]:h-10 md:justify-end md:*:flex-none",
-                tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-4 md:border-0 md:pt-0"
+                tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-4 md:border-0 md:pt-0",
               )}
             >
               {filters && (
@@ -160,13 +160,16 @@ export function HeroChip({
     <span
       className={cn(
         "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-hero-line bg-hero-chip px-3 text-caption text-hero-muted [&_svg]:size-3.5 [&_svg]:shrink-0",
-        className
+        className,
       )}
     >
       {tone && (
         <span
           aria-hidden
-          className={cn("size-1.5 shrink-0 rounded-full", tone === "success" ? "bg-success" : tone === "warning" ? "bg-warning" : "bg-destructive")}
+          className={cn(
+            "size-1.5 shrink-0 rounded-full",
+            tone === "success" ? "bg-success" : tone === "warning" ? "bg-warning" : "bg-destructive",
+          )}
         />
       )}
       {icon}

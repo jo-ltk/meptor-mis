@@ -7,7 +7,17 @@ import { Badge } from "@/components/ui/badge"
 export const TRIAL_BANNER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
 export const TRIAL_BANNER_URGENT_INTERVAL_MS = 24 * 60 * 60 * 1000
 
-export function TrialBanner({ bannerKey, over, expiresAt, children }: { bannerKey: string; over: boolean; expiresAt?: string | null; children: React.ReactNode }) {
+export function TrialBanner({
+  bannerKey,
+  over,
+  expiresAt,
+  children,
+}: {
+  bannerKey: string
+  over: boolean
+  expiresAt?: string | null
+  children: React.ReactNode
+}) {
   const [visible, setVisible] = useState(false)
   const storageKey = `meptor.trial-banner.dismissed.${bannerKey}`
 
@@ -38,7 +48,10 @@ export function TrialBanner({ bannerKey, over, expiresAt, children }: { bannerKe
   if (!visible) return null
 
   return (
-    <div role="status" className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3">
+    <div
+      role="status"
+      className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3"
+    >
       <Badge variant="outline" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
         TRIAL

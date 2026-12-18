@@ -8,7 +8,17 @@ export type StepState = "done" | "current" | "upcoming" | "error"
  * current = teal circle, upcoming = outlined, error = destructive. Under 768px it collapses to
  * "Step 3 of 5 · Map columns".
  */
-export function ImportStepper({ steps, current, states, className }: { steps: string[]; current: number; states?: Partial<Record<number, StepState>>; className?: string }) {
+export function ImportStepper({
+  steps,
+  current,
+  states,
+  className,
+}: {
+  steps: string[]
+  current: number
+  states?: Partial<Record<number, StepState>>
+  className?: string
+}) {
   const stateOf = (i: number): StepState => states?.[i] ?? (i < current ? "done" : i === current ? "current" : "upcoming")
   return (
     <nav aria-label="Import steps" className={className}>
@@ -27,10 +37,16 @@ export function ImportStepper({ steps, current, states, className }: { steps: st
                     st === "done" && "border-transparent bg-secondary text-secondary-foreground",
                     st === "current" && "border-transparent bg-primary text-primary-foreground",
                     st === "upcoming" && "border-input text-muted-foreground",
-                    st === "error" && "border-transparent bg-destructive text-destructive-foreground"
+                    st === "error" && "border-transparent bg-destructive text-destructive-foreground",
                   )}
                 >
-                  {st === "done" ? <CheckIcon className="size-3.5" aria-hidden /> : st === "error" ? <XIcon className="size-3.5" aria-hidden /> : i + 1}
+                  {st === "done" ? (
+                    <CheckIcon className="size-3.5" aria-hidden />
+                  ) : st === "error" ? (
+                    <XIcon className="size-3.5" aria-hidden />
+                  ) : (
+                    i + 1
+                  )}
                 </span>
                 <span className={cn("text-label", st === "current" ? "font-semibold text-foreground" : "text-muted-foreground")}>
                   {s}

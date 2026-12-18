@@ -51,7 +51,12 @@ export function SidebarGlassWidget() {
         {/* Ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
         {/* The coffee horse peeks in from the corner; its line follows the time of day. */}
-        <div className="absolute bottom-0 left-0.5 z-0 flex flex-col items-center" title={now ? (now.getHours() < 12 ? "Coffee time ☕" : now.getHours() < 17 ? "Keep going 💪" : "Almost done for today 🌙") : undefined}>
+        <div
+          className="absolute bottom-0 left-0.5 z-0 flex flex-col items-center"
+          title={
+            now ? (now.getHours() < 12 ? "Coffee time ☕" : now.getHours() < 17 ? "Keep going 💪" : "Almost done for today 🌙") : undefined
+          }
+        >
           <Mascot name="coffee-horse" size={50} plain />
         </div>
         <FrostedCard

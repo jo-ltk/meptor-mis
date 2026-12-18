@@ -10,10 +10,7 @@ import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { updatePlan, deactivatePlan, type UpdatePlanInput } from "@/lib/billing"
 import { safeErrorFacts } from "@/lib/api"
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ code: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   try {
     await requirePlatformAdmin()
     const { code } = await params

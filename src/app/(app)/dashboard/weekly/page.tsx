@@ -11,13 +11,14 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { ComparisonBlock, EmployerHrBlock, PaidAdsBlock, parseAdsFilter } from "@/components/client-mis-blocks"
-import { Badge } from "@/components/sdk/badge"
+import { Badge } from "@/components/ui/badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { TypeBadge } from "@/components/sdk/type-badge"
 import { Disclosure } from "@/components/sdk/disclosure"
 import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
 import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
-import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
@@ -67,7 +68,10 @@ async function Content({ searchParams }: Props) {
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
   const bd = client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(w.range.from, w.range.to)
-  const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
+  const hasBd =
+    !!bd &&
+    (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||
+      bd.finance.length > 0)
   const prevWeek = previousRange(w.range)
   const adsFilter = parseAdsFilter(first(ctx.sp.ads))
   const cb = client ? clientBlocks(ctx.engine, w.range, prevWeek) : null
@@ -90,7 +94,12 @@ async function Content({ searchParams }: Props) {
         subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Google and Meta leads this week"}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
-        action={<ExportButtons base={`/api/exports/weekly?week=${w.range.from}${adsFilter ? `&ads=${adsFilter}` : ""}`} canExport={ctx.canExport} />}
+        action={
+          <ExportButtons
+            base={`/api/exports/weekly?week=${w.range.from}${adsFilter ? `&ads=${adsFilter}` : ""}`}
+            canExport={ctx.canExport}
+          />
+        }
       />
       {!hasRecruitment && !hasBd ? (
         <NoDataEmpty canImport={ctx.canImport} />
@@ -99,20 +108,39 @@ async function Content({ searchParams }: Props) {
           {hasRecruitment && (
             <>
               <section aria-labelledby="weekly-headline" className="flex flex-col gap-3">
-                <SectionHeading id="weekly-headline" title="Google vs Meta this week" description="New lead enquiries and conversions by source, compared with last week">
+                <SectionHeading
+                  id="weekly-headline"
+                  title="Google vs Meta this week"
+                  description="New lead enquiries and conversions by source, compared with last week"
+                >
                   <MethodologyDialog
                     description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."
                     items={[
-                      { term: "Google, Meta and Other", definition: "Each lead's source is mapped to Google, Meta or Other in Settings → Lead sources. Other covers every source not mapped to Google or Meta." },
-                      { term: "Enquiries", definition: "Leads whose enquiry date falls in the week (candidates, employers and HR services together)." },
-                      { term: "Converted", definition: "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted." },
+                      {
+                        term: "Google, Meta and Other",
+                        definition:
+                          "Each lead's source is mapped to Google, Meta or Other in Settings → Lead sources. Other covers every source not mapped to Google or Meta.",
+                      },
+                      {
+                        term: "Enquiries",
+                        definition: "Leads whose enquiry date falls in the week (candidates, employers and HR services together).",
+                      },
+                      {
+                        term: "Converted",
+                        definition:
+                          "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted.",
+                      },
                       { term: "Conversion rate", definition: "Converted ÷ enquiries in the same week." },
-                      { term: "Overdue follow-ups", definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data)." },
+                      {
+                        term: "Overdue follow-ups",
+                        definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data).",
+                      },
                     ]}
                     note={
                       <>
-                        Weeks start on {WEEKDAY[ctx.settings.weekStartDay]}; dates use the {ctx.settings.timeZone} time zone. {basisNote(ctx.engine.dataBasis(w.range))} Each stage
-                        counts once, in the week a lead first reached it (or a later stage); income uses payment date and currencies are never mixed.
+                        Weeks start on {WEEKDAY[ctx.settings.weekStartDay]}; dates use the {ctx.settings.timeZone} time zone.{" "}
+                        {basisNote(ctx.engine.dataBasis(w.range))} Each stage counts once, in the week a lead first reached it (or a later
+                        stage); income uses payment date and currencies are never mixed.
                       </>
                     }
                   />
@@ -122,9 +150,18 @@ async function Content({ searchParams }: Props) {
 
               {cb && (
                 <section aria-labelledby="weekly-client" className="flex flex-col gap-3">
-                  <SectionHeading id="weekly-client" title="Week at a glance" description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance`} />
+                  <SectionHeading
+                    id="weekly-client"
+                    title="Week at a glance"
+                    description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance`}
+                  />
                   <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
-                  <PaidAdsBlock paid={cb.paid} previousLabel={lastWeek} filter={adsFilter} hrefFor={(ads) => `?week=${w.range.from}${ads ? `&ads=${ads}` : ""}`} />
+                  <PaidAdsBlock
+                    paid={cb.paid}
+                    previousLabel={lastWeek}
+                    filter={adsFilter}
+                    hrefFor={(ads) => `?week=${w.range.from}${ads ? `&ads=${ads}` : ""}`}
+                  />
                   <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
                 </section>
               )}
@@ -135,8 +172,8 @@ async function Content({ searchParams }: Props) {
                   <div className="grid gap-2">
                     {rep.stale && (
                       <Notice tone="warning">
-                        <strong>The latest import is from {formatDate(rep.lastImportDate)},</strong> before the end of this week. Upload a newer export so stage changes for the whole week are
-                        included.
+                        <strong>The latest import is from {formatDate(rep.lastImportDate)},</strong> before the end of this week. Upload a
+                        newer export so stage changes for the whole week are included.
                       </Notice>
                     )}
                     {overdue.length > 0 && (
@@ -159,7 +196,9 @@ async function Content({ searchParams }: Props) {
                     )}
                     {otherHigh && (
                       <Notice tone="info">
-                        <strong>{formatPct(summary.otherShare)} of this week&apos;s enquiries are from sources not mapped to Google or Meta.</strong>{" "}
+                        <strong>
+                          {formatPct(summary.otherShare)} of this week&apos;s enquiries are from sources not mapped to Google or Meta.
+                        </strong>{" "}
                         {can(ctx.user.role, "settings:manage") ? (
                           <>
                             Check the source mapping in{" "}
@@ -175,7 +214,10 @@ async function Content({ searchParams }: Props) {
                     )}
                   </div>
                 ) : (
-                  <Notice icon={CircleCheckIcon}>Nothing needs attention: data is up to date, no follow-ups are overdue and almost every lead is attributed to Google or Meta.</Notice>
+                  <Notice icon={CircleCheckIcon}>
+                    Nothing needs attention: data is up to date, no follow-ups are overdue and almost every lead is attributed to Google or
+                    Meta.
+                  </Notice>
                 )}
               </section>
 
@@ -207,134 +249,191 @@ async function Content({ searchParams }: Props) {
                   <Panel title="HR service enquiries received" code="C2" description="Employer, location, service and current status">
                     {rep.hrDetails.length ? (
                       <>
-                      <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="HR service enquiries received">
-                        {rep.hrDetails.map((h, i) => (
-                          <li key={i} className="py-3">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <p className="text-label font-medium text-foreground">{h.name}</p>
-                                {h.location && <p className="text-caption text-muted-foreground">{h.location}</p>}
-                              </div>
-                              <StageBadge label={h.stage} className="shrink-0" />
-                            </div>
-                            <p className="mt-1 text-caption text-muted-foreground">
-                              {formatDate(h.date)} · {h.service ?? "—"} · {h.platform}
-                            </p>
-                            {h.reason && <p className="mt-1 text-caption text-muted-foreground">{h.reason}</p>}
-                          </li>
-                        ))}
-                      </ul>
-                      <Table containerClassName="hidden sm:block">
-                        <THead>
-                          <Tr>
-                            <Th>Employer</Th>
-                            <Th>Date</Th>
-                            <Th>Service</Th>
-                            <Th>Source</Th>
-                            <Th>Stage</Th>
-                          </Tr>
-                        </THead>
-                        <TBody>
+                        <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="HR service enquiries received">
                           {rep.hrDetails.map((h, i) => (
-                            <Tr key={i}>
-                              <Td className="min-w-44 whitespace-normal">
-                                <span className="font-medium">{h.name}</span>
-                                {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
-                              </Td>
-                              <Td>{formatDate(h.date)}</Td>
-                              <Td>{h.service ?? "—"}</Td>
-                              <Td>
-                                <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
-                              </Td>
-                              <Td className="whitespace-normal">
-                                <StageBadge label={h.stage} />
-                                {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
-                              </Td>
-                            </Tr>
+                            <li key={i} className="py-3">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-label font-medium text-foreground">{h.name}</p>
+                                  {h.location && <p className="text-caption text-muted-foreground">{h.location}</p>}
+                                </div>
+                                <StageBadge label={h.stage} className="shrink-0" />
+                              </div>
+                              <p className="mt-1 text-caption text-muted-foreground">
+                                {formatDate(h.date)} · {h.service ?? "—"} · {h.platform}
+                              </p>
+                              {h.reason && <p className="mt-1 text-caption text-muted-foreground">{h.reason}</p>}
+                            </li>
                           ))}
-                        </TBody>
-                      </Table>
+                        </ul>
+                        <div className="hidden sm:block">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Employer
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Date
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Service
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Source
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Stage
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {rep.hrDetails.map((h, i) => (
+                                <TableRow key={i}>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 min-w-44 whitespace-normal">
+                                    <span className="font-medium">{h.name}</span>
+                                    {h.location && <div className="text-caption text-muted-foreground">{h.location}</div>}
+                                  </TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{formatDate(h.date)}</TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">{h.service ?? "—"}</TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                                    <Badge variant={h.platform === "Other" ? "muted" : "outline"}>{h.platform}</Badge>
+                                  </TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal">
+                                    <StageBadge label={h.stage} />
+                                    {h.reason && <div className="mt-1 text-caption text-muted-foreground">{h.reason}</div>}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
                       </>
                     ) : (
-                      <EmptyState bordered={false} className="py-8" title="No HR service enquiries this week" description="New HR service enquiries appear here once they are imported." />
+                      <EmptyState
+                        bordered={false}
+                        className="py-8"
+                        title="No HR service enquiries this week"
+                        description="New HR service enquiries appear here once they are imported."
+                      />
                     )}
                   </Panel>
                   <Panel title="Non-conversion reasons" code="C3" description="Leads that became lost / not converted this week">
                     {rep.nonConversion.length ? (
                       <Table>
-                        <THead>
-                          <Tr>
-                            <Th>Lead type</Th>
-                            <Th>Reason</Th>
-                            <Th numeric>Leads</Th>
-                          </Tr>
-                        </THead>
-                        <TBody>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead scope="col" className="px-2 sm:px-4">
+                              Lead type
+                            </TableHead>
+                            <TableHead scope="col" className="px-2 sm:px-4">
+                              Reason
+                            </TableHead>
+                            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                              Leads
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {rep.nonConversion.map((r, i) => (
-                            <Tr key={i}>
-                              <Td><TypeBadge type={r.type} /></Td>
-                              <Td className="whitespace-normal">{r.reason}</Td>
-                              <Td numeric className="font-medium">{formatInt(r.count)}</Td>
-                            </Tr>
+                            <TableRow key={i}>
+                              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                                <TypeBadge type={r.type} />
+                              </TableCell>
+                              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 whitespace-normal">{r.reason}</TableCell>
+                              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
+                                {formatInt(r.count)}
+                              </TableCell>
+                            </TableRow>
                           ))}
-                        </TBody>
+                        </TableBody>
                       </Table>
                     ) : (
                       <EmptyState bordered={false} className="py-8" title="No leads were lost this week" />
                     )}
                   </Panel>
-                  <Panel title="Team performance" code="G" description="By the “assigned to” value in the CRM export" className="xl:col-span-2">
+                  <Panel
+                    title="Team performance"
+                    code="G"
+                    description="By the “assigned to” value in the CRM export"
+                    className="xl:col-span-2"
+                  >
                     {rep.people.length ? (
                       <>
-                      <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Team performance">
-                        {rep.people.map((p, i) => (
-                          <li key={i} className="py-3">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="min-w-0 truncate text-label font-medium text-foreground">{p.person}</span>
-                              <span className="shrink-0 text-caption text-muted-foreground">{p.team}</span>
-                            </div>
-                            <dl className="mt-2 grid grid-cols-4 gap-2">
-                              {[
-                                ["New", p.newLeads, false],
-                                ["Conv.", p.conversions, false],
-                                ["Open", p.open, false],
-                                ["Overdue", p.overdue, p.overdue > 0],
-                              ].map(([label, value, bad]) => (
-                                <div key={String(label)} className="min-w-0">
-                                  <dt className="truncate text-caption text-muted-foreground">{label}</dt>
-                                  <dd className={`text-sm font-semibold tabular-nums ${bad ? "text-destructive" : "text-foreground"}`}>{formatInt(Number(value))}</dd>
-                                </div>
-                              ))}
-                            </dl>
-                          </li>
-                        ))}
-                      </ul>
-                      <Table containerClassName="hidden sm:block">
-                        <THead>
-                          <Tr>
-                            <Th>Person</Th>
-                            <Th>Team</Th>
-                            <Th numeric>New leads</Th>
-                            <Th numeric>Conversions</Th>
-                            <Th numeric>Open workload</Th>
-                            <Th numeric>Overdue follow-ups</Th>
-                          </Tr>
-                        </THead>
-                        <TBody>
+                        <ul className="-my-1 divide-y divide-border sm:hidden" aria-label="Team performance">
                           {rep.people.map((p, i) => (
-                            <Tr key={i}>
-                              <Td className="font-medium">{p.person}</Td>
-                              <Td className="text-muted-foreground">{p.team}</Td>
-                              <Td numeric>{formatInt(p.newLeads)}</Td>
-                              <Td numeric>{formatInt(p.conversions)}</Td>
-                              <Td numeric>{formatInt(p.open)}</Td>
-                              <Td numeric className={p.overdue ? "font-medium text-destructive" : undefined}>
-                                {formatInt(p.overdue)}
-                              </Td>
-                            </Tr>
+                            <li key={i} className="py-3">
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="min-w-0 truncate text-label font-medium text-foreground">{p.person}</span>
+                                <span className="shrink-0 text-caption text-muted-foreground">{p.team}</span>
+                              </div>
+                              <dl className="mt-2 grid grid-cols-4 gap-2">
+                                {[
+                                  ["New", p.newLeads, false],
+                                  ["Conv.", p.conversions, false],
+                                  ["Open", p.open, false],
+                                  ["Overdue", p.overdue, p.overdue > 0],
+                                ].map(([label, value, bad]) => (
+                                  <div key={String(label)} className="min-w-0">
+                                    <dt className="truncate text-caption text-muted-foreground">{label}</dt>
+                                    <dd className={`text-sm font-semibold tabular-nums ${bad ? "text-destructive" : "text-foreground"}`}>
+                                      {formatInt(Number(value))}
+                                    </dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            </li>
                           ))}
-                        </TBody>
-                      </Table>
+                        </ul>
+                        <div className="hidden sm:block">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Person
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4">
+                                  Team
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                  New leads
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                  Conversions
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                  Open workload
+                                </TableHead>
+                                <TableHead scope="col" className="px-2 sm:px-4 text-right">
+                                  Overdue follow-ups
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {rep.people.map((p, i) => (
+                                <TableRow key={i}>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 font-medium">{p.person}</TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{p.team}</TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                                    {formatInt(p.newLeads)}
+                                  </TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
+                                    {formatInt(p.conversions)}
+                                  </TableCell>
+                                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">{formatInt(p.open)}</TableCell>
+                                  <TableCell
+                                    className={cn(
+                                      "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right",
+                                      p.overdue ? "font-medium text-destructive" : undefined,
+                                    )}
+                                  >
+                                    {formatInt(p.overdue)}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
                       </>
                     ) : (
                       <EmptyState
@@ -347,7 +446,10 @@ async function Content({ searchParams }: Props) {
                     )}
                     {rep.services.length > 0 && (
                       <p className="mt-4 text-caption text-muted-foreground">
-                        HR services this week: {rep.services.map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)})`).join(" · ")}
+                        HR services this week:{" "}
+                        {rep.services
+                          .map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)})`)
+                          .join(" · ")}
                       </p>
                     )}
                   </Panel>

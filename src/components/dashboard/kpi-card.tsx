@@ -73,7 +73,7 @@ export function KpiCard({
             <h3
               className={cn(
                 "line-clamp-2 text-caption font-medium text-muted-foreground @[200px]/kpi:line-clamp-none @[200px]/kpi:truncate @[200px]/kpi:text-label @[200px]/kpi:font-normal",
-                meta || href ? "pr-12 @[200px]/kpi:pr-0" : Icon && "pr-8 @[200px]/kpi:pr-0"
+                meta || href ? "pr-12 @[200px]/kpi:pr-0" : Icon && "pr-8 @[200px]/kpi:pr-0",
               )}
             >
               {label}
@@ -92,7 +92,10 @@ export function KpiCard({
             )}
             {/* Compact tiles without actions show the icon top-right instead of beside the label. */}
             {Icon && !meta && !href && (
-              <span aria-hidden className="-mt-0.5 flex size-6 items-center justify-center rounded-full bg-primary/10 text-primary @[200px]/kpi:hidden">
+              <span
+                aria-hidden
+                className="-mt-0.5 flex size-6 items-center justify-center rounded-full bg-primary/10 text-primary @[200px]/kpi:hidden"
+              >
                 <Icon className="size-3.5" />
               </span>
             )}
@@ -117,14 +120,20 @@ export function KpiCard({
               // Phones: one short inline line ("Lost 0 · Open now 3") so the tile stays compact. Wider: the original columns.
               "mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5",
               "@[200px]/kpi:mt-5 @[200px]/kpi:grid @[200px]/kpi:gap-3",
-              footer.length === 1 ? "@[200px]/kpi:grid-cols-1" : footer.length === 2 ? "@[200px]/kpi:grid-cols-2" : "@[200px]/kpi:grid-cols-3",
-              footerInset && "@[200px]/kpi:rounded-lg @[200px]/kpi:bg-muted @[200px]/kpi:p-4"
+              footer.length === 1
+                ? "@[200px]/kpi:grid-cols-1"
+                : footer.length === 2
+                  ? "@[200px]/kpi:grid-cols-2"
+                  : "@[200px]/kpi:grid-cols-3",
+              footerInset && "@[200px]/kpi:rounded-lg @[200px]/kpi:bg-muted @[200px]/kpi:p-4",
             )}
           >
             {footer.slice(0, 3).map((s) => (
               <div key={s.label} className="flex min-w-0 items-baseline gap-1 @[200px]/kpi:block">
                 <dt className="text-caption text-muted-foreground @[200px]/kpi:truncate">{s.label}</dt>
-                <dd className="shrink-0 text-caption font-semibold tabular-nums text-foreground @[200px]/kpi:mt-0.5 @[200px]/kpi:truncate @[200px]/kpi:text-sm">{s.value}</dd>
+                <dd className="shrink-0 text-caption font-semibold tabular-nums text-foreground @[200px]/kpi:mt-0.5 @[200px]/kpi:truncate @[200px]/kpi:text-sm">
+                  {s.value}
+                </dd>
               </div>
             ))}
           </dl>

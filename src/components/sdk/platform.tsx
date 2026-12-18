@@ -5,7 +5,7 @@ import { formatInt, formatPct, formatValue, pctChange } from "@/lib/format"
 import type { PlatformFigures, PlatformRow, PlatformSummary, ReportSection } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
 import { Panel } from "./surface"
-import { Table, TBody, Td, Th, THead, Tr } from "./table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 /**
  * Google and Meta are the centre of the MIS. One colour, order and label per platform on every screen:
@@ -15,7 +15,13 @@ export const PLATFORM_ORDER: Platform[] = ["google", "meta", "other"]
 export const platformColor = (p: Platform) => chartColor(SERIES[p])
 
 export function PlatformDot({ platform, className }: { platform: Platform; className?: string }) {
-  return <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", className)} style={{ background: platformColor(platform) }} />
+  return (
+    <span
+      aria-hidden
+      className={cn("inline-block size-2.5 shrink-0 rounded-full", className)}
+      style={{ background: platformColor(platform) }}
+    />
+  )
 }
 
 export function PlatformLabel({ platform, label, className }: { platform: Platform; label: string; className?: string }) {
@@ -41,11 +47,25 @@ function Compared({ value, previous, noun }: { value: number; previous: number; 
   )
 }
 
-function PlatformCard({ label, platform, f, noun, quiet = false }: { label: string; platform?: Platform; f: PlatformFigures; noun: Noun; quiet?: boolean }) {
+function PlatformCard({
+  label,
+  platform,
+  f,
+  noun,
+  quiet = false,
+}: {
+  label: string
+  platform?: Platform
+  f: PlatformFigures
+  noun: Noun
+  quiet?: boolean
+}) {
   return (
     // Every card is white; "quiet" (Other, All sources) only softens the heading and value size, never the background.
     <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border bg-card p-4 shadow-card sm:gap-3 sm:p-5">
-      <h3 className={cn("text-label font-semibold", quiet ? "text-muted-foreground" : "text-foreground")}>{platform ? <PlatformLabel platform={platform} label={label} /> : label}</h3>
+      <h3 className={cn("text-label font-semibold", quiet ? "text-muted-foreground" : "text-foreground")}>
+        {platform ? <PlatformLabel platform={platform} label={label} /> : label}
+      </h3>
       <div className="grid gap-1">
         <p className={cn("tabular-nums", quiet ? "text-kpi-sm" : "text-kpi")}>
           {formatInt(f.enquiries.value)}
@@ -57,7 +77,10 @@ function PlatformCard({ label, platform, f, noun, quiet = false }: { label: stri
         <div className="grid gap-0.5">
           <dt className="text-caption text-muted-foreground">Converted</dt>
           <dd className="font-semibold tabular-nums">
-            {formatInt(f.converted.value)} <span className="font-normal text-muted-foreground max-sm:block">({formatInt(f.converted.previous)} {LAST[noun]})</span>
+            {formatInt(f.converted.value)}{" "}
+            <span className="font-normal text-muted-foreground max-sm:block">
+              ({formatInt(f.converted.previous)} {LAST[noun]})
+            </span>
           </dd>
         </div>
         <div className="grid gap-0.5">
@@ -94,11 +117,26 @@ export function splitSheetTitle(title: string): { code?: string; title: string }
 }
 
 /** A weekly MIS section with Google | Meta | Other | Total columns (Other muted). Plain sections show one value. */
-export function PlatformSectionTable({ section, title, description, className }: { section: ReportSection; title?: string; description?: React.ReactNode; className?: string }) {
+export function PlatformSectionTable({
+  section,
+  title,
+  description,
+  className,
+}: {
+  section: ReportSection
+  title?: string
+  description?: React.ReactNode
+  className?: string
+}) {
   const platform = section.kind === "platform"
   const split = splitSheetTitle(section.title)
   return (
-    <Panel title={title ?? split.title} code={split.code} description={description ?? section.note} className={cn("break-inside-avoid", className)}>
+    <Panel
+      title={title ?? split.title}
+      code={split.code}
+      description={description ?? section.note}
+      className={cn("break-inside-avoid", className)}
+    >
       {platform && (
         <ul aria-hidden className="-mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground sm:hidden">
           {PLATFORM_ORDER.map((p) => (
@@ -110,36 +148,55 @@ export function PlatformSectionTable({ section, title, description, className }:
         </ul>
       )}
       <Table>
-        <THead>
-          <Tr>
-            <Th>Metric</Th>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="px-2 sm:px-4">
+              Metric
+            </TableHead>
             {platform &&
               PLATFORM_ORDER.map((p) => (
-                <Th key={p} numeric>
+                <TableHead scope="col" key={p} className="px-2 sm:px-4 text-right">
                   <span className="inline-flex items-center gap-1.5">
                     <PlatformDot platform={p} className="size-2.5 sm:size-2" />
                     <span className="sr-only sm:not-sr-only">{p === "google" ? "Google" : p === "meta" ? "Meta" : "Other"}</span>
                   </span>
-                </Th>
+                </TableHead>
               ))}
-            <Th numeric>{platform ? "Total" : "Value"}</Th>
-          </Tr>
-        </THead>
-        <TBody>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              {platform ? "Total" : "Value"}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {section.rows.map((r: PlatformRow, i) => (
-            <Tr key={i}>
-              <Td className={r.indent ? "pl-5 whitespace-normal text-muted-foreground sm:pl-8" : "font-medium whitespace-normal"}>{r.label}</Td>
+            <TableRow key={i}>
+              <TableCell
+                className={cn(
+                  "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5",
+                  r.indent ? "pl-5 whitespace-normal text-muted-foreground sm:pl-8" : "font-medium whitespace-normal",
+                )}
+              >
+                {r.label}
+              </TableCell>
               {platform && (
                 <>
-                  <Td numeric className="font-medium">{formatValue(r.google, r.fmt)}</Td>
-                  <Td numeric className="font-medium">{formatValue(r.meta, r.fmt)}</Td>
-                  <Td numeric className="text-muted-foreground">{formatValue(r.other, r.fmt)}</Td>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
+                    {formatValue(r.google, r.fmt)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-medium">
+                    {formatValue(r.meta, r.fmt)}
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right text-muted-foreground">
+                    {formatValue(r.other, r.fmt)}
+                  </TableCell>
                 </>
               )}
-              <Td numeric className="font-semibold">{formatValue(r.total, r.fmt)}</Td>
-            </Tr>
+              <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
+                {formatValue(r.total, r.fmt)}
+              </TableCell>
+            </TableRow>
           ))}
-        </TBody>
+        </TableBody>
       </Table>
     </Panel>
   )

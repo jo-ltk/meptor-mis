@@ -9,8 +9,9 @@ import { getStorage, verifyUploadToken } from "@/lib/storage"
 
 export async function PUT(req: Request) {
   let user: Awaited<ReturnType<typeof requirePermission>>
-  try { user = await requirePermission("imports:manage") }
-  catch (e) {
+  try {
+    user = await requirePermission("imports:manage")
+  } catch (e) {
     if (e instanceof PermissionError) return NextResponse.json({ error: e.message }, { status: 403 })
     return NextResponse.json({ error: "Sign in and try again." }, { status: 401 })
   }
@@ -28,8 +29,11 @@ export async function PUT(req: Request) {
   if (contentLength > maxBytes) return NextResponse.json({ error: "The file is too large." }, { status: 413 })
 
   const ext = key.endsWith(".xlsx") ? "xlsx" : "csv"
-  try { checkDeclaredMime(ext, req.headers.get("content-type") ?? "") }
-  catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "The file type is not allowed." }, { status: 415 }) }
+  try {
+    checkDeclaredMime(ext, req.headers.get("content-type") ?? "")
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "The file type is not allowed." }, { status: 415 })
+  }
   if (!req.body) return NextResponse.json({ error: "The file is empty." }, { status: 400 })
 
   const reader = req.body.getReader()
@@ -53,9 +57,13 @@ export async function PUT(req: Request) {
   if (!total) return NextResponse.json({ error: "The file is empty." }, { status: 400 })
   const data = new Uint8Array(total)
   let offset = 0
-  for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength }
-  try { detectKind(key, data) }
-  catch (e) {
+  for (const chunk of chunks) {
+    data.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  try {
+    detectKind(key, data)
+  } catch (e) {
     return NextResponse.json({ error: e instanceof FileRejectedError ? e.message : "The uploaded file is invalid." }, { status: 415 })
   }
 

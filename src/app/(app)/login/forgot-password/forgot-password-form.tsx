@@ -26,7 +26,15 @@ export function ForgotPasswordForm() {
       redirectTo: `${window.location.origin}/login/reset-password`,
     })
     if (error) {
-      setError([error.message || error.statusText || "Could not send the reset email.", error.code && `code: ${error.code}`, error.status && `HTTP ${error.status}`].filter(Boolean).join(" · "))
+      setError(
+        [
+          error.message || error.statusText || "Could not send the reset email.",
+          error.code && `code: ${error.code}`,
+          error.status && `HTTP ${error.status}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )
       return
     }
     // Same answer whether or not the address has an account, so the form cannot be used to find accounts.

@@ -11,7 +11,9 @@ export function DefaultSidebarBrand() {
   return (
     <Link href="/dashboard" className={LINK}>
       <BrandMark />
-      <span><span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span></span>
+      <span>
+        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+      </span>
     </Link>
   )
 }
@@ -28,11 +30,23 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
           // eslint-disable-next-line @next/next/no-img-element -- private, versioned, same-origin image; next/image's optimiser cannot fetch it
           <img src={assetUrl("logo", b.assets.version)} alt="" aria-hidden className="h-7 max-w-[9rem] w-auto shrink-0 object-contain" />
         ) : customName ? (
-          <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">{name.slice(0, 1).toUpperCase()}</span>
+          <span
+            aria-hidden
+            className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
+          >
+            {name.slice(0, 1).toUpperCase()}
+          </span>
         ) : (
           <BrandMark />
         ))}
-      {showName && (customName ? <span className="truncate font-semibold">{name}</span> : <span><span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span></span>)}
+      {showName &&
+        (customName ? (
+          <span className="truncate font-semibold">{name}</span>
+        ) : (
+          <span>
+            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+          </span>
+        ))}
     </Link>
   )
 }

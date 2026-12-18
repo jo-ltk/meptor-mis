@@ -20,7 +20,7 @@ export async function GET() {
     const mrrPaise = Number(data.mrr_paise ?? 0)
     const arrYearlyPaise = Number(data.arr_paise_yearly ?? 0)
     const mrr = mrrPaise / 100
-    const arr = (mrrPaise / 100) * 12 + (arrYearlyPaise / 100)
+    const arr = (mrrPaise / 100) * 12 + arrYearlyPaise / 100
     const totalOrgs = Number(data.total_orgs ?? 0)
     const paidActive = Number(data.paid_active ?? 0)
     const freeCount = Number(data.free_count ?? 0)

@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   let raw: unknown
   try {
     const text = await req.text()
-    if (new TextEncoder().encode(text).byteLength > 12_000) return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 })
+    if (new TextEncoder().encode(text).byteLength > 12_000)
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 })
     raw = JSON.parse(text)
   } catch {
     return NextResponse.json({ ok: false, error: "That request could not be read." }, { status: 400 })
@@ -32,7 +33,10 @@ export async function POST(req: Request) {
   const parsed = payloadSchema.safeParse(raw)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
-    return NextResponse.json({ ok: false, error: issue?.path[0] === "email" ? EMAIL_HINT : "Please check your details and try again." }, { status: 422 })
+    return NextResponse.json(
+      { ok: false, error: issue?.path[0] === "email" ? EMAIL_HINT : "Please check your details and try again." },
+      { status: 422 },
+    )
   }
   const body = parsed.data
   if (body.website) return NextResponse.json({ ok: false, error: "That request could not be accepted." }, { status: 422 })
@@ -45,31 +49,41 @@ export async function POST(req: Request) {
   let saved: { id: string; emailDeliveryStatus: string; duplicate: boolean }
   try {
     saved = await db.transaction(async (tx) => {
-      const [reservation] = await tx.insert(demoRequestSubmissions)
+      const [reservation] = await tx
+        .insert(demoRequestSubmissions)
         .values({ idempotencyKey: body.submissionId, status: "processing" })
         .onConflictDoNothing()
         .returning({ id: demoRequestSubmissions.idempotencyKey })
 
       if (!reservation) {
-        const [existing] = await tx.select({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
-          .from(demoRequests).where(eq(demoRequests.idempotencyKey, body.submissionId)).limit(1)
+        const [existing] = await tx
+          .select({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+          .from(demoRequests)
+          .where(eq(demoRequests.idempotencyKey, body.submissionId))
+          .limit(1)
         if (!existing) throw new Error("Idempotency reservation has no request row.")
         return { ...existing, duplicate: true }
       }
 
-      const [request] = await tx.insert(demoRequests).values({
-        id: crypto.randomUUID(),
-        name: body.name,
-        email: body.email,
-        phone: body.phone || null,
-        company: body.company,
-        teamSize: body.size || null,
-        message: body.msg || null,
-        intent: body.intent,
-        modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
-        idempotencyKey: body.submissionId,
-      }).returning({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
-      await tx.update(demoRequestSubmissions).set({ status: "received" }).where(eq(demoRequestSubmissions.idempotencyKey, body.submissionId))
+      const [request] = await tx
+        .insert(demoRequests)
+        .values({
+          id: crypto.randomUUID(),
+          name: body.name,
+          email: body.email,
+          phone: body.phone || null,
+          company: body.company,
+          teamSize: body.size || null,
+          message: body.msg || null,
+          intent: body.intent,
+          modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
+          idempotencyKey: body.submissionId,
+        })
+        .returning({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+      await tx
+        .update(demoRequestSubmissions)
+        .set({ status: "received" })
+        .where(eq(demoRequestSubmissions.idempotencyKey, body.submissionId))
       return { ...request, duplicate: false }
     })
   } catch {
@@ -78,7 +92,10 @@ export async function POST(req: Request) {
   }
 
   if (saved.duplicate) {
-    return NextResponse.json({ ok: true, received: true, duplicate: true, requestId: saved.id, emailStatus: saved.emailDeliveryStatus }, { status: 200 })
+    return NextResponse.json(
+      { ok: true, received: true, duplicate: true, requestId: saved.id, emailStatus: saved.emailDeliveryStatus },
+      { status: 200 },
+    )
   }
 
   let emailStatus = saved.emailDeliveryStatus

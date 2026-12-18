@@ -6,23 +6,14 @@ import { audit } from "@/lib/audit"
 import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import {
-  createOrganisationInvitation,
-  normaliseInvitationEmail,
-  parseInvitationRole,
-} from "@/lib/organisation-invitations"
+import { createOrganisationInvitation, normaliseInvitationEmail, parseInvitationRole } from "@/lib/organisation-invitations"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
 
 function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
 }
 
 function hashToken(token: string): string {
@@ -47,31 +38,51 @@ export async function GET(request?: NextRequest) {
     const pageSize = clampPageSize(q.get("limit"), 50, 100)
     const rawCursor = q.get("cursor")
     const cursor = rawCursor ? decodeCursor(rawCursor) : null
-    if (rawCursor && (!cursor || !/^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:?\d{2})?|Z)?$/.test(cursor.k))) return NextResponse.json({ error: "The page cursor is invalid. Reload the list." }, { status: 400 })
-    const rows = await withActiveOrganisationContext(
-      user.id,
-      membership.organisationId,
-      (tx) =>
-        tx
-          .select({
-            id: organisationInvitations.id,
-            email: organisationInvitations.email,
-            role: organisationInvitations.role,
-            status: organisationInvitations.status,
-            expiresAt: organisationInvitations.expiresAt,
-            createdAt: organisationInvitations.createdAt,
-            // Exact (microsecond) sort key for the cursor; a JS Date would round it to milliseconds.
-            sortKey: sql<string>`${organisationInvitations.createdAt}::text`,
-          })
-          .from(organisationInvitations)
-          .where(and(eq(organisationInvitations.organisationId, membership.organisationId), cursor ? sql`(${organisationInvitations.createdAt}, ${organisationInvitations.id}::text) < (${cursor.k}::timestamptz, ${cursor.id})` : undefined))
-          .orderBy(desc(organisationInvitations.createdAt), desc(sql`${organisationInvitations.id}::text`))
-          .limit(pageSize + 1),
+    if (rawCursor && (!cursor || !/^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:?\d{2})?|Z)?$/.test(cursor.k)))
+      return NextResponse.json({ error: "The page cursor is invalid. Reload the list." }, { status: 400 })
+    const rows = await withActiveOrganisationContext(user.id, membership.organisationId, (tx) =>
+      tx
+        .select({
+          id: organisationInvitations.id,
+          email: organisationInvitations.email,
+          role: organisationInvitations.role,
+          status: organisationInvitations.status,
+          expiresAt: organisationInvitations.expiresAt,
+          createdAt: organisationInvitations.createdAt,
+          // Exact (microsecond) sort key for the cursor; a JS Date would round it to milliseconds.
+          sortKey: sql<string>`${organisationInvitations.createdAt}::text`,
+        })
+        .from(organisationInvitations)
+        .where(
+          and(
+            eq(organisationInvitations.organisationId, membership.organisationId),
+            cursor
+              ? sql`(${organisationInvitations.createdAt}, ${organisationInvitations.id}::text) < (${cursor.k}::timestamptz, ${cursor.id})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(organisationInvitations.createdAt), desc(sql`${organisationInvitations.id}::text`))
+        .limit(pageSize + 1),
     )
-    const page = splitCursorPage(rows, pageSize, (r) => r.sortKey, (r) => String(r.id))
-    const invitations = page.rows.map((r) => ({ id: r.id, email: r.email, role: r.role, status: r.status, expiresAt: r.expiresAt, createdAt: r.createdAt }))
+    const page = splitCursorPage(
+      rows,
+      pageSize,
+      (r) => r.sortKey,
+      (r) => String(r.id),
+    )
+    const invitations = page.rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      role: r.role,
+      status: r.status,
+      expiresAt: r.expiresAt,
+      createdAt: r.createdAt,
+    }))
 
-    return NextResponse.json({ invitations, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize }, { headers: { "Cache-Control": "private, no-store" } })
+    return NextResponse.json(
+      { invitations, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize },
+      { headers: { "Cache-Control": "private, no-store" } },
+    )
   } catch (err) {
     return handleError(err)
   }
@@ -98,10 +109,7 @@ export async function POST(req: NextRequest) {
       body.expectedOrganisationId.trim() &&
       body.expectedOrganisationId.trim() !== membership.organisationId
     ) {
-      return NextResponse.json(
-        { error: "Active organisation changed in another tab. Please reload and try again." },
-        { status: 409 },
-      )
+      return NextResponse.json({ error: "Active organisation changed in another tab. Please reload and try again." }, { status: 409 })
     }
 
     const email = normaliseInvitationEmail(body.email)

@@ -8,7 +8,17 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import Link from "next/link"
-import { ArrowRightIcon, ArrowUpIcon, BookOpenIcon, BotIcon,MessageCircleIcon, RotateCcwIcon, SquarePenIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  ArrowUpIcon,
+  BookOpenIcon,
+  BotIcon,
+  MessageCircleIcon,
+  RotateCcwIcon,
+  SquarePenIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -24,7 +34,14 @@ import type { ClientProfile } from "@/lib/client-profile"
 import { answerFromKnowledge, formatKnowledgeAnswer, knowledgeVisible, linksForRole } from "@/lib/assistant/knowledge"
 import { isApprovedHref } from "@/lib/assistant/links"
 import type { Role } from "@/lib/permissions"
-import { MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_QUESTION_CHARS, StreamEventSchema, type AssistantLink, type RecordCard } from "@/lib/assistant/schema"
+import {
+  MAX_HISTORY_CHARS,
+  MAX_HISTORY_MESSAGES,
+  MAX_QUESTION_CHARS,
+  StreamEventSchema,
+  type AssistantLink,
+  type RecordCard,
+} from "@/lib/assistant/schema"
 import { cn } from "@/lib/utils"
 import { ChatMarkdown } from "./chat-markdown"
 
@@ -94,7 +111,9 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
         if (res.status >= 500 && answerOffline(reply.id, question, history)) return
         const err = (await res.json().catch(() => null)) as { error?: string } | null
         const message =
-          res.status === 401 || res.status === 403 ? "Your session has ended or you don't have access. Please sign in again." : (err?.error ?? "The assistant is not available right now.")
+          res.status === 401 || res.status === 403
+            ? "Your session has ended or you don't have access. Please sign in again."
+            : (err?.error ?? "The assistant is not available right now.")
         patch(reply.id, (m) => ({ ...m, status: "error", error: message, retryable: res.status !== 403 && res.status !== 401 }))
         return
       }
@@ -133,11 +152,22 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
           }
         }
       }
-      patch(reply.id, (m) => (m.status === "streaming" ? (m.content ? { ...m, status: "done" } : { ...m, status: "error", error: "The answer was interrupted.", retryable: true }) : m))
+      patch(reply.id, (m) =>
+        m.status === "streaming"
+          ? m.content
+            ? { ...m, status: "done" }
+            : { ...m, status: "error", error: "The answer was interrupted.", retryable: true }
+          : m,
+      )
     } catch {
       if (ctrl.signal.aborted) return
       if (answerOffline(reply.id, question, history)) return
-      patch(reply.id, (m) => ({ ...m, status: "error", error: "Couldn't reach the assistant. Check your connection and try again.", retryable: true }))
+      patch(reply.id, (m) => ({
+        ...m,
+        status: "error",
+        error: "Couldn't reach the assistant. Check your connection and try again.",
+        retryable: true,
+      }))
     } finally {
       if (abortRef.current === ctrl) {
         abortRef.current = null
@@ -222,7 +252,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
               onClick={() => setOpen((o) => !o)}
               className={cn(
                 "fixed right-5 bottom-5 z-40 size-14 rounded-full bg-primary p-0 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-105 hover:bg-primary-strong print:hidden md:right-6 md:bottom-6",
-                open && isMobile && "hidden"
+                open && isMobile && "hidden",
               )}
             />
           }
@@ -234,7 +264,12 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
 
       {isMobile ? (
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="bottom" showCloseButton={false} className="h-dvh gap-0 p-0 data-[side=bottom]:h-dvh" aria-describedby={undefined}>
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            className="h-dvh gap-0 p-0 data-[side=bottom]:h-dvh"
+            aria-describedby={undefined}
+          >
             <SheetTitle className="sr-only">Meptor AI Assistant</SheetTitle>
             {panel}
           </SheetContent>
@@ -314,7 +349,9 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
           <p className="truncate text-xs text-muted-foreground">Ask anything about your MIS data.</p>
         </div>
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={p.onNew} disabled={!p.messages.length} />}>
+          <TooltipTrigger
+            render={<Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={p.onNew} disabled={!p.messages.length} />}
+          >
             <SquarePenIcon />
           </TooltipTrigger>
           <TooltipContent>New conversation</TooltipContent>
@@ -335,12 +372,20 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
               <div className="space-y-1">
                 <p className="font-medium">Hello{p.userName ? `, ${p.userName.split(" ")[0]}` : ""}.</p>
                 <p className="text-muted-foreground">
-                  I can look up candidates, employers and HR service enquiries, summarise recruitment, income and the Weekly / Monthly MIS, and explain step by step how to do anything in Meptor MIS. I only read data – I never change it.
+                  I can look up candidates, employers and HR service enquiries, summarise recruitment, income and the Weekly / Monthly MIS,
+                  and explain step by step how to do anything in Meptor MIS. I only read data – I never change it.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {SUGGESTIONS.map((s) => (
-                  <Button key={s.label} type="button" variant="outline" size="sm" className="h-auto py-1.5 whitespace-normal" onClick={() => p.onSuggestion(s.prompt)}>
+                  <Button
+                    key={s.label}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-auto py-1.5 whitespace-normal"
+                    onClick={() => p.onSuggestion(s.prompt)}
+                  >
                     {s.label}
                   </Button>
                 ))}
@@ -350,14 +395,16 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
             p.messages.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="flex justify-end gap-2">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 break-words whitespace-pre-wrap text-primary-foreground">{m.content}</div>
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-2 break-words whitespace-pre-wrap text-primary-foreground">
+                    {m.content}
+                  </div>
                   <Avatar size="sm" className="mt-0.5">
                     <AvatarFallback>{initials || "U"}</AvatarFallback>
                   </Avatar>
                 </div>
               ) : (
                 <AssistantMessage key={m.id} m={m} onRetry={p.onRetry} onNavigate={p.onNavigate} />
-              )
+              ),
             )
           )}
           <div ref={endRef} />
@@ -380,7 +427,14 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
             className="max-h-32 min-h-10 text-sm"
           />
           <InputGroupAddon align="inline-end">
-            <InputGroupButton type="submit" variant="default" size="icon-sm" className="rounded-full" aria-label="Send message" disabled={p.busy || !p.input.trim()}>
+            <InputGroupButton
+              type="submit"
+              variant="default"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="Send message"
+              disabled={p.busy || !p.input.trim()}
+            >
               <ArrowUpIcon />
             </InputGroupButton>
           </InputGroupAddon>
@@ -413,12 +467,17 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
           m.content && (
             <div className="rounded-2xl rounded-tl-sm bg-muted px-3 py-2">
               <ChatMarkdown text={m.content} />
-              {m.status === "streaming" && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-primary align-text-bottom" aria-hidden />}
+              {m.status === "streaming" && (
+                <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-primary align-text-bottom" aria-hidden />
+              )}
             </div>
           )
         )}
         {m.guide && m.status !== "streaming" && (
-          <span data-testid="assistant-guide" className="-mt-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground/80">
+          <span
+            data-testid="assistant-guide"
+            className="-mt-2 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground/80"
+          >
             <BookOpenIcon className="size-3 shrink-0" aria-hidden />
             <span className="truncate">Meptor help guide · {m.guide}</span>
           </span>
@@ -450,7 +509,11 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
                     ))}
                   </dl>
                 )}
-                <Link href={r.link.href} onClick={onNavigate} className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline">
+                <Link
+                  href={r.link.href}
+                  onClick={onNavigate}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
                   {r.link.label}
                   <ArrowRightIcon className="size-3.5" />
                 </Link>

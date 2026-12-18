@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { DownloadIcon, UploadIcon, type LucideIcon } from "lucide-react"
-import { buttonClass } from "@/components/sdk/styles"
+import { buttonVariants } from "@/components/ui/button"
 import { Mascot, type MascotName } from "@/components/fun/mascot"
 import { cn } from "@/lib/utils"
 
@@ -32,14 +32,18 @@ export function EmptyState({
       className={cn(
         "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-5 rounded-xl p-6 py-12 text-center text-balance",
         bordered && "border border-dashed border-input bg-card",
-        className
+        className,
       )}
     >
       <div className="flex max-w-sm flex-col items-center gap-2">
         {/* "Nothing here": a little ghost looking around, on the page itself (no tile, no icon). */}
         <Mascot name={mascot} size={bordered ? 96 : 72} plain className="mb-1" />
         <p className="font-heading text-card-title text-foreground">{title}</p>
-        {description && <p className="text-body-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary">{description}</p>}
+        {description && (
+          <p className="text-body-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary">
+            {description}
+          </p>
+        )}
       </div>
       {action && <div className="flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
@@ -59,11 +63,11 @@ export function NoDataEmpty({ canImport, what = "data" }: { canImport: boolean; 
       action={
         canImport && (
           <>
-            <Link href="/dashboard/imports" className={buttonClass()}>
+            <Link href="/dashboard/imports" className={buttonVariants()}>
               <UploadIcon aria-hidden />
               Upload an Excel file
             </Link>
-            <a href="/api/template" className={buttonClass({ variant: "ghost" })}>
+            <a href="/api/template" className={buttonVariants({ variant: "ghost" })}>
               <DownloadIcon aria-hidden />
               Download the template
             </a>

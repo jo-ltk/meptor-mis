@@ -10,10 +10,7 @@ function notOffered() {
   return NextResponse.json({ error: "Integrations are not available." }, { status: 404 })
 }
 
-export async function DELETE(
-  _req: NextRequest,
-  context: { params: Promise<{ provider: string }> },
-) {
+export async function DELETE(_req: NextRequest, context: { params: Promise<{ provider: string }> }) {
   if (!integrationsOffered()) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")

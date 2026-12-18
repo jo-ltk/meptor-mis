@@ -21,7 +21,19 @@ export type MascotName = keyof typeof MASCOTS
  * A small animated character for a moment in the app (empty lists, loading, success, errors, the sidebar).
  * Pressing it gives a little dot burst. `size` is the tile in px; `plain` drops the warm tile behind it.
  */
-export function Mascot({ name, size = 96, plain = false, decorative = false, className }: { name: MascotName; size?: number; plain?: boolean; /** Inside a link or a toast: a picture, not a button. */ decorative?: boolean; className?: string }) {
+export function Mascot({
+  name,
+  size = 96,
+  plain = false,
+  decorative = false,
+  className,
+}: {
+  name: MascotName
+  size?: number
+  plain?: boolean
+  /** Inside a link or a toast: a picture, not a button. */ decorative?: boolean
+  className?: string
+}) {
   const m: { label: string; zoom?: number; wide?: boolean } = MASCOTS[name]
   const ref = useRef<HTMLButtonElement>(null)
   const inner = (

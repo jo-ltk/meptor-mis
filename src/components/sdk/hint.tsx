@@ -1,12 +1,11 @@
 "use client"
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-import { POPUP_MOTION } from "./styles"
 
 /**
- * Tooltip on ui-sdk. `toggleable` lets touch users tap the trigger to open it. The trigger renders a native
- * button, so it must not contain other interactive elements.
+ * Tooltip on shadcn/Base UI. The trigger renders a native button, so it must not contain other
+ * interactive elements.
  */
 export function Hint({
   children,
@@ -23,11 +22,20 @@ export function Hint({
   side?: "top" | "bottom" | "left" | "right"
 }) {
   return (
-    <Tooltip toggleable delay={250}>
-      <TooltipTrigger aria-label={label} className={cn("rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", className)}>
+    <Tooltip>
+      <TooltipTrigger
+        delay={250}
+        aria-label={label}
+        className={cn("rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", className)}
+      >
         {children}
       </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={6} className={cn("z-50 m-0 max-w-[280px] rounded-md bg-foreground px-3 py-2 text-caption text-background shadow-pop", POPUP_MOTION)}>
+      <TooltipContent
+        hideArrow
+        side={side}
+        sideOffset={6}
+        className="z-50 m-0 block max-w-[280px] rounded-md bg-foreground px-3 py-2 text-caption text-background shadow-pop"
+      >
         {content}
       </TooltipContent>
     </Tooltip>

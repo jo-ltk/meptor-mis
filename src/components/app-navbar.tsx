@@ -29,7 +29,16 @@ import {
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback } from "@ui-sdk/react/avatar"
-import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandItemIcon, CommandList } from "@ui-sdk/react/command"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandItemIcon,
+  CommandList,
+} from "@ui-sdk/react/command"
 import { Dialog, DialogBackdrop, DialogContent, DialogShortcut, DialogTitle, DialogTrigger } from "@ui-sdk/react/dialog"
 import {
   Menu,
@@ -48,7 +57,8 @@ import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/dashboard/demo-role-a
 import { ICONS } from "@/components/app-sidebar"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
-import { buttonClass, FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
+import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
+import { buttonVariants } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
@@ -74,7 +84,7 @@ const AREA_ICON: Record<Area, LucideIcon> = {
 
 const TOOLTIP = cn("z-50 m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
-const ICON_BUTTON = buttonClass({ variant: "ghost", size: "icon-sm", className: "text-muted-foreground hover:text-foreground" })
+const ICON_BUTTON = buttonVariants({ variant: "ghost", size: "icon-sm", className: "text-muted-foreground hover:text-foreground" })
 
 function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
@@ -141,7 +151,7 @@ function useRecentPages(key: string) {
   const list = useSyncExternalStore(
     subscribeRecent,
     () => readRecent(key),
-    () => NO_RECENT
+    () => NO_RECENT,
   )
   const pathname = usePathname()
   // Remember the page once its heading has streamed in (falls back to the section name).
@@ -179,9 +189,27 @@ function timeAgo(at: number) {
  */
 const noSubscribe = () => () => {}
 
-export function AppNavbar({ user, demoRole = null, profile = "full", enabledModules, disabledParts, brand }: { user: NavbarUser; demoRole?: Role | null; profile?: ClientProfile; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[]; /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */ brand?: ReactNode }) {
+export function AppNavbar({
+  user,
+  demoRole = null,
+  profile = "full",
+  enabledModules,
+  disabledParts,
+  brand,
+}: {
+  user: NavbarUser
+  demoRole?: Role | null
+  profile?: ClientProfile
+  enabledModules?: readonly ModuleId[]
+  disabledParts?: readonly PartId[]
+  /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */ brand?: ReactNode
+}) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
-  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false)
+  const hydrated = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  )
   const recent = useRecentPages(recentKey(user.email))
   const pathname = usePathname()
   // The page you are on is not "recent" – show the others.
@@ -194,14 +222,26 @@ export function AppNavbar({ user, demoRole = null, profile = "full", enabledModu
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
       {/* Full-width frosted glass bar (CSS backdrop blur, mostly opaque). */}
-      <FrostedCard tint={0.2} blur={4} rim={{ alpha: 0 }} className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3">
+      <FrostedCard
+        tint={0.2}
+        blur={4}
+        rim={{ alpha: 0 }}
+        className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3"
+      >
         <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
           {brand ? <div className="flex min-w-0 max-w-[55vw] shrink items-center lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
-          <SearchPalette role={user.role} profile={profile} enabledModules={enabledModules} disabledParts={disabledParts} actions={actions} recent={others} />
+          <SearchPalette
+            role={user.role}
+            profile={profile}
+            enabledModules={enabledModules}
+            disabledParts={disabledParts}
+            actions={actions}
+            recent={others}
+          />
         </div>
         <div className="flex shrink-0 items-center justify-end gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
@@ -279,7 +319,21 @@ function AreaTag({ area }: { area: Area }) {
 }
 
 /** One search box for the whole app: type a name, phone or company and pick where to look. Also runs quick actions. */
-function SearchPalette({ role, profile, enabledModules, disabledParts, actions, recent }: { role: Role; profile: ClientProfile; enabledModules?: readonly ModuleId[]; disabledParts?: readonly PartId[]; actions: NavAction[]; recent: RecentPage[] }) {
+function SearchPalette({
+  role,
+  profile,
+  enabledModules,
+  disabledParts,
+  actions,
+  recent,
+}: {
+  role: Role
+  profile: ClientProfile
+  enabledModules?: readonly ModuleId[]
+  disabledParts?: readonly PartId[]
+  actions: NavAction[]
+  recent: RecentPage[]
+}) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -289,7 +343,15 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
   const run = (value: string) => {
     const [kind, id] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
     const href =
-      kind === "search" ? (q ? searchHref(targets.find((t) => t.id === id)!, q) : undefined) : kind === "new" ? actions[Number(id)]?.href : kind === "recent" ? recent[Number(id)]?.href : undefined
+      kind === "search"
+        ? q
+          ? searchHref(targets.find((t) => t.id === id)!, q)
+          : undefined
+        : kind === "new"
+          ? actions[Number(id)]?.href
+          : kind === "recent"
+            ? recent[Number(id)]?.href
+            : undefined
     if (!href) return
     setOpen(false)
     setQuery("")
@@ -311,7 +373,7 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
           "w-9 justify-center hover:bg-accent hover:text-foreground",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
-          FOCUS
+          FOCUS,
         )}
       >
         <SearchIcon aria-hidden className="size-4 shrink-0" />
@@ -324,7 +386,7 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
       <DialogContent
         className={cn(
           "fixed top-[10vh] left-1/2 z-[60] m-0 flex w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 text-popover-foreground shadow-pop",
-          "transition-[opacity,scale] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none"
+          "transition-[opacity,scale] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <DialogTitle className="sr-only">Search and quick actions</DialogTitle>
@@ -336,7 +398,9 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
               placeholder="Type a name, phone, email or company…"
               className="h-13 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
             />
-            <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground sm:inline-block">Esc</kbd>
+            <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground sm:inline-block">
+              Esc
+            </kbd>
           </div>
           <CommandList className="max-h-[min(60vh,28rem)] overflow-y-auto overscroll-contain p-2">
             {q && targets.length > 0 && (
@@ -363,7 +427,13 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
                 {actions.map((a, i) => {
                   const Icon = iconFor(a.icon)
                   return (
-                    <CommandItem key={a.href} value={`new:${i}`} label={`New ${a.title}`} keywords={["add", "create", a.hint, MODULE_LABEL[a.module]]} className={PALETTE_ITEM}>
+                    <CommandItem
+                      key={a.href}
+                      value={`new:${i}`}
+                      label={`New ${a.title}`}
+                      keywords={["add", "create", a.hint, MODULE_LABEL[a.module]]}
+                      className={PALETTE_ITEM}
+                    >
                       <CommandItemIcon className="text-muted-foreground">
                         <Icon />
                       </CommandItemIcon>
@@ -378,7 +448,13 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
               <CommandGroup>
                 <CommandGroupLabel className={PALETTE_LABEL}>Recently viewed</CommandGroupLabel>
                 {recent.map((r, i) => (
-                  <CommandItem key={r.href} value={`recent:${i}`} label={r.title} keywords={[r.section, AREA_LABEL[r.area] ?? ""]} className={PALETTE_ITEM}>
+                  <CommandItem
+                    key={r.href}
+                    value={`recent:${i}`}
+                    label={r.title}
+                    keywords={[r.section, AREA_LABEL[r.area] ?? ""]}
+                    className={PALETTE_ITEM}
+                  >
                     <CommandItemIcon className="text-muted-foreground">
                       <HistoryIcon />
                     </CommandItemIcon>
@@ -411,12 +487,12 @@ function SearchPalette({ role, profile, enabledModules, disabledParts, actions, 
 /** "+ New": start a record from anywhere, grouped by module. Hidden for roles that cannot create anything. */
 function CreateMenu({ actions }: { actions: NavAction[] }) {
   if (!actions.length) return null
-  const groups = MODULE_IDS
-    .map((module) => ({ module, items: actions.filter((a) => a.module === module) }))
-    .filter((g) => g.items.length > 0)
+  const groups = MODULE_IDS.map((module) => ({ module, items: actions.filter((a) => a.module === module) })).filter(
+    (g) => g.items.length > 0,
+  )
   return (
     <Menu>
-      <MenuTrigger aria-label="Create new" className={buttonClass({ size: "sm", className: "w-8 px-0 sm:w-auto sm:px-3" })}>
+      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "w-8 px-0 sm:w-auto sm:px-3" })}>
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>
       </MenuTrigger>
@@ -456,7 +532,11 @@ function RecentMenu({ recent, onClear }: { recent: RecentPage[]; onClear: () => 
       <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-80 p-1.5")}>
         <MenuGroup>
           <MenuGroupLabel className={MENU_LABEL}>Recently viewed</MenuGroupLabel>
-          {recent.length === 0 && <p className="m-0 px-2.5 py-3 text-sm text-muted-foreground">Pages you open will appear here, so you can jump back in one click.</p>}
+          {recent.length === 0 && (
+            <p className="m-0 px-2.5 py-3 text-sm text-muted-foreground">
+              Pages you open will appear here, so you can jump back in one click.
+            </p>
+          )}
           {recent.map((r) => {
             const Icon = AREA_ICON[r.area] ?? HistoryIcon
             return (
@@ -491,7 +571,11 @@ function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme()
   return (
     <Tooltip delay={300}>
-      <TooltipTrigger aria-label="Toggle dark mode" className={ICON_BUTTON} onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+      <TooltipTrigger
+        aria-label="Toggle dark mode"
+        className={ICON_BUTTON}
+        onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      >
         {/* Both icons render and CSS picks one, so server and client HTML always match. */}
         <MoonIcon aria-hidden className="dark:hidden" />
         <SunIcon aria-hidden className="hidden dark:block" />
@@ -513,12 +597,19 @@ const THEMES: { value: string; label: string; icon: LucideIcon }[] = [
 function UserAvatar({ name, className }: { name: string; className?: string }) {
   return (
     <Avatar className={cn("inline-flex size-8 shrink-0 overflow-hidden rounded-full bg-secondary select-none", className)}>
-      <AvatarFallback className="grid size-full place-items-center text-xs font-semibold text-secondary-foreground">{initials(name)}</AvatarFallback>
+      <AvatarFallback className="grid size-full place-items-center text-xs font-semibold text-secondary-foreground">
+        {initials(name)}
+      </AvatarFallback>
     </Avatar>
   )
 }
 
-const DEMO_ROLE_ICON: Record<Role, LucideIcon> = { admin: ShieldIcon, manager: BriefcaseBusinessIcon, employee: CircleUserRoundIcon, viewer: EyeIcon }
+const DEMO_ROLE_ICON: Record<Role, LucideIcon> = {
+  admin: ShieldIcon,
+  manager: BriefcaseBusinessIcon,
+  employee: CircleUserRoundIcon,
+  viewer: EyeIcon,
+}
 
 /** demoRole: current role of the role preview switcher, or null when it is hidden (not an administrator). */
 function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | null }) {
@@ -542,7 +633,11 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
     window.location.href = "/dashboard"
   }
   const signOut = async () => {
-    const ok = await confirmDialog({ title: "Sign out of Meptor MIS?", description: "You will need to sign in again to continue.", confirmLabel: "Sign out" })
+    const ok = await confirmDialog({
+      title: "Sign out of Meptor MIS?",
+      description: "You will need to sign in again to continue.",
+      confirmLabel: "Sign out",
+    })
     if (!ok) return
     await authClient.signOut()
     router.replace("/")
@@ -552,7 +647,10 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
       <MenuTrigger
         aria-label="Account menu"
         title={user.name}
-        className={cn("ml-1 flex items-center gap-1 rounded-full p-0.5 transition-colors hover:bg-accent data-open:bg-accent sm:pr-1.5", FOCUS)}
+        className={cn(
+          "ml-1 flex items-center gap-1 rounded-full p-0.5 transition-colors hover:bg-accent data-open:bg-accent sm:pr-1.5",
+          FOCUS,
+        )}
       >
         <UserAvatar name={user.name} />
         <ChevronDownIcon aria-hidden className="hidden size-3.5 text-muted-foreground sm:block" />
@@ -564,7 +662,9 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
             <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
             <span className="truncate text-xs text-muted-foreground">{user.email}</span>
           </div>
-          <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">{ROLE_LABEL[user.role]}</span>
+          <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
+            {ROLE_LABEL[user.role]}
+          </span>
         </div>
         <MenuSeparator className={SEPARATOR} />
         <MenuItem className={MENU_ITEM} render={<Link href="/dashboard/account/security" />}>

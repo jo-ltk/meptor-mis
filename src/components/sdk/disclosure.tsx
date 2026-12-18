@@ -1,11 +1,11 @@
 "use client"
 
 import { ChevronDownIcon } from "lucide-react"
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
 
 /**
- * Progressive disclosure for secondary report content (ui-sdk Collapsible). The header always shows a title,
+ * Progressive disclosure for secondary report content (shadcn Collapsible on Base UI). The header always shows a title,
  * a one-line summary and optional badges, so collapsed content never hides that something needs attention.
  */
 export function Disclosure({
@@ -39,11 +39,18 @@ export function Disclosure({
           <span className="group-data-open/disclosure:hidden">Show</span>
           <span className="hidden group-data-open/disclosure:inline">Hide</span>
         </span>
-        <ChevronDownIcon aria-hidden data-print="hide" className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-open/disclosure:rotate-180 motion-reduce:transition-none" />
+        <ChevronDownIcon
+          aria-hidden
+          data-print="hide"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-open/disclosure:rotate-180 motion-reduce:transition-none"
+        />
       </CollapsibleTrigger>
-      <CollapsiblePanel hiddenUntilFound className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+      <CollapsibleContent
+        hiddenUntilFound
+        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
+      >
         <div className="grid gap-4 px-3 pt-1 pb-4 sm:px-5 sm:pb-5">{children}</div>
-      </CollapsiblePanel>
+      </CollapsibleContent>
     </Collapsible>
   )
 }

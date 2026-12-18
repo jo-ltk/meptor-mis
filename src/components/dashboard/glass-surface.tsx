@@ -21,7 +21,7 @@ export function GlassPanel({ className, children, tint = 0.15, ...rest }: HTMLAt
       className={cn(
         // Solid white (card colour in dark mode) so dashboard cards stand out from the tinted backdrop; callers may override.
         "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl bg-white py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] dark:bg-card md:[--card-spacing:--spacing(5)]",
-        className
+        className,
       )}
       {...rest}
     >
@@ -46,7 +46,10 @@ export function GlassStage({ children, className }: { children: React.ReactNode;
 }
 
 /** A shadcn Card everywhere, frosted glass when rendered inside a GlassStage (the dashboard). */
-export function SurfaceCard({ tint, ...props }: ComponentProps<typeof Card> & { /** Glass tint (0–1) when inside a GlassStage. */ tint?: number }) {
+export function SurfaceCard({
+  tint,
+  ...props
+}: ComponentProps<typeof Card> & { /** Glass tint (0–1) when inside a GlassStage. */ tint?: number }) {
   const glass = useContext(GlassContext)
   return glass ? <GlassPanel tint={tint} {...(props as HTMLAttributes<HTMLDivElement>)} /> : <Card {...props} />
 }

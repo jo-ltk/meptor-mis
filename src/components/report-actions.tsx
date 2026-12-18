@@ -2,15 +2,36 @@
 
 import { useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, PrinterIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  PrinterIcon,
+} from "lucide-react"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { useNavigationPending } from "@/components/navigation-progress"
-import { Button, Spinner } from "@/components/sdk/button"
-import { buttonClass, INPUT, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { INPUT, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
 
 /** Week / month navigator: previous · picker · next (pill controls; render as hero chips inside PageHero). */
-export function PeriodStepper({ param, value, prev, next, kind }: { param: string; value: string; prev: string; next: string | null; kind: "date" | "month" }) {
+export function PeriodStepper({
+  param,
+  value,
+  prev,
+  next,
+  kind,
+}: {
+  param: string
+  value: string
+  prev: string
+  next: string | null
+  kind: "date" | "month"
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const sp = useSearchParams()
@@ -24,7 +45,7 @@ export function PeriodStepper({ param, value, prev, next, kind }: { param: strin
   const unit = kind === "month" ? "month" : "week"
   return (
     <div className="flex items-center gap-1.5" role="group" aria-label={`Choose ${unit}`}>
-      <Button variant="outline" size="icon" aria-label={`Previous ${unit}`} onClick={() => go(prev)}>
+      <Button type="button" variant="outline" size="icon" aria-label={`Previous ${unit}`} onClick={() => go(prev)}>
         <ChevronLeftIcon />
       </Button>
       <input
@@ -34,10 +55,10 @@ export function PeriodStepper({ param, value, prev, next, kind }: { param: strin
         onChange={(e) => e.target.value && go(e.target.value)}
         aria-label={kind === "month" ? "Month" : "Any date in the week"}
       />
-      <Button variant="outline" size="icon" aria-label={`Next ${unit}`} disabled={!next} onClick={() => next && go(next)}>
+      <Button type="button" variant="outline" size="icon" aria-label={`Next ${unit}`} disabled={!next} onClick={() => next && go(next)}>
         <ChevronRightIcon />
       </Button>
-      {pending && <Spinner className="text-muted-foreground" />}
+      {pending && <Spinner className="text-muted-foreground motion-reduce:animate-none" />}
     </div>
   )
 }
@@ -46,14 +67,14 @@ export function PeriodStepper({ param, value, prev, next, kind }: { param: strin
 export function ExportButtons({ base, canExport }: { base: string; canExport: boolean }) {
   if (!canExport)
     return (
-      <Button size="lg" onClick={() => window.print()}>
+      <Button type="button" size="lg" onClick={() => window.print()}>
         <PrinterIcon />
         Print / PDF
       </Button>
     )
   return (
     <Menu onAction={(value) => value === "print" && window.print()}>
-      <MenuTrigger className={buttonClass({ size: "lg" })}>
+      <MenuTrigger className={buttonVariants({ size: "lg" })}>
         <DownloadIcon aria-hidden />
         Export
         <ChevronDownIcon aria-hidden />
