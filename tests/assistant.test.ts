@@ -304,6 +304,7 @@ describe("POST /api/assistant", () => {
     vi.useRealTimers()
   })
   const configure = () => {
+    vi.stubEnv("AI_ASSISTANT_ENABLED", "on")
     vi.stubEnv("OPENROUTER_RETRY_DELAY_MS", "0")
     vi.stubEnv("OPENROUTER_API_KEY", KEY)
     vi.stubEnv("OPENROUTER_MODEL", PRIMARY)

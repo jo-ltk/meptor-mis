@@ -12,19 +12,13 @@
 import { z } from "zod"
 import type { Feature, LicenceTerms } from "@/lib/licence/model"
 
-/** Vendor-hosted Meptor sites that offer free demos by default (Vercel sets VERCEL_PROJECT_PRODUCTION_URL itself). */
-export const HOSTED_DEMO_SITES = ["meptor-mis.vercel.app"]
-
 /**
- * Demo sign-up is on when a deployment says DEMO_SIGNUP=on, or by default on Meptor's own hosted site. DEMO_SIGNUP=off always wins.
- * Customer (self-hosted) installations never match the hosted site, so they stay off unless they opt in.
+ * Demo sign-up is OFF unless a deployment explicitly opts in with DEMO_SIGNUP=on.
+ * Internal/company deployments must never accept public sign-ups by default (a hosted
+ * domain name is not consent); turn it on only while actively demoing, then off again.
  */
 export function demoSignupEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const flag = env.DEMO_SIGNUP?.trim().toLowerCase()
-  if (flag === "on") return true
-  if (flag === "off") return false
-  const host = env.VERCEL_PROJECT_PRODUCTION_URL?.trim().toLowerCase()
-  return env.VERCEL_ENV === "production" && !!host && HOSTED_DEMO_SITES.includes(host)
+  return env.DEMO_SIGNUP?.trim().toLowerCase() === "on"
 }
 
 export const DEMO_DAYS = 14

@@ -8,6 +8,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { DEFAULT_LOOKUPS, DEFAULT_SETTINGS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey } from "@/lib/domain"
 import { databaseKind, getDb, type Db } from "./index"
+import { assertRuntimeDbRole } from "./runtime-role"
 import * as s from "./schema"
 
 export function migrationsFolder() {
@@ -175,6 +176,9 @@ export function ensureDatabase(): Promise<void> {
   if (!g.__misBootstrap) {
     g.__misBootstrap = (async () => {
       const kind = databaseKind()
+      // Fail closed before serving anything: a DATABASE_URL role that can bypass RLS (owner/postgres/BYPASSRLS)
+      // would silently expose every organisation's data. No-op outside production PostgreSQL. See runtime-role.ts.
+      await assertRuntimeDbRole(getDb())
       // Production (restricted runtime role, no owner credential on the server): the schema and default configuration are
       // applied by `pnpm db:migrate` run as the owner role. The runtime role cannot seed (row-level security) and must not
       // be given the owner URL, so start-up does nothing here unless migrations/seeding are explicitly enabled.

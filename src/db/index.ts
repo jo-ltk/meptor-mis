@@ -135,9 +135,23 @@ function holder(): Holder {
 
 /**
  * Connection used ONLY by Better Auth (user/session/account/verification). In production set AUTH_DATABASE_URL to the
- * restricted auth role (meptor_auth); it falls back to DATABASE_URL (local dev / PGlite), so nothing changes there.
+ * restricted auth role (meptor_auth); it falls back to DATABASE_URL only in local dev / PGlite; production on PostgreSQL fails closed (assertAuthDatabaseUrl).
  */
+/** Pure check, unit-tested: in production on real PostgreSQL, Better Auth must use its own restricted role. */
+export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = process.env): void {
+  if (env.NODE_ENV !== "production" || env.NEXT_PHASE === "phase-production-build") return
+  const dbUrl = env.DATABASE_URL ?? ""
+  if (!dbUrl.startsWith("postgres://") && !dbUrl.startsWith("postgresql://")) return // local PGlite: no role separation
+  const url = env.AUTH_DATABASE_URL
+  if (!url || url === dbUrl) {
+    throw new Error(
+      "AUTH_DATABASE_URL must be configured for the dedicated auth role (meptor_auth) in production; refusing to fall back to DATABASE_URL.",
+    )
+  }
+}
+
 export function getAuthDb(): Db {
+  assertAuthDatabaseUrl()
   const url = process.env.AUTH_DATABASE_URL
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")

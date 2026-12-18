@@ -1148,6 +1148,7 @@ async function _unpaidInvoicesByCompany(companyIds: string[]) {
   const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
   const ranked = db.select({
     invoiceId: s.bdInvoices.id,
+    organisationId: s.bdInvoices.organisationId,
     invoiceNumber: s.bdInvoices.invoiceNumber,
     companyId: s.bdInvoices.companyId,
     workOrderId: s.bdInvoices.workOrderId,
@@ -1176,7 +1177,7 @@ async function _unpaidInvoicesByCompany(companyIds: string[]) {
   const result: Record<string, { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]> = {}
   for (const row of rows) {
     const invoice: typeof s.bdInvoices.$inferSelect = {
-      id: row.invoiceId, organisationId: null, invoiceNumber: row.invoiceNumber, companyId: row.companyId, workOrderId: row.workOrderId,
+      id: row.invoiceId, organisationId: row.organisationId, invoiceNumber: row.invoiceNumber, companyId: row.companyId, workOrderId: row.workOrderId,
       invoiceDate: row.invoiceDate, dueDate: row.dueDate, amountMinor: row.amountMinor, currency: row.currency,
       status: row.invoiceStatus, createdBy: row.createdBy, createdAt: row.createdAt,
     }

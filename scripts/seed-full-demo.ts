@@ -646,12 +646,12 @@ async function seedBD(users: Record<PersonKey, U>) {
     const created = c < 4 ? "2026-03-28" : addDays(START, Math.floor((c / BD_COMPANIES.length) * Math.max(days(START, T) - 20, 30)))
     const slug = name.toLowerCase().replace(/[^a-z]+/g, "").slice(0, 16)
     const by = managers[c % 2]
-    companies.push({ id, name, industry, contact, phone: `+91 00000 ${String(40000 + c * 37).slice(-5)}`, email: `${contact.toLowerCase().replace(/^dr\. |^captain /, "").split(" ")[0]}@${slug}.example.com`, address, notes: `${currency === "AED" ? "Gulf client – billed in AED. " : ""}${NOTE}`, createdBy: by.id, createdAt: at(created, "11:00"), updatedAt: at(created, "11:00") })
-    companyHistory.push({ id: did("company-history", c), companyId: id, changes: { name: { from: null, to: name } }, actorId: by.id, changedAt: at(created, "11:00") })
+    companies.push({ organisationId: orgId(), id, name, industry, contact, phone: `+91 00000 ${String(40000 + c * 37).slice(-5)}`, email: `${contact.toLowerCase().replace(/^dr\. |^captain /, "").split(" ")[0]}@${slug}.example.com`, address, notes: `${currency === "AED" ? "Gulf client – billed in AED. " : ""}${NOTE}`, createdBy: by.id, createdAt: at(created, "11:00"), updatedAt: at(created, "11:00") })
+    companyHistory.push({ organisationId: orgId(), id: did("company-history", c), companyId: id, changes: { name: { from: null, to: name } }, actorId: by.id, changedAt: at(created, "11:00") })
     log(by, "company.create", "bd_company", id, at(created, "11:00"), { name })
     if (c % 5 === 2 && addDays(created, 40) <= T) {
       const when = at(addDays(created, 40), "15:10")
-      companyHistory.push({ id: did("company-history-edit", c), companyId: id, changes: { contact: { from: "Front office", to: contact }, address: { from: address.split(",").slice(-2).join(",").trim(), to: address } }, actorId: users.manager.id, changedAt: when })
+      companyHistory.push({ organisationId: orgId(), id: did("company-history-edit", c), companyId: id, changes: { contact: { from: "Front office", to: contact }, address: { from: address.split(",").slice(-2).join(",").trim(), to: address } }, actorId: users.manager.id, changedAt: when })
       log(users.manager, "company.update", "bd_company", id, when, { changes: ["contact", "address"] })
     }
   }
@@ -680,8 +680,8 @@ async function seedBD(users: Record<PersonKey, U>) {
     const id = did("enquiry", e)
     const priority = r.weighted([["high", 3], ["normal", 6], ["low", 2]])
     const source = r.pick(["Google", "Google", "Meta", "Referral", "Direct", "Existing Client", "LinkedIn", "Trade Expo", "Other"])
-    enquiries.push({ id, companyId: did("company", c), contact, phone: null, email: null, enquiryDate, leadSourceId: sourceId(source), serviceTypeId: serviceId(svc.type), description: `${svc.title} – requirement discussed with ${contact}.`, assigneeId: assignee.id, priority, status: "New", notes: NOTE, createdBy: owner.id, createdAt: at(enquiryDate, "10:00"), updatedAt: at(enquiryDate, "10:00") })
-    enquiryHistory.push({ id: did("enquiry-history", e), enquiryId: id, changes: { status: { from: null, to: "New" } }, actorId: owner.id, changedAt: at(enquiryDate, "10:00") })
+    enquiries.push({ organisationId: orgId(), id, companyId: did("company", c), contact, phone: null, email: null, enquiryDate, leadSourceId: sourceId(source), serviceTypeId: serviceId(svc.type), description: `${svc.title} – requirement discussed with ${contact}.`, assigneeId: assignee.id, priority, status: "New", notes: NOTE, createdBy: owner.id, createdAt: at(enquiryDate, "10:00"), updatedAt: at(enquiryDate, "10:00") })
+    enquiryHistory.push({ organisationId: orgId(), id: did("enquiry-history", e), enquiryId: id, changes: { status: { from: null, to: "New" } }, actorId: owner.id, changedAt: at(enquiryDate, "10:00") })
     log(owner, "enquiry.create", "bd_enquiry", id, at(enquiryDate, "10:00"), { companyId: did("company", c), status: "New" })
 
     let status = "New"
@@ -695,15 +695,15 @@ async function seedBD(users: Record<PersonKey, U>) {
       status = outcome === "No Response" ? (noResponses >= 3 ? "Closed - No Response" : "Follow-up Required") : outcome === "Interested" ? "Interested" : outcome === "Not Interested" ? "Not Interested" : "Follow-up Required"
       if (["Quoted", "Work Confirmed"].includes(from) && outcome !== "Not Interested") status = from
       const fid = did(`follow-up-${e}`, attempt)
-      followUps.push({ id: fid, enquiryId: id, attemptNumber: attempt, scheduledDate: date, actualDate: date, outcome, notes, nextAction, performedBy: assignee.id, createdAt: at(date, "12:15") })
+      followUps.push({ organisationId: orgId(), id: fid, enquiryId: id, attemptNumber: attempt, scheduledDate: date, actualDate: date, outcome, notes, nextAction, performedBy: assignee.id, createdAt: at(date, "12:15") })
       log(assignee, "followup.record", "bd_enquiry", id, at(date, "12:15"), { from, to: status, followUpId: fid, outcome, attemptNumber: attempt })
-      if (next && nextAction) tasks.push({ id: did(`task-${e}`, attempt), enquiryId: id, scheduledDate: next, nextAction, status: next <= T ? "Completed" : "Pending", createdBy: assignee.id, createdAt: at(date, "12:16"), completedAt: next <= T ? at(next, "12:10") : null, completedBy: next <= T ? assignee.id : null })
+      if (next && nextAction) tasks.push({ organisationId: orgId(), id: did(`task-${e}`, attempt), enquiryId: id, scheduledDate: next, nextAction, status: next <= T ? "Completed" : "Pending", createdBy: assignee.id, createdAt: at(date, "12:16"), completedAt: next <= T ? at(next, "12:10") : null, completedBy: next <= T ? assignee.id : null })
       return true
     }
     const pendingTask = (nextAction: string) => {
       // Spread open actions over overdue, due today and the coming week.
       const offset = r.weighted([["-4", 1], ["-2", 2], ["-1", 1], ["0", 3], ["1", 2], ["3", 2], ["5", 2], ["9", 1]])
-      tasks.push({ id: did(`task-open-${e}`, 0), enquiryId: id, scheduledDate: addDays(T, Number(offset)), nextAction, status: "Pending", createdBy: assignee.id, createdAt: at(minD(addDays(enquiryDate, 1), T), "17:00") })
+      tasks.push({ organisationId: orgId(), id: did(`task-open-${e}`, 0), enquiryId: id, scheduledDate: addDays(T, Number(offset)), nextAction, status: "Pending", createdBy: assignee.id, createdAt: at(minD(addDays(enquiryDate, 1), T), "17:00") })
     }
 
     if (story === "new") {
@@ -747,18 +747,18 @@ async function seedBD(users: Record<PersonKey, U>) {
         const validDays = outcome === "expired" ? 15 : 30
         const quoteNumber = `QT-${qDate.slice(0, 4)}-${String(++quoteSeq).padStart(4, "0")}`
         const quoteStatus = outcome === "draft" ? "Draft" : outcome === "sent" ? "Sent" : outcome === "accepted" ? "Accepted" : outcome === "expired" ? "Expired" : "Rejected"
-        quotes.push({ id: qid, quoteNumber, companyId: did("company", c), enquiryId: id, serviceTypeId: serviceId(svc.type), quoteDate: qDate, validUntil: addDays(qDate, validDays), description: svc.title, amountMinor: totals.totalMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, currency, status: quoteStatus, createdBy: owner.id, createdAt: at(qDate, "14:00"), updatedAt: at(qDate, "14:00") })
-        totals.lines.forEach((l, li) => items.push({ id: did(`quote-item-${e}-${v}`, li), quotationId: qid, lineNo: li + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: l.discountMinor, taxRateBp: l.taxRateBp, grossMinor: l.grossMinor, taxMinor: l.taxMinor, totalMinor: l.totalMinor, createdAt: at(qDate, "14:00") }))
-        quoteHistory.push({ id: did(`quote-history-${e}-${v}`, 0), quotationId: qid, fromStatus: null, toStatus: "Draft", reason: "Created", actorId: owner.id, changedAt: at(qDate, "14:00") })
+        quotes.push({ organisationId: orgId(), id: qid, quoteNumber, companyId: did("company", c), enquiryId: id, serviceTypeId: serviceId(svc.type), quoteDate: qDate, validUntil: addDays(qDate, validDays), description: svc.title, amountMinor: totals.totalMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, currency, status: quoteStatus, createdBy: owner.id, createdAt: at(qDate, "14:00"), updatedAt: at(qDate, "14:00") })
+        totals.lines.forEach((l, li) => items.push({ organisationId: orgId(), id: did(`quote-item-${e}-${v}`, li), quotationId: qid, lineNo: li + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: l.discountMinor, taxRateBp: l.taxRateBp, grossMinor: l.grossMinor, taxMinor: l.taxMinor, totalMinor: l.totalMinor, createdAt: at(qDate, "14:00") }))
+        quoteHistory.push({ organisationId: orgId(), id: did(`quote-history-${e}-${v}`, 0), quotationId: qid, fromStatus: null, toStatus: "Draft", reason: "Created", actorId: owner.id, changedAt: at(qDate, "14:00") })
         log(owner, "quotation.create", "bd_quotation", qid, at(qDate, "14:00"), { quoteNumber, companyId: did("company", c), amountMinor: totals.totalMinor, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, items: totals.lines.length, currency })
-        enquiryHistory.push({ id: did(`enquiry-history-quote-${e}`, v), enquiryId: id, changes: { status: { from: status, to: "Quoted" } }, actorId: owner.id, changedAt: at(qDate, "14:01") })
+        enquiryHistory.push({ organisationId: orgId(), id: did(`enquiry-history-quote-${e}`, v), enquiryId: id, changes: { status: { from: status, to: "Quoted" } }, actorId: owner.id, changedAt: at(qDate, "14:01") })
         status = "Quoted"
         if (outcome === "draft") {
           pendingTask("Review the draft quotation with the manager")
           break
         }
         const sent = minD(addDays(qDate, 1), T)
-        quoteHistory.push({ id: did(`quote-history-${e}-${v}`, 1), quotationId: qid, fromStatus: "Draft", toStatus: "Sent", reason: null, actorId: owner.id, changedAt: at(sent, "10:15") })
+        quoteHistory.push({ organisationId: orgId(), id: did(`quote-history-${e}-${v}`, 1), quotationId: qid, fromStatus: "Draft", toStatus: "Sent", reason: null, actorId: owner.id, changedAt: at(sent, "10:15") })
         log(owner, "quotation.decision", "bd_quotation", qid, at(sent, "10:15"), { from: "Draft", to: "Sent", reason: null, workOrderId: null, paymentCreated: false })
         if (outcome === "sent") {
           pendingTask("Follow up on the quotation")
@@ -767,7 +767,7 @@ async function seedBD(users: Record<PersonKey, U>) {
         if (outcome === "rejected" || outcome === "revised") {
           const when = minD(addDays(sent, r2.int(5, 14)), T)
           const reason = outcome === "revised" ? "Client requested revised pricing – superseded by a new quotation" : r2.pick(REJECT_REASONS)
-          quoteHistory.push({ id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Rejected", reason, actorId: owner.id, changedAt: at(when, "16:30") })
+          quoteHistory.push({ organisationId: orgId(), id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Rejected", reason, actorId: owner.id, changedAt: at(when, "16:30") })
           log(owner, "quotation.decision", "bd_quotation", qid, at(when, "16:30"), { from: "Sent", to: "Rejected", reason, workOrderId: null, paymentCreated: false })
           if (outcome === "revised") {
             qDate = minD(addDays(when, 2), T)
@@ -778,16 +778,16 @@ async function seedBD(users: Record<PersonKey, U>) {
         }
         if (outcome === "expired") {
           const when = minD(addDays(qDate, validDays + r2.int(1, 4)), T)
-          quoteHistory.push({ id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Expired", reason: "Validity lapsed without client confirmation", actorId: owner.id, changedAt: at(when, "18:00") })
+          quoteHistory.push({ organisationId: orgId(), id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Expired", reason: "Validity lapsed without client confirmation", actorId: owner.id, changedAt: at(when, "18:00") })
           log(owner, "quotation.decision", "bd_quotation", qid, at(when, "18:00"), { from: "Sent", to: "Expired", reason: "Validity lapsed without client confirmation", workOrderId: null, paymentCreated: false })
           break
         }
         // Accepted → work order (same transaction in the app). Acceptance never creates an invoice or payment.
         const accepted = minD(addDays(sent, r2.int(3, 12)), T)
         const woId = did("work-order", e)
-        quoteHistory.push({ id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Accepted", reason: null, actorId: owner.id, changedAt: at(accepted, "12:00") })
+        quoteHistory.push({ organisationId: orgId(), id: did(`quote-history-${e}-${v}`, 2), quotationId: qid, fromStatus: "Sent", toStatus: "Accepted", reason: null, actorId: owner.id, changedAt: at(accepted, "12:00") })
         log(owner, "quotation.decision", "bd_quotation", qid, at(accepted, "12:00"), { from: "Sent", to: "Accepted", reason: null, workOrderId: woId, paymentCreated: false })
-        enquiryHistory.push({ id: did("enquiry-history-won", e), enquiryId: id, changes: { status: { from: "Quoted", to: "Work Confirmed" } }, actorId: owner.id, changedAt: at(accepted, "12:00") })
+        enquiryHistory.push({ organisationId: orgId(), id: did("enquiry-history-won", e), enquiryId: id, changes: { status: { from: "Quoted", to: "Work Confirmed" } }, actorId: owner.id, changedAt: at(accepted, "12:00") })
         status = "Work Confirmed"
         await planWork({ e, c, woId, qid, svc, accepted, amount: totals.totalMinor, currency, assignee, owner, r: r2 })
       }
@@ -799,7 +799,7 @@ async function seedBD(users: Record<PersonKey, U>) {
     if (e % 9 === 4 && age > 10) {
       const when = at(addDays(enquiryDate, 4), "09:50")
       const to = priority === "high" ? "normal" : "high"
-      enquiryHistory.push({ id: did("enquiry-history-edit", e), enquiryId: id, changes: { priority: { from: priority, to } }, actorId: users.manager.id, changedAt: when })
+      enquiryHistory.push({ organisationId: orgId(), id: did("enquiry-history-edit", e), enquiryId: id, changes: { priority: { from: priority, to } }, actorId: users.manager.id, changedAt: when })
       log(users.manager, "enquiry.update", "bd_enquiry", id, when, { changes: { priority: { from: priority, to } } })
       last.priority = to
     }
@@ -811,7 +811,7 @@ async function seedBD(users: Record<PersonKey, U>) {
     const duration = rr.int(30, 80)
     const expectedEnd = addDays(start, duration)
     const h = (i: number, from: string | null, to: string, note: string | null, date: ISODate, actor: U) => {
-      workHistory.push({ id: did(`work-history-${e}`, i), workOrderId: woId, fromStatus: from, toStatus: to, note, actorId: actor.id, changedAt: at(date, "15:00") })
+      workHistory.push({ organisationId: orgId(), id: did(`work-history-${e}`, i), workOrderId: woId, fromStatus: from, toStatus: to, note, actorId: actor.id, changedAt: at(date, "15:00") })
       if (from !== to || from === null) {
         if (from !== null) log(actor, "work.status", "bd_work_order", woId, at(date, "15:00"), { from, to, actualEndDate: to === "Completed" ? date : null })
       } else log(actor, "work.note", "bd_work_order", woId, at(date, "15:00"), { note })
@@ -846,7 +846,7 @@ async function seedBD(users: Record<PersonKey, U>) {
         actualEnd = finish
       }
     }
-    orders.push({ id: woId, orderNumber: `WO-${accepted.slice(0, 4)}-${String(orders.length + 1).padStart(4, "0")}`, companyId: did("company", c), enquiryId: did("enquiry", e), quotationId: qid, description: svc.title, agreedAmountMinor: amount, currency, startDate: start, expectedEndDate: expectedEnd, actualEndDate: actualEnd, assigneeId: assignee.id, status, createdBy: owner.id, createdAt: at(accepted, "12:00"), updatedAt: at(minD(actualEnd ?? T, T), "15:00") })
+    orders.push({ organisationId: orgId(), id: woId, orderNumber: `WO-${accepted.slice(0, 4)}-${String(orders.length + 1).padStart(4, "0")}`, companyId: did("company", c), enquiryId: did("enquiry", e), quotationId: qid, description: svc.title, agreedAmountMinor: amount, currency, startDate: start, expectedEndDate: expectedEnd, actualEndDate: actualEnd, assigneeId: assignee.id, status, createdBy: owner.id, createdAt: at(accepted, "12:00"), updatedAt: at(minD(actualEnd ?? T, T), "15:00") })
 
     // Invoicing: only after work has started; cumulative invoices never exceed the agreed amount.
     if (status === "Not Started" || status === "Cancelled") return
@@ -868,7 +868,7 @@ async function seedBD(users: Record<PersonKey, U>) {
 
   // Invoice numbers follow issue order within the financial year.
   invoices.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
-  const invoiceRows = invoices.map((inv, i) => ({ id: inv.id, invoiceNumber: `MEP/26-27/${String(i + 1).padStart(4, "0")}`, companyId: inv.companyId, workOrderId: inv.workOrderId, invoiceDate: inv.date, dueDate: inv.due, amountMinor: inv.amount, currency: inv.currency, status: "Issued", createdBy: inv.by.id, createdAt: at(inv.date, "16:00") }))
+  const invoiceRows = invoices.map((inv, i) => ({ organisationId: orgId(), id: inv.id, invoiceNumber: `MEP/26-27/${String(i + 1).padStart(4, "0")}`, companyId: inv.companyId, workOrderId: inv.workOrderId, invoiceDate: inv.date, dueDate: inv.due, amountMinor: inv.amount, currency: inv.currency, status: "Issued", createdBy: inv.by.id, createdAt: at(inv.date, "16:00") }))
   invoiceRows.forEach((x) => log(finance, "invoice.create", "bd_invoice", x.id, x.createdAt, { invoiceNumber: x.invoiceNumber, amountMinor: x.amountMinor, currency: x.currency, status: "Issued" }))
 
   // Payments: full, staged (part + balance), partial only, overdue/unpaid, one cheque bounce + reversal + replacement,
@@ -882,10 +882,10 @@ async function seedBD(users: Record<PersonKey, U>) {
   const ref = (n: number) => `DEMO-UTR-${String(260000000 + n * 7919).slice(-9)}`
   const pay = (companyId: string, date: ISODate, amount: number, currency: string, method: string, allocs: { invoiceId: string; amount: number }[], notes: string) => {
     const id = did("payment", ++pn)
-    payments.push({ id, companyId, paymentDate: date, amountMinor: amount, currency, method, reference: method === "Cash" ? null : ref(pn), notes, idempotencyKey: `demo-payment-${pn}`, recordedBy: finance.id, createdAt: at(date, "17:00") })
+    payments.push({ organisationId: orgId(), id, companyId, paymentDate: date, amountMinor: amount, currency, method, reference: method === "Cash" ? null : ref(pn), notes, idempotencyKey: `demo-payment-${pn}`, recordedBy: finance.id, createdAt: at(date, "17:00") })
     const allocIds = allocs.map((a, i) => {
       const aid = did(`allocation-${pn}`, i)
-      allocations.push({ id: aid, paymentId: id, invoiceId: a.invoiceId, amountMinor: a.amount, allocatedAt: at(date, "17:00"), createdBy: finance.id, createdAt: at(date, "17:00") })
+      allocations.push({ organisationId: orgId(), id: aid, paymentId: id, invoiceId: a.invoiceId, amountMinor: a.amount, allocatedAt: at(date, "17:00"), createdBy: finance.id, createdAt: at(date, "17:00") })
       return aid
     })
     log(finance, "payment.record", "bd_payment", id, at(date, "17:00"), { companyId, amountMinor: amount, currency, allocations: allocs.map((a) => ({ invoiceId: a.invoiceId, amountMinor: a.amount })), unappliedMinor: amount - allocs.reduce((x, a) => x + a.amount, 0) })
@@ -909,8 +909,8 @@ async function seedBD(users: Record<PersonKey, U>) {
       const original = pay(inv.companyId, payDate, inv.amountMinor, inv.currency, "Cheque", [{ invoiceId: inv.id, amount: inv.amountMinor }], `Cheque deposited. ${NOTE}`)
       const revDate = addDays(payDate, 6)
       const revId = did("payment-reversal", 1)
-      payments.push({ id: revId, companyId: inv.companyId, paymentDate: revDate, amountMinor: inv.amountMinor, currency: inv.currency, method: null, reference: null, notes: "Cheque returned unpaid by the bank (insufficient funds). DEMO DATA", idempotencyKey: `reverse-${original.id}`, reversesPaymentId: original.id, recordedBy: finance.id, createdAt: at(revDate, "11:00") })
-      original.allocIds.forEach((aid, k) => allocations.push({ id: did("allocation-reversal", k), paymentId: original.id, invoiceId: inv.id, amountMinor: inv.amountMinor, allocatedAt: at(revDate, "11:00"), reversesAllocationId: aid, createdBy: finance.id, createdAt: at(revDate, "11:00") }))
+      payments.push({ organisationId: orgId(), id: revId, companyId: inv.companyId, paymentDate: revDate, amountMinor: inv.amountMinor, currency: inv.currency, method: null, reference: null, notes: "Cheque returned unpaid by the bank (insufficient funds). DEMO DATA", idempotencyKey: `reverse-${original.id}`, reversesPaymentId: original.id, recordedBy: finance.id, createdAt: at(revDate, "11:00") })
+      original.allocIds.forEach((aid, k) => allocations.push({ organisationId: orgId(), id: did("allocation-reversal", k), paymentId: original.id, invoiceId: inv.id, amountMinor: inv.amountMinor, allocatedAt: at(revDate, "11:00"), reversesAllocationId: aid, createdBy: finance.id, createdAt: at(revDate, "11:00") }))
       log(finance, "payment.reverse", "bd_payment", original.id, at(revDate, "11:00"), { reversalId: revId, reason: "Cheque returned unpaid by the bank (insufficient funds).", amountMinor: inv.amountMinor, currency: inv.currency })
       pay(inv.companyId, addDays(revDate, 9), inv.amountMinor, inv.currency, "NEFT", [{ invoiceId: inv.id, amount: inv.amountMinor }], `Replacement payment for the returned cheque. ${NOTE}`)
       reversalDone = true

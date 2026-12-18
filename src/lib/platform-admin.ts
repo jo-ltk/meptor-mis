@@ -52,6 +52,13 @@ export async function requirePlatformAdmin(): Promise<CurrentUser> {
   if (!isPlatformAdmin(user)) {
     throw new PermissionError("Platform administrator access is required.")
   }
+  // Platform admin is the highest-privilege surface (cross-organisation). In production it requires
+  // two-step verification. This gates only the platform panel, never normal staff sign-in: enrol under
+  // Account -> Security, then return. Organisation owner/admin 2FA enforcement is deliberately not forced
+  // here yet, to avoid locking staff out without an enrolment flow.
+  if (process.env.NODE_ENV === "production" && !user.twoFactorEnabled) {
+    throw new PermissionError("Platform administrator access requires two-step verification. Enable it under Account -> Security first.")
+  }
   // Server-side gate passed (role + PLATFORM_ADMIN_EMAILS). Record verified identity in DB for
   // the SECURITY DEFINER platform functions (DB verifies signed identity + DB admin role + membership).
   try {

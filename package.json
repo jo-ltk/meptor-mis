@@ -35,7 +35,9 @@
     "schema:check": "tsx scripts/check-schema-compat.ts",
     "storage:check": "tsx scripts/check-storage.ts",
     "storage:backup": "tsx scripts/backup-storage.ts",
-    "storage:inventory": "tsx --env-file-if-exists=.env.local scripts/storage-inventory.ts"
+    "storage:inventory": "tsx --env-file-if-exists=.env.local scripts/storage-inventory.ts",
+    "format": "prettier --write src tests scripts docs",
+    "format:check": "prettier --check src tests scripts docs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -89,6 +91,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "prettier": "3.7.4",
     "shadcn": "^4.23.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
