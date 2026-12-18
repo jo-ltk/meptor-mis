@@ -6,7 +6,7 @@
  */
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { NextRequest } from "next/server"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -40,10 +40,20 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
-  return { getCurrentOrgId: () => who.orgId, hasVerifiedContext: () => false, getUserDb: () => db(), requireCurrentOrgId: () => who.orgId, withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()) }
+  return {
+    getCurrentOrgId: () => who.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    requireCurrentOrgId: () => who.orgId,
+    withUserContext: async (userId: string, orgId: string | null | undefined, fn: (tx: unknown) => Promise<unknown>) =>
+      db().transaction(async (tx) => {
+        await tx.execute(sql`SELECT set_config('app.test_verified_claims', ${JSON.stringify({ sub: userId, org_id: orgId ?? null })}, true)`)
+        return fn(tx)
+      }),
+  }
 })
 
-import { getDb, setDbForTests, type Db } from "@/db"
+import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { setMemberActive } from "@/app/(app)/dashboard/admin/users/actions"
@@ -52,7 +62,7 @@ import { DELETE as revokeInvitation } from "@/app/api/organisations/current/invi
 import { POST as resendInvitation } from "@/app/api/organisations/current/invitations/[invitationId]/resend/route"
 import { DELETE as removeMemberRoute, PATCH as patchMember } from "@/app/api/organisations/current/members/[memberId]/route"
 import { GET as listMembers } from "@/app/api/organisations/current/members/route"
-import { switchActiveOrganisation } from "@/lib/organisation-context"
+import { switchActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { PermissionError, requirePermission } from "@/lib/session"
 import { listTeam } from "@/lib/team/service"
 
@@ -90,6 +100,11 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
+  await db.execute(sql`
+    CREATE OR REPLACE FUNCTION public.app_verified_claims() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+    AS $$ SELECT NULLIF(current_setting('app.test_verified_claims', true), '')::jsonb $$
+  `)
   await db.insert(s.organisations).values([{ id: ORG_A, name: "Org A", slug: "org-a", status: "active" }, { id: ORG_B, name: "Org B", slug: "org-b", status: "active" }])
   await seedMember(U.aOwner, ORG_A, "owner")
   await seedMember(U.aAdmin, ORG_A, "admin")
@@ -164,7 +179,7 @@ describe("listing the team", () => {
   it("lists only the active organisation's members and pending invitations, never a token", async () => {
     as(U.aAdmin, ORG_A)
     await invite({ email: "listed@example.com", role: "viewer" })
-    const team = await getDb().transaction((tx) => listTeam(tx, ORG_A))
+    const team = await withOrganisationContext(U.aAdmin, ORG_A, (tx) => listTeam(tx, ORG_A))
     const emails = team.members.map((m) => m.email)
     expect(emails).toContain("t-a-owner@example.com")
     expect(emails).not.toContain("t-b-owner@example.com")
@@ -178,7 +193,7 @@ describe("listing the team", () => {
 
   it("filters are plain data: members have role/status that a search or facet can use", async () => {
     await db.update(s.user).set({ banned: true }).where(eq(s.user.id, U.aView))
-    const team = await getDb().transaction((tx) => listTeam(tx, ORG_A))
+    const team = await withOrganisationContext(U.aAdmin, ORG_A, (tx) => listTeam(tx, ORG_A))
     expect(team.members.find((m) => m.userId === U.aView)).toMatchObject({ role: "viewer", active: false })
     expect(team.members.find((m) => m.userId === U.aEmp)).toMatchObject({ role: "employee", active: true })
     await db.update(s.user).set({ banned: false }).where(eq(s.user.id, U.aView))
@@ -267,7 +282,7 @@ describe("invitations", () => {
     await invite({ email: "gone@example.com", role: "viewer" })
     const [inv] = await db.select().from(s.organisationInvitations).where(eq(s.organisationInvitations.email, "gone@example.com"))
     await db.update(s.organisationInvitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(s.organisationInvitations.id, inv.id))
-    const team = await getDb().transaction((tx) => listTeam(tx, ORG_A))
+    const team = await withOrganisationContext(U.aAdmin, ORG_A, (tx) => listTeam(tx, ORG_A))
     expect(team.invitations.find((i) => i.email === "gone@example.com")?.status).toBe("expired")
     expect((await revoke(inv.id)).status).toBe(200) // a lapsed invitation is still recorded as pending until retired; revoking it is harmless
     await db.update(s.organisationInvitations).set({ status: "revoked" }).where(eq(s.organisationInvitations.id, inv.id))

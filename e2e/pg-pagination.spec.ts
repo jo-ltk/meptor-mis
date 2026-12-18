@@ -22,7 +22,7 @@ async function login(page: Page) {
   await page.fill("#email", ADMIN.email)
   await page.fill("#password", ADMIN.password)
   await page.click("button[type=submit]")
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"))
+  await expect(page).toHaveURL((u) => !u.pathname.startsWith("/login"), { timeout: 25_000 })
 }
 
 const pager = (page: Page, cursorParam?: string) => {

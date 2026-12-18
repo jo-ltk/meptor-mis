@@ -60,7 +60,7 @@ describe("target safety guard", () => {
       "postgres://meptor_auth@localhost/production",
     )).not.toEqual([])
     expect(checkTargets("pglite:memory", "pglite:memory")).not.toEqual([])
-    expect(checkTargets("postgres://meptor_migrator@localhost/meptor_mis_test", "postgres://meptor_app@localhost/meptor_mis_test")).toEqual([])
+    expect(checkTargets("postgres://meptor_migrator@localhost/meptor_mis_test", "postgres://meptor_app@localhost/meptor_mis_test", "postgres://meptor_auth@localhost/meptor_mis_test")).toEqual([])
     expect(checkTargets("postgres://a@localhost/meptor_mis_test", "postgres://b@localhost/meptor_mis_test")).not.toEqual([])
   })
 })

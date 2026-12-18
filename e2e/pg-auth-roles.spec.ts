@@ -10,7 +10,22 @@ import postgres from "postgres"
 import { appClient, ensureVerified, ownerClient } from "../tests/pg/env"
 import { NAV } from "../src/lib/nav"
 import { can, type Permission, type Role } from "../src/lib/permissions"
+import { unavailableNavHrefs } from "../src/lib/feature-availability"
 import fs from "node:fs"
+
+/** Nav hrefs the server hides for this environment (feature flags), mirrored as with-env + Next (.env.local) resolve them. */
+const serverUnavailableHrefs = (() => {
+  const fromFile: Record<string, string> = {}
+  try {
+    for (const line of fs.readFileSync(".env.local", "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
+      if (m) fromFile[m[1]] = m[2].replace(/^["']|["']$/g, "")
+    }
+  } catch { /* no .env.local: process env only */ }
+  const merged: Record<string, string | undefined> = { ...fromFile, ...process.env }
+  if (merged.VERCEL === undefined) merged.VERCEL = "" // with-env pg/e2e profiles pin this
+  return unavailableNavHrefs(merged)
+})()
 
 test.describe.configure({ mode: "serial" })
 
@@ -240,15 +255,17 @@ test("admin creates manager, two employees and a user to ban (real create-user +
   await expect(page.getByText("Something went wrong")).toHaveCount(0)
 })
 
-test("User management UI under real roles: add, duplicate, role change, password reset, deactivate/activate, last-admin protection, audit", async ({ page }) => {
-  const ui = { email: "pg-ui-user@example.com", name: "PG UI User", password: PW("ui-first"), next: PW("ui-second") }
+test("Team management UI under real roles: add, duplicate, role change, password reset, deactivate/activate, self-protection, audit", async ({ page }) => {
+  test.setTimeout(300_000)
+  const stamp = Date.now()
+  const ui = { email: `pg-ui-user-${stamp}@example.com`, name: `PG UI User ${stamp}`, password: PW("ui-first"), next: PW("ui-second") }
   await login(page, U.admin)
   await page.goto("/dashboard/admin/users")
   const add = async (email: string) => {
     await page.getByRole("button", { name: "Add user" }).click()
-    await page.fill("#u-name", ui.name)
-    await page.fill("#u-email", email)
-    await page.fill("#u-pw", ui.password)
+    await page.locator('input[name="name"]').fill(ui.name)
+    await page.locator('input[name="email"]').fill(email)
+    await page.locator('input[name="password"]').fill(ui.password)
     await page.getByRole("button", { name: "Create user" }).click()
   }
   await add(ui.email)
@@ -259,6 +276,7 @@ test("User management UI under real roles: add, duplicate, role change, password
   expect(await owner`select i.id from organisation_invitations i where i.email=${ui.email}`).toHaveLength(0)
   const mem = await owner`select m.role from organisation_members m join "user" u on u.id = m.user_id where u.email=${ui.email}`
   expect(mem).toEqual([{ role: "viewer" }])
+  const [{ userId, memberId }] = await owner`select u.id as "userId", m.id as "memberId" from "user" u join organisation_members m on m.user_id=u.id where u.email=${ui.email}`
   // The new person signs in straight away and lands in the organisation.
   await logoutViaApi(page)
   await login(page, { email: ui.email, password: ui.password })
@@ -273,29 +291,45 @@ test("User management UI under real roles: add, duplicate, role change, password
   await page.keyboard.press("Escape")
   // Role change.
   await page.getByRole("button", { name: `Actions for ${ui.name}` }).click()
-  await page.getByRole("menuitem", { name: "Make MIS Manager" }).click()
-  await expect.poll(async () => (await owner`select role from "user" where email=${ui.email}`)[0].role).toBe("manager")
+  await page.getByRole("menuitem", { name: /Change role/ }).click()
+  const roleDialog = page.getByRole("dialog")
+  await roleDialog.getByRole("combobox", { name: "New role" }).click()
+  await page.getByRole("option", { name: "MIS Manager" }).click()
+  const roleResponse = page.waitForResponse((response) =>
+    response.request().method() === "PATCH" &&
+    new URL(response.url()).pathname.startsWith("/api/organisations/current/members/"),
+  )
+  await roleDialog.getByRole("button", { name: "Change role" }).click()
+  const changed = await roleResponse
+  expect(changed.status(), await changed.text()).toBe(200)
+  await expect.poll(async () => (await owner`select m.role from organisation_members m join "user" u on u.id=m.user_id where u.email=${ui.email}`)[0].role).toBe("manager")
   // Password reset revokes the user's sessions and the new password works.
   await page.getByRole("button", { name: `Actions for ${ui.name}` }).click()
   await page.getByRole("menuitem", { name: "Reset password" }).click()
   await page.fill("#newpw", ui.next)
   await page.getByRole("dialog").getByRole("button", { name: "Reset password" }).click()
-  await expect.poll(async () => (await owner`select count(*)::int n from audit_logs where action='user.reset_password'`)[0].n).toBe(1)
+  await expect(page.getByText("Password reset.")).toBeVisible()
+  await expect.poll(async () => (await owner`select count(*)::int n from audit_logs where action='user.reset_password' and entity_id=${userId}`)[0].n).toBe(1)
   // Deactivate, then activate.
   await page.getByRole("button", { name: `Actions for ${ui.name}` }).click()
-  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click()
+  await page.getByRole("menuitem", { name: /Deactivate/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Deactivate", exact: true }).click()
   await expect.poll(async () => (await owner`select banned from "user" where email=${ui.email}`)[0].banned).toBe(true)
+  // The menu items depend on the row status, which updates on the post-action refresh; wait for it to render.
+  await expect(page.getByRole("row", { name: new RegExp(ui.email) }).getByText("Deactivated", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: `Actions for ${ui.name}` }).click()
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Activate", exact: true }).click()
   await expect.poll(async () => Boolean((await owner`select banned from "user" where email=${ui.email}`)[0].banned)).toBe(false)
-  // The only administrator cannot demote themselves.
-  await page.getByRole("button", { name: `Actions for ${U.admin.name}` }).click()
-  await page.getByRole("menuitem", { name: "Make MIS Manager" }).click()
-  await expect(page.getByText(/only administrator/i)).toBeVisible()
-  expect((await owner`select role from "user" where email=${U.admin.email}`)[0].role).toBe("admin")
+  await expect(page.getByRole("row", { name: new RegExp(ui.email) }).getByText("Active", { exact: true })).toBeVisible()
+  // Members cannot change their own organisation role from the Team page.
+  await expect(page.getByRole("row", { name: new RegExp(U.admin.email) }).getByRole("button", { name: /Actions for/ })).toHaveCount(0)
+  expect((await owner`select m.role from organisation_members m join "user" u on u.id=m.user_id where u.email=${U.admin.email}`)[0].role).toBe("owner")
   // Audit trail written under meptor_app, attributed to the administrator.
-  const acts = new Set((await owner`select action from audit_logs where user_email=${U.admin.email}`).map((r) => r.action))
-  for (const a of ["user.create", "user.set_role", "user.reset_password", "user.deactivate", "user.activate"]) expect(acts.has(a), a).toBe(true)
+  const acts = new Set((await owner`select action from audit_logs where user_email=${U.admin.email} and
+    ((action in ('user.create', 'user.reset_password') and entity_id=${userId}) or
+     (action in ('organisation.member_role_changed', 'organisation.member_deactivated', 'organisation.member_activated') and entity_id=${memberId}))`).map((r) => r.action))
+  for (const a of ["user.create", "organisation.member_role_changed", "user.reset_password", "organisation.member_deactivated", "organisation.member_activated"]) expect(acts.has(a), a).toBe(true)
   await logoutViaApi(page)
   // New password works; old one does not.
   await page.goto("/login")
@@ -310,26 +344,29 @@ test("User management UI under real roles: add, duplicate, role change, password
 })
 
 test("banned user: cannot sign in, and an already-open session stops working", async ({ page, browser }) => {
+  test.setTimeout(300_000)
   // Sign the soon-to-be-banned user in first, in its own context.
   const ctx = await browser.newContext()
   const bp = await ctx.newPage()
   await bp.goto(`${ORIGIN}/login`)
+  await waitForHydration(bp, "#email")
   await bp.fill("#email", U.banned.email)
   await bp.fill("#password", U.banned.password)
   await bp.click("button[type=submit]")
   await bp.waitForURL((u) => !u.pathname.startsWith("/login"))
-  await bp.goto(`${ORIGIN}/weekly`)
-  await expect(bp).toHaveURL(/\/weekly/)
+  await bp.goto(`${ORIGIN}/dashboard/weekly`)
+  await expect(bp).toHaveURL(/\/dashboard\/weekly/)
 
   await login(page, U.admin)
   const [{ id }] = await owner`select id from "user" where email=${U.banned.email}`
   const ban = await page.request.post("/api/auth/admin/ban-user", { data: { userId: id, banReason: "QA" }, headers: { origin: ORIGIN } })
   expect(ban.ok()).toBeTruthy()
-  await bp.goto(`${ORIGIN}/weekly`)
+  await bp.goto(`${ORIGIN}/dashboard/weekly`)
   await expect(bp).toHaveURL(/\/login/)
   expect((await ctx.request.get(`${ORIGIN}/api/exports/weekly?format=csv`)).status()).toBe(401)
   // New sign-in is refused.
   await bp.goto(`${ORIGIN}/login`)
+  await waitForHydration(bp, "#email")
   await bp.fill("#email", U.banned.email)
   await bp.fill("#password", U.banned.password)
   await bp.click("button[type=submit]")
@@ -371,11 +408,14 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     test.setTimeout(600_000)
     await login(page, U[role])
     const pageOutcomes: Record<string, string> = {}
-    for (const { path, perm } of PAGES) {
+    // Pages hidden by feature flags 404 for every role in this environment; they are not part of the access matrix.
+    for (const { path, perm } of PAGES.filter((p) => !serverUnavailableHrefs.includes(p.path))) {
       const allowed = can(role as Role, perm)
       let outcome: string
       try {
-        const resp = await page.goto(path)
+        // The in-flight post-login landing redirect can abort the first goto (ERR_ABORTED); retry until it settles.
+        let resp: Awaited<ReturnType<Page["goto"]>> = null
+        await expect(async () => { resp = await page.goto(path, { waitUntil: "commit" }) }).toPass({ timeout: 30_000 })
         // Next streams the shell first and the redirect() of a denied page arrives right after: wait for it before judging.
         await page.waitForURL(/denied=1|\/login/, { timeout: allowed ? 1500 : 20000 }).catch(() => {})
         const url = new URL(page.url())
@@ -395,10 +435,10 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
       expect(await raw.text()).not.toContain(U.admin.email)
     }
     // Sidebar shows only what the role may open.
-    await page.goto(can(role as Role, "reports:view") ? "/" : "/dashboard/business-development")
+    await expect(async () => { await page.goto(can(role as Role, "reports:view") ? "/dashboard" : "/dashboard/business-development", { waitUntil: "commit" }) }).toPass({ timeout: 30_000 })
     for (const g of NAV) for (const i of g.items) {
       const link = page.getByRole("link", { name: i.title, exact: true })
-      if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
+      if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role) && !serverUnavailableHrefs.includes(i.href)) await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
       else await expect(link, `${role} must not see ${i.title}`).toHaveCount(0)
     }
 

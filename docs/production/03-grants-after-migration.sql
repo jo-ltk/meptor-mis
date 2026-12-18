@@ -16,6 +16,17 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO me
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO meptor_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO meptor_app;
 
+-- 0051: Team reads and mutations cross self-only membership RLS only through functions that verify
+-- the signed actor, active organisation, administrator role, and membership safety rules.
+-- Guarded like the webhook/platform blocks below: this file is also applied to the pre-0051
+-- production state (0014) by the upgrade rehearsal suite, where these functions do not exist yet.
+DO $$ BEGIN
+  GRANT EXECUTE ON FUNCTION public.app_list_organisation_members(uuid, text) TO meptor_app;
+  REVOKE ALL ON FUNCTION public.app_list_organisation_members(uuid, text) FROM PUBLIC, meptor_auth;
+  GRANT EXECUTE ON FUNCTION public.app_manage_organisation_member(uuid, text, text) TO meptor_app;
+  REVOKE ALL ON FUNCTION public.app_manage_organisation_member(uuid, text, text) FROM PUBLIC, meptor_auth;
+EXCEPTION WHEN undefined_function THEN NULL; END $$;
+
 -- Business Development history is append-only: the app never deletes, truncates or (mostly) updates these rows.
 DO $$
 DECLARE t text;

@@ -1,6 +1,6 @@
 "use server"
 
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { z } from "zod"
@@ -54,13 +54,8 @@ export async function setMemberActive(input: { memberId: string; active: boolean
   try {
     const { user: me, membership } = await requireOrganisationPermission("org:members:manage")
     const v = activationSchema.parse(input)
-    const actor = { userId: me.id, role: membership.role, organisationId: membership.organisationId }
     const outcome = await withActiveOrganisationContext(me.id, membership.organisationId, (tx) =>
-      prepareActivation(tx, actor, v.memberId, v.active, async (userId) => {
-        const res = await tx.execute(sql`SELECT public.app_member_organisation_count(${userId}) AS n`)
-        const rows = Array.isArray(res) ? (res as unknown as { n: number }[]) : ((res as unknown as { rows?: { n: number }[] }).rows ?? [])
-        return Number(rows[0]?.n ?? 0)
-      }),
+      prepareActivation(tx, v.memberId, v.active),
     )
     if (!outcome.ok) throw new PermissionError(outcome.error)
     if (v.active) await getAuthDb().update(s.user).set({ banned: false, banReason: null, banExpires: null, updatedAt: new Date() }).where(eq(s.user.id, outcome.userId))

@@ -73,39 +73,27 @@ The application is usable by 3–4 real office employees for daily work. All cri
 - Isolated production-build E2E: **59 passed, 0 failed** (per-file runs)
 - Key e2e suites: mis 15/15, navbar 7/7, team 3/3, mobile-devices 2/2, onboarding 3/3, modules 3/3, dashboard 2/2
 
-## H. Remaining blockers
+## H. Remaining blockers (updated 17 Dec 2026, after e3d4b88)
 
 | # | Problem | Impact | Mitigation |
 |---|---|---|---|
-| 1 | Staging deployment not yet verified (no staging Lighthouse, round-trip timings, or staging E2E) | Cannot claim PRODUCTION READY without staging verification | Owner to deploy and verify staging per `MEPTOR-STAGING-RELEASE-CHECKLIST.md` |
-| 2 | Production env values unverified (local `.env.production.local` fails `env:check` with 8 errors by design) | Deploy could fail or run misconfigured | Owner to run `pnpm env:check` against exported Vercel values |
-| 3 | Migrations 0035–0050 application state on staging/production unknown from repo | Schema drift risk | Owner to run `pnpm db:migrate` from trusted shell; back up first |
-| 4 | Nightly backups FAILING (DB job since 3 Dec, storage job since 15 Dec) | No fresh recovery point since 1 Dec | Owner: fix `SUPABASE_DB_URL` secret, authorise commit of storage-backup fix, dispatch manual run |
-| 5 | Staging Supabase project unreachable (project appears paused) | Staging verification impossible | Owner: unpause staging project in Supabase dashboard |
-| 6 | Report pages + BD dashboard still load whole organisation history | Slower reports at very large volumes | Product decision on period-bounded loading |
-| 7 | `new Date()`/`Date.now()` prerender log noise on some dashboard routes | Log noise only; pages render, E2E passes | Already fixed — `greeting()` no longer has unstable default |
+| 1 | Staging Supabase project unreachable (`EAUTHQUERY`; direct host IPv6 only) | Staging verification impossible | Owner: restore or reset password in Supabase dashboard |
+| 2 | Production migration head and grants not confirmed from the live database (no credentials on this PC) | Schema drift risk is low (backup has the same 66 tables as migrations 0000-0050) but unproven | Owner runs the read-only checks in `MEPTOR-REMAINING-ISSUES.md` items 2 and 3 |
+| 3 | Vercel Preview uses Production secrets (previews are behind Vercel SSO) | Branch code can touch the production database | Owner: steps in `MEPTOR-REMAINING-ISSUES.md` item 4 |
+| 4 | Report pages + BD dashboard load whole organisation history | Slower reports at very large volumes | Product decision |
+
+Closed since the last version of this report: nightly backups (database run 17 Dec 17:38 UTC green with restore test; storage run green after the branding-key fix, now merged), `new Date()` prerender noise, CI on `main`, Production deployment of the latest commit, production environment variable names reviewed.
 
 ## I. Deployment
 
-**What needs authorization before fixed version can be deployed:**
+Production runs commit `e3d4b88` (Vercel deployment Ready, CI green). Remaining owner actions, in order:
 
-1. **Staging deploy** — unpause staging Supabase project (`cgswknpladbtlwzfyxby`), fix `SUPABASE_DB_URL` backup secret, authorise storage-backup fix commit, re-auth Vercel CLI with team access, run `env:check` on staging values
-2. **Production env audit** — run `pnpm env:check` against exported Vercel values (names only)
-3. **Database migration** — run `pnpm db:migrate` from trusted machine with `DATABASE_MIGRATION_URL`; back up DB first
-4. **Backup environment confirmation** — confirm `production-backup` GitHub environment secrets are up to date (`SUPABASE_DB_URL`, `BACKUP_ENCRYPTION_PASSPHRASE`, storage keys)
+1. Run `docs/production/04-verify.sql` and the migration-journal query on production (read-only). Report any non-expected row.
+2. Separate Vercel Preview from Production secrets; remove unneeded backup/test variables from Vercel.
+3. Restore or re-credential the staging Supabase project, then run the staging checklist.
 
-**Vercel deployment:** Once above steps are complete, deploy from clean worktree of reviewed commit. `MIS_FEATURE_INTEGRATIONS` must remain unset in production.
+`MIS_FEATURE_INTEGRATIONS`, `SETUP_TOKEN` and `DATABASE_MIGRATION_URL` are not set in Production (confirmed by variable name list).
 
 ## J. Final recommendation
 
-**Can 3–4 employees start using this for real office work?**
-
-**YES — PARTIALLY READY** for immediate internal office use, pending:
-
-- Staging deployment and verification (owner action)
-- Production environment variable audit (owner action)
-- Backup configuration fix (owner action — `SUPABASE_DB_URL` secret and storage-backup commit)
-
-**The application is functional for employee workflows today.** Employees can log in, perform daily work (candidate management, employer management, recruitment, business development with full financial workflow, reports and exports), and work simultaneously without data corruption. All broken buttons and dead interactions have been fixed. No unexpected HTTP 500 errors occur in tested workflows.
-
-The remaining blocks are infrastructure/environment configuration issues, not application defects. Once owner authorises the staging deployment and backup fixes, the application is fully ready for internal office use.
+**Can 3-4 employees start using this for real office work?** **YES.** Production is live on the latest commit, CI is green, and backups run and restore. No application defect is open. The two unconfirmed items (production migration head and grants) should be checked by the owner within the first days; nothing seen so far suggests a problem.

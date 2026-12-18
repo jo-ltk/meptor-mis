@@ -2,11 +2,18 @@ import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 
 /**
- * Browser verification of Phase 4 (team, invitations, roles, organisation switching) on the isolated e2e profile (throw-away PGlite
- * database). Viewports are resized, not device-emulated. Screenshots go to TEAM_SHOTS (default test-results/team).
+ * Browser verification of team permissions, invitations, roles, and organisation switching on an isolated test database.
+ * Viewports are resized, not device-emulated. Screenshots go to TEAM_SHOTS (default test-results/team).
  */
 const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { name: "Team Admin", email: "e2e-team-admin@example.com", password: "E2E-team-password-123" }
+const ADMIN = {
+  name: process.env.E2E_TEAM_ADMIN_NAME || "Team Admin",
+  email: process.env.E2E_TEAM_ADMIN_EMAIL || "e2e-team-admin@example.com",
+  password: process.env.E2E_TEAM_ADMIN_PASSWORD || "E2E-team-password-123",
+}
+const runId = Date.now()
+const MEMBER_EMAIL = `pat-employee-${runId}@example.com`
+const INVITATION_EMAIL = `pat-invited-${runId}@example.com`
 const SHOTS = process.env.TEAM_SHOTS || path.join("test-results", "team")
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
 
@@ -58,28 +65,28 @@ test("Team page: add a person, filter, resend, revoke, role reference", async ({
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible()
 
   await page.getByRole("button", { name: "Add user" }).click()
-  await fillStable(page, 'input[name="name"]', "Pat Employee")
-  await fillStable(page, 'input[name="email"]', "pat-employee@example.com")
+  await fillStable(page, 'input[name="name"]', `Pat Employee ${runId}`)
+  await fillStable(page, 'input[name="email"]', MEMBER_EMAIL)
   await fillStable(page, 'input[name="password"]', "Temp-password-4567!")
   await page.getByRole("button", { name: "Create user" }).click()
   // "Add user" makes the person a member straight away (no invitation link).
   await expect(page.getByRole("heading", { name: "User added" })).toBeVisible({ timeout: 120_000 })
   await page.getByRole("button", { name: "Done" }).click()
-  const member = page.getByRole("row", { name: /pat-employee@example.com/ })
+  const member = page.getByRole("row", { name: new RegExp(MEMBER_EMAIL) })
   await expect(member.getByText("Active")).toBeVisible()
 
   // Invitations (sent from the API / e-mail flow) can still be resent and revoked from the page.
-  const invited = await api(page, "/api/organisations/current/invitations", "POST", { email: "pat-invited@example.com", role: "employee" })
+  const invited = await api(page, "/api/organisations/current/invitations", "POST", { email: INVITATION_EMAIL, role: "employee" })
   expect(invited.status).toBeLessThan(300)
   const link = String(invited.body.acceptUrl)
   await page.reload()
-  const row = page.getByRole("row", { name: /pat-invited@example.com/ })
+  const row = page.getByRole("row", { name: new RegExp(INVITATION_EMAIL) })
   await expect(row).toBeVisible()
   await expect(row.getByText("Invited", { exact: true })).toBeVisible()
 
   await page.getByPlaceholder("Search by name or email…").fill("no-such-person")
   await expect(page.getByText("No records match these filters")).toBeVisible()
-  await page.getByPlaceholder("Search by name or email…").fill("pat-invited")
+  await page.getByPlaceholder("Search by name or email…").fill(INVITATION_EMAIL)
   await expect(row).toBeVisible()
 
   await row.getByRole("button", { name: /Actions for/ }).click()
@@ -129,16 +136,16 @@ test("Organisation switching A to B and back follows the session", async ({ page
   expect(created.status).toBe(201)
   await page.goto("/dashboard/admin/users")
   await expect(page.getByText("Second Co").first()).toBeVisible()
-  await expect(page.getByText("pat-employee@example.com")).toHaveCount(0) // organisation A's invitation is not visible while B is active
+  await expect(page.getByText(MEMBER_EMAIL)).toHaveCount(0) // organisation A's invitation is not visible while B is active
   const membersB = (await api(page, "/api/organisations/current/members")).body as { members: { email: string }[] }
   expect(membersB.members.map((m) => m.email)).toEqual([ADMIN.email])
 
   const back = await api(page, "/api/organisations/switch", "POST", { organisationId: orgA.organisationId })
   expect(back.status).toBe(200)
   await page.goto("/dashboard/admin/users")
-  await expect(page.getByText("pat-employee@example.com")).toBeVisible()
+  await expect(page.getByText(MEMBER_EMAIL)).toBeVisible()
   const invA = (await api(page, "/api/organisations/current/invitations")).body as { invitations: { email: string }[] }
-  expect(invA.invitations.map((i) => i.email)).toContain("pat-invited@example.com")
+  expect(invA.invitations.map((i) => i.email)).toContain(INVITATION_EMAIL)
   expect(JSON.stringify(invA)).not.toMatch(/token/i)
 
   const denied = await api(page, "/api/organisations/switch", "POST", { organisationId: "00000000-0000-4000-8000-000000000999" })

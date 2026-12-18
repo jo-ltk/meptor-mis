@@ -14,7 +14,7 @@ function handleError(err: unknown) {
   return NextResponse.json({ error: "Internal server error." }, { status: 500 })
 }
 
-/** Change a member's role. The organisation comes from the verified session membership; the rules live in src/lib/team/rules.ts. */
+/** Change a member's role through the database boundary using verified organisation claims. */
 export async function PATCH(req: NextRequest, context: { params: Promise<{ memberId: string }> }) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:members:manage")
@@ -29,8 +29,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ membe
     if (!isOrgRole(body?.role)) return NextResponse.json({ error: "Invalid organisation role." }, { status: 400 })
     const newRole = body.role
 
-    const actor = { userId: user.id, role: membership.role, organisationId: membership.organisationId }
-    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => changeMemberRole(tx, actor, memberId, newRole))
+    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => changeMemberRole(tx, memberId, newRole))
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status })
 
     await audit({
@@ -57,8 +56,7 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ mem
     const { memberId } = await context.params
     if (!UUID.test(memberId)) return NextResponse.json({ error: "Member not found." }, { status: 404 })
 
-    const actor = { userId: user.id, role: membership.role, organisationId: membership.organisationId }
-    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => removeMember(tx, actor, memberId))
+    const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => removeMember(tx, memberId))
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status })
 
     await audit({

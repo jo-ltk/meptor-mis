@@ -1,5 +1,6 @@
 "use server"
 
+import { BusinessRuleError } from "@/lib/business-development/rules"
 import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
@@ -44,7 +45,7 @@ export async function deleteAdSpend(id: string) {
     const sid = z.uuid().parse(id)
     const organisationId = requireCurrentOrgId()
     const [old] = await tx.delete(s.adSpend).where(and(eq(s.adSpend.id, sid), eq(s.adSpend.organisationId, organisationId))).returning()
-    if (!old) throw new Error("This spend entry no longer exists.")
+    if (!old) throw new BusinessRuleError("This spend entry no longer exists.")
     await audit({ userId: user.id, userEmail: user.email, action: "ad_spend.delete", entity: "ad_spend", entityId: sid, details: { platform: old.platform, periodStart: old.periodStart, amount: old.amount } }, tx)
     revalidatePath(PATHS[old.platform as keyof typeof PATHS] ?? "/dashboard")
     return true
