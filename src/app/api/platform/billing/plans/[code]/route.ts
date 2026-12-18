@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { updatePlan, deactivatePlan, type UpdatePlanInput } from "@/lib/billing"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function PATCH(
   request: NextRequest,
@@ -33,7 +34,7 @@ export async function PATCH(
     if (error instanceof Error && error.message.includes("not found")) {
       return NextResponse.json({ error: error.message }, { status: 404 })
     }
-    console.error("Failed to update plan:", error)
+    console.error("Failed to update plan:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to update plan" }, { status: 500 })
   }
 }
