@@ -1,5 +1,0 @@
-﻿Started: 2026-11-19T19:24:44.9562416+05:30
-Ended: 2026-11-19T19:24:47.4979353+05:30
-Command: pnpm exec vitest run tests/permissions.test.ts
-Exit code: 0
-Status: PASS

@@ -1,3 +1,0 @@
-No config path provided, using default 'drizzle.config.ts'
-Reading config file 'D:\works\IT\meptor\Meptor MIS\drizzle.config.ts'
-Everything's fine 🐶🔥

@@ -56,7 +56,7 @@ ALTER DATABASE meptor_mis_test OWNER TO meptor_migrator;
 COMMENT ON DATABASE meptor_mis_test IS 'meptor-disposable-test-database';
 
 REVOKE ALL ON DATABASE meptor_mis_test FROM PUBLIC;
-GRANT CONNECT ON DATABASE meptor_mis_test TO meptor_migrator, meptor_app;
+GRANT CONNECT ON DATABASE meptor_mis_test TO meptor_migrator, meptor_app, meptor_webhook;
 
 ALTER SCHEMA public OWNER TO meptor_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
