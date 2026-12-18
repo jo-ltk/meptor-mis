@@ -1,0 +1,19 @@
+✓ Lockfile passes supply-chain policies (verified 8m ago)
+Progress: resolved 1, reused 0, downloaded 0, added 0
+[WARN] deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+Progress: resolved 38, reused 37, downloaded 0, added 0
+Progress: resolved 95, reused 48, downloaded 0, added 0
+Progress: resolved 191, reused 156, downloaded 0, added 0
+Progress: resolved 233, reused 192, downloaded 0, added 0
+Progress: resolved 481, reused 316, downloaded 0, added 0
+Progress: resolved 636, reused 387, downloaded 0, added 0
+Progress: resolved 727, reused 603, downloaded 1, added 0
+Progress: resolved 879, reused 729, downloaded 2, added 0
+[WARN] 7 deprecated subdependencies found: @esbuild-kit/core-utils@3.3.2, @esbuild-kit/esm-loader@2.6.5, fstream@1.0.12, glob@7.2.3, inflight@1.0.6, lodash.isequal@4.5.0, rimraf@2.7.1
+Packages: +2 -1
+++-
+Progress: resolved 879, reused 729, downloaded 2, added 1
+Progress: resolved 879, reused 729, downloaded 2, added 2, done
+[WARN] Issues with peer dependencies found. Run "pnpm peers check" to list them.
+
+Done in 13.6s using pnpm v11.25.0

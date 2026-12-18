@@ -1,0 +1,10 @@
+
+Running 5 tests using 1 worker
+
+  ok 1 [desktop] › e2e\pg-auth-roles.spec.ts:342:1 › employee sees only assigned Business Development records (UI and direct URLs); viewer/manager see all (42.6s)
+  ok 2 [desktop] › e2e\pg-auth-roles.spec.ts:426:1 › legacy modules as Manager: employers, HR services, income, targets, import history, rejected rows, reports (45.6s)
+  ok 3 [desktop] › e2e\pg-auth-roles.spec.ts:494:1 › legacy modules: viewer reads reports, cannot import/target; employee cannot reach any recruitment page (19.8s)
+  ok 4 [desktop] › e2e\pg-auth-roles.spec.ts:512:1 › legacy tables rely on application-level permissions: meptor_app can read them without a user context (documented limitation) (35ms)
+  ok 5 [desktop] › e2e\pg-auth-roles.spec.ts:521:1 › financial append-only protection holds through the real role (84ms)
+
+  5 passed (1.9m)

@@ -1,0 +1,275 @@
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:3003
+- Network:       http://192.168.1.40:3003
+- Environments: .env.local
+✓ Ready in 1200ms
+✓ Running next.config.ts took 102ms
+- Cache Components enabled
+- Partial Prefetching enabled
+- Experiments (use with caution):
+  · serverActions
+
+○ Compiling /login ...
+ GET /login 200 in 10.5s (next.js: 9.8s, proxy.ts: 197ms, application-code: 502ms)
+ GET /login 200 in 230ms (next.js: 150ms, proxy.ts: 11ms, application-code: 69ms)
+ GET /login 200 in 125ms (next.js: 13ms, proxy.ts: 9ms, application-code: 103ms)
+ GET /login 200 in 286ms (next.js: 17ms, proxy.ts: 11ms, application-code: 258ms)
+ POST /api/auth/sign-in/email 200 in 3.1s (next.js: 2.5s, proxy.ts: 12ms, application-code: 541ms)
+ GET / 200 in 3.4s (next.js: 547ms, proxy.ts: 14ms, application-code: 2.8s)
+ GET / 200 in 684ms (next.js: 32ms, proxy.ts: 23ms, application-code: 630ms)
+ GET /companies 200 in 1431ms (next.js: 387ms, proxy.ts: 12ms, application-code: 1032ms)
+ GET /companies/b2888ecc-73b2-4239-852e-dc0ead3a8d03?duplicateOf=89db91d2-3c24-4331-b8c2-ebe1a714729a 200 in 4.7s (next.js: 150ms, proxy.ts: 7ms, generate-params: 4.2s, application-code: 346ms)
+ POST /companies 200 in 4.8s (next.js: 20ms, proxy.ts: 12ms, application-code: 4.8s)
+  └─ ƒ createCompanyAction({}) in 46ms src/app/(app)/business-development/actions.ts
+ GET /login 200 in 356ms (next.js: 272ms, proxy.ts: 7ms, application-code: 77ms)
+ GET /login 200 in 110ms (next.js: 12ms, proxy.ts: 6ms, application-code: 92ms)
+ GET /login 200 in 214ms (next.js: 27ms, proxy.ts: 8ms, application-code: 179ms)
+ POST /api/auth/sign-in/email 200 in 283ms (next.js: 60ms, proxy.ts: 10ms, application-code: 213ms)
+ GET / 200 in 1320ms (next.js: 90ms, proxy.ts: 17ms, application-code: 1213ms)
+ GET / 200 in 439ms (next.js: 33ms, proxy.ts: 26ms, application-code: 379ms)
+ GET /companies 200 in 1001ms (next.js: 38ms, proxy.ts: 8ms, application-code: 955ms)
+ GET /companies/680e35a3-05de-4f0f-89f4-b65638c9b370?duplicateOf=89db91d2-3c24-4331-b8c2-ebe1a714729a 200 in 331ms (next.js: 48ms, proxy.ts: 5ms, generate-params: 9ms, application-code: 269ms)
+ POST /companies 200 in 434ms (next.js: 13ms, proxy.ts: 7ms, application-code: 414ms)
+  └─ ƒ createCompanyAction({}) in 55ms src/app/(app)/business-development/actions.ts
+ GET /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 4.6s (next.js: 240ms, proxy.ts: 8ms, generate-params: 4.1s, application-code: 294ms)
+ POST /companies/680e35a3-05de-4f0f-89f4-b65638c9b370?duplicateOf=89db91d2-3c24-4331-b8c2-ebe1a714729a 200 in 4.8s (next.js: 19ms, proxy.ts: 9ms, generate-params: 0.1ms, application-code: 4.7s)
+  └─ ƒ createEnquiryAction({}) in 48ms src/app/(app)/business-development/actions.ts
+ GET /companies 200 in 754ms (next.js: 21ms, proxy.ts: 10ms, application-code: 724ms)
+ GET /companies/d8a4801d-7c41-416f-80f7-71bddde0c10e?duplicateOf=ec340360-27a9-43a4-bcf5-7b4f6a04a5e9 200 in 374ms (next.js: 17ms, proxy.ts: 7ms, generate-params: 9ms, application-code: 341ms)
+ POST /companies 200 in 476ms (next.js: 15ms, proxy.ts: 10ms, application-code: 451ms)
+  └─ ƒ createCompanyAction({}) in 39ms src/app/(app)/business-development/actions.ts
+ GET /enquiries/09d7473f-d787-4196-b334-d45ddef6068c 200 in 436ms (next.js: 22ms, proxy.ts: 10ms, generate-params: 14ms, application-code: 390ms)
+ POST /companies/d8a4801d-7c41-416f-80f7-71bddde0c10e?duplicateOf=ec340360-27a9-43a4-bcf5-7b4f6a04a5e9 200 in 661ms (next.js: 24ms, proxy.ts: 11ms, generate-params: 0.1ms, application-code: 626ms)
+  └─ ƒ createEnquiryAction({}) in 48ms src/app/(app)/business-development/actions.ts
+ POST /api/auth/sign-out 415 in 96ms (next.js: 49ms, proxy.ts: 13ms, application-code: 33ms)
+ GET /login 200 in 198ms (next.js: 30ms, proxy.ts: 9ms, application-code: 160ms)
+ POST /api/auth/sign-in/email 200 in 242ms (next.js: 15ms, proxy.ts: 9ms, application-code: 217ms)
+ GET / 200 in 426ms (next.js: 23ms, proxy.ts: 8ms, application-code: 394ms)
+ GET / 200 in 216ms (next.js: 19ms, proxy.ts: 9ms, application-code: 187ms)
+ GET /business-development?denied=1 200 in 473ms (next.js: 433ms, proxy.ts: 13ms, application-code: 28ms)
+ GET /companies 200 in 1144ms (next.js: 65ms, proxy.ts: 11ms, application-code: 1068ms)
+ GET /companies/d8a4801d-7c41-416f-80f7-71bddde0c10e 200 in 510ms (next.js: 24ms, proxy.ts: 8ms, generate-params: 0.0ms, application-code: 478ms)
+ GET /enquiries/09d7473f-d787-4196-b334-d45ddef6068c 200 in 582ms (next.js: 27ms, proxy.ts: 9ms, generate-params: 0.1ms, application-code: 546ms)
+ GET /companies 200 in 531ms (next.js: 22ms, proxy.ts: 8ms, application-code: 500ms)
+ GET /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 869ms (next.js: 18ms, proxy.ts: 8ms, generate-params: 0.3ms, application-code: 841ms)
+ POST /api/auth/sign-out 415 in 165ms (next.js: 116ms, proxy.ts: 22ms, application-code: 27ms)
+ GET /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 405ms (next.js: 14ms, proxy.ts: 5ms, generate-params: 0.1ms, application-code: 386ms)
+ POST /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 509ms (next.js: 14ms, proxy.ts: 9ms, generate-params: 11ms, application-code: 474ms)
+  └─ ƒ addFollowUpAction({}) in 36ms src/app/(app)/business-development/actions.ts
+ GET /login 200 in 180ms (next.js: 28ms, proxy.ts: 13ms, application-code: 139ms)
+ POST /api/auth/sign-in/email 200 in 227ms (next.js: 17ms, proxy.ts: 9ms, application-code: 201ms)
+ GET / 200 in 327ms (next.js: 22ms, proxy.ts: 8ms, application-code: 297ms)
+ GET / 200 in 236ms (next.js: 19ms, proxy.ts: 9ms, application-code: 209ms)
+ GET /business-development?denied=1 200 in 455ms (next.js: 28ms, proxy.ts: 13ms, application-code: 414ms)
+ GET /companies 200 in 918ms (next.js: 176ms, proxy.ts: 22ms, application-code: 719ms)
+ GET /companies/680e35a3-05de-4f0f-89f4-b65638c9b370 200 in 475ms (next.js: 18ms, proxy.ts: 8ms, generate-params: 12ms, application-code: 437ms)
+ GET /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 496ms (next.js: 20ms, proxy.ts: 9ms, generate-params: 0.1ms, application-code: 466ms)
+ GET /companies 200 in 594ms (next.js: 22ms, proxy.ts: 10ms, application-code: 562ms)
+ GET /enquiries/09d7473f-d787-4196-b334-d45ddef6068c 200 in 732ms (next.js: 25ms, proxy.ts: 10ms, generate-params: 0.1ms, application-code: 697ms)
+ POST /api/auth/sign-out 415 in 162ms (next.js: 83ms, proxy.ts: 21ms, application-code: 59ms)
+ GET /enquiries/09d7473f-d787-4196-b334-d45ddef6068c 200 in 455ms (next.js: 15ms, proxy.ts: 6ms, generate-params: 0.0ms, application-code: 434ms)
+ POST /enquiries/09d7473f-d787-4196-b334-d45ddef6068c 200 in 577ms (next.js: 14ms, proxy.ts: 8ms, generate-params: 11ms, application-code: 545ms)
+  └─ ƒ addFollowUpAction({}) in 53ms src/app/(app)/business-development/actions.ts
+ GET /login 200 in 210ms (next.js: 31ms, proxy.ts: 32ms, application-code: 147ms)
+ POST /api/auth/sign-in/email 200 in 231ms (next.js: 19ms, proxy.ts: 9ms, application-code: 202ms)
+ GET / 200 in 507ms (next.js: 16ms, proxy.ts: 9ms, application-code: 481ms)
+ GET / 200 in 366ms (next.js: 24ms, proxy.ts: 12ms, application-code: 330ms)
+ GET /companies 200 in 638ms (next.js: 15ms, proxy.ts: 7ms, application-code: 616ms)
+ POST /api/auth/sign-out 415 in 52ms (next.js: 22ms, proxy.ts: 7ms, application-code: 24ms)
+ GET /login 200 in 212ms (next.js: 14ms, proxy.ts: 7ms, application-code: 191ms)
+ POST /api/auth/sign-in/email 200 in 216ms (next.js: 15ms, proxy.ts: 9ms, application-code: 192ms)
+ GET / 200 in 834ms (next.js: 19ms, proxy.ts: 14ms, application-code: 801ms)
+ GET / 200 in 370ms (next.js: 22ms, proxy.ts: 11ms, application-code: 337ms)
+ GET /companies 200 in 435ms (next.js: 14ms, proxy.ts: 6ms, application-code: 415ms)
+ POST /api/auth/sign-out 415 in 45ms (next.js: 19ms, proxy.ts: 7ms, application-code: 19ms)
+ GET /login 200 in 115ms (next.js: 13ms, proxy.ts: 7ms, application-code: 95ms)
+ POST /api/auth/sign-in/email 200 in 190ms (next.js: 16ms, proxy.ts: 9ms, application-code: 165ms)
+ GET / 200 in 350ms (next.js: 15ms, proxy.ts: 7ms, application-code: 329ms)
+ GET / 200 in 264ms (next.js: 15ms, proxy.ts: 6ms, application-code: 243ms)
+ GET /companies 200 in 608ms (next.js: 16ms, proxy.ts: 9ms, application-code: 583ms)
+ POST /api/auth/sign-out 415 in 39ms (next.js: 19ms, proxy.ts: 5ms, application-code: 15ms)
+ GET /login 200 in 116ms (next.js: 14ms, proxy.ts: 6ms, application-code: 96ms)
+ POST /api/auth/sign-in/email 200 in 187ms (next.js: 12ms, proxy.ts: 10ms, application-code: 166ms)
+ GET / 200 in 394ms (next.js: 16ms, proxy.ts: 8ms, application-code: 370ms)
+ GET / 200 in 306ms (next.js: 17ms, proxy.ts: 6ms, application-code: 283ms)
+ GET /enquiries/34db33bb-5696-4ac2-82a7-15b699887cba 200 in 692ms (next.js: 20ms, proxy.ts: 7ms, generate-params: 14ms, application-code: 651ms)
+ POST /api/auth/sign-out 415 in 46ms (next.js: 21ms, proxy.ts: 6ms, application-code: 18ms)
+ GET /login 200 in 151ms (next.js: 16ms, proxy.ts: 10ms, application-code: 125ms)
+ POST /api/auth/sign-in/email 200 in 226ms (next.js: 16ms, proxy.ts: 8ms, application-code: 202ms)
+ GET / 200 in 722ms (next.js: 22ms, proxy.ts: 9ms, application-code: 691ms)
+ GET / 200 in 375ms (next.js: 28ms, proxy.ts: 10ms, application-code: 337ms)
+ GET /imports 200 in 715ms (next.js: 201ms, proxy.ts: 9ms, application-code: 505ms)
+ POST /imports 200 in 77ms (next.js: 13ms, proxy.ts: 6ms, application-code: 58ms)
+  └─ ƒ requestUpload({"contentType":"text/csv","filename":"employers.csv","size":183}) in 31ms src/app/(app)/imports/actions.ts
+ PUT /api/storage/local?key=imports%2F2026%2F11%2F65fe7f28-2c76-4af0-ac4d-275161e32895.csv&exp=1795130682&sig=2hz3nI5Y1NtLBleT0ijB1bExy3zDeMLNogbkmsRSKEc 200 in 227ms (next.js: 183ms, proxy.ts: 7ms, application-code: 36ms)
+ POST /imports 200 in 96ms (next.js: 26ms, proxy.ts: 9ms, application-code: 60ms)
+  └─ ƒ analyzeUpload({"dataType":"employer","filename":"employers.csv","key":"imports/2026/11/65fe7f28-2c76-4af0-ac4d-275161e32895.csv","...":"1 item not stringified"}) in 37ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 126ms (next.js: 16ms, proxy.ts: 8ms, application-code: 102ms)
+  └─ ƒ validateImport({"columnMap":{"current_stage":"current_stage","employer_name":"employer_name","enquiry_date":"enquiry_date","...":"2 items not stringified"},"dataType":"employer","dateFormat":"DMY","...":"6 items not stringified"}) in 75ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 81ms (next.js: 12ms, proxy.ts: 7ms, application-code: 62ms)
+  └─ ƒ getPreviewRows({"batchId":"4fab4076-58f5-40c8-a8cf-61f16086086a","status":null}) in 45ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 320ms (next.js: 14ms, proxy.ts: 9ms, application-code: 297ms)
+  └─ ƒ commitImport({"acknowledgeDuplicateFile":false,"applyUpdates":true,"batchId":"4fab4076-58f5-40c8-a8cf-61f16086086a","...":"1 item not stringified"}) in 99ms src/app/(app)/imports/actions.ts
+ GET /imports 200 in 314ms (next.js: 23ms, proxy.ts: 11ms, application-code: 280ms)
+ GET /employers?period=last_12_months 200 in 1630ms (next.js: 285ms, proxy.ts: 20ms, application-code: 1325ms)
+ GET /imports 200 in 420ms (next.js: 15ms, proxy.ts: 5ms, application-code: 399ms)
+ POST /imports 200 in 96ms (next.js: 28ms, proxy.ts: 7ms, application-code: 62ms)
+  └─ ƒ requestUpload({"contentType":"text/csv","filename":"hr.csv","size":119}) in 33ms src/app/(app)/imports/actions.ts
+ PUT /api/storage/local?key=imports%2F2026%2F11%2F2249bd65-18fb-4873-98f4-175223c9f7a3.csv&exp=1795130687&sig=4pVQUZ1BQul5iXdbrcNfAuSrh2XC9yjGXrgzVIPAmug 200 in 82ms (next.js: 52ms, proxy.ts: 7ms, application-code: 22ms)
+ POST /imports 200 in 91ms (next.js: 12ms, proxy.ts: 7ms, application-code: 71ms)
+  └─ ƒ analyzeUpload({"dataType":"hr_service","filename":"hr.csv","key":"imports/2026/11/2249bd65-18fb-4873-98f4-175223c9f7a3.csv","...":"1 item not stringified"}) in 47ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 103ms (next.js: 19ms, proxy.ts: 7ms, application-code: 78ms)
+  └─ ƒ validateImport({"columnMap":{"current_stage":"current_stage","employer_name":"employer_name","enquiry_date":"enquiry_date","...":"2 items not stringified"},"dataType":"hr_service","dateFormat":"DMY","...":"6 items not stringified"}) in 55ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 74ms (next.js: 11ms, proxy.ts: 8ms, application-code: 55ms)
+  └─ ƒ getPreviewRows({"batchId":"aefe1b1b-00aa-4680-909d-1f035da8f0e6","status":null}) in 37ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 268ms (next.js: 16ms, proxy.ts: 8ms, application-code: 244ms)
+  └─ ƒ commitImport({"acknowledgeDuplicateFile":false,"applyUpdates":true,"batchId":"aefe1b1b-00aa-4680-909d-1f035da8f0e6","...":"1 item not stringified"}) in 74ms src/app/(app)/imports/actions.ts
+ GET /imports 200 in 241ms (next.js: 14ms, proxy.ts: 7ms, application-code: 220ms)
+ GET /hr-services?period=last_12_months 200 in 1179ms (next.js: 183ms, proxy.ts: 17ms, application-code: 979ms)
+ GET /imports 200 in 415ms (next.js: 20ms, proxy.ts: 7ms, application-code: 387ms)
+ POST /imports 200 in 65ms (next.js: 14ms, proxy.ts: 8ms, application-code: 42ms)
+  └─ ƒ requestUpload({"contentType":"text/csv","filename":"income.csv","size":143}) in 16ms src/app/(app)/imports/actions.ts
+ PUT /api/storage/local?key=imports%2F2026%2F11%2Fb3315b5f-902c-47d4-ad26-f6666eef85cf.csv&exp=1795130692&sig=AQsWwb-bB7Qn9Lky5cnvjAIez86auwdmtoohQ9Tjexo 200 in 56ms (next.js: 21ms, proxy.ts: 9ms, application-code: 26ms)
+ POST /imports 200 in 86ms (next.js: 16ms, proxy.ts: 10ms, application-code: 61ms)
+  └─ ƒ analyzeUpload({"dataType":"income","filename":"income.csv","key":"imports/2026/11/b3315b5f-902c-47d4-ad26-f6666eef85cf.csv","...":"1 item not stringified"}) in 36ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 158ms (next.js: 18ms, proxy.ts: 7ms, application-code: 134ms)
+  └─ ƒ validateImport({"columnMap":{"amount":"amount","currency":"currency","external_id":"external_id","...":"3 items not stringified"},"dataType":"income","dateFormat":"DMY","...":"6 items not stringified"}) in 104ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 77ms (next.js: 15ms, proxy.ts: 8ms, application-code: 54ms)
+  └─ ƒ getPreviewRows({"batchId":"56edbdf8-2b9a-49db-bc4a-c0722a754c5a","status":"invalid"}) in 30ms src/app/(app)/imports/actions.ts
+ GET /api/imports/56edbdf8-2b9a-49db-bc4a-c0722a754c5a/rejected 200 in 4.0s (next.js: 3.9s, proxy.ts: 8ms, application-code: 104ms)
+ POST /imports 200 in 261ms (next.js: 26ms, proxy.ts: 6ms, application-code: 228ms)
+  └─ ƒ commitImport({"acknowledgeDuplicateFile":false,"applyUpdates":true,"batchId":"56edbdf8-2b9a-49db-bc4a-c0722a754c5a","...":"1 item not stringified"}) in 35ms src/app/(app)/imports/actions.ts
+ GET /imports 200 in 525ms (next.js: 17ms, proxy.ts: 6ms, application-code: 502ms)
+ GET /imports 200 in 664ms (next.js: 52ms, proxy.ts: 18ms, application-code: 593ms)
+ POST /imports 200 in 68ms (next.js: 16ms, proxy.ts: 7ms, application-code: 44ms)
+  └─ ƒ requestUpload({"contentType":"text/csv","filename":"targets.csv","size":73}) in 20ms src/app/(app)/imports/actions.ts
+ PUT /api/storage/local?key=imports%2F2026%2F11%2F744e90e9-387c-4c31-b174-218028b27104.csv&exp=1795130699&sig=jHJ5Duq7gCvAGrO7Q-6RTGggD0QTAKFdGe0OUgAqZDc 200 in 53ms (next.js: 20ms, proxy.ts: 9ms, application-code: 24ms)
+ POST /imports 200 in 76ms (next.js: 13ms, proxy.ts: 7ms, application-code: 56ms)
+  └─ ƒ analyzeUpload({"dataType":"targets","filename":"targets.csv","key":"imports/2026/11/744e90e9-387c-4c31-b174-218028b27104.csv","...":"1 item not stringified"}) in 35ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 109ms (next.js: 14ms, proxy.ts: 11ms, application-code: 85ms)
+  └─ ƒ validateImport({"columnMap":{"currency":"currency","income_type":"income_type","period_start":"period_start","...":"1 item not stringified"},"dataType":"targets","dateFormat":"DMY","...":"6 items not stringified"}) in 64ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 64ms (next.js: 11ms, proxy.ts: 7ms, application-code: 46ms)
+  └─ ƒ getPreviewRows({"batchId":"6f3afabe-1fbf-4f93-9695-f799b4021004","status":null}) in 29ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 287ms (next.js: 14ms, proxy.ts: 9ms, application-code: 264ms)
+  └─ ƒ commitImport({"acknowledgeDuplicateFile":false,"applyUpdates":true,"batchId":"6f3afabe-1fbf-4f93-9695-f799b4021004","...":"1 item not stringified"}) in 37ms src/app/(app)/imports/actions.ts
+ GET /imports 200 in 302ms (next.js: 17ms, proxy.ts: 10ms, application-code: 276ms)
+ GET /income 200 in 1149ms (next.js: 258ms, proxy.ts: 9ms, application-code: 882ms)
+ POST /income 200 in 316ms (next.js: 12ms, proxy.ts: 7ms, application-code: 297ms)
+  └─ ƒ saveTarget({"currency":"INR","incomeType":"employer","notes":null,"...":"3 items not stringified"}) in 41ms src/app/(app)/income/actions.ts
+ GET /income 200 in 318ms (next.js: 15ms, proxy.ts: 7ms, application-code: 295ms)
+ GET /imports/history 200 in 1042ms (next.js: 139ms, proxy.ts: 7ms, application-code: 895ms)
+ GET /imports/56edbdf8-2b9a-49db-bc4a-c0722a754c5a 200 in 3.8s (next.js: 1968ms, proxy.ts: 10ms, generate-params: 1599ms, application-code: 225ms)
+ POST /imports/56edbdf8-2b9a-49db-bc4a-c0722a754c5a 200 in 436ms (next.js: 73ms, proxy.ts: 10ms, generate-params: 300ms, application-code: 53ms)
+  └─ ƒ getPreviewRows({"batchId":"56edbdf8-2b9a-49db-bc4a-c0722a754c5a","status":null}) in 29ms src/app/(app)/imports/actions.ts
+ POST /imports/56edbdf8-2b9a-49db-bc4a-c0722a754c5a 200 in 472ms (next.js: 207ms, proxy.ts: 39ms, generate-params: 0.0ms, application-code: 226ms)
+ GET /weekly 200 in 1717ms (next.js: 256ms, proxy.ts: 9ms, application-code: 1453ms)
+ GET /monthly 200 in 2.7s (next.js: 220ms, proxy.ts: 8ms, application-code: 2.5s)
+ GET /?period=last_12_months 200 in 1193ms (next.js: 296ms, proxy.ts: 16ms, application-code: 882ms)
+ GET /reports 200 in 686ms (next.js: 179ms, proxy.ts: 6ms, application-code: 501ms)
+ GET /api/exports/weekly?format=csv 200 in 3.9s (next.js: 3.8s, proxy.ts: 6ms, application-code: 115ms)
+ GET /api/exports/monthly?format=csv 200 in 384ms (next.js: 291ms, proxy.ts: 7ms, application-code: 86ms)
+ POST /api/auth/sign-out 415 in 87ms (next.js: 61ms, proxy.ts: 8ms, application-code: 18ms)
+ GET /login 200 in 169ms (next.js: 44ms, proxy.ts: 11ms, application-code: 115ms)
+ POST /api/auth/sign-in/email 200 in 248ms (next.js: 16ms, proxy.ts: 9ms, application-code: 223ms)
+ GET / 200 in 1017ms (next.js: 70ms, proxy.ts: 9ms, application-code: 939ms)
+ GET / 200 in 539ms (next.js: 46ms, proxy.ts: 22ms, application-code: 470ms)
+ GET /income 200 in 883ms (next.js: 79ms, proxy.ts: 9ms, application-code: 796ms)
+ GET /employers?period=last_12_months 200 in 660ms (next.js: 64ms, proxy.ts: 7ms, application-code: 589ms)
+ GET /imports 200 in 331ms (next.js: 33ms, proxy.ts: 6ms, application-code: 293ms)
+ GET /?denied=1 200 in 962ms (next.js: 14ms, proxy.ts: 6ms, application-code: 942ms)
+ POST /api/auth/sign-out 415 in 560ms (next.js: 488ms, proxy.ts: 41ms, application-code: 31ms)
+ GET /login 200 in 137ms (next.js: 18ms, proxy.ts: 8ms, application-code: 111ms)
+ POST /api/auth/sign-in/email 200 in 200ms (next.js: 15ms, proxy.ts: 10ms, application-code: 176ms)
+ GET / 200 in 234ms (next.js: 16ms, proxy.ts: 8ms, application-code: 210ms)
+ GET / 200 in 206ms (next.js: 20ms, proxy.ts: 11ms, application-code: 175ms)
+ GET /business-development?denied=1 200 in 586ms (next.js: 156ms, proxy.ts: 16ms, application-code: 414ms)
+ GET /candidates 200 in 747ms (next.js: 365ms, proxy.ts: 13ms, application-code: 369ms)
+ GET /business-development?denied=1 200 in 527ms (next.js: 14ms, proxy.ts: 6ms, application-code: 506ms)
+ GET /employers 200 in 690ms (next.js: 50ms, proxy.ts: 16ms, application-code: 625ms)
+ GET /business-development?denied=1 200 in 919ms (next.js: 16ms, proxy.ts: 7ms, application-code: 896ms)
+ GET /hr-services 200 in 693ms (next.js: 364ms, proxy.ts: 23ms, application-code: 306ms)
+ GET /business-development?denied=1 200 in 627ms (next.js: 15ms, proxy.ts: 7ms, application-code: 605ms)
+ GET /income 200 in 640ms (next.js: 59ms, proxy.ts: 18ms, application-code: 563ms)
+ GET /business-development?denied=1 200 in 584ms (next.js: 15ms, proxy.ts: 5ms, application-code: 563ms)
+ GET /weekly 200 in 577ms (next.js: 82ms, proxy.ts: 16ms, application-code: 479ms)
+ GET /business-development?denied=1 200 in 704ms (next.js: 12ms, proxy.ts: 5ms, application-code: 687ms)
+ GET /monthly 200 in 649ms (next.js: 90ms, proxy.ts: 17ms, application-code: 543ms)
+ GET /business-development?denied=1 200 in 700ms (next.js: 13ms, proxy.ts: 6ms, application-code: 681ms)
+ GET /imports/history 200 in 552ms (next.js: 60ms, proxy.ts: 17ms, application-code: 475ms)
+ POST /api/auth/sign-out 415 in 120ms (next.js: 73ms, proxy.ts: 14ms, application-code: 32ms)
+ GET /business-development?denied=1 200 in 686ms (next.js: 13ms, proxy.ts: 6ms, application-code: 667ms)
+[2m2026-11-19T23:21:04.905Z[0m [31mERROR[0m [1m[Better Auth]:[0m Invalid origin: http://evil.example
+ POST /api/auth/sign-in/email 403 in 220ms (next.js: 191ms, proxy.ts: 6ms, application-code: 24ms)
+[2m2026-11-19T23:21:05.187Z[0m [33mWARN[0m [1m[Better Auth]:[0m User not found
+ POST /api/auth/sign-in/email 401 in 198ms (next.js: 16ms, proxy.ts: 9ms, application-code: 172ms)
+ HEAD /login 200 in 168ms (next.js: 60ms, proxy.ts: 11ms, application-code: 98ms)
+ POST /api/auth/sign-in/email 200 in 198ms (next.js: 15ms, proxy.ts: 8ms, application-code: 176ms)
+ GET /login 200 in 291ms (next.js: 217ms, proxy.ts: 5ms, application-code: 70ms)
+ GET /login 200 in 99ms (next.js: 12ms, proxy.ts: 5ms, application-code: 82ms)
+ GET /login 200 in 167ms (next.js: 16ms, proxy.ts: 8ms, application-code: 143ms)
+ POST /api/auth/sign-in/email 200 in 241ms (next.js: 28ms, proxy.ts: 9ms, application-code: 204ms)
+ GET / 200 in 1060ms (next.js: 67ms, proxy.ts: 9ms, application-code: 984ms)
+ GET / 200 in 624ms (next.js: 35ms, proxy.ts: 16ms, application-code: 572ms)
+ GET /admin/users 200 in 1357ms (next.js: 353ms, proxy.ts: 9ms, application-code: 995ms)
+ POST /admin/users 200 in 427ms (next.js: 15ms, proxy.ts: 8ms, application-code: 403ms)
+  └─ ƒ createUser({"email":"pg-ui-user@example.com","name":"PG UI User","password":"PG-ui-first-password-123","...":"1 item not stringified"}) in 188ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 242ms (next.js: 16ms, proxy.ts: 7ms, application-code: 218ms)
+ POST /admin/users 200 in 79ms (next.js: 21ms, proxy.ts: 10ms, application-code: 48ms)
+  └─ ƒ createUser({"email":"pg-ui-user@example.com","name":"PG UI User","password":"PG-ui-first-password-123","...":"1 item not stringified"}) in 22ms src/app/(app)/admin/users/actions.ts
+ POST /admin/users 200 in 301ms (next.js: 17ms, proxy.ts: 8ms, application-code: 277ms)
+  └─ ƒ setRole({"role":"manager","userId":"mkul08AW9iGpCDX9qrAyS9pOighG2xeT"}) in 58ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 266ms (next.js: 16ms, proxy.ts: 7ms, application-code: 243ms)
+ POST /admin/users 200 in 326ms (next.js: 16ms, proxy.ts: 11ms, application-code: 299ms)
+  └─ ƒ resetPassword({"password":"PG-ui-second-password-123","userId":"mkul08AW9iGpCDX9qrAyS9pOighG2xeT"}) in 273ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 295ms (next.js: 17ms, proxy.ts: 8ms, application-code: 270ms)
+ POST /admin/users 200 in 322ms (next.js: 16ms, proxy.ts: 8ms, application-code: 298ms)
+  └─ ƒ setActive({"active":false,"userId":"mkul08AW9iGpCDX9qrAyS9pOighG2xeT"}) in 61ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 320ms (next.js: 18ms, proxy.ts: 9ms, application-code: 293ms)
+ POST /admin/users 200 in 335ms (next.js: 35ms, proxy.ts: 18ms, application-code: 283ms)
+  └─ ƒ setActive({"active":false,"userId":"mkul08AW9iGpCDX9qrAyS9pOighG2xeT"}) in 68ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 237ms (next.js: 21ms, proxy.ts: 24ms, application-code: 192ms)
+ GET /login 200 in 332ms (next.js: 262ms, proxy.ts: 5ms, application-code: 65ms)
+ GET /login 200 in 83ms (next.js: 11ms, proxy.ts: 5ms, application-code: 67ms)
+ GET /login 200 in 261ms (next.js: 48ms, proxy.ts: 9ms, application-code: 204ms)
+ POST /api/auth/sign-in/email 200 in 430ms (next.js: 136ms, proxy.ts: 26ms, application-code: 269ms)
+ GET / 200 in 964ms (next.js: 91ms, proxy.ts: 9ms, application-code: 863ms)
+ GET / 200 in 418ms (next.js: 41ms, proxy.ts: 11ms, application-code: 366ms)
+ GET /admin/users 200 in 906ms (next.js: 89ms, proxy.ts: 11ms, application-code: 806ms)
+ POST /admin/users 200 in 79ms (next.js: 17ms, proxy.ts: 9ms, application-code: 53ms)
+  └─ ƒ createUser({"email":"pg-ui-user@example.com","name":"PG UI User","password":"PG-ui-first-password-123","...":"1 item not stringified"}) in 28ms src/app/(app)/admin/users/actions.ts
+ GET /login 200 in 376ms (next.js: 312ms, proxy.ts: 5ms, application-code: 59ms)
+ GET /login 200 in 70ms (next.js: 10ms, proxy.ts: 4ms, application-code: 56ms)
+ GET /login 200 in 168ms (next.js: 16ms, proxy.ts: 11ms, application-code: 141ms)
+ POST /api/auth/sign-in/email 200 in 262ms (next.js: 66ms, proxy.ts: 7ms, application-code: 189ms)
+ GET / 200 in 1128ms (next.js: 93ms, proxy.ts: 9ms, application-code: 1026ms)
+ GET / 200 in 533ms (next.js: 49ms, proxy.ts: 26ms, application-code: 458ms)
+ GET /admin/users 200 in 825ms (next.js: 75ms, proxy.ts: 9ms, application-code: 740ms)
+ POST /admin/users 200 in 447ms (next.js: 17ms, proxy.ts: 8ms, application-code: 423ms)
+  └─ ƒ createUser({"email":"pg-ui-user@example.com","name":"PG UI User","password":"PG-ui-first-password-123","...":"1 item not stringified"}) in 197ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 230ms (next.js: 18ms, proxy.ts: 8ms, application-code: 204ms)
+ POST /admin/users 200 in 76ms (next.js: 20ms, proxy.ts: 7ms, application-code: 48ms)
+  └─ ƒ createUser({"email":"pg-ui-user@example.com","name":"PG UI User","password":"PG-ui-first-password-123","...":"1 item not stringified"}) in 22ms src/app/(app)/admin/users/actions.ts
+ POST /admin/users 200 in 517ms (next.js: 36ms, proxy.ts: 30ms, application-code: 451ms)
+  └─ ƒ setRole({"role":"manager","userId":"2rHuEdbOzPUGFMI527Qa6lmCtLBiuxH7"}) in 67ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 447ms (next.js: 20ms, proxy.ts: 8ms, application-code: 420ms)
+ POST /admin/users 200 in 289ms (next.js: 75ms, proxy.ts: 21ms, application-code: 193ms)
+  └─ ƒ resetPassword({"password":"PG-ui-second-password-123","userId":"2rHuEdbOzPUGFMI527Qa6lmCtLBiuxH7"}) in 173ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 237ms (next.js: 16ms, proxy.ts: 8ms, application-code: 214ms)
+ POST /admin/users 200 in 261ms (next.js: 19ms, proxy.ts: 8ms, application-code: 234ms)
+  └─ ƒ setActive({"active":false,"userId":"2rHuEdbOzPUGFMI527Qa6lmCtLBiuxH7"}) in 44ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 269ms (next.js: 18ms, proxy.ts: 8ms, application-code: 243ms)
+ POST /admin/users 200 in 299ms (next.js: 24ms, proxy.ts: 8ms, application-code: 267ms)
+  └─ ƒ setActive({"active":true,"userId":"2rHuEdbOzPUGFMI527Qa6lmCtLBiuxH7"}) in 40ms src/app/(app)/admin/users/actions.ts
+ GET /admin/users 200 in 405ms (next.js: 17ms, proxy.ts: 7ms, application-code: 381ms)
+ POST /admin/users 200 in 164ms (next.js: 52ms, proxy.ts: 21ms, application-code: 91ms)
+  └─ ƒ setRole({"role":"manager","userId":"08MLsrl3VM3eXknzw9uP39c8gRybdXpR"}) in 59ms src/app/(app)/admin/users/actions.ts
+ POST /api/auth/sign-out 415 in 66ms (next.js: 33ms, proxy.ts: 10ms, application-code: 24ms)
+ GET /login 200 in 202ms (next.js: 19ms, proxy.ts: 10ms, application-code: 173ms)
+[2m2026-11-19T23:26:08.991Z[0m [33mWARN[0m [1m[Better Auth]:[0m Invalid password
+ POST /api/auth/sign-in/email 401 in 217ms (next.js: 14ms, proxy.ts: 24ms, application-code: 179ms)
+ GET /login 200 in 106ms (next.js: 14ms, proxy.ts: 6ms, application-code: 86ms)
+ POST /api/auth/sign-in/email 200 in 226ms (next.js: 16ms, proxy.ts: 8ms, application-code: 202ms)
+ GET / 200 in 539ms (next.js: 18ms, proxy.ts: 8ms, application-code: 513ms)
+ GET / 200 in 291ms (next.js: 16ms, proxy.ts: 5ms, application-code: 270ms)
+ POST /api/auth/sign-out 415 in 72ms (next.js: 34ms, proxy.ts: 11ms, application-code: 28ms)
+[?25h

@@ -1,0 +1,125 @@
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:3003
+- Network:       http://192.168.1.40:3003
+- Environments: .env.local
+✓ Ready in 1045ms
+✓ Running next.config.ts took 88ms
+- Cache Components enabled
+- Partial Prefetching enabled
+- Experiments (use with caution):
+  · serverActions
+
+○ Compiling /login ...
+ GET /login 200 in 5.0s (next.js: 4.1s, proxy.ts: 194ms, application-code: 637ms)
+ GET /login 200 in 139ms (next.js: 52ms, proxy.ts: 10ms, application-code: 77ms)
+ GET /login 200 in 92ms (next.js: 11ms, proxy.ts: 6ms, application-code: 76ms)
+⨯ ./src/app/setup/actions.ts
+Error: Reading source code for parsing failed
+An unexpected error happened while trying to read the source code to parse: failed to convert rope into string
+
+Caused by:
+- invalid utf-8 sequence of 1 bytes from index 2069
+
+Import trace:
+  Server Component:
+    ./src/app/setup/actions.ts
+    ./src/app/setup/page.tsx
+
+
+ GET /setup 500 in 963ms (next.js: 660ms, proxy.ts: 11ms, application-code: 292ms)
+[browser] Uncaught Error: ./src/app/setup/actions.ts
+Error: Reading source code for parsing failed
+An unexpected error happened while trying to read the source code to parse: failed to convert rope into string
+
+Caused by:
+- invalid utf-8 sequence of 1 bytes from index 2069
+
+Import trace:
+  Server Component:
+    ./src/app/setup/actions.ts
+    ./src/app/setup/page.tsx
+
+
+[browser] ./src/app/setup/actions.ts
+Error: Reading source code for parsing failed
+An unexpected error happened while trying to read the source code to parse: failed to convert rope into string
+
+Caused by:
+- invalid utf-8 sequence of 1 bytes from index 2069
+
+Import trace:
+  Server Component:
+    ./src/app/setup/actions.ts
+    ./src/app/setup/page.tsx 
+[browser] ./src/app/setup/actions.ts
+Error: Reading source code for parsing failed
+An unexpected error happened while trying to read the source code to parse: failed to convert rope into string
+
+Caused by:
+- invalid utf-8 sequence of 1 bytes from index 2069
+
+Import trace:
+  Server Component:
+    ./src/app/setup/actions.ts
+    ./src/app/setup/page.tsx 
+[browser] ./src/app/setup/actions.ts
+Error: Reading source code for parsing failed
+An unexpected error happened while trying to read the source code to parse: failed to convert rope into string
+
+Caused by:
+- invalid utf-8 sequence of 1 bytes from index 2069
+
+Import trace:
+  Server Component:
+    ./src/app/setup/actions.ts
+    ./src/app/setup/page.tsx 
+✓ Compiled in 2.1s
+ GET /login 200 in 160ms (next.js: 77ms, proxy.ts: 9ms, application-code: 74ms)
+ GET /login 200 in 88ms (next.js: 10ms, proxy.ts: 5ms, application-code: 73ms)
+ GET /setup 200 in 1327ms (next.js: 722ms, proxy.ts: 9ms, application-code: 597ms)
+ POST /setup 200 in 60ms (next.js: 13ms, proxy.ts: 12ms, application-code: 35ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 5ms src/app/setup/actions.ts
+[setup] initial administrator creation failed: Error: Failed query: insert into "audit_logs" ("id", "user_id", "user_email", "action", "entity", "entity_id", "details", "created_at") values (default, $1, $2, $3, $4, $5, $6, default)
+params: zoJnDzkEbs4rGVPdPlEac4sEm5WCpzhH,e2e-admin@example.com,setup.initial_admin,user,zoJnDzkEbs4rGVPdPlEac4sEm5WCpzhH,
+ POST /setup 200 in 414ms (next.js: 13ms, proxy.ts: 8ms, application-code: 394ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 374ms src/app/setup/actions.ts
+✓ Compiled in 2s
+ GET /login 200 in 131ms (next.js: 62ms, proxy.ts: 6ms, application-code: 64ms)
+ GET /login 200 in 74ms (next.js: 9ms, proxy.ts: 5ms, application-code: 59ms)
+ GET /login?next=%2Fweekly 200 in 353ms (next.js: 26ms, proxy.ts: 11ms, application-code: 317ms)
+ GET /setup 200 in 383ms (next.js: 225ms, proxy.ts: 9ms, application-code: 149ms)
+ POST /setup 200 in 47ms (next.js: 16ms, proxy.ts: 8ms, application-code: 23ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 2ms src/app/setup/actions.ts
+ POST /setup 200 in 252ms (next.js: 13ms, proxy.ts: 8ms, application-code: 230ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 211ms src/app/setup/actions.ts
+ GET /setup 200 in 150ms (next.js: 12ms, proxy.ts: 8ms, application-code: 129ms)
+✓ Compiled in 2.1s
+ GET /login 200 in 142ms (next.js: 76ms, proxy.ts: 7ms, application-code: 59ms)
+ GET /login 200 in 87ms (next.js: 11ms, proxy.ts: 5ms, application-code: 70ms)
+ GET /login?next=%2Fweekly 200 in 72ms (next.js: 10ms, proxy.ts: 5ms, application-code: 57ms)
+ GET /setup 200 in 268ms (next.js: 48ms, proxy.ts: 7ms, application-code: 213ms)
+ POST /setup 200 in 60ms (next.js: 17ms, proxy.ts: 10ms, application-code: 33ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 1ms src/app/setup/actions.ts
+ POST /setup 200 in 237ms (next.js: 14ms, proxy.ts: 10ms, application-code: 214ms)
+  └─ ƒ createInitialAdmin({"email":"e2e-admin@example.com","name":"E2E Admin","password":"E2E-admin-password-123","...":"1 item not stringified"}) in 191ms src/app/setup/actions.ts
+ GET /setup 200 in 200ms (next.js: 11ms, proxy.ts: 6ms, application-code: 183ms)
+ GET /login 200 in 163ms (next.js: 13ms, proxy.ts: 8ms, application-code: 141ms)
+ POST /api/auth/sign-in/email 200 in 4.9s (next.js: 4.7s, proxy.ts: 9ms, application-code: 283ms)
+○ Compiling / ...
+ GET / 200 in 8.3s (next.js: 5.7s, proxy.ts: 14ms, application-code: 2.6s)
+ GET / 200 in 429ms (next.js: 116ms, proxy.ts: 44ms, application-code: 269ms)
+ GET /login 200 in 121ms (next.js: 16ms, proxy.ts: 8ms, application-code: 97ms)
+ POST /api/auth/sign-in/email 200 in 291ms (next.js: 77ms, proxy.ts: 8ms, application-code: 206ms)
+ GET / 200 in 383ms (next.js: 15ms, proxy.ts: 12ms, application-code: 356ms)
+ GET / 200 in 424ms (next.js: 33ms, proxy.ts: 15ms, application-code: 377ms)
+ GET /imports 200 in 3.3s (next.js: 2.6s, proxy.ts: 9ms, application-code: 733ms)
+ POST /imports 200 in 117ms (next.js: 71ms, proxy.ts: 6ms, application-code: 40ms)
+  └─ ƒ requestUpload({"contentType":"text/csv","filename":"crm-export.csv","size":281}) in 11ms src/app/(app)/imports/actions.ts
+ PUT /api/storage/local?key=imports%2F2026%2F11%2Fb0774013-b95b-4732-8687-b4430f0edec0.csv&exp=1795127791&sig=CqXRDSg2g3i2-cukLbN2W19HGtBQnR5MIiWyGS7rSJU 200 in 583ms (next.js: 538ms, proxy.ts: 8ms, application-code: 36ms)
+ POST /imports 200 in 92ms (next.js: 17ms, proxy.ts: 9ms, application-code: 65ms)
+  └─ ƒ analyzeUpload({"dataType":"candidate","filename":"crm-export.csv","key":"imports/2026/11/b0774013-b95b-4732-8687-b4430f0edec0.csv","...":"1 item not stringified"}) in 36ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 192ms (next.js: 22ms, proxy.ts: 10ms, application-code: 160ms)
+  └─ ƒ validateImport({"columnMap":{"candidate_name":"Full Name","current_stage":"Status","enquiry_date":"Created On","...":"3 items not stringified"},"dataType":"candidate","dateFormat":"DMY","...":"6 items not stringified"}) in 133ms src/app/(app)/imports/actions.ts
+ POST /imports 200 in 80ms (next.js: 15ms, proxy.ts: 8ms, application-code: 57ms)
+  └─ ƒ getPreviewRows({"batchId":"e48f8972-a4c7-4571-9d91-8023a835a1ae","status":"invalid"}) in 33ms src/app/(app)/imports/actions.ts
+[?25h

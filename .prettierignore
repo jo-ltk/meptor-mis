@@ -1,9 +1,16 @@
+# Dependencies and build output
 node_modules
 .next
 .next-*
 .data
-drizzle
+coverage
+test-results
+playwright-report
+# Lockfiles and generated files
 pnpm-lock.yaml
+next-env.d.ts
+# SQL migrations and Drizzle meta snapshots (generated; formatting would churn history)
+drizzle
+# Static assets and archived historical reports (kept byte-identical)
 public
-artifacts
-outputs
+docs/archive

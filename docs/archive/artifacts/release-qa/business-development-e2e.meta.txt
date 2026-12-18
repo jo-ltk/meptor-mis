@@ -1,0 +1,3 @@
+Command: pnpm exec playwright test --grep 'Business Development'
+Status: CANCELLED; this was a diagnostic attempt, not part of the final suite. The grep omitted the earlier one-time /setup prerequisite, so the admin account did not exist. The full `pnpm test:e2e` suite then ran in its configured order and passed all 9 scenarios.
+Exit code: not captured; the process was interrupted before completion.

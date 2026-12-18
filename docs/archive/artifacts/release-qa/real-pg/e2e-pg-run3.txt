@@ -1,0 +1,16 @@
+$ tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts
+meptor_mis_test prepared: 36 tables, grants applied.
+
+Running 9 tests using 1 worker
+
+  ok 1 [desktop] › e2e\mis.spec.ts:25:1 › signed-out visitors are sent to sign in; APIs refuse (1.9s)
+  ok 2 [desktop] › e2e\mis.spec.ts:34:1 › one-time setup creates the first administrator, then locks itself (3.9s)
+  ok 3 [desktop] › e2e\mis.spec.ts:50:1 › empty database shows a helpful empty state (7.9s)
+  ok 4 [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm (22.2s)
+  ok 5 [desktop] › e2e\mis.spec.ts:102:1 › Viewer role: can read and export, cannot import or administer (enforced on the server) (26.8s)
+  ok 6 [desktop] › e2e\mis.spec.ts:136:1 › AI assistant: floating button, database answers, record and report links (19.9s)
+  ok 7 [desktop] › e2e\mis.spec.ts:197:1 › AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll (6.1s)
+  ok 8 [desktop] › e2e\mis.spec.ts:214:1 › Business Development: no-response closure and quote-to-partial-payment balance (51.1s)
+  ok 9 [desktop] › e2e\mis.spec.ts:295:1 › Business Development Viewer is read-only on the server (6.6s)
+
+  9 passed (2.7m)

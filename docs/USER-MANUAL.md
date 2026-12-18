@@ -33,29 +33,29 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 
 ## 3. The menu, in simple words
 
-| Menu section | Page | What it is for |
-|---|---|---|
-| Overview | Dashboard | A quick summary of recruitment enquiries, conversions, income and targets. |
-| Overview | Weekly MIS | The weekly report for recruitment and Business Development. |
-| Overview | Monthly MIS | The monthly, quarter-to-date and financial-year-to-date report. |
-| Recruitment | Candidate leads | Candidate pipeline, charts, lead list and candidate details. |
-| Recruitment | Employer leads | Employer pipeline, charts, lead list and employer details. |
-| HR Services | Other HR services | Enquiries for payroll, HR consultancy, compliance and other services. |
-| Business Development | BD dashboard | Current BD pipeline and financial summary. |
-| Business Development | Companies | Company directory and company records. |
-| Business Development | Enquiries | Company enquiries, filters and follow-up queues. |
-| Business Development | Quotations | Draft, sent, accepted, rejected and expired quotations. |
-| Business Development | Work orders | Work created from accepted quotations. |
-| Business Development | Invoices | Invoice totals, allocated payments and balances. |
-| Business Development | Payments | Receipts, invoice allocations and payment reversals. |
-| Finance | Income and targets | Recruitment income records, collections, currencies and targets. |
-| Data | Excel imports | Upload and carefully review CRM spreadsheets before saving. |
-| Data | Import history | A list of previous uploads and their results. |
-| Data | Reports and exports | Download reports and the Excel import template. |
-| Administration | User management | Add users, change roles, reset passwords or deactivate users. |
-| Administration | Settings | Manage recruitment stages, sources, currencies and reporting rules. |
-| Administration | Audit logs | Review recorded changes and exports. |
-| Account menu | Account security | Set up authenticator-based two-factor sign-in and recovery codes. |
+| Menu section         | Page                | What it is for                                                             |
+| -------------------- | ------------------- | -------------------------------------------------------------------------- |
+| Overview             | Dashboard           | A quick summary of recruitment enquiries, conversions, income and targets. |
+| Overview             | Weekly MIS          | The weekly report for recruitment and Business Development.                |
+| Overview             | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
+| Recruitment          | Candidate leads     | Candidate pipeline, charts, lead list and candidate details.               |
+| Recruitment          | Employer leads      | Employer pipeline, charts, lead list and employer details.                 |
+| HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
+| Business Development | BD dashboard        | Current BD pipeline and financial summary.                                 |
+| Business Development | Companies           | Company directory and company records.                                     |
+| Business Development | Enquiries           | Company enquiries, filters and follow-up queues.                           |
+| Business Development | Quotations          | Draft, sent, accepted, rejected and expired quotations.                    |
+| Business Development | Work orders         | Work created from accepted quotations.                                     |
+| Business Development | Invoices            | Invoice totals, allocated payments and balances.                           |
+| Business Development | Payments            | Receipts, invoice allocations and payment reversals.                       |
+| Finance              | Income and targets  | Recruitment income records, collections, currencies and targets.           |
+| Data                 | Excel imports       | Upload and carefully review CRM spreadsheets before saving.                |
+| Data                 | Import history      | A list of previous uploads and their results.                              |
+| Data                 | Reports and exports | Download reports and the Excel import template.                            |
+| Administration       | User management     | Add users, change roles, reset passwords or deactivate users.              |
+| Administration       | Settings            | Manage recruitment stages, sources, currencies and reporting rules.        |
+| Administration       | Audit logs          | Review recorded changes and exports.                                       |
+| Account menu         | Account security    | Set up authenticator-based two-factor sign-in and recovery codes.          |
 
 Some pages and buttons are only available to certain roles. This is normal.
 
@@ -72,19 +72,19 @@ It has **one worksheet and only three made-up candidate rows**. The names, phone
 
 The worksheet uses these columns:
 
-| Column | Meaning | Required? |
-|---|---|---|
-| `external_id` | A unique reference from the source system. The sample uses fake IDs. | Recommended |
-| `enquiry_date` | The date the candidate first enquired. | Yes |
-| `candidate_name` | The candidate's name. | Yes |
-| `phone` | A contact phone number. | No |
-| `email` | A contact email. | No |
-| `source` | Where the lead came from, such as Google Ads or Referral. | Yes |
-| `current_stage` | The candidate's current progress in the pipeline. | Yes |
-| `job_role` | The type of job the candidate is looking for. | No |
-| `location` | The candidate's location. | No |
-| `assigned_to` | The person/CRM owner shown in team reports. | No |
-| `notes` | A short note. | No |
+| Column           | Meaning                                                              | Required?   |
+| ---------------- | -------------------------------------------------------------------- | ----------- |
+| `external_id`    | A unique reference from the source system. The sample uses fake IDs. | Recommended |
+| `enquiry_date`   | The date the candidate first enquired.                               | Yes         |
+| `candidate_name` | The candidate's name.                                                | Yes         |
+| `phone`          | A contact phone number.                                              | No          |
+| `email`          | A contact email.                                                     | No          |
+| `source`         | Where the lead came from, such as Google Ads or Referral.            | Yes         |
+| `current_stage`  | The candidate's current progress in the pipeline.                    | Yes         |
+| `job_role`       | The type of job the candidate is looking for.                        | No          |
+| `location`       | The candidate's location.                                            | No          |
+| `assigned_to`    | The person/CRM owner shown in team reports.                          | No          |
+| `notes`          | A short note.                                                        | No          |
 
 ### Try your first import
 
@@ -204,6 +204,19 @@ These pages work like Candidate leads, but their details and pipeline stages are
 Select **Add employer** or **Add HR service** to enter a record by hand. Required fields are marked
 on the form. Select a name in the list to inspect its details and history.
 
+### Vacancies and CV sharing
+
+**Recruitment -> Vacancies** holds one record per employer requirement: title/role, positions,
+location, open or closed, requirement details (skills, experience, salary) and dates. Add or edit
+them there, or open an employer lead to see its vacancies and the CVs it received.
+
+Open a candidate to see **suitable open vacancies** (matched on job role, skills and location —
+a shortlist aid only; nothing is sent automatically) and **CV sharing & interviews**: record each
+CV shared with an employer or a specific vacancy, then update its interview stage, interview date
+and outcome (pending, shortlisted, rejected, selected, joined, withdrawn) as things progress.
+The same candidate can have a different outcome with each employer. The Vacancies page also lists
+suitable candidates for each open vacancy.
+
 ### Recruitment stage names
 
 Default candidate stages are **New Enquiry -> Contacted -> Screening -> Registered -> Suitable for
@@ -264,7 +277,9 @@ being added up across the quarter.
 
 ### Reports and exports
 
-Open **Data -> Reports and exports** to download:
+Open **Data -> Reports and exports** for **business performance analytics** (filter enquiries by
+date range, lead source and stage, with Business Development quotations, invoices and payments for
+the same dates) and to download:
 
 - Weekly and monthly reports as Excel or CSV;
 - candidate, employer and HR-service lead lists;
@@ -363,12 +378,12 @@ settings are distinct from the recruitment settings.
 
 ### Roles
 
-| Role | Plain-language access |
-|---|---|
-| Administrator | Full access, including users, settings and audit logs. |
-| MIS Manager | Recruitment imports/reports/targets and most BD management/finance tasks. |
-| Employee | Assigned BD enquiries and related permitted work; no recruitment reports by default. |
-| Viewer | Read-only dashboards, reports and BD pages. |
+| Role          | Plain-language access                                                                |
+| ------------- | ------------------------------------------------------------------------------------ |
+| Administrator | Full access, including users, settings and audit logs.                               |
+| MIS Manager   | Recruitment imports/reports/targets and most BD management/finance tasks.            |
+| Employee      | Assigned BD enquiries and related permitted work; no recruitment reports by default. |
+| Viewer        | Read-only dashboards, reports and BD pages.                                          |
 
 Access to specific data can still depend on assignment. Ask an administrator if you need a feature
 that your current role does not show.
@@ -424,18 +439,18 @@ important changes. The page shows the latest 2,000 entries.
 
 ## 12. Common problems
 
-| What you see | What to try |
-|---|---|
-| A page says there is no data | Check the date range. Confirm the file was saved, not merely checked. |
-| A stage or source is flagged as unknown | Ask an authorized user to map it to the correct MIS value. |
-| Rows appear as updates | Check the record IDs and compare old/new values before saving. |
-| A possible duplicate appears | Open the existing lead/company and decide whether it is truly a different record. |
-| Dates look wrong | Re-upload and select the correct date format. Do not rely on the app to guess. |
-| A target does not show | Check its period, income type, currency and the selected date range. |
-| A payment is not reducing an invoice balance | Check that it is allocated to that invoice in the same currency. |
-| A menu item is missing | Your role may not have permission. Ask an administrator. |
-| A password-reset email does not arrive | Check the correct inbox and spam folder; otherwise ask an administrator to reset it. |
-| You are unsure whether a change is safe | Do not confirm it yet. Ask an administrator to review the import or financial action. |
+| What you see                                 | What to try                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| A page says there is no data                 | Check the date range. Confirm the file was saved, not merely checked.                 |
+| A stage or source is flagged as unknown      | Ask an authorized user to map it to the correct MIS value.                            |
+| Rows appear as updates                       | Check the record IDs and compare old/new values before saving.                        |
+| A possible duplicate appears                 | Open the existing lead/company and decide whether it is truly a different record.     |
+| Dates look wrong                             | Re-upload and select the correct date format. Do not rely on the app to guess.        |
+| A target does not show                       | Check its period, income type, currency and the selected date range.                  |
+| A payment is not reducing an invoice balance | Check that it is allocated to that invoice in the same currency.                      |
+| A menu item is missing                       | Your role may not have permission. Ask an administrator.                              |
+| A password-reset email does not arrive       | Check the correct inbox and spam folder; otherwise ask an administrator to reset it.  |
+| You are unsure whether a change is safe      | Do not confirm it yet. Ask an administrator to review the import or financial action. |
 
 ## 13. Small glossary
 
@@ -455,11 +470,11 @@ important changes. The page shows the latest 2,000 entries.
 An **environment** is a separate copy of the app and its data. A record created in one environment
 does not automatically appear in another.
 
-| Environment | Address | What it is for |
-|---|---|---|
-| Production | [meptor-mis.vercel.app](https://meptor-mis.vercel.app) | The live system. Treat every saved import and financial record as real. Do not use it to practice. |
-| Local development | `http://localhost:3000` | A developer's separate, usually empty copy. |
-| Local demo | `http://localhost:3001` | A separate copy filled with a much larger set of synthetic examples. It is not needed for the three-row workbook exercise. |
+| Environment       | Address                                                | What it is for                                                                                                             |
+| ----------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Production        | [meptor-mis.vercel.app](https://meptor-mis.vercel.app) | The live system. Treat every saved import and financial record as real. Do not use it to practice.                         |
+| Local development | `http://localhost:3000`                                | A developer's separate, usually empty copy.                                                                                |
+| Local demo        | `http://localhost:3001`                                | A separate copy filled with a much larger set of synthetic examples. It is not needed for the three-row workbook exercise. |
 
 The local addresses work only when a developer has started those local environments. Ask your
 administrator which training environment is available before importing the practice file.

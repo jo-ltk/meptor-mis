@@ -1,6 +1,6 @@
 # Production deployment checklist (simple English)
 
-**Current release status (21 Nov 2026): NOT READY FOR PRODUCTION CUTOVER.** This checklist contains historical observations below; their live values were not re-verified during the latest local-only work. The authoritative current local results and outstanding gates are in `artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md`. Do each step in order and tick only after recording evidence. Deployment details are in `docs/DEPLOYMENT.md`; backups are in `docs/BACKUP_RESTORE.md`.
+**Current release status (21 Nov 2026): NOT READY FOR PRODUCTION CUTOVER.** This checklist contains historical observations below; their live values were not re-verified during the latest local-only work. The authoritative current local results and outstanding gates are in `docs/archive/artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md`. Do each step in order and tick only after recording evidence. Deployment details are in `docs/DEPLOYMENT.md`; backups are in `docs/BACKUP_RESTORE.md`.
 
 **Current gate summary:**
 
@@ -85,7 +85,7 @@ Words used here: **role** = a database login with limited rights. **Pooler** = S
 - Every quarter: restore drill. Every 90 days: rotate the database passwords and the service-role key (update Vercel, redeploy).
   Rotating `BETTER_AUTH_SECRET` signs everyone out.
 
-## Revalidation � 21 November 2026
+## Revalidation — 21 November 2026
 
 This addendum supersedes prior pending-feature status above. Locally implemented slices include recruitment CRUD, resumable chunk imports, admin-only demo record separation, token expiry, MFA flows, and dry-run-only storage inventory. Latest checks: typecheck PASS; lint PASS with 0 warnings; unit tests 167/167 PASS; PostgreSQL tests 63/63 PASS; standard E2E is in progress; full PostgreSQL browser suite is queued after an audit-RLS defect was fixed (targeted CRUD test: 2/2 PASS); `pnpm audit --prod` reports no known vulnerabilities; build PASS (42 routes).
 
@@ -115,13 +115,13 @@ The prior checklist entries describing recruitment RLS as absent are superseded 
 Before production release, an operator must generate and store a strong server-only `DATABASE_IDENTITY_HMAC_KEY`, choose the matching key ID, apply additive migrations with the migrator, provision the identical key bytes in `public.identity_verification_keys` as owner, reapply the grants script, and confirm runtime access is denied to the key table on a disposable copy. Deploy code only after database and secret configuration agree. Production was not migrated or modified here; release is not approved. No ownership was inferred from existing free-text assignment fields.
 ## Final remaining-issues gate - 21 November 2026
 
-Local verification is complete: build, typecheck, lint, dependency audit, 174 unit tests, 71 restricted PostgreSQL tests, 12 standard browser tests and 32 PostgreSQL browser tests passed. Production remains NOT READY until an approved operator completes the staging and production-only actions in `artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md`. In particular, test migration 0013 and matching identity secret provisioning on an isolated copy, verify restricted roles, and execute an isolated private-storage backup/restore drill before scheduling a maintenance window. No production changes were made during this work.
+Local verification is complete: build, typecheck, lint, dependency audit, 174 unit tests, 71 restricted PostgreSQL tests, 12 standard browser tests and 32 PostgreSQL browser tests passed. Production remains NOT READY until an approved operator completes the staging and production-only actions in `docs/archive/artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md`. In particular, test migration 0013 and matching identity secret provisioning on an isolated copy, verify restricted roles, and execute an isolated private-storage backup/restore drill before scheduling a maintenance window. No production changes were made during this work.
 ## Current staging disposition — 21 November 2026
 
-`artifacts/release-qa/STAGING_RELEASE_READINESS.md` is the current handoff for this branch and supersedes older checklist statements about migration 0013, MFA, and prior production observations. Current branch local gates are recorded in that report. Staging-only migration/key/RLS checks, live private storage restore, MFA, CSP/integration, operational and interactive workflow checks are **BLOCKED** because no staging access was supplied. Production remains untouched and is not approved for release. Never substitute production credentials.
+`docs/archive/artifacts/release-qa/STAGING_RELEASE_READINESS.md` is the current handoff for this branch and supersedes older checklist statements about migration 0013, MFA, and prior production observations. Current branch local gates are recorded in that report. Staging-only migration/key/RLS checks, live private storage restore, MFA, CSP/integration, operational and interactive workflow checks are **BLOCKED** because no staging access was supplied. Production remains untouched and is not approved for release. Never substitute production credentials.
 ## Staging blocker revalidation - 21 November 2026
 
-The source/destination bucket restore contract and staging Playwright target guard are now fixed locally and covered by regression tests. Local isolated gates passed: typecheck, lint, unit 187/187, PostgreSQL 71/71, browser 12/12, PostgreSQL browser 32/32, focused storage/staging URL 22/22, audit, and build. No staging service was available, so no remote migration, signing-key provisioning, grant/RLS, storage, MFA, CSP/integration, monitoring, pool/load, or hosted workflow check passed. Release status remains BLOCKED until staging evidence and full working-tree owner review are complete. See `artifacts/release-qa/STAGING_RELEASE_READINESS.md`; never substitute production credentials or inspect/touch the search key.
+The source/destination bucket restore contract and staging Playwright target guard are now fixed locally and covered by regression tests. Local isolated gates passed: typecheck, lint, unit 187/187, PostgreSQL 71/71, browser 12/12, PostgreSQL browser 32/32, focused storage/staging URL 22/22, audit, and build. No staging service was available, so no remote migration, signing-key provisioning, grant/RLS, storage, MFA, CSP/integration, monitoring, pool/load, or hosted workflow check passed. Release status remains BLOCKED until staging evidence and full working-tree owner review are complete. See `docs/archive/artifacts/release-qa/STAGING_RELEASE_READINESS.md`; never substitute production credentials or inspect/touch the search key.
 
 ## Release candidate: exact external approvals (7 Dec 2026)
 

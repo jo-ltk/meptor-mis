@@ -1,0 +1,79 @@
+$ tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts
+meptor_mis_test prepared: 36 tables, grants applied.
+
+Running 28 tests using 1 worker
+
+  ok  1 [desktop] › e2e\mis.spec.ts:25:1 › signed-out visitors are sent to sign in; APIs refuse (2.3s)
+  ok  2 [desktop] › e2e\mis.spec.ts:34:1 › one-time setup creates the first administrator, then locks itself (4.3s)
+  ok  3 [desktop] › e2e\mis.spec.ts:50:1 › empty database shows a helpful empty state (7.6s)
+  ok  4 [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm (18.1s)
+  ok  5 [desktop] › e2e\mis.spec.ts:102:1 › Viewer role: can read and export, cannot import or administer (enforced on the server) (21.0s)
+  ok  6 [desktop] › e2e\mis.spec.ts:136:1 › AI assistant: floating button, database answers, record and report links (15.9s)
+  ok  7 [desktop] › e2e\mis.spec.ts:197:1 › AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll (6.8s)
+  ok  8 [desktop] › e2e\mis.spec.ts:214:1 › Business Development: no-response closure and quote-to-partial-payment balance (37.3s)
+  ok  9 [desktop] › e2e\mis.spec.ts:295:1 › Business Development Viewer is read-only on the server (5.8s)
+  ok 10 [desktop] › e2e\pg-auth-roles.spec.ts:63:1 › PostgreSQL roles: app, auth and migrator connect as intended and the app/auth roles are restricted (267ms)
+  ok 11 [desktop] › e2e\pg-auth-roles.spec.ts:82:1 › first administrator via /setup works once, is audited, and the page then locks (1.8s)
+[WebServer] 2026-11-19T23:09:04.203Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-19T23:09:05.153Z WARN [Better Auth]: User not found
+[WebServer] 2026-11-19T23:09:05.366Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-19T23:09:05.540Z WARN [Better Auth]: User not found
+  ok 12 [desktop] › e2e\pg-auth-roles.spec.ts:96:1 › invalid credentials are rejected without a session and without revealing which part was wrong (3.3s)
+  ok 13 [desktop] › e2e\pg-auth-roles.spec.ts:121:1 › login creates a session; cookie is HttpOnly; session survives refresh; user lookup is correct (9.4s)
+  ok 14 [desktop] › e2e\pg-auth-roles.spec.ts:153:1 › session expiry: an expired session is refused; a deleted session is refused (12.5s)
+  ok 15 [desktop] › e2e\pg-auth-roles.spec.ts:170:1 › logout destroys the session server-side; the old cookie cannot be replayed (8.5s)
+  ok 16 [desktop] › e2e\pg-auth-roles.spec.ts:192:1 › password and session data are protected in the database (18ms)
+  ok 17 [desktop] › e2e\pg-auth-roles.spec.ts:203:1 › admin creates manager, two employees and a user to ban (real create-user + User management page) (6.5s)
+  ok 18 [desktop] › e2e\pg-auth-roles.spec.ts:223:1 › banned user: cannot sign in, and an already-open session stops working (13.1s)
+  ok 19 [desktop] › e2e\pg-auth-roles.spec.ts:254:1 › a non-admin cannot use administrator auth endpoints (4.3s)
+  ok 20 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - admin: page access, API routes (1.2m)
+  ok 21 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - manager: page access, API routes (1.1m)
+  ok 22 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - employee: page access, API routes (42.3s)
+  ok 23 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - viewer: page access, API routes (1.1m)
+  x  24 [desktop] › e2e\pg-auth-roles.spec.ts:342:1 › employee sees only assigned Business Development records (UI and direct URLs); viewer/manager see all (49.6s)
+  -  25 [desktop] › e2e\pg-auth-roles.spec.ts:421:1 › legacy modules as Manager: employers, HR services, income, targets, import history, rejected rows, reports
+  -  26 [desktop] › e2e\pg-auth-roles.spec.ts:489:1 › legacy modules: viewer reads reports, cannot import/target; employee cannot reach any recruitment page
+  -  27 [desktop] › e2e\pg-auth-roles.spec.ts:507:1 › legacy tables rely on application-level permissions: meptor_app can read them without a user context (documented limitation)
+  -  28 [desktop] › e2e\pg-auth-roles.spec.ts:516:1 › financial append-only protection holds through the real role
+
+
+  1) [desktop] › e2e\pg-auth-roles.spec.ts:342:1 › employee sees only assigned Business Development records (UI and direct URLs); viewer/manager see all 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Follow-up Required').first()
+    Expected: visible
+    Timeout: 30000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Follow-up Required').first() with timeout 30000ms
+      - waiting for getByText('Follow-up Required').first()
+
+
+      386 |     await page.getByLabel("Outcome").selectOption({ label: "Interested" })
+      387 |     await page.getByRole("button", { name: "Save follow-up" }).click()
+    > 388 |     await expect(page.getByText("Follow-up Required").first()).toBeVisible()
+          |                                                                ^
+      389 |     await logoutViaApi(page)
+      390 |   }
+      391 |   // Database-level check: as meptor_app with NO user context nothing of BD is visible.
+        at D:\works\IT\meptor\Meptor MIS\e2e\pg-auth-roles.spec.ts:388:64
+
+    Error Context: test-results\pg-auth-roles-employee-see-a4ff4-URLs-viewer-manager-see-all-desktop\error-context.md
+
+    Error Context: test-results\pg-auth-roles-employee-see-a4ff4-URLs-viewer-manager-see-all-desktop\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\pg-auth-roles-employee-see-a4ff4-URLs-viewer-manager-see-all-desktop\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results\pg-auth-roles-employee-see-a4ff4-URLs-viewer-manager-see-all-desktop\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [desktop] › e2e\pg-auth-roles.spec.ts:342:1 › employee sees only assigned Business Development records (UI and direct URLs); viewer/manager see all 
+  4 did not run
+  23 passed (8.2m)
+[ELIFECYCLE] Command failed with exit code 1.

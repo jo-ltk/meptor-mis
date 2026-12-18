@@ -1,0 +1,87 @@
+$ tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts
+meptor_mis_test prepared: 36 tables, grants applied.
+
+Running 9 tests using 1 worker
+
+  ok 1 [desktop] › e2e\mis.spec.ts:25:1 › signed-out visitors are sent to sign in; APIs refuse (1.9s)
+  ok 2 [desktop] › e2e\mis.spec.ts:34:1 › one-time setup creates the first administrator, then locks itself (3.9s)
+  ok 3 [desktop] › e2e\mis.spec.ts:50:1 › empty database shows a helpful empty state (7.9s)
+[WebServer] Error: Failed query: insert into "audit_logs" ("id", "user_id", "user_email", "action", "entity", "entity_id", "details", "created_at") values (default, $1, $2, $3, $4, $5, $6, default)
+[WebServer] params: 1VeEqYvSdjvD39zxYJUiG5OCawYCHt7v,e2e-admin@example.com,import.commit,import_batch,87aa383e-8364-48fa-ae7f-eb186232f863,{"dataType":"candidate","file":"crm-export.csv","inserted":3,"updated":0,"unchanged":0,"skipped":0,"rejected":1}
+[WebServer]     at async audit (src\lib\audit.ts:24:5)
+[WebServer]     at async (src\lib\imports\service.ts:462:7)
+[WebServer]     at async commitBatch (src\lib\imports\service.ts:438:12)
+[WebServer]     at async (src\app\(app)\imports\actions.ts:282:19)
+[WebServer]     at async runAction (src\lib\api.ts:29:30)
+[WebServer]   22 |   }
+[WebServer]   23 |   if (db) {
+[WebServer] > 24 |     await db.insert(auditLogs).values(row)
+[WebServer]      |     ^
+[WebServer]   25 |   } else if (row.userId) {
+[WebServer]   26 |     await withUserContext(row.userId, (tx) => tx.insert(auditLogs).values(row))
+[WebServer]   27 |   } else { {
+[WebServer]   query: 'insert into "audit_logs" ("id", "user_id", "user_email", "action", "entity", "entity_id", "details", "created_at") values (default, $1, $2, $3, $4, $5, $6, default)',
+[WebServer]   params: [
+[WebServer]     '1VeEqYvSdjvD39zxYJUiG5OCawYCHt7v',
+[WebServer]     'e2e-admin@example.com',
+[WebServer]     'import.commit',
+[WebServer]     'import_batch',
+[WebServer]     '87aa383e-8364-48fa-ae7f-eb186232f863',
+[WebServer]     '{"dataType":"candidate","file":"crm-export.csv","inserted":3,"updated":0,"unchanged":0,"skipped":0,"rejected":1}'
+[WebServer]   ],
+[WebServer]   [cause]: Error [PostgresError]: new row violates row-level security policy for table "audit_logs"
+[WebServer]       at ignore-listed frames {
+[WebServer]     severity_local: 'ERROR',
+[WebServer]     severity: 'ERROR',
+[WebServer]     code: '42501',
+[WebServer]     file: 'execMain.c',
+[WebServer]     line: '2362',
+[WebServer]     routine: 'ExecWithCheckOptions'
+[WebServer]   }
+[WebServer] }
+  x  4 [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm (43.9s)
+  -  5 [desktop] › e2e\mis.spec.ts:102:1 › Viewer role: can read and export, cannot import or administer (enforced on the server)
+  -  6 [desktop] › e2e\mis.spec.ts:136:1 › AI assistant: floating button, database answers, record and report links
+  -  7 [desktop] › e2e\mis.spec.ts:197:1 › AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll
+  -  8 [desktop] › e2e\mis.spec.ts:214:1 › Business Development: no-response closure and quote-to-partial-payment balance
+  -  9 [desktop] › e2e\mis.spec.ts:295:1 › Business Development Viewer is read-only on the server
+
+
+  1) [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Import saved', { exact: true })
+    Expected: visible
+    Timeout: 30000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Import saved', { exact: true }) with timeout 30000ms
+      - waiting for getByText('Import saved', { exact: true })
+
+
+      89 |   await expect(page.getByText("3 new records will be added.")).toBeVisible()
+      90 |   await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
+    > 91 |   await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
+         |                                                                 ^
+      92 |
+      93 |   await page.goto("/candidates?period=last_12_months")
+      94 |   await expect(page.getByText("Asha (E2E)")).toBeVisible()
+        at D:\works\IT\meptor\Meptor MIS\e2e\mis.spec.ts:91:65
+
+    Error Context: test-results\mis-Excel-CSV-import-uploa-8411b-nknown-stage-review-confirm-desktop\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\mis-Excel-CSV-import-uploa-8411b-nknown-stage-review-confirm-desktop\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results\mis-Excel-CSV-import-uploa-8411b-nknown-stage-review-confirm-desktop\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm 
+  5 did not run
+  3 passed (1.2m)
+[ELIFECYCLE] Command failed with exit code 1.
