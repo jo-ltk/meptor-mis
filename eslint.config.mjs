@@ -33,8 +33,6 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // Project additions: demo build output, local databases/uploads, generated migrations.
-    // Vendored liquid-glass engine (bilalgursen/liquid-glass, MIT): copied verbatim, never edited.
-    "src/components/liquid-glass/**",
     ".next-demo/**",
     ".next-e2e/**",
     ".next-*/**",
