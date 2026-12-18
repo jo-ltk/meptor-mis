@@ -611,7 +611,10 @@ export function LeadsTable({
                     })
                     if (!reason) return
                     setArchiving(true)
-                    const r = await archiveLead({ id: detail.lead.id, reason })
+                    const r = await archiveLead({ id: detail.lead.id, reason }).catch(() => ({
+                      ok: false as const,
+                      error: "Archiving failed. Check your connection and try again.",
+                    }))
                     setArchiving(false)
                     if (r.ok) {
                       forgetLead(detail.lead.id)

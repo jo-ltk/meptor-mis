@@ -16,9 +16,15 @@ import {
   createSubscription,
   cancelSubscription,
   getSubscriptionStatus,
-  type CreateSubscriptionInput,
 } from "@/lib/billing"
 import { safeErrorFacts } from "@/lib/api"
+import { z } from "zod"
+
+const postBodySchema = z.object({
+  action: z.literal("cancel").optional(),
+  planCode: z.string().trim().min(1).max(64).optional(),
+  cancelAtPeriodEnd: z.boolean().optional(),
+})
 
 export async function GET() {
   try {
@@ -30,6 +36,9 @@ export async function GET() {
     const membership = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
     if (!membership) {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
+    }
+    if (!canOrg(membership.role, "org:members:manage")) {
+      return NextResponse.json({ error: "Only organisation owners and admins can view billing." }, { status: 403 })
     }
 
     const { subscription, status } = await withOrganisationContext(user.id, membership.organisationId, async () => ({
@@ -56,7 +65,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
     }
 
-    const body = (await request.json()) as CreateSubscriptionInput & { action?: "cancel"; cancelAtPeriodEnd?: boolean }
+    const parsed = postBodySchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 })
+    }
+    const body = parsed.data
 
     // Owners and admins only for billing changes (P9-RBAC-BILLING-001); organisationId comes from server-side membership, not caller input.
     if (!canOrg(membership.role, "org:members:manage")) {
@@ -77,16 +90,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true })
     }
 
-    // Create subscription
+    if (!body.planCode) {
+      return NextResponse.json({ error: "planCode is required." }, { status: 400 })
+    }
+    // Trial length comes from the plan server-side, never from the caller.
     const subscription = await createSubscription({
       organisationId: membership.organisationId,
       planCode: body.planCode,
-      trialDays: body.trialDays,
     })
 
     return NextResponse.json({ subscription }, { status: 201 })
   } catch (error) {
     console.error("Failed to manage subscription:", safeErrorFacts(error))
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to manage subscription" }, { status: 500 })
+    return NextResponse.json({ error: "Failed to manage subscription" }, { status: 500 })
   }
 }

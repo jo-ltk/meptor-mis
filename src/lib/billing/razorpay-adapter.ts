@@ -99,7 +99,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
         status: "pending",
       }
     } catch (error) {
-      console.error("Razorpay checkout session creation failed:", error)
+      console.error("Razorpay checkout session creation failed:", error instanceof Error ? error.name : "UnknownError")
       throw new Error("Failed to create Razorpay checkout session")
     }
   }
@@ -142,7 +142,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
         trialEnd: subscription.start_at ? new Date(subscription.start_at * 1000) : undefined,
       }
     } catch (error) {
-      console.error("Razorpay subscription creation failed:", error)
+      console.error("Razorpay subscription creation failed:", error instanceof Error ? error.name : "UnknownError")
       throw new Error("Failed to create Razorpay subscription")
     }
   }
@@ -167,7 +167,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
         trialEnd: subscription.start_at ? new Date(subscription.start_at * 1000) : undefined,
       }
     } catch (error) {
-      console.error("Razorpay subscription fetch failed:", error)
+      console.error("Razorpay subscription fetch failed:", error instanceof Error ? error.name : "UnknownError")
       return null
     }
   }
@@ -185,7 +185,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
         await razorpay.subscriptions.cancel(input.providerSubscriptionId)
       }
     } catch (error) {
-      console.error("Razorpay subscription cancellation failed:", error)
+      console.error("Razorpay subscription cancellation failed:", error instanceof Error ? error.name : "UnknownError")
       throw new Error("Failed to cancel Razorpay subscription")
     }
   }
@@ -214,7 +214,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
         isValid: true,
       }
     } catch (error) {
-      console.error("Razorpay webhook processing failed:", error)
+      console.error("Razorpay webhook processing failed:", error instanceof Error ? error.name : "UnknownError")
       return {
         eventType: "error",
         eventId: "",
@@ -238,7 +238,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
       // Use constant-time comparison to prevent timing attacks
       return crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(signature))
     } catch (error) {
-      console.error("Razorpay webhook signature verification failed:", error)
+      console.error("Razorpay webhook signature verification failed:", error instanceof Error ? error.name : "UnknownError")
       return false
     }
   }

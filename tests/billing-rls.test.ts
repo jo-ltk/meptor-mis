@@ -120,7 +120,8 @@ describe("webhook event deduplication (unit, fake DB)", () => {
     expect(execute).toHaveBeenCalledTimes(2)
     expect(sqlText(execute, 1)).toContain("app_webhook_mark_event")
     expect(sqlText(execute, 1)).toContain("failed")
-    expect(sqlText(execute, 1)).toContain("Invalid captured payment amount")
+    expect(sqlText(execute, 1)).not.toContain("Invalid captured payment amount") // raw error text is never persisted
+    expect(sqlText(execute, 1)).toContain("Error")
   })
 })
 

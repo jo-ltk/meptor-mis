@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import type { LeadType, Platform } from "@/lib/domain"
+import type { LeadType } from "@/lib/domain"
 import type { MisEngine } from "@/lib/reporting/engine"
 import { dashboardSummary, platformSummary, incomeSummary } from "@/lib/reporting/reports"
 import { loadEngine } from "@/lib/reporting/load"
@@ -32,7 +32,6 @@ const PREV_RANGE = { from: "2026-10-02", to: "2026-10-31" } // same length as RA
 // dateRange must cover both the current range and the previous range (reports compare period vs previous)
 const DATE_RANGE = { from: PREV_RANGE.from, to: RANGE.to }
 const TYPES: LeadType[] = ["candidate", "employer", "hr_service"]
-const PLATFORMS: Platform[] = ["google", "meta", "other"]
 
 let client: PGlite
 let db: Db
@@ -230,7 +229,9 @@ const plain = (v: unknown) => JSON.parse(JSON.stringify(v))
 /** Period-safe dashboard figures (excludes snapshot-only data that needs all leads). */
 function periodSafeFigures(m: MisEngine, prevRange: { from: string; to: string }) {
   const d = dashboardSummary(m, RANGE)
-  const { hasData, basis, ...rest } = d // hasData and basis counts may differ with scoped leads; basis string is identical so user-facing note is unchanged
+  const rest = { ...d } as Record<string, unknown>
+  delete rest.hasData // may differ with scoped leads
+  delete rest.basis // basis string is identical, so user-facing note is unchanged
   return {
     dashboard: rest,
     platformTotal: platformSummary(m, RANGE, prevRange).total,

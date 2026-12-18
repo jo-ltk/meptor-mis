@@ -163,6 +163,23 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     vacancyId = vacancy.id
   }
   await requireLead(db, organisationId, employerLeadId!, "employer")
+  const [existing] = await db
+    .select({ id: s.candidateSubmissions.id, sharedDate: s.candidateSubmissions.sharedDate })
+    .from(s.candidateSubmissions)
+    .where(
+      and(
+        eq(s.candidateSubmissions.organisationId, organisationId),
+        eq(s.candidateSubmissions.candidateLeadId, p.candidateLeadId),
+        vacancyId
+          ? eq(s.candidateSubmissions.vacancyId, vacancyId)
+          : and(eq(s.candidateSubmissions.employerLeadId, employerLeadId!), isNull(s.candidateSubmissions.vacancyId)),
+      ),
+    )
+    .limit(1)
+  if (existing)
+    throw new BusinessRuleError(
+      `This candidate's CV was already shared with this ${vacancyId ? "vacancy" : "employer"} on ${existing.sharedDate}. Update that record instead of adding a duplicate.`,
+    )
   const [row] = await db
     .insert(s.candidateSubmissions)
     .values({

@@ -8,6 +8,7 @@ import { z } from "zod"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { OnboardingStateError } from "@/lib/onboarding/service"
 import type { Tx } from "@/db"
+import { RateLimitedError } from "@/lib/rate-limit"
 
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
@@ -16,7 +17,8 @@ export function friendlyError(e: unknown): string {
     e instanceof ImportError ||
     e instanceof FileRejectedError ||
     e instanceof BusinessRuleError ||
-    e instanceof OnboardingStateError
+    e instanceof OnboardingStateError ||
+    e instanceof RateLimitedError
   )
     return e.message
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check the form values and try again."
@@ -54,7 +56,9 @@ export function safeErrorFacts(e: unknown): Record<string, string> {
 
 export function apiError(e: unknown) {
   const status =
-    (e as { name?: string } | null)?.name === "SessionEndedError"
+    e instanceof RateLimitedError
+      ? 429
+      : (e as { name?: string } | null)?.name === "SessionEndedError"
       ? 401
       : e instanceof PermissionError
         ? 403

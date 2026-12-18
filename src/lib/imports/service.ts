@@ -715,7 +715,7 @@ export async function commitBatch(db: Db, o: CommitOptions) {
   } catch (e) {
     await db
       .update(s.importBatches)
-      .set({ errorMessage: e instanceof Error ? e.message.slice(0, 1000) : "Chunk failed; retry to resume." })
+      .set({ errorMessage: e instanceof ImportError ? e.message.slice(0, 1000) : "Chunk failed; retry to resume." }) // never persist raw DB errors (may embed imported PII)
       .where(and(eq(s.importBatches.id, o.batchId), eq(s.importBatches.status, "committing")))
       .catch(() => {})
     throw e
