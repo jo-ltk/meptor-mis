@@ -125,9 +125,9 @@ export async function POST(req: Request) {
     return Response.json(payload, { headers: { "Cache-Control": "no-store" } })
   } catch (e) {
     if (req.signal.aborted) return json(499, "Cancelled.")
-    if (e instanceof CvAiReplyError) {
+    if (e instanceof CvAiReplyError || (e instanceof OpenRouterError && e.kind === "bad_response")) {
       console.warn("[cv-autofill] AI reply failed validation")
-      return json(502, `The AI reply could not be used. Please try again. ${BY_HAND}`)
+      return json(502, `The AI gave an empty or unusable reply. Please try again in a moment. ${BY_HAND}`)
     }
     if (e instanceof OpenRouterError) {
       console.warn(`[cv-autofill] AI request failed (${e.kind}${e.status ? ` ${e.status}` : ""})`)

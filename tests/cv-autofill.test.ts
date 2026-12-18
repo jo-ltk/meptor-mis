@@ -6,13 +6,17 @@
 import { crc32, deflateRawSync } from "node:zlib"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const ai = vi.hoisted(() => ({ reply: "", error: null as Error | null, calls: [] as unknown[] }))
+const ai = vi.hoisted(() => ({ reply: "", error: null as Error | null, calls: [] as unknown[], opts: [] as Record<string, unknown>[], replies: [] as (string | Error)[] }))
 vi.mock("@/lib/assistant/openrouter", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistant/openrouter")>()
   return {
     ...real,
-    complete: vi.fn(async (messages: unknown) => {
+    complete: vi.fn(async (messages: unknown, opts: Record<string, unknown> = {}) => {
       ai.calls.push(messages)
+      ai.opts.push(opts)
+      const next = ai.replies.shift()
+      if (next instanceof Error) throw next
+      if (next !== undefined) return { text: next, model: "test/model:free" }
       if (ai.error) throw ai.error
       return { text: ai.reply, model: "test/model:free" }
     }),
@@ -60,8 +64,9 @@ vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
 })
 
 import { CvAiOutputSchema, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
-import { CvFileError, detectCvKind, extractCvText, normaliseCvText, readDocxText, readPdfText, wordXmlToText } from "@/lib/cv-autofill/extract-text"
-import { CvAiReplyError, extractCandidateFields } from "@/lib/cv-autofill/service"
+import { CvFileError, detectCvKind, extractCvText, normaliseCvText, readDocxText, readPdfText } from "@/lib/cv-autofill/extract-text"
+import { CvAiReplyError, cvModels, extractCandidateFields } from "@/lib/cv-autofill/service"
+import { OpenRouterError } from "@/lib/assistant/openrouter"
 import { POST } from "@/app/api/candidates/extract-cv/route"
 
 // ── fixtures ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -111,10 +116,11 @@ const para = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t
 const docXml = (...paras: string[]) =>
   `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras.map(para).join("")}</w:body></w:document>`
 
-function docx(body: string[], header?: string[]) {
+/** A minimal but well-formed DOCX (content types + package relationship + body), as Word writes it. */
+function docx(body: string[]) {
   return zip({
-    "[Content_Types].xml": "<Types/>",
-    ...(header ? { "word/header1.xml": docXml(...header) } : {}),
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
     "word/document.xml": docXml(...body),
   })
 }
@@ -203,27 +209,22 @@ describe("detectCvKind (magic bytes, not the name)", () => {
 // ── text extraction ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("DOCX text", () => {
-  it("reads headers first, then the body, with entities decoded", () => {
-    const text = readDocxText(docx(["Staff Nurse &amp; Educator", "Kochi"], ["Priya Nair", "priya.nair@example.com"]))
-    expect(text.indexOf("Priya Nair")).toBeLessThan(text.indexOf("Staff Nurse & Educator"))
+  it("reads the body text with mammoth, entities decoded", async () => {
+    const text = await readDocxText(docx(["Priya Nair", "Staff Nurse &amp; Educator", "priya.nair@example.com"]))
+    expect(text).toContain("Priya Nair")
+    expect(text).toContain("Staff Nurse & Educator")
     expect(text).toContain("priya.nair@example.com")
-    expect(text).toContain("Kochi")
   })
 
-  it("drops field codes and keeps tabs / line breaks", () => {
-    const xml = `<w:p><w:r><w:instrText>HYPERLINK "mailto:x@y.z"</w:instrText><w:t>Mail</w:t><w:tab/><w:t>A</w:t><w:br/><w:t>B&#8211;C</w:t></w:r></w:p>`
-    expect(wordXmlToText(xml)).toBe("Mail\tA\nB–C\n")
+  it("refuses a ZIP that is not a Word document, and a damaged one", async () => {
+    await expect(readDocxText(zip({ "xl/workbook.xml": "<workbook/>" }))).rejects.toThrow(/not a readable Word document/)
+    await expect(readDocxText(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]))).rejects.toThrow(/damaged/)
   })
 
-  it("refuses a ZIP that is not a Word document, and a damaged one", () => {
-    expect(() => readDocxText(zip({ "xl/workbook.xml": "<workbook/>" }))).toThrow(/not a Word document/)
-    expect(() => readDocxText(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]))).toThrow(/damaged/)
-  })
-
-  it("stops a zip bomb at the unpacked-size cap", () => {
+  it("stops a zip bomb before mammoth unzips it", async () => {
     const bomb = zip({ "word/document.xml": Buffer.alloc(21 * 1024 * 1024, 0x20) })
     expect(bomb.length).toBeLessThan(100_000)
-    expect(() => readDocxText(bomb)).toThrow(/too large/)
+    await expect(readDocxText(bomb)).rejects.toThrow(/too large/)
   })
 })
 
@@ -307,6 +308,41 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     ai.reply = GOOD_REPLY
     ai.error = null
     ai.calls = []
+    ai.opts = []
+    ai.replies = []
+    vi.stubEnv("OPENROUTER_MODEL", "test/first:free")
+    vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "test/second:free")
+    vi.stubEnv("OPENROUTER_CV_MODEL", "")
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it("uses the CV models, caps reasoning, asks for JSON and leaves room for the answer", async () => {
+    await extractCandidateFields(CV_TEXT)
+    expect(ai.opts[0]).toMatchObject({
+      models: ["test/first:free", "test/second:free"],
+      maxTokens: 4000,
+      extra: { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } },
+    })
+  })
+
+  it("asks once more, fallback models first, after an empty reply", async () => {
+    ai.replies = [new OpenRouterError("bad_response")]
+    const result = await extractCandidateFields(CV_TEXT)
+    expect(result.fields.name).toBe("Priya Nair")
+    expect(ai.calls).toHaveLength(2)
+    expect(ai.opts[1].models).toEqual(["test/second:free", "test/first:free"])
+  })
+
+  it("does not retry when every model is busy", async () => {
+    ai.error = new OpenRouterError("rate_limit", 429)
+    await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(OpenRouterError)
+    expect(ai.calls).toHaveLength(1)
+  })
+
+  it("uses the app's configured models, or OPENROUTER_CV_MODEL when set (free-only rule kept)", () => {
+    expect(cvModels({ OPENROUTER_MODEL: "a/chat:free" })).toEqual(["a/chat:free"])
+    expect(cvModels({ OPENROUTER_MODEL: "a/chat:free", OPENROUTER_CV_MODEL: "z-ai/glm-5.3:free" })).toEqual(["z-ai/glm-5.3:free"])
+    expect(cvModels({ OPENROUTER_CV_MODEL: "openai/gpt-5", OPENROUTER_CV_FALLBACK_MODELS: "z-ai/glm-5.3:free" })).toEqual(["z-ai/glm-5.3:free"])
   })
 
   it("sends the CV text (not the file) once and returns validated, grounded fields", async () => {
@@ -319,9 +355,10 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     expect(user.content).toContain(CV_TEXT)
   })
 
-  it("throws CvAiReplyError when the reply is not valid candidate JSON", async () => {
+  it("throws CvAiReplyError when the reply stays invalid after the retry", async () => {
     ai.reply = "Sorry, I can't help with that."
     await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(CvAiReplyError)
+    expect(ai.calls).toHaveLength(2)
     ai.reply = JSON.stringify({ name: ["Priya"] })
     await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(CvAiReplyError)
   })
@@ -356,6 +393,8 @@ describe("POST /api/candidates/extract-cv", () => {
     ai.reply = GOOD_REPLY
     ai.error = null
     ai.calls = []
+    ai.opts = []
+    ai.replies = []
     ;(globalThis as { __misAssistantHits?: Map<string, number[]> }).__misAssistantHits?.clear()
   })
 
@@ -403,7 +442,7 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(body.sourceName).toBe("Priya Nair CV.pdf")
     expect(body.fields).toMatchObject({ name: "Priya Nair", email: "priya.nair@example.com", phone: "98765 43210" })
 
-    const res2 = await POST(upload("cv.docx", docx(CV_LINES.slice(1), CV_LINES.slice(0, 1))))
+    const res2 = await POST(upload("cv.docx", docx(CV_LINES)))
     expect(res2.status).toBe(200)
     expect((await res2.json()).fields.jobRole).toBe("Staff Nurse")
   })

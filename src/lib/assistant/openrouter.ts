@@ -92,8 +92,18 @@ function classify(status: number): OpenRouterErrorKind {
   return "unavailable" // 402, 502, 503 and anything else: no configured model could answer
 }
 
-/** `models` replaces the configured model list for one request (for example the vision models). */
-export type CallOptions = { maxTokens?: number; temperature?: number; signal?: AbortSignal; timeoutMs?: number; models?: string[] }
+/**
+ * `models` replaces the configured model list for one request (for example the vision models). `extra` adds OpenRouter
+ * request fields for one request (for example `reasoning` or `response_format`).
+ */
+export type CallOptions = {
+  maxTokens?: number
+  temperature?: number
+  signal?: AbortSignal
+  timeoutMs?: number
+  models?: string[]
+  extra?: Record<string, unknown>
+}
 
 /** Free models on OpenRouter that accept images (checked against the public model list, 2026-12-16). */
 export const DEFAULT_VISION_MODELS = ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"]
@@ -172,7 +182,7 @@ function recordServedModel(model: string | undefined, cfg: { models: string[]; a
 /** One non-streamed completion. Returns the text and the model that actually answered. */
 export async function complete(messages: (LlmMessage | VisionMessage)[], opts: CallOptions = {}) {
   const { res, cfg } = await post(
-    { messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 },
+    { ...opts.extra, messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 },
     opts,
     25_000,
   )
@@ -182,7 +192,11 @@ export async function complete(messages: (LlmMessage | VisionMessage)[], opts: C
     error?: { code?: number }
   } | null
   if (json?.error) throw new OpenRouterError(classify(Number(json.error.code) || 502), Number(json.error.code) || undefined)
-  const content = json?.choices?.[0]?.message?.content
+  // Some providers send the reply as content parts instead of one string.
+  const raw = json?.choices?.[0]?.message?.content
+  const content = Array.isArray(raw)
+    ? raw.map((p: { type?: unknown; text?: unknown }) => (p?.type === "text" && typeof p.text === "string" ? p.text : "")).join("")
+    : raw
   if (typeof content !== "string" || !content.trim()) throw new OpenRouterError("bad_response")
   const model = typeof json?.model === "string" ? json.model : undefined
   recordServedModel(model, cfg)
