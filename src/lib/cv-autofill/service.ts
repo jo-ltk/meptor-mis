@@ -46,7 +46,7 @@ export function cvModels(env: Record<string, string | undefined> = process.env) 
 const CV_REQUEST = { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } }
 
 async function askOnce(cvText: string, models: string[], signal?: AbortSignal) {
-  const { text } = await complete(cvExtractionMessages(cvText), { maxTokens: 4000, temperature: 0, signal, timeoutMs: 25_000, models, extra: CV_REQUEST })
+  const { text } = await complete(cvExtractionMessages(cvText), { maxTokens: 4000, temperature: 0, signal, timeoutMs: 15_000, models, extra: CV_REQUEST })
   const parsed = CvAiOutputSchema.safeParse(parseModelJson(text))
   if (!parsed.success) throw new CvAiReplyError()
   return parsed.data

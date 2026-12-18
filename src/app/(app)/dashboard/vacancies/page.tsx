@@ -187,6 +187,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   <summary className="cursor-pointer text-body-sm font-medium">Edit vacancy</summary>
                   <div className="pt-3">
                     <VacancyForm
+                      key={`${v.id}-${v.updatedAt}`}
                       employers={data.employers}
                       initial={{
                         id: v.id,

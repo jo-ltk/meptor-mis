@@ -240,8 +240,19 @@ export function ValidatedForm({
     }
     const data = new FormData(event.currentTarget)
     startTransition(async () => {
-      if (beforeSubmit && !(await beforeSubmit(data))) return
-      const result = await action(data)
+      let result
+      try {
+        if (beforeSubmit && !(await beforeSubmit(data))) return
+        result = await action(data)
+      } catch (e) {
+        // Next.js redirect/notFound control flow must pass through.
+        const digest = (e as { digest?: string } | null)?.digest
+        if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
+        // A server/transport failure must not lose everything staff typed.
+        setFormError("Saving failed. Your entries are still here — check your connection and try again.")
+        formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+        return
+      }
       setFormError(result?.error ?? null)
       setServerErrors(result?.fields ?? {})
       if (result?.error || result?.fields) {
@@ -709,6 +720,7 @@ export function CheckboxField({
   const id = useId()
   return (
     <label
+      data-form-field={name}
       htmlFor={id}
       className={cn(
         "flex cursor-pointer items-start gap-3 rounded-lg border border-transparent p-2 text-sm leading-snug transition-colors hover:bg-accent/60",

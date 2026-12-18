@@ -112,6 +112,11 @@ describe("vacancies and CV submissions", () => {
     })
     expect(joined.outcome).toBe("joined")
 
+    // Duplicate sharing to the same vacancy is refused, not double-recorded.
+    await expect(
+      createSubmission(db, TEST_ORG_ID, actor, { candidateLeadId: candidateId, vacancyId, sharedDate: "2026-12-04" }),
+    ).rejects.toThrow(/already shared/)
+
     // Already submitted: no longer suggested, and the employer sees the CV.
     const view = await candidateRecruitment(db, TEST_ORG_ID, candidateId)
     expect(view.suggestions).toHaveLength(0)

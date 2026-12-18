@@ -17,3 +17,8 @@ UI direction: @ui-sdk / src/components/sdk is kept; shadcn is being phased out g
 - src/components/ui/progress.tsx
 
 To restore one: move it back to its original path and import it.
+
+Also moved (zero imports anywhere):
+- src/components/lead-form-fields.tsx
+- src/components/pending-submit.tsx
+- src/components/site-ui/ArrowButton.tsx
