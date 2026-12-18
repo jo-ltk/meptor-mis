@@ -43,7 +43,10 @@ describe("active organisation survives the real Better Auth session lookup", () 
       }),
     )
     expect(res.status).toBe(200)
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ")
+    const cookie = res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ")
     const [u] = await db.select().from(s.user).where(eq(s.user.email, "switch@example.com"))
     const [org] = await db.insert(s.organisations).values({ name: "Org B", slug: "org-b", status: "active" }).returning()
     await db.update(s.session).set({ activeOrganisationId: org.id }).where(eq(s.session.userId, u.id))

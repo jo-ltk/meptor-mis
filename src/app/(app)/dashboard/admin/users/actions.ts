@@ -34,7 +34,12 @@ export async function createUser(input: z.infer<typeof createSchema>): Promise<A
     const v = createSchema.parse(input)
     // The session may not store an active organisation: resolve it (and require member-management rights) from the verified membership.
     const { membership } = await requireOrganisationPermission("org:members:manage")
-    const { userId } = await addMemberWithSignIn(me, membership.organisationId, { name: v.name, email: v.email, role: v.role, password: v.password })
+    const { userId } = await addMemberWithSignIn(me, membership.organisationId, {
+      name: v.name,
+      email: v.email,
+      role: v.role,
+      password: v.password,
+    })
     revalidatePath("/dashboard/admin/users")
     return { ok: true, data: { userId } }
   } catch (e) {
@@ -58,12 +63,27 @@ export async function setMemberActive(input: { memberId: string; active: boolean
       prepareActivation(tx, v.memberId, v.active),
     )
     if (!outcome.ok) throw new PermissionError(outcome.error)
-    if (v.active) await getAuthDb().update(s.user).set({ banned: false, banReason: null, banExpires: null, updatedAt: new Date() }).where(eq(s.user.id, outcome.userId))
+    if (v.active)
+      await getAuthDb()
+        .update(s.user)
+        .set({ banned: false, banReason: null, banExpires: null, updatedAt: new Date() })
+        .where(eq(s.user.id, outcome.userId))
     else {
-      await getAuthDb().update(s.user).set({ banned: true, banReason: "Deactivated by administrator", updatedAt: new Date() }).where(eq(s.user.id, outcome.userId))
+      await getAuthDb()
+        .update(s.user)
+        .set({ banned: true, banReason: "Deactivated by administrator", updatedAt: new Date() })
+        .where(eq(s.user.id, outcome.userId))
       await getAuthDb().delete(s.session).where(eq(s.session.userId, outcome.userId))
     }
-    await audit({ userId: me.id, userEmail: me.email, organisationId: membership.organisationId, action: v.active ? "organisation.member_activated" : "organisation.member_deactivated", entity: "organisation_member", entityId: v.memberId, details: { targetUserId: outcome.userId, role: outcome.role } })
+    await audit({
+      userId: me.id,
+      userEmail: me.email,
+      organisationId: membership.organisationId,
+      action: v.active ? "organisation.member_activated" : "organisation.member_deactivated",
+      entity: "organisation_member",
+      entityId: v.memberId,
+      details: { targetUserId: outcome.userId, role: outcome.role },
+    })
     revalidatePath("/dashboard/admin/users")
     return { ok: true, data: true }
   } catch (e) {

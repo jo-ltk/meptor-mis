@@ -8,7 +8,8 @@ import { BellIcon, CheckCheckIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { Mascot } from "@/components/fun/mascot"
-import { buttonClass, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
+import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
+import { buttonVariants } from "@/components/ui/button"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { cn } from "@/lib/utils"
@@ -76,7 +77,7 @@ export function NotificationBell({ email }: { email: string }) {
         })
       }
     },
-    [router]
+    [router],
   )
 
   // One shared query: polled once a minute while the tab is visible, re-checked on return to the tab, and stopped for good
@@ -120,11 +121,17 @@ export function NotificationBell({ email }: { email: string }) {
     >
       <MenuTrigger
         aria-label={unread.length ? `Notifications, ${unread.length} new` : "Notifications"}
-        className={cn(buttonClass({ variant: "ghost", size: "icon-sm", className: "relative text-muted-foreground hover:text-foreground" }), unread.length && "bell-ring")}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-sm", className: "relative text-muted-foreground hover:text-foreground" }),
+          unread.length && "bell-ring",
+        )}
       >
         <BellIcon aria-hidden />
         {unread.length > 0 && (
-          <span aria-hidden className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background">
+          <span
+            aria-hidden
+            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
+          >
             {unread.length > 9 ? "9+" : unread.length}
           </span>
         )}
@@ -157,7 +164,9 @@ export function NotificationBell({ email }: { email: string }) {
                     {openUnread.has(n.id) && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-primary" />}
                   </span>
                   <span className="line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
-                  <span className="text-[11px] text-muted-foreground/80">{n.id.startsWith(n.kind + ":") && n.kind !== "payment" && n.kind !== "import" ? "Today" : timeAgo(n.at)}</span>
+                  <span className="text-[11px] text-muted-foreground/80">
+                    {n.id.startsWith(n.kind + ":") && n.kind !== "payment" && n.kind !== "import" ? "Today" : timeAgo(n.at)}
+                  </span>
                 </span>
               </MenuItem>
             ))}

@@ -36,7 +36,17 @@ export async function saveDashboardAction(input: { scope: "me" | "organisation";
     if (scope === "me") await saveUserDashboard(tx, { organisationId, userId: user.id, input: config })
     else {
       await saveOrganisationDashboard(tx, { organisationId, userId: user.id, input: config })
-      await audit({ userId: user.id, userEmail: user.email, organisationId, action: "dashboard.defaults_changed", entity: "dashboard", details: { layout: config.layout, hidden: config.hidden, order: config.order, density: config.density } }, tx)
+      await audit(
+        {
+          userId: user.id,
+          userEmail: user.email,
+          organisationId,
+          action: "dashboard.defaults_changed",
+          entity: "dashboard",
+          details: { layout: config.layout, hidden: config.hidden, order: config.order, density: config.density },
+        },
+        tx,
+      )
     }
     revalidatePath("/dashboard")
     return true

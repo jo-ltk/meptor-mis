@@ -35,30 +35,81 @@ export async function notificationsFor(user: CurrentUser): Promise<NotificationI
       })
     }
     for (const p of feed.payments) {
-      items.push({ id: `payment:${p.id}`, kind: "payment", title: "Payment received 💰", body: `${formatMinorAmount(p.amountMinor, p.currency)} from ${p.company}`, href: "/dashboard/payments", at: p.at.toISOString() })
+      items.push({
+        id: `payment:${p.id}`,
+        kind: "payment",
+        title: "Payment received 💰",
+        body: `${formatMinorAmount(p.amountMinor, p.currency)} from ${p.company}`,
+        href: "/dashboard/payments",
+        at: p.at.toISOString(),
+      })
     }
     // Daily summaries: one per day, dated the start of that day so they sort below today's events.
     const day = `${feed.today}T00:00:00.000Z`
-    if (feed.tasksDue) items.push({ id: `followups-due:${feed.today}`, kind: "followups-due", title: `${plural(feed.tasksDue, "follow-up", "follow-ups")} due today`, body: "Time for a few calls ☕", href: "/dashboard/enquiries?queue=due", at: day })
-    if (feed.tasksOverdue) items.push({ id: `followups-overdue:${feed.today}`, kind: "followups-overdue", title: `${plural(feed.tasksOverdue, "follow-up is", "follow-ups are")} overdue`, body: "Clear these first.", href: "/dashboard/enquiries?queue=overdue", at: day })
-    if (feed.invoicesOverdue) items.push({ id: `invoices-overdue:${feed.today}`, kind: "invoices-overdue", title: `${plural(feed.invoicesOverdue, "invoice is", "invoices are")} overdue`, body: "Past the due date and not fully paid.", href: "/dashboard/invoices?status=Overdue", at: day })
+    if (feed.tasksDue)
+      items.push({
+        id: `followups-due:${feed.today}`,
+        kind: "followups-due",
+        title: `${plural(feed.tasksDue, "follow-up", "follow-ups")} due today`,
+        body: "Time for a few calls ☕",
+        href: "/dashboard/enquiries?queue=due",
+        at: day,
+      })
+    if (feed.tasksOverdue)
+      items.push({
+        id: `followups-overdue:${feed.today}`,
+        kind: "followups-overdue",
+        title: `${plural(feed.tasksOverdue, "follow-up is", "follow-ups are")} overdue`,
+        body: "Clear these first.",
+        href: "/dashboard/enquiries?queue=overdue",
+        at: day,
+      })
+    if (feed.invoicesOverdue)
+      items.push({
+        id: `invoices-overdue:${feed.today}`,
+        kind: "invoices-overdue",
+        title: `${plural(feed.invoicesOverdue, "invoice is", "invoices are")} overdue`,
+        body: "Past the due date and not fully paid.",
+        href: "/dashboard/invoices?status=Overdue",
+        at: day,
+      })
   }
 
   if (allowed.imports) {
     const since = new Date(Date.now() - NOTIFICATION_DAYS * 86_400_000)
     const batches = await withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) =>
       tx
-        .select({ id: s.importBatches.id, file: s.importBatches.originalFilename, added: s.importBatches.newRows, updated: s.importBatches.updatedRows, at: s.importBatches.committedAt, by: s.user.name })
+        .select({
+          id: s.importBatches.id,
+          file: s.importBatches.originalFilename,
+          added: s.importBatches.newRows,
+          updated: s.importBatches.updatedRows,
+          at: s.importBatches.committedAt,
+          by: s.user.name,
+        })
         .from(s.importBatches)
         .leftJoin(s.user, eq(s.user.id, s.importBatches.committedBy))
         // Someone else's imports only: your own save already told you.
-        .where(and(eq(s.importBatches.status, "committed"), gte(s.importBatches.committedAt, since), or(isNull(s.importBatches.committedBy), ne(s.importBatches.committedBy, user.id))))
+        .where(
+          and(
+            eq(s.importBatches.status, "committed"),
+            gte(s.importBatches.committedAt, since),
+            or(isNull(s.importBatches.committedBy), ne(s.importBatches.committedBy, user.id)),
+          ),
+        )
         .orderBy(desc(s.importBatches.committedAt))
-        .limit(10)
+        .limit(10),
     )
     for (const b of batches) {
       if (!b.at) continue
-      items.push({ id: `import:${b.id}`, kind: "import", title: "New data imported 📥", body: `${b.file} · ${formatInt(b.added)} new, ${formatInt(b.updated)} updated${b.by ? ` · by ${b.by}` : ""}`, href: `/dashboard/imports/${b.id}`, at: b.at.toISOString() })
+      items.push({
+        id: `import:${b.id}`,
+        kind: "import",
+        title: "New data imported 📥",
+        body: `${b.file} · ${formatInt(b.added)} new, ${formatInt(b.updated)} updated${b.by ? ` · by ${b.by}` : ""}`,
+        href: `/dashboard/imports/${b.id}`,
+        at: b.at.toISOString(),
+      })
     }
   }
   return newestFirst(items)

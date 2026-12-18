@@ -24,9 +24,7 @@ export default defineConfig({
     channel: process.env.E2E_CHANNEL || "msedge",
     trace: "retain-on-failure",
   },
-  projects: [
-    { name: "desktop", use: { ...devices["Desktop Edge"], viewport: { width: 1440, height: 900 } } },
-  ],
+  projects: [{ name: "desktop", use: { ...devices["Desktop Edge"], viewport: { width: 1440, height: 900 } } }],
   webServer: {
     command: `node scripts/with-env.mjs e2e next dev --port ${port}`,
     port,

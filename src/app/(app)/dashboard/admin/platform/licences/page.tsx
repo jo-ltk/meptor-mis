@@ -20,7 +20,10 @@ export default function PlatformLicencesPage() {
 
 async function Content() {
   const admin = await requirePlatformAdmin()
-  const [orgs, licences] = await Promise.all([listPlatformOrganisations(admin.id), listPlatformLicences(getDb(), (q) => runPlatformQuery(admin.id, q))])
+  const [orgs, licences] = await Promise.all([
+    listPlatformOrganisations(admin.id),
+    listPlatformLicences(getDb(), (q) => runPlatformQuery(admin.id, q)),
+  ])
   const rows: PlatformLicenceView[] = await Promise.all(
     licences.map(async (l) => ({
       organisationId: l.organisationId,

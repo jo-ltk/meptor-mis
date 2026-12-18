@@ -38,12 +38,20 @@ export class ImportError extends Error {
 export type SheetSummary = { name: string; headers: string[]; rowCount: number; sample: Record<string, unknown>[]; truncated: boolean }
 
 function plainSample(rows: ParsedSheet["rows"]) {
-  return rows.slice(0, 5).map((r) => Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, v instanceof Date ? v.toISOString().slice(0, 10) : v])))
+  return rows
+    .slice(0, 5)
+    .map((r) => Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, v instanceof Date ? v.toISOString().slice(0, 10) : v])))
 }
 
 export async function analyzeFile(filename: string, buf: Uint8Array, maxRows: number): Promise<SheetSummary[]> {
   const parsed = await parseFile(filename, buf, maxRows)
-  return parsed.sheets.map((sh) => ({ name: sh.name, headers: sh.headers, rowCount: sh.rows.length, sample: plainSample(sh.rows), truncated: sh.truncated }))
+  return parsed.sheets.map((sh) => ({
+    name: sh.name,
+    headers: sh.headers,
+    rowCount: sh.rows.length,
+    sample: plainSample(sh.rows),
+    truncated: sh.truncated,
+  }))
 }
 
 // ───────────────────────────── field mapping between normalised rows and DB columns
@@ -99,7 +107,12 @@ function leadComparable(type: LeadType, n: Record<string, unknown>, mapped: Set<
   return out
 }
 
-function existingComparable(e: ExistingLead, keys: string[], stageLabel: (id: number) => string, sourceName: (id: number | null) => string | null) {
+function existingComparable(
+  e: ExistingLead,
+  keys: string[],
+  stageLabel: (id: number) => string,
+  sourceName: (id: number | null) => string | null,
+) {
   const out: Record<string, unknown> = {}
   for (const k of keys) {
     if (k in LEAD_COLUMNS) out[k] = (e as Record<string, unknown>)[LEAD_COLUMNS[k]] ?? null
@@ -154,9 +167,18 @@ type StagedRow = {
   issues: Issue[]
 }
 
-export async function buildContext(db: DbOrTx, dataType: DataType, dateFormat: DateFormat, defaultCurrency: string | null, platformScope: Platform | null = null): Promise<ValidationContext> {
+export async function buildContext(
+  db: DbOrTx,
+  dataType: DataType,
+  dateFormat: DateFormat,
+  defaultCurrency: string | null,
+  platformScope: Platform | null = null,
+): Promise<ValidationContext> {
   const [cfg, settings] = await Promise.all([getConfig(db), getSettings(db)])
-  const consultants = dataType === "income" ? new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.email.trim().toLowerCase(), u.id])) : undefined
+  const consultants =
+    dataType === "income"
+      ? new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.email.trim().toLowerCase(), u.id]))
+      : undefined
   return {
     consultants,
     platformScope: isLeadType(dataType) ? platformScope : null,
@@ -179,8 +201,17 @@ function plainRaw(values: Record<string, unknown>) {
 }
 
 /** Validate + classify all rows (pure apart from reading existing records). Exported for tests. */
-export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap: Record<string, string>, rows: ParsedSheet["rows"]): Promise<StagedRow[]> {
-  const mapped = new Set(Object.entries(columnMap).filter(([, h]) => !!h).map(([k]) => k))
+export async function classifyRows(
+  db: DbOrTx,
+  ctx: ValidationContext,
+  columnMap: Record<string, string>,
+  rows: ParsedSheet["rows"],
+): Promise<StagedRow[]> {
+  const mapped = new Set(
+    Object.entries(columnMap)
+      .filter(([, h]) => !!h)
+      .map(([k]) => k),
+  )
   const results: StagedRow[] = rows.map((r) => {
     const { normalized, issues } = validateRow(ctx, columnMap, r.values)
     return {
@@ -206,7 +237,8 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
     for (const e of existing) {
       const x: ExistingLead = { ...e, hr: hrMap.get(e.id) ?? null }
       if (e.externalId) byExt.set(normaliseKey(e.externalId), x)
-      const pk = phoneKey(e.phone), ek = emailKey(e.email)
+      const pk = phoneKey(e.phone),
+        ek = emailKey(e.email)
       if (pk && !byPhone.has(pk)) byPhone.set(pk, x)
       if (ek && !byEmail.has(ek)) byEmail.set(ek, x)
     }
@@ -224,7 +256,13 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
       if (ext) {
         if (seenExt.has(ext)) {
           r.status = "duplicate_in_file"
-          r.issues.push({ field: "external_id", severity: "error", code: "duplicate_in_file", message: `Record ID "${r.externalId}" appears more than once in this file (first on row ${seenExt.get(ext)}).`, value: r.externalId })
+          r.issues.push({
+            field: "external_id",
+            severity: "error",
+            code: "duplicate_in_file",
+            message: `Record ID "${r.externalId}" appears more than once in this file (first on row ${seenExt.get(ext)}).`,
+            value: r.externalId,
+          })
           continue
         }
         seenExt.set(ext, r.rowNumber)
@@ -264,14 +302,32 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
     const ids = [...new Set(results.map((r) => r.externalId).filter(Boolean) as string[])]
     const existing = ids.length ? await db.select().from(s.incomeEntries).where(inArray(s.incomeEntries.externalId, ids)) : []
     const byExt = new Map(existing.map((e) => [e.externalId, e]))
-    const pays = existing.length ? await db.select().from(s.incomePayments).where(inArray(s.incomePayments.incomeEntryId, existing.map((e) => e.id))) : []
+    const pays = existing.length
+      ? await db
+          .select()
+          .from(s.incomePayments)
+          .where(
+            inArray(
+              s.incomePayments.incomeEntryId,
+              existing.map((e) => e.id),
+            ),
+          )
+      : []
     const payKeys = new Set(pays.map((p) => `${p.incomeEntryId}|${p.dedupeKey}`))
     const firstRow = new Map<string, StagedRow>()
     const seenPay = new Set<string>()
     for (const r of results) {
       if (r.status === "invalid" || !r.externalId) continue
       const n = r.normalized
-      const entry: Record<string, unknown> = { income_date: n.income_date, income_type: n.income_type, status: n.status, amount: n.amount, currency: n.currency, invoice_date: n.invoice_date ?? null, related_record_external_id: n.related_record_external_id ?? null }
+      const entry: Record<string, unknown> = {
+        income_date: n.income_date,
+        income_type: n.income_type,
+        status: n.status,
+        amount: n.amount,
+        currency: n.currency,
+        invoice_date: n.invoice_date ?? null,
+        related_record_external_id: n.related_record_external_id ?? null,
+      }
       if (columnMapHas(columnMap, "consultant_email")) entry.consultant_id = n.consultant_id ?? null
       const pk = paymentKey(n)
       const first = firstRow.get(r.externalId)
@@ -280,12 +336,22 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
         const conflict = ["income_date", "income_type", "status", "amount", "currency"].some((k) => !same(fe[k], n[k]))
         if (conflict) {
           r.status = "invalid"
-          r.issues.push({ field: "external_id", severity: "error", code: "conflicting_rows", message: `Record ID "${r.externalId}" appears again (row ${first.rowNumber}) with different income details.` })
+          r.issues.push({
+            field: "external_id",
+            severity: "error",
+            code: "conflicting_rows",
+            message: `Record ID "${r.externalId}" appears again (row ${first.rowNumber}) with different income details.`,
+          })
           continue
         }
         if (!pk || seenPay.has(`${r.externalId}|${pk}`)) {
           r.status = "duplicate_in_file"
-          r.issues.push({ field: "external_id", severity: "error", code: "duplicate_in_file", message: `This row repeats row ${first.rowNumber}.` })
+          r.issues.push({
+            field: "external_id",
+            severity: "error",
+            code: "duplicate_in_file",
+            message: `This row repeats row ${first.rowNumber}.`,
+          })
           continue
         }
       } else firstRow.set(r.externalId, r)
@@ -295,10 +361,24 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
         r.matchedRecordId = match.id
         if (match.currency !== n.currency && n.currency) {
           r.status = "invalid"
-          r.issues.push({ field: "currency", severity: "error", code: "currency_changed", message: `Currency ${String(n.currency)} differs from the existing record (${match.currency}). Currencies are never converted automatically.` })
+          r.issues.push({
+            field: "currency",
+            severity: "error",
+            code: "currency_changed",
+            message: `Currency ${String(n.currency)} differs from the existing record (${match.currency}). Currencies are never converted automatically.`,
+          })
           continue
         }
-        const prev: Record<string, unknown> = { income_date: match.incomeDate, income_type: match.incomeType, status: match.status, amount: match.amount, currency: match.currency, invoice_date: match.invoiceDate, related_record_external_id: match.relatedExternalId, consultant_id: match.consultantId }
+        const prev: Record<string, unknown> = {
+          income_date: match.incomeDate,
+          income_type: match.incomeType,
+          status: match.status,
+          amount: match.amount,
+          currency: match.currency,
+          invoice_date: match.invoiceDate,
+          related_record_external_id: match.relatedExternalId,
+          consultant_id: match.consultantId,
+        }
         const ch = first ? {} : diff(entry, prev)
         const newPayment = !!pk && !payKeys.has(`${match.id}|${pk}`)
         if (newPayment) ch.payment = { from: null, to: `${n.paid_amount} on ${n.paid_date}` }
@@ -320,7 +400,12 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
       const k = key({ pt: n.period_type, ps: n.period_start, it: n.income_type, c: n.currency })
       if (seen.has(k)) {
         r.status = "duplicate_in_file"
-        r.issues.push({ field: null, severity: "error", code: "duplicate_in_file", message: `The same target (period, income type and currency) is already on row ${seen.get(k)}.` })
+        r.issues.push({
+          field: null,
+          severity: "error",
+          code: "duplicate_in_file",
+          message: `The same target (period, income type and currency) is already on row ${seen.get(k)}.`,
+        })
         continue
       }
       seen.set(k, r.rowNumber)
@@ -328,8 +413,18 @@ export async function classifyRows(db: DbOrTx, ctx: ValidationContext, columnMap
       if (match) {
         r.matchedRecordId = match.id
         const ch = diff(
-          { target_amount: n.target_amount, notes: n.notes ?? null, shortfall_reason: n.shortfall_reason ?? null, improvement_suggestion: n.improvement_suggestion ?? null },
-          { target_amount: match.targetAmount, notes: match.notes, shortfall_reason: match.shortfallReason, improvement_suggestion: match.improvementSuggestion }
+          {
+            target_amount: n.target_amount,
+            notes: n.notes ?? null,
+            shortfall_reason: n.shortfall_reason ?? null,
+            improvement_suggestion: n.improvement_suggestion ?? null,
+          },
+          {
+            target_amount: match.targetAmount,
+            notes: match.notes,
+            shortfall_reason: match.shortfallReason,
+            improvement_suggestion: match.improvementSuggestion,
+          },
         )
         for (const k of ["notes", "shortfall_reason", "improvement_suggestion"]) if (!columnMapHas(columnMap, k)) delete ch[k]
         r.changes = Object.keys(ch).length ? ch : null
@@ -363,12 +458,18 @@ export async function stageImport(db: Db, p: StageParams) {
   const parsed = await parseFile(p.filename, p.buffer, settings.maxImportRows)
   const sheet = parsed.sheets.find((x) => x.name === p.sheetName) ?? (parsed.sheets.length === 1 ? parsed.sheets[0] : null)
   if (!sheet) throw new ImportError("Please choose which worksheet to import.")
-  if (isInstructionsSheet(sheet.name)) throw new ImportError(`"${sheet.name}" is the help sheet of the template, not data. Choose the worksheet that holds your records.`)
+  if (isInstructionsSheet(sheet.name))
+    throw new ImportError(`"${sheet.name}" is the help sheet of the template, not data. Choose the worksheet that holds your records.`)
   if (!sheet.rows.length) throw new ImportError("This worksheet has no data rows under the header row.")
-  if (sheet.truncated) throw new ImportError(`This worksheet has more than ${settings.maxImportRows.toLocaleString()} rows. Please split it into smaller files.`)
+  if (sheet.truncated)
+    throw new ImportError(
+      `This worksheet has more than ${settings.maxImportRows.toLocaleString()} rows. Please split it into smaller files.`,
+    )
 
   const fields = FIELDS[p.dataType]
-  const columnMap = Object.fromEntries(Object.entries(p.columnMap).filter(([k, h]) => h && fields.some((f) => f.key === k) && sheet.headers.includes(h)))
+  const columnMap = Object.fromEntries(
+    Object.entries(p.columnMap).filter(([k, h]) => h && fields.some((f) => f.key === k) && sheet.headers.includes(h)),
+  )
   const missing = fields.filter((f) => f.required && !columnMap[f.key] && !(f.type === "currency" && p.defaultCurrency))
   if (missing.length) throw new ImportError(`Please choose a column for: ${missing.map((f) => f.label).join(", ")}.`)
 
@@ -423,8 +524,17 @@ export async function stageImport(db: Db, p: StageParams) {
     } else {
       // Re-checking the same file (e.g. after going back in the wizard) supersedes this user's earlier staged batch of
       // that file, so only one staged copy can ever be committed.
-      await tx.update(s.importBatches).set({ status: "cancelled", errorMessage: "Superseded by a newer check of the same file." })
-        .where(and(eq(s.importBatches.fileHash, p.fileHash), eq(s.importBatches.dataType, p.dataType), eq(s.importBatches.uploadedBy, p.userId), eq(s.importBatches.status, "staged")))
+      await tx
+        .update(s.importBatches)
+        .set({ status: "cancelled", errorMessage: "Superseded by a newer check of the same file." })
+        .where(
+          and(
+            eq(s.importBatches.fileHash, p.fileHash),
+            eq(s.importBatches.dataType, p.dataType),
+            eq(s.importBatches.uploadedBy, p.userId),
+            eq(s.importBatches.status, "staged"),
+          ),
+        )
       const [b] = await tx.insert(s.importBatches).values(batchValues).returning({ id: s.importBatches.id })
       id = b.id
     }
@@ -444,11 +554,20 @@ export async function stageImport(db: Db, p: StageParams) {
             decision: r.status === "possible_duplicate" ? "exclude" : null,
             matchedRecordId: r.matchedRecordId,
             changes: r.changes,
-          }))
+          })),
         )
         .returning({ id: s.importRows.id, rowNumber: s.importRows.rowNumber })
       const issueValues = inserted.flatMap((row, j) =>
-        chunk[j].issues.map((iss) => ({ organisationId, batchId: id!, rowId: row.id, field: iss.field, severity: iss.severity, code: iss.code, message: iss.message, value: iss.value ?? null }))
+        chunk[j].issues.map((iss) => ({
+          organisationId,
+          batchId: id!,
+          rowId: row.id,
+          field: iss.field,
+          severity: iss.severity,
+          code: iss.code,
+          message: iss.message,
+          value: iss.value ?? null,
+        })),
       )
       for (let k = 0; k < issueValues.length; k += 1000) await tx.insert(s.importRowIssues).values(issueValues.slice(k, k + 1000))
     }
@@ -459,65 +578,146 @@ export async function stageImport(db: Db, p: StageParams) {
 }
 
 // ───────────────────────────── commit
-export type CommitOptions = { batchId: string; userId: string; userEmail?: string | null; includeRowIds?: number[]; applyUpdates?: boolean; acknowledgeDuplicateFile?: boolean }
+export type CommitOptions = {
+  batchId: string
+  userId: string
+  userEmail?: string | null
+  includeRowIds?: number[]
+  applyUpdates?: boolean
+  acknowledgeDuplicateFile?: boolean
+}
 
 export async function commitBatch(db: Db, o: CommitOptions) {
-  const MAX_CHUNKS_PER_REQUEST=5
+  const MAX_CHUNKS_PER_REQUEST = 5
   const first = await db.transaction(async (tx) => {
     const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, o.batchId)).for("update")
     if (!batch) throw new ImportError("This import was not found.")
     if (batch.status === "committed") throw new ImportError("This import has already been saved. Nothing was changed.")
-    if (batch.status !== "staged" && batch.status !== "committing") throw new ImportError("This import was cancelled and cannot be saved. Please check the file again.")
+    if (batch.status !== "staged" && batch.status !== "committing")
+      throw new ImportError("This import was cancelled and cannot be saved. Please check the file again.")
     if (batch.status === "staged") {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${batch.fileHash}`}))`)
-      const [twin] = await tx.select({id:s.importBatches.id}).from(s.importBatches).where(and(eq(s.importBatches.fileHash,batch.fileHash),eq(s.importBatches.status,"committed"),sql`${s.importBatches.id} <> ${batch.id}`)).limit(1)
-      if ((batch.duplicateOfBatchId || twin) && !o.acknowledgeDuplicateFile) throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
-      if(o.includeRowIds?.length) await tx.update(s.importRows).set({decision:"include"}).where(and(eq(s.importRows.batchId,batch.id),eq(s.importRows.status,"possible_duplicate"),inArray(s.importRows.id,o.includeRowIds)))
-      await tx.update(s.importBatches).set({status:"committing",errorMessage:null,committedBy:o.userId,applyUpdates:o.applyUpdates??true}).where(eq(s.importBatches.id,batch.id))
+      const [twin] = await tx
+        .select({ id: s.importBatches.id })
+        .from(s.importBatches)
+        .where(
+          and(
+            eq(s.importBatches.fileHash, batch.fileHash),
+            eq(s.importBatches.status, "committed"),
+            sql`${s.importBatches.id} <> ${batch.id}`,
+          ),
+        )
+        .limit(1)
+      if ((batch.duplicateOfBatchId || twin) && !o.acknowledgeDuplicateFile)
+        throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
+      if (o.includeRowIds?.length)
+        await tx
+          .update(s.importRows)
+          .set({ decision: "include" })
+          .where(
+            and(
+              eq(s.importRows.batchId, batch.id),
+              eq(s.importRows.status, "possible_duplicate"),
+              inArray(s.importRows.id, o.includeRowIds),
+            ),
+          )
+      await tx
+        .update(s.importBatches)
+        .set({ status: "committing", errorMessage: null, committedBy: o.userId, applyUpdates: o.applyUpdates ?? true })
+        .where(eq(s.importBatches.id, batch.id))
     }
     return batch
   })
   const batch = { ...first, status: "committing" }
   const applyUpdates = first.status === "committing" ? first.applyUpdates : (o.applyUpdates ?? true)
   try {
-    const dt=batch.dataType as DataType
-    if(!isLeadType(dt)&&dt!=="income"&&dt!=="targets")throw new ImportError("This import type cannot be committed.")
+    const dt = batch.dataType as DataType
+    if (!isLeadType(dt) && dt !== "income" && dt !== "targets") throw new ImportError("This import type cannot be committed.")
     // Each bounded transaction atomically saves a chunk and its row results. A retry skips rows with results.
-    let chunks=0
-    for(;;){
-      const done=await db.transaction(async(tx)=>{
+    let chunks = 0
+    for (;;) {
+      const done = await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${batch.fileHash}`}))`)
-        const [current]=await tx.select().from(s.importBatches).where(eq(s.importBatches.id,batch.id)).for("update")
-        if(!current||current.status!=="committing")throw new ImportError("This import is no longer in progress.")
-        const rows=await tx.select().from(s.importRows).where(and(eq(s.importRows.batchId,batch.id),sql`${s.importRows.result} is null`)).orderBy(asc(s.importRows.rowNumber)).limit(100)
-        if(!rows.length)return true
-        const stats={inserted:0,updated:0,unchanged:0,skipped:0,rejected:0}
-        if(isLeadType(dt))await commitLeads(tx,current,rows,dt,applyUpdates,stats)
-        else if(dt==="income")await commitIncome(tx,current,rows,applyUpdates,stats)
-        else await commitTargets(tx,current,rows,applyUpdates,o.userId,stats)
+        const [current] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, batch.id)).for("update")
+        if (!current || current.status !== "committing") throw new ImportError("This import is no longer in progress.")
+        const rows = await tx
+          .select()
+          .from(s.importRows)
+          .where(and(eq(s.importRows.batchId, batch.id), sql`${s.importRows.result} is null`))
+          .orderBy(asc(s.importRows.rowNumber))
+          .limit(100)
+        if (!rows.length) return true
+        const stats = { inserted: 0, updated: 0, unchanged: 0, skipped: 0, rejected: 0 }
+        if (isLeadType(dt)) await commitLeads(tx, current, rows, dt, applyUpdates, stats)
+        else if (dt === "income") await commitIncome(tx, current, rows, applyUpdates, stats)
+        else await commitTargets(tx, current, rows, applyUpdates, o.userId, stats)
         return false
       })
-      if(done)break
-      if(++chunks>=MAX_CHUNKS_PER_REQUEST){
-        const remaining=await db.select({id:s.importRows.id}).from(s.importRows).where(and(eq(s.importRows.batchId,batch.id),sql`${s.importRows.result} is null`)).limit(1)
-        if(remaining.length){
-          const completed=await db.select({result:s.importRows.result}).from(s.importRows).where(eq(s.importRows.batchId,batch.id))
-          return {inserted:completed.filter(x=>x.result==="inserted").length,updated:completed.filter(x=>x.result==="updated").length,unchanged:completed.filter(x=>x.result==="unchanged").length,skipped:completed.filter(x=>x.result==="skipped").length,rejected:completed.filter(x=>x.result==="rejected").length,complete:false}
+      if (done) break
+      if (++chunks >= MAX_CHUNKS_PER_REQUEST) {
+        const remaining = await db
+          .select({ id: s.importRows.id })
+          .from(s.importRows)
+          .where(and(eq(s.importRows.batchId, batch.id), sql`${s.importRows.result} is null`))
+          .limit(1)
+        if (remaining.length) {
+          const completed = await db.select({ result: s.importRows.result }).from(s.importRows).where(eq(s.importRows.batchId, batch.id))
+          return {
+            inserted: completed.filter((x) => x.result === "inserted").length,
+            updated: completed.filter((x) => x.result === "updated").length,
+            unchanged: completed.filter((x) => x.result === "unchanged").length,
+            skipped: completed.filter((x) => x.result === "skipped").length,
+            rejected: completed.filter((x) => x.result === "rejected").length,
+            complete: false,
+          }
         }
       }
     }
-    return await db.transaction(async(tx)=>{
-      const [current]=await tx.select().from(s.importBatches).where(eq(s.importBatches.id,batch.id)).for("update")
-      if(!current||current.status!=="committing")throw new ImportError("This import is no longer in progress.")
-      const rows=await tx.select({result:s.importRows.result}).from(s.importRows).where(eq(s.importRows.batchId,batch.id))
-      if(rows.some(r=>r.result===null))throw new ImportError("Some rows remain incomplete. The import was not marked successful; resume it from Import History.")
-      const stats={inserted:rows.filter(x=>x.result==="inserted").length,updated:rows.filter(x=>x.result==="updated").length,unchanged:rows.filter(x=>x.result==="unchanged").length,skipped:rows.filter(x=>x.result==="skipped").length,rejected:rows.filter(x=>x.result==="rejected").length}
-      await tx.update(s.importBatches).set({status:"committed",committedAt:new Date(),committedBy:o.userId,errorMessage:null,newRows:stats.inserted,updatedRows:stats.updated,unchangedRows:stats.unchanged,rejectedRows:stats.rejected}).where(eq(s.importBatches.id,batch.id))
-      await audit({userId:o.userId,userEmail:o.userEmail,action:"import.commit",entity:"import_batch",entityId:batch.id,details:{dataType:dt,file:batch.originalFilename,...stats}},tx)
-      return {...stats,complete:true}
+    return await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, batch.id)).for("update")
+      if (!current || current.status !== "committing") throw new ImportError("This import is no longer in progress.")
+      const rows = await tx.select({ result: s.importRows.result }).from(s.importRows).where(eq(s.importRows.batchId, batch.id))
+      if (rows.some((r) => r.result === null))
+        throw new ImportError("Some rows remain incomplete. The import was not marked successful; resume it from Import History.")
+      const stats = {
+        inserted: rows.filter((x) => x.result === "inserted").length,
+        updated: rows.filter((x) => x.result === "updated").length,
+        unchanged: rows.filter((x) => x.result === "unchanged").length,
+        skipped: rows.filter((x) => x.result === "skipped").length,
+        rejected: rows.filter((x) => x.result === "rejected").length,
+      }
+      await tx
+        .update(s.importBatches)
+        .set({
+          status: "committed",
+          committedAt: new Date(),
+          committedBy: o.userId,
+          errorMessage: null,
+          newRows: stats.inserted,
+          updatedRows: stats.updated,
+          unchangedRows: stats.unchanged,
+          rejectedRows: stats.rejected,
+        })
+        .where(eq(s.importBatches.id, batch.id))
+      await audit(
+        {
+          userId: o.userId,
+          userEmail: o.userEmail,
+          action: "import.commit",
+          entity: "import_batch",
+          entityId: batch.id,
+          details: { dataType: dt, file: batch.originalFilename, ...stats },
+        },
+        tx,
+      )
+      return { ...stats, complete: true }
     })
   } catch (e) {
-    await db.update(s.importBatches).set({errorMessage:e instanceof Error?e.message.slice(0,1000):"Chunk failed; retry to resume."}).where(and(eq(s.importBatches.id,o.batchId),eq(s.importBatches.status,"committing"))).catch(()=>{})
+    await db
+      .update(s.importBatches)
+      .set({ errorMessage: e instanceof Error ? e.message.slice(0, 1000) : "Chunk failed; retry to resume." })
+      .where(and(eq(s.importBatches.id, o.batchId), eq(s.importBatches.status, "committing")))
+      .catch(() => {})
     throw e
   }
 }
@@ -581,12 +781,18 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     let leadId: string
     let existing: typeof s.leads.$inferSelect | undefined
     if (r.externalId) {
-      ;[existing] = await tx.select().from(s.leads).where(and(eq(s.leads.leadType, type), eq(s.leads.externalId, r.externalId))).limit(1)
+      ;[existing] = await tx
+        .select()
+        .from(s.leads)
+        .where(and(eq(s.leads.leadType, type), eq(s.leads.externalId, r.externalId)))
+        .limit(1)
     } else if (action !== "insert" && r.matchedRecordId) {
       ;[existing] = await tx.select().from(s.leads).where(eq(s.leads.id, r.matchedRecordId)).limit(1)
     }
     if (action === "insert" && existing) {
-      throw new ImportError(`Record ID "${r.externalId}" was added by another import after this file was checked. Please check the file again before saving.`)
+      throw new ImportError(
+        `Record ID "${r.externalId}" was added by another import after this file was checked. Please check the file again before saving.`,
+      )
     }
 
     if (action === "insert") {
@@ -672,9 +878,20 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       const d = n[st.dateField!] as string | null
       if (d && d <= asOf) confirmed.push({ stageId: st.id, date: d })
     }
-    if (n.stage_date && (n.stage_date as string) <= asOf && n.stage_id) confirmed.push({ stageId: n.stage_id as number, date: n.stage_date as string })
+    if (n.stage_date && (n.stage_date as string) <= asOf && n.stage_id)
+      confirmed.push({ stageId: n.stage_id as number, date: n.stage_date as string })
     for (const c of confirmed) {
-      await tx.insert(s.leadStageEvents).values({ organisationId: batch.organisationId, leadId, stageId: c.stageId, eventSource: "confirmed", eventDate: c.date, batchId: batch.id }).onConflictDoNothing()
+      await tx
+        .insert(s.leadStageEvents)
+        .values({
+          organisationId: batch.organisationId,
+          leadId,
+          stageId: c.stageId,
+          eventSource: "confirmed",
+          eventDate: c.date,
+          batchId: batch.id,
+        })
+        .onConflictDoNothing()
     }
     const currentConfirmed = confirmed.some((c) => c.stageId === lead.stageId)
 
@@ -683,7 +900,15 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       if (prevSnap.stageId !== lead.stageId && prevSnap.asOf < asOf && !currentConfirmed) {
         await tx
           .insert(s.leadStageEvents)
-          .values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: prevSnap.asOf, batchId: batch.id })
+          .values({
+            organisationId: batch.organisationId,
+            leadId,
+            stageId: lead.stageId,
+            eventSource: "observed",
+            eventDate: asOf,
+            observedFrom: prevSnap.asOf,
+            batchId: batch.id,
+          })
           .onConflictDoNothing()
       }
     } else {
@@ -698,15 +923,36 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
           // Lead appeared after the previous import, so its current stage was reached in between.
           await tx
             .insert(s.leadStageEvents)
-            .values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: lead.enquiryDate, batchId: batch.id })
+            .values({
+              organisationId: batch.organisationId,
+              leadId,
+              stageId: lead.stageId,
+              eventSource: "observed",
+              eventDate: asOf,
+              observedFrom: lead.enquiryDate,
+              batchId: batch.id,
+            })
             .onConflictDoNothing()
         } else if (!isNewSinceLastImport) {
           // First time we see this lead: baseline (date unknown, never counted as reached in a period).
-          await tx.insert(s.leadStageEvents).values({ organisationId: batch.organisationId, leadId, stageId: lead.stageId, eventSource: "baseline", eventDate: asOf, batchId: batch.id }).onConflictDoNothing()
+          await tx
+            .insert(s.leadStageEvents)
+            .values({
+              organisationId: batch.organisationId,
+              leadId,
+              stageId: lead.stageId,
+              eventSource: "baseline",
+              eventDate: asOf,
+              batchId: batch.id,
+            })
+            .onConflictDoNothing()
         }
       }
     }
-    await tx.update(s.importRows).set({ result: action === "insert" ? "inserted" : action === "update" ? "updated" : "unchanged", matchedRecordId: leadId }).where(eq(s.importRows.id, r.id))
+    await tx
+      .update(s.importRows)
+      .set({ result: action === "insert" ? "inserted" : action === "update" ? "updated" : "unchanged", matchedRecordId: leadId })
+      .where(eq(s.importRows.id, r.id))
   }
 }
 
@@ -717,7 +963,10 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
     const n = r.normalized as Record<string, unknown>
     if (action === "reject" || action === "skip") {
       stats[action === "reject" ? "rejected" : "skipped"]++
-      await tx.update(s.importRows).set({ result: action === "reject" ? "rejected" : "skipped" }).where(eq(s.importRows.id, r.id))
+      await tx
+        .update(s.importRows)
+        .set({ result: action === "reject" ? "rejected" : "skipped" })
+        .where(eq(s.importRows.id, r.id))
       continue
     }
     const relatedExt = (n.related_record_external_id as string | null) ?? null
@@ -748,13 +997,25 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
     if (!entry) {
       ;[entry] = await tx
         .insert(s.incomeEntries)
-        .values({ organisationId: batch.organisationId, ...values, externalId: r.externalId!, extra: (n.extra as Record<string, unknown>) ?? {}, isDemo: batch.isDemo, createdBatchId: batch.id, updatedBatchId: batch.id })
+        .values({
+          organisationId: batch.organisationId,
+          ...values,
+          externalId: r.externalId!,
+          extra: (n.extra as Record<string, unknown>) ?? {},
+          isDemo: batch.isDemo,
+          createdBatchId: batch.id,
+          updatedBatchId: batch.id,
+        })
         .returning()
       stats.inserted++
       result = "inserted"
     } else if (action === "update" || action === "insert") {
-      if (entry.currency !== values.currency) throw new ImportError(`Row ${r.rowNumber}: currency differs from the existing record ${entry.externalId}.`)
-      await tx.update(s.incomeEntries).set({ ...values, updatedBatchId: batch.id, updatedAt: new Date() }).where(eq(s.incomeEntries.id, entry.id))
+      if (entry.currency !== values.currency)
+        throw new ImportError(`Row ${r.rowNumber}: currency differs from the existing record ${entry.externalId}.`)
+      await tx
+        .update(s.incomeEntries)
+        .set({ ...values, updatedBatchId: batch.id, updatedAt: new Date() })
+        .where(eq(s.incomeEntries.id, entry.id))
       stats.updated++
       result = "updated"
     } else {
@@ -788,7 +1049,10 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
     const n = r.normalized as Record<string, unknown>
     if (action === "reject" || action === "skip") {
       stats[action === "reject" ? "rejected" : "skipped"]++
-      await tx.update(s.importRows).set({ result: action === "reject" ? "rejected" : "skipped" }).where(eq(s.importRows.id, r.id))
+      await tx
+        .update(s.importRows)
+        .set({ result: action === "reject" ? "rejected" : "skipped" })
+        .where(eq(s.importRows.id, r.id))
       continue
     }
     if (action === "touch") {
@@ -809,7 +1073,15 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
     }
     const [row] = await tx
       .insert(s.targets)
-      .values({ organisationId: batch.organisationId, ...key, targetAmount: n.target_amount as number, ...notes, isDemo: batch.isDemo, batchId: batch.id, updatedBy: userId })
+      .values({
+        organisationId: batch.organisationId,
+        ...key,
+        targetAmount: n.target_amount as number,
+        ...notes,
+        isDemo: batch.isDemo,
+        batchId: batch.id,
+        updatedBy: userId,
+      })
       .onConflictDoUpdate({
         target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
         set: { targetAmount: n.target_amount as number, ...notes, batchId: batch.id, updatedBy: userId, updatedAt: new Date() },
@@ -817,7 +1089,10 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
       .returning({ id: s.targets.id })
     if (r.status === "update") stats.updated++
     else stats.inserted++
-    await tx.update(s.importRows).set({ result: r.status === "update" ? "updated" : "inserted", matchedRecordId: row.id }).where(eq(s.importRows.id, r.id))
+    await tx
+      .update(s.importRows)
+      .set({ result: r.status === "update" ? "updated" : "inserted", matchedRecordId: row.id })
+      .where(eq(s.importRows.id, r.id))
   }
 }
 
@@ -834,7 +1109,11 @@ export async function cancelBatch(db: Db, batchId: string, userId: string) {
 /** Latest committed import per data type (data freshness). */
 export async function lastImports(db: DbOrTx) {
   const rows = await db
-    .select({ dataType: s.importBatches.dataType, reportingDate: sql<string>`max(${s.importBatches.reportingDate})`, committedAt: sql<Date>`max(${s.importBatches.committedAt})` })
+    .select({
+      dataType: s.importBatches.dataType,
+      reportingDate: sql<string>`max(${s.importBatches.reportingDate})`,
+      committedAt: sql<Date>`max(${s.importBatches.committedAt})`,
+    })
     .from(s.importBatches)
     .where(and(eq(s.importBatches.status, "committed"), isNotNull(s.importBatches.committedAt)))
     .groupBy(s.importBatches.dataType)

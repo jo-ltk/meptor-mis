@@ -44,14 +44,39 @@ beforeAll(async () => {
   await ensureDefaults(db)
   await ensureTestUserWithOrg(db, { id: "mgr", name: "Manager", email: "mgr@example.com", role: "manager" })
   settings = await getSettings(db)
-  const stages = (await db.select().from(s.stageDefinitions)).filter((x) => x.leadType === "candidate" && x.rank !== null).sort((a, b) => a.rank! - b.rank!)
+  const stages = (await db.select().from(s.stageDefinitions))
+    .filter((x) => x.leadType === "candidate" && x.rank !== null)
+    .sort((a, b) => a.rank! - b.rank!)
   const leads = Array.from({ length: 30 }, (_, i) => ({
-    organisationId: TEST_ORG_ID, id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, leadType: "candidate", externalId: `C${i}`, name: `Lead ${i}`,
-    enquiryDate: `2026-10-${String(1 + (i % 28)).padStart(2, "0")}`, platform: i % 2 ? "google" : "meta", stageId: stages[i % stages.length].id,
+    organisationId: TEST_ORG_ID,
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    leadType: "candidate",
+    externalId: `C${i}`,
+    name: `Lead ${i}`,
+    enquiryDate: `2026-10-${String(1 + (i % 28)).padStart(2, "0")}`,
+    platform: i % 2 ? "google" : "meta",
+    stageId: stages[i % stages.length].id,
   }))
   await db.insert(s.leads).values(leads)
-  await db.insert(s.leadStageEvents).values(leads.map((l, i) => ({ organisationId: TEST_ORG_ID, leadId: l.id, stageId: stages[1 + (i % (stages.length - 1))].id, eventSource: "confirmed", eventDate: "2026-11-02" })))
-  await db.insert(s.incomeEntries).values({ organisationId: TEST_ORG_ID, id: "00000000-0000-4000-9000-000000000001", externalId: "I1", incomeDate: "2026-11-01", incomeType: "candidate", status: "invoiced", amount: 1000, currency: "INR" })
+  await db.insert(s.leadStageEvents).values(
+    leads.map((l, i) => ({
+      organisationId: TEST_ORG_ID,
+      leadId: l.id,
+      stageId: stages[1 + (i % (stages.length - 1))].id,
+      eventSource: "confirmed",
+      eventDate: "2026-11-02",
+    })),
+  )
+  await db.insert(s.incomeEntries).values({
+    organisationId: TEST_ORG_ID,
+    id: "00000000-0000-4000-9000-000000000001",
+    externalId: "I1",
+    incomeDate: "2026-11-01",
+    incomeType: "candidate",
+    status: "invoiced",
+    amount: 1000,
+    currency: "INR",
+  })
 }, 120_000)
 afterAll(async () => {
   setDbForTests(undefined)
@@ -80,9 +105,21 @@ describe("reporting-history cache", () => {
       () => db.update(s.leads).set({ name: "Renamed" }).where(eq(s.leads.externalId, "C3")),
       () => db.update(s.leads).set({ nextFollowUpDate: "2026-11-25" }).where(eq(s.leads.externalId, "C4")),
       () => db.update(s.incomeEntries).set({ amount: 2500 }).where(eq(s.incomeEntries.externalId, "I1")),
-      () => db.insert(s.incomePayments).values({ organisationId: TEST_ORG_ID, incomeEntryId: "00000000-0000-4000-9000-000000000001", paymentDate: "2026-11-10", amount: 400, currency: "INR", dedupeKey: "cache-test" }),
+      () =>
+        db.insert(s.incomePayments).values({
+          organisationId: TEST_ORG_ID,
+          incomeEntryId: "00000000-0000-4000-9000-000000000001",
+          paymentDate: "2026-11-10",
+          amount: 400,
+          currency: "INR",
+          dedupeKey: "cache-test",
+        }),
       () => db.execute(sql`DELETE FROM lead_stage_events WHERE id = (SELECT min(id) FROM lead_stage_events)`),
-      () => db.update(s.leads).set({ archivedAt: new Date("2026-11-15T00:00:00Z") }).where(eq(s.leads.externalId, "C5")),
+      () =>
+        db
+          .update(s.leads)
+          .set({ archivedAt: new Date("2026-11-15T00:00:00Z") })
+          .where(eq(s.leads.externalId, "C5")),
     ]
     for (const change of changes) {
       const before = await reportDataFingerprint(db)

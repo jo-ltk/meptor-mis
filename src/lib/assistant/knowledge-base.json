@@ -6,8 +6,23 @@
       "id": "add-user",
       "title": "Add a user (new employee)",
       "category": "Users and access",
-      "keywords": ["add user", "add employee", "new user", "create login", "staff account", "give access", "new employee login", "user management"],
-      "questions": ["How do I add an employee?", "How can I create a login for a new staff member?", "How to add a new user?", "How do I give someone access to the MIS?", "Add a team member"],
+      "keywords": [
+        "add user",
+        "add employee",
+        "new user",
+        "create login",
+        "staff account",
+        "give access",
+        "new employee login",
+        "user management"
+      ],
+      "questions": [
+        "How do I add an employee?",
+        "How can I create a login for a new staff member?",
+        "How to add a new user?",
+        "How do I give someone access to the MIS?",
+        "Add a team member"
+      ],
       "answer": "**To add a user (only an Administrator can do this):**\n\n1. In the sidebar, open **Administration → User management**.\n2. Click **Add user**.\n3. Fill in **Full name**, **Email** and **Role** (Administrator, MIS Manager, Employee or Viewer – the default is Viewer).\n4. Type a **Temporary password** (at least 12 characters) or click **Generate**.\n5. Click **Create user**. This creates the sign-in and adds the person to your organisation with the chosen role straight away.\n6. Share the email and the temporary password with the person securely – no email is sent from this screen. They can sign in at once.\n\n**Good to know:**\n- Each email can be used only once (\"A user with this email already exists.\").\n- When you set up a new workspace, the **Team** step lets you add your administrators and employees the same way.\n- People cannot sign themselves up.\n- Users cannot be deleted or renamed later – you can change their role, reset their password or deactivate them.",
       "links": [{ "label": "User management", "href": "/dashboard/admin/users" }],
       "permission": "users:manage"
@@ -17,7 +32,12 @@
       "title": "Change a user's role",
       "category": "Users and access",
       "keywords": ["change role", "make admin", "promote", "demote", "user role", "give permission", "make manager"],
-      "questions": ["How do I change a user's role?", "How can I make someone an administrator?", "How to give a user more access?", "Change employee to manager"],
+      "questions": [
+        "How do I change a user's role?",
+        "How can I make someone an administrator?",
+        "How to give a user more access?",
+        "Change employee to manager"
+      ],
       "answer": "**To change a role (Administrator only):**\n\n1. Open **Administration → User management**.\n2. Find the user (use **Search users…** if needed).\n3. Click the **…** menu at the end of their row.\n4. Choose **Make Administrator**, **Make MIS Manager**, **Make Employee** or **Make Viewer**.\n\nIf you are the only active administrator you cannot demote yourself – add another administrator first.",
       "links": [{ "label": "User management", "href": "/dashboard/admin/users" }],
       "permission": "users:manage"
@@ -27,7 +47,12 @@
       "title": "Reset or change a password",
       "category": "Users and access",
       "keywords": ["reset password", "forgot password", "change password", "new password", "password", "cannot login", "locked out"],
-      "questions": ["How do I reset a password?", "I forgot my password", "How can I change my password?", "A user cannot sign in, how to reset?"],
+      "questions": [
+        "How do I reset a password?",
+        "I forgot my password",
+        "How can I change my password?",
+        "A user cannot sign in, how to reset?"
+      ],
       "answer": "Meptor MIS has no \"forgot password\" link and no screen to change your own password. **An Administrator resets it for you:**\n\n1. Open **Administration → User management**.\n2. Click the **…** menu on the user's row and choose **Reset password**.\n3. Keep the generated **New password** or type one (at least 12 characters).\n4. Click **Reset password** and share the new password securely.\n\nThe user is signed out everywhere and must use the new password.\n\nIf you forgot your own password, ask your administrator.",
       "links": [{ "label": "User management", "href": "/dashboard/admin/users" }]
     },
@@ -36,7 +61,12 @@
       "title": "Deactivate or reactivate a user",
       "category": "Users and access",
       "keywords": ["deactivate user", "remove user", "delete user", "disable account", "block user", "employee left", "activate user"],
-      "questions": ["How do I remove an employee who left?", "How to delete a user?", "How can I deactivate an account?", "How do I reactivate a user?"],
+      "questions": [
+        "How do I remove an employee who left?",
+        "How to delete a user?",
+        "How can I deactivate an account?",
+        "How do I reactivate a user?"
+      ],
       "answer": "Users cannot be deleted (their history is kept for the audit log), but they can be **deactivated** so they can no longer sign in.\n\n1. Open **Administration → User management**.\n2. Click the **…** menu on the user's row.\n3. Choose **Deactivate**. To undo it later, choose **Activate**.\n\n**Rules:** you cannot deactivate your own account, and at least one active administrator must remain.",
       "links": [{ "label": "User management", "href": "/dashboard/admin/users" }],
       "permission": "users:manage"
@@ -46,7 +76,13 @@
       "title": "Roles and what each can do",
       "category": "Concepts",
       "keywords": ["roles", "role", "administrator", "mis manager", "employee role", "viewer", "permission", "access level", "who can"],
-      "questions": ["What are the roles?", "What can a viewer do?", "What is the difference between manager and employee?", "Why can't I see a page?", "What does each role mean?"],
+      "questions": [
+        "What are the roles?",
+        "What can a viewer do?",
+        "What is the difference between manager and employee?",
+        "Why can't I see a page?",
+        "What does each role mean?"
+      ],
       "answer": "Meptor MIS has four roles:\n\n- **Administrator** – everything: users, settings, audit logs, imports, all reports and Business Development (including reopening enquiries and BD settings).\n- **MIS Manager** – Excel imports, column matching, income targets, exports and all reports; manages BD companies, enquiries and quotations, and finance (invoices, payments). Cannot record follow-ups or change work status.\n- **Employee** – reads reports; works only on the BD enquiries and work orders assigned to them (record follow-ups, update work status). No exports.\n- **Viewer** – reads dashboards and reports (including BD) and can export. Cannot change anything.\n\nPages your role cannot use are hidden from the sidebar. To change a role, ask an Administrator.",
       "links": []
     },
@@ -54,7 +90,19 @@
       "id": "sign-in",
       "title": "Sign in, sign out and first-time setup",
       "category": "Users and access",
-      "keywords": ["sign in", "log in", "login", "sign out", "log out", "logout", "first administrator", "setup", "sign up", "register account", "session"],
+      "keywords": [
+        "sign in",
+        "log in",
+        "login",
+        "sign out",
+        "log out",
+        "logout",
+        "first administrator",
+        "setup",
+        "sign up",
+        "register account",
+        "session"
+      ],
       "questions": ["How do I log in?", "How do I sign out?", "How can I sign up?", "How do I create the first admin?", "How to logout?"],
       "answer": "**Sign in:** go to the login page, enter your **Email** and **Password** and click **Sign in**. You stay signed in for 7 days.\n\n**Sign out:** click your name at the bottom of the sidebar, then **Sign out**.\n\n**No sign-up:** there is no public sign-up – ask your administrator to add you (Administration → User management).\n\n**First-time setup (empty system only):** open **/setup**, enter the **Setup token** (the SETUP_TOKEN value on the server), **Full name**, **Email** and a **Password** of 12+ characters, then click **Create administrator**. Afterwards remove SETUP_TOKEN from the server settings. Without a token, run `pnpm admin:create` on the server instead.",
       "links": []
@@ -72,8 +120,21 @@
       "id": "add-candidate",
       "title": "Add a candidate manually",
       "category": "Recruitment",
-      "keywords": ["add candidate", "new candidate", "create candidate", "enter candidate", "candidate form", "manual candidate", "single candidate"],
-      "questions": ["How do I add a candidate?", "How can I enter one candidate without Excel?", "How to create a new candidate lead?", "Add a job seeker"],
+      "keywords": [
+        "add candidate",
+        "new candidate",
+        "create candidate",
+        "enter candidate",
+        "candidate form",
+        "manual candidate",
+        "single candidate"
+      ],
+      "questions": [
+        "How do I add a candidate?",
+        "How can I enter one candidate without Excel?",
+        "How to create a new candidate lead?",
+        "Add a job seeker"
+      ],
       "answer": "**To add one candidate (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Candidate leads**.\n2. Click **Add candidate**.\n3. Fill in the required fields: **Candidate name**, **Enquiry date** (defaults to today), **Lead source** and **Current stage**.\n4. Optionally add **Phone**, **Email**, **Job role**, **Location** and **Notes**.\n5. Click **Save candidate**. The new candidate opens in the list.\n\n**Good to know:**\n- To add many candidates at once, use an Excel import instead.\n- Sources and stages come from **Administration → Settings**.\n- Leads cannot be edited or deleted on screen – changes come through later Excel imports.",
       "links": [
         { "label": "Add a candidate", "href": "/dashboard/candidates/new" },
@@ -85,8 +146,21 @@
       "id": "add-employer-lead",
       "title": "Add employer or HR service leads",
       "category": "Recruitment",
-      "keywords": ["add employer", "new employer", "employer lead", "add hr service", "hr service lead", "new client lead", "add employer lead"],
-      "questions": ["How do I add an employer?", "How to add a new employer lead?", "How can I add an HR service enquiry?", "Where do I enter a new employer?"],
+      "keywords": [
+        "add employer",
+        "new employer",
+        "employer lead",
+        "add hr service",
+        "hr service lead",
+        "new client lead",
+        "add employer lead"
+      ],
+      "questions": [
+        "How do I add an employer?",
+        "How to add a new employer lead?",
+        "How can I add an HR service enquiry?",
+        "Where do I enter a new employer?"
+      ],
       "answer": "Employer leads and Other HR service leads have **no manual form** – they come in through an **Excel import**:\n\n1. Open **Data → Excel imports**.\n2. Under \"What does the file contain?\" choose **Employer Leads** or **Other HR Services**.\n3. Set the export date, choose your **.xlsx or .csv** file and follow the steps (Match columns → Review → Save to MIS).\n\nRequired columns: **Enquiry date**, **Employer name**, **Lead source** and **Current stage**. Click **Download the template** for a ready-made file.\n\nIf you mean a Business Development client, use **Business Development → Companies → Add company** instead.",
       "links": [
         { "label": "Excel imports", "href": "/dashboard/imports" },
@@ -98,8 +172,23 @@
       "id": "edit-lead",
       "title": "Edit or delete a lead",
       "category": "Recruitment",
-      "keywords": ["edit candidate", "update candidate", "delete candidate", "change stage", "update stage", "edit lead", "delete lead", "correct lead", "remove lead"],
-      "questions": ["How do I edit a candidate?", "How can I change a lead's stage?", "How to delete a candidate?", "How do I update an employer's details?"],
+      "keywords": [
+        "edit candidate",
+        "update candidate",
+        "delete candidate",
+        "change stage",
+        "update stage",
+        "edit lead",
+        "delete lead",
+        "correct lead",
+        "remove lead"
+      ],
+      "questions": [
+        "How do I edit a candidate?",
+        "How can I change a lead's stage?",
+        "How to delete a candidate?",
+        "How do I update an employer's details?"
+      ],
       "answer": "Leads **cannot be edited or deleted on screen** – the MIS keeps them in step with your CRM exports.\n\n**To update a lead** (stage, phone, notes…):\n1. Correct it in your CRM / source spreadsheet.\n2. Import the updated file in **Data → Excel imports**.\n3. On the Review step, keep **Apply the N update(s) to existing records** ticked, then **Save to MIS**.\n\nRecords are matched by **CRM Record ID**, so keep that column in the file. Stage changes are recorded in the lead's **Stage history**.",
       "links": [{ "label": "Excel imports", "href": "/dashboard/imports" }]
     },
@@ -107,8 +196,22 @@
       "id": "find-lead",
       "title": "Find and view a lead",
       "category": "Recruitment",
-      "keywords": ["view candidate", "lead details", "search candidate", "search lead", "filter leads", "stage history", "lead list", "open lead"],
-      "questions": ["How do I see a candidate's details?", "How to search for a lead?", "Where can I see stage history?", "How to filter leads by source?"],
+      "keywords": [
+        "view candidate",
+        "lead details",
+        "search candidate",
+        "search lead",
+        "filter leads",
+        "stage history",
+        "lead list",
+        "open lead"
+      ],
+      "questions": [
+        "How do I see a candidate's details?",
+        "How to search for a lead?",
+        "Where can I see stage history?",
+        "How to filter leads by source?"
+      ],
       "answer": "1. Open **Candidate leads**, **Employer leads** or **Other HR services** in the sidebar.\n2. In the lead list, choose **Enquired in period** or **All**.\n3. Type in **Search name, ID, stage, source…**, or use the **Source** and **Stage** filters.\n4. Click a name to open its details: contact information, **Stage history**, **Seen in imports** and extra columns from the file.\n\nUse **View** to show hidden columns such as CRM ID and Location.\n\nTip: you can also ask me, e.g. \"Find John Mathew\".",
       "links": [
         { "label": "Candidate leads", "href": "/dashboard/candidates" },
@@ -120,8 +223,24 @@
       "id": "excel-import",
       "title": "Import an Excel file",
       "category": "Data",
-      "keywords": ["import excel", "upload excel", "upload file", "import file", "import csv", "upload data", "excel upload", "bulk upload", "import leads"],
-      "questions": ["How do I import an Excel file?", "How to upload data?", "How can I upload candidates in bulk?", "How do I import income?", "Steps to upload a CSV"],
+      "keywords": [
+        "import excel",
+        "upload excel",
+        "upload file",
+        "import file",
+        "import csv",
+        "upload data",
+        "excel upload",
+        "bulk upload",
+        "import leads"
+      ],
+      "questions": [
+        "How do I import an Excel file?",
+        "How to upload data?",
+        "How can I upload candidates in bulk?",
+        "How do I import income?",
+        "Steps to upload a CSV"
+      ],
       "answer": "**To import (Administrator or MIS Manager):**\n\n1. Open **Data → Excel imports**.\n2. **What does the file contain?** Choose Candidate Leads, Employer Leads, Other HR Services, Income & Payments or Targets.\n3. **Date of the export** – usually today (no future dates).\n4. **Choose the file** – .xlsx or .csv only (not .xls / .xlsm), up to 10 MB and 20,000 rows by default.\n5. **Match columns:** check that each MIS field points to the right column, plus the date format (and default currency for income). Click **Check the data**.\n6. **Review:** fix \"Values we do not recognise\" and read \"Problems found\". Rows marked **Needs decision** are skipped unless you tick **Import as new**.\n7. Click **Save to MIS…** and confirm. Everything is saved together – if anything fails, nothing is saved.\n\nNothing changes until you confirm. Click **Download the template** for a correctly laid-out file.",
       "links": [
         { "label": "Excel imports", "href": "/dashboard/imports" },
@@ -133,8 +252,23 @@
       "id": "import-problems",
       "title": "Fix import errors and unknown values",
       "category": "Data",
-      "keywords": ["import error", "import failed", "unknown stage", "unknown source", "values we do not recognise", "needs decision", "duplicate", "rows with errors", "validation"],
-      "questions": ["Why did my import show errors?", "What does needs decision mean?", "How do I fix unknown stage values?", "My import has duplicates, what do I do?"],
+      "keywords": [
+        "import error",
+        "import failed",
+        "unknown stage",
+        "unknown source",
+        "values we do not recognise",
+        "needs decision",
+        "duplicate",
+        "rows with errors",
+        "validation"
+      ],
+      "questions": [
+        "Why did my import show errors?",
+        "What does needs decision mean?",
+        "How do I fix unknown stage values?",
+        "My import has duplicates, what do I do?"
+      ],
       "answer": "On the **Review** step of an import:\n\n- **Values we do not recognise** – pick the matching MIS stage or source in each dropdown, then click **Save and check again**. The choice is remembered for future imports.\n- **Problems found** – errors (e.g. future dates, a Record ID repeated in the file) reject that row; warnings (e.g. a candidate with no phone or email) are only advisory. Click **Download rows with errors (Excel)**, fix them and import again.\n- **Needs decision** – a row without a Record ID shares a phone or email with an existing record. It is skipped unless you tick **Import as new**.\n- **This exact file has already been imported** – tick \"I understand – import it again\" only if you really mean to (for example a new weekly snapshot).\n\nUse **Change columns** to go back to column matching.",
       "links": [{ "label": "Excel imports", "href": "/dashboard/imports" }],
       "permission": "imports:manage"
@@ -143,8 +277,21 @@
       "id": "import-history",
       "title": "Import history, cancel or undo an import",
       "category": "Data",
-      "keywords": ["import history", "undo import", "rollback import", "cancel import", "revert import", "previous imports", "original file"],
-      "questions": ["How do I undo an import?", "Can I cancel an import?", "Where can I see past imports?", "How do I roll back an upload?"],
+      "keywords": [
+        "import history",
+        "undo import",
+        "rollback import",
+        "cancel import",
+        "revert import",
+        "previous imports",
+        "original file"
+      ],
+      "questions": [
+        "How do I undo an import?",
+        "Can I cancel an import?",
+        "Where can I see past imports?",
+        "How do I roll back an upload?"
+      ],
       "answer": "**See past imports:** open **Data → Import history**. Click a file to see what it did, the column matching used, its rows and **Rows not imported**.\n\n**Cancel:** only an import that is still **Waiting for confirmation** can be cancelled – open it and click **Cancel this import** (or **Cancel import** during the review step).\n\n**Undo:** a saved import **cannot be undone** on screen. To correct data, fix the file and import it again – updates are matched by CRM Record ID. A \"Failed\" import has already been fully rolled back automatically.",
       "links": [{ "label": "Import history", "href": "/dashboard/imports/history" }]
     },
@@ -161,8 +308,22 @@
       "id": "add-company",
       "title": "Add a company (Business Development)",
       "category": "Business Development",
-      "keywords": ["add company", "new company", "create company", "add client", "new client", "bd company", "add contact", "contact person"],
-      "questions": ["How do I add a company?", "How to create a new client in BD?", "How can I add a contact person?", "Where do I add a customer?"],
+      "keywords": [
+        "add company",
+        "new company",
+        "create company",
+        "add client",
+        "new client",
+        "bd company",
+        "add contact",
+        "contact person"
+      ],
+      "questions": [
+        "How do I add a company?",
+        "How to create a new client in BD?",
+        "How can I add a contact person?",
+        "Where do I add a customer?"
+      ],
       "answer": "**To add a company (Administrator or MIS Manager):**\n\n1. Open **Business Development → Companies**.\n2. In the **Add company** card, enter the **Company name** (required) and optionally **Industry**, **Contact person**, **Phone**, **Email**, **Address** and **Notes**.\n3. Click **Create company**.\n\nIf the phone or email matches an existing company you'll see a **Possible duplicate** warning with a link to review it.\n\nThere is no separate contacts list – the contact person, phone and email are stored on the company (and can be changed per enquiry). Companies cannot be edited or deleted later, so check the details first.",
       "links": [{ "label": "Companies", "href": "/dashboard/companies" }],
       "permission": "bd:manage"
@@ -172,7 +333,11 @@
       "title": "Create a BD enquiry",
       "category": "Business Development",
       "keywords": ["create enquiry", "new enquiry", "add enquiry", "log enquiry", "assign enquiry", "bd enquiry", "requirement"],
-      "questions": ["How do I create an enquiry?", "How to add a new enquiry for a company?", "How can I assign an enquiry to an employee?"],
+      "questions": [
+        "How do I create an enquiry?",
+        "How to add a new enquiry for a company?",
+        "How can I assign an enquiry to an employee?"
+      ],
       "answer": "**To create an enquiry (Administrator or MIS Manager):**\n\n1. Open **Business Development → Companies** and click the company (add it first if needed).\n2. In the **Create enquiry** card fill in **Enquiry date** and **Description** (both required), and check **Contact**, **Phone** and **Email** (pre-filled from the company).\n3. Choose the **Lead source**, **Service type**, **Assignee** (or Unassigned) and **Priority**.\n4. Click **Create enquiry**. It starts with status **New** and opens the enquiry page.\n\nEmployees only see the enquiries assigned to them.",
       "links": [
         { "label": "Companies", "href": "/dashboard/companies" },
@@ -184,8 +349,23 @@
       "id": "record-followup",
       "title": "Record a follow-up",
       "category": "Business Development",
-      "keywords": ["follow up", "followup", "record follow-up", "call log", "next action", "schedule follow up", "complete follow-up", "reminder", "no response"],
-      "questions": ["How do I record a follow-up?", "How to schedule the next action?", "How do I complete a follow-up task?", "How to log a call with a client?"],
+      "keywords": [
+        "follow up",
+        "followup",
+        "record follow-up",
+        "call log",
+        "next action",
+        "schedule follow up",
+        "complete follow-up",
+        "reminder",
+        "no response"
+      ],
+      "questions": [
+        "How do I record a follow-up?",
+        "How to schedule the next action?",
+        "How do I complete a follow-up task?",
+        "How to log a call with a client?"
+      ],
       "answer": "**To record a follow-up (Administrator, or the Employee assigned to the enquiry):**\n\n1. Open **Business Development → Enquiries** and click the enquiry.\n2. In **Record follow-up**, enter the **Actual date** (required) and the **Outcome** (No Response, Connected, Callback Requested, Interested, Not Interested or Other).\n3. To create a reminder, fill in both **Next action** and **Schedule next action** (a date). Callback Requested needs a next action.\n4. Click **Save follow-up**.\n\nTo close a scheduled task, pick its outcome under **Scheduled next actions** and click **Complete follow-up**.\n\n**Status changes:** Interested → Interested; Not Interested → closed; the 3rd No Response → Closed - No Response; anything else → Follow-up Required. MIS Managers cannot record follow-ups.",
       "links": [{ "label": "Enquiries", "href": "/dashboard/enquiries" }],
       "permission": "bd:assigned:write"
@@ -207,8 +387,21 @@
       "id": "quotation-status",
       "title": "Send, accept or reject a quotation",
       "category": "Business Development",
-      "keywords": ["accept quotation", "quotation accepted", "send quotation", "reject quotation", "quotation expired", "quotation status", "convert quote to work order"],
-      "questions": ["How do I accept a quotation?", "How to mark a quote as sent?", "How do I create a work order?", "What happens when a quotation is accepted?"],
+      "keywords": [
+        "accept quotation",
+        "quotation accepted",
+        "send quotation",
+        "reject quotation",
+        "quotation expired",
+        "quotation status",
+        "convert quote to work order"
+      ],
+      "questions": [
+        "How do I accept a quotation?",
+        "How to mark a quote as sent?",
+        "How do I create a work order?",
+        "What happens when a quotation is accepted?"
+      ],
       "answer": "**On Business Development → Quotations** (Administrator or MIS Manager):\n\n1. For a **Draft**, click **Sent** (or **Rejected**) and confirm.\n2. For a **Sent** quotation, click **Accepted**, **Rejected** or **Expired** and confirm.\n\nA quotation must be sent before it can be accepted.\n\n**When you click Accepted** a **work order** is created automatically (WO-…, status Not Started, same assignee as the enquiry) and the enquiry becomes **Work Confirmed**. Work orders cannot be created any other way.",
       "links": [
         { "label": "Quotations", "href": "/dashboard/quotations" },
@@ -220,7 +413,15 @@
       "id": "work-status",
       "title": "Update a work order's status",
       "category": "Business Development",
-      "keywords": ["work order status", "update work", "complete work", "work in progress", "work on hold", "cancel work order", "work register"],
+      "keywords": [
+        "work order status",
+        "update work",
+        "complete work",
+        "work in progress",
+        "work on hold",
+        "cancel work order",
+        "work register"
+      ],
       "questions": ["How do I mark work as completed?", "How to change a work order status?", "How do I put a job on hold?"],
       "answer": "**To update status (Administrator, or the Employee assigned to the work):**\n\n1. Open **Business Development → Work orders** and click the order.\n2. In **Set status** choose Not Started, In Progress, On Hold, Completed or Cancelled.\n3. For Completed, enter the **Actual end date** (blank means today).\n4. Click **Save status** and confirm.\n\n**Completed** and **Cancelled** are final – the status can't be changed afterwards. Status changes are kept in the audit log.",
       "links": [{ "label": "Work orders", "href": "/dashboard/work" }],
@@ -244,7 +445,11 @@
       "title": "Record a payment",
       "category": "Business Development",
       "keywords": ["record payment", "add payment", "payment received", "receive payment", "allocate payment", "collection", "receipt"],
-      "questions": ["How do I record a payment?", "How to enter a payment received from a client?", "How can I allocate a payment to an invoice?"],
+      "questions": [
+        "How do I record a payment?",
+        "How to enter a payment received from a client?",
+        "How can I allocate a payment to an invoice?"
+      ],
       "answer": "**To record a payment (Administrator or MIS Manager):**\n\n1. Click **Record payment** (on Invoices, a company page or the company balance).\n2. Fill in **Company**, **Payment received date** and **Amount** (required), plus **Currency**, **Method** (bank transfer, UPI, cheque…), **Reference** (unique per company) and **Notes**.\n3. Optionally, under **Allocate to invoices**, pick up to 4 invoices and an **Allocation amount** for each.\n4. Click **Record payment**.\n\n**Rules:** allocations must be the same company and currency, and cannot exceed the payment or the invoice balance. Anything not allocated is kept as an **Unapplied payment** (it can't be allocated later – reverse it and record it again if needed).",
       "links": [
         { "label": "Record payment", "href": "/dashboard/payments/new" },
@@ -267,7 +472,11 @@
       "title": "See a company's outstanding balance",
       "category": "Business Development",
       "keywords": ["company balance", "outstanding", "dues", "pending payment", "receivable", "how much does client owe", "statement"],
-      "questions": ["How do I see what a company owes?", "Where is the outstanding balance?", "How to check pending payments for a client?"],
+      "questions": [
+        "How do I see what a company owes?",
+        "Where is the outstanding balance?",
+        "How to check pending payments for a client?"
+      ],
       "answer": "1. Open **Business Development → Companies** and click the company.\n2. Click **Company balance**.\n\nYou'll see **Invoiced**, **Collected** and **Outstanding** per currency, the **Invoice balances** table and any **Unapplied payments**. For all companies at once, see **Invoices** (Outstanding column) or the **Finance by currency** card on the **BD dashboard**.",
       "links": [
         { "label": "Companies", "href": "/dashboard/companies" },
@@ -298,7 +507,17 @@
       "id": "bd-flow",
       "title": "How Business Development works",
       "category": "Concepts",
-      "keywords": ["business development", "bd process", "bd flow", "bd module", "sales process", "enquiry to invoice", "bd dashboard", "work order meaning", "what is quotation"],
+      "keywords": [
+        "business development",
+        "bd process",
+        "bd flow",
+        "bd module",
+        "sales process",
+        "enquiry to invoice",
+        "bd dashboard",
+        "work order meaning",
+        "what is quotation"
+      ],
       "questions": ["How does business development work?", "What is a work order?", "Explain the BD process", "What is the BD dashboard?"],
       "answer": "Business Development follows one path:\n\n1. **Company** – the client (Companies → Add company).\n2. **Enquiry** – a requirement from that company, with an assignee.\n3. **Follow-ups** – calls and next actions recorded on the enquiry.\n4. **Quotation** – the price offered: Draft → Sent → Accepted / Rejected / Expired.\n5. **Work order** – created automatically when a quotation is accepted; tracks the delivery: Not Started → In Progress → Completed.\n6. **Invoice** – issued from the work order.\n7. **Payment** – recorded and allocated to invoices; the remainder is outstanding.\n\nThe **BD dashboard** shows enquiry counts, follow-ups due, quotes, work and money by currency.",
       "links": [{ "label": "BD dashboard", "href": "/dashboard/business-development" }]
@@ -308,7 +527,12 @@
       "title": "Set an income target",
       "category": "Finance",
       "keywords": ["set target", "income target", "add target", "monthly target", "revenue goal", "target", "delete target"],
-      "questions": ["How do I set a target?", "How to add a monthly income target?", "How can I change the target?", "How to delete a target?"],
+      "questions": [
+        "How do I set a target?",
+        "How to add a monthly income target?",
+        "How can I change the target?",
+        "How to delete a target?"
+      ],
       "answer": "**Administrator or MIS Manager:**\n\n1. Open **Finance → Income and targets**.\n2. In the **Targets** card click **Set target**.\n3. Choose the **Period** (Month, Quarter or Financial year) and **Any date in the period**.\n4. Choose the **Income type** (Candidate recruitment, Employer recruitment, Other HR services or All income) and **Currency**.\n5. Enter the **Target amount** and click **Save target**.\n\nA target for the same period, type and currency is replaced. To remove one, click its trash icon → **Delete target**.\n\nIf the page is still empty (no income yet), import the first targets with **Data → Excel imports → Targets**.",
       "links": [{ "label": "Income and targets", "href": "/dashboard/income" }],
       "permission": "targets:manage"
@@ -348,7 +572,13 @@
       "title": "Export reports to Excel, CSV or PDF",
       "category": "Reports",
       "keywords": ["export", "download report", "excel export", "csv", "pdf", "print report", "download leads", "export income"],
-      "questions": ["How do I export a report?", "How to download the report as PDF?", "How do I download the weekly report in Excel or PDF?", "How can I download leads in Excel?", "How do I print the MIS?"],
+      "questions": [
+        "How do I export a report?",
+        "How to download the report as PDF?",
+        "How do I download the weekly report in Excel or PDF?",
+        "How can I download leads in Excel?",
+        "How do I print the MIS?"
+      ],
       "answer": "**Quick downloads:** open **Data → Reports and exports** for last week's / last month's MIS (Excel or CSV), lead lists (Candidates, Employers, HR services) and Income (Excel).\n\n**A specific week or month:** open **Weekly MIS** or **Monthly MIS**, pick the period, then **Export** → **Excel (.xlsx)**, **CSV** or **Print / PDF**.\n\n**Leads or income for a period:** on the module page choose the period, then **Export Excel**.\n\n**Notes:** CSV contains only the first sheet – use Excel for everything. For PDF, choose Print / PDF and \"Save as PDF\" in the print dialog. Employees can only print. Every export is recorded in the audit log.",
       "links": [
         { "label": "Reports and exports", "href": "/dashboard/reports" },
@@ -370,7 +600,12 @@
       "title": "Add or change pipeline stages",
       "category": "Administration",
       "keywords": ["stage", "add stage", "pipeline stages", "rename stage", "reorder stages", "deactivate stage", "stage alias"],
-      "questions": ["How do I add a new stage?", "How to rename a stage?", "How can I change the order of stages?", "How do I delete a stage?"],
+      "questions": [
+        "How do I add a new stage?",
+        "How to rename a stage?",
+        "How can I change the order of stages?",
+        "How do I delete a stage?"
+      ],
       "answer": "**Administrator only:** open **Administration → Settings → Stages** and pick Candidate, Employer or HR Service.\n\n- **Add:** enter **New stage name**, choose the **Type** (In progress, Won / final stage, Lost / not converted, On hold) and **Place after**, then click **Add stage**.\n- **Change:** edit **Stage name**, **Row label in Weekly / Monthly MIS** or **Other names in CRM exports**, then **Save**.\n- **Reorder:** **Move up** / **Move down**.\n- **Remove:** stages can't be deleted – untick **Active**.\n\nAdd CRM spellings under \"Other names\" so imports recognise them.",
       "links": [{ "label": "Settings", "href": "/dashboard/admin/settings" }],
       "permission": "settings:manage"
@@ -379,7 +614,17 @@
       "id": "settings-sources",
       "title": "Add lead sources and lists",
       "category": "Administration",
-      "keywords": ["lead source", "add source", "google", "meta", "source platform", "hr service categories", "non-conversion reasons", "payment models", "lists"],
+      "keywords": [
+        "lead source",
+        "add source",
+        "google",
+        "meta",
+        "source platform",
+        "hr service categories",
+        "non-conversion reasons",
+        "payment models",
+        "lists"
+      ],
       "questions": ["How do I add a lead source?", "How to add a non-conversion reason?", "How can I add an HR service category?"],
       "answer": "**Administrator only:** open **Administration → Settings**.\n\n- **Sources:** enter **New source**, choose how it is **Reported as** (Google, Meta or Other) and click **Add source**. Add other spellings as aliases and untick **Active** to retire a source.\n- **Lists:** add or activate/deactivate **HR service categories**, **Non-conversion reasons** and **Employer payment models**.\n\n(Business Development lead sources are separate – see BD settings.)",
       "links": [{ "label": "Settings", "href": "/dashboard/admin/settings" }],
@@ -399,8 +644,23 @@
       "id": "settings-rules",
       "title": "Reporting rules (week start, financial year, upload limits)",
       "category": "Administration",
-      "keywords": ["reporting rules", "week starts", "financial year start", "time zone", "upload limit", "max rows", "file size limit", "on hold follow-ups", "column matching"],
-      "questions": ["How do I change the financial year start?", "How to change when the week starts?", "How can I increase the upload limit?", "How to delete a saved column matching?"],
+      "keywords": [
+        "reporting rules",
+        "week starts",
+        "financial year start",
+        "time zone",
+        "upload limit",
+        "max rows",
+        "file size limit",
+        "on hold follow-ups",
+        "column matching"
+      ],
+      "questions": [
+        "How do I change the financial year start?",
+        "How to change when the week starts?",
+        "How can I increase the upload limit?",
+        "How to delete a saved column matching?"
+      ],
       "answer": "**Administrator only:** open **Administration → Settings → Reporting rules**. You can set **Week starts on**, **Financial year starts in**, **Time zone**, **Reporting currency**, **Enabled currencies**, the **Largest upload (MB) / rows per import**, and whether **On Hold** leads count in due / overdue follow-ups. Click **Save reporting rules**.\n\nSaved import column matchings are on the **Column matching** tab, where they can be deleted.",
       "links": [{ "label": "Settings", "href": "/dashboard/admin/settings" }],
       "permission": "settings:manage"
@@ -419,7 +679,16 @@
       "id": "stages-concept",
       "title": "Lead stages and conversion",
       "category": "Concepts",
-      "keywords": ["lead stage", "what is stage", "conversion", "joined", "funnel", "pipeline meaning", "stage history meaning", "observed between imports"],
+      "keywords": [
+        "lead stage",
+        "what is stage",
+        "conversion",
+        "joined",
+        "funnel",
+        "pipeline meaning",
+        "stage history meaning",
+        "observed between imports"
+      ],
       "questions": ["What are lead stages?", "How is conversion calculated?", "What does observed between imports mean?"],
       "answer": "Every lead has a **current stage** (for candidates, e.g. Interview or Joined). Stages are typed as **In progress**, **Won** (final), **Lost / not converted** or **On hold**, and are set up in Administration → Settings → Stages.\n\nThe **Stage-wise counts and conversion** table counts how many leads reached each stage in the period.\n\n**Stage history** badges:\n- **Confirmed history** – the date came from the file.\n- **Observed between imports** – the stage changed between two uploads, so the exact day is estimated.\n- **Baseline snapshot** – the stage when the lead was first imported.",
       "links": [{ "label": "Candidate leads", "href": "/dashboard/candidates" }]

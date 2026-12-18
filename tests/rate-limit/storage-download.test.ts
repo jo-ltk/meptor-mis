@@ -6,8 +6,8 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { NextRequest } from "next/server"
-import { rateLimit } from "../src/lib/rate-limit"
-import { clientIp } from "../src/lib/rate-limit"
+import { rateLimit } from "../../src/lib/rate-limit"
+import { clientIp } from "../../src/lib/rate-limit"
 
 describe("Storage Download Rate Limiting", () => {
   beforeEach(() => {

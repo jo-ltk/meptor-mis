@@ -34,7 +34,9 @@ describe("role assignment (no escalation)", () => {
   })
 
   it("protects the last owner and the last administrator", () => {
-    expect(checkRoleChange(facts({ actorRole: "owner", targetRole: "owner", ownerCount: 1 }), "admin")?.error).toMatch(/last organisation owner/)
+    expect(checkRoleChange(facts({ actorRole: "owner", targetRole: "owner", ownerCount: 1 }), "admin")?.error).toMatch(
+      /last organisation owner/,
+    )
     expect(checkRoleChange(facts({ targetRole: "admin", privilegedCount: 1 }), "viewer")?.error).toMatch(/last administrator/)
     expect(checkRoleChange(facts({ targetRole: "admin", privilegedCount: 2 }), "viewer")).toBeNull()
   })

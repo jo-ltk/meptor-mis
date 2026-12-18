@@ -1,5 +1,14 @@
 import Link from "next/link"
-import { BriefcaseBusinessIcon, CalendarClockIcon, CircleCheckIcon, HandshakeIcon, MegaphoneIcon, TargetIcon, UsersIcon, WalletIcon } from "lucide-react"
+import {
+  BriefcaseBusinessIcon,
+  CalendarClockIcon,
+  CircleCheckIcon,
+  HandshakeIcon,
+  MegaphoneIcon,
+  TargetIcon,
+  UsersIcon,
+  WalletIcon,
+} from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { NoDataEmpty } from "@/components/empty-state"
 import { DataFreshness } from "@/components/data-freshness"
@@ -22,7 +31,21 @@ type Ctx = Awaited<ReturnType<typeof reportContext>>
 
 const LEAD_PATH = { candidate: "/dashboard/candidates", employer: "/dashboard/employers", hr_service: "/dashboard/hr-services" } as const
 
-function Section({ id, title, description, href, linkLabel, children }: { id: string; title: string; description: string; href?: string; linkLabel?: string; children: React.ReactNode }) {
+function Section({
+  id,
+  title,
+  description,
+  href,
+  linkLabel,
+  children,
+}: {
+  id: string
+  title: string
+  description: string
+  href?: string
+  linkLabel?: string
+  children: React.ReactNode
+}) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
@@ -95,9 +118,30 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
       ) : (
         <>
           <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <KpiCard label="Candidate enquiries" icon={UsersIcon} href="/dashboard/candidates" value={formatInt(k.cand)} delta={pctChange(k.cand, k.previous.cand)} comparison={vs(k.cand, k.previous.cand)} />
-            <KpiCard label="Employer enquiries" icon={BriefcaseBusinessIcon} href="/dashboard/employers" value={formatInt(k.emp)} delta={pctChange(k.emp, k.previous.emp)} comparison={vs(k.emp, k.previous.emp)} />
-            <KpiCard label="HR service enquiries" icon={HandshakeIcon} href="/dashboard/hr-services" value={formatInt(k.hr)} delta={pctChange(k.hr, k.previous.hr)} comparison={vs(k.hr, k.previous.hr)} />
+            <KpiCard
+              label="Candidate enquiries"
+              icon={UsersIcon}
+              href="/dashboard/candidates"
+              value={formatInt(k.cand)}
+              delta={pctChange(k.cand, k.previous.cand)}
+              comparison={vs(k.cand, k.previous.cand)}
+            />
+            <KpiCard
+              label="Employer enquiries"
+              icon={BriefcaseBusinessIcon}
+              href="/dashboard/employers"
+              value={formatInt(k.emp)}
+              delta={pctChange(k.emp, k.previous.emp)}
+              comparison={vs(k.emp, k.previous.emp)}
+            />
+            <KpiCard
+              label="HR service enquiries"
+              icon={HandshakeIcon}
+              href="/dashboard/hr-services"
+              value={formatInt(k.hr)}
+              delta={pctChange(k.hr, k.previous.hr)}
+              comparison={vs(k.hr, k.previous.hr)}
+            />
             <KpiCard
               label="Total conversions"
               icon={CircleCheckIcon}
@@ -129,7 +173,10 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
               value={base ? formatMoney(base.collected, base.currency) : null}
               delta={base ? pctChange(base.collected, base.previousCollected) : null}
               comparison={<>By payment date, all three income types</>}
-              footer={d.money.filter((m) => m !== base).slice(0, 3).map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
+              footer={d.money
+                .filter((m) => m !== base)
+                .slice(0, 3)
+                .map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
               footerInset
             />
             <KpiCard
@@ -146,7 +193,15 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                   </>
                 )
               }
-              target={withTarget?.target ? { actual: withTarget.collected, target: withTarget.target, format: (n) => formatMoney(n, withTarget.currency, { compact: true }) } : null}
+              target={
+                withTarget?.target
+                  ? {
+                      actual: withTarget.collected,
+                      target: withTarget.target,
+                      format: (n) => formatMoney(n, withTarget.currency, { compact: true }),
+                    }
+                  : null
+              }
             />
             <KpiCard
               className="col-span-2 sm:col-span-1"
@@ -162,7 +217,13 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             />
           </section>
 
-          <Section id="d-leads" title="Lead performance" description="Candidates, employers and HR services, kept apart" href="/dashboard/candidates" linkLabel="Open Candidate Leads">
+          <Section
+            id="d-leads"
+            title="Lead performance"
+            description="Candidates, employers and HR services, kept apart"
+            href="/dashboard/candidates"
+            linkLabel="Open Candidate Leads"
+          >
             <ClientFunnels funnels={d.funnels} periodName={periodName} />
             <ClientEnquiryTrends byType={d.enquiryTrend} paid={d.paidTrend} periodName={periodName} />
             <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -173,7 +234,8 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                     <Link href="/dashboard/employers" className="text-primary hover:underline">
                       Open Employer Leads
                     </Link>{" "}
-                    · {formatInt(d.employers.enquiries)} enquiries · {formatInt(d.employers.positionsRequired)} positions required · {formatInt(d.employers.placements)} placements in the period
+                    · {formatInt(d.employers.enquiries)} enquiries · {formatInt(d.employers.positionsRequired)} positions required ·{" "}
+                    {formatInt(d.employers.placements)} placements in the period
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -194,7 +256,8 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                     <Link href="/dashboard/hr-services" className="text-primary hover:underline">
                       Open HR Services
                     </Link>{" "}
-                    · {formatInt(d.hr.enquiries)} enquiries · {formatInt(d.hr.converted)} converted ({formatPct(d.hr.conversionRate)}) · {formatInt(d.hr.followUpsOverdue)} follow-ups overdue
+                    · {formatInt(d.hr.enquiries)} enquiries · {formatInt(d.hr.converted)} converted ({formatPct(d.hr.conversionRate)}) ·{" "}
+                    {formatInt(d.hr.followUpsOverdue)} follow-ups overdue
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -213,8 +276,17 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
 
           <Section id="d-paid" title="Google Ads vs Meta Ads" description="Leads by ad platform">
             <ClientPaidAdsChart
-              platforms={d.paid.platforms.map((p, i) => ({ key: p.platform, label: p.label, value: p.enquiries, color: (i === 0 ? 1 : 2) as 1 | 2 }))}
-              byType={d.paid.platforms[0].types.map((t, i) => ({ type: t.label, google: d.paid.platforms[0].types[i].enquiries, meta: d.paid.platforms[1].types[i].enquiries }))}
+              platforms={d.paid.platforms.map((p, i) => ({
+                key: p.platform,
+                label: p.label,
+                value: p.enquiries,
+                color: (i === 0 ? 1 : 2) as 1 | 2,
+              }))}
+              byType={d.paid.platforms[0].types.map((t, i) => ({
+                type: t.label,
+                google: d.paid.platforms[0].types[i].enquiries,
+                meta: d.paid.platforms[1].types[i].enquiries,
+              }))}
               periodName={periodName}
             />
             <Card>
@@ -257,7 +329,13 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </Card>
           </Section>
 
-          <Section id="d-income" title="Income" description="Money received, per currency" href="/dashboard/income" linkLabel="Open Income Generation">
+          <Section
+            id="d-income"
+            title="Income"
+            description="Money received, per currency"
+            href="/dashboard/income"
+            linkLabel="Open Income Generation"
+          >
             {d.money.length === 0 ? (
               <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
             ) : (
@@ -281,17 +359,23 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                           <TableRow>
                             <TableCell>{INCOME_TYPE_LABEL.candidate}</TableCell>
                             <TableCell className="text-right">{formatMoney(m.recruitment.candidate.collected, m.currency)}</TableCell>
-                            <TableCell className="text-right">{m.recruitment.candidate.target ? formatMoney(m.recruitment.candidate.target, m.currency) : "—"}</TableCell>
+                            <TableCell className="text-right">
+                              {m.recruitment.candidate.target ? formatMoney(m.recruitment.candidate.target, m.currency) : "—"}
+                            </TableCell>
                           </TableRow>
                           <TableRow>
                             <TableCell>{INCOME_TYPE_LABEL.employer}</TableCell>
                             <TableCell className="text-right">{formatMoney(m.recruitment.employer.collected, m.currency)}</TableCell>
-                            <TableCell className="text-right">{m.recruitment.employer.target ? formatMoney(m.recruitment.employer.target, m.currency) : "—"}</TableCell>
+                            <TableCell className="text-right">
+                              {m.recruitment.employer.target ? formatMoney(m.recruitment.employer.target, m.currency) : "—"}
+                            </TableCell>
                           </TableRow>
                           <TableRow className="font-semibold">
                             <TableCell>Recruitment total</TableCell>
                             <TableCell className="text-right">{formatMoney(m.recruitment.collected, m.currency)}</TableCell>
-                            <TableCell className="text-right">{m.recruitment.target ? formatMoney(m.recruitment.target, m.currency) : "—"}</TableCell>
+                            <TableCell className="text-right">
+                              {m.recruitment.target ? formatMoney(m.recruitment.target, m.currency) : "—"}
+                            </TableCell>
                           </TableRow>
                         </TableBody>
                       </Table>
@@ -307,7 +391,8 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                       <p className="text-body-sm text-muted-foreground">
                         {m.hr.target ? (
                           <>
-                            <b>{formatPct(m.hr.target ? Math.round((1000 * m.hr.collected) / m.hr.target) / 10 : null)}</b> of the {formatMoney(m.hr.target, m.currency)} target
+                            <b>{formatPct(m.hr.target ? Math.round((1000 * m.hr.collected) / m.hr.target) / 10 : null)}</b> of the{" "}
+                            {formatMoney(m.hr.target, m.currency)} target
                           </>
                         ) : (
                           "No HR service target set for this period."
@@ -348,7 +433,13 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
                           <TableCell>{l.typeLabel}</TableCell>
                           <TableCell className="whitespace-nowrap">{formatDate(l.date)}</TableCell>
                           <TableCell>
-                            <Badge variant={l.platform === "other" ? "outline" : "secondary"}>{l.platform === "google" ? "Google Ads" : l.platform === "meta" ? "Meta Ads" : (l.source ?? PLATFORM_LABEL.other)}</Badge>
+                            <Badge variant={l.platform === "other" ? "outline" : "secondary"}>
+                              {l.platform === "google"
+                                ? "Google Ads"
+                                : l.platform === "meta"
+                                  ? "Meta Ads"
+                                  : (l.source ?? PLATFORM_LABEL.other)}
+                            </Badge>
                           </TableCell>
                           <TableCell>{l.stage}</TableCell>
                         </TableRow>

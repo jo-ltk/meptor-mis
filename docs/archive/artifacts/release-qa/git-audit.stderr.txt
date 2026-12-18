@@ -1,0 +1,52 @@
+git : warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+At line:2 char:786
++ ... t branch --show-current; git status --short; git diff --check; git di ...
++                                                  ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DEPLOYMENT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/app/(app)/monthly/page.tsx', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/app/(app)/weekly/page.tsx', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'src/app/api/exports/[report]/route.ts', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/lib/api.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/assistant/links.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/assistant/prompts.ts', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'src/lib/assistant/smalltalk.ts', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/lib/permissions.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/reporting/exports.ts', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'tests/validate-parse.test.ts', LF will be replaced by CRLF the next time Git touches 
+it
+git : warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+At line:2 char:804
++ ... urrent; git status --short; git diff --check; git diff --stat }; Save ...
++                                                   ~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: in the... Git touches it:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: in the working copy of 'docs/ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DEPLOYMENT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/app/(app)/monthly/page.tsx', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/app/(app)/weekly/page.tsx', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'src/app/api/exports/[report]/route.ts', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/lib/api.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/assistant/links.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/assistant/prompts.ts', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'src/lib/assistant/smalltalk.ts', LF will be replaced by CRLF the next time Git 
+touches it
+warning: in the working copy of 'src/lib/permissions.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/lib/reporting/exports.ts', LF will be replaced by CRLF the next time Git touches 
+it
+warning: in the working copy of 'tests/validate-parse.test.ts', LF will be replaced by CRLF the next time Git touches 
+it

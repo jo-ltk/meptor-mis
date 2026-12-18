@@ -4,7 +4,11 @@ import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, TrendChart } f
 import { SERIES } from "@/components/dashboard/chart-colors"
 import type { FunnelRow } from "@/lib/reporting/reports"
 
-type Funnels = { candidate: { rows: FunnelRow[]; enquiries: { total: number } }; employer: { rows: FunnelRow[]; enquiries: { total: number } }; hr_service: { rows: FunnelRow[]; enquiries: { total: number } } }
+type Funnels = {
+  candidate: { rows: FunnelRow[]; enquiries: { total: number } }
+  employer: { rows: FunnelRow[]; enquiries: { total: number } }
+  hr_service: { rows: FunnelRow[]; enquiries: { total: number } }
+}
 
 /** Stage funnels of the three lead types. Each funnel is a separate card so the three businesses are never mixed. */
 export function ClientFunnels({ funnels, periodName }: { funnels: Funnels; periodName: string }) {
@@ -37,7 +41,13 @@ export function ClientPaidAdsChart({
 }) {
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
-      <DonutChart title="Google Ads versus Meta Ads" description="Paid Ads enquiries in the period" centerLabel="paid enquiries" data={platforms} periodName={periodName} />
+      <DonutChart
+        title="Google Ads versus Meta Ads"
+        description="Paid Ads enquiries in the period"
+        centerLabel="paid enquiries"
+        data={platforms}
+        periodName={periodName}
+      />
       <BarsChart
         title="Paid Ads enquiries by lead type"
         description="Google Ads and Meta Ads use the same candidate, employer and HR service leads"
@@ -53,8 +63,24 @@ export function ClientPaidAdsChart({
   )
 }
 
-export function ClientIncomeChart({ data, currency, periodName }: { data: Record<string, string | number>[]; currency: string; periodName: string }) {
-  return <IncomeVsTargetChart title={`Income vs target (${currency})`} description="Collected by payment date against the monthly target" data={data} currency={currency} periodName={periodName} />
+export function ClientIncomeChart({
+  data,
+  currency,
+  periodName,
+}: {
+  data: Record<string, string | number>[]
+  currency: string
+  periodName: string
+}) {
+  return (
+    <IncomeVsTargetChart
+      title={`Income vs target (${currency})`}
+      description="Collected by payment date against the monthly target"
+      data={data}
+      currency={currency}
+      periodName={periodName}
+    />
+  )
 }
 
 /** Enquiries over time: by lead type, and Google Ads against Meta Ads. */

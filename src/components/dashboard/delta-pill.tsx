@@ -7,7 +7,17 @@ import { cn } from "@/lib/utils"
  * Up = success, down = destructive. With `invert` (cost, drop-offs) a fall is good: it keeps the
  * arrow but uses neutral foreground, and a rise turns destructive.
  */
-export function DeltaPill({ value, invert = false, className, label }: { value: number | null | undefined; invert?: boolean; className?: string; label?: string }) {
+export function DeltaPill({
+  value,
+  invert = false,
+  className,
+  label,
+}: {
+  value: number | null | undefined
+  invert?: boolean
+  className?: string
+  label?: string
+}) {
   if (value === null || value === undefined || Number.isNaN(value)) return null
   const flat = Math.abs(value) < 0.05
   const up = !flat && value > 0
@@ -17,7 +27,11 @@ export function DeltaPill({ value, invert = false, className, label }: { value: 
   const text = formatSignedPct(value)
   return (
     <span
-      className={cn("inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-xs font-medium tabular-nums", tone, className)}
+      className={cn(
+        "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-xs font-medium tabular-nums",
+        tone,
+        className,
+      )}
       aria-label={label ? `${label}: ${text}` : `${flat ? "No change" : up ? "Up" : "Down"} ${text}`}
     >
       <Icon aria-hidden className="size-3" strokeWidth={2} />
@@ -33,7 +47,9 @@ export function DeltaPill({ value, invert = false, className, label }: { value: 
 export function DeltaText({ text, direction, className }: { text: string; direction: "up" | "down" | "flat"; className?: string }) {
   const Icon = direction === "up" ? ArrowUpIcon : direction === "down" ? ArrowDownIcon : ArrowRightIcon
   return (
-    <span className={cn("inline-flex items-center justify-end gap-1 tabular-nums", direction === "flat" && "text-muted-foreground", className)}>
+    <span
+      className={cn("inline-flex items-center justify-end gap-1 tabular-nums", direction === "flat" && "text-muted-foreground", className)}
+    >
       <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" strokeWidth={2} />
       <span className="sr-only">{direction === "up" ? "Up" : direction === "down" ? "Down" : "No change"} </span>
       {text}

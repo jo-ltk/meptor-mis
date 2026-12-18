@@ -1,9 +1,9 @@
-const DEPTH = 12;
-const WORDS = ["One", "Platform."];
+const DEPTH = 12
+const WORDS = ["One", "Platform."]
 
 /** The hero headline: every letter is a stack of 12 depth layers plus a face, so it can fly toward the viewer on scroll. */
 export function HeroTitle3D() {
-  const layers = Array.from({ length: DEPTH }, (_, i) => DEPTH - i);
+  const layers = Array.from({ length: DEPTH }, (_, i) => DEPTH - i)
   return (
     <span className="h3d" data-m="h3d" aria-hidden="true">
       {WORDS.map((word) => (
@@ -23,5 +23,5 @@ export function HeroTitle3D() {
         </span>
       ))}
     </span>
-  );
+  )
 }

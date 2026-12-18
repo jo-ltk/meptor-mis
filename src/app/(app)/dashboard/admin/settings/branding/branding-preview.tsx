@@ -18,7 +18,17 @@ const NAV = [
  * the real stylesheet) and applies them as inline CSS variables on its own wrapper only, so nothing outside it changes
  * until the draft is saved.
  */
-export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input: BrandingInput; scheme: Scheme; logoUrl: string | null; displayName: string }) {
+export function BrandingPreview({
+  input,
+  scheme,
+  logoUrl,
+  displayName,
+}: {
+  input: BrandingInput
+  scheme: Scheme
+  logoUrl: string | null
+  displayName: string
+}) {
   const tokens = brandingTokens(input, scheme)
   const { sidebar: sb, dashboard: dash, identity } = input
   const compactSb = sb.density === "compact"
@@ -28,18 +38,26 @@ export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input
     <div
       role="img"
       aria-label={`Preview of the ${scheme} interface with your branding`}
-      className={cn("pointer-events-none select-none overflow-hidden rounded-xl border bg-background text-foreground", scheme === "dark" && "dark")}
+      className={cn(
+        "pointer-events-none select-none overflow-hidden rounded-xl border bg-background text-foreground",
+        scheme === "dark" && "dark",
+      )}
       style={tokens.root as CSSProperties}
     >
       <div className="flex min-h-[23rem]">
-        <aside style={tokens.sidebar as CSSProperties} className="hidden w-40 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground sm:flex">
+        <aside
+          style={tokens.sidebar as CSSProperties}
+          className="hidden w-40 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground sm:flex"
+        >
           <div className="flex h-11 items-center gap-2 border-b border-sidebar-border px-3">
             {sb.showLogo &&
               (logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local object URL or private same-origin image
                 <img src={logoUrl} alt="" className="h-6 max-w-[5.5rem] object-contain" />
               ) : (
-                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">{initial}</span>
+                <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                  {initial}
+                </span>
               ))}
             {sb.showName && <span className="truncate text-sm font-semibold text-foreground">{displayName}</span>}
           </div>
@@ -50,7 +68,7 @@ export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input
                 className={cn(
                   "flex items-center gap-2 rounded-full px-2.5 text-xs",
                   compactSb ? "py-1" : "py-2",
-                  i === 0 ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground" : "text-sidebar-foreground"
+                  i === 0 ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground" : "text-sidebar-foreground",
                 )}
               >
                 <Icon className="size-3.5" />
@@ -65,7 +83,9 @@ export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input
               <SearchIcon className="size-3" /> Search
             </span>
             <BellIcon className="size-4 text-muted-foreground" />
-            <span className="grid size-6 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">AB</span>
+            <span className="grid size-6 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+              AB
+            </span>
           </header>
           <div className={cn("flex flex-1 flex-col p-3", compactDash ? "gap-2" : "gap-3")}>
             <section className="hero-surface hero-scope relative isolate overflow-hidden rounded-xl px-4 py-3">
@@ -83,14 +103,24 @@ export function BrandingPreview({ input, scheme, logoUrl, displayName }: { input
             <div className={cn("flex-1 rounded-xl border bg-card shadow-card", compactDash ? "p-2" : "p-3")}>
               <div className="flex h-full min-h-16 items-end gap-1.5">
                 {[40, 65, 50, 80, 60, 90, 70].map((h, i) => (
-                  <span key={i} className="flex-1 rounded-t" style={{ height: `${h}%`, background: i % 2 ? "var(--chart-2)" : "var(--chart-1)" }} />
+                  <span
+                    key={i}
+                    className="flex-1 rounded-t"
+                    style={{ height: `${h}%`, background: i % 2 ? "var(--chart-2)" : "var(--chart-1)" }}
+                  />
                 ))}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" tabIndex={-1}>Primary</Button>
-              <Button size="sm" variant="secondary" tabIndex={-1}>Secondary</Button>
-              <Button size="sm" variant="outline" tabIndex={-1}>Outline</Button>
+              <Button size="sm" tabIndex={-1}>
+                Primary
+              </Button>
+              <Button size="sm" variant="secondary" tabIndex={-1}>
+                Secondary
+              </Button>
+              <Button size="sm" variant="outline" tabIndex={-1}>
+                Outline
+              </Button>
             </div>
           </div>
         </div>

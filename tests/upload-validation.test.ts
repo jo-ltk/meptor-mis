@@ -12,14 +12,19 @@ describe("upload file validation", () => {
     expect(verifyUploadToken("imports/2026/11/00000000-0000-4000-8000-000000000000.csv", "user-b", expires, token, now)).toBe(false)
     expect(verifyUploadToken("imports/2026/11/00000000-0000-4000-8000-000000000000.csv", "user-a", expires - 1, token, now)).toBe(false)
     expect(verifyUploadToken("imports/2026/11/00000000-0000-4000-8000-000000000000.csv", "user-a", expires, token, expires)).toBe(false)
-    expect(verifyUploadToken("imports/2026/11/00000000-0000-4000-8000-000000000000.csv", "user-a", expires, token, expires - 600_000)).toBe(false)
+    expect(verifyUploadToken("imports/2026/11/00000000-0000-4000-8000-000000000000.csv", "user-a", expires, token, expires - 600_000)).toBe(
+      false,
+    )
   })
   it("accepts the types browsers really send for .xlsx and .csv", () => {
-    for (const t of ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", ""]) expect(() => checkDeclaredMime("xlsx", t)).not.toThrow()
-    for (const t of ["text/csv", "text/csv; charset=utf-8", "application/vnd.ms-excel", "text/plain", ""]) expect(() => checkDeclaredMime("csv", t)).not.toThrow()
+    for (const t of ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", ""])
+      expect(() => checkDeclaredMime("xlsx", t)).not.toThrow()
+    for (const t of ["text/csv", "text/csv; charset=utf-8", "application/vnd.ms-excel", "text/plain", ""])
+      expect(() => checkDeclaredMime("csv", t)).not.toThrow()
   })
   it("rejects mismatched or dangerous declared types", () => {
-    for (const t of ["application/x-msdownload", "image/png", "text/html", "application/javascript"]) expect(() => checkDeclaredMime("csv", t)).toThrow(/does not match/)
+    for (const t of ["application/x-msdownload", "image/png", "text/html", "application/javascript"])
+      expect(() => checkDeclaredMime("csv", t)).toThrow(/does not match/)
     expect(() => checkDeclaredMime("xlsx", "text/csv")).toThrow()
   })
   it("rejects binaries renamed to .csv and non-zip .xlsx by content", () => {

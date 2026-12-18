@@ -52,5 +52,13 @@ export function LottieAnimation({ name, className, label }: { name: string; clas
     }
   }, [name])
 
-  return <div ref={box} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("[&_svg]:block", className)} />
+  return (
+    <div
+      ref={box}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      className={cn("[&_svg]:block", className)}
+    />
+  )
 }

@@ -1,0 +1,14 @@
+
+Running 9 tests using 1 worker
+
+  ok 1 [desktop] › e2e\mis.spec.ts:21:1 › signed-out visitors are sent to sign in; APIs refuse (2.2s)
+  ok 2 [desktop] › e2e\mis.spec.ts:30:1 › one-time setup creates the first administrator, then locks itself (4.9s)
+  ok 3 [desktop] › e2e\mis.spec.ts:46:1 › empty database shows a helpful empty state (8.8s)
+  ok 4 [desktop] › e2e\mis.spec.ts:53:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm (22.1s)
+  ok 5 [desktop] › e2e\mis.spec.ts:98:1 › Viewer role: can read and export, cannot import or administer (enforced on the server) (29.4s)
+  ok 6 [desktop] › e2e\mis.spec.ts:132:1 › AI assistant: floating button, database answers, record and report links (30.8s)
+  ok 7 [desktop] › e2e\mis.spec.ts:193:1 › AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll (10.1s)
+  ok 8 [desktop] › e2e\mis.spec.ts:210:1 › Business Development: no-response closure and quote-to-partial-payment balance (48.9s)
+  ok 9 [desktop] › e2e\mis.spec.ts:291:1 › Business Development Viewer is read-only on the server (8.9s)
+
+  9 passed (3.2m)

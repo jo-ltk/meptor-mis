@@ -64,9 +64,7 @@ export function OrganisationSwitcher({
             ) : (
               <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             )}
-            <span className="truncate font-medium">
-              {active ? active.name : "No organisation"}
-            </span>
+            <span className="truncate font-medium">{active ? active.name : "No organisation"}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1">
             {active && (

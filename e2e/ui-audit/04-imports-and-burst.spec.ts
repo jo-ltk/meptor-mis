@@ -55,7 +55,13 @@ test.describe("7. Imports & 8. Burst", () => {
     await seedPage.close()
 
     const urls = Array.from({ length: 20 }, (_, i) =>
-      i % 4 === 0 ? "/dashboard/candidates" : i % 4 === 1 ? "/dashboard/employers" : i % 4 === 2 ? "/dashboard/enquiries" : "/dashboard/reports",
+      i % 4 === 0
+        ? "/dashboard/candidates"
+        : i % 4 === 1
+          ? "/dashboard/employers"
+          : i % 4 === 2
+            ? "/dashboard/enquiries"
+            : "/dashboard/reports",
     )
 
     const results = await Promise.all(

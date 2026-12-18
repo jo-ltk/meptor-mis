@@ -104,25 +104,25 @@ export function DashboardGlance({ d }: { d: DashboardSummary }) {
   return (
     <section aria-label="This period at a glance" className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 shadow-card">
       <div className="min-w-0 flex-1">
-      <h2 className="mb-2 text-overline font-medium text-muted-foreground uppercase">Quick look</h2>
-      <ul className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((it, i) => {
-          const Icon = ICON[it.tone]
-          return (
-            <li key={i} className="flex min-w-0 items-start gap-2.5">
-              <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", TONE[it.tone])} />
-              <span className="min-w-0 text-foreground [&_b]:font-semibold [&_b]:tabular-nums">{it.text}</span>
-            </li>
-          )
-        })}
-      </ul>
+        <h2 className="mb-2 text-overline font-medium text-muted-foreground uppercase">Quick look</h2>
+        <ul className="grid gap-x-6 gap-y-2 text-body-sm sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((it, i) => {
+            const Icon = ICON[it.tone]
+            return (
+              <li key={i} className="flex min-w-0 items-start gap-2.5">
+                <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", TONE[it.tone])} />
+                <span className="min-w-0 text-foreground [&_b]:font-semibold [&_b]:tabular-nums">{it.text}</span>
+              </li>
+            )
+          })}
+        </ul>
       </div>
-      {(
+      {
         <div className="hidden shrink-0 items-center gap-3 border-l pl-4 sm:flex">
           <Mascot name={cheer.name} size={64} />
           <p className="max-w-36 text-body-sm font-medium text-foreground">{cheer.text}</p>
         </div>
-      )}
+      }
     </section>
   )
 }
@@ -142,7 +142,11 @@ export function Takeaway({ value, previous, kind }: { value: number; previous: n
   return (
     <span
       className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-medium", t.className)}
-      title={change === null ? "Nothing in the previous period" : `${formatPct(Math.abs(change))} ${change >= 0 ? "up" : "down"} on the previous period`}
+      title={
+        change === null
+          ? "Nothing in the previous period"
+          : `${formatPct(Math.abs(change))} ${change >= 0 ? "up" : "down"} on the previous period`
+      }
     >
       {t.label[kind]}
     </span>

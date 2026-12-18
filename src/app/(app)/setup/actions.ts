@@ -23,7 +23,9 @@ export async function userCount() {
   await ensureDatabase()
   // The user table belongs to the auth role: the runtime role has no (signed-out) row access, so counting with it would always
   // return 0 and leave /setup open forever. Use the auth connection (meptor_auth) - the same one Better Auth uses.
-  const [{ n }] = await getAuthDb().select({ n: sql<number>`count(*)::int` }).from(user)
+  const [{ n }] = await getAuthDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(user)
   return n
 }
 
@@ -32,7 +34,8 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
   const parsed = schema.safeParse(input)
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." }
   const expected = process.env.SETUP_TOKEN
-  if (!expected) return { ok: false, error: "Setup is disabled. Set SETUP_TOKEN in the environment or use the command line (pnpm admin:create)." }
+  if (!expected)
+    return { ok: false, error: "Setup is disabled. Set SETUP_TOKEN in the environment or use the command line (pnpm admin:create)." }
   const a = Buffer.from(parsed.data.token)
   const b = Buffer.from(expected)
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, error: "The setup token is not correct." }
@@ -45,7 +48,14 @@ export async function createInitialAdmin(input: z.infer<typeof schema>): Promise
     // before the event can be recorded. Create it through the privileged SECURITY DEFINER boundary, then audit inside it.
     // Failures propagate: setup must not report success without its audit record.
     const org = await createOrganisationForUser({ userId: res.user.id, name: "Primary organisation", slug: "primary" })
-    await audit({ organisationId: org.organisationId, userId: res.user.id, userEmail: res.user.email, action: "setup.initial_admin", entity: "user", entityId: res.user.id })
+    await audit({
+      organisationId: org.organisationId,
+      userId: res.user.id,
+      userEmail: res.user.email,
+      action: "setup.initial_admin",
+      entity: "user",
+      entityId: res.user.id,
+    })
     return { ok: true }
   } catch (e) {
     // Keep only the error type; adapter messages can include user data or query details.

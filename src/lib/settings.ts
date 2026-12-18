@@ -48,12 +48,21 @@ export async function getSettings(db?: DbOrTx): Promise<AppSettings> {
   }
 }
 
-export async function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K], userId: string | null, db: DbOrTx = getDb(), organisationId?: string | null) {
+export async function setSetting<K extends keyof AppSettings>(
+  key: K,
+  value: AppSettings[K],
+  userId: string | null,
+  db: DbOrTx = getDb(),
+  organisationId?: string | null,
+) {
   const organisation = settingsOrgId(organisationId)
   await db
     .insert(s.settings)
     .values({ organisationId: organisation, key, value: value as never, updatedBy: userId })
-    .onConflictDoUpdate({ target: [s.settings.organisationId, s.settings.key], set: { value: value as never, updatedAt: new Date(), updatedBy: userId } })
+    .onConflictDoUpdate({
+      target: [s.settings.organisationId, s.settings.key],
+      set: { value: value as never, updatedAt: new Date(), updatedBy: userId },
+    })
   try {
     revalidateTag("app-settings", "max")
   } catch {
@@ -72,7 +81,11 @@ export function inCurrentOrg(column: AnyPgColumn) {
 }
 
 export async function getStages(db: DbOrTx = getDb()) {
-  return db.select().from(s.stageDefinitions).where(inCurrentOrg(s.stageDefinitions.organisationId)).orderBy(asc(s.stageDefinitions.leadType), asc(s.stageDefinitions.sortOrder))
+  return db
+    .select()
+    .from(s.stageDefinitions)
+    .where(inCurrentOrg(s.stageDefinitions.organisationId))
+    .orderBy(asc(s.stageDefinitions.leadType), asc(s.stageDefinitions.sortOrder))
 }
 
 export async function getConfig(db: DbOrTx = getDb()) {
@@ -81,7 +94,11 @@ export async function getConfig(db: DbOrTx = getDb()) {
     db.select().from(s.stageAliases).where(inCurrentOrg(s.stageAliases.organisationId)),
     db.select().from(s.leadSources).where(inCurrentOrg(s.leadSources.organisationId)).orderBy(asc(s.leadSources.sortOrder)),
     db.select().from(s.sourceAliases).where(inCurrentOrg(s.sourceAliases.organisationId)),
-    db.select().from(s.lookupValues).where(inCurrentOrg(s.lookupValues.organisationId)).orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder)),
+    db
+      .select()
+      .from(s.lookupValues)
+      .where(inCurrentOrg(s.lookupValues.organisationId))
+      .orderBy(asc(s.lookupValues.list), asc(s.lookupValues.sortOrder)),
   ])
   const lookupMap = Object.fromEntries(LOOKUP_LISTS.map((l) => [l, [] as string[]])) as Record<LookupList, string[]>
   for (const l of lookups) if (l.isActive && l.list in lookupMap) lookupMap[l.list as LookupList].push(l.value)
@@ -96,12 +113,14 @@ export async function getConfig(db: DbOrTx = getDb()) {
         category: x.category as StageInfo["category"],
         dateField: x.dateField,
         isActive: x.isActive,
-      })
+      }),
     ),
     stageRows: stages,
     stageAliases: new Map(stageAliases.map((a) => [`${a.leadType}|${normaliseKey(a.alias)}`, a.stageId])),
     stageAliasRows: stageAliases,
-    sources: sources.filter((x) => x.isActive).map((x): SourceInfo => ({ id: x.id, name: x.name, platform: x.platform as SourceInfo["platform"] })),
+    sources: sources
+      .filter((x) => x.isActive)
+      .map((x): SourceInfo => ({ id: x.id, name: x.name, platform: x.platform as SourceInfo["platform"] })),
     sourceRows: sources,
     sourceAliases: new Map(sourceAliases.map((a) => [normaliseKey(a.alias), a.sourceId])),
     sourceAliasRows: sourceAliases,
@@ -111,7 +130,10 @@ export async function getConfig(db: DbOrTx = getDb()) {
 }
 
 async function fetchDataMode(db: DbOrTx): Promise<"live" | "demo"> {
-  const [row] = await db.select().from(s.settings).where(and(eq(s.settings.organisationId, settingsOrgId()), eq(s.settings.key, "dataMode")))
+  const [row] = await db
+    .select()
+    .from(s.settings)
+    .where(and(eq(s.settings.organisationId, settingsOrgId()), eq(s.settings.key, "dataMode")))
   return (row?.value as "live" | "demo" | undefined) ?? "live"
 }
 

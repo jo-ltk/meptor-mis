@@ -50,7 +50,8 @@ export async function confirmWithReason(options: ConfirmDialogOptions & { reason
 }
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-const BUTTON = "inline-flex h-9 items-center rounded-full px-4 text-label transition-colors disabled:pointer-events-none disabled:opacity-50"
+const BUTTON =
+  "inline-flex h-9 items-center rounded-full px-4 text-label transition-colors disabled:pointer-events-none disabled:opacity-50"
 
 function ConfirmBody({ o }: { o: Payload }) {
   const [text, setText] = React.useState("")
@@ -87,8 +88,10 @@ function ConfirmBody({ o }: { o: Payload }) {
           disabled={blocked}
           className={cn(
             BUTTON,
-            o.destructive ? "bg-destructive text-white hover:bg-destructive/90" : "bg-primary text-primary-foreground hover:bg-primary-strong",
-            FOCUS
+            o.destructive
+              ? "bg-destructive text-white hover:bg-destructive/90"
+              : "bg-primary text-primary-foreground hover:bg-primary-strong",
+            FOCUS,
           )}
         >
           {o.confirmLabel ?? "Confirm"}
@@ -105,7 +108,7 @@ export function ConfirmDialogHost() {
       <AlertDialogContent<Payload>
         className={cn(
           "fixed top-1/2 left-1/2 z-[60] m-0 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop",
-          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         {(state) => (state.payload ? <ConfirmBody o={state.payload} /> : null)}

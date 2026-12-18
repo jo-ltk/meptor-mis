@@ -21,11 +21,36 @@ const TABS: [string, string][] = [
   ["invalid", "Errors"],
 ]
 
-const RESULT: Record<string, string> = { inserted: "Added", updated: "Updated", unchanged: "Unchanged", skipped: "Skipped", rejected: "Not imported" }
+const RESULT: Record<string, string> = {
+  inserted: "Added",
+  updated: "Updated",
+  unchanged: "Unchanged",
+  skipped: "Skipped",
+  rejected: "Not imported",
+}
 
-export function ResumeImportButton({batchId}:{batchId:string}){
- const [busy,setBusy]=useState(false)
- return <Button disabled={busy} onClick={async()=>{setBusy(true);const r=await resumeImport(batchId);setBusy(false);if(r.ok){toast.success(r.data.complete?`Import completed: ${r.data.inserted} added, ${r.data.updated} updated.`:`Import progress saved: ${r.data.inserted+r.data.updated+r.data.unchanged+r.data.skipped+r.data.rejected} rows processed. Resume again to continue.`)}else toast.error(r.error)}}>{busy?<Spinner/>:null}{busy?"Resuming…":"Resume import"}</Button>
+export function ResumeImportButton({ batchId }: { batchId: string }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Button
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        const r = await resumeImport(batchId)
+        setBusy(false)
+        if (r.ok) {
+          toast.success(
+            r.data.complete
+              ? `Import completed: ${r.data.inserted} added, ${r.data.updated} updated.`
+              : `Import progress saved: ${r.data.inserted + r.data.updated + r.data.unchanged + r.data.skipped + r.data.rejected} rows processed. Resume again to continue.`,
+          )
+        } else toast.error(r.error)
+      }}
+    >
+      {busy ? <Spinner /> : null}
+      {busy ? "Resuming…" : "Resume import"}
+    </Button>
+  )
 }
 
 export function BatchRows({ batchId }: { batchId: string }) {
@@ -93,7 +118,8 @@ export function BatchRows({ batchId }: { batchId: string }) {
                     {r.changes &&
                       Object.entries(r.changes).map(([k, c]) => (
                         <div key={k}>
-                          <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} → {String(c.to ?? "empty")}
+                          <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} →{" "}
+                          {String(c.to ?? "empty")}
                         </div>
                       ))}
                     {r.issues.map((i, j) => (

@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test"
 import { signInAsFirstAdmin } from "../first-admin"
 
-for (const [path, label] of [["meta-ads", "Meta Ads"], ["google-ads", "Google Ads"]] as const) {
+for (const [path, label] of [
+  ["meta-ads", "Meta Ads"],
+  ["google-ads", "Google Ads"],
+] as const) {
   test(`${label} spend: create, update, delete`, async ({ page }) => {
     test.setTimeout(120_000)
     await signInAsFirstAdmin(page)

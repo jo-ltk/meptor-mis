@@ -68,13 +68,25 @@ type BatchRow = {
  * own date and settings. Bounded: at most ENGINE_DATA_MAX entries, each dropped after ENGINE_DATA_TTL_MS.
  * Off switch: MIS_ENGINE_CACHE=off.
  */
-const REPORT_TABLES = ["stage_definitions", "leads", "hr_service_leads", "lead_sources", "lead_stage_events", "income_entries", "income_payments", "targets", "exchange_rates", "import_batches"] as const
+const REPORT_TABLES = [
+  "stage_definitions",
+  "leads",
+  "hr_service_leads",
+  "lead_sources",
+  "lead_stage_events",
+  "income_entries",
+  "income_payments",
+  "targets",
+  "exchange_rates",
+  "import_batches",
+] as const
 const ENGINE_DATA_TTL_MS = 5 * 60_000
 const ENGINE_DATA_MAX = 8
 const engineData = new Map<string, { fingerprint: string; batch: BatchRow; expires: number }>()
 
 /** Cache scope for one caller: the data a user can read depends on the organisation and on both roles (RLS). */
-export const engineCacheScope = (userId: string, organisationId: string, orgRole: string, platformRole: string) => [userId, organisationId, orgRole, platformRole].join("|")
+export const engineCacheScope = (userId: string, organisationId: string, orgRole: string, platformRole: string) =>
+  [userId, organisationId, orgRole, platformRole].join("|")
 
 export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
   const parts = REPORT_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`)
@@ -122,19 +134,28 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   const baseLeads = sql`is_demo = ${demoFlag} AND archived_at IS NULL${scope ? sql` AND platform = ${scope}` : sql``}`
   // dateRange: only leads whose enquiry date falls in the period, or that have stage events in the period, are loaded.
   // All of those leads' events are kept so first-reach calculations stay correct.
-  const dateFilter = opts.dateRange ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))` : sql``
+  const dateFilter = opts.dateRange
+    ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))`
+    : sql``
   const leadWhere = types
-    ? sql`${baseLeads} AND lead_type IN (${sql.join(types.map((t) => sql`${t}`), sql`, `)})${dateFilter}`
+    ? sql`${baseLeads} AND lead_type IN (${sql.join(
+        types.map((t) => sql`${t}`),
+        sql`, `,
+      )})${dateFilter}`
     : sql`${baseLeads}${dateFilter}`
   // Stage events: a full load keeps every event (the untyped data-quality note counts them all, as before). A scoped load
   // only needs the selected leads' events, plus the baseline count over the same set the original code counted.
-  const eventsWhere = (scope || types || opts.dateRange) ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
+  const eventsWhere = scope || types || opts.dateRange ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
   // Baseline count uses baseLeads (no lead_type filter, matching the original behaviour for scoped loads) plus the date filter when dateRange is set.
-  const baselineLeads = opts.dateRange ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}` : baseLeads
-  const baselineWhere = (scope || opts.dateRange) ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})` : sql``
-  const variant = opts.cacheScope ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}` : null
+  const baselineLeads = opts.dateRange
+    ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}`
+    : baseLeads
+  const baselineWhere = scope || opts.dateRange ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})` : sql``
+  const variant = opts.cacheScope
+    ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}`
+    : null
   const batch = await cachedBatch(db, variant, async () => {
-  const res = await db.execute(sql`
+    const res = await db.execute(sql`
     SELECT
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, lead_type AS "leadType", key, label, rank, category, report_label AS "reportLabel", sort_order AS "sortOrder", is_active AS "isActive"
@@ -191,38 +212,40 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       ) t) AS fx,
       (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate"
   `)
-  return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
+    return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
   })
   const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
-  const leads: RLead[] = leadRows.filter((l) => !scope || l.platform === scope).map((l) => {
-    const h = hr.get(l.id)
-    return {
-      id: l.id,
-      type: l.leadType as LeadType,
-      externalId: l.externalId,
-      name: l.name,
-      platform: l.platform as Platform,
-      sourceName: l.sourceId ? (srcName.get(l.sourceId) ?? null) : l.sourceRaw,
-      enquiryDate: l.enquiryDate,
-      stageId: l.stageId,
-      assignedTo: l.assignedTo,
-      location: l.location,
-      serviceType: h?.serviceType ?? null,
-      nonConversionReason: l.nonConversionReason,
-      nextFollowUp: l.nextFollowUpDate ?? h?.followUpDate ?? null,
-      positionsRequired: l.positionsRequired,
-      conversionStatus: h?.conversionStatus ?? null,
-      jobRole: l.jobRole,
-      recruitmentStatus: l.recruitmentStatus,
-      placementStatus: l.placementStatus,
-      consultationStatus: h?.consultationStatus ?? null,
-      proposalAgreementStatus: h?.proposalAgreementStatus ?? null,
-      followUpStatus: h?.followUpStatus ?? null,
-    }
-  })
+  const leads: RLead[] = leadRows
+    .filter((l) => !scope || l.platform === scope)
+    .map((l) => {
+      const h = hr.get(l.id)
+      return {
+        id: l.id,
+        type: l.leadType as LeadType,
+        externalId: l.externalId,
+        name: l.name,
+        platform: l.platform as Platform,
+        sourceName: l.sourceId ? (srcName.get(l.sourceId) ?? null) : l.sourceRaw,
+        enquiryDate: l.enquiryDate,
+        stageId: l.stageId,
+        assignedTo: l.assignedTo,
+        location: l.location,
+        serviceType: h?.serviceType ?? null,
+        nonConversionReason: l.nonConversionReason,
+        nextFollowUp: l.nextFollowUpDate ?? h?.followUpDate ?? null,
+        positionsRequired: l.positionsRequired,
+        conversionStatus: h?.conversionStatus ?? null,
+        jobRole: l.jobRole,
+        recruitmentStatus: l.recruitmentStatus,
+        placementStatus: l.placementStatus,
+        consultationStatus: h?.consultationStatus ?? null,
+        proposalAgreementStatus: h?.proposalAgreementStatus ?? null,
+        followUpStatus: h?.followUpStatus ?? null,
+      }
+    })
   const leadIds = new Set(leads.map((l) => l.id))
   return new MisEngine({
     stages: stages.map((x) => ({
@@ -237,7 +260,15 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       isActive: x.isActive,
     })),
     leads,
-    events: events.filter((e) => !scope || leadIds.has(e.leadId)).map((e) => ({ leadId: e.leadId, stageId: e.stageId, source: e.eventSource as EventSource, date: e.eventDate, observedFrom: e.observedFrom })),
+    events: events
+      .filter((e) => !scope || leadIds.has(e.leadId))
+      .map((e) => ({
+        leadId: e.leadId,
+        stageId: e.stageId,
+        source: e.eventSource as EventSource,
+        date: e.eventDate,
+        observedFrom: e.observedFrom,
+      })),
     income: income.map((i) => ({
       id: i.id,
       externalId: i.externalId,
@@ -260,7 +291,14 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
       shortfallReason: t.shortfallReason,
       improvementSuggestion: t.improvementSuggestion,
     })),
-    fxRates: fx.map((r) => ({ from: r.fromCurrency, to: r.toCurrency, rate: Number(r.rate), effectiveFrom: r.effectiveFrom, verified: r.verified, source: r.source })),
+    fxRates: fx.map((r) => ({
+      from: r.fromCurrency,
+      to: r.toCurrency,
+      rate: Number(r.rate),
+      effectiveFrom: r.effectiveFrom,
+      verified: r.verified,
+      source: r.source,
+    })),
     settings: {
       baseCurrency: settings.baseCurrency,
       currencies: settings.currencies,
@@ -282,5 +320,13 @@ export async function loadConsultantBudgets(db: DbOrTx = getDb()): Promise<Consu
     .from(s.consultantBudgets)
     .leftJoin(s.user, eq(s.user.id, s.consultantBudgets.consultantId))
     .where(eq(s.consultantBudgets.isDemo, demoFlag))
-  return rows.map(({ b, name }) => ({ consultantId: b.consultantId, consultantName: name ?? "Former user", periodStart: b.periodStart, currency: b.currency, budget: b.budgetAmount, feedback: b.feedback, suggestions: b.improvementSuggestions }))
+  return rows.map(({ b, name }) => ({
+    consultantId: b.consultantId,
+    consultantName: name ?? "Former user",
+    periodStart: b.periodStart,
+    currency: b.currency,
+    budget: b.budgetAmount,
+    feedback: b.feedback,
+    suggestions: b.improvementSuggestions,
+  }))
 }

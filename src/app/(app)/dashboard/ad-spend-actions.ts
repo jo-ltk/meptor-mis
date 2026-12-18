@@ -28,11 +28,22 @@ export async function saveAdSpend(input: z.input<typeof spendSchema>) {
     const p = spendSchema.parse(input)
     const organisationId = requireCurrentOrgId()
     const settings = await getSettings(tx)
-    const values = { organisationId, platform: p.platform, periodStart: monthStart(p.periodStart), currency: settings.baseCurrency, amount: p.amount, notes: p.notes || null, updatedBy: user.id }
+    const values = {
+      organisationId,
+      platform: p.platform,
+      periodStart: monthStart(p.periodStart),
+      currency: settings.baseCurrency,
+      amount: p.amount,
+      notes: p.notes || null,
+      updatedBy: user.id,
+    }
     await tx
       .insert(s.adSpend)
       .values(values)
-      .onConflictDoUpdate({ target: [s.adSpend.organisationId, s.adSpend.platform, s.adSpend.periodStart, s.adSpend.currency], set: { amount: values.amount, notes: values.notes, updatedBy: user.id, updatedAt: new Date() } })
+      .onConflictDoUpdate({
+        target: [s.adSpend.organisationId, s.adSpend.platform, s.adSpend.periodStart, s.adSpend.currency],
+        set: { amount: values.amount, notes: values.notes, updatedBy: user.id, updatedAt: new Date() },
+      })
     await audit({ userId: user.id, userEmail: user.email, action: "ad_spend.save", entity: "ad_spend", details: values }, tx)
     revalidatePath(PATHS[p.platform])
     return true
@@ -44,9 +55,22 @@ export async function deleteAdSpend(id: string) {
     const user = await requirePermission("targets:manage")
     const sid = z.uuid().parse(id)
     const organisationId = requireCurrentOrgId()
-    const [old] = await tx.delete(s.adSpend).where(and(eq(s.adSpend.id, sid), eq(s.adSpend.organisationId, organisationId))).returning()
+    const [old] = await tx
+      .delete(s.adSpend)
+      .where(and(eq(s.adSpend.id, sid), eq(s.adSpend.organisationId, organisationId)))
+      .returning()
     if (!old) throw new BusinessRuleError("This spend entry no longer exists.")
-    await audit({ userId: user.id, userEmail: user.email, action: "ad_spend.delete", entity: "ad_spend", entityId: sid, details: { platform: old.platform, periodStart: old.periodStart, amount: old.amount } }, tx)
+    await audit(
+      {
+        userId: user.id,
+        userEmail: user.email,
+        action: "ad_spend.delete",
+        entity: "ad_spend",
+        entityId: sid,
+        details: { platform: old.platform, periodStart: old.periodStart, amount: old.amount },
+      },
+      tx,
+    )
     revalidatePath(PATHS[old.platform as keyof typeof PATHS] ?? "/dashboard")
     return true
   })

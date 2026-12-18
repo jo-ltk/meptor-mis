@@ -129,7 +129,9 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
       })
 
       const currentPeriodStart = new Date(subscription.created_at * 1000)
-      const currentPeriodEnd = subscription.current_end ? new Date(subscription.current_end * 1000) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // Default to 30 days if not set
+      const currentPeriodEnd = subscription.current_end
+        ? new Date(subscription.current_end * 1000)
+        : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // Default to 30 days if not set
 
       return {
         subscriptionId: subscription.id,
@@ -152,7 +154,9 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
       const subscription = await razorpay.subscriptions.fetch(providerSubscriptionId)
 
       const currentPeriodStart = new Date(subscription.created_at * 1000)
-      const currentPeriodEnd = subscription.current_end ? new Date(subscription.current_end * 1000) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      const currentPeriodEnd = subscription.current_end
+        ? new Date(subscription.current_end * 1000)
+        : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
 
       return {
         subscriptionId: subscription.id,
@@ -229,10 +233,7 @@ export class RazorpayAdapter implements PaymentProviderAdapter {
 
     try {
       // Razorpay uses HMAC SHA256
-      const expectedSignature = crypto
-        .createHmac("sha256", RAZORPAY_WEBHOOK_SECRET)
-        .update(rawBody)
-        .digest("hex")
+      const expectedSignature = crypto.createHmac("sha256", RAZORPAY_WEBHOOK_SECRET).update(rawBody).digest("hex")
 
       // Use constant-time comparison to prevent timing attacks
       return crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(signature))

@@ -8,7 +8,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
-import { EDITION_DEFINITIONS, FEATURE_LABEL, LICENCE_STATUS_LABEL, type Edition, type Feature, type LicenceStatus } from "@/lib/licence/model"
+import {
+  EDITION_DEFINITIONS,
+  FEATURE_LABEL,
+  LICENCE_STATUS_LABEL,
+  type Edition,
+  type Feature,
+  type LicenceStatus,
+} from "@/lib/licence/model"
 import { activateLicenceAction, deactivateLicenceAction } from "./actions"
 
 export type LicenceView = {
@@ -41,10 +48,25 @@ const STATUS_HELP: Record<LicenceStatus, string> = {
   revoked: "Your licence was revoked. Records stay visible but cannot be changed. Contact support.",
   deactivated: "Your licence is deactivated. Records stay visible but cannot be changed. Enter your licence key to activate it again.",
 }
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null)
+const fmt = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ")
 
-export function LicenceManager({ licence, organisation, members, enforced, supportEmail, events }: { licence: LicenceView | null; organisation: { id: string; name: string }; members: number; enforced: boolean; supportEmail: string | null; events: EventView[] }) {
+export function LicenceManager({
+  licence,
+  organisation,
+  members,
+  enforced,
+  supportEmail,
+  events,
+}: {
+  licence: LicenceView | null
+  organisation: { id: string; name: string }
+  members: number
+  enforced: boolean
+  supportEmail: string | null
+  events: EventView[]
+}) {
   const [token, setToken] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -61,7 +83,12 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
   }
 
   async function deactivate() {
-    const ok = await confirmDialog({ title: "Deactivate this licence?", description: "Your records are kept, but the organisation becomes read-only until the licence is activated again with its key.", confirmLabel: "Deactivate", destructive: true })
+    const ok = await confirmDialog({
+      title: "Deactivate this licence?",
+      description: "Your records are kept, but the organisation becomes read-only until the licence is activated again with its key.",
+      confirmLabel: "Deactivate",
+      destructive: true,
+    })
     if (!ok) return
     start(async () => {
       const r = await deactivateLicenceAction()
@@ -74,7 +101,8 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
     <div className="max-w-4xl space-y-4">
       {!enforced && (
         <p className="rounded-lg border border-dashed px-3 py-2 text-body-sm text-muted-foreground">
-          Licence limits are not being enforced on this installation, so every feature stays available. The details below still describe your licence.
+          Licence limits are not being enforced on this installation, so every feature stays available. The details below still describe
+          your licence.
         </p>
       )}
 
@@ -86,7 +114,9 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
               {licence ? LICENCE_STATUS_LABEL[licence.status] : "Not licensed"}
             </Badge>
           </div>
-          <CardDescription>{licence ? STATUS_HELP[licence.status] : "Enter the licence key issued for this organisation to activate it."}</CardDescription>
+          <CardDescription>
+            {licence ? STATUS_HELP[licence.status] : "Enter the licence key issued for this organisation to activate it."}
+          </CardDescription>
         </CardHeader>
         {licence && (
           <CardContent className="space-y-4">
@@ -95,7 +125,10 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
               <Item label="Licence reference" value={licence.ref} mono />
               <Item label="Activated" value={fmt(licence.activatedAt) ?? "Not yet"} />
               <Item label="Valid until" value={fmt(licence.expiresAt) ?? "No expiry (one-time licence)"} />
-              <Item label="Users" value={licence.maxUsers === null ? `${members} in use · unlimited` : `${members} of ${licence.maxUsers} in use`} />
+              <Item
+                label="Users"
+                value={licence.maxUsers === null ? `${members} in use · unlimited` : `${members} of ${licence.maxUsers} in use`}
+              />
               <Item label="Issued by" value={licence.source === "platform" ? "Meptor administrator" : "Signed licence key"} />
             </dl>
             {licence.revokedReason && <p className="text-body-sm text-muted-foreground">Reason given: {licence.revokedReason}</p>}
@@ -103,13 +136,17 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
               <h3 className="mb-1.5 text-label font-medium">Included</h3>
               <ul className="flex flex-wrap gap-1.5">
                 {licence.features.map((f) => (
-                  <li key={f}><Badge variant="secondary">{FEATURE_LABEL[f]}</Badge></li>
+                  <li key={f}>
+                    <Badge variant="secondary">{FEATURE_LABEL[f]}</Badge>
+                  </li>
                 ))}
               </ul>
               <p className="mt-1.5 text-caption text-muted-foreground">{EDITION_DEFINITIONS[licence.edition].description}</p>
             </div>
             {licence.status === "active" && (
-              <Button type="button" variant="outline" size="sm" onClick={deactivate} disabled={pending}>Deactivate licence</Button>
+              <Button type="button" variant="outline" size="sm" onClick={deactivate} disabled={pending}>
+                Deactivate licence
+              </Button>
             )}
           </CardContent>
         )}
@@ -118,13 +155,32 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
       {canEnter && licence?.status !== "active" && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><KeyRoundIcon className="size-4" aria-hidden /> Activate with a licence key</CardTitle>
-            <CardDescription>Paste the key you received. It is checked on this server, tied to your organisation, and only a fingerprint of it is kept.</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRoundIcon className="size-4" aria-hidden /> Activate with a licence key
+            </CardTitle>
+            <CardDescription>
+              Paste the key you received. It is checked on this server, tied to your organisation, and only a fingerprint of it is kept.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <label htmlFor="licence-token" className="sr-only">Licence key</label>
-            <Textarea id="licence-token" value={token} onChange={(e) => setToken(e.target.value)} rows={4} placeholder="MEPLIC1.…" autoComplete="off" spellCheck={false} className="font-mono text-xs" />
-            {error && <p role="alert" className="text-body-sm text-destructive">{error}</p>}
+            <label htmlFor="licence-token" className="sr-only">
+              Licence key
+            </label>
+            <Textarea
+              id="licence-token"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              rows={4}
+              placeholder="MEPLIC1.…"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono text-xs"
+            />
+            {error && (
+              <p role="alert" className="text-body-sm text-destructive">
+                {error}
+              </p>
+            )}
             <Button type="button" onClick={activate} disabled={pending || token.trim().length < 20}>
               {pending && <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />}
               Activate
@@ -136,14 +192,27 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
       <Card>
         <CardHeader>
           <CardTitle>For your licence request</CardTitle>
-          <CardDescription>Quote these when asking for a licence key. A key only works for the organisation it was issued for.</CardDescription>
+          <CardDescription>
+            Quote these when asking for a licence key. A key only works for the organisation it was issued for.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <Item label="Organisation" value={organisation.name} />
             <Item label="Organisation ID" value={organisation.id} mono copy />
           </dl>
-          <p className="text-body-sm text-muted-foreground">{supportEmail ? <>Licence support: <a className="underline" href={`mailto:${supportEmail}`}>{supportEmail}</a></> : "Contact your Meptor representative for licence support."}</p>
+          <p className="text-body-sm text-muted-foreground">
+            {supportEmail ? (
+              <>
+                Licence support:{" "}
+                <a className="underline" href={`mailto:${supportEmail}`}>
+                  {supportEmail}
+                </a>
+              </>
+            ) : (
+              "Contact your Meptor representative for licence support."
+            )}
+          </p>
         </CardContent>
       </Card>
 
@@ -157,8 +226,18 @@ export function LicenceManager({ licence, organisation, members, enforced, suppo
             <ol className="divide-y">
               {events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 text-body-sm">
-                  <span className="font-medium">{cap(e.action)}{e.from && e.to && e.from !== e.to ? <span className="font-normal text-muted-foreground"> · {e.from} → {e.to}</span> : null}</span>
-                  <span className="text-muted-foreground">{e.actor === "platform" ? "Meptor administrator" : "Your organisation"} · {new Date(e.at).toLocaleString()}</span>
+                  <span className="font-medium">
+                    {cap(e.action)}
+                    {e.from && e.to && e.from !== e.to ? (
+                      <span className="font-normal text-muted-foreground">
+                        {" "}
+                        · {e.from} → {e.to}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {e.actor === "platform" ? "Meptor administrator" : "Your organisation"} · {new Date(e.at).toLocaleString()}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -176,7 +255,14 @@ function Item({ label, value, mono, copy }: { label: string; value: string; mono
       <dd className={`flex items-center gap-1.5 break-all text-body-sm ${mono ? "font-mono" : ""}`}>
         {value}
         {copy && (
-          <button type="button" aria-label={`Copy ${label}`} className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => void navigator.clipboard?.writeText(value).then(() => toast.success("Copied.", { description: "It is on your clipboard." }))}>
+          <button
+            type="button"
+            aria-label={`Copy ${label}`}
+            className="rounded p-1 text-muted-foreground hover:bg-accent"
+            onClick={() =>
+              void navigator.clipboard?.writeText(value).then(() => toast.success("Copied.", { description: "It is on your clipboard." }))
+            }
+          >
             <CopyIcon className="size-3.5" aria-hidden />
           </button>
         )}

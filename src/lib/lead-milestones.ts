@@ -44,8 +44,17 @@ export function readLeadDates(type: LeadType, get: (name: string) => string): Re
 }
 
 /** A human message for the first problem, or null. Dates must be real, not before the enquiry and not in the future. */
-export function checkLeadDates(type: LeadType, dates: Record<string, string>, enquiryDate: ISODate, today: ISODate, extra: { label: string; value: string }[] = []): string | null {
-  const all = [...LEAD_DATE_FIELDS[type].filter((f) => dates[f.key]).map((f) => ({ label: `${f.label} date`, value: dates[f.key] })), ...extra.filter((e) => e.value)]
+export function checkLeadDates(
+  type: LeadType,
+  dates: Record<string, string>,
+  enquiryDate: ISODate,
+  today: ISODate,
+  extra: { label: string; value: string }[] = [],
+): string | null {
+  const all = [
+    ...LEAD_DATE_FIELDS[type].filter((f) => dates[f.key]).map((f) => ({ label: `${f.label} date`, value: dates[f.key] })),
+    ...extra.filter((e) => e.value),
+  ]
   for (const { label, value } of all) {
     if (!isISODate(value)) return `${label} is not a valid date.`
     if (value < enquiryDate) return `${label} (${value}) cannot be before the enquiry date (${enquiryDate}).`

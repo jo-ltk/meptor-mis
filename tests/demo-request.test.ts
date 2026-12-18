@@ -9,7 +9,11 @@ const { sendEmail, auth, PermissionError, SessionEndedError } = vi.hoisted(() =>
 })
 
 vi.mock("@/lib/email", () => ({ EmailNotConfiguredError: class EmailNotConfiguredError extends Error {}, sendEmail }))
-vi.mock("@/lib/session", async (original) => ({ ...(await original<typeof import("@/lib/session")>()), PermissionError, SessionEndedError }))
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
+  PermissionError,
+  SessionEndedError,
+}))
 vi.mock("@/lib/platform-admin", async (original) => ({
   ...(await original<typeof import("@/lib/platform-admin")>()),
   requirePlatformAdmin: async () => {
@@ -29,7 +33,12 @@ let client: PGlite
 let db: Db
 const id = "4f82f6ab-e8c0-4f60-9a88-a2ae5c86e48f"
 const payload: Record<string, unknown> = { submissionId: id, intent: "demo", name: "Alex", email: "alex@example.com", company: "Acme" }
-const request = (value: Record<string, unknown> = payload) => new Request("http://localhost/api/demo-request", { method: "POST", headers: { "content-type": "application/json", "x-real-ip": "192.0.2.15" }, body: JSON.stringify(value) })
+const request = (value: Record<string, unknown> = payload) =>
+  new Request("http://localhost/api/demo-request", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-real-ip": "192.0.2.15" },
+    body: JSON.stringify(value),
+  })
 
 beforeAll(async () => {
   client = new PGlite()
@@ -64,13 +73,21 @@ describe("demo request storage and email delivery", () => {
     const result = await response.json()
     expect(result).toMatchObject({ ok: true, received: true, emailStatus: "sent" })
     const [saved] = await db.select().from(schema.demoRequests)
-    expect(saved).toMatchObject({ name: "Alex", email: "alex@example.com", company: "Acme", emailDeliveryStatus: "sent", emailProviderId: "resend-test-id" })
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      to: "meptormis@gmail.com",
-      from: "onboarding@resend.dev",
-      replyTo: "alex@example.com",
-      idempotencyKey: `demo-request/${saved.id}`,
-    }))
+    expect(saved).toMatchObject({
+      name: "Alex",
+      email: "alex@example.com",
+      company: "Acme",
+      emailDeliveryStatus: "sent",
+      emailProviderId: "resend-test-id",
+    })
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "meptormis@gmail.com",
+        from: "onboarding@resend.dev",
+        replyTo: "alex@example.com",
+        idempotencyKey: `demo-request/${saved.id}`,
+      }),
+    )
   })
 
   it("stores a unique request and avoids duplicate email on repeated submission", async () => {
@@ -92,7 +109,9 @@ describe("demo request storage and email delivery", () => {
     expect(saved.emailDeliveryStatus).toBe("failed")
     sendEmail.mockResolvedValueOnce("resend-retry-id")
     auth.allowed = true
-    const retry = await retryEmail(new Request(`http://localhost/api/platform/demo-requests/${saved.id}/retry`, { method: "POST" }), { params: Promise.resolve({ id: saved.id }) })
+    const retry = await retryEmail(new Request(`http://localhost/api/platform/demo-requests/${saved.id}/retry`, { method: "POST" }), {
+      params: Promise.resolve({ id: saved.id }),
+    })
     expect(retry.status).toBe(200)
     expect(await retry.json()).toMatchObject({ ok: true, emailStatus: "sent" })
     expect(sendEmail).toHaveBeenCalledTimes(2)
@@ -134,7 +153,9 @@ describe("demo request storage and email delivery", () => {
   })
 
   it("denies unauthorised access to stored requests through the email retry endpoint", async () => {
-    const response = await retryEmail(new Request(`http://localhost/api/platform/demo-requests/${id}/retry`, { method: "POST" }), { params: Promise.resolve({ id }) })
+    const response = await retryEmail(new Request(`http://localhost/api/platform/demo-requests/${id}/retry`, { method: "POST" }), {
+      params: Promise.resolve({ id }),
+    })
     expect(response.status).toBe(403)
   })
 })

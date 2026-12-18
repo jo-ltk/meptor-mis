@@ -2,21 +2,44 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ownerClient } from "./env"
 
 const TENANT_TABLES = [
-  "stage_definitions", "stage_aliases", "lead_sources", "source_aliases",
-  "lookup_values", "exchange_rates", "import_mappings", "import_batches",
-  "import_rows", "import_row_issues", "leads", "hr_service_leads",
-  "lead_snapshots", "lead_stage_events", "income_entries", "income_payments",
-  "targets", "consultant_budgets", "audit_logs",
-  "bd_companies", "bd_service_types", "bd_lead_sources", "bd_enquiries",
-  "bd_follow_ups", "bd_followup_tasks", "bd_quotations", "bd_quotation_items",
-  "bd_company_history", "bd_enquiry_history", "bd_quotation_history",
-  "bd_work_orders", "bd_work_history", "bd_invoices", "bd_payments",
+  "stage_definitions",
+  "stage_aliases",
+  "lead_sources",
+  "source_aliases",
+  "lookup_values",
+  "exchange_rates",
+  "import_mappings",
+  "import_batches",
+  "import_rows",
+  "import_row_issues",
+  "leads",
+  "hr_service_leads",
+  "lead_snapshots",
+  "lead_stage_events",
+  "income_entries",
+  "income_payments",
+  "targets",
+  "consultant_budgets",
+  "audit_logs",
+  "bd_companies",
+  "bd_service_types",
+  "bd_lead_sources",
+  "bd_enquiries",
+  "bd_follow_ups",
+  "bd_followup_tasks",
+  "bd_quotations",
+  "bd_quotation_items",
+  "bd_company_history",
+  "bd_enquiry_history",
+  "bd_quotation_history",
+  "bd_work_orders",
+  "bd_work_history",
+  "bd_invoices",
+  "bd_payments",
   "bd_payment_allocations",
 ] as const
 
-const GLOBAL_TABLES = [
-  "user", "session", "account", "verification", "two_factor", "rate_limit",
-] as const
+const GLOBAL_TABLES = ["user", "session", "account", "verification", "two_factor", "rate_limit"] as const
 
 describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
   const owner = ownerClient(1)
@@ -51,9 +74,9 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
     expect(org.status).toBe("active")
     expect(org.plan).toBe("free")
 
-    await expect(
-      owner`INSERT INTO organisations (name, slug) VALUES ('Duplicate Org', 'meptor-test-org')`
-    ).rejects.toMatchObject({ code: "23505" })
+    await expect(owner`INSERT INTO organisations (name, slug) VALUES ('Duplicate Org', 'meptor-test-org')`).rejects.toMatchObject({
+      code: "23505",
+    })
   })
 
   it("creates organisation membership and rejects duplicate (organisation_id, user_id)", async () => {
@@ -71,7 +94,7 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
       owner`
         INSERT INTO organisation_members (organisation_id, user_id, role)
         VALUES (${orgId}, ${testUserId}, 'viewer')
-      `
+      `,
     ).rejects.toMatchObject({ code: "23505" })
   })
 
@@ -81,21 +104,21 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
       owner`
         INSERT INTO organisation_members (organisation_id, user_id, role)
         VALUES (${missingOrgId}, ${testUserId}, 'viewer')
-      `
+      `,
     ).rejects.toMatchObject({ code: "23503" })
 
     await expect(
       owner`
         INSERT INTO organisation_members (organisation_id, user_id, role)
         VALUES (${orgId}, 'non-existent-user', 'viewer')
-      `
+      `,
     ).rejects.toMatchObject({ code: "23503" })
 
     await expect(
       owner`
         INSERT INTO organisation_settings (organisation_id)
         VALUES (${missingOrgId})
-      `
+      `,
     ).rejects.toMatchObject({ code: "23503" })
   })
 
@@ -111,9 +134,7 @@ describe("M2.1 organisation database foundation (real PostgreSQL)", () => {
     expect(settings.data_mode).toBe("live")
     expect(settings.ai_enabled).toBe(true)
 
-    await expect(
-      owner`INSERT INTO organisation_settings (organisation_id) VALUES (${orgId})`
-    ).rejects.toMatchObject({ code: "23505" })
+    await expect(owner`INSERT INTO organisation_settings (organisation_id) VALUES (${orgId})`).rejects.toMatchObject({ code: "23505" })
   })
 
   it("adds nullable organisation_id and index to all 35 tenant-owned tables", async () => {

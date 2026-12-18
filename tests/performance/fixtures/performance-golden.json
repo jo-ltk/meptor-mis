@@ -78,10 +78,7 @@
           "enquiries": 28
         }
       ],
-      "currencies": [
-        "INR",
-        "USD"
-      ],
+      "currencies": ["INR", "USD"],
       "baseCurrency": "INR"
     },
     "platformTotal": {

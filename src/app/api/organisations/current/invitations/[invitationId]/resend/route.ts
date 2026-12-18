@@ -9,7 +9,8 @@ import { PermissionError, SessionEndedError } from "@/lib/session"
 import { reissueInvitation } from "@/lib/team/service"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const escapeHtml = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
+const escapeHtml = (v: string) =>
+  v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
 
 /** Resend an invitation: new secret link and a fresh expiry; the previous link stops working. The token is returned once, never stored in clear. */
 export async function POST(req: NextRequest, context: { params: Promise<{ invitationId: string }> }) {

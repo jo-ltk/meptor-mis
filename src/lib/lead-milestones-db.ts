@@ -10,7 +10,13 @@ import type { LeadType } from "@/lib/domain"
  * `previous` holds the dates already recorded on the lead; a date that is corrected replaces its old confirmed event.
  * Returns the stage ids that received an event, so callers can skip a duplicate "stage changed today" event.
  */
-export async function recordMilestoneEvents(db: DbOrTx, leadId: string, leadType: LeadType, previous: Record<string, string | null | undefined>, next: Record<string, string>) {
+export async function recordMilestoneEvents(
+  db: DbOrTx,
+  leadId: string,
+  leadType: LeadType,
+  previous: Record<string, string | null | undefined>,
+  next: Record<string, string>,
+) {
   if (Object.keys(next).length === 0) return new Set<number>()
 
   const stages = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
@@ -22,12 +28,14 @@ export async function recordMilestoneEvents(db: DbOrTx, leadId: string, leadType
     if (!stage) continue
     const old = previous[key]
     if (old && old !== date) {
-      deletions.push(and(
-        eq(s.leadStageEvents.leadId, leadId),
-        eq(s.leadStageEvents.stageId, stage.id),
-        eq(s.leadStageEvents.eventSource, "confirmed"),
-        eq(s.leadStageEvents.eventDate, old),
-      ))
+      deletions.push(
+        and(
+          eq(s.leadStageEvents.leadId, leadId),
+          eq(s.leadStageEvents.stageId, stage.id),
+          eq(s.leadStageEvents.eventSource, "confirmed"),
+          eq(s.leadStageEvents.eventDate, old),
+        ),
+      )
     }
     inserts.push({ organisationId: requireCurrentOrgId(), leadId, stageId: stage.id, eventSource: "confirmed", eventDate: date })
     touched.add(stage.id)

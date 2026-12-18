@@ -20,7 +20,9 @@ let settingsStageId = 0
 let sourceId = 0
 let leadId: string | undefined
 
-const { authState } = vi.hoisted(() => ({ authState: { user: { id: "pg-pool-cap-admin", name: "Pool cap admin", email: "pool-cap-admin@example.test", role: "admin" } } }))
+const { authState } = vi.hoisted(() => ({
+  authState: { user: { id: "pg-pool-cap-admin", name: "Pool cap admin", email: "pool-cap-admin@example.test", role: "admin" } },
+}))
 vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
   class PermissionError extends Error {}
@@ -37,7 +39,11 @@ vi.mock("@/lib/session", async () => {
     requireLeadTypeModule: async () => authState.user,
   }
 })
-vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT:${url}`) } }))
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(`REDIRECT:${url}`)
+  },
+}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 
 beforeAll(async () => {
@@ -51,8 +57,10 @@ beforeAll(async () => {
   await owner`insert into "user" (id, name, email, role, banned) values (${identityId}, 'Pool cap admin', 'pool-cap-admin@example.test', 'admin', false) on conflict (id) do update set role = 'admin', banned = false`
   await owner`insert into organisations (id, name, slug, status) values ('00000000-0000-4000-8000-000000000001', 'Pool Cap Org', 'pool-cap-org', 'active') on conflict (id) do nothing`
   await owner`insert into organisation_members (organisation_id, user_id, role, is_default) values ('00000000-0000-4000-8000-000000000001', ${identityId}, 'admin', true) on conflict (organisation_id, user_id) do nothing`
-  const [stage] = await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${stageKey}, ${stageKey}, 1, 'open') returning id`
-  const [source] = await owner`insert into lead_sources (organisation_id, name, platform) values ('00000000-0000-4000-8000-000000000001', ${sourceName}, 'google') returning id`
+  const [stage] =
+    await owner`insert into stage_definitions (organisation_id, lead_type, key, label, rank, category) values ('00000000-0000-4000-8000-000000000001', 'candidate', ${stageKey}, ${stageKey}, 1, 'open') returning id`
+  const [source] =
+    await owner`insert into lead_sources (organisation_id, name, platform) values ('00000000-0000-4000-8000-000000000001', ${sourceName}, 'google') returning id`
   stageId = Number(stage.id)
   sourceId = Number(source.id)
   expect(getDb()).toBeDefined()
@@ -79,17 +87,21 @@ afterAll(async () => {
 describe("local PostgreSQL pool cap", () => {
   it("queues 30 simultaneous verified reads through one app connection without failures", async () => {
     expect((await import("@/db")).poolMax("app")).toBe(1)
-    const results = await Promise.allSettled(Array.from({ length: 30 }, async () =>
-      withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) => {
-        const rows = await tx.select({ key: s.settings.key }).from(s.settings).limit(1)
-        return rows.length
-      })
-    ))
+    const results = await Promise.allSettled(
+      Array.from({ length: 30 }, async () =>
+        withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) => {
+          const rows = await tx.select({ key: s.settings.key }).from(s.settings).limit(1)
+          return rows.length
+        }),
+      ),
+    )
     expect(results.filter((r) => r.status === "rejected")).toEqual([])
     expect(results).toHaveLength(30)
     const failures = results.filter((r) => r.status === "rejected")
     expect(failures).toEqual([])
-    const afterBurst = await withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) => tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, identityId)))
+    const afterBurst = await withUserContext(identityId, "00000000-0000-4000-8000-000000000001", async (tx) =>
+      tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, identityId)),
+    )
     expect(afterBurst).toHaveLength(1)
   })
 
@@ -98,9 +110,18 @@ describe("local PostgreSQL pool cap", () => {
     const candidates = await import("@/app/(app)/dashboard/candidate-actions")
     const form = new FormData()
     for (const [key, value] of Object.entries({
-      name: leadName, enquiryDate: new Date().toISOString().slice(0, 10), sourceId: String(sourceId), stageId: String(stageId),
-      phone: "9000000000", email: `candidate-${run}@example.test`, jobRole: "QA", location: "Local", assignedTo: "", notes: "RLS context check",
-    })) form.set(key, value)
+      name: leadName,
+      enquiryDate: new Date().toISOString().slice(0, 10),
+      sourceId: String(sourceId),
+      stageId: String(stageId),
+      phone: "9000000000",
+      email: `candidate-${run}@example.test`,
+      jobRole: "QA",
+      location: "Local",
+      assignedTo: "",
+      notes: "RLS context check",
+    }))
+      form.set(key, value)
     let redirect = ""
     try {
       await candidates.createCandidateAction(form)

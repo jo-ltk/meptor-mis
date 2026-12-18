@@ -34,7 +34,10 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.organisations).values([{ id: DEMO_ORG, name: "Demo Org", slug: "demo-org", status: "active" }, { id: LIVE_ORG, name: "Live Org", slug: "live-org", status: "active" }])
+  await db.insert(s.organisations).values([
+    { id: DEMO_ORG, name: "Demo Org", slug: "demo-org", status: "active" },
+    { id: LIVE_ORG, name: "Live Org", slug: "live-org", status: "active" },
+  ])
   await ensureTestUserWithOrg(db, { id: "demo-user", role: "admin" }, DEMO_ORG)
   await ensureTestUserWithOrg(db, { id: "live-user", role: "admin" }, LIVE_ORG)
   // A person in both organisations, default = live.

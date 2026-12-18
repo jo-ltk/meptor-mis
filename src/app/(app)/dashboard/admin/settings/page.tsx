@@ -28,7 +28,8 @@ async function Content() {
   const [cfg, settings, fx, mappings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const db = getDb()
     return Promise.all([
-      getConfig(db), getSettings(db),
+      getConfig(db),
+      getSettings(db),
       db.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom)),
       db.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt)),
     ])
@@ -58,7 +59,13 @@ async function Content() {
         lookups={cfg.lookupRows}
         settings={settings}
         fx={fx.map((r) => ({ ...r, rate: Number(r.rate) }))}
-        mappings={mappings.map((m) => ({ id: m.id, dataType: m.dataType, name: m.name, columns: Object.keys(m.columnMap).length, updatedAt: m.updatedAt.toISOString() }))}
+        mappings={mappings.map((m) => ({
+          id: m.id,
+          dataType: m.dataType,
+          name: m.name,
+          columns: Object.keys(m.columnMap).length,
+          updatedAt: m.updatedAt.toISOString(),
+        }))}
       />
     </PageContainer>
   )

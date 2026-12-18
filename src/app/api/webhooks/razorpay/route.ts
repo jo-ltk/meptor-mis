@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getWebhookDb } from "@/db"
 import { getRazorpayAdapter } from "@/lib/billing"
 import { processRazorpayWebhookEvent } from "@/lib/billing/webhook-processor"
+import { safeErrorFacts } from "@/lib/api"
 
 const MAX_BODY_BYTES = 1024 * 1024
 
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ status: result.status }, { status: 200 })
   } catch (error) {
-    console.error("Error processing Razorpay webhook:", error)
+    console.error("Error processing Razorpay webhook:", safeErrorFacts(error))
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 })
   }
 }

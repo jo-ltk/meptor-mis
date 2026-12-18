@@ -1,0 +1,40 @@
+github.com
+  ✓ Logged in to github.com account jo-ltk (keyring)
+  - Active account: true
+  - Git operations protocol: https
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo'
+
+  ✓ Logged in to github.com account wizdeveloper99 (keyring)
+  - Active account: false
+  - Git operations protocol: https
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
+
+  ✓ Logged in to github.com account joeltk6094 (keyring)
+  - Active account: false
+  - Git operations protocol: https
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
+
+  ✓ Logged in to github.com account joeltkpervadorit (keyring)
+  - Active account: false
+  - Git operations protocol: https
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo'
+{"name":"meptor-mis","url":"https://github.com/jo-ltk/meptor-mis","visibility":"PRIVATE"}
+DATABASE_URL configured in process: False
+DEMO_DATABASE_URL configured in process: False
+BETTER_AUTH_SECRET configured in process: False
+BETTER_AUTH_URL configured in process: False
+VERCEL_TOKEN configured in process: False
+GITHUB_TOKEN configured in process: False
+SUPABASE_URL configured in process: False
+SUPABASE_SERVICE_ROLE_KEY configured in process: False
+vercel executable: False
+psql executable: False
+postgres executable: False
+docker executable: False
+Local .env.local database driver: PGlite
+Available import files:
+outputs\meptor-candidate-import-example\Meptor_Candidate_Import_Example.xlsx

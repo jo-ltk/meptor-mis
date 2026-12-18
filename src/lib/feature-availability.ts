@@ -1,5 +1,5 @@
 /**
- * User-facing features that exist in code but are not offered in this release (see MEPTOR-FEATURE-READINESS-MATRIX.md).
+ * User-facing features that exist in code but are not offered in this release (see docs/archive/MEPTOR-FEATURE-READINESS-MATRIX.md).
  * Hiding happens only here and where these helpers are called: the code, the stored data and the underlying services are kept.
  * Server-only for the env-based checks: pass their results to client components as props.
  */

@@ -30,7 +30,12 @@ export async function requestScope(): Promise<string | null> {
 }
 
 /** ttlMs: how long the entry is kept (default 10 s). Keep it short for large values such as the reporting engine; a miss only recomputes. */
-export async function requestMemo<T>(name: string, parts: readonly string[], fn: () => Promise<T>, { ttlMs = TTL_MS }: { ttlMs?: number } = {}): Promise<T> {
+export async function requestMemo<T>(
+  name: string,
+  parts: readonly string[],
+  fn: () => Promise<T>,
+  { ttlMs = TTL_MS }: { ttlMs?: number } = {},
+): Promise<T> {
   const scope = await requestScope()
   if (!scope) return fn()
   const key = `${name}\n${parts.join("\n")}\n${scope}`

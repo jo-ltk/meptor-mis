@@ -44,8 +44,17 @@ describe("top navbar shortcuts", () => {
   })
 
   it("places pages in Recruitment or Business Development for the breadcrumb", () => {
-    expect(locationForPath("/dashboard/weekly")).toEqual({ module: "recruitment", section: "Weekly MIS", sectionHref: "/dashboard/weekly", nested: false })
-    expect(locationForPath("/dashboard/quotations/q1")).toMatchObject({ module: "business-development", section: "Quotations", nested: true })
+    expect(locationForPath("/dashboard/weekly")).toEqual({
+      module: "recruitment",
+      section: "Weekly MIS",
+      sectionHref: "/dashboard/weekly",
+      nested: false,
+    })
+    expect(locationForPath("/dashboard/quotations/q1")).toMatchObject({
+      module: "business-development",
+      section: "Quotations",
+      nested: true,
+    })
     expect(locationForPath("/dashboard/imports/history")).toMatchObject({ module: "recruitment", section: "Import history", nested: false })
     expect(locationForPath("/dashboard/admin/users")).toMatchObject({ module: "admin" })
     expect(locationForPath("/dashboard/account/security")).toMatchObject({ module: "account" })

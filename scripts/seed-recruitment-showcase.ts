@@ -70,21 +70,157 @@ function rnd() {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1))
-const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]
+const pick = <T>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]
 const chance = (p: number) => rnd() < p
 
-const FIRST = ["Aarav", "Diya", "Kiran", "Meera", "Rahul", "Sneha", "Arjun", "Fathima", "Joseph", "Lakshmi", "Nikhil", "Priya", "Rohan", "Sara", "Vivek", "Anjali", "Faisal", "Gautam", "Hari", "Irene", "Abhijith", "Aswathy", "Basil", "Deepa", "Ebin", "Gopika", "Jithin", "Kavya", "Manu", "Nimisha", "Shalini", "Tony", "Varun", "Reshma", "Akhil", "Neethu", "Sanjay", "Amal", "Athira", "Midhun"]
-const LAST = ["Nair", "Menon", "Pillai", "Kumar", "Thomas", "Varghese", "Iyer", "Das", "Rao", "Khan", "George", "Mathew", "Joseph", "Krishnan", "Raj", "Paul", "Abraham", "Chacko", "Babu", "Haridas"]
-const ROLES = ["Staff Nurse", "ICU Nurse", "Accountant", "Sales Executive", "Electrician", "Software Developer", "HR Executive", "Heavy Driver", "Warehouse Supervisor", "Front Office Executive", "Civil Engineer", "Mechanical Engineer", "Pharmacist", "Lab Technician", "Customer Support Executive", "Digital Marketing Executive", "Quantity Surveyor", "Chef de Partie", "Plumber", "Store Keeper"]
-const PLACES = ["Kochi", "Kochi", "Thiruvananthapuram", "Kozhikode", "Thrissur", "Kannur", "Bengaluru", "Chennai", "Dubai", "Abu Dhabi", "Doha", "Muscat"]
+const FIRST = [
+  "Aarav",
+  "Diya",
+  "Kiran",
+  "Meera",
+  "Rahul",
+  "Sneha",
+  "Arjun",
+  "Fathima",
+  "Joseph",
+  "Lakshmi",
+  "Nikhil",
+  "Priya",
+  "Rohan",
+  "Sara",
+  "Vivek",
+  "Anjali",
+  "Faisal",
+  "Gautam",
+  "Hari",
+  "Irene",
+  "Abhijith",
+  "Aswathy",
+  "Basil",
+  "Deepa",
+  "Ebin",
+  "Gopika",
+  "Jithin",
+  "Kavya",
+  "Manu",
+  "Nimisha",
+  "Shalini",
+  "Tony",
+  "Varun",
+  "Reshma",
+  "Akhil",
+  "Neethu",
+  "Sanjay",
+  "Amal",
+  "Athira",
+  "Midhun",
+]
+const LAST = [
+  "Nair",
+  "Menon",
+  "Pillai",
+  "Kumar",
+  "Thomas",
+  "Varghese",
+  "Iyer",
+  "Das",
+  "Rao",
+  "Khan",
+  "George",
+  "Mathew",
+  "Joseph",
+  "Krishnan",
+  "Raj",
+  "Paul",
+  "Abraham",
+  "Chacko",
+  "Babu",
+  "Haridas",
+]
+const ROLES = [
+  "Staff Nurse",
+  "ICU Nurse",
+  "Accountant",
+  "Sales Executive",
+  "Electrician",
+  "Software Developer",
+  "HR Executive",
+  "Heavy Driver",
+  "Warehouse Supervisor",
+  "Front Office Executive",
+  "Civil Engineer",
+  "Mechanical Engineer",
+  "Pharmacist",
+  "Lab Technician",
+  "Customer Support Executive",
+  "Digital Marketing Executive",
+  "Quantity Surveyor",
+  "Chef de Partie",
+  "Plumber",
+  "Store Keeper",
+]
+const PLACES = [
+  "Kochi",
+  "Kochi",
+  "Thiruvananthapuram",
+  "Kozhikode",
+  "Thrissur",
+  "Kannur",
+  "Bengaluru",
+  "Chennai",
+  "Dubai",
+  "Abu Dhabi",
+  "Doha",
+  "Muscat",
+]
 const OWNERS = ["Anitha Joseph", "Rejin Mathew", "Sruthi Menon", "Aneesh Kumar"]
 const SOURCES = ["Google Ads", "Google Ads", "Meta Ads", "Facebook", "Instagram", "Website", "Website", "Referral", "Referral", "Walk-in"]
-const COMPANY = ["Harbourline", "Spice Coast", "Lakeview", "Malabar", "Greenleaf", "Coastal", "Sunrise", "Westgate", "Bluewave", "Summit", "Palm Grove", "Riverside", "Periyar", "Silverline", "Crescent", "Anchorage", "Evergreen", "Kingsway"]
-const COMPANY_KIND = ["Hospitals", "Traders", "Logistics", "Builders", "Retail", "Foods", "Tech Solutions", "Engineering", "Healthcare", "Hospitality", "Facility Services", "Constructions"]
+const COMPANY = [
+  "Harbourline",
+  "Spice Coast",
+  "Lakeview",
+  "Malabar",
+  "Greenleaf",
+  "Coastal",
+  "Sunrise",
+  "Westgate",
+  "Bluewave",
+  "Summit",
+  "Palm Grove",
+  "Riverside",
+  "Periyar",
+  "Silverline",
+  "Crescent",
+  "Anchorage",
+  "Evergreen",
+  "Kingsway",
+]
+const COMPANY_KIND = [
+  "Hospitals",
+  "Traders",
+  "Logistics",
+  "Builders",
+  "Retail",
+  "Foods",
+  "Tech Solutions",
+  "Engineering",
+  "Healthcare",
+  "Hospitality",
+  "Facility Services",
+  "Constructions",
+]
 const SUFFIX = ["Pvt Ltd", "LLP", "LLC", "Group", "& Co"]
 
 type Path = { key: string; date: ISODate }[]
-type SimLead = { type: LeadType; id: string; enquiry: ISODate; path: Path; exportsDates: boolean; data: Record<string, unknown>; reason: string | null }
+type SimLead = {
+  type: LeadType
+  id: string
+  enquiry: ISODate
+  path: Path
+  exportsDates: boolean
+  data: Record<string, unknown>
+  reason: string | null
+}
 
 function simulatePath(type: LeadType, enquiry: ISODate, end: ISODate): { path: Path; reason: string | null } {
   const pipeline = DEFAULT_STAGES[type].filter((x) => x.category === "open" || x.category === "won").map((x) => x.key)
@@ -137,7 +273,8 @@ async function alreadyCommitted(userId: string, filename: string) {
  */
 const PART_SIZE = 40
 async function importExport(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, userId: string, label: string) {
-  if (await alreadyCommitted(userId, `${filePrefix}${label}.xlsx`)) return console.log(`  ${filePrefix}${label}.xlsx: already imported, skipped`)
+  if (await alreadyCommitted(userId, `${filePrefix}${label}.xlsx`))
+    return console.log(`  ${filePrefix}${label}.xlsx: already imported, skipped`)
   const parts = Math.ceil(rows.length / PART_SIZE)
   if (parts <= 1) return importPart(type, rows, asOf, userId, label)
   for (let i = 0; i < parts; i++) {
@@ -151,7 +288,13 @@ async function importExport(type: DataType, rows: Record<string, unknown>[], asO
 }
 
 async function importPart(type: DataType, rows: Record<string, unknown>[], asOf: ISODate, userId: string, label: string) {
-  const cols = [...new Set([...templateColumns(type), ...(type === "hr_service" ? ["contact_person"] : ["next_follow_up_date"]), "non_conversion_reason"])]
+  const cols = [
+    ...new Set([
+      ...templateColumns(type),
+      ...(type === "hr_service" ? ["contact_person"] : ["next_follow_up_date"]),
+      "non_conversion_reason",
+    ]),
+  ]
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet("Export")
   ws.addRow(cols)
@@ -175,16 +318,34 @@ async function importPart(type: DataType, rows: Record<string, unknown>[], asOf:
       reportingDate: asOf,
       userId,
     })
-    const res = await commitBatch(getDb(), { batchId: staged.batchId, userId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
+    const res = await commitBatch(getDb(), {
+      batchId: staged.batchId,
+      userId,
+      includeRowIds: [],
+      applyUpdates: true,
+      acknowledgeDuplicateFile: true,
+    })
     return { staged, res }
   })
-  console.log(`  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`)
+  console.log(
+    `  ${filename}: ${staged.counts.total} rows → +${res.inserted} new, ${res.updated} updated, ${res.unchanged} unchanged, ${res.rejected} rejected`,
+  )
 }
 
 async function cleanup() {
   const db = getDb()
-  const leadIds = (await db.select({ id: s.leads.id }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))).map((r) => r.id)
-  const batchIds = (await db.select({ id: s.importBatches.id }).from(s.importBatches).where(like(s.importBatches.originalFilename, `${filePrefix}%`))).map((r) => r.id)
+  const leadIds = (
+    await db
+      .select({ id: s.leads.id })
+      .from(s.leads)
+      .where(like(s.leads.externalId, `${idPrefix}%`))
+  ).map((r) => r.id)
+  const batchIds = (
+    await db
+      .select({ id: s.importBatches.id })
+      .from(s.importBatches)
+      .where(like(s.importBatches.originalFilename, `${filePrefix}%`))
+  ).map((r) => r.id)
   if (leadIds.length) await db.delete(s.leads).where(inArray(s.leads.id, leadIds))
   if (batchIds.length) await db.delete(s.importBatches).where(inArray(s.importBatches.id, batchIds))
   console.log(`Removed ${leadIds.length} showcase leads and ${batchIds.length} showcase import batches (run ${runId}).`)
@@ -208,7 +369,10 @@ async function main() {
 
   const blocker = await withUserContext(admin.id, async () => {
     if ((await getSettings()).dataMode === "demo") return "Refusing: the app is in demo data mode; showcase data is meant to be live data."
-    const [{ existing }] = await getDb().select({ existing: sql<number>`count(*)::int` }).from(s.leads).where(like(s.leads.externalId, `${idPrefix}%`))
+    const [{ existing }] = await getDb()
+      .select({ existing: sql<number>`count(*)::int` })
+      .from(s.leads)
+      .where(like(s.leads.externalId, `${idPrefix}%`))
     if (!existing) return null
     // Resume only on the same day: the weekly snapshot dates are derived from today, so another day would not line up.
     const first = `${filePrefix}Candidates CRM export ${fmt(addDays(todayFn("Asia/Kolkata"), -63))!.replaceAll("/", "-")}`
@@ -284,14 +448,24 @@ async function main() {
       next_follow_up_date: l.type !== "hr_service" && !CLOSED.includes(label) ? fmt(addDays(asOf, int(-6, 14))) : null,
     }
     if (l.type === "candidate")
-      return { ...base, candidate_name: l.data.name, job_role: l.data.job_role, cv_shared_date: d("cv_shared"), interview_date: d("interview"), selection_date: d("selected"), joining_date: d("joined") }
+      return {
+        ...base,
+        candidate_name: l.data.name,
+        job_role: l.data.job_role,
+        cv_shared_date: d("cv_shared"),
+        interview_date: d("interview"),
+        selection_date: d("selected"),
+        joining_date: d("joined"),
+      }
     if (l.type === "employer")
       return {
         ...base,
         employer_name: l.data.name,
         contact_person: l.data.contact,
         positions_required: l.data.positions,
-        fee_discussion: reachedOn(l.path, "fee_discussion", asOf) ? pick(["8.33% of annual CTC", "One month's salary per hire", "Fixed fee per position"]) : null,
+        fee_discussion: reachedOn(l.path, "fee_discussion", asOf)
+          ? pick(["8.33% of annual CTC", "One month's salary per hire", "Fixed fee per position"])
+          : null,
         payment_model: reachedOn(l.path, "payment_model_agreed", asOf) ? l.data.payment_model : null,
         proposal_date: d("proposal_sent"),
         agreement_date: d("agreement_signed"),
@@ -309,14 +483,18 @@ async function main() {
       proposal_date: d("proposal_sent"),
       agreement_date: d("agreement_signed"),
       follow_up_date: CLOSED.includes(label) ? null : fmt(addDays(asOf, int(-6, 14))),
-      conversion_status: st.key === "converted" ? "Converted" : st.key === "not_converted" || st.key === "lost" ? "Not Converted" : "Pending",
+      conversion_status:
+        st.key === "converted" ? "Converted" : st.key === "not_converted" || st.key === "lost" ? "Not Converted" : "Pending",
     }
   }
 
   console.log(`Importing 10 weekly showcase exports per lead type (prefix ${idPrefix})…`)
   for (const asOf of snapshots) {
     for (const type of ["candidate", "employer", "hr_service"] as LeadType[]) {
-      const rows = leads.filter((l) => l.type === type).map((l) => exportRow(l, asOf)).filter(Boolean) as Record<string, unknown>[]
+      const rows = leads
+        .filter((l) => l.type === type)
+        .map((l) => exportRow(l, asOf))
+        .filter(Boolean) as Record<string, unknown>[]
       const name = type === "candidate" ? "Candidates" : type === "employer" ? "Employers" : "HR Services"
       await importExport(type, rows, asOf, admin.id, `${name} CRM export ${fmt(asOf)!.replaceAll("/", "-")}`)
     }

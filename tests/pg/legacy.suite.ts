@@ -13,14 +13,16 @@ const denied = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ code: 
 export function legacySuite() {
   describe("auth role vs runtime role on legacy tables (real PostgreSQL)", () => {
     if (!authUrl) {
-      it("BLOCKED - TEST_DATABASE_AUTH_URL is not set (run artifacts/release-qa/add-auth-role.ps1)", () => {
+      it("BLOCKED - TEST_DATABASE_AUTH_URL is not set (run docs/archive/artifacts/release-qa/add-auth-role.ps1)", () => {
         throw new Error("BLOCKED: TEST_DATABASE_AUTH_URL is not set.")
       })
       return
     }
     const app = appClient(2)
     const auth = postgres(authUrl, { max: 2, onnotice: () => {} })
-    afterAll(async () => { await Promise.allSettled([app.end(), auth.end()]) })
+    afterAll(async () => {
+      await Promise.allSettled([app.end(), auth.end()])
+    })
 
     it("auth role is a safe role pointing at the test database", async () => {
       await ensureVerified()
@@ -42,7 +44,8 @@ export function legacySuite() {
       })
     })
     it("auth role cannot touch business tables", async () => {
-      for (const t of ["bd_companies", "bd_invoices", "leads", "audit_logs", "income_entries"]) await denied(auth.unsafe(`select 1 from ${t} limit 1`))
+      for (const t of ["bd_companies", "bd_invoices", "leads", "audit_logs", "income_entries"])
+        await denied(auth.unsafe(`select 1 from ${t} limit 1`))
     })
     it("runtime role cannot read sessions, accounts or verifications (no leaked tokens or password hashes)", async () => {
       for (const t of ["session", "account", "verification"]) expect(await app.unsafe(`select 1 from "${t}" limit 1`)).toHaveLength(0)
@@ -71,7 +74,9 @@ export function legacySuite() {
         })
         expect(await owner`select 1 from audit_logs where action = 'pg-legacy-probe'`).toHaveLength(1)
         await owner`delete from audit_logs where action = 'pg-legacy-probe'`
-      } finally { await owner.end() }
+      } finally {
+        await owner.end()
+      }
     })
   })
 }

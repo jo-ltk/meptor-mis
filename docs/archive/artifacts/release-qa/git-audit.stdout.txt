@@ -1,0 +1,92 @@
+codex/business-development-module
+ M .env.example
+ M README.md
+ M docs/ARCHITECTURE.md
+ M docs/DEPLOYMENT.md
+ M drizzle/meta/_journal.json
+ M e2e/mis.spec.ts
+ M eslint.config.mjs
+ M src/app/(app)/lead-module.tsx
+ M src/app/(app)/monthly/page.tsx
+ M src/app/(app)/weekly/page.tsx
+ M src/app/api/assistant/route.ts
+ M src/app/api/exports/[report]/route.ts
+ M src/components/app-sidebar.tsx
+ M src/components/assistant/assistant-widget.tsx
+ M src/components/ui/sidebar.tsx
+ M src/db/bootstrap.ts
+ M src/db/schema.ts
+ M src/lib/api.ts
+ M src/lib/assistant/links.ts
+ M src/lib/assistant/planner.ts
+ M src/lib/assistant/prompts.ts
+ M src/lib/assistant/schema.ts
+ M src/lib/assistant/smalltalk.ts
+ M src/lib/auth.ts
+ M src/lib/nav.ts
+ M src/lib/permissions.ts
+ M src/lib/reporting/exports.ts
+ M tests/assistant.test.ts
+ M tests/import.integration.test.ts
+ M tests/validate-parse.test.ts
+?? IMPLEMENTATION_STATUS.md
+?? artifacts/
+?? docs/DATABASE_SCHEMA.md
+?? docs/DEMO_WALKTHROUGH.md
+?? docs/PAYLOAD_INTEGRATION_REPORT.md
+?? drizzle/0002_business_development.sql
+?? drizzle/0003_bd_work_history.sql
+?? drizzle/0004_bd_followup_tasks.sql
+?? drizzle/0005_bd_enable_rls.sql
+?? drizzle/meta/0002_snapshot.json
+?? drizzle/meta/0003_snapshot.json
+?? drizzle/meta/0004_snapshot.json
+?? outputs/
+?? src/app/(app)/business-development/
+?? src/app/(app)/candidate-actions.ts
+?? src/app/(app)/candidates/new/
+?? src/app/(app)/companies/
+?? src/app/(app)/enquiries/
+?? src/app/(app)/invoices/
+?? src/app/(app)/payments/
+?? src/app/(app)/quotations/
+?? src/app/(app)/work/
+?? src/app/api/business-development/
+?? src/components/business-development/
+?? src/lib/assistant/knowledge-base.json
+?? src/lib/assistant/knowledge.ts
+?? src/lib/business-development/
+?? tests/business-development.test.ts
+?? tests/knowledge.test.ts
+?? tests/permissions.test.ts
+ .env.example                                  |   3 +-
+ README.md                                     |   8 +-
+ docs/ARCHITECTURE.md                          |  15 ++-
+ docs/DEPLOYMENT.md                            |  10 +-
+ drizzle/meta/_journal.json                    |  64 +++++++---
+ e2e/mis.spec.ts                               |  92 ++++++++++++++
+ eslint.config.mjs                             |   3 +
+ src/app/(app)/lead-module.tsx                 |  19 ++-
+ src/app/(app)/monthly/page.tsx                |  12 +-
+ src/app/(app)/weekly/page.tsx                 |  11 +-
+ src/app/api/assistant/route.ts                |  57 +++++++--
+ src/app/api/exports/[report]/route.ts         |   9 +-
+ src/components/app-sidebar.tsx                |  10 +-
+ src/components/assistant/assistant-widget.tsx |  47 ++++---
+ src/components/ui/sidebar.tsx                 |   2 +-
+ src/db/bootstrap.ts                           |   8 ++
+ src/db/schema.ts                              | 173 ++++++++++++++++++++++++++
+ src/lib/api.ts                                |   6 +
+ src/lib/assistant/links.ts                    |  15 +++
+ src/lib/assistant/planner.ts                  |   5 +-
+ src/lib/assistant/prompts.ts                  |  22 ++--
+ src/lib/assistant/schema.ts                   |   2 +
+ src/lib/assistant/smalltalk.ts                |   3 +-
+ src/lib/auth.ts                               |   1 +
+ src/lib/nav.ts                                |  11 ++
+ src/lib/permissions.ts                        |  19 ++-
+ src/lib/reporting/exports.ts                  |  26 +++-
+ tests/assistant.test.ts                       |  35 +++++-
+ tests/import.integration.test.ts              |  12 ++
+ tests/validate-parse.test.ts                  |  16 ++-
+ 30 files changed, 631 insertions(+), 85 deletions(-)

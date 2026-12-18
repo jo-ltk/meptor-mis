@@ -6,8 +6,30 @@
  * server action returns an error. Use it for every new or reworked create/edit form.
  */
 import { controlClass } from "@/components/ui/control"
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react"
-import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, type LucideIcon } from "lucide-react"
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from "react"
+import {
+  AlertCircleIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Loader2Icon,
+  type LucideIcon,
+} from "lucide-react"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import {
   CalendarDay,
@@ -93,7 +115,11 @@ const Ctx = createContext<FormCtx | null>(null)
 /** The current value of another field in the same form (for hints that follow a choice). */
 export function useFormValue(name: string): string | undefined {
   const { store } = useFormCtx()
-  return useSyncExternalStore(store.subscribe, () => store.get()[name], () => undefined)
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.get()[name],
+    () => undefined,
+  )
 }
 
 function useFormCtx() {
@@ -143,17 +169,20 @@ export function ValidatedForm({
     return () => void checks.current.delete(name)
   }, [])
   const clearServerError = useCallback(
-    (name: string) => setServerErrors((e) => {
-      if (!(name in e)) return e
-      const rest = { ...e }
-      delete rest[name]
-      return rest
-    }),
-    []
+    (name: string) =>
+      setServerErrors((e) => {
+        if (!(name in e)) return e
+        const rest = { ...e }
+        delete rest[name]
+        return rest
+      }),
+    [],
   )
 
   const focusField = (name: string) => {
-    const el = formRef.current?.querySelector<HTMLElement>(`[data-form-field="${CSS.escape(name)}"] :is(input:not([type=hidden]),textarea,button)`)
+    const el = formRef.current?.querySelector<HTMLElement>(
+      `[data-form-field="${CSS.escape(name)}"] :is(input:not([type=hidden]),textarea,button)`,
+    )
     el?.focus()
     el?.scrollIntoView({ block: "center", behavior: "smooth" })
   }
@@ -171,7 +200,9 @@ export function ValidatedForm({
     // Plain controls that are not part of the kit (for example the quotation item rows) keep their native rules.
     const plainInvalid = [...event.currentTarget.elements].find(
       (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
-        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) && !el.closest("[data-form-field]") && !el.checkValidity()
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) &&
+        !el.closest("[data-form-field]") &&
+        !el.checkValidity(),
     )
     if (plainInvalid) {
       plainInvalid.reportValidity()
@@ -195,13 +226,19 @@ export function ValidatedForm({
     })
   }
 
-  const ctx = useMemo<FormCtx>(() => ({ store, setValue, register, submitted, pending, serverErrors, clearServerError }), [store, setValue, register, submitted, pending, serverErrors, clearServerError])
+  const ctx = useMemo<FormCtx>(
+    () => ({ store, setValue, register, submitted, pending, serverErrors, clearServerError }),
+    [store, setValue, register, submitted, pending, serverErrors, clearServerError],
+  )
 
   return (
     <Ctx.Provider value={ctx}>
       <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={pending} className={cn("min-w-0", className)}>
         {formError && (
-          <div role="alert" className="col-span-full flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          <div
+            role="alert"
+            className="col-span-full flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+          >
             <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div className="grid gap-0.5">
               <p className="font-medium text-destructive">{errorTitle}</p>
@@ -224,7 +261,12 @@ type FieldRules = {
   extra?: string | null
 }
 
-function useValidatedField(name: string, initial: string, { label, required, requiredMessage, validate, extra }: FieldRules, sync?: string) {
+function useValidatedField(
+  name: string,
+  initial: string,
+  { label, required, requiredMessage, validate, extra }: FieldRules,
+  sync?: string,
+) {
   const form = useFormCtx()
   const [value, setLocal] = useState(initial)
   const [touched, setTouched] = useState(false)
@@ -233,7 +275,8 @@ function useValidatedField(name: string, initial: string, { label, required, req
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const { store, setValue, register, clearServerError } = form
 
-  const problem = (v: string, all: FormValues) => (!v.trim() ? (required ? requiredMessage ?? `${label} is required.` : null) : validate?.(v, all) ?? null) ?? extra ?? null
+  const problem = (v: string, all: FormValues) =>
+    (!v.trim() ? (required ? (requiredMessage ?? `${label} is required.`) : null) : (validate?.(v, all) ?? null)) ?? extra ?? null
 
   const [syncSeen, setSyncSeen] = useState(sync)
   if (sync !== undefined && sync !== syncSeen) {
@@ -246,7 +289,11 @@ function useValidatedField(name: string, initial: string, { label, required, req
   }, [sync, name, setValue])
   // Re-renders when this field's own message changes, including one caused by another field (a date that must not be
   // before the enquiry date), but not on every keystroke elsewhere in the form.
-  const error = useSyncExternalStore(store.subscribe, () => problem(value, store.get()), () => problem(value, NO_VALUES))
+  const error = useSyncExternalStore(
+    store.subscribe,
+    () => problem(value, store.get()),
+    () => problem(value, NO_VALUES),
+  )
   const latest = useRef(() => error)
   useEffect(() => {
     latest.current = () => problem(value, store.get())
@@ -287,7 +334,11 @@ function FieldShell({ name, label, required, hint, aside, error, className, chil
       <div className="flex min-h-5 items-baseline justify-between gap-2">
         <FieldLabel className="text-label text-foreground">
           {label}
-          {required && <span aria-hidden className="ms-0.5 text-destructive">*</span>}
+          {required && (
+            <span aria-hidden className="ms-0.5 text-destructive">
+              *
+            </span>
+          )}
         </FieldLabel>
         {aside ?? (!required && <span className="text-caption text-muted-foreground">Optional</span>)}
       </div>
@@ -309,7 +360,12 @@ function FieldShell({ name, label, required, hint, aside, error, className, chil
 function Adornment({ icon: Icon, ok }: { icon?: LucideIcon; ok?: boolean }) {
   return (
     <>
-      {Icon && <Icon aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/field:text-primary" />}
+      {Icon && (
+        <Icon
+          aria-hidden
+          className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/field:text-primary"
+        />
+      )}
       {ok && <CheckIcon aria-hidden className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-primary" />}
     </>
   )
@@ -383,7 +439,15 @@ export function TextareaField({
   maxLength,
   rows = 4,
   placeholder,
-}: FieldRules & { name: string; defaultValue?: string; hint?: ReactNode; className?: string; maxLength?: number; rows?: number; placeholder?: string }) {
+}: FieldRules & {
+  name: string
+  defaultValue?: string
+  hint?: ReactNode
+  className?: string
+  maxLength?: number
+  rows?: number
+  placeholder?: string
+}) {
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate })
   const near = maxLength && f.value.length > maxLength * 0.9
   return (
@@ -394,7 +458,13 @@ export function TextareaField({
       hint={hint}
       error={f.error}
       className={className}
-      aside={maxLength ? <span className={cn("text-caption tabular-nums text-muted-foreground", near && "text-destructive")}>{f.value.length} / {maxLength}</span> : undefined}
+      aside={
+        maxLength ? (
+          <span className={cn("text-caption tabular-nums text-muted-foreground", near && "text-destructive")}>
+            {f.value.length} / {maxLength}
+          </span>
+        ) : undefined
+      }
     >
       <Textarea
         name={name}
@@ -426,8 +496,22 @@ export function SelectField({
   icon,
   className,
   emptyLabel = "Clear selection",
-}: FieldRules & { name: string; options: Option[]; placeholder?: string; defaultValue?: string; hint?: ReactNode; icon?: LucideIcon; className?: string; emptyLabel?: string }) {
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Choose a ${label.toLowerCase()}.`, validate })
+}: FieldRules & {
+  name: string
+  options: Option[]
+  placeholder?: string
+  defaultValue?: string
+  hint?: ReactNode
+  icon?: LucideIcon
+  className?: string
+  emptyLabel?: string
+}) {
+  const f = useValidatedField(name, defaultValue, {
+    label,
+    required,
+    requiredMessage: requiredMessage ?? `Choose a ${label.toLowerCase()}.`,
+    validate,
+  })
   const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
   // An optional select must be able to go back to empty once something is chosen.
   const list = !required && f.value && !known.some((o) => o.value === NONE) ? [{ value: NONE, label: emptyLabel }, ...known] : known
@@ -442,7 +526,13 @@ export function SelectField({
         onValueChange={(v) => f.change(typeof v === "string" && v !== NONE ? v : "")}
         onOpenChange={(open) => !open && f.blur()}
       >
-        <SelectTrigger className={cn(CONTROL, "relative flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring data-open:ring-3 data-open:ring-ring/20", icon && "ps-9")}>
+        <SelectTrigger
+          className={cn(
+            CONTROL,
+            "relative flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring data-open:ring-3 data-open:ring-ring/20",
+            icon && "ps-9",
+          )}
+        >
           {icon && <Adornment icon={icon} />}
           <SelectValue className="truncate data-placeholder:text-muted-foreground/70" />
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform in-data-open:rotate-180" />
@@ -467,7 +557,8 @@ export function SelectField({
   )
 }
 
-const NAV_BUTTON = "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const NAV_BUTTON =
+  "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 export function DateField({
   name,
@@ -482,7 +573,13 @@ export function DateField({
   className,
 }: FieldRules & { name: string; defaultValue?: string; min?: string; max?: string; hint?: ReactNode; className?: string }) {
   const [draftBad, setDraftBad] = useState(false)
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`, validate, extra: draftBad ? "Enter a complete date, like 15/12/2026." : null })
+  const f = useValidatedField(name, defaultValue, {
+    label,
+    required,
+    requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`,
+    validate,
+    extra: draftBad ? "Enter a complete date, like 15/12/2026." : null,
+  })
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <DatePicker
@@ -506,8 +603,12 @@ export function DateField({
               const input = e.currentTarget
               setTimeout(() => setDraftBad(input.hasAttribute("data-invalid")), 0)
             }}
-            className={cn(CONTROL, "pe-11 tabular-nums")} />
-          <DatePickerTrigger aria-label={`Choose ${label.toLowerCase()} from a calendar`} className={cn(NAV_BUTTON, "absolute end-1.5 top-1/2 -translate-y-1/2 data-open:bg-accent data-open:text-primary")}>
+            className={cn(CONTROL, "pe-11 tabular-nums")}
+          />
+          <DatePickerTrigger
+            aria-label={`Choose ${label.toLowerCase()} from a calendar`}
+            className={cn(NAV_BUTTON, "absolute end-1.5 top-1/2 -translate-y-1/2 data-open:bg-accent data-open:text-primary")}
+          >
             <CalendarIcon aria-hidden className="size-4" />
           </DatePickerTrigger>
         </div>
@@ -522,7 +623,14 @@ export function DateField({
             </CalendarNext>
           </div>
           <CalendarGrid className="border-collapse">
-            <CalendarWeekdays>{(index) => <CalendarWeekday index={index} className="size-9 p-0 text-center align-middle text-caption font-medium text-muted-foreground" />}</CalendarWeekdays>
+            <CalendarWeekdays>
+              {(index) => (
+                <CalendarWeekday
+                  index={index}
+                  className="size-9 p-0 text-center align-middle text-caption font-medium text-muted-foreground"
+                />
+              )}
+            </CalendarWeekdays>
             <CalendarWeeks>
               {(cell) => (
                 <CalendarDay
@@ -538,7 +646,19 @@ export function DateField({
   )
 }
 
-export function CheckboxField({ name, value = "yes", children, highlight, className }: { name: string; value?: string; children: ReactNode; highlight?: boolean; className?: string }) {
+export function CheckboxField({
+  name,
+  value = "yes",
+  children,
+  highlight,
+  className,
+}: {
+  name: string
+  value?: string
+  children: ReactNode
+  highlight?: boolean
+  className?: string
+}) {
   const id = useId()
   return (
     <label
@@ -546,7 +666,7 @@ export function CheckboxField({ name, value = "yes", children, highlight, classN
       className={cn(
         "flex cursor-pointer items-start gap-3 rounded-lg border border-transparent p-2 text-sm leading-snug transition-colors hover:bg-accent/60",
         highlight && "border-destructive/40 bg-destructive/5",
-        className
+        className,
       )}
     >
       <Checkbox
@@ -564,7 +684,19 @@ export function CheckboxField({ name, value = "yes", children, highlight, classN
   )
 }
 
-export function FormSection({ title, description, icon: Icon, children, className }: { title: string; description?: ReactNode; icon?: LucideIcon; children: ReactNode; className?: string }) {
+export function FormSection({
+  title,
+  description,
+  icon: Icon,
+  children,
+  className,
+}: {
+  title: string
+  description?: ReactNode
+  icon?: LucideIcon
+  children: ReactNode
+  className?: string
+}) {
   return (
     <section className={cn("rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-6", className)}>
       <header className="mb-5 flex items-start gap-3">
@@ -583,7 +715,17 @@ export function FormSection({ title, description, icon: Icon, children, classNam
   )
 }
 
-export function SubmitButton({ children, pendingText = "Saving…", className, variant }: { children: ReactNode; pendingText?: string; className?: string; variant?: "default" | "outline" | "destructive" }) {
+export function SubmitButton({
+  children,
+  pendingText = "Saving…",
+  className,
+  variant,
+}: {
+  children: ReactNode
+  pendingText?: string
+  className?: string
+  variant?: "default" | "outline" | "destructive"
+}) {
   const { pending } = useFormCtx()
   return (
     <Button type="submit" size="lg" variant={variant} disabled={pending} aria-busy={pending} className={className}>
@@ -601,5 +743,8 @@ export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
 
 export const validators = {
   email: ((v) => (EMAIL.test(v.trim()) ? null : "Enter a valid email address, like name@example.com.")) as Validator,
-  maxLength: (max: number): Validator => (v) => (v.length > max ? `Keep it under ${max} characters.` : null),
+  maxLength:
+    (max: number): Validator =>
+    (v) =>
+      v.length > max ? `Keep it under ${max} characters.` : null,
 }

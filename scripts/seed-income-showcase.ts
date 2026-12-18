@@ -123,20 +123,28 @@ async function connect(): Promise<Client> {
     const { getDb } = await import("@/db")
     const pg = (getDb() as unknown as { $client: import("@electric-sql/pglite").PGlite }).$client
     return {
-      begin: (fn) => pg.transaction((t) => {
-        const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
-          t.query<Row>(strings.reduce((acc, s, i) => acc + `$${i}` + s), values).then((r) => r.rows)) as Tag
-        return fn(tag)
-      }) as never,
+      begin: (fn) =>
+        pg.transaction((t) => {
+          const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+            t
+              .query<Row>(
+                strings.reduce((acc, s, i) => acc + `$${i}` + s),
+                values,
+              )
+              .then((r) => r.rows)) as Tag
+          return fn(tag)
+        }) as never,
       end: () => pg.close(),
     }
   }
   const client = postgres(url!, { max: 2, onnotice: () => {} })
   return {
-    begin: (fn) => client.begin((t) => {
-      const tag = ((strings: TemplateStringsArray, ...values: unknown[]) => t(strings, ...(values as never[])) as unknown as Promise<Row[]>) as Tag
-      return fn(tag)
-    }) as never,
+    begin: (fn) =>
+      client.begin((t) => {
+        const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+          t(strings, ...(values as never[])) as unknown as Promise<Row[]>) as Tag
+        return fn(tag)
+      }) as never,
     end: () => client.end(),
   }
 }
@@ -162,7 +170,16 @@ async function seed(sql: Client) {
 
       // paid: one or two instalments covering the full amount; partly_paid: an advance of about 40%.
       const parts: [number, number][] =
-        status === "paid" ? (amount >= 100000 ? [[0.5, 12], [0.5, 30]] : [[1, 14]]) : status === "partly_paid" ? [[0.4, 10]] : []
+        status === "paid"
+          ? amount >= 100000
+            ? [
+                [0.5, 12],
+                [0.5, 30],
+              ]
+            : [[1, 14]]
+          : status === "partly_paid"
+            ? [[0.4, 10]]
+            : []
       for (const [p, [share, after]] of parts.entries()) {
         const payDate = minDate(addDays(invoiceDate!, after), today)
         const paid = Math.round(amount * share * 100) / 100
@@ -177,7 +194,8 @@ async function seed(sql: Client) {
     let skippedTargets = 0
     for (const [ti, type] of (Object.keys(TARGETS) as Type[]).entries()) {
       for (const [mi, offset] of TARGET_MONTHS.entries()) {
-        const inserted = await tx`insert into targets (id, period_type, period_start, income_type, target_amount, currency, notes, is_demo, updated_by)
+        const inserted =
+          await tx`insert into targets (id, period_type, period_start, income_type, target_amount, currency, notes, is_demo, updated_by)
           values (${rowId("target", ti * 100 + mi)}, 'month', ${monthStart(offset)}, ${type}, ${TARGETS[type]}, 'INR', ${NOTE}, false, ${adminId})
           on conflict (period_type, period_start, income_type, currency) do nothing returning id`
         if (inserted.length) targets++

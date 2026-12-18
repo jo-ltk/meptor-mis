@@ -1,4 +1,4 @@
-import { Badge } from "@/components/sdk/badge"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 /** Urgency tiers: 1-2 days amber, 3-7 days soft red, over 7 days solid red. */

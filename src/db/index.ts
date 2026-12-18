@@ -47,7 +47,8 @@ function acquireLock(dir: string) {
         process.kill(pid, 0)
         alive = true
       } catch {}
-      if (alive) throw new Error(`The local database ${dir} is in use by another process (pid ${pid}). Stop the dev server (or that script) first.`)
+      if (alive)
+        throw new Error(`The local database ${dir} is in use by another process (pid ${pid}). Stop the dev server (or that script) first.`)
     }
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("The local database")) throw e
@@ -63,12 +64,7 @@ function acquireLock(dir: string) {
 
 /** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
 export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
-  const raw =
-    kind === "auth"
-      ? env.AUTH_DATABASE_POOL_MAX
-      : kind === "webhook"
-        ? env.WEBHOOK_DATABASE_POOL_MAX
-        : env.DATABASE_POOL_MAX
+  const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : kind === "webhook" ? env.WEBHOOK_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
   // Supavisor's session pool is shared across all Vercel instances. Keep each
   // process to one socket per role; project-level instance limits still matter.
   const fallback = 1
@@ -135,9 +131,23 @@ function holder(): Holder {
 
 /**
  * Connection used ONLY by Better Auth (user/session/account/verification). In production set AUTH_DATABASE_URL to the
- * restricted auth role (meptor_auth); it falls back to DATABASE_URL (local dev / PGlite), so nothing changes there.
+ * restricted auth role (meptor_auth); it falls back to DATABASE_URL only in local dev / PGlite; production on PostgreSQL fails closed (assertAuthDatabaseUrl).
  */
+/** Pure check, unit-tested: in production on real PostgreSQL, Better Auth must use its own restricted role. */
+export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = process.env): void {
+  if (env.NODE_ENV !== "production" || env.NEXT_PHASE === "phase-production-build") return
+  const dbUrl = env.DATABASE_URL ?? ""
+  if (!dbUrl.startsWith("postgres://") && !dbUrl.startsWith("postgresql://")) return // local PGlite: no role separation
+  const url = env.AUTH_DATABASE_URL
+  if (!url || url === dbUrl) {
+    throw new Error(
+      "AUTH_DATABASE_URL must be configured for the dedicated auth role (meptor_auth) in production; refusing to fall back to DATABASE_URL.",
+    )
+  }
+}
+
 export function getAuthDb(): Db {
+  assertAuthDatabaseUrl()
   const url = process.env.AUTH_DATABASE_URL
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")

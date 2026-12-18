@@ -4,10 +4,12 @@ import { ACCOUNT_NAV, navPathFor } from "@/lib/nav"
 
 describe("isInstructionsSheet", () => {
   it("recognises the template help sheet in its usual spellings", () => {
-    for (const name of ["Instructions", "instruction", " INSTRUCTIONS ", "Readme", "Read me", "Help"]) expect(isInstructionsSheet(name)).toBe(true)
+    for (const name of ["Instructions", "instruction", " INSTRUCTIONS ", "Readme", "Read me", "Help"])
+      expect(isInstructionsSheet(name)).toBe(true)
   })
   it("never rejects a data sheet", () => {
-    for (const name of ["Candidates", "Employers", "Income", "Targets", "Sheet1", "Help desk leads", "Instructions 2025 leads"]) expect(isInstructionsSheet(name)).toBe(false)
+    for (const name of ["Candidates", "Employers", "Income", "Targets", "Sheet1", "Help desk leads", "Instructions 2025 leads"])
+      expect(isInstructionsSheet(name)).toBe(false)
   })
 })
 

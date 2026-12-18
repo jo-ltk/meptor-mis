@@ -1,16 +1,16 @@
-"use client";
+"use client"
 
-import { CurtainLink } from "@/components/site-ui/CurtainLink";
-import { Icon } from "@/components/site-ui/Icon";
-import { getStartedHref, siteConfig } from "@/config/site";
-import { useSignedIn } from "@/lib/use-signed-in";
-import { sectionNav } from "./Nav";
+import { CurtainLink } from "@/components/site-ui/CurtainLink"
+import { Icon } from "@/components/site-ui/Icon"
+import { getStartedHref, siteConfig } from "@/config/site"
+import { useSignedIn } from "@/lib/use-signed-in"
+import { sectionNav } from "./Nav"
 
-const routes = siteConfig.routes;
+const routes = siteConfig.routes
 
 /** The full-screen phone menu. */
 export function MobileMenu({ onClose }: { onClose: () => void }) {
-  const signedIn = useSignedIn();
+  const signedIn = useSignedIn()
   return (
     <div className="menu on-dark" role="dialog" aria-label="Menu">
       <nav className="menu-links" aria-label="Sections">
@@ -51,5 +51,5 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
       </div>
       <p className="menu-note">Self-hosted business management. One-time licence.</p>
     </div>
-  );
+  )
 }

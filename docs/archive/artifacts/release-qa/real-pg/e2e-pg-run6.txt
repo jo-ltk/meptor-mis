@@ -1,0 +1,74 @@
+$ tsx tests/pg/prepare-browser-db.ts && playwright test --config playwright.pg.config.ts
+meptor_mis_test prepared: 36 tables, grants applied.
+
+Running 28 tests using 1 worker
+
+  ok  1 [desktop] › e2e\mis.spec.ts:25:1 › signed-out visitors are sent to sign in; APIs refuse (1.8s)
+  ok  2 [desktop] › e2e\mis.spec.ts:34:1 › one-time setup creates the first administrator, then locks itself (4.1s)
+  ok  3 [desktop] › e2e\mis.spec.ts:50:1 › empty database shows a helpful empty state (7.5s)
+  ok  4 [desktop] › e2e\mis.spec.ts:57:1 › Excel/CSV import: upload, map columns, map an unknown stage, review, confirm (16.7s)
+  ok  5 [desktop] › e2e\mis.spec.ts:102:1 › Viewer role: can read and export, cannot import or administer (enforced on the server) (22.2s)
+  ok  6 [desktop] › e2e\mis.spec.ts:136:1 › AI assistant: floating button, database answers, record and report links (17.5s)
+  ok  7 [desktop] › e2e\mis.spec.ts:197:1 › AI assistant on a phone: full-screen sheet, input reachable, no sideways scroll (6.4s)
+  ok  8 [desktop] › e2e\mis.spec.ts:214:1 › Business Development: no-response closure and quote-to-partial-payment balance (37.2s)
+  ok  9 [desktop] › e2e\mis.spec.ts:295:1 › Business Development Viewer is read-only on the server (5.3s)
+  ok 10 [desktop] › e2e\pg-auth-roles.spec.ts:63:1 › PostgreSQL roles: app, auth and migrator connect as intended and the app/auth roles are restricted (366ms)
+  ok 11 [desktop] › e2e\pg-auth-roles.spec.ts:82:1 › first administrator via /setup works once, is audited, and the page then locks (1.6s)
+[WebServer] 2026-11-19T22:50:41.751Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-19T22:50:42.641Z WARN [Better Auth]: User not found
+[WebServer] 2026-11-19T22:50:42.863Z WARN [Better Auth]: Invalid password
+[WebServer] 2026-11-19T22:50:43.004Z WARN [Better Auth]: User not found
+  ok 12 [desktop] › e2e\pg-auth-roles.spec.ts:96:1 › invalid credentials are rejected without a session and without revealing which part was wrong (3.0s)
+  ok 13 [desktop] › e2e\pg-auth-roles.spec.ts:121:1 › login creates a session; cookie is HttpOnly; session survives refresh; user lookup is correct (7.0s)
+  ok 14 [desktop] › e2e\pg-auth-roles.spec.ts:153:1 › session expiry: an expired session is refused; a deleted session is refused (10.7s)
+  ok 15 [desktop] › e2e\pg-auth-roles.spec.ts:170:1 › logout destroys the session server-side; the old cookie cannot be replayed (8.2s)
+  ok 16 [desktop] › e2e\pg-auth-roles.spec.ts:192:1 › password and session data are protected in the database (13ms)
+  ok 17 [desktop] › e2e\pg-auth-roles.spec.ts:203:1 › admin creates manager, two employees and a user to ban (real create-user + User management page) (5.6s)
+  ok 18 [desktop] › e2e\pg-auth-roles.spec.ts:223:1 › banned user: cannot sign in, and an already-open session stops working (11.1s)
+  ok 19 [desktop] › e2e\pg-auth-roles.spec.ts:254:1 › a non-admin cannot use administrator auth endpoints (3.9s)
+  ok 20 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - admin: page access, API routes (36.8s)
+  x  21 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - manager: page access, API routes (27.9s)
+  -  22 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - employee: page access, API routes
+  -  23 [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - viewer: page access, API routes
+  -  24 [desktop] › e2e\pg-auth-roles.spec.ts:334:1 › employee sees only assigned Business Development records (UI and direct URLs); viewer/manager see all
+  -  25 [desktop] › e2e\pg-auth-roles.spec.ts:413:1 › legacy modules as Manager: employers, HR services, income, targets, import history, rejected rows, reports
+  -  26 [desktop] › e2e\pg-auth-roles.spec.ts:481:1 › legacy modules: viewer reads reports, cannot import/target; employee cannot reach any recruitment page
+  -  27 [desktop] › e2e\pg-auth-roles.spec.ts:499:1 › legacy tables rely on application-level permissions: meptor_app can read them without a user context (documented limitation)
+  -  28 [desktop] › e2e\pg-auth-roles.spec.ts:508:1 › financial append-only protection holds through the real role
+
+
+  1) [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - manager: page access, API routes ──
+
+    Error: manager /admin/users should be denied
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "denied"
+    Received: "ok"
+
+      295 |       pageOutcomes[path] = outcome
+      296 |       if (allowed) expect(outcome, `${role} ${path} should open`).toBe("ok")
+    > 297 |       else expect(outcome, `${role} ${path} should be denied`).toBe("denied")
+          |                                                                ^
+      298 |     }
+      299 |     // Sidebar shows only what the role may open.
+      300 |     await page.goto(can(role as Role, "reports:view") ? "/" : "/business-development")
+        at D:\works\IT\meptor\Meptor MIS\e2e\pg-auth-roles.spec.ts:297:64
+
+    Error Context: test-results\pg-auth-roles-role-matrix---manager-page-access-API-routes-desktop\error-context.md
+
+    Error Context: test-results\pg-auth-roles-role-matrix---manager-page-access-API-routes-desktop\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\pg-auth-roles-role-matrix---manager-page-access-API-routes-desktop\trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results\pg-auth-roles-role-matrix---manager-page-access-API-routes-desktop\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [desktop] › e2e\pg-auth-roles.spec.ts:281:3 › role matrix - manager: page access, API routes ───
+  7 did not run
+  20 passed (4.3m)
+[ELIFECYCLE] Command failed with exit code 1.

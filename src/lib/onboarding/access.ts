@@ -10,9 +10,12 @@ import { readOnboarding } from "./service"
 type UserRef = { id: string; activeOrganisationId?: string | null }
 
 const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<OnboardingState> => {
-  const organisationId = contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
+  const organisationId =
+    contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
   if (!organisationId) return LEGACY_ONBOARDING
-  return requestMemo("onboarding", [userId, organisationId], () => withUserContext(userId, organisationId, (tx) => readOnboarding(tx, organisationId)))
+  return requestMemo("onboarding", [userId, organisationId], () =>
+    withUserContext(userId, organisationId, (tx) => readOnboarding(tx, organisationId)),
+  )
 })
 
 /** Onboarding state of the user's active organisation (completed for legacy organisations and users without one). */

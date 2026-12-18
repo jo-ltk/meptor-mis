@@ -1,0 +1,9 @@
+
+ RUN  v5.1.0 D:/works/IT/meptor/Meptor MIS
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  19:24:47
+   Duration  350ms (import 46%, transform 24%, worker 16%, tests 13%, environment 1%)
+

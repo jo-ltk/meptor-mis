@@ -20,14 +20,15 @@ export function bdQa50Suite() {
       viewer: `bdqa-${runId}-viewer`,
     }
 
-    const tokenFor = (subject: string) => new SignJWT({ org_id: "00000000-0000-4000-8000-000000000001" })
-      .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: keyId })
-      .setIssuer("meptor-mis")
-      .setAudience("meptor-mis-db")
-      .setSubject(subject)
-      .setIssuedAt()
-      .setExpirationTime("2m")
-      .sign(key)
+    const tokenFor = (subject: string) =>
+      new SignJWT({ org_id: "00000000-0000-4000-8000-000000000001" })
+        .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: keyId })
+        .setIssuer("meptor-mis")
+        .setAudience("meptor-mis-db")
+        .setSubject(subject)
+        .setIssuedAt()
+        .setExpirationTime("2m")
+        .sign(key)
 
     const as = <T>(subject: string, fn: (tx: Parameters<Parameters<typeof app.begin>[1]>[0]) => Promise<T>) =>
       app.begin(async (tx) => {
@@ -71,7 +72,10 @@ export function bdQa50Suite() {
 
       it("company visibility follows verified roles and employee assignments", async () => {
         const [viewer] = await as(users.viewer, (tx) => tx`select count(*)::int as count from bd_companies where name like ${`${tag}%`}`)
-        const [employee] = await as(users.employee1, (tx) => tx`select count(*)::int as count from bd_companies where name like ${`${tag}%`}`)
+        const [employee] = await as(
+          users.employee1,
+          (tx) => tx`select count(*)::int as count from bd_companies where name like ${`${tag}%`}`,
+        )
         expect(viewer.count).toBe(50)
         expect(employee.count).toBe(25)
       })
@@ -97,16 +101,22 @@ export function bdQa50Suite() {
       })
 
       it("employees see only their assigned QA enquiries; viewers cannot update them", async () => {
-        const [employee] = await as(users.employee1, (tx) => tx`
+        const [employee] = await as(
+          users.employee1,
+          (tx) => tx`
           select count(*)::int as count
           from bd_enquiries
           where description like ${`${tag}%`}
-        `)
-        const viewer = await as(users.viewer, (tx) => tx`
+        `,
+        )
+        const viewer = await as(
+          users.viewer,
+          (tx) => tx`
           update bd_enquiries set notes = 'viewer write denied'
           where description like ${`${tag}%`}
           returning id
-        `)
+        `,
+        )
         expect(employee.count).toBe(25)
         expect(viewer).toHaveLength(0)
       })

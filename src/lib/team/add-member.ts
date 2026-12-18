@@ -18,7 +18,11 @@ export type NewMember = { name: string; email: string; role: OrgRole; password: 
  * that the actor is an owner/administrator of the organisation (migration 0048). The sign-in is created after the checks commit
  * (Better Auth cannot run inside the open transaction on the single-connection local database).
  */
-export async function addMemberWithSignIn(actor: CurrentUser, organisationId: string, input: NewMember): Promise<{ userId: string; memberId: string }> {
+export async function addMemberWithSignIn(
+  actor: CurrentUser,
+  organisationId: string,
+  input: NewMember,
+): Promise<{ userId: string; memberId: string }> {
   const email = input.email.trim().toLowerCase()
   await withActiveOrganisationContext(actor.id, organisationId, async (tx) => {
     const [exists] = await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.email, email))
@@ -26,17 +30,34 @@ export async function addMemberWithSignIn(actor: CurrentUser, organisationId: st
     await assertSeatAvailable(tx, actor, organisationId)
   })
   // Better Auth's own role is the account role; the organisation role decides permissions inside this organisation.
-  const userId = (await getAuth().api.createUser({ body: { name: input.name.trim(), email, password: input.password, role: appRoleForOrgRole(input.role) } })).user.id
+  const userId = (
+    await getAuth().api.createUser({
+      body: { name: input.name.trim(), email, password: input.password, role: appRoleForOrgRole(input.role) },
+    })
+  ).user.id
   try {
-    const res = await getDb().execute(sql`SELECT public.app_add_organisation_member(${actor.id}, ${organisationId}::uuid, ${userId}, ${input.role}) AS id`)
+    const res = await getDb().execute(
+      sql`SELECT public.app_add_organisation_member(${actor.id}, ${organisationId}::uuid, ${userId}, ${input.role}) AS id`,
+    )
     const rows = Array.isArray(res) ? (res as unknown as { id: string }[]) : ((res as unknown as { rows?: { id: string }[] }).rows ?? [])
     const memberId = rows[0]?.id
     if (!memberId) throw new PermissionError("The person could not be added.")
-    await audit({ userId: actor.id, userEmail: actor.email, organisationId, action: "user.create", entity: "user", entityId: userId, details: { email, role: input.role } })
+    await audit({
+      userId: actor.id,
+      userEmail: actor.email,
+      organisationId,
+      action: "user.create",
+      entity: "user",
+      entityId: userId,
+      details: { email, role: input.role },
+    })
     return { userId, memberId }
   } catch (e) {
     // Do not leave a sign-in that belongs to nobody behind.
-    await getAuthDb().delete(s.user).where(eq(s.user.id, userId)).catch(() => {})
+    await getAuthDb()
+      .delete(s.user)
+      .where(eq(s.user.id, userId))
+      .catch(() => {})
     throw e
   }
 }

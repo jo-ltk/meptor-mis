@@ -104,7 +104,13 @@ export function ToolbarSearch({
       <InputGroupAddon className="pl-3">
         <SearchIcon />
       </InputGroupAddon>
-      <InputGroupInput type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+      <InputGroupInput
+        type="search"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
+      />
       {value && (
         <InputGroupAddon align="inline-end" className="pr-1.5">
           <Button variant="ghost" size="icon-xs" aria-label="Clear search" onClick={() => onChange("")}>
@@ -133,7 +139,12 @@ export function FacetFilter({
   className?: string
 }) {
   const set = new Set(selected)
-  const summary = selected.length === 0 ? "All" : selected.length === 1 ? (options.find((o) => o.value === selected[0])?.label ?? selected[0]) : `${selected.length} selected`
+  const summary =
+    selected.length === 0
+      ? "All"
+      : selected.length === 1
+        ? (options.find((o) => o.value === selected[0])?.label ?? selected[0])
+        : `${selected.length} selected`
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="outline" className={cn("max-w-full font-normal", className)} />}>
@@ -166,7 +177,7 @@ export function FacetFilter({
                       aria-hidden
                       className={cn(
                         "flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input",
-                        checked && "border-primary bg-primary text-primary-foreground"
+                        checked && "border-primary bg-primary text-primary-foreground",
                       )}
                     >
                       {checked && <span className="size-1.5 rounded-[1px] bg-current" />}

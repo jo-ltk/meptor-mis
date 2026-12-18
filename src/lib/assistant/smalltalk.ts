@@ -19,7 +19,12 @@ function clauses(text: string) {
     .toLowerCase()
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
     .split(/[.!?,;\n]+/)
-    .map((c) => c.replace(/[^a-z' ]/g, " ").replace(/\s+/g, " ").trim())
+    .map((c) =>
+      c
+        .replace(/[^a-z' ]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
     .filter(Boolean)
 }
 
@@ -34,12 +39,17 @@ const CAPABILITIES =
 
 export function smallTalkReply(text: string): string {
   const parts = clauses(text).join(" ")
-  if (/\b(thanks|thank you|thankyou|thx|ty|cheers)\b/.test(parts)) return "You're welcome! Let me know if there's anything else you'd like to check in the MIS."
+  if (/\b(thanks|thank you|thankyou|thx|ty|cheers)\b/.test(parts))
+    return "You're welcome! Let me know if there's anything else you'd like to check in the MIS."
   if (/\b(bye|goodbye|see you|see ya|take care)\b/.test(parts)) return "Goodbye! I'm here whenever you need MIS information."
   if (/\bhow are you|how r u|how is it going|hows it going|how's it going|how do you do\b/.test(parts))
     return `I'm doing well, thank you for asking! ${CAPABILITIES} What would you like to know?`
-  if (/\b(who are you|what can you do|what do you do|help)\b/.test(parts)) return `I'm the Meptor AI Assistant. ${CAPABILITIES} For example, try "Find John Mathew" or "How many candidates joined this month?"`
-  if (/\b(ok|okay|cool|great|nice|awesome|perfect|got it|sounds good|alright|fine|good|well)\b/.test(parts) && !/\bgood (morning|afternoon|evening|day)\b/.test(parts))
+  if (/\b(who are you|what can you do|what do you do|help)\b/.test(parts))
+    return `I'm the Meptor AI Assistant. ${CAPABILITIES} For example, try "Find John Mathew" or "How many candidates joined this month?"`
+  if (
+    /\b(ok|okay|cool|great|nice|awesome|perfect|got it|sounds good|alright|fine|good|well)\b/.test(parts) &&
+    !/\bgood (morning|afternoon|evening|day)\b/.test(parts)
+  )
     return "Great! What else would you like to look up?"
   const greeting = parts.match(/\bgood (morning|afternoon|evening)\b/)?.[0]
   return `${greeting ? `${greeting[0].toUpperCase()}${greeting.slice(1)}` : "Hello"}! I'm the Meptor AI Assistant. ${CAPABILITIES} What would you like to know?`

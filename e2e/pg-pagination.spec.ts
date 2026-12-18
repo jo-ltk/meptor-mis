@@ -34,7 +34,8 @@ const pager = (page: Page, cursorParam?: string) => {
 test.beforeAll(async () => {
   await ensureVerified()
   owner = ownerClient(2)
-  const [row] = await owner`select m.organisation_id from organisation_members m join "user" u on u.id = m.user_id where u.email = ${ADMIN.email} order by m.is_default desc limit 1`
+  const [row] =
+    await owner`select m.organisation_id from organisation_members m join "user" u on u.id = m.user_id where u.email = ${ADMIN.email} order by m.is_default desc limit 1`
   if (!row) throw new Error("The first administrator (created by the earlier specs) has no organisation.")
   orgId = row.organisation_id
   // 60 companies (page size 50) and 30 history rows (history page size 25) for one of them.
@@ -43,14 +44,17 @@ test.beforeAll(async () => {
   companyId = c.id
   await owner`insert into bd_company_history (organisation_id, company_id, changes, changed_at) select ${orgId}, ${companyId}, jsonb_build_object('note', jsonb_build_object('from', 'a', 'to', 'row ' || g)), now() - (g || ' minutes')::interval from generate_series(1, 30) g`
   // 120 candidate leads (recruitment record table pages at 100).
-  const [stage] = await owner`select id from stage_definitions where organisation_id = ${orgId} and lead_type = 'candidate' order by sort_order limit 1`
+  const [stage] =
+    await owner`select id from stage_definitions where organisation_id = ${orgId} and lead_type = 'candidate' order by sort_order limit 1`
   await owner`insert into leads (organisation_id, lead_type, name, enquiry_date, stage_id) select ${orgId}, 'candidate', ${`PagerLead ${RUN} `} || lpad(g::text, 3, '0'), date '2026-01-01' + (g % 28), ${stage.id} from generate_series(1, 120) g`
 })
 
 test.afterAll(async () => {
   await owner`delete from bd_company_history where organisation_id = ${orgId} and company_id = ${companyId}`.catch(() => undefined)
   await owner`delete from bd_companies where organisation_id = ${orgId} and name like ${`Pager ${RUN} Co %`}`.catch(() => undefined)
-  await owner`delete from lead_stage_events where lead_id in (select id from leads where organisation_id = ${orgId} and name like ${`PagerLead ${RUN} %`})`.catch(() => undefined)
+  await owner`delete from lead_stage_events where lead_id in (select id from leads where organisation_id = ${orgId} and name like ${`PagerLead ${RUN} %`})`.catch(
+    () => undefined,
+  )
   await owner`delete from leads where organisation_id = ${orgId} and name like ${`PagerLead ${RUN} %`}`.catch(() => undefined)
   await owner?.end()
 })

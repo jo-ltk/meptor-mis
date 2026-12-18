@@ -31,9 +31,23 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         chips={<HeroChip label="Archived" value={rows.length.toLocaleString("en-IN")} />}
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Archived candidate, employer and HR-service records are hidden from every list, report and export. Their stage history and audit trail are kept. Restoring a record puts it back exactly as it was.
+        Archived candidate, employer and HR-service records are hidden from every list, report and export. Their stage history and audit
+        trail are kept. Restoring a record puts it back exactly as it was.
       </p>
-      {result.ok ? <><ArchivedTable data={rows} /><BdCursorPager shown={rows.length} prevCursor={result.data.prevCursor} nextCursor={result.data.nextCursor} params={sp} path="/dashboard/admin/archived" /></> : <p className="text-destructive">{result.error}</p>}
+      {result.ok ? (
+        <>
+          <ArchivedTable data={rows} />
+          <BdCursorPager
+            shown={rows.length}
+            prevCursor={result.data.prevCursor}
+            nextCursor={result.data.nextCursor}
+            params={sp}
+            path="/dashboard/admin/archived"
+          />
+        </>
+      ) : (
+        <p className="text-destructive">{result.error}</p>
+      )}
     </PageContainer>
   )
 }

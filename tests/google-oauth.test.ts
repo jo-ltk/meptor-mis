@@ -7,7 +7,14 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("server-only", () => ({}))
 
 import { demoAccountIdentifier } from "@/lib/demo/model"
-import { googleProviderConfig, isGoogleSignInConfigured, markOAuthSignUpAsDemo, isOAuthSessionPath, OAUTH_TWO_FACTOR_REQUIRED, refuseOAuthSessionForTwoFactorUser } from "@/lib/auth"
+import {
+  googleProviderConfig,
+  isGoogleSignInConfigured,
+  markOAuthSignUpAsDemo,
+  isOAuthSessionPath,
+  OAUTH_TWO_FACTOR_REQUIRED,
+  refuseOAuthSessionForTwoFactorUser,
+} from "@/lib/auth"
 import { googleErrorMessage } from "@/lib/auth-adapter"
 
 const ctx = (path: string, user: { twoFactorEnabled?: boolean } | null) => ({
@@ -28,15 +35,20 @@ describe("Google provider configuration", () => {
     const cfg = googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })
     expect(cfg?.google).toMatchObject({ clientId: "id", clientSecret: "secret", disableSignUp: true, disableImplicitSignUp: true })
     // Free demo on: only an explicit sign-up (requestSignUp, from the demo page) may create an account; implicit sign-up stays off.
-    expect(googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DEMO_SIGNUP: "on" })?.google).toMatchObject({ disableSignUp: false, disableImplicitSignUp: true })
+    expect(googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DEMO_SIGNUP: "on" })?.google).toMatchObject({
+      disableSignUp: false,
+      disableImplicitSignUp: true,
+    })
     expect(isGoogleSignInConfigured({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })).toBe(true)
   })
 })
 
 describe("OAuth sessions for accounts with MFA", () => {
   it("recognises the endpoints that create a session from an identity provider", () => {
-    for (const p of ["/callback/google", "/callback/:id", "/sign-in/social", "/oauth2/callback/x", "/one-tap/callback"]) expect(isOAuthSessionPath(p), p).toBe(true)
-    for (const p of ["/sign-in/email", "/two-factor/verify-totp", "/admin/impersonate-user", "/reset-password", "", undefined, null]) expect(isOAuthSessionPath(p), String(p)).toBe(false)
+    for (const p of ["/callback/google", "/callback/:id", "/sign-in/social", "/oauth2/callback/x", "/one-tap/callback"])
+      expect(isOAuthSessionPath(p), p).toBe(true)
+    for (const p of ["/sign-in/email", "/two-factor/verify-totp", "/admin/impersonate-user", "/reset-password", "", undefined, null])
+      expect(isOAuthSessionPath(p), String(p)).toBe(false)
   })
 
   it("refuses a Google session for a user with MFA, with a code the login page explains", async () => {
@@ -47,7 +59,9 @@ describe("OAuth sessions for accounts with MFA", () => {
   })
 
   it("allows a Google session for a user without MFA, and never touches password or 2FA sign-ins", async () => {
-    await expect(refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, ctx("/callback/:id", { twoFactorEnabled: false }))).resolves.toBeUndefined()
+    await expect(
+      refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, ctx("/callback/:id", { twoFactorEnabled: false })),
+    ).resolves.toBeUndefined()
     const pw = ctx("/sign-in/email", { twoFactorEnabled: true })
     await expect(refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, pw)).resolves.toBeUndefined()
     expect(pw.context.internalAdapter.findUserById).not.toHaveBeenCalled()
@@ -69,7 +83,19 @@ describe("login page messages for Google errors", () => {
 describe("Google sign-up from the free-demo page", () => {
   const ctx = (path: string) => {
     const created: Array<{ identifier: string; value: string }> = []
-    return { created, ctx: { path, context: { internalAdapter: { createVerificationValue: async (v: { identifier: string; value: string; expiresAt: Date }) => { created.push(v) } } } } }
+    return {
+      created,
+      ctx: {
+        path,
+        context: {
+          internalAdapter: {
+            createVerificationValue: async (v: { identifier: string; value: string; expiresAt: Date }) => {
+              created.push(v)
+            },
+          },
+        },
+      },
+    }
   }
 
   it("marks an account created by the Google callback as a demo account", async () => {

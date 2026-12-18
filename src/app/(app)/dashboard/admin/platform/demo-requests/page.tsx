@@ -15,22 +15,24 @@ export default async function DemoRequestsPage() {
   return (
     <PageContainer>
       <PageHero eyebrow="Platform" title="Demo requests" chips={<HeroChip label={`${rows.length} recent requests`} />} />
-      <DemoRequestsAdmin rows={rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        email: r.email,
-        phone: r.phone,
-        company: r.company,
-        teamSize: r.teamSize,
-        message: r.message,
-        intent: r.intent,
-        modules: r.modules as Record<string, boolean>,
-        status: r.status,
-        emailDeliveryStatus: r.emailDeliveryStatus,
-        emailLastError: r.emailLastError,
-        emailAttempts: r.emailAttempts,
-        createdAt: r.createdAt.toISOString(),
-      }))} />
+      <DemoRequestsAdmin
+        rows={rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          email: r.email,
+          phone: r.phone,
+          company: r.company,
+          teamSize: r.teamSize,
+          message: r.message,
+          intent: r.intent,
+          modules: r.modules as Record<string, boolean>,
+          status: r.status,
+          emailDeliveryStatus: r.emailDeliveryStatus,
+          emailLastError: r.emailLastError,
+          emailAttempts: r.emailAttempts,
+          createdAt: r.createdAt.toISOString(),
+        }))}
+      />
     </PageContainer>
   )
 }

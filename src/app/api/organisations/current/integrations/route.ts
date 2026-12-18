@@ -1,10 +1,6 @@
 import { connection, NextRequest, NextResponse } from "next/server"
 import { integrationsOffered } from "@/lib/feature-availability"
-import {
-  isIntegrationProvider,
-  listOrganisationIntegrations,
-  upsertOrganisationIntegration,
-} from "@/lib/integrations"
+import { isIntegrationProvider, listOrganisationIntegrations, upsertOrganisationIntegration } from "@/lib/integrations"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"

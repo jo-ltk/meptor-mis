@@ -6,12 +6,7 @@
 import "server-only"
 import { eq, and } from "drizzle-orm"
 import { getDb } from "@/db"
-import {
-  organisationSubscriptions,
-  billingCustomers,
-  billingEvents,
-  organisationEntitlements,
-} from "@/db/schema"
+import { organisationSubscriptions, billingCustomers, billingEvents, organisationEntitlements } from "@/db/schema"
 import { getCurrentUser } from "@/lib/session"
 import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { getPaymentProviderAdapter, type SubscriptionStatus } from "./provider"
@@ -97,9 +92,7 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
   const adapter = await getPaymentProviderAdapter()
 
   // Create or get billing customer inside the verified tenant context.
-  const customer = await withOrganisationContext(user.id, orgId, () =>
-    getOrCreateBillingCustomer(orgId, user.email),
-  )
+  const customer = await withOrganisationContext(user.id, orgId, () => getOrCreateBillingCustomer(orgId, user.email))
 
   // Create subscription in the payment provider OUTSIDE the database transaction (no locks/network in a tx).
   const providerSubscription = await adapter.createSubscription({
@@ -125,16 +118,19 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
       })
       .returning()
 
+    if (!row) throw new Error("Subscription insert returned no row.")
     await updateEntitlements(orgId, row.id, plan.features)
 
-    await getDb().insert(billingEvents).values({
-      organisationId: orgId,
-      eventType: "subscription_created",
-      entityId: row.id,
-      entityType: "subscription",
-      detailsJson: JSON.stringify({ planCode: input.planCode, trialDays: input.trialDays }),
-      userId: user.id,
-    })
+    await getDb()
+      .insert(billingEvents)
+      .values({
+        organisationId: orgId,
+        eventType: "subscription_created",
+        entityId: row.id,
+        entityType: "subscription",
+        detailsJson: JSON.stringify({ planCode: input.planCode, trialDays: input.trialDays }),
+        userId: user.id,
+      })
     return row
   })
 
@@ -195,14 +191,16 @@ export async function cancelSubscription(organisationId: string, cancelAtPeriodE
         .where(eq(organisationSubscriptions.id, subscription.id))
     }
 
-    await getDb().insert(billingEvents).values({
-      organisationId: orgId,
-      eventType: "subscription_cancelled",
-      entityId: subscription.id,
-      entityType: "subscription",
-      detailsJson: JSON.stringify({ cancelAtPeriodEnd }),
-      userId: user.id,
-    })
+    await getDb()
+      .insert(billingEvents)
+      .values({
+        organisationId: orgId,
+        eventType: "subscription_cancelled",
+        entityId: subscription.id,
+        entityType: "subscription",
+        detailsJson: JSON.stringify({ cancelAtPeriodEnd }),
+        userId: user.id,
+      })
   })
 }
 
@@ -236,6 +234,7 @@ async function getOrCreateBillingCustomer(organisationId: string, email: string 
     })
     .returning()
 
+  if (!created) throw new Error("Billing customer insert returned no row.")
   return created
 }
 
@@ -244,9 +243,7 @@ async function getOrCreateBillingCustomer(organisationId: string, email: string 
  */
 async function updateEntitlements(organisationId: string, subscriptionId: string, features: PlanFeatures) {
   // Delete existing entitlements
-  await getDb()
-    .delete(organisationEntitlements)
-    .where(eq(organisationEntitlements.organisationId, organisationId))
+  await getDb().delete(organisationEntitlements).where(eq(organisationEntitlements.organisationId, organisationId))
 
   // Insert new entitlements
   const entitlements = Object.entries(features).map(([feature, value]) => ({

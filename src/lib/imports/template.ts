@@ -24,11 +24,18 @@ export type TemplateInput = {
 const DEFINITION_HASH = createHash("sha256").update(JSON.stringify({ FIELDS, TEMPLATE_SHEETS, DATA_TYPE_DESCRIPTION })).digest("hex")
 
 /** Only the fields the file actually uses, in a stable order. */
-export function templateInputFrom(cfg: { stageRows: TemplateInput["stages"]; sourceRows: TemplateInput["sources"]; lookups: Record<string, string[]> }, currencies: string[]): TemplateInput {
+export function templateInputFrom(
+  cfg: { stageRows: TemplateInput["stages"]; sourceRows: TemplateInput["sources"]; lookups: Record<string, string[]> },
+  currencies: string[],
+): TemplateInput {
   return {
     stages: cfg.stageRows.map((x) => ({ leadType: x.leadType, label: x.label, rank: x.rank, category: x.category, isActive: x.isActive })),
     sources: cfg.sourceRows.map((x) => ({ name: x.name, isActive: x.isActive })),
-    lookups: Object.fromEntries(Object.keys(cfg.lookups).sort().map((k) => [k, cfg.lookups[k]])),
+    lookups: Object.fromEntries(
+      Object.keys(cfg.lookups)
+        .sort()
+        .map((k) => [k, cfg.lookups[k]]),
+    ),
     currencies: [...currencies],
   }
 }
@@ -59,12 +66,22 @@ export async function buildTemplate(input: TemplateInput): Promise<Buffer> {
   for (const { type, sheet } of TEMPLATE_SHEETS) {
     lines.push([sheet, null, null, DATA_TYPE_DESCRIPTION[type]])
     for (const f of FIELDS[type].filter((x) => x.template))
-      lines.push([sheet, f.key, f.required ? "Yes" : "", `${f.label}${f.help ? " – " + f.help : ""}${f.options ? ` Allowed: ${f.options.join(", ")}.` : ""}`])
+      lines.push([
+        sheet,
+        f.key,
+        f.required ? "Yes" : "",
+        `${f.label}${f.help ? " – " + f.help : ""}${f.options ? ` Allowed: ${f.options.join(", ")}.` : ""}`,
+      ])
   }
   lines.push([null])
   lines.push(["Stage names", null, null, "Use the stage names below (other names can be mapped once during import)."])
   for (const st of input.stages.filter((x) => x.isActive)) {
-    lines.push([isLeadType(st.leadType) ? LEAD_TYPE_LABEL[st.leadType] : st.leadType, st.label, "", st.rank ? `Pipeline step ${st.rank}` : `Side status (${st.category.replace("_", " ")})`])
+    lines.push([
+      isLeadType(st.leadType) ? LEAD_TYPE_LABEL[st.leadType] : st.leadType,
+      st.label,
+      "",
+      st.rank ? `Pipeline step ${st.rank}` : `Side status (${st.category.replace("_", " ")})`,
+    ])
   }
   lines.push([null])
   lines.push(["Sources", input.sources.map((x) => x.name).join(", ")])
@@ -99,7 +116,13 @@ export async function buildTemplate(input: TemplateInput): Promise<Buffer> {
       const formula = list && list.length ? `"${list.join(",")}"` : null
       if (formula && formula.length < 255) {
         for (let r = 2; r <= 1000; r++) {
-          ws.getCell(r, i + 1).dataValidation = { type: "list", allowBlank: true, formulae: [formula], showErrorMessage: f.type !== "lookup", errorStyle: "warning" }
+          ws.getCell(r, i + 1).dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: [formula],
+            showErrorMessage: f.type !== "lookup",
+            errorStyle: "warning",
+          }
         }
       }
       if (f.type === "date") ws.getColumn(i + 1).numFmt = "dd/mm/yyyy"

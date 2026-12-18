@@ -1,6 +1,14 @@
 /** Offline help guide: the knowledge base is valid and real questions find the right guide without any AI. */
 import { describe, expect, it } from "vitest"
-import { answerFromKnowledge, formatKnowledgeAnswer, KNOWLEDGE, knowledgeContext, linksForRole, questionKind, rankGuides } from "@/lib/assistant/knowledge"
+import {
+  answerFromKnowledge,
+  formatKnowledgeAnswer,
+  KNOWLEDGE,
+  knowledgeContext,
+  linksForRole,
+  questionKind,
+  rankGuides,
+} from "@/lib/assistant/knowledge"
 import { isApprovedHref } from "@/lib/assistant/links"
 import { heuristicPlan } from "@/lib/assistant/planner"
 import { PERMISSIONS } from "@/lib/permissions"
@@ -48,7 +56,13 @@ describe("answering how-to questions offline", () => {
   })
 
   it("leaves data questions and unrelated questions alone", () => {
-    for (const q of ["How many candidates joined this month?", "Find John Mathew", "Show this month's collected income", "how do I bake a cake", "what is the capital of France"])
+    for (const q of [
+      "How many candidates joined this month?",
+      "Find John Mathew",
+      "Show this month's collected income",
+      "how do I bake a cake",
+      "what is the capital of France",
+    ])
       expect(answerFromKnowledge(q), q).toBeNull()
   })
 

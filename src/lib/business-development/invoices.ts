@@ -1,0 +1,436 @@
+/** Business Development: invoices and invoice documents. Public entry point remains ./service (barrel). */
+import "server-only"
+import { and, asc, count, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm"
+import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { z } from "zod"
+import * as s from "@/db/schema"
+import { PermissionError } from "@/lib/session"
+import { getSettings } from "@/lib/settings"
+import { buildInvoiceDocument } from "./invoice-document"
+import { builtInInvoiceLogo } from "./brand-logo"
+import {
+  clampPageSize,
+  decodeCursor,
+  finishKeysetPage,
+  keysetPredicate,
+  parseDirCursor,
+  queryDescending,
+  splitCursorPage,
+} from "@/lib/pagination"
+import { BusinessRuleError, parseMinorAmount, validateInvoiceTotal } from "./rules"
+import { isoToday, isoDate, audit, bd, bdRead, requirePermission, finance, PAGE_SIZE, EXPORT_LIMIT } from "./shared"
+
+const invoiceInput = z.object({
+  workOrderId: z.uuid(),
+  invoiceNumber: z.string().trim().min(1).max(80),
+  invoiceDate: isoDate,
+  dueDate: z.union([z.literal(""), isoDate]).optional(),
+  amount: z.string().max(32).optional(),
+})
+
+const invoiceEditInput = z.object({
+  invoiceId: z.uuid(),
+  invoiceNumber: z.string().trim().min(1).max(80),
+  invoiceDate: isoDate,
+  dueDate: z.union([z.literal(""), isoDate]).optional(),
+  amount: z.string().min(1).max(32),
+})
+
+async function _createInvoice(input: {
+  workOrderId: string
+  invoiceNumber: string
+  invoiceDate: string
+  dueDate?: string
+  amount?: string
+}) {
+  const me = await finance()
+  input = invoiceInput.parse(input)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, input.workOrderId)).for("update")
+    if (!order || ["Cancelled", "Not Started"].includes(order.status)) throw new BusinessRuleError("Invoice requires started work.")
+    const existingInvoices = await tx
+      .select({ amountMinor: s.bdInvoices.amountMinor })
+      .from(s.bdInvoices)
+      .where(eq(s.bdInvoices.workOrderId, order.id))
+    const invoicedMinor = existingInvoices.reduce((sum, invoice) => sum + invoice.amountMinor, 0)
+    // Blank amount = invoice whatever is still uninvoiced on the work order (supports staged/partial invoicing).
+    const amountMinor = input.amount ? parseMinorAmount(input.amount) : order.agreedAmountMinor - invoicedMinor
+    if (input.dueDate && input.dueDate < input.invoiceDate) throw new BusinessRuleError("The due date cannot be before the invoice date.")
+    validateInvoiceTotal(amountMinor, invoicedMinor, order.agreedAmountMinor)
+    const invoiceNumber = input.invoiceNumber.trim().slice(0, 80)
+    if (!invoiceNumber) throw new BusinessRuleError("Invoice number is required.")
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoiceDate)) throw new BusinessRuleError("Choose a valid invoice date.")
+    const [invoice] = await tx
+      .insert(s.bdInvoices)
+      .values({
+        organisationId: getCurrentOrgId()!,
+        invoiceNumber,
+        companyId: order.companyId,
+        workOrderId: order.id,
+        invoiceDate: input.invoiceDate,
+        dueDate: input.dueDate || null,
+        amountMinor,
+        currency: order.currency,
+        status: "Issued",
+        createdBy: me.id,
+      })
+      .returning()
+    await audit(tx, me, "invoice.create", "bd_invoice", invoice.id, {
+      invoiceNumber,
+      amountMinor,
+      currency: order.currency,
+      status: "Issued",
+    })
+    return invoice
+  })
+}
+
+/**
+ * Corrects an issued invoice (number, dates, amount) while no payment has ever been allocated to it. Once money is
+ * applied the invoice is final again (corrections go through payment reversals). Serialised with payment allocation:
+ * both lock the invoice row. The database enforces the same rule (migration 0015: RLS check + guard trigger).
+ */
+async function _updateInvoice(input: { invoiceId: string; invoiceNumber: string; invoiceDate: string; dueDate?: string; amount: string }) {
+  const me = await finance()
+  input = invoiceEditInput.parse(input)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, input.invoiceId)).for("update")
+    if (!invoice) throw new BusinessRuleError("Invoice not found.")
+    const [allocated] = await tx.select({ n: count() }).from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.invoiceId, invoice.id))
+    if (Number(allocated.n) > 0)
+      throw new BusinessRuleError(
+        "This invoice has payments allocated, so it can no longer be edited. Record a reversal to correct a payment.",
+      )
+    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, invoice.workOrderId)).for("update")
+    const others = await tx
+      .select({ amountMinor: s.bdInvoices.amountMinor })
+      .from(s.bdInvoices)
+      .where(and(eq(s.bdInvoices.workOrderId, order.id), sql`${s.bdInvoices.id} <> ${invoice.id}`))
+    const invoicedByOthers = others.reduce((sum, x) => sum + x.amountMinor, 0)
+    const amountMinor = parseMinorAmount(input.amount)
+    validateInvoiceTotal(amountMinor, invoicedByOthers, order.agreedAmountMinor)
+    const dueDate = input.dueDate || null
+    if (dueDate && dueDate < input.invoiceDate) throw new BusinessRuleError("The due date cannot be before the invoice date.")
+    const next = { invoiceNumber: input.invoiceNumber.trim().slice(0, 80), invoiceDate: input.invoiceDate, dueDate, amountMinor }
+    const changes: Record<string, { from: unknown; to: unknown }> = {}
+    for (const k of Object.keys(next) as (keyof typeof next)[]) if (invoice[k] !== next[k]) changes[k] = { from: invoice[k], to: next[k] }
+    if (!Object.keys(changes).length) return { invoice, changed: false }
+    const [updated] = await tx.update(s.bdInvoices).set(next).where(eq(s.bdInvoices.id, invoice.id)).returning()
+    await audit(tx, me, "invoice.update", "bd_invoice", invoice.id, { invoiceNumber: updated.invoiceNumber, changes })
+    return { invoice: updated, changed: true }
+  })
+}
+
+async function _listInvoices(companyId?: string) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  return db
+    .select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(
+      and(
+        companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
+        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+      ),
+    )
+    .orderBy(desc(s.bdInvoices.invoiceDate))
+    .limit(200)
+}
+
+async function _invoiceBalance(invoiceId: string, periodEnd = isoToday()) {
+  const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(invoiceId).success || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) return null
+  const db = getUserDb()
+  const [row] = await db
+    .select({ invoice: s.bdInvoices, work: s.bdWorkOrders })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(eq(s.bdInvoices.id, invoiceId))
+  if (!row) return null
+  if (me.role === "employee" && row.work.assigneeId !== me.id) throw new PermissionError()
+  const allocations = await db
+    .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+    .from(s.bdPaymentAllocations)
+    .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+    .where(eq(s.bdPaymentAllocations.invoiceId, invoiceId))
+  const cutoff = new Date(`${periodEnd}T23:59:59.999+05:30`).getTime()
+  const known = allocations.filter(
+    (x) =>
+      x.payment.paymentDate <= periodEnd &&
+      new Date(x.allocation.allocatedAt).getTime() <= cutoff &&
+      new Date(x.allocation.createdAt).getTime() <= cutoff,
+  )
+  const net = known.reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
+  return { invoice: row.invoice, outstandingMinor: Math.max(row.invoice.amountMinor - net, 0), allocatedMinor: net, periodEnd }
+}
+
+async function _invoiceRegister(companyId?: string) {
+  const items = await listInvoices(companyId ? z.uuid().parse(companyId) : undefined)
+  const ids = items.map((x) => x.invoice.id)
+  const allocations = ids.length
+    ? await getUserDb()
+        .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+        .from(s.bdPaymentAllocations)
+        .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+        .where(inArray(s.bdPaymentAllocations.invoiceId, ids))
+    : []
+  const end = isoToday(),
+    cutoff = new Date(`${end}T23:59:59.999+05:30`).getTime()
+  return items.map((item) => {
+    const events = allocations.filter(
+      (x) =>
+        x.allocation.invoiceId === item.invoice.id &&
+        x.payment.paymentDate <= end &&
+        new Date(x.allocation.createdAt).getTime() <= cutoff &&
+        new Date(x.allocation.allocatedAt).getTime() <= cutoff,
+    )
+    const allocatedMinor = events.reduce(
+      (sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor),
+      0,
+    )
+    const outstandingMinor = Math.max(item.invoice.amountMinor - allocatedMinor, 0)
+    const status =
+      outstandingMinor === 0
+        ? "Paid"
+        : allocatedMinor > 0
+          ? "Partially paid"
+          : item.invoice.dueDate && item.invoice.dueDate < end
+            ? "Overdue"
+            : "Outstanding"
+    return { ...item, allocatedMinor, outstandingMinor, status }
+  })
+}
+
+async function _invoiceDetail(invoiceId: string) {
+  const me = await requirePermission("bd:view")
+  invoiceId = z.uuid().parse(invoiceId)
+  const db = getUserDb()
+  const [row] = await db
+    .select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(eq(s.bdInvoices.id, invoiceId))
+  if (!row) return null
+  if (me.role === "employee" && row.work.assigneeId !== me.id) throw new PermissionError()
+  const allocations = await db
+    .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+    .from(s.bdPaymentAllocations)
+    .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+    .where(eq(s.bdPaymentAllocations.invoiceId, invoiceId))
+    .orderBy(asc(s.bdPaymentAllocations.createdAt))
+  const allocatedMinor = allocations.reduce(
+    (sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor),
+    0,
+  )
+  const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
+  const todayDate = isoToday()
+  const status =
+    outstandingMinor === 0
+      ? "Paid"
+      : allocatedMinor > 0
+        ? "Partially paid"
+        : row.invoice.dueDate && row.invoice.dueDate < todayDate
+          ? "Overdue"
+          : "Outstanding"
+  return { ...row, allocations, allocatedMinor, outstandingMinor, status }
+}
+
+/** Printable invoice (PDF): invoiceDetail's permission checks and balances, plus the quotation lines and issuer details. */
+async function _invoiceDocument(invoiceId: string) {
+  const detail = await _invoiceDetail(invoiceId)
+  if (!detail) return null
+  const db = getUserDb()
+  const [quote] = await db.select().from(s.bdQuotations).where(eq(s.bdQuotations.id, detail.work.quotationId))
+  const items = quote
+    ? await db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quote.id)).orderBy(asc(s.bdQuotationItems.lineNo))
+    : []
+  const settings = await getSettings(db)
+  return buildInvoiceDocument({
+    ...detail,
+    quote: quote ?? null,
+    items,
+    issuer: { ...settings.invoiceIssuer, logo: settings.invoiceIssuer.logo || builtInInvoiceLogo() },
+  })
+}
+
+/** Paged invoice register with balances as of today (status filter applies to the computed status). */
+async function _invoicePage(opts: { status?: string; companyId?: string; page?: number; all?: boolean; cursor?: string | null } = {}) {
+  const me = await requirePermission("bd:view")
+  const { dir: rawDir, cursor: rawCur } = parseDirCursor(opts.cursor)
+  const dir = opts.all ? ("next" as const) : rawDir,
+    cur = opts.all ? null : rawCur
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdInvoices.invoiceDate, s.bdInvoices.id, cur, dir, true, "date")
+  const db = getUserDb(),
+    todayDate = isoToday()
+  const net = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = ${s.bdInvoices.id} and p.payment_date <= ${todayDate}), 0)::bigint`
+  const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
+  const where = and(
+    opts.companyId ? eq(s.bdInvoices.companyId, z.uuid().parse(opts.companyId)) : undefined,
+    me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+    opts.status === "Unpaid" ? sql`${s.bdInvoices.amountMinor} - ${net} > 0` : opts.status ? sql`${statusSql} = ${opts.status}` : undefined,
+  )
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(where)
+  const rows = await db
+    .select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders, allocatedMinor: net, status: statusSql })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(and(where, keyset))
+    .orderBy(
+      queryDescending(true, dir) ? desc(s.bdInvoices.invoiceDate) : asc(s.bdInvoices.invoiceDate),
+      queryDescending(true, dir) ? desc(s.bdInvoices.id) : asc(s.bdInvoices.id),
+    )
+    .limit(opts.all ? EXPORT_LIMIT : size + 1)
+  const pg = finishKeysetPage(
+    rows,
+    opts.all ? Number.MAX_SAFE_INTEGER : size,
+    dir,
+    !!cur,
+    (r) => r.invoice.invoiceDate,
+    (r) => r.invoice.id,
+  )
+  return {
+    ...pg,
+    rows: pg.rows.map((r) => ({
+      ...r,
+      allocatedMinor: Number(r.allocatedMinor),
+      outstandingMinor: Math.max(r.invoice.amountMinor - Number(r.allocatedMinor), 0),
+    })),
+    total: Number(total),
+    page: 1,
+    pageSize: size,
+  }
+}
+
+/** Load each company's latest unpaid invoices in one verified query for the payment allocation forms. */
+async function _unpaidInvoicesByCompany(companyIds: string[]) {
+  const me = await requirePermission("bd:view")
+  const ids = [...new Set(companyIds.map((id) => z.uuid().parse(id)))]
+  if (!ids.length)
+    return {} as Record<
+      string,
+      { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]
+    >
+  const db = getUserDb(),
+    todayDate = isoToday()
+  const net = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = ${s.bdInvoices.id} and p.payment_date <= ${todayDate}), 0)::bigint`
+  const statusSql = sql<string>`case when ${s.bdInvoices.amountMinor} - ${net} <= 0 then 'Paid' when ${net} > 0 then 'Partially paid' when ${s.bdInvoices.dueDate} < ${todayDate} then 'Overdue' else 'Outstanding' end`
+  const ranked = db
+    .select({
+      invoiceId: s.bdInvoices.id,
+      organisationId: s.bdInvoices.organisationId,
+      invoiceNumber: s.bdInvoices.invoiceNumber,
+      companyId: s.bdInvoices.companyId,
+      workOrderId: s.bdInvoices.workOrderId,
+      invoiceDate: s.bdInvoices.invoiceDate,
+      dueDate: s.bdInvoices.dueDate,
+      amountMinor: s.bdInvoices.amountMinor,
+      currency: s.bdInvoices.currency,
+      invoiceStatus: s.bdInvoices.status,
+      createdBy: s.bdInvoices.createdBy,
+      createdAt: s.bdInvoices.createdAt,
+      allocatedMinor: net.as("allocated_minor"),
+      computedStatus: statusSql.as("computed_status"),
+      rowNumber:
+        sql<number>`row_number() over (partition by ${s.bdInvoices.companyId} order by ${s.bdInvoices.invoiceDate} desc, ${s.bdInvoices.createdAt} desc)`.as(
+          "row_number",
+        ),
+    })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(
+      and(
+        inArray(s.bdInvoices.companyId, ids),
+        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+        sql`${s.bdInvoices.amountMinor} - ${net} > 0`,
+      ),
+    )
+    .as("ranked_unpaid_invoices")
+  const rows = await db
+    .select()
+    .from(ranked)
+    .where(lte(ranked.rowNumber, PAGE_SIZE))
+    .orderBy(desc(ranked.invoiceDate), desc(ranked.createdAt))
+  const result: Record<
+    string,
+    { invoice: typeof s.bdInvoices.$inferSelect; allocatedMinor: number; status: string; outstandingMinor: number }[]
+  > = {}
+  for (const row of rows) {
+    const invoice: typeof s.bdInvoices.$inferSelect = {
+      id: row.invoiceId,
+      organisationId: row.organisationId,
+      invoiceNumber: row.invoiceNumber,
+      companyId: row.companyId,
+      workOrderId: row.workOrderId,
+      invoiceDate: row.invoiceDate,
+      dueDate: row.dueDate,
+      amountMinor: row.amountMinor,
+      currency: row.currency,
+      status: row.invoiceStatus,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+    }
+    const allocatedMinor = Number(row.allocatedMinor)
+    const item = {
+      invoice,
+      allocatedMinor,
+      status: row.computedStatus,
+      outstandingMinor: Math.max(invoice.amountMinor - allocatedMinor, 0),
+    }
+    ;(result[invoice.companyId] ??= []).push(item)
+  }
+  return result
+}
+
+async function _listInvoicesCursor(companyId: string | undefined, cursorRaw: string | null | undefined, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc invoiceDate, desc id; keyset: (invoiceDate,id) < (k,id)
+  const keyset = cur
+    ? or(lt(s.bdInvoices.invoiceDate, cur.k), and(eq(s.bdInvoices.invoiceDate, cur.k), lt(s.bdInvoices.id, cur.id)))
+    : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db
+    .select({ invoice: s.bdInvoices, company: s.bdCompanies, work: s.bdWorkOrders })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(
+      and(
+        companyId ? eq(s.bdInvoices.companyId, companyId) : undefined,
+        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+        keyset,
+      ),
+    )
+    .orderBy(desc(s.bdInvoices.invoiceDate), desc(s.bdInvoices.id))
+    .limit(size + 1)
+  return splitCursorPage(
+    rows,
+    size,
+    (r) => r.invoice.invoiceDate,
+    (r) => r.invoice.id,
+  )
+}
+
+export const listInvoicesCursor = bdRead("listInvoicesCursor", _listInvoicesCursor)
+export const createInvoice = bd(_createInvoice)
+export const updateInvoice = bd(_updateInvoice)
+export const listInvoices = bdRead("listInvoices", _listInvoices)
+export const invoiceBalance = bdRead("invoiceBalance", _invoiceBalance)
+export const invoiceRegister = bdRead("invoiceRegister", _invoiceRegister)
+export const invoiceDetail = bdRead("invoiceDetail", _invoiceDetail)
+export const invoiceDocument = bd(_invoiceDocument)
+export const invoicePage = bdRead("invoicePage", _invoicePage)
+export const unpaidInvoicesByCompany = bdRead("unpaidInvoicesByCompany", _unpaidInvoicesByCompany)

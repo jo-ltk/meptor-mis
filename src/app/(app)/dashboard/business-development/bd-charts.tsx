@@ -26,14 +26,17 @@ const TABS: { value: TabKey; label: string; icon: LucideIcon }[] = [
 ]
 
 const GRID = "grid gap-4 *:min-w-0 lg:grid-cols-2"
-const color = (i: number) => (((i % 5) + 1) as ChartColorIndex)
+const color = (i: number) => ((i % 5) + 1) as ChartColorIndex
 
 export function BdCharts({ d }: { d: BdChartData }) {
   // One currency for every money chart - currencies are never combined.
   const [cur, setCur] = useState(d.currencies.includes("INR") ? "INR" : d.currencies[0])
   const sourceSeries: Series[] = d.sourceSeries.map((s, i) => ({ ...s, color: color(i) }))
   // Donut needs ≤5 slices: keep the top four and fold the rest into "Other".
-  const donut = d.sourceTotals.length > 5 ? [...d.sourceTotals.slice(0, 4), { label: "Other", value: d.sourceTotals.slice(4).reduce((a, x) => a + x.value, 0) }] : d.sourceTotals
+  const donut =
+    d.sourceTotals.length > 5
+      ? [...d.sourceTotals.slice(0, 4), { label: "Other", value: d.sourceTotals.slice(4).reduce((a, x) => a + x.value, 0) }]
+      : d.sourceTotals
 
   return (
     <section aria-labelledby="bd-analysis-title" className="flex min-w-0 flex-col gap-4">

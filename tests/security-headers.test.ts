@@ -14,7 +14,11 @@ describe("Sentry DSN profile handling", () => {
 
 describe("Content-Security-Policy", () => {
   it("production policy locks framing, plugins, base URI and form targets; no eval", () => {
-    const csp = buildCsp({ NODE_ENV: "production", SUPABASE_URL: "https://abc.supabase.co", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })
+    const csp = buildCsp({
+      NODE_ENV: "production",
+      SUPABASE_URL: "https://abc.supabase.co",
+      NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456",
+    })
     expect(csp).toContain("default-src 'self'")
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).toContain("object-src 'none'")
@@ -27,7 +31,9 @@ describe("Content-Security-Policy", () => {
   })
   it("ignores a malformed storage URL and allows dev tooling only in development", () => {
     expect(buildCsp({ NODE_ENV: "production", SUPABASE_URL: "not a url", NEXT_PUBLIC_SENTRY_DSN: "" })).toContain("connect-src 'self';")
-    expect(buildCsp({ NODE_ENV: "production", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })).toContain("connect-src 'self' https://o123.ingest.sentry.io")
+    expect(buildCsp({ NODE_ENV: "production", NEXT_PUBLIC_SENTRY_DSN: "https://key@o123.ingest.sentry.io/456" })).toContain(
+      "connect-src 'self' https://o123.ingest.sentry.io",
+    )
     const dev = buildCsp({ NODE_ENV: "development" })
     expect(dev).toContain("'unsafe-eval'")
     expect(dev).not.toContain("upgrade-insecure-requests")
@@ -37,7 +43,9 @@ describe("Content-Security-Policy", () => {
 describe("Better Auth log redaction", () => {
   it("drops query parameters (session tokens) and long token-like strings from logged errors", () => {
     const token = "Zx9fQ2kLmN4pR7sT1uV3wY5aB8cD0eFg"
-    const line = sanitizeAuthLog(`Failed query: select * from "session" where "token" = $1 params: ${token}`, [{ name: "DrizzleQueryError", cause: { code: "57014" } }])
+    const line = sanitizeAuthLog(`Failed query: select * from "session" where "token" = $1 params: ${token}`, [
+      { name: "DrizzleQueryError", cause: { code: "57014" } },
+    ])
     expect(line).not.toContain(token)
     expect(line).toContain("params: [redacted]")
     expect(line).toContain("code=57014")

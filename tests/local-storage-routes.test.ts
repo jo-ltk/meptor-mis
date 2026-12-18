@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const state = vi.hoisted(() => ({
-  user: { id: "upload-admin", name: "Admin", email: "admin@example.test", role: "admin" } as null | { id: string; name: string; email: string; role: string },
+  user: { id: "upload-admin", name: "Admin", email: "admin@example.test", role: "admin" } as null | {
+    id: string
+    name: string
+    email: string
+    role: string
+  },
   batchExists: true,
   stored: new Set<string>(),
   writes: [] as { key: string; bytes: number }[],
@@ -35,7 +40,7 @@ vi.mock("@/lib/organisation-context", () => ({
 vi.mock("@/db/rls", () => ({ withUserContext: async (_userId: string, fn: () => Promise<unknown>) => fn() }))
 vi.mock("@/db", () => ({
   getDb: () => ({
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => state.batchExists ? [{ id: "batch-1" }] : [] }) }) }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.batchExists ? [{ id: "batch-1" }] : []) }) }) }),
   }),
 }))
 vi.mock("@/lib/storage", async (importOriginal) => {
@@ -71,7 +76,11 @@ const uploadRequest = (data: Uint8Array = state.content, options: { expiresAt?: 
   const expiresAt = options.expiresAt ?? Date.now() + 240_000
   const token = options.token ?? uploadToken(key, "upload-admin", expiresAt)
   const q = new URLSearchParams({ key, exp: String(expiresAt) })
-  return new Request(`http://localhost/api/storage/upload?${q}`, { method: "PUT", headers: { "content-type": options.contentType ?? "text/csv", "x-upload-token": token }, body: Buffer.from(data) })
+  return new Request(`http://localhost/api/storage/upload?${q}`, {
+    method: "PUT",
+    headers: { "content-type": options.contentType ?? "text/csv", "x-upload-token": token },
+    body: Buffer.from(data),
+  })
 }
 
 beforeEach(() => {

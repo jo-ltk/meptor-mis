@@ -8,7 +8,10 @@ export async function GET(request: NextRequest) {
     const q = request.nextUrl.searchParams
     // Newest first, at most 100 per page (default 50); `cursor` comes from the previous page's nextCursor.
     const page = await listPlatformOrganisationsPage(admin.id, { cursor: q.get("cursor"), limit: q.get("limit") })
-    return NextResponse.json({ organisations: page.rows, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize }, { headers: { "Cache-Control": "private, no-store" } })
+    return NextResponse.json(
+      { organisations: page.rows, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize },
+      { headers: { "Cache-Control": "private, no-store" } },
+    )
   } catch (err) {
     if (err instanceof InvalidCursorError) return NextResponse.json({ error: err.message }, { status: 400 })
     if (err instanceof SessionEndedError) {

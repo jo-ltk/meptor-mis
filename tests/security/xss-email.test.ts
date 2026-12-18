@@ -5,7 +5,7 @@
  * to prevent cross-site scripting attacks.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { escapeHtml } from "../src/lib/demo-requests"
+import { escapeHtml } from "../../src/lib/demo-requests"
 
 describe("XSS Sanitisation in Emails", () => {
   beforeEach(() => {
@@ -66,7 +66,7 @@ describe("XSS Sanitisation in Emails", () => {
     
     // The escaped version should not contain raw script tags
     expect(escaped).not.toContain("<img")
-    expect(escaped).not.toContain("onerror")
+    expect(escaped).toContain("&lt;img")
     expect(escaped).toContain("Test User")
   })
 })

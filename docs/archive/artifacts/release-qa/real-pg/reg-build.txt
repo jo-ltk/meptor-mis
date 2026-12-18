@@ -1,0 +1,74 @@
+$ next build
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 65ms
+- Cache Components enabled
+- Partial Prefetching enabled
+- Experiments (use with caution):
+  · serverActions
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 21.5s
+  Running TypeScript ...
+  Finished TypeScript in 22.3s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/36) ...
+  Generating static pages using 11 workers (9/36) 
+  Generating static pages using 11 workers (18/36) 
+  Generating static pages using 11 workers (27/36) 
+✓ Generating static pages using 11 workers (36/36) in 6.2s
+  Finalizing page optimization ...
+
+Route (app)
+┌ ◐ /
+├ ○ /_not-found
+├ ◐ /admin/audit
+├ ◐ /admin/settings
+├ ◐ /admin/users
+├ ƒ /api/assistant
+├ ƒ /api/auth/[...all]
+├ ƒ /api/business-development/companies
+├ ƒ /api/business-development/invoices/[id]/balance
+├ ƒ /api/exports/[report]
+├ ƒ /api/imports/[id]/file
+├ ƒ /api/imports/[id]/rejected
+├ ƒ /api/storage/local
+├ ƒ /api/template
+├ ◐ /business-development
+├ ◐ /business-development/settings
+├ ◐ /candidates
+├ ◐ /candidates/new
+├ ◐ /companies
+├   /companies/[id]
+│ └ ◐ /companies/[id]
+├   /companies/[id]/balance
+│ └ ◐ /companies/[id]/balance
+├ ◐ /employers
+├ ◐ /enquiries
+├   /enquiries/[id]
+│ └ ◐ /enquiries/[id]
+├ ◐ /hr-services
+├ ◐ /imports
+├   /imports/[id]
+│ └ ◐ /imports/[id]
+├ ◐ /imports/history
+├ ◐ /income
+├ ◐ /invoices
+├ ○ /login
+├ ◐ /monthly
+├ ◐ /payments/new
+├ ◐ /quotations
+├ ◐ /reports
+├ ◐ /setup
+├ ◐ /weekly
+├ ◐ /work
+└   /work/[id]
+  └ ◐ /work/[id]
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)             prerendered as static content
+◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content
+ƒ  (Dynamic)            server-rendered on demand
+

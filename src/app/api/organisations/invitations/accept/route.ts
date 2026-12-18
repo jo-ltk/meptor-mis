@@ -37,9 +37,7 @@ export async function POST(req: NextRequest) {
   type AcceptedRow = { organisation_id: string; role: string }
   let rows: AcceptedRow[]
   try {
-    const res = await getDb().execute(
-      sql`SELECT organisation_id, role FROM public.app_accept_invitation(${user.id}, ${tokenHash})`,
-    )
+    const res = await getDb().execute(sql`SELECT organisation_id, role FROM public.app_accept_invitation(${user.id}, ${tokenHash})`)
     rows = Array.isArray(res) ? (res as unknown as AcceptedRow[]) : ((res as unknown as { rows?: AcceptedRow[] }).rows ?? [])
   } catch {
     return NextResponse.json({ error: "This invitation could not be accepted." }, { status: 500 })

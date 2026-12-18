@@ -57,10 +57,19 @@ if (profile === "demo") {
       if (m && tf[m[1]] === undefined) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
     }
   }
-  const want = { DATABASE_URL: ["TEST_DATABASE_APP_URL", "meptor_app"], AUTH_DATABASE_URL: ["TEST_DATABASE_AUTH_URL", "meptor_auth"], DATABASE_MIGRATION_URL: ["TEST_DATABASE_URL", "meptor_migrator"] }
+  const want = {
+    DATABASE_URL: ["TEST_DATABASE_APP_URL", "meptor_app"],
+    AUTH_DATABASE_URL: ["TEST_DATABASE_AUTH_URL", "meptor_auth"],
+    DATABASE_MIGRATION_URL: ["TEST_DATABASE_URL", "meptor_migrator"],
+  }
   for (const [k, [src, role]] of Object.entries(want)) {
     const u = tf[src] && new URL(tf[src])
-    if (!u || decodeURIComponent(u.username) !== role || decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" || !["localhost", "127.0.0.1"].includes(u.hostname)) {
+    if (
+      !u ||
+      decodeURIComponent(u.username) !== role ||
+      decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" ||
+      !["localhost", "127.0.0.1"].includes(u.hostname)
+    ) {
       console.error(`Refusing to start: ${src} must be a localhost URL for role ${role} on database meptor_mis_test.`)
       process.exit(1)
     }
@@ -68,8 +77,14 @@ if (profile === "demo") {
   }
   if (tf.TEST_DATABASE_WEBHOOK_URL) {
     const u = new URL(tf.TEST_DATABASE_WEBHOOK_URL)
-    if (decodeURIComponent(u.username) !== "meptor_webhook" || decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" || !["localhost", "127.0.0.1"].includes(u.hostname)) {
-      console.error("Refusing to start: TEST_DATABASE_WEBHOOK_URL must be a localhost URL for role meptor_webhook on database meptor_mis_test.")
+    if (
+      decodeURIComponent(u.username) !== "meptor_webhook" ||
+      decodeURIComponent(u.pathname.slice(1)) !== "meptor_mis_test" ||
+      !["localhost", "127.0.0.1"].includes(u.hostname)
+    ) {
+      console.error(
+        "Refusing to start: TEST_DATABASE_WEBHOOK_URL must be a localhost URL for role meptor_webhook on database meptor_mis_test.",
+      )
       process.exit(1)
     }
     env.WEBHOOK_DATABASE_URL = tf.TEST_DATABASE_WEBHOOK_URL
@@ -99,9 +114,29 @@ if (profile === "demo") {
 // (pulled from Vercel) for every variable that is still UNDEFINED, so pin the production-only ones to empty strings.
 // Next.js never overrides a variable that is already set, even to "".
 if (profile === "pg" || profile === "e2e") {
-  for (const k of ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "VERCEL_OIDC_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_STORAGE_BUCKET", "RESEND_API_KEY", "MAIL_FROM", "DATABASE_POOL_MAX", "AUTH_DATABASE_POOL_MAX", "WEBHOOK_DATABASE_POOL_MAX", "DATABASE_PREPARE", "OPENROUTER_MODEL",
-    "OPENROUTER_FALLBACK_MODELS", "OPENROUTER_BASE_URL", "NEXT_PUBLIC_SENTRY_DSN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "NEXT_PUBLIC_GOOGLE_SIGNIN"])
+  for (const k of [
+    "VERCEL",
+    "VERCEL_ENV",
+    "VERCEL_URL",
+    "VERCEL_TARGET_ENV",
+    "VERCEL_OIDC_TOKEN",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_STORAGE_BUCKET",
+    "RESEND_API_KEY",
+    "MAIL_FROM",
+    "DATABASE_POOL_MAX",
+    "AUTH_DATABASE_POOL_MAX",
+    "WEBHOOK_DATABASE_POOL_MAX",
+    "DATABASE_PREPARE",
+    "OPENROUTER_MODEL",
+    "OPENROUTER_FALLBACK_MODELS",
+    "OPENROUTER_BASE_URL",
+    "NEXT_PUBLIC_SENTRY_DSN",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "NEXT_PUBLIC_GOOGLE_SIGNIN",
+  ])
     if (env[k] === undefined) env[k] = ""
   // Never send local test/development errors to the configured Sentry project.
   env.NEXT_PUBLIC_SENTRY_DSN = ""

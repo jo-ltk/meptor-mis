@@ -25,9 +25,12 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       (${ownerId}, 'PA Owner', ${`${ownerId}@example.com`}, 'admin', true, ${now}, ${now}, false),
       (${bannedAdminId}, 'PA Banned', ${`${bannedAdminId}@example.com`}, 'admin', true, ${now}, ${now}, true)
       ON CONFLICT (id) DO NOTHING`
-    const [o1] = await owner`INSERT INTO organisations (name, slug, status) VALUES ('PA Org 1', ${`pa1-${randomUUID().slice(0,8)}`}, 'active') RETURNING id`
-    const [o2] = await owner`INSERT INTO organisations (name, slug, status) VALUES ('PA Org 2', ${`pa2-${randomUUID().slice(0,8)}`}, 'active') RETURNING id`
-    orgId = o1.id; orgId2 = o2.id
+    const [o1] =
+      await owner`INSERT INTO organisations (name, slug, status) VALUES ('PA Org 1', ${`pa1-${randomUUID().slice(0, 8)}`}, 'active') RETURNING id`
+    const [o2] =
+      await owner`INSERT INTO organisations (name, slug, status) VALUES ('PA Org 2', ${`pa2-${randomUUID().slice(0, 8)}`}, 'active') RETURNING id`
+    orgId = o1.id
+    orgId2 = o2.id
     await owner`INSERT INTO organisation_members (organisation_id, user_id, role, is_default) VALUES (${orgId}, ${ownerId}, 'owner', true) ON CONFLICT DO NOTHING`
     // only adminId is a platform admin in DB
     await owner`INSERT INTO platform_admins (user_id) VALUES (${adminId}) ON CONFLICT (user_id) DO NOTHING`
@@ -41,7 +44,8 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
     }
     await owner`DELETE FROM platform_admins WHERE user_id IN (${adminId}, ${userId}, ${ownerId}, ${bannedAdminId})`
     await owner`DELETE FROM "user" WHERE id IN (${adminId}, ${userId}, ${ownerId}, ${bannedAdminId})`
-    await owner.end(); await app.end()
+    await owner.end()
+    await app.end()
   })
 
   it("missing signed identity is rejected", async () => {
@@ -55,66 +59,90 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
     const now = Math.floor(Date.now() / 1000)
     const badToken = await new SignJWT({})
       .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: "v1" })
-      .setIssuer("meptor-mis").setAudience("meptor-mis-db").setSubject(adminId)
-      .setIssuedAt(now).setExpirationTime(now + 120).sign(badKey)
-    await expect(app.begin(async (tx) => {
-      await tx`SELECT set_config('app.identity_token', ${badToken}, true)`
-      return tx`SELECT * FROM public.app_platform_list_organisations()`
-    })).rejects.toThrow()
+      .setIssuer("meptor-mis")
+      .setAudience("meptor-mis-db")
+      .setSubject(adminId)
+      .setIssuedAt(now)
+      .setExpirationTime(now + 120)
+      .sign(badKey)
+    await expect(
+      app.begin(async (tx) => {
+        await tx`SELECT set_config('app.identity_token', ${badToken}, true)`
+        return tx`SELECT * FROM public.app_platform_list_organisations()`
+      }),
+    ).rejects.toThrow()
   })
 
   it("forged user id/email cannot impersonate (token subject is verified identity)", async () => {
     // a valid token for userId (non-admin) cannot become adminId
-    await expect(withUserContext(userId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(userId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
+      }),
+    ).rejects.toThrow()
   })
 
   it("valid signed identity without platform-admin membership is rejected", async () => {
-    await expect(withUserContext(userId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(userId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
+      }),
+    ).rejects.toThrow()
   })
 
   it("organisation owner (not platform admin) is rejected", async () => {
-    await expect(withUserContext(ownerId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(ownerId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
+      }),
+    ).rejects.toThrow()
   })
 
   it("banned administrator is rejected", async () => {
     await owner`INSERT INTO platform_admins (user_id) VALUES (${bannedAdminId}) ON CONFLICT (user_id) DO NOTHING`
-    await expect(withUserContext(bannedAdminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(bannedAdminId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
+      }),
+    ).rejects.toThrow()
   })
 
   it("valid platform administrator can list orgs and read billing overview", async () => {
-    const orgs = await withUserContext(adminId, async (tx) => {
+    const orgs = (await withUserContext(adminId, async (tx) => {
       return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    }) as Array<Record<string, unknown>>
-    expect(orgs.map((r: Record<string, unknown>)=>r.id)).toEqual(expect.arrayContaining([orgId, orgId2]))
-    const overview = await withUserContext(adminId, async (tx) => {
+    })) as Array<Record<string, unknown>>
+    expect(orgs.map((r: Record<string, unknown>) => r.id)).toEqual(expect.arrayContaining([orgId, orgId2]))
+    const overview = (await withUserContext(adminId, async (tx) => {
       return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_billing_overview() as data`)
-    }) as Array<Record<string, unknown>>
+    })) as Array<Record<string, unknown>>
     expect(overview[0].data).toBeTruthy()
   })
 
   it("valid platform administrator can update only allowed status and audit is recorded", async () => {
-    const before = await owner`SELECT count(*)::int as n FROM audit_logs WHERE organisation_id=${orgId} AND action='platform.organisation_status_changed'`
-    const res = await withUserContext(adminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'suspended')`)
-    }) as Array<Record<string, unknown>>
-    expect(res[0].status).toBe('suspended')
-    const after = await owner`SELECT count(*)::int as n FROM audit_logs WHERE organisation_id=${orgId} AND action='platform.organisation_status_changed'`
+    const before =
+      await owner`SELECT count(*)::int as n FROM audit_logs WHERE organisation_id=${orgId} AND action='platform.organisation_status_changed'`
+    const res = (await withUserContext(adminId, async (tx) => {
+      return tx.execute(
+        (await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'suspended')`,
+      )
+    })) as Array<Record<string, unknown>>
+    expect(res[0].status).toBe("suspended")
+    const after =
+      await owner`SELECT count(*)::int as n FROM audit_logs WHERE organisation_id=${orgId} AND action='platform.organisation_status_changed'`
     expect(after[0].n).toBe(before[0].n + 1)
     // invalid status rejected
-    await expect(withUserContext(adminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'deleted')`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(adminId, async (tx) => {
+        return tx.execute(
+          (await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'deleted')`,
+        )
+      }),
+    ).rejects.toThrow()
     // restore
     await withUserContext(adminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'active')`)
+      return tx.execute(
+        (await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'active')`,
+      )
     })
   })
 
@@ -130,14 +158,16 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
     const now = new Date()
     await owner`INSERT INTO "user" (id, name, email, role, email_verified, created_at, updated_at, banned) VALUES (${revokableId}, 'PA Revoked', ${`${revokableId}@example.com`}, 'admin', true, ${now}, ${now}, false) ON CONFLICT (id) DO NOTHING`
     await owner`INSERT INTO platform_admins (user_id) VALUES (${revokableId}) ON CONFLICT (user_id) DO NOTHING`
-    const ok = await withUserContext(revokableId, async (tx) => {
+    const ok = (await withUserContext(revokableId, async (tx) => {
       return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    }) as Array<Record<string, unknown>>
+    })) as Array<Record<string, unknown>>
     expect(ok.length).toBeGreaterThan(0)
     await owner`DELETE FROM platform_admins WHERE user_id = ${revokableId}`
-    await expect(withUserContext(revokableId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(revokableId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
+      }),
+    ).rejects.toThrow()
     await owner`DELETE FROM "user" WHERE id = ${revokableId}`
   })
 
@@ -147,20 +177,26 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       return tx.execute((await import("drizzle-orm")).sql`update public.organisations set name = 'hacked' where id = ${orgId}::uuid`)
     }).catch(() => null) // may throw or be row-filtered depending on policy
     const [afterDirect] = await owner`SELECT name FROM organisations WHERE id = ${orgId}`
-    expect(afterDirect.name).toBe('PA Org 1')
+    expect(afterDirect.name).toBe("PA Org 1")
 
     // Platform admin cannot insert platform_admins rows via normal SQL path.
-    await expect(withUserContext(adminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`insert into public.platform_admins (user_id) values (${userId})`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(adminId, async (tx) => {
+        return tx.execute((await import("drizzle-orm")).sql`insert into public.platform_admins (user_id) values (${userId})`)
+      }),
+    ).rejects.toThrow()
 
     // Function only allows approved status transitions/columns.
-    await expect(withUserContext(adminId, async (tx) => {
-      return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'deleted')`)
-    })).rejects.toThrow()
+    await expect(
+      withUserContext(adminId, async (tx) => {
+        return tx.execute(
+          (await import("drizzle-orm")).sql`select * from public.app_platform_set_organisation_status(${orgId}::uuid, 'deleted')`,
+        )
+      }),
+    ).rejects.toThrow()
     const [org] = await owner`SELECT name, status FROM organisations WHERE id = ${orgId}`
-    expect(org.name).toBe('PA Org 1')
-    expect(['active','suspended']).toContain(org.status)
+    expect(org.name).toBe("PA Org 1")
+    expect(["active", "suspended"]).toContain(org.status)
   })
 
   // A-05 bootstrap boundary for public.app_platform_admin_ensure_self() (SECURITY DEFINER, no args, signed identity only).
@@ -176,18 +212,26 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       const now = Math.floor(Date.now() / 1000)
       const badToken = await new SignJWT({})
         .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: "v1" })
-        .setIssuer("meptor-mis").setAudience("meptor-mis-db").setSubject(adminId)
-        .setIssuedAt(now).setExpirationTime(now + 120).sign(badKey)
-      await expect(app.begin(async (tx) => {
-        await tx`SELECT set_config('app.identity_token', ${badToken}, true)`
-        return tx`SELECT public.app_platform_admin_ensure_self()`
-      })).rejects.toThrow()
+        .setIssuer("meptor-mis")
+        .setAudience("meptor-mis-db")
+        .setSubject(adminId)
+        .setIssuedAt(now)
+        .setExpirationTime(now + 120)
+        .sign(badKey)
+      await expect(
+        app.begin(async (tx) => {
+          await tx`SELECT set_config('app.identity_token', ${badToken}, true)`
+          return tx`SELECT public.app_platform_admin_ensure_self()`
+        }),
+      ).rejects.toThrow()
     })
 
     it("rejects a valid signed non-admin user (cannot self-promote)", async () => {
-      await expect(withUserContext(userId, async (tx) => {
-        return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
-      })).rejects.toThrow()
+      await expect(
+        withUserContext(userId, async (tx) => {
+          return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
+        }),
+      ).rejects.toThrow()
       const rows = await owner`SELECT user_id FROM platform_admins WHERE user_id = ${userId}`
       expect(rows.length).toBe(0)
     })
@@ -199,9 +243,11 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       await owner`INSERT INTO "user" (id, name, email, role, email_verified, created_at, updated_at, banned) VALUES (${orgOnlyId}, 'PA OrgOnly', ${`${orgOnlyId}@example.com`}, 'viewer', true, ${now}, ${now}, false) ON CONFLICT (id) DO NOTHING`
       await owner`INSERT INTO organisation_members (organisation_id, user_id, role, is_default) VALUES (${orgId}, ${orgOnlyId}, 'owner', true) ON CONFLICT DO NOTHING`
       try {
-        await expect(withUserContext(orgOnlyId, async (tx) => {
-          return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
-        })).rejects.toThrow()
+        await expect(
+          withUserContext(orgOnlyId, async (tx) => {
+            return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
+          }),
+        ).rejects.toThrow()
         const rows = await owner`SELECT user_id FROM platform_admins WHERE user_id = ${orgOnlyId}`
         expect(rows.length).toBe(0)
       } finally {
@@ -211,9 +257,11 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
     })
 
     it("rejects a banned global admin", async () => {
-      await expect(withUserContext(bannedAdminId, async (tx) => {
-        return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
-      })).rejects.toThrow()
+      await expect(
+        withUserContext(bannedAdminId, async (tx) => {
+          return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self()`)
+        }),
+      ).rejects.toThrow()
     })
 
     it("accepts a valid signed global-admin identity and is idempotent; grants no direct table access; app-layer allowlist is enforced above this DB layer", async () => {
@@ -225,9 +273,9 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       const now = new Date()
       await owner`INSERT INTO "user" (id, name, email, role, email_verified, created_at, updated_at, banned) VALUES (${bootstrapId}, 'PA Bootstrap', ${`${bootstrapId}@example.com`}, 'admin', true, ${now}, ${now}, false) ON CONFLICT (id) DO NOTHING`
       try {
-        const ret = await withUserContext(bootstrapId, async (tx) => {
+        const ret = (await withUserContext(bootstrapId, async (tx) => {
           return tx.execute((await import("drizzle-orm")).sql`select public.app_platform_admin_ensure_self() as uid`)
-        }) as Array<Record<string, unknown>>
+        })) as Array<Record<string, unknown>>
         expect(String(ret[0].uid)).toBe(bootstrapId)
         let rows = await owner`SELECT user_id FROM platform_admins WHERE user_id = ${bootstrapId}`
         expect(rows.length).toBe(1)
@@ -238,14 +286,16 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
         rows = await owner`SELECT user_id FROM platform_admins WHERE user_id = ${bootstrapId}`
         expect(rows.length).toBe(1)
         // after bootstrap, privileged reads work...
-        const orgs = await withUserContext(bootstrapId, async (tx) => {
+        const orgs = (await withUserContext(bootstrapId, async (tx) => {
           return tx.execute((await import("drizzle-orm")).sql`select * from public.app_platform_list_organisations()`)
-        }) as Array<Record<string, unknown>>
+        })) as Array<Record<string, unknown>>
         expect(orgs.length).toBeGreaterThan(0)
         // ...but meptor_app still has NO direct table privilege on platform_admins.
-        await expect(withUserContext(bootstrapId, async (tx) => {
-          return tx.execute((await import("drizzle-orm")).sql`select * from public.platform_admins`)
-        })).rejects.toThrow()
+        await expect(
+          withUserContext(bootstrapId, async (tx) => {
+            return tx.execute((await import("drizzle-orm")).sql`select * from public.platform_admins`)
+          }),
+        ).rejects.toThrow()
       } finally {
         await owner`DELETE FROM platform_admins WHERE user_id = ${bootstrapId}`
         await owner`DELETE FROM "user" WHERE id = ${bootstrapId}`
@@ -261,17 +311,19 @@ describe("A-05 platform-admin DB security (real PostgreSQL)", () => {
       // token subject = adminId (trusted); extra claims claiming admin/email are ignored by the function.
       const token = await new SignJWT({ admin: false, email: "attacker@example.com", user_id: userId, username: "x" })
         .setProtectedHeader({ alg: "HS256", typ: "JWT", kid: "v1" })
-        .setIssuer("meptor-mis").setAudience("meptor-mis-db").setSubject(adminId)
-        .setIssuedAt(now).setExpirationTime(now + 120).sign(key)
-      const res = await app.begin(async (tx) => {
+        .setIssuer("meptor-mis")
+        .setAudience("meptor-mis-db")
+        .setSubject(adminId)
+        .setIssuedAt(now)
+        .setExpirationTime(now + 120)
+        .sign(key)
+      const res = (await app.begin(async (tx) => {
         await tx`SELECT set_config('app.identity_token', ${token}, true)`
         return tx`SELECT public.app_platform_admin_ensure_self() as uid`
-      }) as Array<Record<string, unknown>>
+      })) as Array<Record<string, unknown>>
       expect(String(res[0].uid)).toBe(adminId)
       const rows = await owner`SELECT user_id FROM platform_admins WHERE user_id IN (${adminId}, ${userId})`
       expect(rows.some((r) => r.user_id === userId)).toBe(false)
     })
   })
 })
-
-

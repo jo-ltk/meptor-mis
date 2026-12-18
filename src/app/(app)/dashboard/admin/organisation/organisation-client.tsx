@@ -5,13 +5,7 @@ import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/f
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import {
-  Accordion,
-  AccordionHeader,
-  AccordionItem,
-  AccordionPanel,
-  AccordionTrigger,
-} from "@ui-sdk/react/accordion"
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from "@ui-sdk/react/accordion"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -22,32 +16,14 @@ import {
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog"
 import { Button } from "@ui-sdk/react/button"
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/react/dialog"
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@ui-sdk/react/dialog"
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import type { KeysetPage } from "@/lib/pagination"
 import { apiQuery, BILLING_FRESH_MS, PLAN_CATALOGUE_FRESH_MS } from "@/lib/query/api"
-import type {
-  OrganisationInvitationRow,
-  OrganisationMemberRow,
-  OrganisationOverview,
-} from "@/lib/organisation-page-data"
+import type { OrganisationInvitationRow, OrganisationMemberRow, OrganisationOverview } from "@/lib/organisation-page-data"
 
 type Invoice = {
   id: string
@@ -112,15 +88,18 @@ const ROLE_LABELS: Record<string, string> = {
 
 const ORG_ROLES = ["owner", "admin", "manager", "employee", "viewer"] as const
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-const POPUP_MOTION = "transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
+const POPUP_MOTION =
+  "transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
 const BUTTON = `inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`
 const PRIMARY_BUTTON = `inline-flex min-h-9 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`
 const INPUT = `min-h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground ${FOCUS}`
 const SELECT_TRIGGER = `inline-flex min-h-9 min-w-32 items-center justify-between gap-2 rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground ${FOCUS}`
 const SELECT_CONTENT = `z-50 m-0 min-w-(--anchor-width) rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-pop ${POPUP_MOTION}`
-const DIALOG_BACKDROP = "fixed inset-0 z-50 bg-foreground/30 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none"
+const DIALOG_BACKDROP =
+  "fixed inset-0 z-50 bg-foreground/30 transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none"
 const DIALOG_CONTENT = `fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[min(90dvh,720px)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop ${POPUP_MOTION}`
-const BADGE = "inline-flex items-center rounded-full border border-[#b8cecb] bg-[#e6f0ef] px-2.5 py-1 text-xs font-medium text-[#173f45] dark:border-[#426368] dark:bg-[#203a3e] dark:text-[#d4e8e5]"
+const BADGE =
+  "inline-flex items-center rounded-full border border-[#b8cecb] bg-[#e6f0ef] px-2.5 py-1 text-xs font-medium text-[#173f45] dark:border-[#426368] dark:bg-[#203a3e] dark:text-[#d4e8e5]"
 
 function dateLabel(value: string | null) {
   if (!value) return "—"
@@ -157,7 +136,9 @@ export function OrganisationClient({
 }: Props) {
   const router = useRouter()
   const pathname = usePathname()
-  const [selectedTab, setSelectedTab] = useState(!ORGANISATION_BILLING_TABS && (ORGANISATION_BILLING_TAB_IDS as readonly string[]).includes(initialTab) ? "overview" : initialTab)
+  const [selectedTab, setSelectedTab] = useState(
+    !ORGANISATION_BILLING_TABS && (ORGANISATION_BILLING_TAB_IDS as readonly string[]).includes(initialTab) ? "overview" : initialTab,
+  )
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteRole, setInviteRole] = useState<string>("viewer")
@@ -173,14 +154,28 @@ export function OrganisationClient({
   const queryClient = useQueryClient()
   const [billingSeen, setBillingSeen] = useState(selectedTab === "billing")
   if (selectedTab === "billing" && !billingSeen) setBillingSeen(true)
-  const [historyCursors, setHistoryCursors] = useState<{ invoiceCursor: string | null; paymentCursor: string | null }>({ invoiceCursor: null, paymentCursor: null })
+  const [historyCursors, setHistoryCursors] = useState<{ invoiceCursor: string | null; paymentCursor: string | null }>({
+    invoiceCursor: null,
+    paymentCursor: null,
+  })
   const [pageError, setPageError] = useState<string | null>(null)
   const historyQuery = (c: typeof historyCursors) => ({
-    ...apiQuery<BillingHistoryResponse>("/organisations/current/billing/history", c.invoiceCursor || c.paymentCursor ? { invoiceCursor: c.invoiceCursor, paymentCursor: c.paymentCursor } : undefined),
+    ...apiQuery<BillingHistoryResponse>(
+      "/organisations/current/billing/history",
+      c.invoiceCursor || c.paymentCursor ? { invoiceCursor: c.invoiceCursor, paymentCursor: c.paymentCursor } : undefined,
+    ),
     staleTime: BILLING_FRESH_MS,
   })
-  const subscriptionQuery = useQuery({ ...apiQuery<{ subscription?: Subscription | null }>("/organisations/current/billing/subscription"), enabled: billingSeen, staleTime: BILLING_FRESH_MS })
-  const plansQuery = useQuery({ ...apiQuery<{ plans?: Plan[] }>("/organisations/current/billing/plans"), enabled: billingSeen, staleTime: PLAN_CATALOGUE_FRESH_MS })
+  const subscriptionQuery = useQuery({
+    ...apiQuery<{ subscription?: Subscription | null }>("/organisations/current/billing/subscription"),
+    enabled: billingSeen,
+    staleTime: BILLING_FRESH_MS,
+  })
+  const plansQuery = useQuery({
+    ...apiQuery<{ plans?: Plan[] }>("/organisations/current/billing/plans"),
+    enabled: billingSeen,
+    staleTime: PLAN_CATALOGUE_FRESH_MS,
+  })
   const historyResult = useQuery({ ...historyQuery(historyCursors), enabled: billingSeen })
   const billingLoading = billingSeen && (subscriptionQuery.isPending || plansQuery.isPending || historyResult.isPending)
   // Data, not status: a failed background re-check keeps what was shown and adds the error above it.
@@ -238,7 +233,9 @@ export function OrganisationClient({
       setInviteRole("viewer")
       if (result.emailSent) setActionMessage("Invitation created and email sent.")
       else {
-        setActionMessage("Invitation created, but the email could not be sent. Copy this link and send it to the person yourself (valid for 7 days):")
+        setActionMessage(
+          "Invitation created, but the email could not be sent. Copy this link and send it to the person yourself (valid for 7 days):",
+        )
         setInviteLink(result.acceptUrl ?? null)
       }
       router.refresh()
@@ -327,12 +324,33 @@ export function OrganisationClient({
 
       {(actionError || actionMessage) && (
         <div className="space-y-2">
-          {actionError && <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p>}
-          {actionMessage && <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground">{actionMessage}</p>}
+          {actionError && (
+            <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p>
+          )}
+          {actionMessage && (
+            <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground">{actionMessage}</p>
+          )}
           {inviteLink && (
             <div className="flex gap-2">
-              <Input aria-label="Invitation link" readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1" />
-              <Button type="button" className={BUTTON} onClick={() => navigator.clipboard.writeText(inviteLink).then(() => setActionMessage("Link copied. Send it to the person you invited."), () => setActionError("Could not copy. Select the link and copy it."))}>Copy link</Button>
+              <Input
+                aria-label="Invitation link"
+                readOnly
+                value={inviteLink}
+                onFocus={(e) => e.currentTarget.select()}
+                className="min-w-0 flex-1"
+              />
+              <Button
+                type="button"
+                className={BUTTON}
+                onClick={() =>
+                  navigator.clipboard.writeText(inviteLink).then(
+                    () => setActionMessage("Link copied. Send it to the person you invited."),
+                    () => setActionError("Could not copy. Select the link and copy it."),
+                  )
+                }
+              >
+                Copy link
+              </Button>
             </div>
           )}
         </div>
@@ -340,31 +358,100 @@ export function OrganisationClient({
 
       <Tabs value={selectedTab} onValueChange={(value) => value && setSelectedTab(value)}>
         <TabsList aria-label="Organisation sections" className="flex h-auto flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
-          <TabsTab value="overview" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Overview</TabsTab>
-          {membersPage && <TabsTab value="members" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Members</TabsTab>}
-          {canManageInvitations && <TabsTab value="invitations" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Invitations</TabsTab>}
-          {ORGANISATION_BILLING_TABS && <TabsTab value="billing" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Plan and billing</TabsTab>}
-          {ORGANISATION_BILLING_TABS && <TabsTab value="payments" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Payments (Razorpay)</TabsTab>}
-          {isPlatformAdmin && <TabsTab value="platform" className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}>Platform</TabsTab>}
+          <TabsTab
+            value="overview"
+            className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+          >
+            Overview
+          </TabsTab>
+          {membersPage && (
+            <TabsTab
+              value="members"
+              className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+            >
+              Members
+            </TabsTab>
+          )}
+          {canManageInvitations && (
+            <TabsTab
+              value="invitations"
+              className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+            >
+              Invitations
+            </TabsTab>
+          )}
+          {ORGANISATION_BILLING_TABS && (
+            <TabsTab
+              value="billing"
+              className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+            >
+              Plan and billing
+            </TabsTab>
+          )}
+          {ORGANISATION_BILLING_TABS && (
+            <TabsTab
+              value="payments"
+              className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+            >
+              Payments (Razorpay)
+            </TabsTab>
+          )}
+          {isPlatformAdmin && (
+            <TabsTab
+              value="platform"
+              className={`rounded-lg px-3 py-2 text-sm text-muted-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground ${FOCUS}`}
+            >
+              Platform
+            </TabsTab>
+          )}
         </TabsList>
 
         <TabsPanel value="overview" className="mt-5 space-y-5 outline-none">
           <section aria-labelledby="organisation-overview-heading" className="rounded-xl border border-border bg-card p-5 shadow-sm">
-            <h2 id="organisation-overview-heading" className="text-section-title text-foreground">Organisation overview</h2>
+            <h2 id="organisation-overview-heading" className="text-section-title text-foreground">
+              Organisation overview
+            </h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div><dt className="text-xs text-muted-foreground">Organisation name</dt><dd className="mt-1 break-words font-medium text-foreground">{overview.name}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Slug</dt><dd className="mt-1 break-all font-mono text-sm text-foreground">{overview.slug}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-1"><span className={BADGE}>{statusLabel(overview.status)}</span></dd></div>
-              <div><dt className="text-xs text-muted-foreground">Your role</dt><dd className="mt-1"><span className={BADGE}>{ROLE_LABELS[role] ?? role}</span></dd></div>
-              <div><dt className="text-xs text-muted-foreground">Members</dt><dd className="mt-1 font-medium text-foreground">{memberCountLabel}</dd></div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Organisation name</dt>
+                <dd className="mt-1 break-words font-medium text-foreground">{overview.name}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Slug</dt>
+                <dd className="mt-1 break-all font-mono text-sm text-foreground">{overview.slug}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Status</dt>
+                <dd className="mt-1">
+                  <span className={BADGE}>{statusLabel(overview.status)}</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Your role</dt>
+                <dd className="mt-1">
+                  <span className={BADGE}>{ROLE_LABELS[role] ?? role}</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Members</dt>
+                <dd className="mt-1 font-medium text-foreground">{memberCountLabel}</dd>
+              </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Pending invitations</dt>
                 <dd className="mt-1 font-medium text-foreground">
-                  {overview.pendingInvitationCount === null ? "Not available to your role" : overview.pendingInvitationCount.toLocaleString("en-IN")}
+                  {overview.pendingInvitationCount === null
+                    ? "Not available to your role"
+                    : overview.pendingInvitationCount.toLocaleString("en-IN")}
                 </dd>
               </div>
-              <div><dt className="text-xs text-muted-foreground">Created</dt><dd className="mt-1 font-medium text-foreground">{dateLabel(overview.createdAt)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Signed in as</dt><dd className="mt-1 break-words font-medium text-foreground">{userName}</dd></div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Created</dt>
+                <dd className="mt-1 font-medium text-foreground">{dateLabel(overview.createdAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Signed in as</dt>
+                <dd className="mt-1 break-words font-medium text-foreground">{userName}</dd>
+              </div>
             </dl>
           </section>
 
@@ -373,9 +460,13 @@ export function OrganisationClient({
             <Accordion aria-label="What’s new in this release" className="mt-3">
               <AccordionItem value="release">
                 <AccordionHeader>
-                  <AccordionTrigger className={`flex w-full items-center justify-between rounded-md py-2 text-left text-sm font-medium text-foreground ${FOCUS}`}>
+                  <AccordionTrigger
+                    className={`flex w-full items-center justify-between rounded-md py-2 text-left text-sm font-medium text-foreground ${FOCUS}`}
+                  >
                     Multi-organisation release highlights
-                    <span aria-hidden="true" className="text-primary">+</span>
+                    <span aria-hidden="true" className="text-primary">
+                      +
+                    </span>
                   </AccordionTrigger>
                 </AccordionHeader>
                 <AccordionPanel className="pb-2">
@@ -405,7 +496,30 @@ export function OrganisationClient({
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
                   <caption className="sr-only">Members of {overview.name}</caption>
-                  <thead><tr className="border-b border-border text-xs text-muted-foreground"><th scope="col" className="px-3 py-2">Name</th><th scope="col" className="px-3 py-2">Email</th><th scope="col" className="px-3 py-2">Role</th><th scope="col" className="px-3 py-2">Default organisation</th><th scope="col" className="px-3 py-2">Joined</th>{canManageMembers && <th scope="col" className="px-3 py-2">Actions</th>}</tr></thead>
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted-foreground">
+                      <th scope="col" className="px-3 py-2">
+                        Name
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Email
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Role
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Default organisation
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Joined
+                      </th>
+                      {canManageMembers && (
+                        <th scope="col" className="px-3 py-2">
+                          Actions
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
                   <tbody>
                     {membersPage.rows.map((member) => (
                       <tr key={member.id} className="border-b border-border last:border-0">
@@ -414,23 +528,37 @@ export function OrganisationClient({
                         <td className="px-3 py-3">
                           {canManageMembers ? (
                             <Select value={member.role} onValueChange={(value) => value && void updateMemberRole(member.id, value)}>
-                              <SelectTrigger aria-label={`Role for ${member.name}`} className={SELECT_TRIGGER}><SelectValue /></SelectTrigger>
+                              <SelectTrigger aria-label={`Role for ${member.name}`} className={SELECT_TRIGGER}>
+                                <SelectValue />
+                              </SelectTrigger>
                               <SelectContent className={SELECT_CONTENT}>
                                 {ORG_ROLES.filter((candidate) => candidate !== "owner" || role === "owner").map((candidate) => (
-                                  <SelectItem key={candidate} value={candidate} className="rounded px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent">
+                                  <SelectItem
+                                    key={candidate}
+                                    value={candidate}
+                                    className="rounded px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent"
+                                  >
                                     {ROLE_LABELS[candidate]}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
                             </Select>
-                          ) : ROLE_LABELS[member.role] ?? member.role}
+                          ) : (
+                            (ROLE_LABELS[member.role] ?? member.role)
+                          )}
                         </td>
                         <td className="px-3 py-3 text-muted-foreground">{member.isDefault ? "Yes" : "No"}</td>
                         <td className="px-3 py-3 text-muted-foreground">{dateLabel(member.createdAt)}</td>
                         {canManageMembers && (
                           <td className="px-3 py-3">
                             <AlertDialog>
-                              <AlertDialogTrigger render={<Button className={BUTTON} aria-label={`Remove ${member.name} from organisation`}>Remove</Button>} />
+                              <AlertDialogTrigger
+                                render={
+                                  <Button className={BUTTON} aria-label={`Remove ${member.name} from organisation`}>
+                                    Remove
+                                  </Button>
+                                }
+                              />
                               <AlertDialogBackdrop className={DIALOG_BACKDROP} />
                               <AlertDialogContent className={DIALOG_CONTENT}>
                                 <div>
@@ -456,13 +584,27 @@ export function OrganisationClient({
                         )}
                       </tr>
                     ))}
-                    {membersPage.rows.length === 0 && <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={canManageMembers ? 6 : 5}>No members are listed.</td></tr>}
+                    {membersPage.rows.length === 0 && (
+                      <tr>
+                        <td className="px-3 py-8 text-center text-muted-foreground" colSpan={canManageMembers ? 6 : 5}>
+                          No members are listed.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
               <div className="mt-4 flex justify-end gap-2">
-                {membersPage.prevCursor && <Button className={BUTTON} onClick={() => navigateCursor("members", "membersCursor", membersPage.prevCursor)}>Previous members page</Button>}
-                {membersPage.nextCursor && <Button className={BUTTON} onClick={() => navigateCursor("members", "membersCursor", membersPage.nextCursor)}>Next members page</Button>}
+                {membersPage.prevCursor && (
+                  <Button className={BUTTON} onClick={() => navigateCursor("members", "membersCursor", membersPage.prevCursor)}>
+                    Previous members page
+                  </Button>
+                )}
+                {membersPage.nextCursor && (
+                  <Button className={BUTTON} onClick={() => navigateCursor("members", "membersCursor", membersPage.nextCursor)}>
+                    Next members page
+                  </Button>
+                )}
               </div>
             </section>
           </TabsPanel>
@@ -505,10 +647,16 @@ export function OrganisationClient({
                       <Field name="role">
                         <FieldLabel>Organisation role</FieldLabel>
                         <Select value={inviteRole} onValueChange={(value) => value && setInviteRole(value)}>
-                          <SelectTrigger className={SELECT_TRIGGER}><SelectValue /></SelectTrigger>
+                          <SelectTrigger className={SELECT_TRIGGER}>
+                            <SelectValue />
+                          </SelectTrigger>
                           <SelectContent className={SELECT_CONTENT}>
                             {ORG_ROLES.filter((candidate) => candidate !== "owner" || role === "owner").map((candidate) => (
-                              <SelectItem key={candidate} value={candidate} className="rounded px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent">
+                              <SelectItem
+                                key={candidate}
+                                value={candidate}
+                                className="rounded px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent"
+                              >
                                 {ROLE_LABELS[candidate]}
                               </SelectItem>
                             ))}
@@ -529,22 +677,50 @@ export function OrganisationClient({
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
                   <caption className="sr-only">Organisation invitations</caption>
-                  <thead><tr className="border-b border-border text-xs text-muted-foreground"><th scope="col" className="px-3 py-2">Email</th><th scope="col" className="px-3 py-2">Role</th><th scope="col" className="px-3 py-2">Status</th><th scope="col" className="px-3 py-2">Expiry</th><th scope="col" className="px-3 py-2">Actions</th></tr></thead>
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted-foreground">
+                      <th scope="col" className="px-3 py-2">
+                        Email
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Role
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Status
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Expiry
+                      </th>
+                      <th scope="col" className="px-3 py-2">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {invitationsPage.rows.map((invitation) => (
                       <tr key={invitation.id} className="border-b border-border last:border-0">
                         <td className="px-3 py-3 text-foreground">{invitation.email}</td>
                         <td className="px-3 py-3 text-muted-foreground">{ROLE_LABELS[invitation.role] ?? invitation.role}</td>
-                        <td className="px-3 py-3"><span className={BADGE}>{statusLabel(invitation.status)}</span></td>
+                        <td className="px-3 py-3">
+                          <span className={BADGE}>{statusLabel(invitation.status)}</span>
+                        </td>
                         <td className="px-3 py-3 text-muted-foreground">{dateLabel(invitation.expiresAt)}</td>
                         <td className="px-3 py-3">
                           {invitation.status === "pending" ? (
                             <AlertDialog>
-                              <AlertDialogTrigger render={<Button className={BUTTON} aria-label={`Revoke invitation for ${invitation.email}`}>Revoke</Button>} />
+                              <AlertDialogTrigger
+                                render={
+                                  <Button className={BUTTON} aria-label={`Revoke invitation for ${invitation.email}`}>
+                                    Revoke
+                                  </Button>
+                                }
+                              />
                               <AlertDialogBackdrop className={DIALOG_BACKDROP} />
                               <AlertDialogContent className={DIALOG_CONTENT}>
                                 <div>
-                                  <AlertDialogTitle className="text-section-title text-foreground">Revoke this invitation?</AlertDialogTitle>
+                                  <AlertDialogTitle className="text-section-title text-foreground">
+                                    Revoke this invitation?
+                                  </AlertDialogTitle>
                                   <AlertDialogDescription className="mt-2 text-sm text-muted-foreground">
                                     {invitation.email} will no longer be able to accept this invitation.
                                   </AlertDialogDescription>
@@ -562,17 +738,33 @@ export function OrganisationClient({
                                 </div>
                               </AlertDialogContent>
                             </AlertDialog>
-                          ) : <span className="text-xs text-muted-foreground">—</span>}
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
                         </td>
                       </tr>
                     ))}
-                    {invitationsPage.rows.length === 0 && <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={5}>No invitations yet.</td></tr>}
+                    {invitationsPage.rows.length === 0 && (
+                      <tr>
+                        <td className="px-3 py-8 text-center text-muted-foreground" colSpan={5}>
+                          No invitations yet.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
               <div className="mt-4 flex justify-end gap-2">
-                {invitationsPage.prevCursor && <Button className={BUTTON} onClick={() => navigateCursor("invitations", "invitationsCursor", invitationsPage.prevCursor)}>Previous invitations page</Button>}
-                {invitationsPage.nextCursor && <Button className={BUTTON} onClick={() => navigateCursor("invitations", "invitationsCursor", invitationsPage.nextCursor)}>Next invitations page</Button>}
+                {invitationsPage.prevCursor && (
+                  <Button className={BUTTON} onClick={() => navigateCursor("invitations", "invitationsCursor", invitationsPage.prevCursor)}>
+                    Previous invitations page
+                  </Button>
+                )}
+                {invitationsPage.nextCursor && (
+                  <Button className={BUTTON} onClick={() => navigateCursor("invitations", "invitationsCursor", invitationsPage.nextCursor)}>
+                    Next invitations page
+                  </Button>
+                )}
               </div>
             </section>
           </TabsPanel>
@@ -580,110 +772,168 @@ export function OrganisationClient({
 
         {ORGANISATION_BILLING_TABS && (
           <>
-        <TabsPanel value="billing" className="mt-5 space-y-5 outline-none">
-          <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="text-section-title text-foreground">Plan and billing</h2>
-            <p className="mt-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-              Billing is not enabled in this release. Any subscription details shown below are read-only.
-            </p>
-            {billingLoading && <p className="mt-4 text-sm text-muted-foreground">Loading billing information…</p>}
-            {billingError && <p className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{billingError}</p>}
-            {billingLoaded && (
-              <>
-                {subscription ? (
-                  <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div><dt className="text-xs text-muted-foreground">Subscription status</dt><dd className="mt-1 font-medium text-foreground">{statusLabel(subscription.status)}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Plan</dt><dd className="mt-1 font-medium text-foreground">{plan?.name ?? plan?.code ?? subscription.planId}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Current period starts</dt><dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodStart)}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Current period ends</dt><dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodEnd)}</dd></div>
-                  </dl>
-                ) : (
-                  <p className="mt-4 rounded-md border border-border bg-muted/50 px-3 py-3 text-sm text-muted-foreground">No subscription. Billing is not enabled.</p>
+            <TabsPanel value="billing" className="mt-5 space-y-5 outline-none">
+              <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+                <h2 className="text-section-title text-foreground">Plan and billing</h2>
+                <p className="mt-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+                  Billing is not enabled in this release. Any subscription details shown below are read-only.
+                </p>
+                {billingLoading && <p className="mt-4 text-sm text-muted-foreground">Loading billing information…</p>}
+                {billingError && (
+                  <p className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    {billingError}
+                  </p>
                 )}
-                <div className="mt-5 grid gap-5 lg:grid-cols-2">
-                  <section>
-                    <h3 className="font-medium text-foreground">Entitlements</h3>
-                    {subscription?.features && Object.keys(subscription.features).length > 0 ? (
-                      <dl className="mt-2 space-y-2 text-sm">
-                        {Object.entries(subscription.features).map(([name, value]) => (
-                          <div key={name} className="flex justify-between gap-4 border-b border-border py-2">
-                            <dt className="text-muted-foreground">{name.replace(/([A-Z])/g, " $1")}</dt>
-                            <dd className="text-right font-medium text-foreground">{String(value)}</dd>
+                {billingLoaded && (
+                  <>
+                    {subscription ? (
+                      <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Subscription status</dt>
+                          <dd className="mt-1 font-medium text-foreground">{statusLabel(subscription.status)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Plan</dt>
+                          <dd className="mt-1 font-medium text-foreground">{plan?.name ?? plan?.code ?? subscription.planId}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Current period starts</dt>
+                          <dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodStart)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">Current period ends</dt>
+                          <dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodEnd)}</dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="mt-4 rounded-md border border-border bg-muted/50 px-3 py-3 text-sm text-muted-foreground">
+                        No subscription. Billing is not enabled.
+                      </p>
+                    )}
+                    <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                      <section>
+                        <h3 className="font-medium text-foreground">Entitlements</h3>
+                        {subscription?.features && Object.keys(subscription.features).length > 0 ? (
+                          <dl className="mt-2 space-y-2 text-sm">
+                            {Object.entries(subscription.features).map(([name, value]) => (
+                              <div key={name} className="flex justify-between gap-4 border-b border-border py-2">
+                                <dt className="text-muted-foreground">{name.replace(/([A-Z])/g, " $1")}</dt>
+                                <dd className="text-right font-medium text-foreground">{String(value)}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : (
+                          <p className="mt-2 text-sm text-muted-foreground">No entitlements are exposed by the billing API.</p>
+                        )}
+                      </section>
+                      <section>
+                        <h3 className="font-medium text-foreground">Usage</h3>
+                        <p className="mt-2 text-sm text-muted-foreground">Usage data is not available from the existing billing APIs.</p>
+                      </section>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              {billingLoaded && (
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+                    <h3 className="text-section-title text-foreground">Invoices</h3>
+                    {invoices.length === 0 ? (
+                      <p className="mt-3 text-sm text-muted-foreground">No billing invoices.</p>
+                    ) : (
+                      <div className="mt-3 space-y-2">
+                        {invoices.map((invoice) => (
+                          <div
+                            key={invoice.id}
+                            className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0"
+                          >
+                            <div>
+                              <p className="font-medium text-foreground">{invoice.invoiceNumber}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {dateLabel(invoice.createdAt)} · {statusLabel(invoice.status)}
+                              </p>
+                            </div>
+                            <p className="font-medium text-foreground">{formatCurrency(invoice.totalMinor, invoice.currency)}</p>
                           </div>
                         ))}
-                      </dl>
-                    ) : <p className="mt-2 text-sm text-muted-foreground">No entitlements are exposed by the billing API.</p>}
+                      </div>
+                    )}
+                    <div className="mt-3 flex justify-end gap-2">
+                      {invoicePagination?.prevCursor && (
+                        <Button className={BUTTON} onClick={() => void changeInvoicePage(invoicePagination.prevCursor)}>
+                          Previous invoice page
+                        </Button>
+                      )}
+                      {invoicePagination?.nextCursor && (
+                        <Button className={BUTTON} onClick={() => void changeInvoicePage(invoicePagination.nextCursor)}>
+                          Next invoice page
+                        </Button>
+                      )}
+                    </div>
                   </section>
-                  <section>
-                    <h3 className="font-medium text-foreground">Usage</h3>
-                    <p className="mt-2 text-sm text-muted-foreground">Usage data is not available from the existing billing APIs.</p>
+                  <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
+                    <h3 className="text-section-title text-foreground">Payments</h3>
+                    {payments.length === 0 ? (
+                      <p className="mt-3 text-sm text-muted-foreground">No billing payments.</p>
+                    ) : (
+                      <div className="mt-3 space-y-2">
+                        {payments.map((payment) => (
+                          <div
+                            key={payment.id}
+                            className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0"
+                          >
+                            <div>
+                              <p className="font-medium text-foreground">{dateTimeLabel(payment.createdAt)}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {statusLabel(payment.status)}
+                                {payment.paymentMethod ? ` · ${payment.paymentMethod}` : ""}
+                                {payment.failureReason ? ` · ${payment.failureReason}` : ""}
+                              </p>
+                            </div>
+                            <p className="font-medium text-foreground">{formatCurrency(payment.amountMinor, payment.currency)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-3 flex justify-end gap-2">
+                      {paymentPagination?.prevCursor && (
+                        <Button className={BUTTON} onClick={() => void changePaymentPage(paymentPagination.prevCursor)}>
+                          Previous payment page
+                        </Button>
+                      )}
+                      {paymentPagination?.nextCursor && (
+                        <Button className={BUTTON} onClick={() => void changePaymentPage(paymentPagination.nextCursor)}>
+                          Next payment page
+                        </Button>
+                      )}
+                    </div>
                   </section>
                 </div>
-              </>
-            )}
-          </section>
+              )}
+            </TabsPanel>
 
-          {billingLoaded && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-                <h3 className="text-section-title text-foreground">Invoices</h3>
-                {invoices.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No billing invoices.</p> : (
-                  <div className="mt-3 space-y-2">
-                    {invoices.map((invoice) => (
-                      <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0">
-                        <div><p className="font-medium text-foreground">{invoice.invoiceNumber}</p><p className="text-xs text-muted-foreground">{dateLabel(invoice.createdAt)} · {statusLabel(invoice.status)}</p></div>
-                        <p className="font-medium text-foreground">{formatCurrency(invoice.totalMinor, invoice.currency)}</p>
-                      </div>
-                    ))}
+            <TabsPanel value="payments" className="mt-5 outline-none">
+              <section className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-section-title text-foreground">Online payments with Razorpay</h2>
+                    <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+                      Collect subscription and invoice payments online. This feature is not available yet.
+                    </p>
                   </div>
-                )}
-                <div className="mt-3 flex justify-end gap-2">
-                  {invoicePagination?.prevCursor && <Button className={BUTTON} onClick={() => void changeInvoicePage(invoicePagination.prevCursor)}>Previous invoice page</Button>}
-                  {invoicePagination?.nextCursor && <Button className={BUTTON} onClick={() => void changeInvoicePage(invoicePagination.nextCursor)}>Next invoice page</Button>}
+                  <span className={BADGE}>Coming soon</span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">Planned capabilities</h3>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                    <li>Card and UPI payments</li>
+                    <li>Automatic invoices</li>
+                    <li>Payment history</li>
+                  </ul>
                 </div>
               </section>
-              <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-                <h3 className="text-section-title text-foreground">Payments</h3>
-                {payments.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No billing payments.</p> : (
-                  <div className="mt-3 space-y-2">
-                    {payments.map((payment) => (
-                      <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0">
-                        <div><p className="font-medium text-foreground">{dateTimeLabel(payment.createdAt)}</p><p className="text-xs text-muted-foreground">{statusLabel(payment.status)}{payment.paymentMethod ? ` · ${payment.paymentMethod}` : ""}{payment.failureReason ? ` · ${payment.failureReason}` : ""}</p></div>
-                        <p className="font-medium text-foreground">{formatCurrency(payment.amountMinor, payment.currency)}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="mt-3 flex justify-end gap-2">
-                  {paymentPagination?.prevCursor && <Button className={BUTTON} onClick={() => void changePaymentPage(paymentPagination.prevCursor)}>Previous payment page</Button>}
-                  {paymentPagination?.nextCursor && <Button className={BUTTON} onClick={() => void changePaymentPage(paymentPagination.nextCursor)}>Next payment page</Button>}
-                </div>
-              </section>
-            </div>
-          )}
-        </TabsPanel>
-
-        <TabsPanel value="payments" className="mt-5 outline-none">
-          <section className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-section-title text-foreground">Online payments with Razorpay</h2>
-                <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                  Collect subscription and invoice payments online. This feature is not available yet.
-                </p>
-              </div>
-              <span className={BADGE}>Coming soon</span>
-            </div>
-            <div>
-              <h3 className="text-sm font-medium text-foreground">Planned capabilities</h3>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                <li>Card and UPI payments</li>
-                <li>Automatic invoices</li>
-                <li>Payment history</li>
-              </ul>
-            </div>
-          </section>
-        </TabsPanel>
+            </TabsPanel>
           </>
         )}
 
@@ -693,10 +943,18 @@ export function OrganisationClient({
               <h2 className="text-section-title text-foreground">Platform administration</h2>
               <p className="mt-1 text-sm text-muted-foreground">Open the existing platform billing pages.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing" />}>Billing overview</Button>
-                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/plans" />}>Plans</Button>
-                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/subscriptions" />}>Subscriptions</Button>
-                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/invoices" />}>Invoices</Button>
+                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing" />}>
+                  Billing overview
+                </Button>
+                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/plans" />}>
+                  Plans
+                </Button>
+                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/subscriptions" />}>
+                  Subscriptions
+                </Button>
+                <Button className={BUTTON} render={<Link href="/dashboard/admin/platform/billing/invoices" />}>
+                  Invoices
+                </Button>
               </div>
             </section>
           </TabsPanel>

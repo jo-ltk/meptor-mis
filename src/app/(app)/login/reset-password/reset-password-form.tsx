@@ -58,7 +58,15 @@ export function ResetPasswordForm() {
     setError(null)
     const { error } = await authClient.resetPassword({ newPassword: values.password, token: token! })
     if (error) {
-      setError([error.message || error.statusText || "Could not reset the password.", error.code && `code: ${error.code}`, error.status && `HTTP ${error.status}`].filter(Boolean).join(" · "))
+      setError(
+        [
+          error.message || error.statusText || "Could not reset the password.",
+          error.code && `code: ${error.code}`,
+          error.status && `HTTP ${error.status}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )
       return
     }
     setDone(true)

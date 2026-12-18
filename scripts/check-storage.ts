@@ -13,7 +13,12 @@ if (!url || !serviceKey) {
   process.exit(2)
 }
 async function main() {
-  const checks = await checkSupabaseStorage({ url: url!, serviceKey: serviceKey!, bucket: process.env.SUPABASE_STORAGE_BUCKET || "mis-imports", roundTrip: process.argv.includes("--roundtrip") })
+  const checks = await checkSupabaseStorage({
+    url: url!,
+    serviceKey: serviceKey!,
+    bucket: process.env.SUPABASE_STORAGE_BUCKET || "mis-imports",
+    roundTrip: process.argv.includes("--roundtrip"),
+  })
   for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.name} - ${c.detail}`)
   process.exit(checks.every((c) => c.ok) ? 0 : 1)
 }

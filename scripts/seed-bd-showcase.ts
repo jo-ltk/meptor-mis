@@ -86,12 +86,48 @@ const COMPANIES = [
 ] as const
 
 const SERVICES = [
-  { title: "Bulk recruitment drive", lines: [["Sourcing & screening (per hire)", 12, 18000_00], ["Assessment centre setup", 1, 45000_00]] },
-  { title: "Leadership hiring mandate", lines: [["Executive search - retainer", 1, 150000_00], ["Psychometric assessments", 3, 12000_00]] },
-  { title: "Overseas placement programme", lines: [["Candidate placement fee", 6, 35000_00], ["Visa & documentation support", 6, 8000_00]] },
-  { title: "Campus hiring partnership", lines: [["Campus drive coordination", 2, 60000_00], ["Pre-placement training (per batch)", 2, 40000_00]] },
-  { title: "Contract staffing - 6 months", lines: [["Contract staff (per person-month)", 24, 22000_00], ["Payroll administration", 6, 9000_00]] },
-  { title: "HR process consulting", lines: [["Consulting days", 10, 25000_00], ["Policy handbook", 1, 75000_00]] },
+  {
+    title: "Bulk recruitment drive",
+    lines: [
+      ["Sourcing & screening (per hire)", 12, 18000_00],
+      ["Assessment centre setup", 1, 45000_00],
+    ],
+  },
+  {
+    title: "Leadership hiring mandate",
+    lines: [
+      ["Executive search - retainer", 1, 150000_00],
+      ["Psychometric assessments", 3, 12000_00],
+    ],
+  },
+  {
+    title: "Overseas placement programme",
+    lines: [
+      ["Candidate placement fee", 6, 35000_00],
+      ["Visa & documentation support", 6, 8000_00],
+    ],
+  },
+  {
+    title: "Campus hiring partnership",
+    lines: [
+      ["Campus drive coordination", 2, 60000_00],
+      ["Pre-placement training (per batch)", 2, 40000_00],
+    ],
+  },
+  {
+    title: "Contract staffing - 6 months",
+    lines: [
+      ["Contract staff (per person-month)", 24, 22000_00],
+      ["Payroll administration", 6, 9000_00],
+    ],
+  },
+  {
+    title: "HR process consulting",
+    lines: [
+      ["Consulting days", 10, 25000_00],
+      ["Policy handbook", 1, 75000_00],
+    ],
+  },
 ] as const
 
 // Enquiry plan: [companyIndex, daysAgo, status, priority, serviceIndex, quotationStatus | null]
@@ -150,22 +186,30 @@ async function connect(): Promise<Client> {
     const { getDb } = await import("@/db")
     const pg = (getDb() as unknown as { $client: import("@electric-sql/pglite").PGlite }).$client
     return {
-      begin: (fn) => pg.transaction((t) => {
-        const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
-          t.query<Row>(strings.reduce((acc, s, i) => acc + `$${i}` + s), values).then((r) => r.rows)) as Tag
-        tag.json = (value) => JSON.stringify(value)
-        return fn(tag)
-      }) as never,
+      begin: (fn) =>
+        pg.transaction((t) => {
+          const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+            t
+              .query<Row>(
+                strings.reduce((acc, s, i) => acc + `$${i}` + s),
+                values,
+              )
+              .then((r) => r.rows)) as Tag
+          tag.json = (value) => JSON.stringify(value)
+          return fn(tag)
+        }) as never,
       end: () => pg.close(),
     }
   }
   const client = postgres(url!, { max: 2, onnotice: () => {} })
   return {
-    begin: (fn) => client.begin((t) => {
-      const tag = ((strings: TemplateStringsArray, ...values: unknown[]) => t(strings, ...(values as never[])) as unknown as Promise<Row[]>) as Tag
-      tag.json = (value) => t.json(value as never)
-      return fn(tag)
-    }) as never,
+    begin: (fn) =>
+      client.begin((t) => {
+        const tag = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+          t(strings, ...(values as never[])) as unknown as Promise<Row[]>) as Tag
+        tag.json = (value) => t.json(value as never)
+        return fn(tag)
+      }) as never,
     end: () => client.end(),
   }
 }
@@ -175,7 +219,9 @@ async function seed(sql: Client) {
     const admins = await tx`select id from "user" where role = 'admin' and coalesce(banned, false) = false order by created_at asc limit 1`
     if (!admins.length) throw new Error("No active administrator found to attribute the sample data to.")
     const adminId: string = admins[0].id
-    const staff = (await tx`select id from "user" where role in ('admin','manager','employee') and coalesce(banned, false) = false order by created_at asc limit 4`).map((u) => u.id as string)
+    const staff = (
+      await tx`select id from "user" where role in ('admin','manager','employee') and coalesce(banned, false) = false order by created_at asc limit 4`
+    ).map((u) => u.id as string)
     const assignee = (i: number) => staff[i % staff.length]
     const leadSources = (await tx`select id from bd_lead_sources where active order by sort_order, id`).map((r) => r.id as number)
     const serviceTypes = (await tx`select id from bd_service_types where active order by sort_order, id`).map((r) => r.id as number)
@@ -186,7 +232,10 @@ async function seed(sql: Client) {
 
     for (let c = 0; c < COMPANIES.length; c++) {
       const [name, industry, contact, address] = COMPANIES[c]
-      const slug = name.toLowerCase().replace(/[^a-z]+/g, "").slice(0, 14)
+      const slug = name
+        .toLowerCase()
+        .replace(/[^a-z]+/g, "")
+        .slice(0, 14)
       await tx`insert into bd_companies (id, name, industry, contact, phone, email, address, notes, created_by, created_at, updated_at)
         values (${rowId("company", c)}, ${name}, ${industry}, ${contact}, ${`+91 98${String(4710000 + c * 7919).slice(0, 8)}`},
           ${`contact@${slug}.example.com`}, ${address}, ${NOTE}, ${adminId}, ${addDays(today, -180 + c)}, ${addDays(today, -180 + c)})`
@@ -230,12 +279,16 @@ async function seed(sql: Client) {
       // Quotation with itemised lines, 18% GST.
       const quoteId = rowId("quotation", quoteIndex)
       const quoteDate = minDate(addDays(enquiryDate, 6), today)
-      let subtotal = 0, discount = 0, tax = 0
+      let subtotal = 0,
+        discount = 0,
+        tax = 0
       const items = service.lines.map(([desc, qty, price], li) => {
         const gross = qty * price
         const disc = quoteIndex % 3 === 0 && li === 0 ? Math.round(gross * 0.05) : 0
         const t = Math.floor(((gross - disc) * 1800) / 10000)
-        subtotal += gross; discount += disc; tax += t
+        subtotal += gross
+        discount += disc
+        tax += t
         return { desc, qty, price, gross, disc, t, total: gross - disc + t }
       })
       const amount = subtotal - discount + tax
@@ -302,21 +355,40 @@ async function cleanup(sql: Client) {
     const companyIds = COMPANIES.map((_, i) => rowId("company", i))
     // Everything hanging off the sample companies is sample data (including anything added while demoing).
     const enquiryIds = (await tx`select id from bd_enquiries where company_id = any(${companyIds})`).map((r) => r.id)
-    const quoteIds = (await tx`select id from bd_quotations where company_id = any(${companyIds}) or enquiry_id = any(${enquiryIds})`).map((r) => r.id)
-    const workIds = (await tx`select id from bd_work_orders where company_id = any(${companyIds}) or quotation_id = any(${quoteIds})`).map((r) => r.id)
-    const invoiceIds = (await tx`select id from bd_invoices where company_id = any(${companyIds}) or work_order_id = any(${workIds})`).map((r) => r.id)
+    const quoteIds = (await tx`select id from bd_quotations where company_id = any(${companyIds}) or enquiry_id = any(${enquiryIds})`).map(
+      (r) => r.id,
+    )
+    const workIds = (await tx`select id from bd_work_orders where company_id = any(${companyIds}) or quotation_id = any(${quoteIds})`).map(
+      (r) => r.id,
+    )
+    const invoiceIds = (await tx`select id from bd_invoices where company_id = any(${companyIds}) or work_order_id = any(${workIds})`).map(
+      (r) => r.id,
+    )
     const paymentIds = (await tx`select id from bd_payments where company_id = any(${companyIds})`).map((r) => r.id)
 
     // Refuse if a payment of a real company was allocated to a sample invoice: that needs a human decision.
-    const foreign = await tx`select count(*)::int as n from bd_payment_allocations where invoice_id = any(${invoiceIds}) and not (payment_id = any(${paymentIds}))`
-    if (foreign[0].n > 0) throw new Error(`${foreign[0].n} allocation(s) from non-sample payments point at sample invoices. Nothing was deleted.`)
+    const foreign =
+      await tx`select count(*)::int as n from bd_payment_allocations where invoice_id = any(${invoiceIds}) and not (payment_id = any(${paymentIds}))`
+    if (foreign[0].n > 0)
+      throw new Error(`${foreign[0].n} allocation(s) from non-sample payments point at sample invoices. Nothing was deleted.`)
 
     const counts: Record<string, number> = {}
-    const del = async (name: string, q: Promise<Row[]>) => { counts[name] = (await q).length }
+    const del = async (name: string, q: Promise<Row[]>) => {
+      counts[name] = (await q).length
+    }
     // Reversal allocations/payments reference the originals, so they go first.
-    await del("payment_allocations(reversals)", tx`delete from bd_payment_allocations where payment_id = any(${paymentIds}) and reverses_allocation_id is not null returning id`)
-    await del("payment_allocations", tx`delete from bd_payment_allocations where payment_id = any(${paymentIds}) or invoice_id = any(${invoiceIds}) returning id`)
-    await del("payments(reversals)", tx`delete from bd_payments where id = any(${paymentIds}) and reverses_payment_id is not null returning id`)
+    await del(
+      "payment_allocations(reversals)",
+      tx`delete from bd_payment_allocations where payment_id = any(${paymentIds}) and reverses_allocation_id is not null returning id`,
+    )
+    await del(
+      "payment_allocations",
+      tx`delete from bd_payment_allocations where payment_id = any(${paymentIds}) or invoice_id = any(${invoiceIds}) returning id`,
+    )
+    await del(
+      "payments(reversals)",
+      tx`delete from bd_payments where id = any(${paymentIds}) and reverses_payment_id is not null returning id`,
+    )
     await del("payments", tx`delete from bd_payments where id = any(${paymentIds}) returning id`)
     await del("invoices", tx`delete from bd_invoices where id = any(${invoiceIds}) returning id`)
     await del("work_history", tx`delete from bd_work_history where work_order_id = any(${workIds}) returning id`)

@@ -17,7 +17,10 @@ describe("assistant in the recruitment profile", () => {
     expect(knowledgeVisible({ id: "bd-flow", category: "Concepts" }, "recruitment")).toBe(false)
     expect(knowledgeVisible({ id: "income", category: "Finance" }, "recruitment")).toBe(true)
     expect(knowledgeVisible(bd, "full")).toBe(true)
-    const links = [{ label: "Quotations", href: "/dashboard/quotations" }, { label: "Income", href: "/dashboard/income" }]
+    const links = [
+      { label: "Quotations", href: "/dashboard/quotations" },
+      { label: "Income", href: "/dashboard/income" },
+    ]
     expect(linksForRole(links, "admin", "recruitment").map((l) => l.href)).toEqual(["/dashboard/income"])
     expect(linksForRole(links, "admin", "full").map((l) => l.href)).toEqual(["/dashboard/quotations", "/dashboard/income"])
   })

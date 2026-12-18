@@ -34,7 +34,11 @@ export function allowedHostsFor(request: { headers: { get(name: string): string 
   if (forwarded) hosts.push(forwarded.split(",")[0].trim())
   for (const v of [process.env.BETTER_AUTH_URL, process.env.NEXT_PUBLIC_APP_URL]) {
     if (!v) continue
-    try { hosts.push(new URL(v).host) } catch { /* ignore malformed config */ }
+    try {
+      hosts.push(new URL(v).host)
+    } catch {
+      /* ignore malformed config */
+    }
   }
   return hosts
 }

@@ -37,23 +37,22 @@ test("production QA admin authentication lifecycle", async ({ page, context, bas
     throw new Error("No sign-in POST request was observed within 20000ms.")
   }
   const signInResponse = await signInRequest.response()
-  console.log(JSON.stringify({
-    method: signInRequest.method(),
-    pathname: new URL(signInRequest.url()).pathname,
-    status: signInResponse?.status() ?? null,
-    elapsedMs: Date.now() - signInStartedAt,
-  }))
+  console.log(
+    JSON.stringify({
+      method: signInRequest.method(),
+      pathname: new URL(signInRequest.url()).pathname,
+      status: signInResponse?.status() ?? null,
+      elapsedMs: Date.now() - signInStartedAt,
+    }),
+  )
   if (!signInResponse) throw new Error("Sign-in POST was observed but no response was received.")
 
   // Scope to the login form: Next.js renders a <next-route-announcer role="alert"> that announces the
   // destination page title after a successful sign-in, which an unscoped getByRole("alert") would match.
   const loginAlert = page.locator("form").getByRole("alert")
-  if (!signInResponse.ok() && await loginAlert.isVisible().catch(() => false)) {
+  if (!signInResponse.ok() && (await loginAlert.isVisible().catch(() => false))) {
     const text = (await loginAlert.innerText()).trim()
-    const safeMessages = new Set([
-      "The email or password is not correct.",
-      "Too many attempts. Please wait a minute and try again.",
-    ])
+    const safeMessages = new Set(["The email or password is not correct.", "Too many attempts. Please wait a minute and try again."])
     throw new Error(`Production QA login failed: ${safeMessages.has(text) ? text : `HTTP ${signInResponse.status()}`}`)
   }
   if (!signInResponse.ok()) {
@@ -64,7 +63,10 @@ test("production QA admin authentication lifecycle", async ({ page, context, bas
 
   const sessionResponse = await context.request.get("/api/auth/get-session")
   if (!sessionResponse.ok()) throw new Error(`Session lookup failed: HTTP ${sessionResponse.status()}`)
-  const sessionBody = await sessionResponse.json().catch(() => null) as { user?: { email?: string; role?: string }; session?: unknown } | null
+  const sessionBody = (await sessionResponse.json().catch(() => null)) as {
+    user?: { email?: string; role?: string }
+    session?: unknown
+  } | null
   if (!sessionBody?.user || sessionBody.user.email !== email || sessionBody.user.role !== "admin") {
     throw new Error("Session was not created for the configured QA account.")
   }

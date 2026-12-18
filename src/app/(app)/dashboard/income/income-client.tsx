@@ -23,7 +23,16 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
-import { DateField, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
+import {
+  DateField,
+  SelectField,
+  SubmitButton,
+  TextareaField,
+  TextField,
+  ValidatedForm,
+  MONEY_TYPING,
+  moneyNumber,
+} from "@/components/form/form-kit"
 
 export type IncomeRow = {
   id: string
@@ -40,7 +49,15 @@ export type IncomeRow = {
   consultantId?: string | null
   consultant?: string | null
 }
-export type TargetRow = { id: string; periodType: string; periodStart: string; incomeType: string; currency: string; amount: number; notes: string | null }
+export type TargetRow = {
+  id: string
+  periodType: string
+  periodStart: string
+  incomeType: string
+  currency: string
+  amount: number
+  notes: string | null
+}
 
 function CurrencyPicker({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
   if (options.length < 2) return null
@@ -60,7 +77,17 @@ function CurrencyPicker({ value, options, onChange }: { value: string; options: 
   )
 }
 
-export function IncomeCharts({ monthly, weekly, currencies, base }: { monthly: Record<string, string | number>[]; weekly: Record<string, string | number>[]; currencies: string[]; base: string }) {
+export function IncomeCharts({
+  monthly,
+  weekly,
+  currencies,
+  base,
+}: {
+  monthly: Record<string, string | number>[]
+  weekly: Record<string, string | number>[]
+  currencies: string[]
+  base: string
+}) {
   const [cur, setCur] = useState(currencies.includes(base) ? base : currencies[0])
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -83,69 +110,243 @@ export function IncomeCharts({ monthly, weekly, currencies, base }: { monthly: R
 }
 
 const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
-  { accessorKey: "externalId", header: "ID", cell: ({ row }) => <span className="font-mono text-xs">{row.original.externalId}</span>, meta: { label: "ID" } },
-  { accessorKey: "incomeDate", header: ({ column }) => <SortHeader column={column} title="Date" />, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.incomeDate)}</span>, meta: { label: "Date" } },
-  { accessorKey: "type", header: "Income type", cell: ({ row }) => INCOME_TYPE_LABEL[row.original.type as IncomeType] ?? row.original.type, meta: { label: "Income type" } },
+  {
+    accessorKey: "externalId",
+    header: "ID",
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.externalId}</span>,
+    meta: { label: "ID" },
+  },
+  {
+    accessorKey: "incomeDate",
+    header: ({ column }) => <SortHeader column={column} title="Date" />,
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.incomeDate)}</span>,
+    meta: { label: "Date" },
+  },
+  {
+    accessorKey: "type",
+    header: "Income type",
+    cell: ({ row }) => INCOME_TYPE_LABEL[row.original.type as IncomeType] ?? row.original.type,
+    meta: { label: "Income type" },
+  },
   {
     accessorKey: "status",
     header: "Status",
-    cell: ({ row }) => <StatusBadge tone={STATUS_TONE[row.original.status] ?? "neutral"}>{INCOME_STATUS_LABEL[row.original.status as IncomeStatus] ?? row.original.status}</StatusBadge>,
+    cell: ({ row }) => (
+      <StatusBadge tone={STATUS_TONE[row.original.status] ?? "neutral"}>
+        {INCOME_STATUS_LABEL[row.original.status as IncomeStatus] ?? row.original.status}
+      </StatusBadge>
+    ),
     meta: { label: "Status" },
   },
-  { accessorKey: "amount", header: ({ column }) => (
+  {
+    accessorKey: "amount",
+    header: ({ column }) => (
       <div className="flex justify-end">
         <SortHeader column={column} title="Amount" className="-mr-2.5 ml-0" />
       </div>
-    ), cell: ({ row }) => <div className="text-right">{formatMoney(row.original.amount, row.original.currency)}</div>, meta: { label: "Amount" } },
-  { accessorKey: "paid", header: () => <div className="text-right">Collected</div>, cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.paid, row.original.currency)}</div>, meta: { label: "Collected" } },
-  { accessorKey: "lastPayment", header: "Last payment", cell: ({ row }) => formatDate(row.original.lastPayment), meta: { label: "Last payment" } },
-  { accessorKey: "invoiceDate", header: "Invoice date", cell: ({ row }) => formatDate(row.original.invoiceDate), meta: { label: "Invoice date" } },
+    ),
+    cell: ({ row }) => <div className="text-right">{formatMoney(row.original.amount, row.original.currency)}</div>,
+    meta: { label: "Amount" },
+  },
+  {
+    accessorKey: "paid",
+    header: () => <div className="text-right">Collected</div>,
+    cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.paid, row.original.currency)}</div>,
+    meta: { label: "Collected" },
+  },
+  {
+    accessorKey: "lastPayment",
+    header: "Last payment",
+    cell: ({ row }) => formatDate(row.original.lastPayment),
+    meta: { label: "Last payment" },
+  },
+  {
+    accessorKey: "invoiceDate",
+    header: "Invoice date",
+    cell: ({ row }) => formatDate(row.original.invoiceDate),
+    meta: { label: "Invoice date" },
+  },
   { accessorKey: "related", header: "Related lead", cell: ({ row }) => row.original.related ?? "—", meta: { label: "Related lead" } },
   { accessorKey: "consultant", header: "Consultant", cell: ({ row }) => row.original.consultant ?? "—", meta: { label: "Consultant" } },
 ]
 
 /** Paid → success · partly paid / invoiced → warning (money still due) · cancelled → destructive · proposed / expected → neutral. */
-const STATUS_TONE: Record<string, StatusTone> = { paid: "success", partly_paid: "warning", invoiced: "warning", cancelled: "destructive", proposed: "neutral", expected: "neutral" }
+const STATUS_TONE: Record<string, StatusTone> = {
+  paid: "success",
+  partly_paid: "warning",
+  invoiced: "warning",
+  cancelled: "destructive",
+  proposed: "neutral",
+  expected: "neutral",
+}
 
-export function IncomeTable({ data, canManage = false, currencies = ["INR"], consultants = [], allowedTypes }: { data: IncomeRow[]; canManage?: boolean; currencies?: string[]; consultants?: { id: string; name: string }[]; allowedTypes?: readonly IncomeType[] }) {
+export function IncomeTable({
+  data,
+  canManage = false,
+  currencies = ["INR"],
+  consultants = [],
+  allowedTypes,
+}: {
+  data: IncomeRow[]
+  canManage?: boolean
+  currencies?: string[]
+  consultants?: { id: string; name: string }[]
+  allowedTypes?: readonly IncomeType[]
+}) {
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
-  const [record,setRecord]=useState<IncomeRow|null>(null)
-  const [creating,setCreating]=useState(false)
-  const columns:ColumnDef<IncomeRow,unknown>[]=[...incomeColumns,...(canManage?[{id:"actions",header:"",enableHiding:false,cell:({row}: {row:{original:IncomeRow}})=><Button size="icon-sm" variant="ghost" aria-label={`Edit income ${row.original.externalId}`} onClick={()=>setRecord(row.original)}><PencilIcon/></Button>} as ColumnDef<IncomeRow,unknown>]:[])]
-  async function submit(form:FormData){
-    const res=await saveIncomeRecord({id:record?.id,externalId:String(form.get("externalId")??""),incomeDate:String(form.get("incomeDate")??""),incomeType:String(form.get("incomeType")??"candidate") as IncomeType,status:String(form.get("status")??"proposed") as IncomeStatus,amount:moneyNumber(String(form.get("amount")??"")),currency:String(form.get("currency")??"INR"),invoiceDate:String(form.get("invoiceDate")??""),relatedExternalId:String(form.get("relatedExternalId")??""),consultantId:String(form.get("consultantId")??""),notes:String(form.get("notes")??"")})
-    if(res.ok){toast.success(record?"Income record updated.":"Income record created.", { description: "It is shown in the income list." });setRecord(null);setCreating(false);return}
+  const [record, setRecord] = useState<IncomeRow | null>(null)
+  const [creating, setCreating] = useState(false)
+  const columns: ColumnDef<IncomeRow, unknown>[] = [
+    ...incomeColumns,
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "",
+            enableHiding: false,
+            cell: ({ row }: { row: { original: IncomeRow } }) => (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Edit income ${row.original.externalId}`}
+                onClick={() => setRecord(row.original)}
+              >
+                <PencilIcon />
+              </Button>
+            ),
+          } as ColumnDef<IncomeRow, unknown>,
+        ]
+      : []),
+  ]
+  async function submit(form: FormData) {
+    const res = await saveIncomeRecord({
+      id: record?.id,
+      externalId: String(form.get("externalId") ?? ""),
+      incomeDate: String(form.get("incomeDate") ?? ""),
+      incomeType: String(form.get("incomeType") ?? "candidate") as IncomeType,
+      status: String(form.get("status") ?? "proposed") as IncomeStatus,
+      amount: moneyNumber(String(form.get("amount") ?? "")),
+      currency: String(form.get("currency") ?? "INR"),
+      invoiceDate: String(form.get("invoiceDate") ?? ""),
+      relatedExternalId: String(form.get("relatedExternalId") ?? ""),
+      consultantId: String(form.get("consultantId") ?? ""),
+      notes: String(form.get("notes") ?? ""),
+    })
+    if (res.ok) {
+      toast.success(record ? "Income record updated." : "Income record created.", { description: "It is shown in the income list." })
+      setRecord(null)
+      setCreating(false)
+      return
+    }
     return { error: res.error }
   }
   return (
     <div className="space-y-3">
-    {canManage&&<div className="flex justify-end"><Button onClick={()=>setCreating(true)}><PlusIcon/>Add income record</Button></div>}
-    <DataTable
-      columns={columns}
-      data={data}
-      searchPlaceholder="Search ID, type, status…"
-      initialSorting={[{ id: "incomeDate", desc: true }]}
-      emptyMessage="No income records in this period."
-      facets={[
-        { columnId: "status", title: "Status", options: Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-        { columnId: "type", title: "Income type", options: Object.entries(INCOME_TYPE_LABEL).filter(([v]) => v !== "all" && (!allowedTypes || (allowedTypes as readonly string[]).includes(v))).map(([value, label]) => ({ value, label })) },
-      ]}
-      mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
-    />
-    {canManage&&<Dialog open={creating||!!record} onOpenChange={(open)=>{if(!open){setCreating(false);setRecord(null)}}}><DialogContent><DialogHeader><DialogTitle>{record?"Edit income record":"Add income record"}</DialogTitle><DialogDescription>Received payments are preserved and cannot be edited here.</DialogDescription></DialogHeader>
-      <ValidatedForm action={submit} errorTitle="Income record not saved" className="grid max-h-[70vh] gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2">
-        <TextField name="externalId" label="Record ID" required maxLength={180} defaultValue={record?.externalId??""} className="sm:col-span-2" />
-        <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate??""} />
-        <SelectField name="incomeType" label="Type" options={typeOptions.map(t=>({value:t,label:INCOME_TYPE_LABEL[t]}))} defaultValue={record?.type??typeOptions[0]} />
-        <SelectField name="status" label="Status" options={Object.entries(INCOME_STATUS_LABEL).map(([value,label])=>({value,label}))} defaultValue={record?.status??"proposed"} />
-        <TextField name="amount" label="Total amount" inputMode="decimal" allow={MONEY_TYPING} validate={(v)=>moneyNumber(v)>0?null:"Enter an amount above 0."} required defaultValue={String(record?.amount??"")} />
-        <SelectField name="currency" label="Currency" options={currencies.map(value=>({value,label:value}))} defaultValue={record?.currency??currencies[0]} />
-        <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate??""} />
-        <TextField name="relatedExternalId" label="Related candidate/employer ID" maxLength={180} defaultValue={record?.related??""} className="sm:col-span-2" />
-        <SelectField name="consultantId" label="Consultant (HR service income only)" options={[{value:"",label:"No consultant assigned"},...consultants.map(c=>({value:c.id,label:c.name}))]} defaultValue={record?.consultantId??""} className="sm:col-span-2" />
-        <TextareaField name="notes" label="Notes" maxLength={4000} className="sm:col-span-2" />
-        <DialogFooter className="sm:col-span-2"><SubmitButton>{record?"Save changes":"Create record"}</SubmitButton></DialogFooter>
-      </ValidatedForm></DialogContent></Dialog>}
+      {canManage && (
+        <div className="flex justify-end">
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon />
+            Add income record
+          </Button>
+        </div>
+      )}
+      <DataTable
+        columns={columns}
+        data={data}
+        searchPlaceholder="Search ID, type, status…"
+        initialSorting={[{ id: "incomeDate", desc: true }]}
+        emptyMessage="No income records in this period."
+        facets={[
+          { columnId: "status", title: "Status", options: Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
+          {
+            columnId: "type",
+            title: "Income type",
+            options: Object.entries(INCOME_TYPE_LABEL)
+              .filter(([v]) => v !== "all" && (!allowedTypes || (allowedTypes as readonly string[]).includes(v)))
+              .map(([value, label]) => ({ value, label })),
+          },
+        ]}
+        mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
+      />
+      {canManage && (
+        <Dialog
+          open={creating || !!record}
+          onOpenChange={(open) => {
+            if (!open) {
+              setCreating(false)
+              setRecord(null)
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{record ? "Edit income record" : "Add income record"}</DialogTitle>
+              <DialogDescription>Received payments are preserved and cannot be edited here.</DialogDescription>
+            </DialogHeader>
+            <ValidatedForm
+              action={submit}
+              errorTitle="Income record not saved"
+              className="grid max-h-[70vh] gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2"
+            >
+              <TextField
+                name="externalId"
+                label="Record ID"
+                required
+                maxLength={180}
+                defaultValue={record?.externalId ?? ""}
+                className="sm:col-span-2"
+              />
+              <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? ""} />
+              <SelectField
+                name="incomeType"
+                label="Type"
+                options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
+                defaultValue={record?.type ?? typeOptions[0]}
+              />
+              <SelectField
+                name="status"
+                label="Status"
+                options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+                defaultValue={record?.status ?? "proposed"}
+              />
+              <TextField
+                name="amount"
+                label="Total amount"
+                inputMode="decimal"
+                allow={MONEY_TYPING}
+                validate={(v) => (moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
+                required
+                defaultValue={String(record?.amount ?? "")}
+              />
+              <SelectField
+                name="currency"
+                label="Currency"
+                options={currencies.map((value) => ({ value, label: value }))}
+                defaultValue={record?.currency ?? currencies[0]}
+              />
+              <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
+              <TextField
+                name="relatedExternalId"
+                label="Related candidate/employer ID"
+                maxLength={180}
+                defaultValue={record?.related ?? ""}
+                className="sm:col-span-2"
+              />
+              <SelectField
+                name="consultantId"
+                label="Consultant (HR service income only)"
+                options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
+                defaultValue={record?.consultantId ?? ""}
+                className="sm:col-span-2"
+              />
+              <TextareaField name="notes" label="Notes" maxLength={4000} className="sm:col-span-2" />
+              <DialogFooter className="sm:col-span-2">
+                <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
+              </DialogFooter>
+            </ValidatedForm>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
@@ -160,18 +361,60 @@ const targetForm = z.object({
 })
 type TargetForm = z.infer<typeof targetForm>
 
-export function TargetsCard({ data, currencies, canManage, allowedTypes }: { data: TargetRow[]; currencies: string[]; canManage: boolean; allowedTypes?: readonly IncomeType[] }) {
-  const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter((t) => t === "all" || !allowedTypes || allowedTypes.includes(t))
+export function TargetsCard({
+  data,
+  currencies,
+  canManage,
+  allowedTypes,
+}: {
+  data: TargetRow[]
+  currencies: string[]
+  canManage: boolean
+  allowedTypes?: readonly IncomeType[]
+}) {
+  const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter(
+    (t) => t === "all" || !allowedTypes || allowedTypes.includes(t),
+  )
   const [open, setOpen] = useState(false)
   const form = useForm<TargetForm>({
     resolver: zodResolver(targetForm),
-    defaultValues: { periodType: "month", periodStart: "", incomeType: targetTypes[0] === "all" ? "employer" : targetTypes[0], currency: currencies[0] ?? "INR", targetAmount: "", notes: "" },
+    defaultValues: {
+      periodType: "month",
+      periodStart: "",
+      incomeType: targetTypes[0] === "all" ? "employer" : targetTypes[0],
+      currency: currencies[0] ?? "INR",
+      targetAmount: "",
+      notes: "",
+    },
   })
   const columns: ColumnDef<TargetRow, unknown>[] = [
-    { accessorKey: "periodStart", header: ({ column }) => <SortHeader column={column} title="Period" />, cell: ({ row }) => (row.original.periodType === "month" ? formatMonth(row.original.periodStart) : `${row.original.periodType} from ${formatDate(row.original.periodStart)}`), meta: { label: "Period" } },
-    { accessorKey: "incomeType", header: "Income type", cell: ({ row }) => INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"], meta: { label: "Income type" } },
-    { accessorKey: "amount", header: () => <div className="text-right">Target</div>, cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.amount, row.original.currency)}</div>, meta: { label: "Target" } },
-    { accessorKey: "notes", header: "Notes", cell: ({ row }) => <span className="text-muted-foreground">{row.original.notes ?? ""}</span>, meta: { label: "Notes" } },
+    {
+      accessorKey: "periodStart",
+      header: ({ column }) => <SortHeader column={column} title="Period" />,
+      cell: ({ row }) =>
+        row.original.periodType === "month"
+          ? formatMonth(row.original.periodStart)
+          : `${row.original.periodType} from ${formatDate(row.original.periodStart)}`,
+      meta: { label: "Period" },
+    },
+    {
+      accessorKey: "incomeType",
+      header: "Income type",
+      cell: ({ row }) => INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"],
+      meta: { label: "Income type" },
+    },
+    {
+      accessorKey: "amount",
+      header: () => <div className="text-right">Target</div>,
+      cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.amount, row.original.currency)}</div>,
+      meta: { label: "Target" },
+    },
+    {
+      accessorKey: "notes",
+      header: "Notes",
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.notes ?? ""}</span>,
+      meta: { label: "Notes" },
+    },
     ...(canManage
       ? [
           {
@@ -209,7 +452,9 @@ export function TargetsCard({ data, currencies, canManage, allowedTypes }: { dat
     <Card>
       <CardHeader>
         <CardTitle>Targets</CardTitle>
-        <CardDescription>Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.</CardDescription>
+        <CardDescription>
+          Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
+        </CardDescription>
         {canManage && (
           <CardAction>
             <Dialog open={open} onOpenChange={setOpen}>
@@ -342,7 +587,14 @@ export function TargetsCard({ data, currencies, canManage, allowedTypes }: { dat
         )}
       </CardHeader>
       <CardContent>
-        <DataTable columns={columns} data={data} searchPlaceholder={null} pageSize={12} initialSorting={[{ id: "periodStart", desc: true }]} emptyMessage="No targets yet." />
+        <DataTable
+          columns={columns}
+          data={data}
+          searchPlaceholder={null}
+          pageSize={12}
+          initialSorting={[{ id: "periodStart", desc: true }]}
+          emptyMessage="No targets yet."
+        />
       </CardContent>
     </Card>
   )

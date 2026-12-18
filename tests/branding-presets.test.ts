@@ -5,7 +5,14 @@ import { applyPreset, BRAND_PRESETS, DEFAULT_PRESET, matchPreset } from "@/lib/b
 
 describe("branding presets", () => {
   it("offers six distinct named themes with Meptor Green first (the default)", () => {
-    expect(BRAND_PRESETS.map((p) => p.name)).toEqual(["Meptor Green", "Ocean Blue", "Crimson Red", "Warm Sunset", "Golden Amber", "Slate Grey"])
+    expect(BRAND_PRESETS.map((p) => p.name)).toEqual([
+      "Meptor Green",
+      "Ocean Blue",
+      "Crimson Red",
+      "Warm Sunset",
+      "Golden Amber",
+      "Slate Grey",
+    ])
     expect(DEFAULT_PRESET.id).toBe("meptor-green")
   })
 

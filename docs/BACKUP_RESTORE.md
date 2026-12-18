@@ -114,7 +114,7 @@ No automated object deletion is configured. A dry-run inventory and retention po
 before any cleanup is enabled. The deployment must treat database lookup failures as an indeterminate result and retain
 the file; no production file or backup may be removed solely because a reference lookup failed.
 
-## Local verification update — 21 November 2026
+## Local verification update â€” 21 November 2026
 
 Local backup utilities and integrity checks are present, but a complete database-plus-file restore drill with row counts, hashes and a successful sign-in against the restored copy was not completed in this revalidation. The storage inventory is dry-run only, retains files on database lookup errors, and performs no deletion. Any cleanup implementation must first be reviewed and explicitly approved; production files and backups are out of scope. Do not treat this note as evidence that a production backup was restored.
 
@@ -130,10 +130,10 @@ For the next approved drill: create database and file backups separately; calcul
 
 ## Current production release condition - 21 November 2026
 
-A local database test restore or a database backup alone does not prove production private-file recovery. Before cutover, capture a separate private-storage backup and manifest, restore both database and files into isolated destinations, verify hashes and downloads, and retain the evidence. No live storage restore was performed in the latest local-only work. Keep production untouched until this drill and the migration 0013 identity/grants staging checks pass. See `artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md` for the ordered cutover and rollback procedure.
+A local database test restore or a database backup alone does not prove production private-file recovery. Before cutover, capture a separate private-storage backup and manifest, restore both database and files into isolated destinations, verify hashes and downloads, and retain the evidence. No live storage restore was performed in the latest local-only work. Keep production untouched until this drill and the migration 0013 identity/grants staging checks pass. See `docs/archive/artifacts/release-qa/FINAL_REMAINING_ISSUES_REPORT.md` for the ordered cutover and rollback procedure.
 ## Current staging restore status - 21 November 2026
 
-The staging release review at `artifacts/release-qa/STAGING_RELEASE_READINESS.md` supersedes earlier drill claims for this release decision. No staging bucket restore, restored download, manifest/hash verification, or staging DB/key/RLS drill was performed in this task because isolated staging access was not available. The historical drill entries above describe earlier reported activity only; they are not evidence for the current branch's migration 0013 or current staging release. Do not use production resources for the missing checks.
+The staging release review at `docs/archive/artifacts/release-qa/STAGING_RELEASE_READINESS.md` supersedes earlier drill claims for this release decision. No staging bucket restore, restored download, manifest/hash verification, or staging DB/key/RLS drill was performed in this task because isolated staging access was not available. The historical drill entries above describe earlier reported activity only; they are not evidence for the current branch's migration 0013 or current staging release. Do not use production resources for the missing checks.
 
 ## Separate destination bucket behavior - 21 November 2026
 

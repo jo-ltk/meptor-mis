@@ -15,7 +15,13 @@ export const metadata = { title: "Add candidate" }
 
 export default function NewCandidatePage() {
   return (
-    <Suspense fallback={<PageContainer><div className="min-h-72" /></PageContainer>}>
+    <Suspense
+      fallback={
+        <PageContainer>
+          <div className="min-h-72" />
+        </PageContainer>
+      }
+    >
       <NewCandidateContent />
     </Suspense>
   )
@@ -26,7 +32,9 @@ async function NewCandidateContent() {
   await requireModulePage("recruitment")
   await requirePartPage("candidates")
   const config = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb()))
-  const stages = config.stageRows.filter((stage) => stage.leadType === "candidate" && stage.isActive).map((stage) => ({ value: String(stage.id), label: stage.label }))
+  const stages = config.stageRows
+    .filter((stage) => stage.leadType === "candidate" && stage.isActive)
+    .map((stage) => ({ value: String(stage.id), label: stage.label }))
   const sources = config.sourceRows.filter((source) => source.isActive).map((source) => ({ value: String(source.id), label: source.name }))
 
   return (

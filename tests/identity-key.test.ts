@@ -10,7 +10,9 @@ const PG = "postgresql://meptor_app:x@db.example.com:5432/postgres"
 describe("resolveIdentityKey", () => {
   it("uses a configured key everywhere", () => {
     expect(resolveIdentityKey({ DATABASE_IDENTITY_HMAC_KEY: REAL, DATABASE_URL: PG, NODE_ENV: "production" })).toBe(REAL)
-    expect(resolveIdentityKey({ DATABASE_IDENTITY_HMAC_KEY: REAL, DATABASE_URL: "pglite:./.data/pglite", NODE_ENV: "development" })).toBe(REAL)
+    expect(resolveIdentityKey({ DATABASE_IDENTITY_HMAC_KEY: REAL, DATABASE_URL: "pglite:./.data/pglite", NODE_ENV: "development" })).toBe(
+      REAL,
+    )
   })
 
   it("falls back to the throw-away key only for local PGlite outside production", () => {
@@ -23,7 +25,9 @@ describe("resolveIdentityKey", () => {
   })
 
   it("fails closed in production mode even on PGlite", () => {
-    expect(() => resolveIdentityKey({ DATABASE_URL: "pglite:./.data/pglite", NODE_ENV: "production" })).toThrow(/DATABASE_IDENTITY_HMAC_KEY/)
+    expect(() => resolveIdentityKey({ DATABASE_URL: "pglite:./.data/pglite", NODE_ENV: "production" })).toThrow(
+      /DATABASE_IDENTITY_HMAC_KEY/,
+    )
   })
 
   it("rejects a malformed configured key instead of silently replacing it", () => {

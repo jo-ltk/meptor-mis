@@ -1,0 +1,11 @@
+﻿DATABASE_URL configured in process: False
+TEST_DATABASE_URL configured in process: False
+POSTGRES_URL configured in process: False
+DEMO_DATABASE_URL configured in process: False
+DATABASE_URL driver in .env.local: PGlite (value withheld)
+psql executable available: False
+postgres executable available: False
+docker executable available: False
+.env.local ignored by Git: True
+.env.local tracked by Git: False
+No database connection values were printed.

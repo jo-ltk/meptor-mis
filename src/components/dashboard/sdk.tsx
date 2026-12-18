@@ -37,7 +37,10 @@ export function MetricInfo({ label, children }: { label: string; children: React
     <Tooltip toggleable delay={250}>
       <TooltipTrigger
         aria-label={`About ${label}`}
-        className={cn("-m-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", FOCUS)}
+        className={cn(
+          "-m-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          FOCUS,
+        )}
       >
         <InfoIcon aria-hidden className="size-3.5" />
       </TooltipTrigger>
@@ -53,7 +56,17 @@ export function MetricInfo({ label, children }: { label: string; children: React
 }
 
 /** Compact currency picker for chart cards. Hidden when there is only one currency. */
-export function CurrencySelect({ value, options, onChange, label = "Currency" }: { value: string; options: string[]; onChange: (v: string) => void; label?: string }) {
+export function CurrencySelect({
+  value,
+  options,
+  onChange,
+  label = "Currency",
+}: {
+  value: string
+  options: string[]
+  onChange: (v: string) => void
+  label?: string
+}) {
   if (options.length < 2) return null
   return (
     <Select value={value} onValueChange={(v) => v && onChange(v)}>
@@ -61,7 +74,7 @@ export function CurrencySelect({ value, options, onChange, label = "Currency" }:
         aria-label={label}
         className={cn(
           "inline-flex h-8 min-w-24 items-center justify-between gap-2 rounded-full border border-border bg-card px-3 text-label text-foreground transition-colors hover:bg-accent data-open:bg-accent",
-          FOCUS
+          FOCUS,
         )}
       >
         <SelectValue />
@@ -70,7 +83,7 @@ export function CurrencySelect({ value, options, onChange, label = "Currency" }:
       <SelectContent
         className={cn(
           "z-50 m-0 min-w-(--anchor-width) rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-pop",
-          POPUP_MOTION
+          POPUP_MOTION,
         )}
       >
         {options.map((c) => (
@@ -113,7 +126,7 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
       <MenuTrigger
         className={cn(
           "inline-flex h-9 items-center gap-1.5 rounded-full bg-hero-foreground px-4 text-label text-hero transition-opacity hover:opacity-90 data-open:opacity-90",
-          "outline-none focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-hero"
+          "outline-none focus-visible:ring-2 focus-visible:ring-hero-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-hero",
         )}
       >
         Go to
@@ -124,7 +137,7 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
         sideOffset={6}
         className={cn(
           "z-50 m-0 max-h-(--available-height) w-64 overflow-y-auto rounded-xl border border-hero-line bg-hero p-1.5 text-hero-foreground shadow-pop",
-          POPUP_MOTION
+          POPUP_MOTION,
         )}
       >
         {groups.map((g, gi) => (
@@ -167,7 +180,12 @@ export function MethodologyDialog({
 }) {
   return (
     <Dialog>
-      <DialogTrigger className={cn("inline-flex items-center gap-1 rounded-md text-caption font-medium text-primary underline-offset-4 hover:underline", FOCUS)}>
+      <DialogTrigger
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md text-caption font-medium text-primary underline-offset-4 hover:underline",
+          FOCUS,
+        )}
+      >
         <InfoIcon aria-hidden className="size-3.5" />
         How these figures are calculated
       </DialogTrigger>
@@ -175,14 +193,12 @@ export function MethodologyDialog({
       <DialogContent
         className={cn(
           "fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[min(640px,calc(100dvh-2rem))] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop",
-          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+          "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <div className="border-b border-border px-6 pt-5 pb-4">
           <DialogTitle className="text-section-title">How these figures are calculated</DialogTitle>
-          <DialogDescription className="mt-1 text-body-sm text-muted-foreground">
-            {description}
-          </DialogDescription>
+          <DialogDescription className="mt-1 text-body-sm text-muted-foreground">{description}</DialogDescription>
         </div>
         <dl className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {items.map((i) => (
@@ -195,7 +211,10 @@ export function MethodologyDialog({
         </dl>
         <div className="flex justify-end border-t border-border px-6 py-4">
           <DialogClose
-            className={cn("inline-flex h-9 items-center rounded-full bg-primary px-4 text-label text-primary-foreground transition-colors hover:bg-primary-strong", FOCUS)}
+            className={cn(
+              "inline-flex h-9 items-center rounded-full bg-primary px-4 text-label text-primary-foreground transition-colors hover:bg-primary-strong",
+              FOCUS,
+            )}
           >
             Close
           </DialogClose>
@@ -204,4 +223,3 @@ export function MethodologyDialog({
     </Dialog>
   )
 }
-

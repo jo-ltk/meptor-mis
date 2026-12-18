@@ -17,7 +17,9 @@ async function SetupContent() {
     return (
       <div className="space-y-4 text-sm text-muted-foreground">
         <p>Setup is complete – administrators add further users in Administration → User Management.</p>
-        <Button nativeButton={false} render={<Link href="/login" />}>Go to sign in</Button>
+        <Button nativeButton={false} render={<Link href="/login" />}>
+          Go to sign in
+        </Button>
       </div>
     )
   if (!process.env.SETUP_TOKEN)

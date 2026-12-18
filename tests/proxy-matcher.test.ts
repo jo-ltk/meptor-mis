@@ -11,7 +11,16 @@ import { config, proxy } from "@/proxy"
 const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url })
 
 /** Mirrors PUBLIC in src/proxy.ts (minus "/", tested separately). */
-const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
+const PUBLIC = [
+  "/login",
+  "/request-demo",
+  "/get-started",
+  "/start-demo",
+  "/setup",
+  "/api/auth",
+  "/api/storage/local",
+  "/api/webhooks/razorpay",
+]
 
 describe("proxy matcher: skipped (served without a function)", () => {
   it.each([
@@ -116,17 +125,32 @@ describe("proxy behaviour on matched paths (unchanged)", () => {
   })
 
   it("blocks a cross-site POST to /api/demo-request", () => {
-    const res = proxy(req("/api/demo-request", { method: "POST", headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } }))
+    const res = proxy(
+      req("/api/demo-request", { method: "POST", headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } }),
+    )
     expect(res.status).toBe(403)
   })
 
   it("lets a same-origin POST to /api/demo-request through without a session", () => {
-    const res = proxy(req("/api/demo-request", { method: "POST", headers: { origin: "https://mis.example.test", "sec-fetch-site": "same-origin" } }))
+    const res = proxy(
+      req("/api/demo-request", { method: "POST", headers: { origin: "https://mis.example.test", "sec-fetch-site": "same-origin" } }),
+    )
     expect(res.headers.get("x-middleware-next")).toBe("1")
   })
 
   it("blocks a cross-site POST to a protected API even with a session cookie", () => {
-    const res = proxy(req("/api/organisations", { method: "POST", headers: { origin: "https://evil.example", cookie: "mis.session_token=abc.def" } }))
+    const res = proxy(
+      req("/api/organisations", { method: "POST", headers: { origin: "https://evil.example", cookie: "mis.session_token=abc.def" } }),
+    )
     expect(res.status).toBe(403)
+  })
+
+  it("sets the pathname header itself, replacing any client-supplied value (two-step enrolment gate)", () => {
+    const res = proxy(
+      req("/dashboard/leads", {
+        headers: { cookie: "mis.session_token=abc.def", "x-mis-pathname": "/dashboard/account/security" },
+      }),
+    )
+    expect(res.headers.get("x-middleware-request-x-mis-pathname")).toBe("/dashboard/leads")
   })
 })

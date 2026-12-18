@@ -6,10 +6,7 @@ import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 
-export async function DELETE(
-  _req: NextRequest,
-  context: { params: Promise<{ invitationId: string }> },
-) {
+export async function DELETE(_req: NextRequest, context: { params: Promise<{ invitationId: string }> }) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
     const { invitationId } = await context.params

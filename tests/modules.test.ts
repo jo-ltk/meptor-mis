@@ -1,7 +1,41 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_MODULES, defaultModules, disabledPartIds, enabledPartIds, enabledModuleIds, modulesInputSchema, normaliseModules, sameModules } from "@/lib/modules/config"
-import { PART_IDS, PARTS, partForHref, partForLeadType, partForPath, partsOfModule, dependentsOf, moduleForLeadType, moduleForPath, moduleForPermission, moduleProblems, MODULE_IDS, MODULES, type ModuleDefinition, type ModuleDefinitions } from "@/lib/modules/registry"
-import { actionsForRole, moduleAvailable, navFor, NAV, NAV_ACTIONS, navTitlesForModule, SEARCH_TARGETS, searchTargetsForRole } from "@/lib/nav"
+import {
+  DEFAULT_MODULES,
+  defaultModules,
+  disabledPartIds,
+  enabledPartIds,
+  enabledModuleIds,
+  modulesInputSchema,
+  normaliseModules,
+  sameModules,
+} from "@/lib/modules/config"
+import {
+  PART_IDS,
+  PARTS,
+  partForHref,
+  partForLeadType,
+  partForPath,
+  partsOfModule,
+  dependentsOf,
+  moduleForLeadType,
+  moduleForPath,
+  moduleForPermission,
+  moduleProblems,
+  MODULE_IDS,
+  MODULES,
+  type ModuleDefinition,
+  type ModuleDefinitions,
+} from "@/lib/modules/registry"
+import {
+  actionsForRole,
+  moduleAvailable,
+  navFor,
+  NAV,
+  NAV_ACTIONS,
+  navTitlesForModule,
+  SEARCH_TARGETS,
+  searchTargetsForRole,
+} from "@/lib/nav"
 import { PERMISSIONS, ROLES, can } from "@/lib/permissions"
 
 const ALL = [...MODULE_IDS]
@@ -40,7 +74,16 @@ describe("module registry", () => {
     expect(moduleForPath("/dashboard/invoices/abc?x=1")).toBe("business-development")
     expect(moduleForPath("/api/business-development/companies")).toBe("business-development")
     expect(moduleForPath("/dashboard/candidatesx")).toBeNull()
-    for (const shared of ["/dashboard", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/imports", "/dashboard/income", "/dashboard/meta-ads", "/dashboard/reports", "/dashboard/admin/settings/modules"])
+    for (const shared of [
+      "/dashboard",
+      "/dashboard/weekly",
+      "/dashboard/monthly",
+      "/dashboard/imports",
+      "/dashboard/income",
+      "/dashboard/meta-ads",
+      "/dashboard/reports",
+      "/dashboard/admin/settings/modules",
+    ])
       expect(moduleForPath(shared), shared).toBeNull()
     expect(moduleForPermission("bd:view")).toBe("business-development")
     expect(moduleForPermission("bd:finance")).toBe("business-development")
@@ -86,9 +129,21 @@ describe("module configuration", () => {
   })
 
   describe("dependencies and always-on modules (synthetic registry)", () => {
-    const base = (over: Partial<ModuleDefinition> & Pick<ModuleDefinition, "id">): ModuleDefinition => ({
-      name: over.id.toUpperCase(), description: "d", provides: [], staysAvailable: "", icon: "users", routes: [], permissions: [], leadTypes: [], dependsOn: [], defaultEnabled: true, canDisable: true, ...over,
-    }) as ModuleDefinition
+    const base = (over: Partial<ModuleDefinition> & Pick<ModuleDefinition, "id">): ModuleDefinition =>
+      ({
+        name: over.id.toUpperCase(),
+        description: "d",
+        provides: [],
+        staysAvailable: "",
+        icon: "users",
+        routes: [],
+        permissions: [],
+        leadTypes: [],
+        dependsOn: [],
+        defaultEnabled: true,
+        canDisable: true,
+        ...over,
+      }) as ModuleDefinition
     const defs = {
       core: base({ id: "core" as never, canDisable: false }),
       base: base({ id: "base" as never }),
@@ -107,7 +162,11 @@ describe("module configuration", () => {
       expect(schema.safeParse({ enabled: { core: true, base: false, addon: true } }).success).toBe(false)
       expect(schema.safeParse({ enabled: { core: false, base: true, addon: true } }).success).toBe(false)
       expect(schema.safeParse({ enabled: { core: true, base: false, addon: false } }).success).toBe(true)
-      expect(normaliseModules({ enabled: { core: false, base: false, addon: true } }, defs).enabled).toEqual({ core: true, base: false, addon: false })
+      expect(normaliseModules({ enabled: { core: false, base: false, addon: true } }, defs).enabled).toEqual({
+        core: true,
+        base: false,
+        addon: false,
+      })
     })
   })
 })
@@ -143,7 +202,18 @@ describe("navigation follows module availability, and permissions stay separate"
 
   it("keeps shared and administration entries whatever is disabled, and the order of what remains", () => {
     const none = hrefs(navFor("full", []))
-    for (const h of ["/dashboard", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/income", "/dashboard/imports", "/dashboard/reports", "/dashboard/meta-ads", "/dashboard/admin/settings", "/dashboard/admin/settings/modules"]) expect(none, h).toContain(h)
+    for (const h of [
+      "/dashboard",
+      "/dashboard/weekly",
+      "/dashboard/monthly",
+      "/dashboard/income",
+      "/dashboard/imports",
+      "/dashboard/reports",
+      "/dashboard/meta-ads",
+      "/dashboard/admin/settings",
+      "/dashboard/admin/settings/modules",
+    ])
+      expect(none, h).toContain(h)
     const order = hrefs(NAV).filter((h) => none.includes(h))
     expect(none).toEqual(order)
   })
@@ -158,7 +228,11 @@ describe("navigation follows module availability, and permissions stay separate"
     expect(actionsForRole("admin", "full", without("hr-services")).some((a) => a.title === "HR service enquiry")).toBe(false)
     expect(actionsForRole("admin", "full", ALL)).toHaveLength(NAV_ACTIONS.length)
     expect(actionsForRole("admin", "full", [])).toEqual([])
-    expect(searchTargetsForRole("admin", "full", without("recruitment")).map((t) => t.id)).toEqual(["hr-services", "companies", "enquiries"])
+    expect(searchTargetsForRole("admin", "full", without("recruitment")).map((t) => t.id)).toEqual([
+      "hr-services",
+      "companies",
+      "enquiries",
+    ])
     expect(searchTargetsForRole("admin", "full", ALL)).toHaveLength(SEARCH_TARGETS.length)
   })
 
@@ -172,9 +246,18 @@ describe("navigation follows module availability, and permissions stay separate"
   })
 
   it("lists the menu entries of each module for the settings page", () => {
-    expect(navTitlesForModule("recruitment")).toEqual(["Candidate leads", "Employer leads"])
+    expect(navTitlesForModule("recruitment")).toEqual(["Candidate leads", "Employer leads", "Vacancies"])
     expect(navTitlesForModule("hr-services")).toEqual(["Other HR services"])
-    expect(navTitlesForModule("business-development")).toEqual(["Follow-ups", "BD dashboard", "Companies", "Enquiries", "Quotations", "Work orders", "Invoices", "Payments"])
+    expect(navTitlesForModule("business-development")).toEqual([
+      "Follow-ups",
+      "BD dashboard",
+      "Companies",
+      "Enquiries",
+      "Quotations",
+      "Work orders",
+      "Invoices",
+      "Payments",
+    ])
   })
 })
 

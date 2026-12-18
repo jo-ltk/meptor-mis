@@ -29,7 +29,10 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
     header: "File",
     cell: ({ row }) => (
       <div className="min-w-48">
-        <Link className="rounded-sm font-medium whitespace-normal underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" href={`/dashboard/imports/${row.original.id}`}>
+        <Link
+          className="rounded-sm font-medium whitespace-normal underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          href={`/dashboard/imports/${row.original.id}`}
+        >
           {row.original.filename}
         </Link>
         <div className="font-mono text-xs text-muted-foreground">{row.original.id.slice(0, 8)}</div>
@@ -37,20 +40,64 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
     ),
     meta: { label: "File" },
   },
-  { accessorKey: "dataType", header: "Module", cell: ({ row }) => DATA_TYPE_LABEL[row.original.dataType as DataType] ?? row.original.dataType, meta: { label: "Module" } },
+  {
+    accessorKey: "dataType",
+    header: "Module",
+    cell: ({ row }) => DATA_TYPE_LABEL[row.original.dataType as DataType] ?? row.original.dataType,
+    meta: { label: "Module" },
+  },
   {
     accessorKey: "uploadedAt",
     header: ({ column }) => <SortHeader column={column} title="Uploaded" />,
-    cell: ({ row }) => <span className="whitespace-nowrap">{new Date(row.original.uploadedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>,
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">
+        {new Date(row.original.uploadedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+      </span>
+    ),
     meta: { label: "Uploaded" },
   },
-  { accessorKey: "reportingDate", header: ({ column }) => <SortHeader column={column} title="Data as of" />, cell: ({ row }) => formatDate(row.original.reportingDate), meta: { label: "Data as of" } },
-  { accessorKey: "status", header: "Status", cell: ({ row }) => <BatchStatusBadge status={row.original.status} />, meta: { label: "Status" } },
-  { accessorKey: "total", header: () => <div className="text-right">Rows</div>, cell: ({ row }) => <div className="text-right font-semibold">{formatInt(row.original.total)}</div>, meta: { label: "Rows" } },
-  { accessorKey: "new", header: () => <div className="text-right">New</div>, cell: ({ row }) => <div className="text-right">{formatInt(row.original.new)}</div>, meta: { label: "New" } },
-  { accessorKey: "updated", header: () => <div className="text-right">Updated</div>, cell: ({ row }) => <div className="text-right">{formatInt(row.original.updated)}</div>, meta: { label: "Updated" } },
-  { accessorKey: "duplicates", header: () => <div className="text-right">Duplicates</div>, cell: ({ row }) => <div className="text-right">{formatInt(row.original.duplicates)}</div>, meta: { label: "Duplicates" } },
-  { accessorKey: "rejected", header: () => <div className="text-right">Rejected</div>, cell: ({ row }) => <div className="text-right">{formatInt(row.original.rejected)}</div>, meta: { label: "Rejected" } },
+  {
+    accessorKey: "reportingDate",
+    header: ({ column }) => <SortHeader column={column} title="Data as of" />,
+    cell: ({ row }) => formatDate(row.original.reportingDate),
+    meta: { label: "Data as of" },
+  },
+  {
+    accessorKey: "status",
+    header: "Status",
+    cell: ({ row }) => <BatchStatusBadge status={row.original.status} />,
+    meta: { label: "Status" },
+  },
+  {
+    accessorKey: "total",
+    header: () => <div className="text-right">Rows</div>,
+    cell: ({ row }) => <div className="text-right font-semibold">{formatInt(row.original.total)}</div>,
+    meta: { label: "Rows" },
+  },
+  {
+    accessorKey: "new",
+    header: () => <div className="text-right">New</div>,
+    cell: ({ row }) => <div className="text-right">{formatInt(row.original.new)}</div>,
+    meta: { label: "New" },
+  },
+  {
+    accessorKey: "updated",
+    header: () => <div className="text-right">Updated</div>,
+    cell: ({ row }) => <div className="text-right">{formatInt(row.original.updated)}</div>,
+    meta: { label: "Updated" },
+  },
+  {
+    accessorKey: "duplicates",
+    header: () => <div className="text-right">Duplicates</div>,
+    cell: ({ row }) => <div className="text-right">{formatInt(row.original.duplicates)}</div>,
+    meta: { label: "Duplicates" },
+  },
+  {
+    accessorKey: "rejected",
+    header: () => <div className="text-right">Rejected</div>,
+    cell: ({ row }) => <div className="text-right">{formatInt(row.original.rejected)}</div>,
+    meta: { label: "Rejected" },
+  },
   { accessorKey: "uploadedBy", header: "By", cell: ({ row }) => row.original.uploadedBy ?? "—", meta: { label: "By" } },
 ]
 

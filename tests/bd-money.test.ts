@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest"
-import { computeQuoteLine, computeQuoteTotals, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate, validateAllocation, validateInvoiceTotal } from "@/lib/business-development/rules"
+import {
+  computeQuoteLine,
+  computeQuoteTotals,
+  parseMinorAmount,
+  parseNonNegativeMinorAmount,
+  parseQuantity,
+  parseTaxRate,
+  validateAllocation,
+  validateInvoiceTotal,
+} from "@/lib/business-development/rules"
 
-const line = (q: string, price: string, discount = "0", tax = "0", description = "Item") =>
-  ({ description, quantityMilli: parseQuantity(q), unitPriceMinor: parseNonNegativeMinorAmount(price), discountMinor: parseNonNegativeMinorAmount(discount), taxRateBp: parseTaxRate(tax) })
+const line = (q: string, price: string, discount = "0", tax = "0", description = "Item") => ({
+  description,
+  quantityMilli: parseQuantity(q),
+  unitPriceMinor: parseNonNegativeMinorAmount(price),
+  discountMinor: parseNonNegativeMinorAmount(discount),
+  taxRateBp: parseTaxRate(tax),
+})
 
 describe("BD money: parsing to integer minor units", () => {
   it("parses amounts exactly, without floating point drift", () => {
@@ -34,7 +48,12 @@ describe("BD money: quotation line items", () => {
   })
   it("applies discount before tax and rounds tax half away from zero per line", () => {
     // 3 × 333.33 = 999.99; − 99.99 = 900.00; 18% = 162.00; total 1062.00
-    expect(computeQuoteLine(line("3", "333.33", "99.99", "18"))).toMatchObject({ grossMinor: 99999, netMinor: 90000, taxMinor: 16200, totalMinor: 106200 })
+    expect(computeQuoteLine(line("3", "333.33", "99.99", "18"))).toMatchObject({
+      grossMinor: 99999,
+      netMinor: 90000,
+      taxMinor: 16200,
+      totalMinor: 106200,
+    })
     // 1 × 0.05 at 50% tax = 0.025 → 0.03 (half rounds up)
     expect(computeQuoteLine(line("1", "0.05", "0", "50")).taxMinor).toBe(3)
     // 1 × 0.03 at 50% = 0.015 → 0.02

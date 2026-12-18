@@ -1,0 +1,369 @@
+/**
+ * Vacancies and CV submissions (0052), organisation-scoped in every query as well as by RLS.
+ * Callers (server actions / pages) check the permission and module first and pass the verified
+ * organisation id; this layer re-checks that every lead/vacancy it links belongs to that
+ * organisation, is the right lead type and is not archived, so a forged id can never attach a
+ * record to another tenant's lead. Writes are audited in the same transaction.
+ */
+import "server-only"
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import type { DbOrTx } from "@/db"
+import * as s from "@/db/schema"
+import { audit } from "@/lib/audit"
+import { BusinessRuleError } from "@/lib/business-development/rules"
+import {
+  skillsTextFromExtra,
+  submissionInputSchema,
+  submissionUpdateSchema,
+  suggestedCandidates,
+  suggestedVacancies,
+  vacancyInputSchema,
+  type MatchCandidate,
+} from "./model"
+
+export type Actor = { id: string; email: string }
+
+async function requireLead(db: DbOrTx, organisationId: string, id: string, leadType: "candidate" | "employer") {
+  const [lead] = await db
+    .select()
+    .from(s.leads)
+    .where(and(eq(s.leads.id, id), eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, leadType), isNull(s.leads.archivedAt)))
+  if (!lead)
+    throw new BusinessRuleError(
+      leadType === "candidate" ? "This candidate record could not be found." : "This employer record could not be found.",
+    )
+  return lead
+}
+
+const vacancyRow = {
+  id: s.vacancies.id,
+  employerLeadId: s.vacancies.employerLeadId,
+  employerName: s.leads.name,
+  title: s.vacancies.title,
+  positions: s.vacancies.positions,
+  location: s.vacancies.location,
+  status: s.vacancies.status,
+  requirements: s.vacancies.requirements,
+  openedDate: s.vacancies.openedDate,
+  closedDate: s.vacancies.closedDate,
+  updatedAt: s.vacancies.updatedAt,
+}
+
+export async function listVacancies(db: DbOrTx, organisationId: string) {
+  return db
+    .select(vacancyRow)
+    .from(s.vacancies)
+    .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
+    .where(eq(s.vacancies.organisationId, organisationId))
+    .orderBy(desc(s.vacancies.openedDate), asc(s.vacancies.title))
+}
+
+export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
+  const p = vacancyInputSchema.parse(input)
+  await requireLead(db, organisationId, p.employerLeadId, "employer")
+  const values = {
+    organisationId,
+    employerLeadId: p.employerLeadId,
+    title: p.title,
+    positions: p.positions,
+    location: p.location || null,
+    status: p.status,
+    requirements: p.requirements || null,
+    openedDate: p.openedDate,
+    // Closing stamps the closed date when staff did not type one; reopening clears it.
+    closedDate: p.status === "closed" ? p.closedDate || p.openedDate : null,
+    updatedBy: actor.id,
+    updatedAt: new Date(),
+  }
+  if (p.id) {
+    const [before] = await db
+      .select()
+      .from(s.vacancies)
+      .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
+    if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+    const [row] = await db
+      .update(s.vacancies)
+      .set(values)
+      .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
+      .returning()
+    if (!row) throw new BusinessRuleError("The record could not be saved.")
+    await audit(
+      {
+        organisationId,
+        userId: actor.id,
+        userEmail: actor.email,
+        action: "vacancy.update",
+        entity: "vacancy",
+        entityId: row.id,
+        details: { title: row.title, status: row.status, positions: row.positions, employerLeadId: row.employerLeadId },
+      },
+      db,
+    )
+    return row
+  }
+  const [row] = await db
+    .insert(s.vacancies)
+    .values({ ...values, createdBy: actor.id })
+    .returning()
+  if (!row) throw new BusinessRuleError("The record could not be saved.")
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "vacancy.create",
+      entity: "vacancy",
+      entityId: row.id,
+      details: { title: row.title, status: row.status, positions: row.positions, employerLeadId: row.employerLeadId },
+    },
+    db,
+  )
+  return row
+}
+
+const submissionRow = {
+  id: s.candidateSubmissions.id,
+  candidateLeadId: s.candidateSubmissions.candidateLeadId,
+  employerLeadId: s.candidateSubmissions.employerLeadId,
+  vacancyId: s.candidateSubmissions.vacancyId,
+  vacancyTitle: s.vacancies.title,
+  sharedDate: s.candidateSubmissions.sharedDate,
+  interviewStage: s.candidateSubmissions.interviewStage,
+  interviewDate: s.candidateSubmissions.interviewDate,
+  outcome: s.candidateSubmissions.outcome,
+  notes: s.candidateSubmissions.notes,
+  updatedAt: s.candidateSubmissions.updatedAt,
+}
+
+async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnType<typeof eq>) {
+  return db
+    .select(submissionRow)
+    .from(s.candidateSubmissions)
+    .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
+    .where(and(eq(s.candidateSubmissions.organisationId, organisationId), where))
+    .orderBy(desc(s.candidateSubmissions.sharedDate), desc(s.candidateSubmissions.createdAt))
+}
+
+export async function createSubmission(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
+  const p = submissionInputSchema.parse(input)
+  await requireLead(db, organisationId, p.candidateLeadId, "candidate")
+  let employerLeadId = p.employerLeadId || null
+  let vacancyId: string | null = null
+  if (p.vacancyId) {
+    const [vacancy] = await db
+      .select()
+      .from(s.vacancies)
+      .where(and(eq(s.vacancies.id, p.vacancyId), eq(s.vacancies.organisationId, organisationId)))
+    if (!vacancy) throw new BusinessRuleError("This vacancy could not be found.")
+    if (employerLeadId && employerLeadId !== vacancy.employerLeadId)
+      throw new BusinessRuleError(
+        "That vacancy belongs to a different employer. Choose the vacancy or the employer, not two different ones.",
+      )
+    employerLeadId = vacancy.employerLeadId
+    vacancyId = vacancy.id
+  }
+  await requireLead(db, organisationId, employerLeadId!, "employer")
+  const [row] = await db
+    .insert(s.candidateSubmissions)
+    .values({
+      organisationId,
+      candidateLeadId: p.candidateLeadId,
+      employerLeadId: employerLeadId!,
+      vacancyId,
+      sharedDate: p.sharedDate,
+      interviewStage: p.interviewStage,
+      interviewDate: p.interviewDate || null,
+      outcome: p.outcome,
+      notes: p.notes || null,
+      createdBy: actor.id,
+      updatedBy: actor.id,
+    })
+    .returning()
+  if (!row) throw new BusinessRuleError("The record could not be saved.")
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "candidate_submission.create",
+      entity: "candidate_submission",
+      entityId: row.id,
+      details: {
+        candidateLeadId: row.candidateLeadId,
+        employerLeadId: row.employerLeadId,
+        vacancyId: row.vacancyId,
+        sharedDate: row.sharedDate,
+        outcome: row.outcome,
+      },
+    },
+    db,
+  )
+  return row
+}
+
+export async function updateSubmission(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
+  const p = submissionUpdateSchema.parse(input)
+  const [before] = await db
+    .select()
+    .from(s.candidateSubmissions)
+    .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
+  if (!before) throw new BusinessRuleError("This CV submission could not be found.")
+  if (p.interviewDate && p.interviewDate < before.sharedDate)
+    throw new BusinessRuleError("The interview date cannot be before the CV was shared.")
+  const [row] = await db
+    .update(s.candidateSubmissions)
+    .set({
+      interviewStage: p.interviewStage,
+      interviewDate: p.interviewDate || null,
+      outcome: p.outcome,
+      notes: p.notes || null,
+      updatedBy: actor.id,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
+    .returning()
+  if (!row) throw new BusinessRuleError("The record could not be saved.")
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "candidate_submission.update",
+      entity: "candidate_submission",
+      entityId: row.id,
+      details: {
+        from: { interviewStage: before.interviewStage, outcome: before.outcome },
+        to: { interviewStage: row.interviewStage, outcome: row.outcome },
+      },
+    },
+    db,
+  )
+  return row
+}
+
+const matchCandidate = (l: {
+  id: string
+  name: string
+  jobRole: string | null
+  location: string | null
+  extra: Record<string, unknown>
+}): MatchCandidate => ({
+  id: l.id,
+  name: l.name,
+  jobRole: l.jobRole,
+  location: l.location,
+  skillsText: skillsTextFromExtra(l.extra),
+})
+
+async function candidatePool(db: DbOrTx, organisationId: string): Promise<MatchCandidate[]> {
+  const rows = await db
+    .select({ id: s.leads.id, name: s.leads.name, jobRole: s.leads.jobRole, location: s.leads.location, extra: s.leads.extra })
+    .from(s.leads)
+    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "candidate"), isNull(s.leads.archivedAt)))
+  return rows.map(matchCandidate)
+}
+
+/** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
+export async function candidateRecruitment(db: DbOrTx, organisationId: string, candidateLeadId: string) {
+  const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
+  const [submissions, employers, vacancies] = await Promise.all([
+    submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)),
+    db
+      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location })
+      .from(s.leads)
+      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
+      .orderBy(asc(s.leads.name)),
+    listVacancies(db, organisationId),
+  ])
+  const employerName = new Map(employers.map((e) => [e.id, e.name]))
+  const alreadySubmitted = new Set(submissions.map((x) => x.vacancyId).filter((x): x is string => Boolean(x)))
+  return {
+    submissions: submissions.map((x) => ({
+      ...x,
+      employerName: employerName.get(x.employerLeadId) ?? "Employer",
+      updatedAt: x.updatedAt.toISOString(),
+    })),
+    employers,
+    openVacancies: vacancies
+      .filter((v) => v.status === "open")
+      .map((v) => ({ id: v.id, title: v.title, employerName: v.employerName, location: v.location, positions: v.positions })),
+    suggestions: suggestedVacancies(matchCandidate(candidate), vacancies, alreadySubmitted).map((x) => ({
+      vacancyId: x.vacancy.id,
+      title: x.vacancy.title,
+      employerName: x.vacancy.employerName,
+      location: x.vacancy.location,
+      positions: x.vacancy.positions,
+      score: x.score,
+      reasons: x.reasons,
+    })),
+  }
+}
+
+/** Everything the employer detail sheet shows: its vacancies and the CVs received. */
+export async function employerRecruitment(db: DbOrTx, organisationId: string, employerLeadId: string) {
+  await requireLead(db, organisationId, employerLeadId, "employer")
+  const [vacancies, submissions] = await Promise.all([
+    db
+      .select(vacancyRow)
+      .from(s.vacancies)
+      .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
+      .where(and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId)))
+      .orderBy(desc(s.vacancies.openedDate)),
+    submissionsFor(db, organisationId, eq(s.candidateSubmissions.employerLeadId, employerLeadId)),
+  ])
+  const candidateIds = [...new Set(submissions.map((x) => x.candidateLeadId))]
+  const candidates = candidateIds.length
+    ? await db
+        .select({ id: s.leads.id, name: s.leads.name })
+        .from(s.leads)
+        .where(and(eq(s.leads.organisationId, organisationId), inArray(s.leads.id, candidateIds)))
+    : []
+  const candidateName = new Map(candidates.map((c) => [c.id, c.name]))
+  return {
+    vacancies: vacancies.map((v) => ({ ...v, updatedAt: v.updatedAt.toISOString() })),
+    submissions: submissions.map((x) => ({
+      ...x,
+      candidateName: candidateName.get(x.candidateLeadId) ?? "Candidate",
+      updatedAt: x.updatedAt.toISOString(),
+    })),
+  }
+}
+
+/** Vacancies page data: every vacancy with its submissions and suitable candidates, plus employer choices. */
+export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
+  const [vacancies, employers, candidates, submissions] = await Promise.all([
+    listVacancies(db, organisationId),
+    db
+      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location, positionsRequired: s.leads.positionsRequired })
+      .from(s.leads)
+      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
+      .orderBy(asc(s.leads.name)),
+    candidatePool(db, organisationId),
+    db
+      .select({ ...submissionRow, candidateName: s.leads.name })
+      .from(s.candidateSubmissions)
+      .innerJoin(s.leads, eq(s.leads.id, s.candidateSubmissions.candidateLeadId))
+      .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
+      .where(eq(s.candidateSubmissions.organisationId, organisationId))
+      .orderBy(desc(s.candidateSubmissions.sharedDate)),
+  ])
+  return {
+    employers,
+    vacancies: vacancies.map((v) => {
+      const own = submissions.filter((x) => x.vacancyId === v.id)
+      return {
+        ...v,
+        updatedAt: v.updatedAt.toISOString(),
+        submissions: own.map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),
+        suggestions: suggestedCandidates(v, candidates, new Set(own.map((x) => x.candidateLeadId))).map((x) => ({
+          candidateId: x.candidate.id,
+          name: x.candidate.name,
+          jobRole: x.candidate.jobRole ?? null,
+          location: x.candidate.location ?? null,
+          score: x.score,
+          reasons: x.reasons,
+        })),
+      }
+    }),
+  }
+}

@@ -6,6 +6,7 @@
  */
 import { connection, NextResponse } from "next/server"
 import { requirePlatformAdmin, getPlatformBillingOverview } from "@/lib/platform-admin"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET() {
   // Per-request (session + organisation): stop build-time prerendering before any work, so the session lookup never
@@ -19,7 +20,7 @@ export async function GET() {
     const mrrPaise = Number(data.mrr_paise ?? 0)
     const arrYearlyPaise = Number(data.arr_paise_yearly ?? 0)
     const mrr = mrrPaise / 100
-    const arr = (mrrPaise / 100) * 12 + (arrYearlyPaise / 100)
+    const arr = (mrrPaise / 100) * 12 + arrYearlyPaise / 100
     const totalOrgs = Number(data.total_orgs ?? 0)
     const paidActive = Number(data.paid_active ?? 0)
     const freeCount = Number(data.free_count ?? 0)
@@ -47,7 +48,7 @@ export async function GET() {
     if (error instanceof Error && error.message.includes("Platform administrator")) {
       return NextResponse.json({ error: error.message }, { status: 403 })
     }
-    console.error("Failed to fetch billing overview:", error)
+    console.error("Failed to fetch billing overview:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to fetch billing overview" }, { status: 500 })
   }
 }

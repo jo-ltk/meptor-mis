@@ -30,7 +30,9 @@ export default function ImportsPage(props: Props) {
 async function Content({ searchParams }: Props) {
   const user = await requirePage("imports:manage")
   const sp = await searchParams
-  const [cfg, settings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => Promise.all([getConfig(), getSettings()]))
+  const [cfg, settings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+    Promise.all([getConfig(), getSettings()]),
+  )
   const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"
   const platformScope = sp.platform === "meta" || sp.platform === "google" ? sp.platform : null
   return (
@@ -52,7 +54,8 @@ async function Content({ searchParams }: Props) {
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Upload your Excel file. We check the data before saving it, and you review every new record, update and problem before anything changes.
+        Upload your Excel file. We check the data before saving it, and you review every new record, update and problem before anything
+        changes.
       </p>
       <ImportWizard
         today={todayFn(settings.timeZone)}

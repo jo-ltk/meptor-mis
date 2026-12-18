@@ -50,19 +50,22 @@ const uuid = (prefix: number, n: number) => `${String(prefix).padStart(8, "0")}-
 
 async function seed() {
   const r = rng(20261120)
-  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
   const day = (from: string, span: number) => {
     const d = new Date(from)
     d.setDate(d.getDate() + Math.floor(r() * span))
     return d.toISOString().slice(0, 10)
   }
   const stages = await db.select().from(s.stageDefinitions)
-  const sources = await db.insert(s.leadSources).values([
-    { organisationId: TEST_ORG_ID, name: "Google Ads", platform: "google" },
-    { organisationId: TEST_ORG_ID, name: "Facebook", platform: "meta" },
-    { organisationId: TEST_ORG_ID, name: "Instagram", platform: "meta" },
-    { organisationId: TEST_ORG_ID, name: "Website", platform: "other" },
-  ]).returning()
+  const sources = await db
+    .insert(s.leadSources)
+    .values([
+      { organisationId: TEST_ORG_ID, name: "Google Ads", platform: "google" },
+      { organisationId: TEST_ORG_ID, name: "Facebook", platform: "meta" },
+      { organisationId: TEST_ORG_ID, name: "Instagram", platform: "meta" },
+      { organisationId: TEST_ORG_ID, name: "Website", platform: "other" },
+    ])
+    .returning()
 
   const leads: (typeof s.leads.$inferInsert)[] = []
   const hr: (typeof s.hrServiceLeads.$inferInsert)[] = []
@@ -75,26 +78,67 @@ async function seed() {
     const src = r() < 0.15 ? null : pick(sources)
     const id = uuid(1, i)
     leads.push({
-      organisationId: TEST_ORG_ID, id, leadType: type, externalId: `L${i}`, name: `Lead ${i}`, enquiryDate: day("2026-08-01", 150),
-      sourceId: src?.id ?? null, sourceRaw: src ? null : pick(["Walk-in", "Referral", null]), platform: src?.platform ?? "other", stageId: current.id,
-      assignedTo: pick(["Asha", "Bala", "Chitra", null]), location: pick(["Kochi", "Chennai", null]), jobRole: type === "candidate" ? pick(["Nurse", "Welder", null]) : null,
-      positionsRequired: type === "employer" ? pick([1, 3, 5, null]) : null, recruitmentStatus: type === "employer" ? pick(["Active", "Paused", null]) : null,
-      placementStatus: type === "employer" ? pick(["Open", "Filled", null]) : null, nextFollowUpDate: r() < 0.6 ? day("2026-10-15", 70) : null,
+      organisationId: TEST_ORG_ID,
+      id,
+      leadType: type,
+      externalId: `L${i}`,
+      name: `Lead ${i}`,
+      enquiryDate: day("2026-08-01", 150),
+      sourceId: src?.id ?? null,
+      sourceRaw: src ? null : pick(["Walk-in", "Referral", null]),
+      platform: src?.platform ?? "other",
+      stageId: current.id,
+      assignedTo: pick(["Asha", "Bala", "Chitra", null]),
+      location: pick(["Kochi", "Chennai", null]),
+      jobRole: type === "candidate" ? pick(["Nurse", "Welder", null]) : null,
+      positionsRequired: type === "employer" ? pick([1, 3, 5, null]) : null,
+      recruitmentStatus: type === "employer" ? pick(["Active", "Paused", null]) : null,
+      placementStatus: type === "employer" ? pick(["Open", "Filled", null]) : null,
+      nextFollowUpDate: r() < 0.6 ? day("2026-10-15", 70) : null,
       nonConversionReason: current.category === "lost" ? pick(["Budget", "No response", null]) : null,
-      isDemo: r() < 0.1, archivedAt: r() < 0.06 ? new Date("2026-11-10T00:00:00Z") : null,
+      isDemo: r() < 0.1,
+      archivedAt: r() < 0.06 ? new Date("2026-11-10T00:00:00Z") : null,
     })
-    if (type === "hr_service") hr.push({ organisationId: TEST_ORG_ID, leadId: id, serviceType: pick(["Payroll", "Compliance", null]), followUpDate: r() < 0.5 ? day("2026-10-20", 60) : null, conversionStatus: pick(["Converted", "Pending", null]), consultationStatus: pick(["Done", "Scheduled", null]), proposalAgreementStatus: pick(["Sent", null]), followUpStatus: pick(["Completed", "Pending", null]) })
-    if (r() < 0.3) events.push({ organisationId: TEST_ORG_ID, leadId: id, stageId: pick(pipeline).id, eventSource: "baseline", eventDate: day("2026-08-01", 40) })
+    if (type === "hr_service")
+      hr.push({
+        organisationId: TEST_ORG_ID,
+        leadId: id,
+        serviceType: pick(["Payroll", "Compliance", null]),
+        followUpDate: r() < 0.5 ? day("2026-10-20", 60) : null,
+        conversionStatus: pick(["Converted", "Pending", null]),
+        consultationStatus: pick(["Done", "Scheduled", null]),
+        proposalAgreementStatus: pick(["Sent", null]),
+        followUpStatus: pick(["Completed", "Pending", null]),
+      })
+    if (r() < 0.3)
+      events.push({
+        organisationId: TEST_ORG_ID,
+        leadId: id,
+        stageId: pick(pipeline).id,
+        eventSource: "baseline",
+        eventDate: day("2026-08-01", 40),
+      })
     const reached = Math.floor(r() * pipeline.length)
     let d = "2026-09-01"
     for (let k = 0; k < reached; k++) {
       d = addDays(d, 1 + Math.floor(r() * 25))
-      events.push({ organisationId: TEST_ORG_ID, leadId: id, stageId: pipeline[k].id, eventSource: r() < 0.5 ? "confirmed" : "observed", eventDate: d, observedFrom: addDays(d, -7) })
+      events.push({
+        organisationId: TEST_ORG_ID,
+        leadId: id,
+        stageId: pipeline[k].id,
+        eventSource: r() < 0.5 ? "confirmed" : "observed",
+        eventDate: d,
+        observedFrom: addDays(d, -7),
+      })
     }
   }
   await db.insert(s.leads).values(leads)
   await db.insert(s.hrServiceLeads).values(hr)
-  for (let i = 0; i < events.length; i += 500) await db.insert(s.leadStageEvents).values(events.slice(i, i + 500)).onConflictDoNothing()
+  for (let i = 0; i < events.length; i += 500)
+    await db
+      .insert(s.leadStageEvents)
+      .values(events.slice(i, i + 500))
+      .onConflictDoNothing()
 
   const income: (typeof s.incomeEntries.$inferInsert)[] = []
   const payments: (typeof s.incomePayments.$inferInsert)[] = []
@@ -103,20 +147,62 @@ async function seed() {
     const currency = r() < 0.8 ? "INR" : "USD"
     const status = pick(["proposed", "expected", "invoiced", "partly_paid", "paid", "cancelled"])
     const amount = Math.round(r() * 200000) / 100
-    income.push({ organisationId: TEST_ORG_ID, id, externalId: `I${i}`, incomeDate: day("2026-06-01", 210), incomeType: pick(["candidate", "employer", "hr_service"]), status, amount, currency, invoiceDate: r() < 0.6 ? day("2026-07-01", 180) : null, relatedLeadId: r() < 0.4 ? uuid(1, Math.floor(r() * 420)) : null, isDemo: r() < 0.1 })
+    income.push({
+      organisationId: TEST_ORG_ID,
+      id,
+      externalId: `I${i}`,
+      incomeDate: day("2026-06-01", 210),
+      incomeType: pick(["candidate", "employer", "hr_service"]),
+      status,
+      amount,
+      currency,
+      invoiceDate: r() < 0.6 ? day("2026-07-01", 180) : null,
+      relatedLeadId: r() < 0.4 ? uuid(1, Math.floor(r() * 420)) : null,
+      isDemo: r() < 0.1,
+    })
     const n = status === "paid" || status === "partly_paid" ? 1 + Math.floor(r() * 3) : 0
-    for (let k = 0; k < n; k++) payments.push({ organisationId: TEST_ORG_ID, incomeEntryId: id, paymentDate: day("2026-07-01", 180), amount: Math.round(r() * 50000) / 100, currency, dedupeKey: `p${i}-${k}` })
+    for (let k = 0; k < n; k++)
+      payments.push({
+        organisationId: TEST_ORG_ID,
+        incomeEntryId: id,
+        paymentDate: day("2026-07-01", 180),
+        amount: Math.round(r() * 50000) / 100,
+        currency,
+        dedupeKey: `p${i}-${k}`,
+      })
   }
   await db.insert(s.incomeEntries).values(income)
   await db.insert(s.incomePayments).values(payments)
   const targets: (typeof s.targets.$inferInsert)[] = []
   for (const m of ["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"])
     for (const t of ["candidate", "employer", "hr_service", "all"]) {
-      targets.push({ organisationId: TEST_ORG_ID, periodType: "month", periodStart: m, incomeType: t, targetAmount: 100000 + Math.floor(r() * 50000), currency: "INR" })
-      targets.push({ organisationId: TEST_ORG_ID, periodType: "month", periodStart: m, incomeType: t, targetAmount: 1000 + Math.floor(r() * 500), currency: "USD", isDemo: true })
+      targets.push({
+        organisationId: TEST_ORG_ID,
+        periodType: "month",
+        periodStart: m,
+        incomeType: t,
+        targetAmount: 100000 + Math.floor(r() * 50000),
+        currency: "INR",
+      })
+      targets.push({
+        organisationId: TEST_ORG_ID,
+        periodType: "month",
+        periodStart: m,
+        incomeType: t,
+        targetAmount: 1000 + Math.floor(r() * 500),
+        currency: "USD",
+        isDemo: true,
+      })
     }
   await db.insert(s.targets).values(targets)
-  await db.insert(s.exchangeRates).values({ organisationId: TEST_ORG_ID, fromCurrency: "USD", toCurrency: "INR", rate: 83.1, effectiveFrom: "2026-01-01", verified: true })
+  await db.insert(s.exchangeRates).values({
+    organisationId: TEST_ORG_ID,
+    fromCurrency: "USD",
+    toCurrency: "INR",
+    rate: 83.1,
+    effectiveFrom: "2026-01-01",
+    verified: true,
+  })
 }
 
 function addDays(dateStr: string, days: number): string {

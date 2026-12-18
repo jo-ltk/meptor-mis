@@ -2,8 +2,8 @@
 
 **Finding.** `POST /api/organisations/current/billing/subscription` (`src/app/api/organisations/current/billing/subscription/route.ts`)
 checks only `getCurrentUser()` + `resolveActiveOrganisation()`. A member with org role `viewer`/`employee`/`manager` reaches
-`createSubscription` / `cancelSubscription`. `src/lib/billing/subscriptions.ts` validates *membership* (`withOrganisationContext`→
-`validateOrganisationMembership`) but not org *role*; `organisation_subscriptions` RLS checks `organisation_id = app_current_org_id()`, not role.
+`createSubscription` / `cancelSubscription`. `src/lib/billing/subscriptions.ts` validates _membership_ (`withOrganisationContext`→
+`validateOrganisationMembership`) but not org _role_; `organisation_subscriptions` RLS checks `organisation_id = app_current_org_id()`, not role.
 The docstring says "Organisation owners and administrators can" but it is not enforced. Org `organisationId` is taken from server-side
 `membership.organisationId`, not caller input (so no cross-tenant escalation via body), but intra-tenant role escalation is possible.
 
@@ -23,6 +23,7 @@ the cancellation would proceed. `POST {planCode,...}` would reach `createSubscri
 +    return NextResponse.json({ error: "Only organisation owners and admins can manage billing." }, { status: 403 })
 +  }
 ```
+
 with `import { canOrg } from "@/lib/organisation-permissions"`, and in `src/lib/billing/subscriptions.ts`
 `createSubscription`/`cancelSubscription` add `if (!canOrg(membershipRole,...)) throw new PermissionError(...)`.
 

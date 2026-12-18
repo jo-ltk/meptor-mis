@@ -40,15 +40,16 @@ function AcceptInvitationInner() {
             <MailCheck className="h-5 w-5 text-primary" />
             <CardTitle>Organisation invitation</CardTitle>
           </div>
-          <CardDescription>
-            Accept this invitation to join the organisation with your signed-in account.
-          </CardDescription>
+          <CardDescription>Accept this invitation to join the organisation with your signed-in account.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!token ? (
             <div className="space-y-2 text-sm">
               <p className="font-medium">This page needs the link from your invitation.</p>
-              <p className="text-muted-foreground">Open the link in the invitation email, or ask your administrator to resend it (Administration → User management → Resend). They can also copy the link and send it to you directly.</p>
+              <p className="text-muted-foreground">
+                Open the link in the invitation email, or ask your administrator to resend it (Administration → User management → Resend).
+                They can also copy the link and send it to you directly.
+              </p>
             </div>
           ) : accepted ? (
             <div className="flex items-center gap-2 text-sm text-emerald-600">

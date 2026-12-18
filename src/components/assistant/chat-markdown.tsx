@@ -16,7 +16,7 @@ function inline(text: string): ReactNode[] {
       </strong>
     ) : (
       <Fragment key={i}>{part}</Fragment>
-    )
+    ),
   )
 }
 
@@ -62,7 +62,12 @@ export function ChatMarkdown({ text }: { text: string }) {
             </List>
           )
         }
-        if (b.kind === "h") return <p key={i} className="font-semibold">{inline(b.text)}</p>
+        if (b.kind === "h")
+          return (
+            <p key={i} className="font-semibold">
+              {inline(b.text)}
+            </p>
+          )
         return (
           <p key={i} className="whitespace-pre-line">
             {inline(b.text)}

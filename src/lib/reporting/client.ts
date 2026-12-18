@@ -3,8 +3,27 @@
  * Pure like the rest of the reporting layer: engine and plain rows in, plain JSON out. Every number is calculated from
  * the engine (leads, stage history, income, payments, targets); nothing here is typed in or estimated.
  */
-import { addDays, addMonths, daysBetween, formatMonth, inRange, monthRange, monthsBetween, monthStart, type ISODate, type Range } from "@/lib/dates"
-import { INCOME_TYPE_LABEL, LEAD_TYPES, LEAD_TYPE_LABEL, PAID_PLATFORMS, PAID_PLATFORM_LABEL, type IncomeType, type LeadType } from "@/lib/domain"
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  formatMonth,
+  inRange,
+  monthRange,
+  monthsBetween,
+  monthStart,
+  type ISODate,
+  type Range,
+} from "@/lib/dates"
+import {
+  INCOME_TYPE_LABEL,
+  LEAD_TYPES,
+  LEAD_TYPE_LABEL,
+  PAID_PLATFORMS,
+  PAID_PLATFORM_LABEL,
+  type IncomeType,
+  type LeadType,
+} from "@/lib/domain"
 import { pct, type MisEngine, type RLead, type RTarget } from "./engine"
 import { bucketRanges, change, funnel, previousRange, type Fmt } from "./reports"
 
@@ -51,7 +70,14 @@ export function paidAds(m: MisEngine, r: Range, prev: Range = previousRange(r)) 
   })
   const paid = platforms.reduce((a, p) => a + p.enquiries, 0)
   const all = m.enquiries(r).length
-  return { range: r, platforms, paidEnquiries: paid, previousPaidEnquiries: platforms.reduce((a, p) => a + p.previousEnquiries, 0), otherEnquiries: all - paid, totalEnquiries: all }
+  return {
+    range: r,
+    platforms,
+    paidEnquiries: paid,
+    previousPaidEnquiries: platforms.reduce((a, p) => a + p.previousEnquiries, 0),
+    otherEnquiries: all - paid,
+    totalEnquiries: all,
+  }
 }
 export type PaidAds = ReturnType<typeof paidAds>
 
@@ -75,14 +101,28 @@ export function employerPerformance(m: MisEngine, r: Range) {
     recruitmentStatus: count((l) => l.recruitmentStatus),
     placementStatus: count((l) => l.placementStatus),
     employers: leads
-      .map((l) => ({ id: l.id, name: l.name, positions: l.positionsRequired, stage: m.currentStage(l)?.label ?? "?", recruitmentStatus: l.recruitmentStatus ?? null, placementStatus: l.placementStatus ?? null }))
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        positions: l.positionsRequired,
+        stage: m.currentStage(l)?.label ?? "?",
+        recruitmentStatus: l.recruitmentStatus ?? null,
+        placementStatus: l.placementStatus ?? null,
+      }))
       .sort((a, b) => (b.positions ?? 0) - (a.positions ?? 0))
       .slice(0, 10),
   }
 }
 
 // ───────────────────────────── HR services
-export type HrFollowUpRow = { id: string; name: string; followUpDate: ISODate | null; status: string | null; stage: string; overdue: boolean }
+export type HrFollowUpRow = {
+  id: string
+  name: string
+  followUpDate: ISODate | null
+  status: string | null
+  stage: string
+  overdue: boolean
+}
 
 export function hrServiceStatus(m: MisEngine, r: Range) {
   const leads = m.enquiries(r, { type: "hr_service" })
@@ -99,7 +139,14 @@ export function hrServiceStatus(m: MisEngine, r: Range) {
   const followUps: HrFollowUpRow[] = m
     .followable({ type: "hr_service" })
     .filter((l) => !!l.nextFollowUp && (inRange(l.nextFollowUp, r) || l.nextFollowUp < ref))
-    .map((l) => ({ id: l.id, name: l.name, followUpDate: l.nextFollowUp, status: l.followUpStatus ?? null, stage: m.currentStage(l)?.label ?? "?", overdue: !!l.nextFollowUp && l.nextFollowUp < ref }))
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      followUpDate: l.nextFollowUp,
+      status: l.followUpStatus ?? null,
+      stage: m.currentStage(l)?.label ?? "?",
+      overdue: !!l.nextFollowUp && l.nextFollowUp < ref,
+    }))
     .sort((a, b) => ((a.followUpDate ?? "") < (b.followUpDate ?? "") ? -1 : 1))
   const won = m.wonStage("hr_service")
   const converted = won ? m.reached(r, won).length : 0
@@ -157,7 +204,15 @@ export function targetProgress(m: MisEngine, r: Range) {
 export type TargetProgressRow = ReturnType<typeof targetProgress>[number]
 
 // ───────────────────────────── Consultants (real users): assigned income, hand-entered budget and feedback
-export type ConsultantBudgetInput = { consultantId: string; consultantName: string; periodStart: ISODate; currency: string; budget: number | null; feedback: string | null; suggestions: string | null }
+export type ConsultantBudgetInput = {
+  consultantId: string
+  consultantName: string
+  periodStart: ISODate
+  currency: string
+  budget: number | null
+  feedback: string | null
+  suggestions: string | null
+}
 
 export function consultantSummary(m: MisEngine, budgets: ConsultantBudgetInput[], r: Range) {
   const inPeriod = budgets.filter((b) => inRange(b.periodStart, r))
@@ -187,14 +242,23 @@ export function consultantSummary(m: MisEngine, budgets: ConsultantBudgetInput[]
           suggestions: mine.map((b) => b.suggestions).filter(Boolean) as string[],
         },
       ]
-    })
+    }),
   )
   return rows.sort((a, b) => a.consultant.localeCompare(b.consultant) || a.currency.localeCompare(b.currency))
 }
 export type ConsultantRow = ReturnType<typeof consultantSummary>[number]
 
 // ───────────────────────────── Period comparison (Weekly / Monthly MIS)
-export type ComparisonRow = { label: string; fmt: Fmt; indent?: number; header?: boolean; current: number | null; previous: number | null; change: number | null; changePct: number | null }
+export type ComparisonRow = {
+  label: string
+  fmt: Fmt
+  indent?: number
+  header?: boolean
+  current: number | null
+  previous: number | null
+  change: number | null
+  changePct: number | null
+}
 
 /** This period against the one before it, built from the same engine calls as everything else (no separate maths). */
 export function periodComparison(m: MisEngine, r: Range, prev: Range): ComparisonRow[] {
@@ -239,13 +303,22 @@ export function clientDashboard(m: MisEngine, r: Range) {
     const cand = m.enquiries(rr, { type: "candidate" }).length
     const emp = m.enquiries(rr, { type: "employer" }).length
     const hr = m.enquiries(rr, { type: "hr_service" }).length
-    return { cand, emp, hr, total: cand + emp + hr, paid: PAID_PLATFORMS.reduce((a, p) => a + m.enquiries(rr, { platform: p }).length, 0), converted: conversions(m, rr) }
+    return {
+      cand,
+      emp,
+      hr,
+      total: cand + emp + hr,
+      paid: PAID_PLATFORMS.reduce((a, p) => a + m.enquiries(rr, { platform: p }).length, 0),
+      converted: conversions(m, rr),
+    }
   }
   const c = snap(r)
   const p = snap(prev)
   const money = m.currencies().map((currency) => {
     const by = (type: IncomeType) => ({ collected: m.collected(r, type, currency), target: m.target(r, type, currency) })
-    const candidate = by("candidate"), employer = by("employer"), hr = by("hr_service")
+    const candidate = by("candidate"),
+      employer = by("employer"),
+      hr = by("hr_service")
     const collected = m.collected(r, null, currency)
     const target = m.target(r, null, currency)
     return {
@@ -254,7 +327,12 @@ export function clientDashboard(m: MisEngine, r: Range) {
       previousCollected: m.collected(prev, null, currency),
       target,
       achievement: pct(collected, target),
-      recruitment: { collected: Math.round((candidate.collected + employer.collected) * 100) / 100, target: Math.round((candidate.target + employer.target) * 100) / 100, candidate, employer },
+      recruitment: {
+        collected: Math.round((candidate.collected + employer.collected) * 100) / 100,
+        target: Math.round((candidate.target + employer.target) * 100) / 100,
+        candidate,
+        employer,
+      },
       hr,
     }
   })
@@ -282,11 +360,20 @@ export function clientDashboard(m: MisEngine, r: Range) {
     google: m.enquiries(b.range, { platform: "google" }).length,
     meta: m.enquiries(b.range, { platform: "meta" }).length,
   }))
-  const recent = m
-    .leads.filter((l) => inRange(l.enquiryDate, r))
+  const recent = m.leads
+    .filter((l) => inRange(l.enquiryDate, r))
     .sort((a, b) => (a.enquiryDate < b.enquiryDate ? 1 : a.enquiryDate > b.enquiryDate ? -1 : a.id < b.id ? -1 : 1))
     .slice(0, 10)
-    .map((l) => ({ id: l.id, type: l.type, typeLabel: LEAD_TYPE_LABEL[l.type], name: l.name, date: l.enquiryDate, platform: l.platform, source: l.sourceName, stage: m.currentStage(l)?.label ?? "?" }))
+    .map((l) => ({
+      id: l.id,
+      type: l.type,
+      typeLabel: LEAD_TYPE_LABEL[l.type],
+      name: l.name,
+      date: l.enquiryDate,
+      platform: l.platform,
+      source: l.sourceName,
+      stage: m.currentStage(l)?.label ?? "?",
+    }))
   return {
     range: r,
     previous: prev,

@@ -15,7 +15,7 @@ import { SourceBadge } from "@/components/sdk/source-badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { TypeBadge } from "@/components/sdk/type-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
-import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import { PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
@@ -43,12 +43,13 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 
 /** Leads whose next follow-up date has passed or is coming up, across candidate, employer and HR service leads (latest imported data). */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireAreaPage("bd-follow-ups","bd:view")
+  await requireAreaPage("bd-follow-ups", "bd:view")
   const sp = await searchParams
   // Follow-ups use leads only: skip income, payments and targets.
   const ctx = await reportContext(searchParams, { money: false })
   const m = ctx.engine
-  const byDate = (a: RLead, b: RLead) => (a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1)
+  const byDate = (a: RLead, b: RLead) =>
+    a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1
   const overdue = m.followUpsOverdue({ from: "2000-01-01", to: ctx.today }).sort(byDate)
   const upcoming = m.followUpsDue({ from: ctx.today, to: addDays(ctx.today, DUE_DAYS) }).sort(byDate)
   const dueToday = upcoming.filter((l) => l.nextFollowUp === ctx.today)
@@ -59,87 +60,140 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   /** Tile link: keeps the other query params (period, scope) and swaps only `show`. */
   const href = (v: Show | null) => {
     const q = new URLSearchParams()
-    for (const [k, val] of Object.entries(sp)) if (k !== "show" && k !== "ocursor" && k !== "ucursor" && typeof val === "string") q.set(k, val)
+    for (const [k, val] of Object.entries(sp))
+      if (k !== "show" && k !== "ocursor" && k !== "ucursor" && typeof val === "string") q.set(k, val)
     if (v) q.set("show", v)
     const t = q.toString()
     return t ? `?${t}` : "?"
   }
 
   const tiles: { key: Show | null; label: string; value: string; hint: string; tone: string }[] = [
-    { key: "overdue", label: "Overdue", value: formatInt(overdue.length), hint: "date has passed", tone: "bg-destructive-soft text-destructive" },
+    {
+      key: "overdue",
+      label: "Overdue",
+      value: formatInt(overdue.length),
+      hint: "date has passed",
+      tone: "bg-destructive-soft text-destructive",
+    },
     { key: "today", label: "Due today", value: formatInt(dueToday.length), hint: "needs action now", tone: "bg-warning-soft text-warning" },
-    { key: "week", label: `Next ${DUE_DAYS} days`, value: formatInt(upcoming.length), hint: "including today", tone: "bg-accent text-primary" },
-    { key: null, label: "Oldest overdue", value: oldest ? `${formatInt(oldest)} ${oldest === 1 ? "day" : "days"}` : "—", hint: "show everything", tone: "bg-muted text-foreground" },
+    {
+      key: "week",
+      label: `Next ${DUE_DAYS} days`,
+      value: formatInt(upcoming.length),
+      hint: "including today",
+      tone: "bg-accent text-primary",
+    },
+    {
+      key: null,
+      label: "Oldest overdue",
+      value: oldest ? `${formatInt(oldest)} ${oldest === 1 ? "day" : "days"}` : "—",
+      hint: "show everything",
+      tone: "bg-muted text-foreground",
+    },
   ]
 
   const rows = (list: RLead[], late: boolean, cursorParam: string) => {
     // Oldest first, keyset-paged on (follow-up date, id) so every follow-up is reachable.
-    const page = pageInMemory(list, first(sp[cursorParam]), SHOWN, (l) => l.nextFollowUp!, (l) => l.id, false)
+    const page = pageInMemory(
+      list,
+      first(sp[cursorParam]),
+      SHOWN,
+      (l) => l.nextFollowUp!,
+      (l) => l.id,
+      false,
+    )
     const shown = page.rows
     const counts = new Map<string, number>()
     for (const l of shown) counts.set(l.nextFollowUp!, (counts.get(l.nextFollowUp!) ?? 0) + 1)
     let last = ""
     return (
       <>
-      <Table framed>
-        <THead>
-          <Tr>
-            <Th>Lead</Th>
-            <Th>Type</Th>
-            <Th>Source</Th>
-            <Th>Stage</Th>
-            <Th>Owner</Th>
-            <Th>Follow-up date</Th>
-          </Tr>
-        </THead>
-        <TBody>
-          {shown.flatMap((l) => {
-            const days = late ? daysBetween(l.nextFollowUp!, ctx.today) : 0
-            const date = l.nextFollowUp!
-            const isNewDate = date !== last
-            last = date
-            const stage = m.currentStage(l)
-            const out = []
-            if (isNewDate) {
-              out.push(
-                <Tr key={`g-${date}`} className="hover:bg-transparent">
-                  <Td colSpan={6} className="h-auto bg-transparent pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:h-auto sm:pt-4 sm:pb-1.5">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="text-foreground">{formatDate(date)}</span>
-                      <span>· {formatInt(counts.get(date)!)} {counts.get(date) === 1 ? "lead" : "leads"}</span>
-                      {late && <OverdueBadge days={days} />}
-                    </span>
-                  </Td>
-                </Tr>
-              )
-            }
-            out.push(
-              <Tr key={l.id}>
-                <Td className={late ? overdueStrip(days) : undefined}>
-                  <Link href={`${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`} className="font-medium hover:underline">
-                    {l.name}
-                  </Link>
-                </Td>
-                <Td>
-                  <TypeBadge type={l.type} />
-                </Td>
-                <Td>
-                  <SourceBadge source={l.sourceName ?? PLATFORM_LABEL[l.platform]} />
-                </Td>
-                <Td>
-                  <StageBadge label={stage?.label ?? "?"} category={stage?.category} />
-                </Td>
-                <Td>
-                  <OwnerChip name={l.assignedTo} avatar={false} />
-                </Td>
-                <Td className="text-muted-foreground">{formatDate(date)}</Td>
-              </Tr>
-            )
-            return out
-          })}
-        </TBody>
-      </Table>
-      <BdCursorPager total={page.total} shown={shown.length} prevCursor={page.prevCursor} nextCursor={page.nextCursor} params={sp as Record<string, string | string[] | undefined>} path="/dashboard/follow-ups" cursorParam={cursorParam} />
+        <div className="rounded-md border border-border bg-card p-1 shadow-sm [&_th:first-child]:rounded-l-sm [&_th:last-child]:rounded-r-sm">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Lead
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Type
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Source
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Stage
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Owner
+                </TableHead>
+                <TableHead scope="col" className="px-2 sm:px-4">
+                  Follow-up date
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.flatMap((l) => {
+                const days = late ? daysBetween(l.nextFollowUp!, ctx.today) : 0
+                const date = l.nextFollowUp!
+                const isNewDate = date !== last
+                last = date
+                const stage = m.currentStage(l)
+                const out = []
+                if (isNewDate) {
+                  out.push(
+                    <TableRow key={`g-${date}`} className="hover:bg-transparent">
+                      <TableCell
+                        colSpan={6}
+                        className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 h-auto bg-transparent pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:h-auto sm:pt-4 sm:pb-1.5"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span className="text-foreground">{formatDate(date)}</span>
+                          <span>
+                            · {formatInt(counts.get(date)!)} {counts.get(date) === 1 ? "lead" : "leads"}
+                          </span>
+                          {late && <OverdueBadge days={days} />}
+                        </span>
+                      </TableCell>
+                    </TableRow>,
+                  )
+                }
+                out.push(
+                  <TableRow key={l.id}>
+                    <TableCell className={cn("h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5", late ? overdueStrip(days) : undefined)}>
+                      <Link href={`${LEAD_PATH[l.type]}?scope=all&lead=${l.id}`} className="font-medium hover:underline">
+                        {l.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                      <TypeBadge type={l.type} />
+                    </TableCell>
+                    <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                      <SourceBadge source={l.sourceName ?? PLATFORM_LABEL[l.platform]} />
+                    </TableCell>
+                    <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                      <StageBadge label={stage?.label ?? "?"} category={stage?.category} />
+                    </TableCell>
+                    <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                      <OwnerChip name={l.assignedTo} avatar={false} />
+                    </TableCell>
+                    <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{formatDate(date)}</TableCell>
+                  </TableRow>,
+                )
+                return out
+              })}
+            </TableBody>
+          </Table>
+        </div>
+        <BdCursorPager
+          total={page.total}
+          shown={shown.length}
+          prevCursor={page.prevCursor}
+          nextCursor={page.nextCursor}
+          params={sp as Record<string, string | string[] | undefined>}
+          path="/dashboard/follow-ups"
+          cursorParam={cursorParam}
+        />
       </>
     )
   }
@@ -173,7 +227,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   href={href(t.key)}
                   scroll={false}
                   aria-current={active ? "true" : undefined}
-                  className={cn("flex flex-col gap-0.5 rounded-xl px-4 py-3 outline-offset-2 transition-shadow hover:shadow-card", t.tone, active && "ring-2 ring-primary")}
+                  className={cn(
+                    "flex flex-col gap-0.5 rounded-xl px-4 py-3 outline-offset-2 transition-shadow hover:shadow-card",
+                    t.tone,
+                    active && "ring-2 ring-primary",
+                  )}
                 >
                   <span className="text-xs font-medium opacity-80">{t.label}</span>
                   <span className="text-2xl leading-tight font-semibold tabular-nums">{t.value}</span>
@@ -184,7 +242,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           </nav>
           {showOverdue && (
             <section aria-labelledby="fu-overdue" className="flex flex-col gap-3">
-              <SectionHeading id="fu-overdue" title={`Overdue (${formatInt(overdue.length)})`} description="The follow-up date is before today, oldest first" />
+              <SectionHeading
+                id="fu-overdue"
+                title={`Overdue (${formatInt(overdue.length)})`}
+                description="The follow-up date is before today, oldest first"
+              />
               {overdue.length ? rows(overdue, true, "ocursor") : <Notice icon={CircleCheckIcon}>Nothing is overdue.</Notice>}
             </section>
           )}
@@ -192,10 +254,20 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             <section aria-labelledby="fu-upcoming" className="flex flex-col gap-3">
               <SectionHeading
                 id="fu-upcoming"
-                title={show === "today" ? `Due today (${formatInt(dueList.length)})` : `Due in the next ${DUE_DAYS} days (${formatInt(dueList.length)})`}
+                title={
+                  show === "today"
+                    ? `Due today (${formatInt(dueList.length)})`
+                    : `Due in the next ${DUE_DAYS} days (${formatInt(dueList.length)})`
+                }
                 description={show === "today" ? "Follow-up date is today" : "Today up to and including the seventh day from now"}
               />
-              {dueList.length ? rows(dueList, false, "ucursor") : <Notice icon={CircleCheckIcon}>{show === "today" ? "Nothing is due today." : `Nothing is due in the next ${DUE_DAYS} days.`}</Notice>}
+              {dueList.length ? (
+                rows(dueList, false, "ucursor")
+              ) : (
+                <Notice icon={CircleCheckIcon}>
+                  {show === "today" ? "Nothing is due today." : `Nothing is due in the next ${DUE_DAYS} days.`}
+                </Notice>
+              )}
             </section>
           )}
         </>

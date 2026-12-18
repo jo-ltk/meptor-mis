@@ -7,16 +7,16 @@ produces dashboards, the **Weekly MIS**, the **Monthly MIS** and management repo
 The MIS includes two separate workflows: the existing import/report recruitment CRM and an independent
 Business Development enquiry-to-payment module. Business Development does not reuse recruitment records.
 
-| | |
-|---|---|
-| Framework | Next.js 16 (App Router, Cache Components) · React 19 · TypeScript |
-| UI | Official shadcn/ui (Base UI, `base-nova` style), shadcn Charts (Recharts), Data Table (TanStack Table v8), Lucide |
-| Data | PostgreSQL via Drizzle ORM – Supabase in production, embedded PGlite for local development |
-| Auth | Better Auth (email + password, no public sign-up, roles: Administrator / MIS Manager / Employee / Viewer) |
-| Files | Private storage – Supabase Storage (signed URLs) or a private local folder |
-| Spreadsheets | ExcelJS (read/write `.xlsx`, formulas never evaluated) · PapaParse (CSV) |
-| Forms | React Hook Form + Zod |
-| Tests | Vitest (unit + PostgreSQL integration) · Playwright (browser, uses installed Edge) |
+|              |                                                                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Framework    | Next.js 16 (App Router, Cache Components) · React 19 · TypeScript                                                                                                                                                  |
+| UI           | Official shadcn/ui (Base UI, `base-nova` style), shadcn Charts (Recharts), Data Table (TanStack Table v8), Lucide                                                                                                  |
+| Data         | PostgreSQL via Drizzle ORM – Supabase in production, embedded PGlite for local development                                                                                                                         |
+| Auth         | Better Auth (email + password; public sign-up disabled, self-serve 14-day demo sign-up only when `DEMO_SIGNUP=on` — on by default on Meptor's hosted site; roles: Administrator / MIS Manager / Employee / Viewer) |
+| Files        | Private storage – Supabase Storage (signed URLs) or a private local folder                                                                                                                                         |
+| Spreadsheets | ExcelJS (read/write `.xlsx`, formulas never evaluated) · PapaParse (CSV)                                                                                                                                           |
+| Forms        | React Hook Form + Zod                                                                                                                                                                                              |
+| Tests        | Vitest (unit + PostgreSQL integration) · Playwright (browser, uses installed Edge)                                                                                                                                 |
 
 ## Quick start (local, no Docker, no cloud account)
 
@@ -44,16 +44,17 @@ Demo data never goes into the development or production database.
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `pnpm dev` / `pnpm dev:demo` | Development server (live-dev DB on :3000 / demo DB on :3001) |
-| `pnpm build` / `pnpm start` | Production build / server |
-| `pnpm typecheck` · `pnpm lint` | TypeScript and ESLint |
-| `pnpm test` | Unit + integration tests (in-memory PostgreSQL) |
-| `pnpm test:e2e` | Browser tests on an isolated server (:3002, throw-away DB) |
-| `pnpm db:generate` · `pnpm db:migrate` | Create / apply SQL migrations |
-| `pnpm admin:create` | Create a user from the command line |
-| `pnpm demo:seed` · `pnpm demo:reset` | Fill / rebuild the demo database |
+| Command                                | What it does                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev` / `pnpm dev:demo`           | Development server (live-dev DB on :3000 / demo DB on :3001)                                |
+| `pnpm build` / `pnpm start`            | Production build / server                                                                   |
+| `pnpm typecheck` · `pnpm lint`         | TypeScript and ESLint                                                                       |
+| `pnpm test`                            | Unit + integration tests (in-memory PostgreSQL)                                             |
+| `pnpm test:coverage`                   | Same tests with coverage report and thresholds (what CI runs)                               |
+| `pnpm test:e2e`                        | Browser tests on an isolated server (:3004 by default, `E2E_PORT` to change, throw-away DB) |
+| `pnpm db:generate` · `pnpm db:migrate` | Create / apply SQL migrations                                                               |
+| `pnpm admin:create`                    | Create a user from the command line                                                         |
+| `pnpm demo:seed` · `pnpm demo:reset`   | Fill / rebuild the demo database                                                            |
 
 ## Documentation
 

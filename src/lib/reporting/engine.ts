@@ -80,7 +80,13 @@ export type RTarget = {
 }
 export type RFxRate = { from: string; to: string; rate: number; effectiveFrom: ISODate; verified: boolean; source: string | null }
 
-export type EngineSettings = { baseCurrency: string; currencies: string[]; overdueIncludesOnHold: boolean; weekStartDay: number; fyStartMonth: number }
+export type EngineSettings = {
+  baseCurrency: string
+  currencies: string[]
+  overdueIncludesOnHold: boolean
+  weekStartDay: number
+  fyStartMonth: number
+}
 
 export type EngineInput = {
   stages: RStage[]
@@ -178,7 +184,10 @@ export class MisEngine {
           break // sorted ascending
         }
       }
-      const base = baselines.filter((b) => b.rank >= k).map((b) => b.date).sort()[0]
+      const base = baselines
+        .filter((b) => b.rank >= k)
+        .map((b) => b.date)
+        .sort()[0]
       if (base !== undefined) {
         // Covered by a baseline: reached on or before the baseline date, real date unknown. Only a dated
         // event at exactly this stage (on/before the baseline) gives the date; skipped stages stay unknown.
@@ -198,7 +207,9 @@ export class MisEngine {
   }
 
   wonStage(type: LeadType) {
-    return this.stagesOf(type).filter((s) => s.category === "won").sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))[0]
+    return this.stagesOf(type)
+      .filter((s) => s.category === "won")
+      .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))[0]
   }
 
   /** Stages shown as rows in the MIS (have a report label), in pipeline order. */
@@ -250,7 +261,9 @@ export class MisEngine {
 
   /** Leads that moved into a stage of one of `categories` during the period (dated events only). */
   entered(r: Range, categories: StageCategory[], f: LeadFilter = {}) {
-    return this.select(f, (l) => (this.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)))
+    return this.select(f, (l) =>
+      (this.datedEvents.get(l.id) ?? []).some((e) => categories.includes(e.stage.category) && inRange(e.date, r)),
+    )
   }
 
   currentStage(l: RLead) {
@@ -350,7 +363,11 @@ export class MisEngine {
 
   /** Proposed / expected: amount of entries currently in that status, by income date. */
   byStatus(status: "proposed" | "expected", r: Range, type?: IncomeType | null, currency?: string | null) {
-    return round2(this.inc(type, currency).filter((i) => i.status === status && inRange(i.incomeDate, r)).reduce((a, i) => a + i.amount, 0))
+    return round2(
+      this.inc(type, currency)
+        .filter((i) => i.status === status && inRange(i.incomeDate, r))
+        .reduce((a, i) => a + i.amount, 0),
+    )
   }
 
   isInvoiced(i: RIncome) {
@@ -362,7 +379,11 @@ export class MisEngine {
   }
 
   invoiced(r: Range, type?: IncomeType | null, currency?: string | null) {
-    return round2(this.inc(type, currency).filter((i) => this.isInvoiced(i) && inRange(this.invoiceDateOf(i), r)).reduce((a, i) => a + i.amount, 0))
+    return round2(
+      this.inc(type, currency)
+        .filter((i) => this.isInvoiced(i) && inRange(this.invoiceDateOf(i), r))
+        .reduce((a, i) => a + i.amount, 0),
+    )
   }
 
   /** Invoiced minus payments received up to `asOf` (never below zero per invoice). */
@@ -370,7 +391,9 @@ export class MisEngine {
     let total = 0
     for (const i of this.inc(type, currency)) {
       if (!this.isInvoiced(i) || this.invoiceDateOf(i) > asOf) continue
-      const paid = this.paymentsOf(i.id).filter((p) => p.date <= asOf).reduce((a, p) => a + p.amount, 0)
+      const paid = this.paymentsOf(i.id)
+        .filter((p) => p.date <= asOf)
+        .reduce((a, p) => a + p.amount, 0)
       total += Math.max(i.amount - paid, 0)
     }
     return round2(total)
@@ -379,7 +402,9 @@ export class MisEngine {
   pendingInvoices(asOf: ISODate, type?: IncomeType | null, currency?: string | null) {
     return this.inc(type, currency).filter((i) => {
       if (!this.isInvoiced(i) || this.invoiceDateOf(i) > asOf) return false
-      const paid = this.paymentsOf(i.id).filter((p) => p.date <= asOf).reduce((a, p) => a + p.amount, 0)
+      const paid = this.paymentsOf(i.id)
+        .filter((p) => p.date <= asOf)
+        .reduce((a, p) => a + p.amount, 0)
       return i.amount - paid > 0.005
     }).length
   }
@@ -399,9 +424,11 @@ export class MisEngine {
       const months = t.periodType === "year" ? 12 : t.periodType === "quarter" ? 3 : 1
       return Date.UTC(y, m + months, 1) / dayMs - 1
     }
-    const rFrom = day(r.from), rTo = day(r.to)
+    const rFrom = day(r.from),
+      rTo = day(r.to)
     const share = (t: RTarget) => {
-      const s = day(t.periodStart), e = endOf(t)
+      const s = day(t.periodStart),
+        e = endOf(t)
       const overlap = Math.min(e, rTo) - Math.max(s, rFrom) + 1
       return overlap > 0 ? (t.amount * overlap) / (e - s + 1) : 0
     }

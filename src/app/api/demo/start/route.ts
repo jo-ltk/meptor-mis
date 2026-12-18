@@ -15,23 +15,31 @@ export async function POST(req: Request) {
   let raw: unknown
   try {
     const text = await req.text()
-    if (new TextEncoder().encode(text).byteLength > 4_000) return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 })
+    if (new TextEncoder().encode(text).byteLength > 4_000)
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 })
     raw = JSON.parse(text)
   } catch {
     return NextResponse.json({ ok: false, error: "That request could not be read." }, { status: 400 })
   }
   const parsed = demoSignupSchema.safeParse(raw)
-  if (!parsed.success) return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? "Please check your details." }, { status: 422 })
+  if (!parsed.success)
+    return NextResponse.json({ ok: false, error: parsed.error.issues[0]?.message ?? "Please check your details." }, { status: 422 })
   const body = parsed.data
   if (body.website) return NextResponse.json({ ok: false, error: "That request could not be accepted." }, { status: 422 })
 
   const ip = clientIp(req.headers)
-  const limited = (await rateLimitedResponse(`demo-start:ip:${ip}`, 5, 3600)) ?? (await rateLimitedResponse(`demo-start:email:${body.email.toLowerCase()}`, 3, 3600))
+  const limited =
+    (await rateLimitedResponse(`demo-start:ip:${ip}`, 5, 3600)) ??
+    (await rateLimitedResponse(`demo-start:email:${body.email.toLowerCase()}`, 3, 3600))
   if (limited) return limited
 
   const r = await createDemoAccount(body)
   if (!r.ok) {
-    if (r.code === "exists") return NextResponse.json({ ok: false, error: "An account with this email may already exist. Try signing in instead." }, { status: 409 })
+    if (r.code === "exists")
+      return NextResponse.json(
+        { ok: false, error: "An account with this email may already exist. Try signing in instead." },
+        { status: 409 },
+      )
     return NextResponse.json({ ok: false, error: "We could not create your account. Please try again shortly." }, { status: 500 })
   }
   return NextResponse.json({ ok: true }, { status: 201 })

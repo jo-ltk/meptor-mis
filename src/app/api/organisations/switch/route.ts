@@ -25,11 +25,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const activeOrganisation = await switchActiveOrganisation(
-      user.sessionId,
-      user.id,
-      body.organisationId.trim(),
-    )
+    const activeOrganisation = await switchActiveOrganisation(user.sessionId, user.id, body.organisationId.trim())
 
     await audit({
       userId: user.id,

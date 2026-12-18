@@ -9,8 +9,16 @@ import { auditLogs } from "@/db/schema"
  * carrying a signed identity context. A supplied transaction must already be inside withUserContext().
  */
 export async function audit(
-  entry: { organisationId?: string | null; userId?: string | null; userEmail?: string | null; action: string; entity?: string; entityId?: string | null; details?: Record<string, unknown> },
-  db?: DbOrTx
+  entry: {
+    organisationId?: string | null
+    userId?: string | null
+    userEmail?: string | null
+    action: string
+    entity?: string
+    entityId?: string | null
+    details?: Record<string, unknown>
+  },
+  db?: DbOrTx,
 ) {
   const row = {
     organisationId: entry.organisationId ?? getCurrentOrgId(),

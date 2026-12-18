@@ -43,7 +43,10 @@ test.describe("1. Role matrix & 2. Request budget", () => {
           http500s.push({ path, status })
         }
 
-        const bodyText = await page.locator("body").innerText().catch(() => "")
+        const bodyText = await page
+          .locator("body")
+          .innerText()
+          .catch(() => "")
         if (/Application error|Something went wrong|Internal Server Error/i.test(bodyText)) {
           errorPages.push(path)
         }
@@ -53,7 +56,10 @@ test.describe("1. Role matrix & 2. Request budget", () => {
         }
 
         // Role-specific UI checks for viewer
-        if (role === "viewer" && ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/enquiries"].includes(path)) {
+        if (
+          role === "viewer" &&
+          ["/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/enquiries"].includes(path)
+        ) {
           const editBtns = await page.getByRole("button", { name: /^(Edit|Save|Archive|Delete)$/i }).count()
           if (editBtns > 0) {
             console.log(`[ROLE_UI_FINDING] viewer sees ${editBtns} Edit/Save/Archive/Delete buttons on ${path}`)

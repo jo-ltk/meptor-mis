@@ -61,20 +61,22 @@ export function onboardingSuite() {
     })
 
     it("denies direct tenant inserts by the runtime role without a verified context", async () => {
-      await expect(
-        app`INSERT INTO organisations (name, slug) VALUES ('Rogue Org', ${`rogue-${randomUUID()}`})`,
-      ).rejects.toMatchObject(DENIED)
+      await expect(app`INSERT INTO organisations (name, slug) VALUES ('Rogue Org', ${`rogue-${randomUUID()}`})`).rejects.toMatchObject(
+        DENIED,
+      )
     })
 
     it("creates an organisation, owner membership and default settings through the SECURITY DEFINER boundary", async () => {
       const slug = `onboarding-${randomUUID().slice(0, 8)}`
-      const [created] = await app`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${creatorId}, 'Onboarding Test Org', ${slug})`
+      const [created] =
+        await app`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${creatorId}, 'Onboarding Test Org', ${slug})`
       expect(created.name).toBe("Onboarding Test Org")
       expect(created.slug).toBe(slug)
       expect(created.is_default).toBe(true)
       orgId = created.organisation_id
 
-      const [member] = await owner`SELECT role, is_default FROM organisation_members WHERE organisation_id = ${orgId} AND user_id = ${creatorId}`
+      const [member] =
+        await owner`SELECT role, is_default FROM organisation_members WHERE organisation_id = ${orgId} AND user_id = ${creatorId}`
       expect(member).toMatchObject({ role: "owner", is_default: true })
 
       const [settings] = await owner`SELECT currency, data_mode FROM organisation_settings WHERE organisation_id = ${orgId}`
@@ -140,7 +142,8 @@ export function onboardingSuite() {
       await owner`INSERT INTO "user" (id, name, email, role) VALUES (${selfServeId}, 'Self Serve', ${`${selfServeId}@example.com`}, 'viewer')`
       let ownOrg = ""
       try {
-        const [created] = await app`SELECT organisation_id FROM public.app_create_organisation(${selfServeId}, 'Self Serve Org', ${`selfserve-${randomUUID().slice(0, 8)}`})`
+        const [created] =
+          await app`SELECT organisation_id FROM public.app_create_organisation(${selfServeId}, 'Self Serve Org', ${`selfserve-${randomUUID().slice(0, 8)}`})`
         ownOrg = created.organisation_id
         const ownerToken = await tokenFor(selfServeId, ownOrg)
         const saved = await app.begin(async (tx) => {

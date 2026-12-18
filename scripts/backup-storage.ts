@@ -17,7 +17,9 @@ const dir = process.argv[2]
 const url = process.env.SUPABASE_URL
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!dir || dir.startsWith("--") || !url || !serviceKey) {
-  console.error("Usage: pnpm storage:backup <folder> [--restore | --verify] [--bucket <name>] [--source-bucket <name>]   (set staging SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in this shell first)")
+  console.error(
+    "Usage: pnpm storage:backup <folder> [--restore | --verify] [--bucket <name>] [--source-bucket <name>]   (set staging SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in this shell first)",
+  )
   process.exit(2)
 }
 const flag = (name: string) => process.argv.includes(name)
@@ -64,20 +66,36 @@ async function main() {
     if (bucket !== manifest.bucket && bucketArg <= 0) {
       throw new Error("Restoring to a different bucket requires an explicit --bucket destination.")
     }
-    const r = await restoreBucket(o, { list: async () => (await walk(root)).filter((k) => k !== "manifest.json"), read: async (k) => new Uint8Array(await fs.readFile(path.join(root, k))) }, manifest, sourceBucket)
-    console.log(`Bucket "${bucket}": restored ${r.restored} file(s) (${r.verified} re-downloaded and checksum-verified); ${r.skipped} already present (not overwritten).`)
+    const r = await restoreBucket(
+      o,
+      {
+        list: async () => (await walk(root)).filter((k) => k !== "manifest.json"),
+        read: async (k) => new Uint8Array(await fs.readFile(path.join(root, k))),
+      },
+      manifest,
+      sourceBucket,
+    )
+    console.log(
+      `Bucket "${bucket}": restored ${r.restored} file(s) (${r.verified} re-downloaded and checksum-verified); ${r.skipped} already present (not overwritten).`,
+    )
     const v = await verifyBucket(o, manifest)
-    console.log(`Verification: ${v.checked} manifest file(s) checked; missing ${v.missing.length}; checksum mismatches ${v.mismatched.length}.`)
+    console.log(
+      `Verification: ${v.checked} manifest file(s) checked; missing ${v.missing.length}; checksum mismatches ${v.mismatched.length}.`,
+    )
     if (!v.ok) {
       for (const k of [...v.missing, ...v.mismatched]) console.log(`  problem: ${k}`)
       process.exit(1)
     }
   } else if (flag("--verify")) {
     const manifest = await readManifest()
-    if (requestedSourceBucket && manifest.bucket !== requestedSourceBucket) throw new Error("Backup manifest does not match the expected source bucket.")
-    if (bucket !== manifest.bucket && bucketArg <= 0) throw new Error("Verifying a different bucket requires an explicit --bucket destination.")
+    if (requestedSourceBucket && manifest.bucket !== requestedSourceBucket)
+      throw new Error("Backup manifest does not match the expected source bucket.")
+    if (bucket !== manifest.bucket && bucketArg <= 0)
+      throw new Error("Verifying a different bucket requires an explicit --bucket destination.")
     const v = await verifyBucket(o, manifest)
-    console.log(`Bucket "${bucket}": ${v.checked} file(s) checked; missing ${v.missing.length}; checksum mismatches ${v.mismatched.length}.`)
+    console.log(
+      `Bucket "${bucket}": ${v.checked} file(s) checked; missing ${v.missing.length}; checksum mismatches ${v.mismatched.length}.`,
+    )
     for (const k of [...v.missing, ...v.mismatched]) console.log(`  problem: ${k}`)
     process.exit(v.ok ? 0 : 1)
   } else {
@@ -90,7 +108,9 @@ async function main() {
       },
     })
     await fs.writeFile(manifestPath, JSON.stringify(r.manifest, null, 2))
-    console.log(`Bucket "${bucket}": backed up ${r.files} file(s), ${r.bytes} bytes, into ${root} (manifest.json holds a SHA-256 per file).`)
+    console.log(
+      `Bucket "${bucket}": backed up ${r.files} file(s), ${r.bytes} bytes, into ${root} (manifest.json holds a SHA-256 per file).`,
+    )
   }
 }
 main().catch((e) => {

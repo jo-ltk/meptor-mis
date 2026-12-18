@@ -48,7 +48,10 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
 
     // 4–5. The onboarding form is only for users without an organisation, so further organisations go through the same
     // endpoint it posts to (the switcher's "Create organisation" path). A duplicate slug is refused; Beta is created.
-    const duplicate = await page.request.post("/api/organisations", { data: { name: "Duplicate Alpha", slug: alpha.slug }, headers: { origin } })
+    const duplicate = await page.request.post("/api/organisations", {
+      data: { name: "Duplicate Alpha", slug: alpha.slug },
+      headers: { origin },
+    })
     expect(duplicate.status()).toBe(409)
     expect(((await duplicate.json()) as { error?: string }).error ?? "").toMatch(/slug already exists/i)
     const created = await page.request.post("/api/organisations", { data: beta, headers: { origin } })
@@ -64,10 +67,7 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
       if (!(await page.getByTestId(`org-option-${beta.slug}`).isVisible())) await switcher.click()
       await expect(page.getByTestId(`org-option-${beta.slug}`)).toBeVisible({ timeout: 3_000 })
     }).toPass({ timeout: 60_000 })
-    await Promise.all([
-      page.waitForEvent("load", { timeout: 60_000 }),
-      page.getByTestId(`org-option-${alpha.slug}`).click(),
-    ])
+    await Promise.all([page.waitForEvent("load", { timeout: 60_000 }), page.getByTestId(`org-option-${alpha.slug}`).click()])
     await expect(page.getByTestId("org-switcher-trigger")).toContainText(alpha.name, { timeout: 60_000 })
 
     // 6. Verify unauthorised org switch is denied (403)

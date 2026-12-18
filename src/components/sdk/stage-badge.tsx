@@ -1,4 +1,4 @@
-import { Badge } from "@/components/sdk/badge"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 type Tone = "early" | "progress" | "late" | "hold" | "won" | "lost"

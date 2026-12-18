@@ -51,10 +51,31 @@ export type LicenceAccess = {
 export function accessFromRecord(record: LicenceRecord | null, enforced: boolean): LicenceAccess {
   const demo = !!record && isDemoLicence(record)
   const expiresAt = record?.expiresAt ?? null
-  if (!enforced) return { enforced, status: record?.status ?? "none", edition: record?.edition ?? null, ref: record?.ref ?? null, features: "all", maxUsers: null, writable: true, demo, expiresAt }
+  if (!enforced)
+    return {
+      enforced,
+      status: record?.status ?? "none",
+      edition: record?.edition ?? null,
+      ref: record?.ref ?? null,
+      features: "all",
+      maxUsers: null,
+      writable: true,
+      demo,
+      expiresAt,
+    }
   const status = record?.status ?? "none"
   const writable = isWritable(status)
-  return { enforced, status, edition: record?.edition ?? null, ref: record?.ref ?? null, features: writable && record ? record.features : "all", maxUsers: writable && record ? record.maxUsers : null, writable, demo, expiresAt }
+  return {
+    enforced,
+    status,
+    edition: record?.edition ?? null,
+    ref: record?.ref ?? null,
+    features: writable && record ? record.features : "all",
+    maxUsers: writable && record ? record.maxUsers : null,
+    writable,
+    demo,
+    expiresAt,
+  }
 }
 
 export const hasFeature = (a: LicenceAccess, f: Feature) => a.features === "all" || a.features.includes(f)
@@ -75,7 +96,9 @@ const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: stri
   const organisationId = contextOrg || (await resolveActiveOrganisationMemo(userId, sessionOrg || null))?.organisationId || null
   if (!organisationId) return accessFromRecord(null, enforced)
   // Shared across the render passes of a read-only request only (request-memo.ts); writes always read the licence afresh.
-  const record = await requestMemo("licence", [userId, organisationId], () => withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId)))
+  const record = await requestMemo("licence", [userId, organisationId], () =>
+    withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId)),
+  )
   if (enforced) return accessFromRecord(record, true)
   return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
 })
@@ -86,7 +109,8 @@ export function licenceAccessFor(user: UserRef): Promise<LicenceAccess> {
 
 export { LicenceError }
 
-export const LICENCE_INACTIVE_MESSAGE = "Your organisation's licence is not active, so records are read-only. An administrator can review the licence under Settings → Licence."
+export const LICENCE_INACTIVE_MESSAGE =
+  "Your organisation's licence is not active, so records are read-only. An administrator can review the licence under Settings → Licence."
 
 export async function requireFeature(user: UserRef, feature: Feature): Promise<void> {
   const a = await licenceAccessFor(user)
@@ -97,8 +121,21 @@ export async function requireFeature(user: UserRef, feature: Feature): Promise<v
 /** Seats in use = members (not role-preview accounts) + still-valid pending invitations. `max` is null when there is no user limit. */
 export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: string): Promise<{ used: number; max: number | null }> {
   const a = await licenceAccessFor(user)
-  const [m] = await db.select({ n: count() }).from(s.organisationMembers).innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId)).where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
-  const [i] = await db.select({ n: count() }).from(s.organisationInvitations).where(and(eq(s.organisationInvitations.organisationId, organisationId), eq(s.organisationInvitations.status, "pending"), gt(s.organisationInvitations.expiresAt, new Date())))
+  const [m] = await db
+    .select({ n: count() })
+    .from(s.organisationMembers)
+    .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
+    .where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
+  const [i] = await db
+    .select({ n: count() })
+    .from(s.organisationInvitations)
+    .where(
+      and(
+        eq(s.organisationInvitations.organisationId, organisationId),
+        eq(s.organisationInvitations.status, "pending"),
+        gt(s.organisationInvitations.expiresAt, new Date()),
+      ),
+    )
   return { used: Number(m?.n ?? 0) + Number(i?.n ?? 0), max: a.enforced ? a.maxUsers : null }
 }
 
@@ -109,11 +146,15 @@ export async function assertSeatAvailable(db: DbOrTx, user: UserRef, organisatio
   if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
   if (a.maxUsers === null) return
   const { used } = await seatUsage(db, user, organisationId)
-  if (used >= a.maxUsers) throw new LicenceError(`Your licence allows ${a.maxUsers} users and they are all in use. Remove someone or upgrade the licence.`)
+  if (used >= a.maxUsers)
+    throw new LicenceError(`Your licence allows ${a.maxUsers} users and they are all in use. Remove someone or upgrade the licence.`)
 }
 
 /** Explains a denial in terms of the three separate checks (for the licence page and support), without changing any of them. */
-export function explainAccess(input: { licenceIncludes: boolean; moduleEnabled: boolean; permitted: boolean }): { allowed: boolean; deniedBy: "licence" | "module" | "permission" | null } {
+export function explainAccess(input: { licenceIncludes: boolean; moduleEnabled: boolean; permitted: boolean }): {
+  allowed: boolean
+  deniedBy: "licence" | "module" | "permission" | null
+} {
   if (!input.licenceIncludes) return { allowed: false, deniedBy: "licence" }
   if (!input.moduleEnabled) return { allowed: false, deniedBy: "module" }
   if (!input.permitted) return { allowed: false, deniedBy: "permission" }

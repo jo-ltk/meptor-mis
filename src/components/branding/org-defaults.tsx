@@ -9,7 +9,15 @@ import { useSidebar } from "@/components/ui/sidebar"
  * (no second theme system). The theme is applied once per saved organisation setting, so a user's own light/dark choice
  * still wins until an administrator changes the organisation default. An unchanged default never overrides anyone.
  */
-export function OrgDefaults({ organisationId, theme, sidebar }: { organisationId: string; theme: "light" | "dark" | "system"; sidebar: "expanded" | "collapsed" }) {
+export function OrgDefaults({
+  organisationId,
+  theme,
+  sidebar,
+}: {
+  organisationId: string
+  theme: "light" | "dark" | "system"
+  sidebar: "expanded" | "collapsed"
+}) {
   const { setTheme } = useTheme()
   const { setOpen } = useSidebar()
 

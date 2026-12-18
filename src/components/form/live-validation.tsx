@@ -12,7 +12,8 @@ import { phoneProblem } from "@/lib/phone"
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
-const CONTROLS = "input:not([type=hidden],[type=checkbox],[type=radio],[type=submit],[type=button],[type=reset],[type=file],[type=range],[type=color]),select,textarea"
+const CONTROLS =
+  "input:not([type=hidden],[type=checkbox],[type=radio],[type=submit],[type=button],[type=reset],[type=file],[type=range],[type=color]),select,textarea"
 const SETTLE_MS = 450
 const PHONE_CHARS = /^[0-9\s().+\-/]*$/
 
@@ -67,15 +68,20 @@ function messageFor(el: Control): string | null {
   if (v.valid) return null
   const label = labelOf(el)
   if (v.customError) return el.validationMessage
-  if (v.badInput) return el instanceof HTMLInputElement && el.type === "date" ? `Enter a complete date for ${lower(label)}.` : `Enter a valid ${lower(label)}.`
+  if (v.badInput)
+    return el instanceof HTMLInputElement && el.type === "date"
+      ? `Enter a complete date for ${lower(label)}.`
+      : `Enter a valid ${lower(label)}.`
   if (v.valueMissing) return el instanceof HTMLSelectElement ? `Choose a ${lower(label)}.` : `${label} is required.`
   if (v.typeMismatch && el instanceof HTMLInputElement && el.type === "email") return "Enter a valid email address, like name@example.com."
   if (v.typeMismatch && el instanceof HTMLInputElement && el.type === "url") return "Enter a full web address, like https://example.com."
   if (el instanceof HTMLInputElement && v.rangeOverflow) {
-    if (el.type === "date") return el.max === localToday() ? `${label} can't be in the future.` : `${label} can't be after ${showDate(el.max)}.`
+    if (el.type === "date")
+      return el.max === localToday() ? `${label} can't be in the future.` : `${label} can't be after ${showDate(el.max)}.`
     return `${label} can't be more than ${el.max}.`
   }
-  if (el instanceof HTMLInputElement && v.rangeUnderflow) return el.type === "date" ? `${label} can't be before ${showDate(el.min)}.` : `${label} can't be less than ${el.min}.`
+  if (el instanceof HTMLInputElement && v.rangeUnderflow)
+    return el.type === "date" ? `${label} can't be before ${showDate(el.min)}.` : `${label} can't be less than ${el.min}.`
   if (v.tooLong) return `Keep ${lower(label)} under ${(el as HTMLInputElement).maxLength} characters.`
   if (v.tooShort) return `${label} needs at least ${(el as HTMLInputElement).minLength} characters.`
   if (v.patternMismatch) return el.title || el.validationMessage
@@ -88,11 +94,20 @@ function render(el: Control, { ignoreMissing = false } = {}) {
   const problem = messageFor(el)
   const message = problem && !(ignoreMissing && el.validity.valueMissing) ? problem : null
   const anchor = el.closest<HTMLElement>('[data-slot="input-group"]') ?? el
-  let note = anchor.nextElementSibling instanceof HTMLElement && anchor.nextElementSibling.matches("[data-live-error]") ? anchor.nextElementSibling : null
+  let note =
+    anchor.nextElementSibling instanceof HTMLElement && anchor.nextElementSibling.matches("[data-live-error]")
+      ? anchor.nextElementSibling
+      : null
 
   if (!message) {
     if (note) {
-      el.setAttribute("aria-describedby", (el.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id && id !== note!.id).join(" "))
+      el.setAttribute(
+        "aria-describedby",
+        (el.getAttribute("aria-describedby") ?? "")
+          .split(" ")
+          .filter((id) => id && id !== note!.id)
+          .join(" "),
+      )
       note.remove()
     }
     if (el.hasAttribute("data-live-invalid")) {
@@ -147,7 +162,11 @@ export function LiveValidation() {
       applyAppRules(el)
       clearTimeout(timers.get(el))
       if (el.validity.valid || el.hasAttribute("data-live-invalid")) render(el, { ignoreMissing: !el.dataset.liveTouched })
-      else timers.set(el, setTimeout(() => render(el, { ignoreMissing: !el.dataset.liveTouched }), SETTLE_MS))
+      else
+        timers.set(
+          el,
+          setTimeout(() => render(el, { ignoreMissing: !el.dataset.liveTouched }), SETTLE_MS),
+        )
       if (el.name && el.form) {
         for (const dep of el.form.querySelectorAll<Control>(`[data-not-before="${CSS.escape(el.name)}"]`)) {
           applyAppRules(dep)
@@ -188,7 +207,8 @@ export function LiveValidation() {
       if (form && !form.noValidate && !form.hasAttribute("data-no-live-validation")) checkForm(form)
     }
     const onClick = (e: MouseEvent) => {
-      const button = e.target instanceof Element ? e.target.closest<HTMLButtonElement | HTMLInputElement>("button,input[type=submit]") : null
+      const button =
+        e.target instanceof Element ? e.target.closest<HTMLButtonElement | HTMLInputElement>("button,input[type=submit]") : null
       if (button && button.type === "submit") beforeSubmit(button.form)
     }
     const onKeyDown = (e: KeyboardEvent) => {

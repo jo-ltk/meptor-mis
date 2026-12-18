@@ -40,7 +40,9 @@ export function readJournal(drizzleDir: string): { entries: JournalEntry[]; erro
     if (e.idx !== i) errors.push(`journal idx ${e.idx} at position ${i} (${e.tag}) is not sequential`)
     if (!e.tag.startsWith(String(e.idx).padStart(4, "0") + "_")) errors.push(`tag ${e.tag} does not match idx ${e.idx}`)
     if (!(e.when > prevWhen)) {
-      errors.push(`journal 'when' for ${e.tag} is not strictly increasing; drizzle would silently skip it on databases already past ${prevWhen}`)
+      errors.push(
+        `journal 'when' for ${e.tag} is not strictly increasing; drizzle would silently skip it on databases already past ${prevWhen}`,
+      )
     }
     prevWhen = e.when
     if (!existsSync(file)) {

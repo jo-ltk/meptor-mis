@@ -37,8 +37,17 @@ function css(s?: Styles, base: CSSProperties = {}): CSSProperties {
 function V({ pdf, style, children, fixed, wrap }: Base & { fixed?: boolean; wrap?: boolean }) {
   // Pass fixed/wrap only when set: react-pdf checks `'fixed' in props`, so `fixed={undefined}` would make every block
   // count as fixed and never move to the next page (rows and totals would split across pages).
-  if (pdf) return <PdfView style={pdfStyle(style)} {...(fixed !== undefined && { fixed })} {...(wrap !== undefined && { wrap })}>{children}</PdfView>
-  return <div style={css(style, { display: "flex", flexDirection: "column", flexShrink: 0, minWidth: 0, boxSizing: "border-box" })}>{children}</div>
+  if (pdf)
+    return (
+      <PdfView style={pdfStyle(style)} {...(fixed !== undefined && { fixed })} {...(wrap !== undefined && { wrap })}>
+        {children}
+      </PdfView>
+    )
+  return (
+    <div style={css(style, { display: "flex", flexDirection: "column", flexShrink: 0, minWidth: 0, boxSizing: "border-box" })}>
+      {children}
+    </div>
+  )
 }
 
 function T({ pdf, style, children }: Base) {
@@ -54,17 +63,45 @@ function Img({ pdf, src, width }: { pdf: boolean; src: string; width: number }) 
 }
 
 // ───────────────────────────── styles
-const C = { brand: "#26565D", brandSoft: "#EEF4F4", text: "#1F2A2E", muted: "#5F6B70", faint: "#8A9499", rule: "#E2E7E9", danger: "#9F2D2D" }
+const C = {
+  brand: "#26565D",
+  brandSoft: "#EEF4F4",
+  text: "#1F2A2E",
+  muted: "#5F6B70",
+  faint: "#8A9499",
+  rule: "#E2E7E9",
+  danger: "#9F2D2D",
+}
 const PAD_X = 44
 
 const st = {
-  page: { fontFamily: "Inter", fontSize: 9, color: C.text, paddingTop: 40, paddingBottom: 70, paddingLeft: PAD_X, paddingRight: PAD_X, lineHeight: 1.4, backgroundColor: "#FFFFFF" },
+  page: {
+    fontFamily: "Inter",
+    fontSize: 9,
+    color: C.text,
+    paddingTop: 40,
+    paddingBottom: 70,
+    paddingLeft: PAD_X,
+    paddingRight: PAD_X,
+    lineHeight: 1.4,
+    backgroundColor: "#FFFFFF",
+  },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   issuerName: { fontSize: 14, fontWeight: 700, color: C.brand, marginBottom: 3, lineHeight: 1.25 },
   small: { fontSize: 8.5, color: C.muted },
   title: { fontSize: 24, fontWeight: 700, letterSpacing: 2.5, textAlign: "right", color: C.text, lineHeight: 1.2 },
   titleMeta: { fontSize: 10, color: C.muted, textAlign: "right", marginTop: 6 },
-  status: { alignSelf: "flex-end", marginTop: 8, paddingTop: 2, paddingBottom: 2, paddingLeft: 8, paddingRight: 8, borderRadius: 8, fontSize: 8, fontWeight: 600 },
+  status: {
+    alignSelf: "flex-end",
+    marginTop: 8,
+    paddingTop: 2,
+    paddingBottom: 2,
+    paddingLeft: 8,
+    paddingRight: 8,
+    borderRadius: 8,
+    fontSize: 8,
+    fontWeight: 600,
+  },
   rule: { borderBottomWidth: 1, borderBottomColor: C.rule, borderBottomStyle: "solid", marginTop: 18, marginBottom: 18 },
   label: { fontSize: 7.5, fontWeight: 600, color: C.faint, letterSpacing: 1, textTransform: "uppercase", marginBottom: 5 },
   parties: { flexDirection: "row", justifyContent: "space-between", marginBottom: 22 },
@@ -72,8 +109,30 @@ const st = {
   metaRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 3 },
   metaKey: { color: C.muted, width: 80 },
   metaVal: { fontWeight: 600, textAlign: "right", flexGrow: 1 },
-  tableHead: { flexDirection: "row", backgroundColor: C.brand, borderRadius: 3, paddingTop: 6, paddingBottom: 6, paddingLeft: 6, paddingRight: 6, fontSize: 7.5, fontWeight: 600, color: "#FFFFFF", letterSpacing: 0.6, textTransform: "uppercase" },
-  row: { flexDirection: "row", paddingTop: 7, paddingBottom: 7, paddingLeft: 6, paddingRight: 6, borderBottomWidth: 0.75, borderBottomColor: C.rule, borderBottomStyle: "solid" },
+  tableHead: {
+    flexDirection: "row",
+    backgroundColor: C.brand,
+    borderRadius: 3,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 6,
+    paddingRight: 6,
+    fontSize: 7.5,
+    fontWeight: 600,
+    color: "#FFFFFF",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  row: {
+    flexDirection: "row",
+    paddingTop: 7,
+    paddingBottom: 7,
+    paddingLeft: 6,
+    paddingRight: 6,
+    borderBottomWidth: 0.75,
+    borderBottomColor: C.rule,
+    borderBottomStyle: "solid",
+  },
   rowAlt: { backgroundColor: "#FAFBFB" },
   cNo: { width: 22 },
   cDesc: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingRight: 8 },
@@ -86,13 +145,46 @@ const st = {
   words: { width: "52%", paddingRight: 12 },
   totals: { width: "44%" },
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 3.5, paddingBottom: 3.5 },
-  grandRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 6, paddingBottom: 6, marginTop: 3, borderTopWidth: 1, borderTopColor: C.text, borderTopStyle: "solid", fontSize: 11, fontWeight: 700 },
-  dueBox: { flexDirection: "row", justifyContent: "space-between", marginTop: 6, paddingTop: 7, paddingBottom: 7, paddingLeft: 8, paddingRight: 8, backgroundColor: C.brandSoft, borderRadius: 3, fontSize: 10.5, fontWeight: 700, color: C.brand },
+  grandRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingTop: 6,
+    paddingBottom: 6,
+    marginTop: 3,
+    borderTopWidth: 1,
+    borderTopColor: C.text,
+    borderTopStyle: "solid",
+    fontSize: 11,
+    fontWeight: 700,
+  },
+  dueBox: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 6,
+    paddingTop: 7,
+    paddingBottom: 7,
+    paddingLeft: 8,
+    paddingRight: 8,
+    backgroundColor: C.brandSoft,
+    borderRadius: 3,
+    fontSize: 10.5,
+    fontWeight: 700,
+    color: C.brand,
+  },
   section: { marginTop: 16 },
   infoGrid: { flexDirection: "row", flexWrap: "wrap" },
   infoItem: { width: "50%", flexDirection: "row", marginBottom: 3 },
   infoKey: { width: 92, color: C.muted },
-  footer: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.75, borderTopColor: C.rule, borderTopStyle: "solid", paddingTop: 8, fontSize: 7.5, color: C.faint },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    borderTopWidth: 0.75,
+    borderTopColor: C.rule,
+    borderTopStyle: "solid",
+    paddingTop: 8,
+    fontSize: 7.5,
+    color: C.faint,
+  },
 } satisfies Record<string, Style>
 
 const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
@@ -111,17 +203,52 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
   const hasBank = [iss.bankName, iss.accountName, iss.accountNumber, iss.ifsc, iss.branch, iss.upiId].some((v) => v?.trim())
   const contact = [iss.phone, iss.email, iss.website].filter((v) => v?.trim()).join("  ·  ")
   const taxIds = [iss.gstin && `GSTIN ${iss.gstin}`, iss.pan && `PAN ${iss.pan}`].filter(Boolean).join("  ·  ")
-  const info = (k: string, v: string) => v?.trim() ? <V pdf={pdf} key={k} style={st.infoItem}><T pdf={pdf} style={st.infoKey}>{k}</T><T pdf={pdf} style={{ flexShrink: 1, fontWeight: 600 }}>{v.trim()}</T></V> : null
-  const total = (label: string, value: string) => <V pdf={pdf} style={st.totalRow}><T pdf={pdf} style={{ color: C.muted }}>{label}</T><T pdf={pdf}>{value}</T></V>
+  const info = (k: string, v: string) =>
+    v?.trim() ? (
+      <V pdf={pdf} key={k} style={st.infoItem}>
+        <T pdf={pdf} style={st.infoKey}>
+          {k}
+        </T>
+        <T pdf={pdf} style={{ flexShrink: 1, fontWeight: 600 }}>
+          {v.trim()}
+        </T>
+      </V>
+    ) : null
+  const total = (label: string, value: string) => (
+    <V pdf={pdf} style={st.totalRow}>
+      <T pdf={pdf} style={{ color: C.muted }}>
+        {label}
+      </T>
+      <T pdf={pdf}>{value}</T>
+    </V>
+  )
   const head = (
     <V pdf={pdf} style={st.tableHead} fixed>
-      <T pdf={pdf} style={st.cNo}>#</T>
-      <T pdf={pdf} style={st.cDesc}>Item</T>
-      <T pdf={pdf} style={st.cQty}>Qty</T>
-      <T pdf={pdf} style={st.cRate}>Rate</T>
-      {doc.showDiscount ? <T pdf={pdf} style={st.cDisc}>Discount</T> : null}
-      {doc.showTax ? <T pdf={pdf} style={st.cTax}>Tax</T> : null}
-      <T pdf={pdf} style={st.cAmt}>Amount</T>
+      <T pdf={pdf} style={st.cNo}>
+        #
+      </T>
+      <T pdf={pdf} style={st.cDesc}>
+        Item
+      </T>
+      <T pdf={pdf} style={st.cQty}>
+        Qty
+      </T>
+      <T pdf={pdf} style={st.cRate}>
+        Rate
+      </T>
+      {doc.showDiscount ? (
+        <T pdf={pdf} style={st.cDisc}>
+          Discount
+        </T>
+      ) : null}
+      {doc.showTax ? (
+        <T pdf={pdf} style={st.cTax}>
+          Tax
+        </T>
+      ) : null}
+      <T pdf={pdf} style={st.cAmt}>
+        Amount
+      </T>
     </V>
   )
   return (
@@ -129,15 +256,33 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
       <V pdf={pdf} style={st.header}>
         <V pdf={pdf} style={{ width: "55%" }}>
           {iss.logo ? <Img pdf={pdf} src={iss.logo} width={iss.logoWidth || 120} /> : null}
-          <T pdf={pdf} style={st.issuerName}>{iss.name}</T>
-          {lines(iss.address).map((l, i) => <T pdf={pdf} key={i} style={st.small}>{l}</T>)}
-          {contact ? <T pdf={pdf} style={st.small}>{contact}</T> : null}
-          {taxIds ? <T pdf={pdf} style={[st.small, { marginTop: 2 }]}>{taxIds}</T> : null}
+          <T pdf={pdf} style={st.issuerName}>
+            {iss.name}
+          </T>
+          {lines(iss.address).map((l, i) => (
+            <T pdf={pdf} key={i} style={st.small}>
+              {l}
+            </T>
+          ))}
+          {contact ? (
+            <T pdf={pdf} style={st.small}>
+              {contact}
+            </T>
+          ) : null}
+          {taxIds ? (
+            <T pdf={pdf} style={[st.small, { marginTop: 2 }]}>
+              {taxIds}
+            </T>
+          ) : null}
         </V>
         <V pdf={pdf} style={{ width: "40%" }}>
-          <T pdf={pdf} style={st.title}>INVOICE</T>
+          <T pdf={pdf} style={st.title}>
+            INVOICE
+          </T>
           <T pdf={pdf} style={st.titleMeta}>{`# ${doc.number}  ·  ${formatDate(doc.invoiceDate)}`}</T>
-          <T pdf={pdf} style={[st.status, { backgroundColor: status.bg, color: status.fg }]}>{doc.status}</T>
+          <T pdf={pdf} style={[st.status, { backgroundColor: status.bg, color: status.fg }]}>
+            {doc.status}
+          </T>
         </V>
       </V>
 
@@ -145,67 +290,152 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
 
       <V pdf={pdf} style={st.parties}>
         <V pdf={pdf} style={{ width: "52%" }}>
-          <T pdf={pdf} style={st.label}>Bill to</T>
-          <T pdf={pdf} style={st.billName}>{doc.billTo.name}</T>
+          <T pdf={pdf} style={st.label}>
+            Bill to
+          </T>
+          <T pdf={pdf} style={st.billName}>
+            {doc.billTo.name}
+          </T>
           {doc.billTo.contact ? <T pdf={pdf}>{`Attn: ${doc.billTo.contact}`}</T> : null}
-          {lines(doc.billTo.address).map((l, i) => <T pdf={pdf} key={i} style={{ color: C.muted }}>{l}</T>)}
-          {doc.billTo.phone ? <T pdf={pdf} style={{ color: C.muted }}>{doc.billTo.phone}</T> : null}
-          {doc.billTo.email ? <T pdf={pdf} style={{ color: C.muted }}>{doc.billTo.email}</T> : null}
+          {lines(doc.billTo.address).map((l, i) => (
+            <T pdf={pdf} key={i} style={{ color: C.muted }}>
+              {l}
+            </T>
+          ))}
+          {doc.billTo.phone ? (
+            <T pdf={pdf} style={{ color: C.muted }}>
+              {doc.billTo.phone}
+            </T>
+          ) : null}
+          {doc.billTo.email ? (
+            <T pdf={pdf} style={{ color: C.muted }}>
+              {doc.billTo.email}
+            </T>
+          ) : null}
         </V>
         <V pdf={pdf} style={{ width: "40%" }}>
-          <T pdf={pdf} style={st.label}>Invoice details</T>
-          {([
-            ["Invoice no.", doc.number],
-            ["Invoice date", formatDate(doc.invoiceDate)],
-            ["Due date", doc.dueDate ? formatDate(doc.dueDate) : "On receipt"],
-            ["Work order", doc.references.workOrder],
-            ["Quotation", doc.references.quotation],
-          ] as const).map(([k, v]) => v ? <V pdf={pdf} key={k} style={st.metaRow}><T pdf={pdf} style={st.metaKey}>{k}</T><T pdf={pdf} style={st.metaVal}>{v}</T></V> : null)}
+          <T pdf={pdf} style={st.label}>
+            Invoice details
+          </T>
+          {(
+            [
+              ["Invoice no.", doc.number],
+              ["Invoice date", formatDate(doc.invoiceDate)],
+              ["Due date", doc.dueDate ? formatDate(doc.dueDate) : "On receipt"],
+              ["Work order", doc.references.workOrder],
+              ["Quotation", doc.references.quotation],
+            ] as const
+          ).map(([k, v]) =>
+            v ? (
+              <V pdf={pdf} key={k} style={st.metaRow}>
+                <T pdf={pdf} style={st.metaKey}>
+                  {k}
+                </T>
+                <T pdf={pdf} style={st.metaVal}>
+                  {v}
+                </T>
+              </V>
+            ) : null,
+          )}
         </V>
       </V>
 
       {/* Header and rows are direct page children: react-pdf 4.9 cannot split a container whose child is `fixed`
           (everything is forced onto page 1). A page-level `fixed` header repeats at the top of every following page. */}
       {head}
-        {doc.lines.map((l, idx) => (
-          <V pdf={pdf} key={l.no} style={[st.row, idx % 2 === 1 && st.rowAlt]} wrap={false}>
-            <T pdf={pdf} style={[st.cNo, { color: C.faint }]}>{String(l.no)}</T>
-            {/* One Text (with a nested Text for the note line): react-pdf ignores wrap={false} on a row that holds nested Views. */}
-            <T pdf={pdf} style={st.cDesc}>
-              {l.description.split(/\r?\n/)[0]}
-              {/\r?\n/.test(l.description) ? <T pdf={pdf} style={{ color: C.muted, fontSize: 8 }}>{`${pdf ? "\n" : ""}${l.description.split(/\r?\n/).slice(1).join(" ")}`}</T> : null}
+      {doc.lines.map((l, idx) => (
+        <V pdf={pdf} key={l.no} style={[st.row, idx % 2 === 1 && st.rowAlt]} wrap={false}>
+          <T pdf={pdf} style={[st.cNo, { color: C.faint }]}>
+            {String(l.no)}
+          </T>
+          {/* One Text (with a nested Text for the note line): react-pdf ignores wrap={false} on a row that holds nested Views. */}
+          <T pdf={pdf} style={st.cDesc}>
+            {l.description.split(/\r?\n/)[0]}
+            {/\r?\n/.test(l.description) ? (
+              <T
+                pdf={pdf}
+                style={{ color: C.muted, fontSize: 8 }}
+              >{`${pdf ? "\n" : ""}${l.description.split(/\r?\n/).slice(1).join(" ")}`}</T>
+            ) : null}
+          </T>
+          <T pdf={pdf} style={st.cQty}>
+            {l.quantity}
+          </T>
+          <T pdf={pdf} style={st.cRate}>
+            {m(l.unitPriceMinor)}
+          </T>
+          {doc.showDiscount ? (
+            <T pdf={pdf} style={st.cDisc}>
+              {l.discountMinor ? `− ${m(l.discountMinor)}` : "—"}
             </T>
-            <T pdf={pdf} style={st.cQty}>{l.quantity}</T>
-            <T pdf={pdf} style={st.cRate}>{m(l.unitPriceMinor)}</T>
-            {doc.showDiscount ? <T pdf={pdf} style={st.cDisc}>{l.discountMinor ? `− ${m(l.discountMinor)}` : "—"}</T> : null}
-            {doc.showTax ? <T pdf={pdf} style={st.cTax}>{l.taxRateBp ? `${(l.taxRateBp / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}%` : "—"}</T> : null}
-            <T pdf={pdf} style={st.cAmt}>{m(l.grossMinor)}</T>
-          </V>
-        ))}
+          ) : null}
+          {doc.showTax ? (
+            <T pdf={pdf} style={st.cTax}>
+              {l.taxRateBp ? `${(l.taxRateBp / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}%` : "—"}
+            </T>
+          ) : null}
+          <T pdf={pdf} style={st.cAmt}>
+            {m(l.grossMinor)}
+          </T>
+        </V>
+      ))}
 
       <V pdf={pdf} style={st.summary} wrap={false}>
         <V pdf={pdf} style={st.words}>
-          {doc.amountInWords ? <><T pdf={pdf} style={st.label}>Amount in words</T><T pdf={pdf} style={{ fontWeight: 600 }}>{doc.amountInWords}</T></> : null}
-          {doc.staged ? <T pdf={pdf} style={[st.small, { marginTop: doc.amountInWords ? 8 : 0 }]}>{`Staged billing: this invoice covers part of work order ${doc.references.workOrder} (agreed value ${m(doc.staged.agreedMinor)}).`}</T> : null}
+          {doc.amountInWords ? (
+            <>
+              <T pdf={pdf} style={st.label}>
+                Amount in words
+              </T>
+              <T pdf={pdf} style={{ fontWeight: 600 }}>
+                {doc.amountInWords}
+              </T>
+            </>
+          ) : null}
+          {doc.staged ? (
+            <T
+              pdf={pdf}
+              style={[st.small, { marginTop: doc.amountInWords ? 8 : 0 }]}
+            >{`Staged billing: this invoice covers part of work order ${doc.references.workOrder} (agreed value ${m(doc.staged.agreedMinor)}).`}</T>
+          ) : null}
         </V>
         <V pdf={pdf} style={st.totals}>
           {total("Subtotal", m(doc.subtotalMinor))}
           {doc.discountMinor ? total("Less discount", `− ${m(doc.discountMinor)}`) : null}
           {doc.taxMinor ? total("Tax", m(doc.taxMinor)) : null}
-          <V pdf={pdf} style={st.grandRow}><T pdf={pdf}>Total</T><T pdf={pdf}>{m(doc.totalMinor)}</T></V>
+          <V pdf={pdf} style={st.grandRow}>
+            <T pdf={pdf}>Total</T>
+            <T pdf={pdf}>{m(doc.totalMinor)}</T>
+          </V>
           {total("Amount paid", doc.paidMinor ? `− ${m(doc.paidMinor)}` : m(0))}
-          <V pdf={pdf} style={st.dueBox}><T pdf={pdf}>Balance due</T><T pdf={pdf}>{m(doc.outstandingMinor)}</T></V>
+          <V pdf={pdf} style={st.dueBox}>
+            <T pdf={pdf}>Balance due</T>
+            <T pdf={pdf}>{m(doc.outstandingMinor)}</T>
+          </V>
         </V>
       </V>
 
       {doc.payments.length ? (
         <V pdf={pdf} style={st.section} wrap={false}>
-          <T pdf={pdf} style={st.label}>Payments received</T>
+          <T pdf={pdf} style={st.label}>
+            Payments received
+          </T>
           {doc.payments.map((p, i) => (
-            <V pdf={pdf} key={i} style={[st.metaRow, { borderBottomWidth: 0.5, borderBottomColor: C.rule, borderBottomStyle: "solid", paddingBottom: 3 }]}>
-              <T pdf={pdf} style={{ width: 80 }}>{formatDate(p.date)}</T>
-              <T pdf={pdf} style={{ flexGrow: 1, flexShrink: 1, color: C.muted }}>{[p.reversal ? "Reversal" : p.method, p.reference].filter(Boolean).join(" · ") || "Payment"}</T>
-              <T pdf={pdf} style={{ width: 100, textAlign: "right", color: p.reversal ? C.danger : C.text }}>{`${p.reversal ? "+ " : "− "}${m(p.amountMinor)}`}</T>
+            <V
+              pdf={pdf}
+              key={i}
+              style={[st.metaRow, { borderBottomWidth: 0.5, borderBottomColor: C.rule, borderBottomStyle: "solid", paddingBottom: 3 }]}
+            >
+              <T pdf={pdf} style={{ width: 80 }}>
+                {formatDate(p.date)}
+              </T>
+              <T pdf={pdf} style={{ flexGrow: 1, flexShrink: 1, color: C.muted }}>
+                {[p.reversal ? "Reversal" : p.method, p.reference].filter(Boolean).join(" · ") || "Payment"}
+              </T>
+              <T
+                pdf={pdf}
+                style={{ width: 100, textAlign: "right", color: p.reversal ? C.danger : C.text }}
+              >{`${p.reversal ? "+ " : "− "}${m(p.amountMinor)}`}</T>
             </V>
           ))}
         </V>
@@ -213,7 +443,9 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
 
       {hasBank || iss.paymentTerms.trim() ? (
         <V pdf={pdf} style={st.section} wrap={false}>
-          <T pdf={pdf} style={st.label}>Payment information</T>
+          <T pdf={pdf} style={st.label}>
+            Payment information
+          </T>
           {hasBank ? (
             <V pdf={pdf} style={st.infoGrid}>
               {info("Bank", iss.bankName)}
@@ -224,15 +456,25 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
               {info("UPI", iss.upiId)}
             </V>
           ) : null}
-          {lines(iss.paymentTerms).map((l, i) => <T pdf={pdf} key={i} style={[st.small, { marginTop: i ? 0 : 4 }]}>{l}</T>)}
+          {lines(iss.paymentTerms).map((l, i) => (
+            <T pdf={pdf} key={i} style={[st.small, { marginTop: i ? 0 : 4 }]}>
+              {l}
+            </T>
+          ))}
           <T pdf={pdf} style={[st.small, { marginTop: 2 }]}>{`Please quote invoice number ${doc.number} with your payment.`}</T>
         </V>
       ) : null}
 
       {iss.notes.trim() ? (
         <V pdf={pdf} style={st.section} wrap={false}>
-          <T pdf={pdf} style={st.label}>Notes</T>
-          {lines(iss.notes).map((l, i) => <T pdf={pdf} key={i} style={st.small}>{l}</T>)}
+          <T pdf={pdf} style={st.label}>
+            Notes
+          </T>
+          {lines(iss.notes).map((l, i) => (
+            <T pdf={pdf} key={i} style={st.small}>
+              {l}
+            </T>
+          ))}
         </V>
       ) : null}
     </>
@@ -243,7 +485,14 @@ const footerText = (doc: InvoiceDocument) => `${doc.issuer.name}  ·  Invoice ${
 
 export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
   return (
-    <Document title={`Invoice ${doc.number}`} author={doc.issuer.name} subject={`Invoice ${doc.number} for ${doc.billTo.name}`} creator="Meptor MIS" producer="Meptor MIS" language="en-IN">
+    <Document
+      title={`Invoice ${doc.number}`}
+      author={doc.issuer.name}
+      subject={`Invoice ${doc.number} for ${doc.billTo.name}`}
+      creator="Meptor MIS"
+      producer="Meptor MIS"
+      language="en-IN"
+    >
       <Page size="A4" style={st.page}>
         {/* Static footer. No "Page X of Y": in react-pdf 4.9 a `render` text in the fixed footer stops it being drawn. */}
         <PdfView fixed style={pdfStyle([st.footer, { position: "absolute", left: PAD_X, right: PAD_X, bottom: 28 }])}>
@@ -259,7 +508,21 @@ export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
 export function InvoicePreview({ doc }: { doc: InvoiceDocument }) {
   return (
     <div style={{ overflowX: "auto" }}>
-      <div data-testid="invoice-preview" style={{ ...css(st.page), fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif", width: "595pt", minHeight: "842pt", margin: "0 auto", display: "flex", flexDirection: "column", boxShadow: "0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06)", borderRadius: 4, paddingBottom: "28pt" }}>
+      <div
+        data-testid="invoice-preview"
+        style={{
+          ...css(st.page),
+          fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+          width: "595pt",
+          minHeight: "842pt",
+          margin: "0 auto",
+          display: "flex",
+          flexDirection: "column",
+          boxShadow: "0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06)",
+          borderRadius: 4,
+          paddingBottom: "28pt",
+        }}
+      >
         <InvoiceBody doc={doc} pdf={false} />
         <div style={{ ...css(st.footer), display: "flex", marginTop: "auto", paddingTop: "8pt" }}>
           <span>{footerText(doc)}</span>

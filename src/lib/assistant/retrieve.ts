@@ -28,7 +28,16 @@ import { formatInt, formatMoney, formatPct } from "@/lib/format"
 import { presetRange, PRESETS, type Preset } from "@/lib/period"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import type { MisEngine, RLead, RStage } from "@/lib/reporting/engine"
-import { dashboard, funnel, hrServicePerformance, incomeSummary, monthly, nonConversion, sourcePerformance, weekly } from "@/lib/reporting/reports"
+import {
+  dashboard,
+  funnel,
+  hrServicePerformance,
+  incomeSummary,
+  monthly,
+  nonConversion,
+  sourcePerformance,
+  weekly,
+} from "@/lib/reporting/reports"
 import { links } from "./links"
 import type { AssistantLink, Plan, RecordCard } from "./schema"
 
@@ -91,8 +100,16 @@ const TONE = { won: "success", lost: "destructive", on_hold: "warning", open: "o
 function leadFields(l: RLead): RecordCard["fields"] {
   const f: [string, unknown][] = [
     ["Enquiry date", formatDate(l.enquiryDate)],
-    ["Source", l.sourceName && l.sourceName !== PLATFORM_LABEL[l.platform] ? `${PLATFORM_LABEL[l.platform]} · ${l.sourceName}` : PLATFORM_LABEL[l.platform]],
-    [l.type === "candidate" ? "Job role" : l.type === "employer" ? "Positions" : "Service", l.type === "candidate" ? l.jobRole : l.type === "employer" ? l.positionsRequired : l.serviceType],
+    [
+      "Source",
+      l.sourceName && l.sourceName !== PLATFORM_LABEL[l.platform]
+        ? `${PLATFORM_LABEL[l.platform]} · ${l.sourceName}`
+        : PLATFORM_LABEL[l.platform],
+    ],
+    [
+      l.type === "candidate" ? "Job role" : l.type === "employer" ? "Positions" : "Service",
+      l.type === "candidate" ? l.jobRole : l.type === "employer" ? l.positionsRequired : l.serviceType,
+    ],
     ["Location", l.location],
     ["Assigned to", l.assignedTo],
   ]
@@ -120,7 +137,8 @@ function leadFact(m: MisEngine, l: RLead) {
     name: clean(l.name),
     crmId: l.externalId ? clean(l.externalId, 40) : undefined,
     enquiryDate: l.enquiryDate,
-    source: PLATFORM_LABEL[l.platform] + (l.sourceName && l.sourceName !== PLATFORM_LABEL[l.platform] ? ` (${clean(l.sourceName, 60)})` : ""),
+    source:
+      PLATFORM_LABEL[l.platform] + (l.sourceName && l.sourceName !== PLATFORM_LABEL[l.platform] ? ` (${clean(l.sourceName, 60)})` : ""),
     currentStage: st ? clean(st.label, 60) : undefined,
     jobRole: has(l.jobRole) ? clean(l.jobRole, 80) : undefined,
     positionsRequired: l.positionsRequired ?? undefined,
@@ -139,7 +157,13 @@ function escapeLike(v: string) {
 // ───────────────────────────── find (name / CRM ID search)
 async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
   const search = clean(plan.search ?? "", 100)
-  if (!search) return { facts: { note: "No name or ID was given to search for." }, records: [], links: [], summary: "Please tell me the name or CRM ID you are looking for." }
+  if (!search)
+    return {
+      facts: { note: "No name or ID was given to search for." },
+      records: [],
+      links: [],
+      summary: "Please tell me the name or CRM ID you are looking for.",
+    }
   const typeFilter = plan.leadType ? inArray(s.leads.leadType, [plan.leadType]) : undefined
   const matchAll = (term: string): SQL => {
     const p = `%${escapeLike(term)}%`
@@ -176,8 +200,28 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
   const shown = matches.slice(0, MAX_RECORDS)
   // Full details (and stage history) only when the answer is about a few specific records.
   const detailed = shown.length <= 3 ? shown : []
-  const full = detailed.length ? await db.select().from(s.leads).where(inArray(s.leads.id, detailed.map((l) => l.id))) : []
-  const hr = detailed.length ? await db.select().from(s.hrServiceLeads).where(inArray(s.hrServiceLeads.leadId, detailed.map((l) => l.id))) : []
+  const full = detailed.length
+    ? await db
+        .select()
+        .from(s.leads)
+        .where(
+          inArray(
+            s.leads.id,
+            detailed.map((l) => l.id),
+          ),
+        )
+    : []
+  const hr = detailed.length
+    ? await db
+        .select()
+        .from(s.hrServiceLeads)
+        .where(
+          inArray(
+            s.hrServiceLeads.leadId,
+            detailed.map((l) => l.id),
+          ),
+        )
+    : []
   const facts = shown.map((l) => {
     const base: Record<string, unknown> = leadFact(m, l)
     const row = full.find((r) => r.id === l.id)
@@ -196,10 +240,15 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
         proposalDate: h?.proposalDate,
         agreementDate: h?.agreementDate,
         conversionStatus: h?.conversionStatus,
-        milestoneDates: Object.fromEntries(Object.entries(row.milestoneDates ?? {}).slice(0, 12).map(([k, v]) => [clean(k, 40), clean(v, 20)])),
+        milestoneDates: Object.fromEntries(
+          Object.entries(row.milestoneDates ?? {})
+            .slice(0, 12)
+            .map(([k, v]) => [clean(k, 40), clean(v, 20)]),
+        ),
       }
       if (plan.contact) Object.assign(extra, { phone: row.phone, email: row.email })
-      for (const [k, v] of Object.entries(extra)) if (has(v) && !(typeof v === "object" && !Object.keys(v as object).length)) base[k] = typeof v === "string" ? clean(v) : v
+      for (const [k, v] of Object.entries(extra))
+        if (has(v) && !(typeof v === "object" && !Object.keys(v as object).length)) base[k] = typeof v === "string" ? clean(v) : v
       base.stageHistory = (m.datedEvents.get(l.id) ?? []).map((e) => ({
         stage: clean(e.stage.label, 60),
         date: e.date,
@@ -210,7 +259,12 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
   })
   const total = matches.length > MAX_RECORDS ? `more than ${MAX_RECORDS}` : matches.length
   return {
-    facts: { search, matchCount: total, matches: facts, note: shown.length > 1 ? "Several records match. They are separate records – never merge them." : undefined },
+    facts: {
+      search,
+      matchCount: total,
+      matches: facts,
+      note: shown.length > 1 ? "Several records match. They are separate records – never merge them." : undefined,
+    },
     records: shown.map((l) => leadCard(m, l)),
     links: [],
     total: matches.length,
@@ -262,7 +316,12 @@ function list(m: MisEngine, plan: Plan): Retrieval {
   const linkPeriod = period ? { preset: period.preset, range: period.range } : null
   return {
     facts: {
-      filters: { leadType: types.map((t) => LEAD_TYPE_LABEL[t]), source: platform ? PLATFORM_LABEL[platform] : "any", stage: stages.map((x) => x.label), period: period?.label ?? "all time" },
+      filters: {
+        leadType: types.map((t) => LEAD_TYPE_LABEL[t]),
+        source: platform ? PLATFORM_LABEL[platform] : "any",
+        stage: stages.map((x) => x.label),
+        period: period?.label ?? "all time",
+      },
       basis,
       total: leads.length,
       bySource,
@@ -273,7 +332,9 @@ function list(m: MisEngine, plan: Plan): Retrieval {
     records: shown.map((l) => leadCard(m, l)),
     links: types.map((t) => ({ label: `Open ${LEAD_TYPE_LABEL[t]} leads`, href: links.leadModule(t, linkPeriod) })),
     total: leads.length,
-    summary: leads.length ? `${formatInt(leads.length)} matching ${leads.length === 1 ? "lead" : "leads"}. ${basis}` : "I couldn't find a matching record in the available MIS data.",
+    summary: leads.length
+      ? `${formatInt(leads.length)} matching ${leads.length === 1 ? "lead" : "leads"}. ${basis}`
+      : "I couldn't find a matching record in the available MIS data.",
   }
 }
 
@@ -287,7 +348,14 @@ function pipeline(m: MisEngine, plan: Plan): Retrieval {
     return {
       type: LEAD_TYPE_LABEL[t],
       enquiries: f.enquiries,
-      stagesReached: f.rows.map((r) => ({ stage: r.label, total: r.total, google: r.google, meta: r.meta, other: r.other, pctOfEnquiries: formatPct(r.pctOfEnquiries) })),
+      stagesReached: f.rows.map((r) => ({
+        stage: r.label,
+        total: r.total,
+        google: r.google,
+        meta: r.meta,
+        other: r.other,
+        pctOfEnquiries: formatPct(r.pctOfEnquiries),
+      })),
       lost: f.lost,
       openNow: f.open,
       finalStage: won ? won.label : undefined,
@@ -298,7 +366,12 @@ function pipeline(m: MisEngine, plan: Plan): Retrieval {
     .filter((st) => st.rank)
     .map((st) => {
       const reached = m.reached(period.range, st, { platform: plan.platform ?? null })
-      return { type: LEAD_TYPE_LABEL[st.leadType], stage: st.label, total: reached.length, ...Object.fromEntries(PLATFORMS.map((p) => [PLATFORM_LABEL[p], reached.filter((l) => l.platform === p).length])) }
+      return {
+        type: LEAD_TYPE_LABEL[st.leadType],
+        stage: st.label,
+        total: reached.length,
+        ...Object.fromEntries(PLATFORMS.map((p) => [PLATFORM_LABEL[p], reached.filter((l) => l.platform === p).length])),
+      }
     })
   const lp = { preset: period.preset, range: period.range }
   return {
@@ -310,7 +383,10 @@ function pipeline(m: MisEngine, plan: Plan): Retrieval {
       rule: "A stage counts in the period in which the lead first reached it (or a later stage). Enquiries are counted by enquiry date.",
     },
     records: [],
-    links: [...types.map((t) => ({ label: `Open ${LEAD_TYPE_LABEL[t]} report`, href: links.leadModule(t, lp) })), { label: "Open dashboard", href: links.dashboard(lp) }].slice(0, 4),
+    links: [
+      ...types.map((t) => ({ label: `Open ${LEAD_TYPE_LABEL[t]} report`, href: links.leadModule(t, lp) })),
+      { label: "Open dashboard", href: links.dashboard(lp) },
+    ].slice(0, 4),
     summary: highlight.length
       ? highlight.map((h) => `${h.type}: ${formatInt(h.total)} reached ${h.stage} in ${period.label}.`).join(" ")
       : funnels.map((f) => `${f.type}: ${formatInt(f.enquiries.total)} enquiries in ${period.label}.`).join(" "),
@@ -340,10 +416,20 @@ function income(m: MisEngine, plan: Plan): Retrieval {
       achievement: formatPct(c.achievement),
       byIncomeType: c.byType
         .filter((t) => !types || types.includes(t.type))
-        .map((t) => ({ type: t.label, collected: formatMoney(t.collected, c.currency), invoiced: formatMoney(t.invoiced, c.currency), target: t.target ? formatMoney(t.target, c.currency) : "—", achievement: formatPct(t.achievement) })),
+        .map((t) => ({
+          type: t.label,
+          collected: formatMoney(t.collected, c.currency),
+          invoiced: formatMoney(t.invoiced, c.currency),
+          target: t.target ? formatMoney(t.target, c.currency) : "—",
+          achievement: formatPct(t.achievement),
+        })),
     }))
   const entries = m.income
-    .filter((i) => (!types || types.includes(i.type)) && (inRange(i.incomeDate, r) || inRange(i.invoiceDate, r) || m.paymentsOf(i.id).some((p) => inRange(p.date, r))))
+    .filter(
+      (i) =>
+        (!types || types.includes(i.type)) &&
+        (inRange(i.incomeDate, r) || inRange(i.invoiceDate, r) || m.paymentsOf(i.id).some((p) => inRange(p.date, r))),
+    )
     .sort((a, b) => (a.incomeDate < b.incomeDate ? 1 : -1))
   const lp = { preset: period.preset, range: period.range }
   const records: RecordCard[] = entries.slice(0, 5).map((i) => {
@@ -355,13 +441,29 @@ function income(m: MisEngine, plan: Plan): Retrieval {
       id: i.id,
       title: clean(i.externalId ?? i.id.slice(0, 8), 60),
       subtitle: INCOME_TYPE_LABEL[i.type],
-      status: { label: INCOME_STATUS_LABEL[i.status], tone: i.status === "paid" ? "success" : i.status === "cancelled" ? "destructive" : i.status === "partly_paid" ? "warning" : "outline" },
+      status: {
+        label: INCOME_STATUS_LABEL[i.status],
+        tone:
+          i.status === "paid" ? "success" : i.status === "cancelled" ? "destructive" : i.status === "partly_paid" ? "warning" : "outline",
+      },
       fields: [
         { label: "Amount", value: formatMoney(i.amount, i.currency) },
         { label: "Income date", value: formatDate(i.incomeDate) },
         ...(i.invoiceDate ? [{ label: "Invoice date", value: formatDate(i.invoiceDate) }] : []),
         { label: "Collected", value: formatMoney(paid, i.currency) },
-        ...(pays.length ? [{ label: "Last payment", value: formatDate(pays.map((p) => p.date).sort().at(-1)) }] : []),
+        ...(pays.length
+          ? [
+              {
+                label: "Last payment",
+                value: formatDate(
+                  pays
+                    .map((p) => p.date)
+                    .sort()
+                    .at(-1),
+                ),
+              },
+            ]
+          : []),
         ...(lead ? [{ label: "Related to", value: clean(lead.name, 80) }] : []),
       ],
       link: { label: "Open in Income and targets", href: links.income(lp) },
@@ -385,15 +487,24 @@ function income(m: MisEngine, plan: Plan): Retrieval {
 
 function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
   const ws = m.settings.weekStartDay
-  const w =
-    plan.from ? resolveWeek(plan.from, m.today, ws) : plan.period === "this_week" ? { range: weekRange(m.today, ws) } : resolveWeek(undefined, m.today, ws)
+  const w = plan.from
+    ? resolveWeek(plan.from, m.today, ws)
+    : plan.period === "this_week"
+      ? { range: weekRange(m.today, ws) }
+      : resolveWeek(undefined, m.today, ws)
   const rep = weekly(m, w.range)
   return {
     facts: {
       week: formatRangeShort(w.range),
       sections: rep.sections.map((sec) => ({
         title: sec.title,
-        rows: sec.rows.map((r) => ({ label: r.label, total: r.fmt === "pct" ? formatPct(r.total) : r.total, google: r.google, meta: r.meta, other: r.other })),
+        rows: sec.rows.map((r) => ({
+          label: r.label,
+          total: r.fmt === "pct" ? formatPct(r.total) : r.total,
+          google: r.google,
+          meta: r.meta,
+          other: r.other,
+        })),
       })),
       hrServices: rep.services,
       nonConversion: rep.nonConversion.slice(0, 8),
@@ -406,10 +517,24 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
 }
 
 function monthlyReport(m: MisEngine, plan: Plan): Retrieval {
-  const month: ISODate = plan.from ? monthStart(plan.from) : plan.period === "this_month" ? monthStart(m.today) : resolveMonth(undefined, m.today).month
+  const month: ISODate = plan.from
+    ? monthStart(plan.from)
+    : plan.period === "this_month"
+      ? monthStart(m.today)
+      : resolveMonth(undefined, m.today).month
   const rep = monthly(m, month)
   const rows = rep.rows.slice(0, 90).map((r) =>
-    r.header ? { section: r.label } : { label: r.label, current: r.current, previous: r.previous, changePct: formatPct(r.changePct), qtd: r.qtd ?? undefined, ytd: r.ytd ?? undefined, note: r.note }
+    r.header
+      ? { section: r.label }
+      : {
+          label: r.label,
+          current: r.current,
+          previous: r.previous,
+          changePct: formatPct(r.changePct),
+          qtd: r.qtd ?? undefined,
+          ytd: r.ytd ?? undefined,
+          note: r.note,
+        },
   )
   return {
     facts: { month: month.slice(0, 7), rows, basis: rep.basis },
@@ -442,7 +567,10 @@ function hrServices(m: MisEngine, plan: Plan): Retrieval {
     facts: {
       period: period.label,
       services: hrServicePerformance(m, r).map((x) => ({ ...x, conversionRate: formatPct(x.conversionRate) })),
-      bySource: PLATFORMS.map((p) => ({ source: PLATFORM_LABEL[p], enquiries: m.enquiries(r, { type: "hr_service", platform: p }).length })),
+      bySource: PLATFORMS.map((p) => ({
+        source: PLATFORM_LABEL[p],
+        enquiries: m.enquiries(r, { type: "hr_service", platform: p }).length,
+      })),
       nonConversionReasons: nonConversion(m, r, "hr_service").slice(0, 8),
       followUpsDue: m.followUpsDue(r, { type: "hr_service" }).length,
       followUpsOverdue: m.followUpsOverdue(r, { type: "hr_service" }).length,
@@ -461,7 +589,12 @@ function overview(m: MisEngine, plan: Plan): Retrieval {
     facts: {
       period: period.label,
       kpis: Object.fromEntries(Object.entries(d.kpis).map(([k, v]) => [k, { value: v.value, previousPeriod: v.previous }])),
-      income: d.money.map((x) => ({ currency: x.currency, collected: formatMoney(x.collected, x.currency), target: x.target ? formatMoney(x.target, x.currency) : "no target", achievement: formatPct(x.achievement) })),
+      income: d.money.map((x) => ({
+        currency: x.currency,
+        collected: formatMoney(x.collected, x.currency),
+        target: x.target ? formatMoney(x.target, x.currency) : "no target",
+        achievement: formatPct(x.achievement),
+      })),
       hasData: d.hasData,
     },
     records: [],

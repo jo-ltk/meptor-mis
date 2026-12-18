@@ -12,7 +12,13 @@ import { cn } from "@/lib/utils"
 export function HeroMenuButton({ className }: { className?: string }) {
   const { toggleSidebar } = useSidebar()
   return (
-    <Button variant="outline" size="icon-sm" className={cn("shrink-0 lg:hidden", className)} onClick={toggleSidebar} aria-label="Open navigation">
+    <Button
+      variant="outline"
+      size="icon-sm"
+      className={cn("shrink-0 lg:hidden", className)}
+      onClick={toggleSidebar}
+      aria-label="Open navigation"
+    >
       <MenuIcon />
     </Button>
   )

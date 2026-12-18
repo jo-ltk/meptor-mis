@@ -17,10 +17,21 @@ export class AssetRejectedError extends Error {
 }
 
 export function sniffImage(d: Uint8Array): ImageType | null {
-  if (d.length >= 8 && d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47 && d[4] === 0x0d && d[5] === 0x0a && d[6] === 0x1a && d[7] === 0x0a) return "png"
+  if (
+    d.length >= 8 &&
+    d[0] === 0x89 &&
+    d[1] === 0x50 &&
+    d[2] === 0x4e &&
+    d[3] === 0x47 &&
+    d[4] === 0x0d &&
+    d[5] === 0x0a &&
+    d[6] === 0x1a &&
+    d[7] === 0x0a
+  )
+    return "png"
   if (d.length >= 3 && d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff) return "jpg"
   if (d.length >= 12 && String.fromCharCode(...d.slice(0, 4)) === "RIFF" && String.fromCharCode(...d.slice(8, 12)) === "WEBP") return "webp"
-  if (d.length >= 6 && d[0] === 0 && d[1] === 0 && d[2] === 1 && d[3] === 0 && d[4] > 0) return "ico"
+  if (d.length >= 6 && d[0] === 0 && d[1] === 0 && d[2] === 1 && d[3] === 0 && (d[4] ?? 0) > 0) return "ico"
   return null
 }
 

@@ -6,7 +6,7 @@ import { sanitizeSentryEvent } from "./lib/sentry-sanitize"
 Sentry.init({
   dsn: SENTRY_DSN,
   tracesSampleRate: process.env.NODE_ENV === "development" ? 1.0 : 0.1,
- beforeSend(event) {
+  beforeSend(event) {
     return sanitizeSentryEvent(event)
   },
 })

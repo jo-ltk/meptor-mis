@@ -5,7 +5,17 @@ import { cn } from "@/lib/utils"
 export type StatusTone = "success" | "warning" | "destructive" | "neutral"
 
 /** Status = soft fill + coloured text + 6px dot + a word. Never colour alone. */
-export function StatusBadge({ tone, children, busy, className }: { tone: StatusTone; children: React.ReactNode; busy?: boolean; className?: string }) {
+export function StatusBadge({
+  tone,
+  children,
+  busy,
+  className,
+}: {
+  tone: StatusTone
+  children: React.ReactNode
+  busy?: boolean
+  className?: string
+}) {
   return (
     <Badge variant={tone} className={className}>
       {busy ? <Spinner className="size-3" aria-hidden /> : <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full bg-current")} />}

@@ -6,8 +6,16 @@ import { brandingToInput } from "@/lib/branding/model"
 import { readBranding, saveBranding } from "@/lib/branding/service"
 import { setSetting } from "@/lib/settings"
 import {
-  companyInputSchema, isTimeZone, LAST_STEP, normaliseCompany, normaliseOnboarding, stepInputSchema, DEFAULT_COMPANY,
-  type CompanyInput, type CompanyProfile, type OnboardingState,
+  companyInputSchema,
+  isTimeZone,
+  LAST_STEP,
+  normaliseCompany,
+  normaliseOnboarding,
+  stepInputSchema,
+  DEFAULT_COMPANY,
+  type CompanyInput,
+  type CompanyProfile,
+  type OnboardingState,
 } from "./model"
 
 /** A rule of the onboarding flow was broken (already complete, not started, steps out of order). Plain-English message. */
@@ -33,7 +41,11 @@ export async function readOnboarding(db: DbOrTx, organisationId: string): Promis
 
 /** The whole saved company step: profile row + branding identity + time zone. Defaults fill whatever is missing. */
 export async function readCompany(db: DbOrTx, organisationId: string, fallbackName = ""): Promise<CompanyInput> {
-  const [profile, branding, tz] = await Promise.all([readRow(db, organisationId, "company"), readBranding(db, organisationId), readRow(db, organisationId, "timeZone")])
+  const [profile, branding, tz] = await Promise.all([
+    readRow(db, organisationId, "company"),
+    readBranding(db, organisationId),
+    readRow(db, organisationId, "timeZone"),
+  ])
   const p: CompanyProfile = profile ? normaliseCompany(profile) : DEFAULT_COMPANY
   return {
     companyName: branding.identity.companyName || fallbackName,
@@ -74,9 +86,18 @@ export async function saveCompanyStep(db: DbOrTx, p: Who & { input: unknown }) {
   const { after: branding } = await saveBranding(db, {
     organisationId: p.organisationId,
     userId: p.userId,
-    input: { ...brandingToInput(before), identity: { ...before.identity, companyName: input.companyName, contactEmail: input.contactEmail, website: input.website } },
+    input: {
+      ...brandingToInput(before),
+      identity: { ...before.identity, companyName: input.companyName, contactEmail: input.contactEmail, website: input.website },
+    },
   })
-  const profile: CompanyProfile = { businessType: input.businessType, industry: input.industry, phone: input.phone, address: input.address, country: input.country }
+  const profile: CompanyProfile = {
+    businessType: input.businessType,
+    industry: input.industry,
+    phone: input.phone,
+    address: input.address,
+    country: input.country,
+  }
   await setSetting("company", profile, p.userId, db, p.organisationId)
   await setSetting("timeZone", input.timeZone, p.userId, db, p.organisationId)
   await raiseStep(db, p, state, 2)

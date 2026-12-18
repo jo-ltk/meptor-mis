@@ -33,7 +33,12 @@ export async function suggestBrandingFromLogoAction(form: FormData): Promise<Act
       .filter((c): c is string => !!c)
       .slice(0, 4)
     const image = `data:${IMAGE_MIME[type]};base64,${Buffer.from(bytes).toString("base64")}`
-    const { text } = await complete(logoMessages(image, company, measured), { maxTokens: 350, temperature: 0.4, timeoutMs: 25_000, models: visionModels() })
+    const { text } = await complete(logoMessages(image, company, measured), {
+      maxTokens: 350,
+      temperature: 0.4,
+      timeoutMs: 25_000,
+      models: visionModels(),
+    })
     return { ok: true, data: parseLogoSuggestion(text) }
   } catch (e) {
     if (e instanceof AssetRejectedError) return { ok: false, error: e.message }

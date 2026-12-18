@@ -17,7 +17,16 @@ import {
   type ISODate,
   type Range,
 } from "@/lib/dates"
-import { INCOME_TYPE_LABEL, LEAD_TYPE_LABEL, LEAD_TYPES, PLATFORMS, PLATFORM_LABEL, type IncomeType, type LeadType, type Platform } from "@/lib/domain"
+import {
+  INCOME_TYPE_LABEL,
+  LEAD_TYPE_LABEL,
+  LEAD_TYPES,
+  PLATFORMS,
+  PLATFORM_LABEL,
+  type IncomeType,
+  type LeadType,
+  type Platform,
+} from "@/lib/domain"
 import { MisEngine, pct, type RLead, type RStage } from "./engine"
 
 export type Fmt = "int" | "money" | "pct" | "text"
@@ -125,7 +134,11 @@ export function dashboardSummary(m: MisEngine, r: Range) {
     return { currency: cur, collected, target, achievement: pct(collected, target), outstanding: m.outstanding(m.refDate(r), null, cur) }
   })
   const moneyPrev = m.currencies().map((cur) => ({ currency: cur, collected: m.collected(prev, null, cur) }))
-  const platformTotals = PLATFORMS.map((pl) => ({ platform: pl, label: PLATFORM_LABEL[pl], enquiries: m.enquiries(r, { platform: pl }).length }))
+  const platformTotals = PLATFORMS.map((pl) => ({
+    platform: pl,
+    label: PLATFORM_LABEL[pl],
+    enquiries: m.enquiries(r, { platform: pl }).length,
+  }))
   return {
     range: r,
     previous: prev,
@@ -292,12 +305,21 @@ export function sourcePerformance(m: MisEngine, r: Range) {
         converted: conv,
         conversionRate: pct(conv, enq),
       }
-    })
+    }),
   )
 }
 
 // ───────────────────────────── Weekly MIS
-export type PlatformRow = { label: string; google?: number | null; meta?: number | null; other?: number | null; total: number | null; fmt: Fmt; indent?: number; note?: string }
+export type PlatformRow = {
+  label: string
+  google?: number | null
+  meta?: number | null
+  other?: number | null
+  total: number | null
+  fmt: Fmt
+  indent?: number
+  note?: string
+}
 export type ReportSection = { id: string; title: string; kind: "platform" | "plain"; rows: PlatformRow[]; note?: string }
 
 export function weekly(m: MisEngine, r: Range) {
@@ -309,10 +331,17 @@ export function weekly(m: MisEngine, r: Range) {
     total: fn(null),
   })
 
-  const titles: Record<LeadType, string> = { candidate: "A. Candidate Leads", employer: "B. Employer Leads", hr_service: "C. Other HR Services" }
+  const titles: Record<LeadType, string> = {
+    candidate: "A. Candidate Leads",
+    employer: "B. Employer Leads",
+    hr_service: "C. Other HR Services",
+  }
   for (const t of LEAD_TYPES) {
-    const rows: PlatformRow[] = [{ label: "Total enquiries", fmt: "int", ...byPlatform((p) => m.enquiries(r, { type: t, platform: p }).length) }]
-    for (const s of m.reportStages(t)) rows.push({ label: s.reportLabel!, fmt: "int", indent: 1, ...byPlatform((p) => m.reached(r, s, { platform: p }).length) })
+    const rows: PlatformRow[] = [
+      { label: "Total enquiries", fmt: "int", ...byPlatform((p) => m.enquiries(r, { type: t, platform: p }).length) },
+    ]
+    for (const s of m.reportStages(t))
+      rows.push({ label: s.reportLabel!, fmt: "int", indent: 1, ...byPlatform((p) => m.reached(r, s, { platform: p }).length) })
     if (t === "employer") {
       rows.push({
         label: "Positions required (enquiries in period)",
@@ -321,8 +350,18 @@ export function weekly(m: MisEngine, r: Range) {
         ...byPlatform((p) => m.enquiries(r, { type: t, platform: p }).reduce((a, l) => a + (l.positionsRequired ?? 0), 0)),
       })
     }
-    rows.push({ label: "Lost / not converted", fmt: "int", indent: 1, ...byPlatform((p) => m.entered(r, ["lost"], { type: t, platform: p }).length) })
-    rows.push({ label: "Open pipeline (latest data)", fmt: "int", indent: 1, ...byPlatform((p) => m.openLeads({ type: t, platform: p }).length) })
+    rows.push({
+      label: "Lost / not converted",
+      fmt: "int",
+      indent: 1,
+      ...byPlatform((p) => m.entered(r, ["lost"], { type: t, platform: p }).length),
+    })
+    rows.push({
+      label: "Open pipeline (latest data)",
+      fmt: "int",
+      indent: 1,
+      ...byPlatform((p) => m.openLeads({ type: t, platform: p }).length),
+    })
     const b = m.dataBasis(r, t)
     sections.push({ id: t, title: titles[t], kind: "platform", rows, note: basisNote(b) })
   }
@@ -344,7 +383,8 @@ export function weekly(m: MisEngine, r: Range) {
   const ms = monthRange(r.to)
   const mtd: Range = { from: ms.from, to: r.to }
   for (const cur of m.currencies()) {
-    for (const t of INCOME_TYPES) income.push({ label: `${INCOME_TYPE_LABEL[t]} – collected (${cur})`, total: m.collected(r, t, cur), fmt: "money" })
+    for (const t of INCOME_TYPES)
+      income.push({ label: `${INCOME_TYPE_LABEL[t]} – collected (${cur})`, total: m.collected(r, t, cur), fmt: "money" })
     income.push({ label: `Outstanding invoices at period end (${cur})`, total: m.outstanding(m.refDate(r), null, cur), fmt: "money" })
     income.push({ label: `Proposed this period (${cur})`, total: m.byStatus("proposed", r, null, cur), fmt: "money", indent: 1 })
     income.push({ label: `Expected this period (${cur})`, total: m.byStatus("expected", r, null, cur), fmt: "money", indent: 1 })
@@ -376,7 +416,7 @@ export function weekly(m: MisEngine, r: Range) {
         LEAD_TYPES.reduce((a, t) => {
           const s = m.stagesOf(t).find((x) => x.key === "contacted")
           return a + (s ? m.reached(r, s, { platform: p }).length : 0)
-        }, 0)
+        }, 0),
       ),
     },
   ]
@@ -493,11 +533,17 @@ export function monthly(m: MisEngine, month: ISODate) {
   }
 
   head("2. Marketing lead performance")
-  for (const t of LEAD_TYPES) for (const p of PLATFORMS) add(`${LEAD_TYPE_LABEL[t]} enquiries – ${PLATFORM_LABEL[p]}`, (r) => m.enquiries(r, { type: t, platform: p }).length)
+  for (const t of LEAD_TYPES)
+    for (const p of PLATFORMS)
+      add(`${LEAD_TYPE_LABEL[t]} enquiries – ${PLATFORM_LABEL[p]}`, (r) => m.enquiries(r, { type: t, platform: p }).length)
   add("Conversions from Google", (r) => won(r, { platform: "google" }))
   add("Conversions from Meta", (r) => won(r, { platform: "meta" }))
 
-  const titles: Record<LeadType, string> = { candidate: "3. Candidate recruitment funnel", employer: "4. Employer recruitment funnel", hr_service: "5. Other HR services" }
+  const titles: Record<LeadType, string> = {
+    candidate: "3. Candidate recruitment funnel",
+    employer: "4. Employer recruitment funnel",
+    hr_service: "5. Other HR services",
+  }
   for (const t of LEAD_TYPES) {
     head(titles[t])
     add("Enquiries received", (r) => m.enquiries(r, { type: t }).length)
@@ -506,7 +552,14 @@ export function monthly(m: MisEngine, month: ISODate) {
     add("Open pipeline (latest data)", () => m.openLeads({ type: t }).length, "int", 1, true)
     if (t === "hr_service") {
       const won = m.wonStage("hr_service")
-      for (const st of [...new Set(m.leadsOf({ type: t }).map((l) => l.serviceType).filter(Boolean))].sort() as string[]) {
+      for (const st of [
+        ...new Set(
+          m
+            .leadsOf({ type: t })
+            .map((l) => l.serviceType)
+            .filter(Boolean),
+        ),
+      ].sort() as string[]) {
         const pred = (l: RLead) => l.serviceType === st
         add(`${st}: enquiries`, (r) => m.enquiries(r, { type: t, pred }).length, "int", 2)
         if (won) add(`${st}: converted`, (r) => m.reached(r, won, { pred }).length, "int", 2)
@@ -533,7 +586,8 @@ export function monthly(m: MisEngine, month: ISODate) {
   }
   head("8. Pending payments (outstanding at period end)")
   for (const c of m.currencies()) {
-    for (const t of INCOME_TYPES) add(`${INCOME_TYPE_LABEL[t]} outstanding (${c})`, (r) => m.outstanding(m.refDate(r), t, c), "money", 1, true)
+    for (const t of INCOME_TYPES)
+      add(`${INCOME_TYPE_LABEL[t]} outstanding (${c})`, (r) => m.outstanding(m.refDate(r), t, c), "money", 1, true)
     add(`Invoices with balance due (${c})`, (r) => m.pendingInvoices(m.refDate(r), null, c), "int", 1, true)
   }
   const comb = m.combined(Object.fromEntries(m.currencies().map((c) => [c, m.collected(cur, null, c)])), cur.to)
@@ -542,8 +596,9 @@ export function monthly(m: MisEngine, month: ISODate) {
   head("9. Non-conversion analysis")
   const reasons = nonConversion(m, y)
   for (const rs of reasons) {
-    add(`${LEAD_TYPE_LABEL[rs.type]}: ${rs.reason}`, (r) =>
-      m.entered(r, ["lost"], { type: rs.type, pred: (l) => (l.nonConversionReason || "(no reason given)") === rs.reason }).length
+    add(
+      `${LEAD_TYPE_LABEL[rs.type]}: ${rs.reason}`,
+      (r) => m.entered(r, ["lost"], { type: rs.type, pred: (l) => (l.nonConversionReason || "(no reason given)") === rs.reason }).length,
     )
   }
   if (!reasons.length) rows.push({ label: "No leads were lost in this financial year.", fmt: "text", indent: 1 })
@@ -573,7 +628,14 @@ export type MonthlyReport = ReturnType<typeof monthly>
 export function incomeSummary(m: MisEngine, r: Range, types?: readonly IncomeType[]) {
   const scoped = types && types.length ? [...types] : null
   const sum = (fn: (t: IncomeType | null) => number) => Math.round((scoped ? scoped.reduce((a, t) => a + fn(t), 0) : fn(null)) * 100) / 100
-  const currencies = m.currencies().filter((c) => !scoped || m.income.some((i) => scoped.includes(i.type) && i.currency === c) || m.targets.some((x) => x.currency === c && x.incomeType !== "all" && scoped.includes(x.incomeType)))
+  const currencies = m
+    .currencies()
+    .filter(
+      (c) =>
+        !scoped ||
+        m.income.some((i) => scoped.includes(i.type) && i.currency === c) ||
+        m.targets.some((x) => x.currency === c && x.incomeType !== "all" && scoped.includes(x.incomeType)),
+    )
   const byCurrency = currencies.map((c) => {
     const collected = sum((t) => m.collected(r, t, c))
     const target = sum((t) => m.target(r, t, c))

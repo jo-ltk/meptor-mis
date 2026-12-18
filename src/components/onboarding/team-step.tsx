@@ -194,8 +194,8 @@ export function TeamStepBody({
 
       {full ? (
         <p className="team-full" role="status">
-          All {max} users on your licence are in use, so you can&apos;t add more people right now. To add more, upgrade the licence later under Settings →
-          Licence. You can continue to the next step.
+          All {max} users on your licence are in use, so you can&apos;t add more people right now. To add more, upgrade the licence later
+          under Settings → Licence. You can continue to the next step.
         </p>
       ) : (
         <>

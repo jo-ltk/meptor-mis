@@ -35,22 +35,38 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
           </>
         }
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">Who imported, exported or changed what, and when. Newest first, a page at a time.</p>
+      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
+        Who imported, exported or changed what, and when. Newest first, a page at a time.
+      </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
-          <AuditTable
-            data={rows.map((r) => ({
-              id: r.id,
-              at: r.createdAt.toISOString(),
-              user: r.userEmail,
-              action: r.action,
-              entity: r.entity ? `${r.entity}${r.entityId ? ` ${r.entityId.slice(0, 8)}` : ""}` : null,
-              details: r.details ? JSON.stringify(r.details).slice(0, 400) : "",
-            }))}
-          />
+        <AuditTable
+          data={rows.map((r) => ({
+            id: r.id,
+            at: r.createdAt.toISOString(),
+            user: r.userEmail,
+            action: r.action,
+            entity: r.entity ? `${r.entity}${r.entityId ? ` ${r.entityId.slice(0, 8)}` : ""}` : null,
+            details: r.details ? JSON.stringify(r.details).slice(0, 400) : "",
+          }))}
+        />
       </div>
       <nav aria-label="Audit log pages" className="flex items-center justify-end gap-3 text-sm">
-        {prevCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/dashboard/admin/audit?cursor=${encodeURIComponent(prevCursor)}`}>Previous</Link>}
-        {nextCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/dashboard/admin/audit?cursor=${encodeURIComponent(nextCursor)}`}>Next</Link>}
+        {prevCursor && (
+          <Link
+            className="text-primary underline-offset-4 hover:underline"
+            href={`/dashboard/admin/audit?cursor=${encodeURIComponent(prevCursor)}`}
+          >
+            Previous
+          </Link>
+        )}
+        {nextCursor && (
+          <Link
+            className="text-primary underline-offset-4 hover:underline"
+            href={`/dashboard/admin/audit?cursor=${encodeURIComponent(nextCursor)}`}
+          >
+            Next
+          </Link>
+        )}
       </nav>
     </PageContainer>
   )

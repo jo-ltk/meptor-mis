@@ -16,10 +16,15 @@ export async function GET(req: Request) {
   await ensureDatabase()
   const found = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
     const b = await getBranding()
-    return { organisationId: requireCurrentOrgId(), key: kind === "logo" ? b.assets.logoKey : b.assets.faviconKey, type: kind === "logo" ? b.assets.logoType : b.assets.faviconType }
+    return {
+      organisationId: requireCurrentOrgId(),
+      key: kind === "logo" ? b.assets.logoKey : b.assets.faviconKey,
+      type: kind === "logo" ? b.assets.logoType : b.assets.faviconType,
+    }
   })
   // Defence in depth: the stored key must live under this organisation's own folder.
-  if (!found.key || !found.type || !found.key.startsWith(`branding/${found.organisationId}/`)) return new NextResponse(null, { status: 404 })
+  if (!found.key || !found.type || !found.key.startsWith(`branding/${found.organisationId}/`))
+    return new NextResponse(null, { status: 404 })
 
   let data: Uint8Array
   try {

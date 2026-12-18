@@ -37,12 +37,24 @@ describe("template cache", () => {
 
   it("a settings change gives a new ETag and a freshly built file containing the change", async () => {
     const before = await tpl.templateFor("org-a", input())
-    const after = await tpl.templateFor("org-a", input({ sources: [{ name: "Website", isActive: true }, { name: "Referral Partner", isActive: true }] }))
+    const after = await tpl.templateFor(
+      "org-a",
+      input({
+        sources: [
+          { name: "Website", isActive: true },
+          { name: "Referral Partner", isActive: true },
+        ],
+      }),
+    )
     expect(after.cached).toBe(false)
     expect(after.etag).not.toBe(before.etag)
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(after.body as unknown as ArrayBuffer)
-    const sources = wb.getWorksheet("Instructions")!.getSheetValues().flat().filter((v) => typeof v === "string" && v.includes("Referral Partner"))
+    const sources = wb
+      .getWorksheet("Instructions")!
+      .getSheetValues()
+      .flat()
+      .filter((v) => typeof v === "string" && v.includes("Referral Partner"))
     expect(sources.length).toBeGreaterThan(0)
     // Back to the old settings: same ETag as before (content-addressed), rebuilt because the old version was dropped.
     const again = await tpl.templateFor("org-a", input())
@@ -53,6 +65,8 @@ describe("template cache", () => {
     const base = tpl.templateHash(input())
     expect(tpl.templateHash(input({ currencies: ["INR", "USD"] }))).not.toBe(base)
     expect(tpl.templateHash(input({ lookups: { service_types: ["Payroll"] } }))).not.toBe(base)
-    expect(tpl.templateHash(input({ stages: [{ leadType: "candidate", label: "New Enquiry", rank: 1, category: "open", isActive: false }] }))).not.toBe(base)
+    expect(
+      tpl.templateHash(input({ stages: [{ leadType: "candidate", label: "New Enquiry", rank: 1, category: "open", isActive: false }] })),
+    ).not.toBe(base)
   })
 })

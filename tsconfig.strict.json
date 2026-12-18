@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    "incremental": false
+  },
+  "include": ["next-env.d.ts", "src/lib/recruitment/**/*.ts", "src/lib/billing/**/*.ts", "src/lib/two-factor-enrolment.ts"],
+  "exclude": ["node_modules"]
+}

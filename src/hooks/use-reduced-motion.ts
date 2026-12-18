@@ -13,6 +13,6 @@ export function useReducedMotion() {
   return React.useSyncExternalStore(
     subscribe,
     () => window.matchMedia(QUERY).matches,
-    () => false
+    () => false,
   )
 }

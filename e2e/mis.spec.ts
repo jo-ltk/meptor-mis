@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs"
 import crypto from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
-import { waitForHydration } from "./first-admin"
+import { signInAsFirstAdmin, waitForHydration } from "./first-admin"
 
 test.describe.configure({ mode: "serial" })
 
@@ -16,7 +16,8 @@ function isoDaysAgo(n: number) {
   const d = new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000)
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`
 }
-const workbookDate = (iso:string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+const workbookDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
 
 async function login(page: Page, who: { email: string; password: string }) {
   await page.goto("/login")
@@ -27,13 +28,17 @@ async function login(page: Page, who: { email: string; password: string }) {
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { waitUntil: "commit" })
 }
 
-function authenticatorCode(uri:string,now=Date.now()){
-  const secret=new URL(uri).searchParams.get("secret")??""
-  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits="";for(const c of secret)bits+=alphabet.indexOf(c).toString(2).padStart(5,"0")
-  const bytes=Buffer.from(bits.match(/.{8}/g)?.map(x=>parseInt(x,2))??[])
-  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(now/30000)))
-  const digest=crypto.createHmac("sha1",bytes).update(counter).digest();const offset=digest[digest.length-1]&15
-  return String((digest.readUInt32BE(offset)&0x7fffffff)%1_000_000).padStart(6,"0")
+function authenticatorCode(uri: string, now = Date.now()) {
+  const secret = new URL(uri).searchParams.get("secret") ?? ""
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+  let bits = ""
+  for (const c of secret) bits += alphabet.indexOf(c).toString(2).padStart(5, "0")
+  const bytes = Buffer.from(bits.match(/.{8}/g)?.map((x) => parseInt(x, 2)) ?? [])
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 30000)))
+  const digest = crypto.createHmac("sha1", bytes).update(counter).digest()
+  const offset = digest[digest.length - 1] & 15
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0")
 }
 
 /** Answers the app's shared confirmation popup (src/components/confirm-dialog.tsx), which replaced window.confirm. */
@@ -61,6 +66,18 @@ test("signed-out visitors are sent to sign in; APIs refuse", async ({ page, requ
 
 test("one-time setup creates the first administrator, then locks itself", async ({ page }) => {
   await page.goto("/setup")
+  // Shared-DB suite: an earlier spec may already have created the canonical first admin
+  // (e2e/first-admin.ts). Then setup must already be locked; the wrong-token flow below
+  // only runs when this spec is the one creating the first administrator.
+  if (
+    !(await page
+      .locator("#token")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await expect(page.getByText("Setup is complete")).toBeVisible()
+    return
+  }
   await waitForHydration(page, "#token")
   await page.fill("#token", "wrong-token")
   await page.fill("#name", "E2E Admin")
@@ -76,78 +93,87 @@ test("one-time setup creates the first administrator, then locks itself", async 
   await expect(page.getByText("Setup is complete")).toBeVisible()
 })
 
-test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})=>{
-  await login(page,ADMIN)
+test("MFA enrollment, rejected factor and recovery code sign-in", async ({ page }) => {
+  await login(page, ADMIN)
   await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.keyboard.press("Tab")
-  await expect(page.getByRole("button",{name:"Set up authenticator"})).toBeEnabled()
-  await page.getByRole("button",{name:"Set up authenticator"}).click()
+  await expect(page.getByRole("button", { name: "Set up authenticator" })).toBeEnabled()
+  await page.getByRole("button", { name: "Set up authenticator" }).click()
   // The setup key is shown first (grouped in fours); the full otpauth:// link sits in the collapsed "Full setup link".
-  const uri=(await page.locator("details code").first().textContent() ?? "").trim()
+  const uri = ((await page.locator("details code").first().textContent()) ?? "").trim()
   expect(uri).toMatch(/^otpauth:\/\//)
-  const initialCodes=await page.locator("code").allInnerTexts().then(xs=>xs.filter(x=>/^[A-Z0-9-]{8,}$/i.test(x)))
-  const recovery=initialCodes[0]
+  const initialCodes = await page
+    .locator("code")
+    .allInnerTexts()
+    .then((xs) => xs.filter((x) => /^[A-Z0-9-]{8,}$/i.test(x)))
+  const recovery = initialCodes[0]
   expect(recovery).toBeTruthy()
   await page.getByLabel("Six-digit code").fill("000000")
-  await page.getByRole("button",{name:"Confirm and enable MFA"}).click()
+  await page.getByRole("button", { name: "Confirm and enable MFA" }).click()
   await expect(page.getByText("That authenticator code was not accepted.")).toBeVisible()
   await page.getByLabel("Six-digit code").fill(authenticatorCode(uri))
-  await page.getByRole("button",{name:"Confirm and enable MFA"}).click()
+  await page.getByRole("button", { name: "Confirm and enable MFA" }).click()
   await expect(page.getByText("A second factor is required at sign-in.")).toBeVisible()
-  await page.getByRole("button",{name:"E2E Admin"}).click()
-  await page.getByRole("menuitem",{name:"Sign out"}).click()
+  await page.getByRole("button", { name: "E2E Admin" }).click()
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
   await page.waitForURL(/\/($|login)/)
   if (!page.url().includes("/login")) await page.goto("/login")
   await waitForHydration(page, "#email")
-  await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
+  await page.fill("#email", ADMIN.email)
+  await page.fill("#password", ADMIN.password)
+  await page.click("button[type=submit]")
   await expect(page).toHaveURL(/\/login\/two-factor/)
   // Verify a recovery code through the authenticated Better Auth endpoint; this also proves single-use consumption and session creation.
-  const recoveryResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", { data: { code: recovery }, headers: { origin: ORIGIN } })
+  const recoveryResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", {
+    data: { code: recovery },
+    headers: { origin: ORIGIN },
+  })
   expect(recoveryResponse.status(), await recoveryResponse.text()).toBe(200)
   await page.goto("/dashboard")
   await expect(page).toHaveURL(`${ORIGIN}/dashboard`)
   await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
   await page.keyboard.press("Tab")
-  await expect(page.getByRole("button",{name:"Rotate recovery codes"})).toBeEnabled()
-  await page.getByRole("button",{name:"Rotate recovery codes"}).click()
+  await expect(page.getByRole("button", { name: "Rotate recovery codes" })).toBeEnabled()
+  await page.getByRole("button", { name: "Rotate recovery codes" }).click()
   await confirmPopup(page, "Replace codes")
   await expect(page.getByText("All previous recovery codes are now invalid.")).toBeVisible()
-  const replacement=await page.locator("code").allInnerTexts().then(xs=>xs.find(x=>/^[A-Z0-9-]{8,}$/i.test(x))!)
+  const replacement = await page
+    .locator("code")
+    .allInnerTexts()
+    .then((xs) => xs.find((x) => /^[A-Z0-9-]{8,}$/i.test(x))!)
   expect(replacement).toBeTruthy()
-  await page.getByRole("button",{name:"E2E Admin"}).click()
-  await page.getByRole("menuitem",{name:"Sign out"}).click()
+  await page.getByRole("button", { name: "E2E Admin" }).click()
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
   await page.waitForURL(/\/($|login)/)
   if (!page.url().includes("/login")) await page.goto("/login")
   await waitForHydration(page, "#email")
-  await page.fill("#email",ADMIN.email);await page.fill("#password",ADMIN.password);await page.click("button[type=submit]")
+  await page.fill("#email", ADMIN.email)
+  await page.fill("#password", ADMIN.password)
+  await page.click("button[type=submit]")
   await expect(page).toHaveURL(/\/login\/two-factor/)
-  const oldCodeResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:initialCodes[1]},headers:{origin:ORIGIN}})
+  const oldCodeResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", {
+    data: { code: initialCodes[1] },
+    headers: { origin: ORIGIN },
+  })
   expect(oldCodeResponse.status()).not.toBe(200)
-  const replacementResponse=await page.request.post("/api/auth/two-factor/verify-backup-code",{data:{code:replacement},headers:{origin:ORIGIN}})
+  const replacementResponse = await page.request.post("/api/auth/two-factor/verify-backup-code", {
+    data: { code: replacement },
+    headers: { origin: ORIGIN },
+  })
   expect(replacementResponse.status()).toBe(200)
   await page.goto("/dashboard")
   await page.goto("/dashboard/account/security")
   await page.getByLabel("Current password").fill(ADMIN.password)
-  await page.getByRole("button",{name:"Disable MFA"}).click()
+  await page.getByRole("button", { name: "Disable MFA" }).click()
   await confirmPopup(page, "Disable MFA")
-  await expect(page.getByRole("button",{name:"Set up authenticator"})).toBeVisible()
+  await expect(page.getByRole("button", { name: "Set up authenticator" })).toBeVisible()
 })
 
 async function ensureAdmin(page: Page) {
-  await page.goto("/setup")
-  if (await page.locator("#token").isVisible().catch(() => false)) {
-    await waitForHydration(page, "#token")
-    await page.fill("#token", SETUP_TOKEN)
-    await page.fill("#name", "E2E Admin")
-    await page.fill("#email", ADMIN.email)
-    await page.fill("#password", ADMIN.password)
-    await page.fill("#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await login(page, ADMIN)
+  await signInAsFirstAdmin(page)
+  await page.goto("/dashboard")
   // The first administrator owns the organisation created during setup, so sign-in lands on the dashboard. A user without one is
   // redirected to /onboarding by the app itself; wait for whichever page the app chose instead of probing instantly.
   await page.waitForURL((u) => u.pathname === "/dashboard" || u.pathname.startsWith("/dashboard/onboarding"), { timeout: 60_000 })
@@ -205,7 +231,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   // Navigate using keyboard on the page (not the trigger)
   await page.keyboard.press("ArrowDown") // move to first item (New Enquiry)
   await page.keyboard.press("ArrowDown") // move to second item (Contacted)
-  await page.keyboard.press("Enter")  // select
+  await page.keyboard.press("Enter") // select
   await page.getByRole("button", { name: "Save and check again" }).click()
   // Wait up to 60 s for re-validation to complete; the section disappears once all unknowns are resolved.
   await expect(page.getByText("Values we do not recognise")).toBeHidden({ timeout: 60_000 })
@@ -248,12 +274,12 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("3", { exact: true })).toBeVisible()
 })
 
-test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({page})=>{
+test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({ page }) => {
   // Real-PG + next dev compiles routes on first hit; this test covers 3 full CRUD cycles (candidate/employer/HR service).
   test.setTimeout(420_000)
   await ensureAdmin(page)
-  const stamp=Date.now()
-  const candidate=`CRUD Candidate ${stamp}`
+  const stamp = Date.now()
+  const candidate = `CRUD Candidate ${stamp}`
   await page.goto("/dashboard/candidates/new", { waitUntil: "commit" })
   // Controlled fields reset to their initial value if filled before hydration on a cold-compiled page.
   await waitForHydration(page, 'input[name="name"]')
@@ -268,20 +294,23 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
   await page.keyboard.press("Enter")
   await page.locator('input[name="phone"]').fill(`90000${String(stamp).slice(-5)}`)
   await page.locator('input[name="email"]').fill(`candidate-${stamp}@example.test`)
-  await page.getByRole("button",{name:"Save candidate"}).click()
+  await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\?scope=all&lead=/, { waitUntil: "commit" })
-  await expect(page.getByRole("heading",{name:candidate})).toBeVisible()
+  await expect(page.getByRole("heading", { name: candidate })).toBeVisible()
   await page.getByText("Edit this record").click()
   await page.getByRole("dialog").locator('input[name="name"]').fill(`${candidate} Updated`)
-  await page.getByRole("button",{name:"Save changes"}).click()
+  await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText("Record updated.")).toBeVisible()
   await expect(page.getByRole("dialog")).toBeHidden()
-  await expect(page.getByRole("button",{name:`${candidate} Updated`})).toBeVisible()
+  await expect(page.getByRole("button", { name: `${candidate} Updated` })).toBeVisible()
 
-  for(const [type,name] of [["employer","CRUD Employer"],["hr_service","CRUD HR Service"]] as const){
+  for (const [type, name] of [
+    ["employer", "CRUD Employer"],
+    ["hr_service", "CRUD HR Service"],
+  ] as const) {
     await page.goto(`/dashboard/leads/new?type=${type}`, { waitUntil: "commit" })
     await waitForHydration(page, 'input[name="name"]')
-    const record=`${name} ${stamp}`
+    const record = `${name} ${stamp}`
     await page.locator('input[name="name"]').fill(record)
     await page.getByRole("combobox").nth(0).click()
     await page.keyboard.press("ArrowDown")
@@ -289,48 +318,54 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
     await page.getByRole("combobox").nth(1).click()
     await page.keyboard.press("ArrowDown")
     await page.keyboard.press("Enter")
-    if(type==="employer")await page.getByLabel("Positions required").fill("3")
+    if (type === "employer") await page.getByLabel("Positions required").fill("3")
     else await page.getByLabel("Service type").fill("Payroll advisory")
-    await page.getByRole("button",{name:"Save record"}).click()
-    const path=type==="employer"?"employers":"hr-services"
+    await page.getByRole("button", { name: "Save record" }).click()
+    const path = type === "employer" ? "employers" : "hr-services"
     await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`), { waitUntil: "commit" })
-    await expect(page.getByRole("heading",{name:record})).toBeVisible()
+    await expect(page.getByRole("heading", { name: record })).toBeVisible()
     await page.getByText("Edit this record").click()
     await page.getByRole("dialog").locator('input[name="name"]').fill(`${record} Updated`)
-    await page.getByRole("button",{name:"Save changes"}).click()
+    await page.getByRole("button", { name: "Save changes" }).click()
     await expect(page.getByText("Record updated.")).toBeVisible()
     await expect(page.getByRole("dialog")).toBeHidden()
-    await expect(page.getByRole("button",{name:`${record} Updated`})).toBeVisible()
+    await expect(page.getByRole("button", { name: `${record} Updated` })).toBeVisible()
   }
 })
 
-test("Income CRUD persists and exports updated values", async ({page})=>{
+test("Income CRUD persists and exports updated values", async ({ page }) => {
   test.setTimeout(240_000)
   await ensureAdmin(page)
-  const date=new Date(Date.now()+5.5*3600_000).toISOString().slice(0,10)
-  const stamp=Date.now()
-  const incomeId=`CRUD-INCOME-${stamp}`
+  const date = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
+  const stamp = Date.now()
+  const incomeId = `CRUD-INCOME-${stamp}`
   await page.goto("/dashboard/income?period=last_12_months")
-  await page.getByRole("button",{name:"Add income record"}).click()
+  await page.getByRole("button", { name: "Add income record" }).click()
   await page.getByLabel("Record ID").fill(incomeId)
   await page.getByRole("textbox", { name: "Income date" }).fill(date)
   await page.getByLabel("Status").click()
   await page.getByRole("option", { name: /invoiced/i }).click()
   await page.getByLabel("Total amount").fill("2500.00")
   await page.getByRole("textbox", { name: "Invoice date" }).fill(date)
-  await page.getByRole("button",{name:"Create record"}).click()
+  await page.getByRole("button", { name: "Create record" }).click()
   await expect(page.getByText("Income record created.")).toBeVisible()
-  await page.getByRole("button",{name:`Edit income ${incomeId}`}).click()
+  await page.getByRole("button", { name: `Edit income ${incomeId}` }).click()
   await page.getByLabel("Total amount").fill("3500.00")
-  await page.getByRole("button",{name:"Save changes"}).click()
+  await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText("Income record updated.")).toBeVisible()
-  const incomeXlsx=await page.request.get("/api/exports/income?format=xlsx")
+  const incomeXlsx = await page.request.get("/api/exports/income?format=xlsx")
   expect(incomeXlsx.status()).toBe(200)
-  const workbook=new ExcelJS.Workbook()
-  await workbook.xlsx.load(await incomeXlsx.body() as unknown as ArrayBuffer)
-  const sheet=workbook.getWorksheet("Income")!
-  let persisted=false
-  sheet.eachRow((row)=>{const values=row.values as unknown[];if(values.includes(incomeId)){persisted=true;expect(values).toContain(3500)}})
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load((await incomeXlsx.body()) as unknown as ArrayBuffer)
+  const sheet = workbook.getWorksheet("Income")!
+  let persisted = false
+  sheet.eachRow((row) => {
+    const values = row.values as unknown[]
+    if (values.includes(incomeId)) {
+      persisted = true
+      expect(values).toContain(3500)
+    }
+  })
   expect(persisted).toBe(true)
 })
 
@@ -349,7 +384,7 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
     headers: { origin: ORIGIN },
   })
   expect(inviteRes.ok()).toBeTruthy()
-  const inviteData = await inviteRes.json() as { acceptUrl?: string }
+  const inviteData = (await inviteRes.json()) as { acceptUrl?: string }
   const inviteToken = inviteData.acceptUrl ? new URL(inviteData.acceptUrl).searchParams.get("token") : null
   expect(inviteToken).toBeTruthy()
 
@@ -365,7 +400,9 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   expect(acceptRes.ok()).toBeTruthy()
 
   // Reload to pick up the updated session (activeOrganisationId is now set). The post-login landing redirect can interrupt this goto.
-  await expect(async () => { await page.goto("/dashboard") }).toPass({ timeout: 60_000 })
+  await expect(async () => {
+    await page.goto("/dashboard")
+  }).toPass({ timeout: 60_000 })
   await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
@@ -470,7 +507,9 @@ test("AI assistant on a phone: full-screen sheet, input reachable, no sideways s
   await expect(sheet).toBeHidden()
 })
 
-test("Business Development: no-response closure, duplicate gate, edit history, itemised quote, work order, invoice, partial payment, later allocation", async ({ page }) => {
+test("Business Development: no-response closure, duplicate gate, edit history, itemised quote, work order, invoice, partial payment, later allocation", async ({
+  page,
+}) => {
   // One long serial journey (companies -> enquiries -> quotation -> work order -> invoice -> payments -> balances); on the dev server every
   // route compiles on first visit, so it needs more than the 180 s default. The assertions are unchanged.
   test.setTimeout(600_000)
@@ -621,13 +660,14 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   expect(xlsx.status()).toBe(200)
   expect(xlsx.headers()["content-disposition"]).toMatch(/Meptor BD balances \d{4}-\d{2}-\d{2}\.xlsx/)
   const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(await xlsx.body() as unknown as ArrayBuffer)
+  await wb.xlsx.load((await xlsx.body()) as unknown as ArrayBuffer)
   expect(wb.worksheets.map((w) => w.name)).toEqual(["Invoice balances", "Payments"])
   const inv = wb.getWorksheet("Invoice balances")!
   const found = new Map<string, unknown[]>()
   inv.eachRow((row) => {
     const values = row.values as unknown[]
-    if (values.includes(invoiceNumber) || values.includes(secondInvoiceNumber)) found.set(String(values.find((v) => v === invoiceNumber || v === secondInvoiceNumber)), values)
+    if (values.includes(invoiceNumber) || values.includes(secondInvoiceNumber))
+      found.set(String(values.find((v) => v === invoiceNumber || v === secondInvoiceNumber)), values)
   })
   expect(found.size).toBe(2)
   const first = found.get(invoiceNumber)!
@@ -643,7 +683,10 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   expect(second).toContain(5000)
   expect(second).toContain("Outstanding")
   let invoiceTotals: unknown[] = []
-  inv.eachRow((row) => { const values = row.values as unknown[]; if (values.includes("TOTAL (INR)")) invoiceTotals = values })
+  inv.eachRow((row) => {
+    const values = row.values as unknown[]
+    if (values.includes("TOTAL (INR)")) invoiceTotals = values
+  })
   expect(invoiceTotals).toContain(10000)
   expect(invoiceTotals).toContain(1000)
   expect(invoiceTotals).toContain(9000)
@@ -651,11 +694,19 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   let paymentFound = false
   paymentSheet.eachRow((row) => {
     const values = row.values as unknown[]
-    if (values.includes("DEMO-BD-E2E-REF")) { paymentFound = true; expect(values).toContain(workbookDate(kochiDate)); expect(values).toContain(1000); expect(values).toContain(0) }
+    if (values.includes("DEMO-BD-E2E-REF")) {
+      paymentFound = true
+      expect(values).toContain(workbookDate(kochiDate))
+      expect(values).toContain(1000)
+      expect(values).toContain(0)
+    }
   })
   expect(paymentFound).toBe(true)
   let paymentTotals: unknown[] = []
-  paymentSheet.eachRow((row) => { const values = row.values as unknown[]; if (values.includes("TOTAL (INR)")) paymentTotals = values })
+  paymentSheet.eachRow((row) => {
+    const values = row.values as unknown[]
+    if (values.includes("TOTAL (INR)")) paymentTotals = values
+  })
   expect(paymentTotals).toContain(1000)
   expect(paymentTotals).toContain(1000)
   expect(paymentTotals).toContain(0)
@@ -693,7 +744,11 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   await trendView.getByRole("button", { name: "vs previous" }).click()
   await expect(trendView.getByRole("button", { name: "vs previous" })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByText("All enquiries this period against the same point of the previous period")).toBeVisible()
-  for (const [tab, title] of [["Sources", "Conversions by source"], ["Pipeline", "Candidate stage performance"], ["Income", "Income by currency"]] as const) {
+  for (const [tab, title] of [
+    ["Sources", "Conversions by source"],
+    ["Pipeline", "Candidate stage performance"],
+    ["Income", "Income by currency"],
+  ] as const) {
     await tabs.getByRole("tab", { name: tab }).click()
     await expect(tabs.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true")
     await expect(page.getByRole("tabpanel", { name: tab }).getByText(title)).toBeVisible()
@@ -712,7 +767,11 @@ test("Dashboard (ui-sdk): section tabs, role-filtered Go to menu, definitions di
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
 
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
     await page.setViewportSize(viewport)
     await page.goto("/dashboard?period=last_12_months")
     await expect(page.getByRole("tablist", { name: "Dashboard sections" })).toBeVisible()
@@ -771,19 +830,55 @@ test("authenticated application routes fit desktop, tablet and mobile viewports"
   test.setTimeout(600_000)
   await login(page, ADMIN)
   const routes = [
-    "/", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/candidates", "/dashboard/candidates/new", "/dashboard/employers", "/dashboard/leads/new?type=employer",
-    "/dashboard/hr-services", "/dashboard/leads/new?type=hr_service", "/dashboard/income", "/dashboard/imports", "/dashboard/imports/history", "/dashboard/reports",
-    "/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments",
-    "/dashboard/payments/new", "/dashboard/admin/settings", "/dashboard/admin/users", "/dashboard/admin/audit", "/dashboard/account/security",
+    "/",
+    "/dashboard/weekly",
+    "/dashboard/monthly",
+    "/dashboard/candidates",
+    "/dashboard/candidates/new",
+    "/dashboard/employers",
+    "/dashboard/leads/new?type=employer",
+    "/dashboard/hr-services",
+    "/dashboard/leads/new?type=hr_service",
+    "/dashboard/income",
+    "/dashboard/imports",
+    "/dashboard/imports/history",
+    "/dashboard/reports",
+    "/dashboard/business-development",
+    "/dashboard/companies",
+    "/dashboard/enquiries",
+    "/dashboard/quotations",
+    "/dashboard/work",
+    "/dashboard/invoices",
+    "/dashboard/payments",
+    "/dashboard/payments/new",
+    "/dashboard/admin/settings",
+    "/dashboard/admin/users",
+    "/dashboard/admin/audit",
+    "/dashboard/account/security",
   ]
   const dynamicRoutes: string[] = []
-  for (const [list, selector] of [["/dashboard/companies", 'a[href^="/dashboard/companies/"]'], ["/dashboard/enquiries", 'a[href^="/dashboard/enquiries/"]'], ["/dashboard/quotations", 'a[href^="/dashboard/quotations/"]'], ["/dashboard/work", 'a[href^="/dashboard/work/"]'], ["/dashboard/invoices", 'a[href^="/dashboard/invoices/"]'], ["/dashboard/imports/history", 'a[href^="/dashboard/imports/"]']] as const) {
+  for (const [list, selector] of [
+    ["/dashboard/companies", 'a[href^="/dashboard/companies/"]'],
+    ["/dashboard/enquiries", 'a[href^="/dashboard/enquiries/"]'],
+    ["/dashboard/quotations", 'a[href^="/dashboard/quotations/"]'],
+    ["/dashboard/work", 'a[href^="/dashboard/work/"]'],
+    ["/dashboard/invoices", 'a[href^="/dashboard/invoices/"]'],
+    ["/dashboard/imports/history", 'a[href^="/dashboard/imports/"]'],
+  ] as const) {
     await page.goto(list, { waitUntil: "domcontentloaded", timeout: 45_000 })
-    const href = await page.locator(selector).first().getAttribute("href").catch(() => null)
+    const href = await page
+      .locator(selector)
+      .first()
+      .getAttribute("href")
+      .catch(() => null)
     if (href) dynamicRoutes.push(href)
   }
   const allRoutes = [...new Set([...routes, ...dynamicRoutes])]
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
     await page.setViewportSize(viewport)
     for (const route of allRoutes) {
       await page.goto(route, { waitUntil: "domcontentloaded", timeout: 45_000 })
@@ -793,5 +888,3 @@ test("authenticated application routes fit desktop, tablet and mobile viewports"
     }
   }
 })
-
-

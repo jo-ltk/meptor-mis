@@ -38,7 +38,10 @@ export default function PlatformBillingSubscriptionsPage() {
   }, [search])
 
   const q = useInfiniteQuery({
-    ...apiPagedQuery<{ subscriptions?: Subscription[]; nextCursor?: string | null }>("/platform/billing/subscriptions", { search: debounced, status: statusFilter }),
+    ...apiPagedQuery<{ subscriptions?: Subscription[]; nextCursor?: string | null }>("/platform/billing/subscriptions", {
+      search: debounced,
+      status: statusFilter,
+    }),
     placeholderData: keepPreviousData,
   })
   const loading = q.isPending
@@ -71,9 +74,7 @@ export default function PlatformBillingSubscriptionsPage() {
               <ShieldAlert className="h-5 w-5" />
               <CardTitle>Platform administrator access required</CardTitle>
             </div>
-            <CardDescription>
-              Organisation owners and regular users cannot access platform-level billing controls.
-            </CardDescription>
+            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -86,9 +87,7 @@ export default function PlatformBillingSubscriptionsPage() {
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Organisation Subscriptions</h1>
-          <p className="text-sm text-muted-foreground">
-            View and manage all organisation subscriptions
-          </p>
+          <p className="text-sm text-muted-foreground">View and manage all organisation subscriptions</p>
         </div>
       </div>
 
@@ -101,23 +100,12 @@ export default function PlatformBillingSubscriptionsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Subscriptions ({subscriptions.length})</CardTitle>
-          <CardDescription>
-            Filter by organisation name, plan, or subscription status
-          </CardDescription>
+          <CardDescription>Filter by organisation name, plan, or subscription status</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex gap-4 mb-4">
-            <Input
-              placeholder="Search organisations..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="max-w-xs"
-            />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="max-w-xs px-3 py-2 border rounded-md"
-            >
+            <Input placeholder="Search organisations..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="max-w-xs px-3 py-2 border rounded-md">
               <option value="">All Statuses</option>
               <option value="active">Active</option>
               <option value="trialing">Trial</option>
@@ -140,14 +128,10 @@ export default function PlatformBillingSubscriptionsPage() {
                     <code>{sub.organisationSlug}</code> · {sub.planName} ({sub.planCode})
                   </p>
                   {sub.trialEndsAt && (
-                    <p className="text-xs text-muted-foreground">
-                      Trial ends: {new Date(sub.trialEndsAt).toLocaleDateString()}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Trial ends: {new Date(sub.trialEndsAt).toLocaleDateString()}</p>
                   )}
                   {sub.currentPeriodEnd && (
-                    <p className="text-xs text-muted-foreground">
-                      Period ends: {new Date(sub.currentPeriodEnd).toLocaleDateString()}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Period ends: {new Date(sub.currentPeriodEnd).toLocaleDateString()}</p>
                   )}
                 </div>
               </div>

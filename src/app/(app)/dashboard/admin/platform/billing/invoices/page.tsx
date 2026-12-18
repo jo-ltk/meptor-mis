@@ -40,7 +40,10 @@ export default function PlatformBillingInvoicesPage() {
   }, [search])
 
   const q = useInfiniteQuery({
-    ...apiPagedQuery<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", { search: debounced, status: statusFilter }),
+    ...apiPagedQuery<{ invoices?: Invoice[]; nextCursor?: string | null }>("/platform/billing/invoices", {
+      search: debounced,
+      status: statusFilter,
+    }),
     placeholderData: keepPreviousData,
   })
   const loading = q.isPending
@@ -73,9 +76,7 @@ export default function PlatformBillingInvoicesPage() {
               <ShieldAlert className="h-5 w-5" />
               <CardTitle>Platform administrator access required</CardTitle>
             </div>
-            <CardDescription>
-              Organisation owners and regular users cannot access platform-level billing controls.
-            </CardDescription>
+            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -88,9 +89,7 @@ export default function PlatformBillingInvoicesPage() {
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Billing Invoices</h1>
-          <p className="text-sm text-muted-foreground">
-            View all SaaS subscription invoices and payments
-          </p>
+          <p className="text-sm text-muted-foreground">View all SaaS subscription invoices and payments</p>
         </div>
       </div>
 
@@ -103,9 +102,7 @@ export default function PlatformBillingInvoicesPage() {
       <Card>
         <CardHeader>
           <CardTitle>Invoices ({invoices.length})</CardTitle>
-          <CardDescription>
-            Filter by organisation name, invoice number, or status
-          </CardDescription>
+          <CardDescription>Filter by organisation name, invoice number, or status</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex gap-4 mb-4">
@@ -115,11 +112,7 @@ export default function PlatformBillingInvoicesPage() {
               onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs"
             />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="max-w-xs px-3 py-2 border rounded-md"
-            >
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="max-w-xs px-3 py-2 border rounded-md">
               <option value="">All Statuses</option>
               <option value="draft">Draft</option>
               <option value="open">Open</option>
@@ -145,9 +138,7 @@ export default function PlatformBillingInvoicesPage() {
                     ₹{(invoice.totalMinor / 100).toLocaleString()} {invoice.currency}
                   </p>
                   {invoice.dueDate && (
-                    <p className="text-xs text-muted-foreground">
-                      Due: {new Date(invoice.dueDate).toLocaleDateString()}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Due: {new Date(invoice.dueDate).toLocaleDateString()}</p>
                   )}
                 </div>
                 {/* No dead download action: no SaaS-invoice PDF route is implemented. */}

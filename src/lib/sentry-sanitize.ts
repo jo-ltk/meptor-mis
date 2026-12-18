@@ -5,7 +5,8 @@
  */
 type AnyObj = Record<string, unknown>
 
-const SENSITIVE_KEY = /(password|passwd|secret|token|api[-_]?key|authorization|cookie|set-cookie|session|csrf|x-razorpay-signature|razorpay.*secret|webhook.*secret|database.*url|connection.*string|pgpassword|private.*key|hmac|referer|referrer|bearer|identity.*token|app\.identity_token)/i
+const SENSITIVE_KEY =
+  /(password|passwd|secret|token|api[-_]?key|authorization|cookie|set-cookie|session|csrf|x-razorpay-signature|razorpay.*secret|webhook.*secret|database.*url|connection.*string|pgpassword|private.*key|hmac|referer|referrer|bearer|identity.*token|app\.identity_token)/i
 const REDACTED = "[redacted]"
 
 // value patterns to redact anywhere in strings
@@ -46,7 +47,6 @@ function scrubObject(obj: AnyObj, depth = 0): AnyObj {
   return out
 }
 
-
 /** Sentry beforeSend. */
 export function sanitizeSentryEvent<T>(event: T): T {
   try {
@@ -65,14 +65,23 @@ export function sanitizeSentryEvent<T>(event: T): T {
     }
     // user: minimise
     const user = e.user as AnyObj | undefined
-    if (user && typeof user === "object") { delete user.email; delete user.ip_address; delete user.username; }
+    if (user && typeof user === "object") {
+      delete user.email
+      delete user.ip_address
+      delete user.username
+    }
     // message / exception strings
     if (typeof e.message === "string") e.message = redactString(e.message)
     const ex = e.exception as AnyObj | undefined
-    if (ex && Array.isArray((ex as AnyObj).values)) for (const v of (ex as AnyObj).values as AnyObj[]) { if (typeof v.value === "string") v.value = redactString(v.value); if (v.stacktrace) v.stacktrace = v.stacktrace }
+    if (ex && Array.isArray((ex as AnyObj).values))
+      for (const v of (ex as AnyObj).values as AnyObj[]) {
+        if (typeof v.value === "string") v.value = redactString(v.value)
+        if (v.stacktrace) v.stacktrace = v.stacktrace
+      }
     if (e.extra && typeof e.extra === "object") e.extra = scrubObject(e.extra as AnyObj)
     if (e.contexts && typeof e.contexts === "object") e.contexts = scrubObject(e.contexts as AnyObj)
-    if (e.breadcrumbs && Array.isArray(e.breadcrumbs)) e.breadcrumbs = (e.breadcrumbs as AnyObj[]).map(b => scrubValue("breadcrumb", b, 0)) as unknown[]
+    if (e.breadcrumbs && Array.isArray(e.breadcrumbs))
+      e.breadcrumbs = (e.breadcrumbs as AnyObj[]).map((b) => scrubValue("breadcrumb", b, 0)) as unknown[]
     // remove sensitive top-level keys
     for (const k of Object.keys(e)) if (SENSITIVE_KEY.test(k)) delete e[k]
     return event

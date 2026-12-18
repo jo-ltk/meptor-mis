@@ -45,14 +45,21 @@
   --radius-lg: 32px;
   --radius-btn: 16px;
   /* The design's own breakpoints */
-  --breakpoint-sm: 37.5rem;  /* 600px  */
-  --breakpoint-md: 47.5rem;  /* 760px  */
-  --breakpoint-lg: 64rem;    /* 1024px */
+  --breakpoint-sm: 37.5rem; /* 600px  */
+  --breakpoint-md: 47.5rem; /* 760px  */
+  --breakpoint-lg: 64rem; /* 1024px */
   --breakpoint-xl: 85.375rem; /* 1366px */
   --breakpoint-2xl: 112.5rem; /* 1800px */
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--surface-000); color: var(--ink-900); font-family: var(--font-text); }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--surface-000);
+    color: var(--ink-900);
+    font-family: var(--font-text);
+  }
 }

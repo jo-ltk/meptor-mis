@@ -1,25 +1,25 @@
-"use client";
+"use client"
 
-import { useRef, useState } from "react";
-import type { FormEvent } from "react";
-import Link from "next/link";
-import { Button } from "@ui-sdk/react/button";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
-import { Textarea } from "@ui-sdk/react/textarea";
-import { Toggle } from "@ui-sdk/react/toggle";
-import { Icon } from "@/components/site-ui/Icon";
-import { siteConfig, formatInr } from "@/config/site";
-import { useCurtainLink } from "@/lib/motion/curtain";
-import { EMAIL_HINT, isEmail } from "@/lib/validation";
+import { useRef, useState } from "react"
+import type { FormEvent } from "react"
+import Link from "next/link"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
+import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs"
+import { Textarea } from "@ui-sdk/react/textarea"
+import { Toggle } from "@ui-sdk/react/toggle"
+import { Icon } from "@/components/site-ui/Icon"
+import { siteConfig, formatInr } from "@/config/site"
+import { useCurtainLink } from "@/lib/motion/curtain"
+import { EMAIL_HINT, isEmail } from "@/lib/validation"
 
-export type Intent = "demo" | "buy";
-type Mods = { rec: boolean; hr: boolean; bd: boolean };
+export type Intent = "demo" | "buy"
+type Mods = { rec: boolean; hr: boolean; bd: boolean }
 
 export const demoSide = (intent: Intent) => {
-  const buy = intent === "buy";
+  const buy = intent === "buy"
   return {
     title: buy ? "Own your" : "See Meptor",
     light: buy ? "business software." : "working for you.",
@@ -27,20 +27,29 @@ export const demoSide = (intent: Intent) => {
       buy
         ? ["Your company", "Tell us who the licence is for and how many people will use it."]
         : ["All three modules", "Recruitment, HR services and business development, working together on sample data."],
-      buy ? ["Your installation", "Where Meptor will run: your own server, database and hosting."] : ["Self-hosting", "How Meptor installs on your own server and database."],
-      buy ? ["Your licence", `${formatInr(siteConfig.licencePrice)}, paid once.`] : ["The licence", `What the ${formatInr(siteConfig.licencePrice)} one-time licence includes.`],
+      buy
+        ? ["Your installation", "Where Meptor will run: your own server, database and hosting."]
+        : ["Self-hosting", "How Meptor installs on your own server and database."],
+      buy
+        ? ["Your licence", `${formatInr(siteConfig.licencePrice)}, paid once.`]
+        : ["The licence", `What the ${formatInr(siteConfig.licencePrice)} one-time licence includes.`],
     ],
-  };
-};
+  }
+}
 
 /** Side panel of the Request a Demo / Get Started screens; follows the intent chosen in the form. */
 export function DemoSide({ intent }: { intent: Intent }) {
-  const leave = useCurtainLink();
-  const s = demoSide(intent);
+  const leave = useCurtainLink()
+  const s = demoSide(intent)
   return (
     <>
-      <div style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}>
-        <h2 data-in="" style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}>
+      <div
+        style={{ position: "relative", zIndex: 4, display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, gap: 28 }}
+      >
+        <h2
+          data-in=""
+          style={{ margin: 0, maxWidth: "11ch", font: "700 clamp(40px, 4.4vw, 68px)/0.95 var(--font-display)", letterSpacing: "-0.045em" }}
+        >
           {s.title} <span style={{ fontWeight: 250 }}>{s.light}</span>
         </h2>
         <ul className="expect">
@@ -62,64 +71,72 @@ export function DemoSide({ intent }: { intent: Intent }) {
         </p>
       </div>
     </>
-  );
+  )
 }
 
 interface DemoFormProps {
-  intent: Intent;
-  onIntent: (i: Intent) => void;
+  intent: Intent
+  onIntent: (i: Intent) => void
 }
 
 /** The Request a Demo / Get Started form with its two intents, validation and thank-you state. */
 export function DemoForm({ intent, onIntent }: DemoFormProps) {
-  const buy = intent === "buy";
-  const leave = useCurtainLink();
-  const [f, setF] = useState({ name: "", email: "", phone: "", company: "", size: "", msg: "" });
-  const [errs, setErrs] = useState({ name: "", email: "", company: "" });
-  const [mods, setMods] = useState<Mods>({ rec: true, hr: false, bd: false });
-  const [busy, setBusy] = useState(false);
-  const submissionId = useRef("");
-  const [done, setDone] = useState<null | { emailStatus: "pending" | "sending" | "sent" | "failed"; what: string; first: string }>(null);
-  const [error, setError] = useState("");
+  const buy = intent === "buy"
+  const leave = useCurtainLink()
+  const [f, setF] = useState({ name: "", email: "", phone: "", company: "", size: "", msg: "" })
+  const [errs, setErrs] = useState({ name: "", email: "", company: "" })
+  const [mods, setMods] = useState<Mods>({ rec: true, hr: false, bd: false })
+  const [busy, setBusy] = useState(false)
+  const submissionId = useRef("")
+  const [done, setDone] = useState<null | { emailStatus: "pending" | "sending" | "sent" | "failed"; what: string; first: string }>(null)
+  const [error, setError] = useState("")
 
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
-    setF((s) => ({ ...s, [k]: e.target.value }));
-    if (k in errs) setErrs((s) => ({ ...s, [k]: "" }));
-  };
-  const flip = (k: keyof Mods) => () => setMods((m) => ({ ...m, [k]: !m[k] }));
+    setF((s) => ({ ...s, [k]: e.target.value }))
+    if (k in errs) setErrs((s) => ({ ...s, [k]: "" }))
+  }
+  const flip = (k: keyof Mods) => () => setMods((m) => ({ ...m, [k]: !m[k] }))
 
   const submit = async (e: FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     const next = {
       name: f.name.trim() ? "" : "Enter your name.",
       email: isEmail(f.email) ? "" : EMAIL_HINT,
       company: f.company.trim() ? "" : "Enter your company name.",
-    };
-    setErrs(next);
-    setError("");
-    if (next.name || next.email || next.company) return;
-    const form = e.currentTarget as HTMLFormElement;
-    const website = (form.elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
-    setBusy(true);
+    }
+    setErrs(next)
+    setError("")
+    if (next.name || next.email || next.company) return
+    const form = e.currentTarget as HTMLFormElement
+    const website = (form.elements.namedItem("website") as HTMLInputElement | null)?.value ?? ""
+    setBusy(true)
     try {
-      submissionId.current ||= crypto.randomUUID();
+      submissionId.current ||= crypto.randomUUID()
       const res = await fetch("/api/demo-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ submissionId: submissionId.current, intent, ...f, modules: mods, website }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; emailStatus?: "pending" | "sending" | "sent" | "failed"; error?: string };
-      if (!res.ok || !data.ok) {
-        setError(data.error ?? "We could not send your request. Please try again.");
-        return;
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        emailStatus?: "pending" | "sending" | "sent" | "failed"
+        error?: string
       }
-      setDone({ emailStatus: data.emailStatus ?? "pending", what: buy ? "licence request" : "demo request", first: f.name.trim().split(/\s+/)[0] || "there" });
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "We could not send your request. Please try again.")
+        return
+      }
+      setDone({
+        emailStatus: data.emailStatus ?? "pending",
+        what: buy ? "licence request" : "demo request",
+        first: f.name.trim().split(/\s+/)[0] || "there",
+      })
     } catch {
-      setError("We could not reach the server. Check your connection and try again.");
+      setError("We could not reach the server. Check your connection and try again.")
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  };
+  }
 
   if (done) {
     return (
@@ -141,16 +158,16 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
             className="mp-btn mp-btn--ghost mp-btn--plain"
             type="button"
             onClick={() => {
-              setDone(null);
-              submissionId.current = "";
-              setF({ name: "", email: "", phone: "", company: "", size: "", msg: "" });
+              setDone(null)
+              submissionId.current = ""
+              setF({ name: "", email: "", phone: "", company: "", size: "", msg: "" })
             }}
           >
             Start again
           </Button>
         </div>
       </div>
-    );
+    )
   }
 
   const text = (name: "name" | "email" | "phone" | "company", label: React.ReactNode, props: React.ComponentProps<typeof Input>) => (
@@ -159,16 +176,20 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
       <div className="input">
         <Input value={f[name]} onValueChange={(v) => set(name)({ target: { value: v } })} {...props} />
       </div>
-      {name in errs && errs[name as keyof typeof errs] && <FieldError match className="fmsg">{errs[name as keyof typeof errs]}</FieldError>}
+      {name in errs && errs[name as keyof typeof errs] && (
+        <FieldError match className="fmsg">
+          {errs[name as keyof typeof errs]}
+        </FieldError>
+      )}
     </Field>
-  );
-  const optional = <span style={{ color: "#4a524e", fontWeight: 400 }}>(optional)</span>;
+  )
+  const optional = <span style={{ color: "#4a524e", fontWeight: 400 }}>(optional)</span>
   const sizes = [
     { value: "1-10", label: "1 to 10 people" },
     { value: "11-50", label: "11 to 50 people" },
     { value: "51-200", label: "51 to 200 people" },
     { value: "200+", label: "More than 200 people" },
-  ];
+  ]
 
   return (
     <form className="form form-wide" data-m="form" onSubmit={submit} aria-labelledby="demo-title" noValidate>
@@ -183,7 +204,9 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
           {buy ? "Get Started" : "Request a Demo"}
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          {buy ? "Tell us about your company to start your one-time Meptor licence." : "Tell us about your company to arrange a walkthrough of Meptor."}
+          {buy
+            ? "Tell us about your company to start your one-time Meptor licence."
+            : "Tell us about your company to arrange a walkthrough of Meptor."}
         </p>
       </div>
       <div className="grid2" data-in="">
@@ -194,7 +217,12 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
       </div>
       <Field name="size" className="field" data-in="">
         <FieldLabel>Team size</FieldLabel>
-        <Select items={sizes} placeholder="Choose a range" value={f.size || null} onValueChange={(v) => set("size")({ target: { value: typeof v === "string" ? v : "" } })}>
+        <Select
+          items={sizes}
+          placeholder="Choose a range"
+          value={f.size || null}
+          onValueChange={(v) => set("size")({ target: { value: typeof v === "string" ? v : "" } })}
+        >
           <SelectTrigger className="sel">
             <SelectValue />
           </SelectTrigger>
@@ -208,11 +236,22 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
         </Select>
       </Field>
       <div className="field" data-in="">
-        <span className="flabel" id="demo-mods-label">Modules you are interested in</span>
+        <span className="flabel" id="demo-mods-label">
+          Modules you are interested in
+        </span>
         <div className="pills" role="group" aria-labelledby="demo-mods-label">
-          <Toggle className="pill" pressed={mods.rec} onPressedChange={flip("rec")}><i aria-hidden="true" />Recruitment</Toggle>
-          <Toggle className="pill hr" pressed={mods.hr} onPressedChange={flip("hr")}><i aria-hidden="true" />HR Services</Toggle>
-          <Toggle className="pill bd" pressed={mods.bd} onPressedChange={flip("bd")}><i aria-hidden="true" />Business Development</Toggle>
+          <Toggle className="pill" pressed={mods.rec} onPressedChange={flip("rec")}>
+            <i aria-hidden="true" />
+            Recruitment
+          </Toggle>
+          <Toggle className="pill hr" pressed={mods.hr} onPressedChange={flip("hr")}>
+            <i aria-hidden="true" />
+            HR Services
+          </Toggle>
+          <Toggle className="pill bd" pressed={mods.bd} onPressedChange={flip("bd")}>
+            <i aria-hidden="true" />
+            Business Development
+          </Toggle>
         </div>
       </div>
       <Field name="msg" className="field" data-in="">
@@ -223,12 +262,26 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
         <label htmlFor="demo-website">Website</label>
         <input id="demo-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
       </div>
-      <Button className="mp-btn mp-btn--primary submit" type="submit" data-in="" disabled={busy} style={{ justifyContent: "space-between", paddingLeft: 24 }}>
+      <Button
+        className="mp-btn mp-btn--primary submit"
+        type="submit"
+        data-in=""
+        disabled={busy}
+        style={{ justifyContent: "space-between", paddingLeft: 24 }}
+      >
         <span>{busy ? "Sending" : buy ? "Request my licence" : "Send request"}</span>
-        <span className="mp-disc"><Icon name="arrow-up-right" /></span>
+        <span className="mp-disc">
+          <Icon name="arrow-up-right" />
+        </span>
       </Button>
-      {error && <p className="status info" role="alert">{error}</p>}
-      <p className="form-sub" data-in="" style={{ fontSize: 14 }}>We use these details only to reply to this request.</p>
+      {error && (
+        <p className="status info" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
+        We use these details only to reply to this request.
+      </p>
     </form>
-  );
+  )
 }

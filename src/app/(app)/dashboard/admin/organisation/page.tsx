@@ -1,11 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { canOrg, requireOrganisationPage } from "@/lib/organisation-permissions"
-import {
-  loadOrganisationInvitations,
-  loadOrganisationMembers,
-  loadOrganisationOverview,
-} from "@/lib/organisation-page-data"
+import { loadOrganisationInvitations, loadOrganisationMembers, loadOrganisationOverview } from "@/lib/organisation-page-data"
 import type { KeysetPage } from "@/lib/pagination"
 import { isPlatformAdmin } from "@/lib/platform-admin"
 import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
@@ -32,18 +28,13 @@ export default function OrganisationPage({ searchParams }: { searchParams: Promi
 }
 
 async function OrganisationContent({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [{ user, membership }, params] = await Promise.all([
-    requireOrganisationPage("org:view"),
-    searchParams,
-  ])
+  const [{ user, membership }, params] = await Promise.all([requireOrganisationPage("org:view"), searchParams])
   const canViewMembers = canOrg(membership.role, "org:members:view")
   const canManageMembers = canOrg(membership.role, "org:members:manage")
   const canManageInvitations = canOrg(membership.role, "org:invitations:manage")
   const [overview, membersPage, invitationsPage] = await Promise.all([
     loadOrganisationOverview(user.id, membership.organisationId, membership.role),
-    canViewMembers
-      ? loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor))
-      : Promise.resolve(null),
+    canViewMembers ? loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor)) : Promise.resolve(null),
     canManageInvitations
       ? loadOrganisationInvitations(user.id, membership.organisationId, first(params.invitationsCursor))
       : Promise.resolve(null),

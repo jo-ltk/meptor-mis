@@ -1,0 +1,307 @@
+/** Business Development: companies. Public entry point remains ./service (barrel). */
+import "server-only"
+import { and, asc, count, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
+import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { z } from "zod"
+import * as s from "@/db/schema"
+import { PermissionError } from "@/lib/session"
+import {
+  clampPageSize,
+  decodeCursor,
+  finishKeysetPage,
+  keysetPredicate,
+  parseDirCursor,
+  queryDescending,
+  splitCursorPage,
+} from "@/lib/pagination"
+import { BusinessRuleError, normaliseContact } from "./rules"
+import {
+  clean,
+  phoneField,
+  audit,
+  bd,
+  bdRead,
+  requirePermission,
+  manage,
+  PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
+  like,
+  diff,
+  opt,
+  phoneMatch,
+  likePat,
+} from "./shared"
+
+const companyInput = z.object({
+  name: z.string().trim().min(1, "Company name is required.").max(180),
+  industry: z.string().max(120).optional(),
+  contact: z.string().max(180).optional(),
+  phone: phoneField,
+  email: z.union([z.literal(""), z.email()]).optional(),
+  address: z.string().max(600).optional(),
+  notes: z.string().max(4000).optional(),
+})
+
+async function _listCompanies(search = "") {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const needle = `%${search.trim().replace(/[\%_]/g, "\\$&")}%`
+  const filter = search.trim()
+    ? or(
+        sql`${s.bdCompanies.name} ilike ${needle}`,
+        sql`${s.bdCompanies.phone} ilike ${needle}`,
+        sql`${s.bdCompanies.email} ilike ${needle}`,
+      )
+    : undefined
+  const scope =
+    me.role === "employee"
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      : undefined
+  return db.select().from(s.bdCompanies).where(and(filter, scope)).orderBy(asc(s.bdCompanies.name)).limit(100)
+}
+
+async function _companyDetail(companyId: string) {
+  const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(companyId).success) return null
+  const db = getUserDb()
+  const [company] = await db.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
+  if (!company) return null
+  let enquiries = await db
+    .select()
+    .from(s.bdEnquiries)
+    .where(eq(s.bdEnquiries.companyId, companyId))
+    .orderBy(desc(s.bdEnquiries.enquiryDate))
+  if (me.role === "employee") enquiries = enquiries.filter((x) => x.assigneeId === me.id)
+  if (me.role === "employee" && !enquiries.length) throw new PermissionError()
+  return { company, enquiries }
+}
+
+async function _createCompany(input: {
+  name: string
+  industry?: string
+  contact?: string
+  phone?: string
+  email?: string
+  address?: string
+  notes?: string
+}) {
+  const me = await manage()
+  input = companyInput.parse(input)
+  const name = input.name.trim().slice(0, 180)
+  if (!name) throw new BusinessRuleError("Company name is required.")
+  const phone = clean(input.phone, 80)
+  const email = clean(input.email, 180)?.toLowerCase() ?? null
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BusinessRuleError("Enter a valid email address.")
+  const db = getUserDb()
+  const normalizedPhone = normaliseContact(phone)
+  const [duplicates] = await db
+    .select({ id: s.bdCompanies.id })
+    .from(s.bdCompanies)
+    .where(
+      or(
+        normalizedPhone
+          ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
+          : undefined,
+        email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+      ),
+    )
+    .limit(1)
+  return db.transaction(async (tx) => {
+    const [company] = await tx
+      .insert(s.bdCompanies)
+      .values({
+        organisationId: getCurrentOrgId()!,
+        name,
+        industry: clean(input.industry, 120),
+        contact: clean(input.contact, 180),
+        phone,
+        email,
+        address: clean(input.address, 600),
+        notes: clean(input.notes),
+        createdBy: me.id,
+      })
+      .returning()
+    await audit(tx, me, "company.create", "bd_company", company.id, { name, possibleDuplicateOf: duplicates?.id ?? null })
+    return { company, possibleDuplicate: duplicates?.id ?? null }
+  })
+}
+
+const companyUpdateInput = companyInput.extend({ companyId: z.uuid() })
+
+async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
+  const me = await manage()
+  const parsed = companyUpdateInput.parse(input)
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, parsed.companyId)).for("update")
+    if (!company) throw new BusinessRuleError("Company not found.")
+    const next = {
+      name: parsed.name.trim().slice(0, 180),
+      industry: opt(parsed.industry, (v) => clean(v, 120)),
+      contact: opt(parsed.contact, (v) => clean(v, 180)),
+      phone: opt(parsed.phone, (v) => clean(v, 80)),
+      email: opt(parsed.email, (v) => clean(v, 180)?.toLowerCase() ?? null),
+      address: opt(parsed.address, (v) => clean(v, 600)),
+      notes: opt(parsed.notes, (v) => clean(v)),
+    }
+    const changes = diff(company as unknown as Record<string, unknown>, next)
+    const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
+    if (!Object.keys(changes).length) return { company, changed: false, possibleDuplicate: null as string | null }
+    const normalizedPhone = normaliseContact(next.phone ?? company.phone)
+    const email = next.email === undefined ? company.email : next.email
+    const [dup] = await tx
+      .select({ id: s.bdCompanies.id })
+      .from(s.bdCompanies)
+      .where(
+        and(
+          sql`${s.bdCompanies.id} <> ${company.id}`,
+          or(
+            sql`lower(${s.bdCompanies.name}) = ${next.name.toLowerCase()}`,
+            normalizedPhone ? phoneMatch(normalizedPhone) : undefined,
+            email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+          ),
+        ),
+      )
+      .limit(1)
+    const [updated] = await tx
+      .update(s.bdCompanies)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(s.bdCompanies.id, company.id))
+      .returning()
+    await tx.insert(s.bdCompanyHistory).values({ organisationId: getCurrentOrgId()!, companyId: company.id, changes, actorId: me.id })
+    await audit(tx, me, "company.update", "bd_company", company.id, { changes, possibleDuplicateOf: dup?.id ?? null })
+    return { company: updated, changed: true, possibleDuplicate: dup?.id ?? null }
+  })
+}
+
+/** Duplicate candidates for a company (exact name, normalised phone or email). Used before creation to warn the user. */
+async function _findCompanyDuplicates(input: { name?: string; phone?: string; email?: string }) {
+  await requirePermission("bd:view")
+  const name = input.name?.trim().toLowerCase(),
+    phone = normaliseContact(input.phone),
+    email = input.email?.trim().toLowerCase()
+  const conds = [
+    name ? sql`lower(${s.bdCompanies.name}) = ${name}` : undefined,
+    phone ? phoneMatch(phone) : undefined,
+    email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+  ].filter((x): x is SQL => Boolean(x))
+  if (!conds.length) return []
+  return getUserDb()
+    .select({ id: s.bdCompanies.id, name: s.bdCompanies.name, phone: s.bdCompanies.phone, email: s.bdCompanies.email })
+    .from(s.bdCompanies)
+    .where(or(...conds))
+    .limit(10)
+}
+
+async function _companyHistory(companyId: string, cursor?: string | null) {
+  await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = s.bdCompanyHistory,
+    size = HISTORY_PAGE_SIZE,
+    back = queryDescending(true, dir)
+  const rows = await getUserDb()
+    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` })
+    .from(t)
+    .leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(t.companyId, z.uuid().parse(companyId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
+    .limit(size + 1)
+  return finishKeysetPage(
+    rows,
+    size,
+    dir,
+    !!cur,
+    (r) => r.ck,
+    (r) => r.h.id,
+  )
+}
+
+async function _companyPage(opts: { search?: string; page?: number; cursor?: string | null } = {}) {
+  const me = await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb(),
+    q = opts.search?.trim() ?? ""
+  const where = and(
+    q
+      ? or(
+          sql`${s.bdCompanies.name} ilike ${like(q)}`,
+          sql`${s.bdCompanies.phone} ilike ${like(q)}`,
+          sql`${s.bdCompanies.email} ilike ${like(q)}`,
+          sql`${s.bdCompanies.contact} ilike ${like(q)}`,
+          sql`${s.bdCompanies.industry} ilike ${like(q)}`,
+        )
+      : undefined,
+    me.role === "employee"
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      : undefined,
+  )
+  const [{ total }] = await db.select({ total: count() }).from(s.bdCompanies).where(where)
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdCompanies.name, s.bdCompanies.id, cur, dir, false, "text")
+  const rows = await db
+    .select({
+      company: s.bdCompanies,
+      enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = ${s.bdCompanies.id})`,
+    })
+    .from(s.bdCompanies)
+    .where(and(where, keyset))
+    .orderBy(
+      queryDescending(false, dir) ? desc(s.bdCompanies.name) : asc(s.bdCompanies.name),
+      queryDescending(false, dir) ? desc(s.bdCompanies.id) : asc(s.bdCompanies.id),
+    )
+    .limit(size + 1)
+  return {
+    ...finishKeysetPage(
+      rows,
+      size,
+      dir,
+      !!cur,
+      (r) => r.company.name,
+      (r) => r.company.id,
+    ),
+    total: Number(total),
+    page: 1,
+  }
+}
+
+async function _listCompaniesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const q = search.trim()
+  const filter = q
+    ? or(
+        sql`${s.bdCompanies.name} ilike ${likePat(q)}`,
+        sql`${s.bdCompanies.phone} ilike ${likePat(q)}`,
+        sql`${s.bdCompanies.email} ilike ${likePat(q)}`,
+      )
+    : undefined
+  const scope =
+    me.role === "employee"
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      : undefined
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy asc name, asc id; keyset: (name,id) > (k,id)
+  const keyset = cur ? or(gt(s.bdCompanies.name, cur.k), and(eq(s.bdCompanies.name, cur.k), gt(s.bdCompanies.id, cur.id))) : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db
+    .select()
+    .from(s.bdCompanies)
+    .where(and(filter, scope, keyset))
+    .orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id))
+    .limit(size + 1)
+  return splitCursorPage(
+    rows,
+    size,
+    (r) => r.name,
+    (r) => r.id,
+  )
+}
+
+export const listCompaniesCursor = bdRead("listCompaniesCursor", _listCompaniesCursor)
+export const listCompanies = bdRead("listCompanies", _listCompanies)
+export const companyDetail = bdRead("companyDetail", _companyDetail)
+export const createCompany = bd(_createCompany)
+export const updateCompany = bd(_updateCompany)
+export const findCompanyDuplicates = bd(_findCompanyDuplicates)
+export const companyHistory = bdRead("companyHistory", _companyHistory)
+export const companyPage = bdRead("companyPage", _companyPage)

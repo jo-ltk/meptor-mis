@@ -8,6 +8,7 @@ import { connection, NextResponse } from "next/server"
 import { getCurrentUser } from "@/lib/session"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
 import { listActivePlans } from "@/lib/billing"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET() {
   // Per-request (session + organisation): stop build-time prerendering before any work, so the session lookup never
@@ -27,7 +28,7 @@ export async function GET() {
     const plans = await listActivePlans()
     return NextResponse.json({ plans })
   } catch (error) {
-    console.error("Failed to list plans:", error)
+    console.error("Failed to list plans:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to list plans" }, { status: 500 })
   }
 }

@@ -9,7 +9,16 @@ export const TAG = `[${RUN_ID}]`
 export const DOMAIN = "meptor-qa50.test"
 
 export type Scenario =
-  | "hired" | "followup1" | "followup2" | "followup3" | "waiting" | "interview" | "rejected" | "failed" | "withdrawn" | "dup_invalid"
+  | "hired"
+  | "followup1"
+  | "followup2"
+  | "followup3"
+  | "waiting"
+  | "interview"
+  | "rejected"
+  | "failed"
+  | "withdrawn"
+  | "dup_invalid"
 
 /** Real stage label in the application (DEFAULT_STAGES.candidate) each scenario is mapped to. Nothing is invented. */
 export const TARGET_STAGE: Record<Scenario, string> = {
@@ -65,11 +74,131 @@ export type Profile = {
   notes: string
 }
 
-const FIRST = ["Aarav", "Diya", "Rohan", "Meera", "Arjun", "Kavya", "Nikhil", "Sneha", "Vivek", "Anjali", "Rahul", "Pooja", "Siddharth", "Lakshmi", "Varun", "Nisha", "Kiran", "Divya", "Aditya", "Riya", "Manoj", "Asha", "Harish", "Gayathri", "Suresh", "Bhavana", "Ajay", "Revathi", "Deepak", "Swathi", "Naveen", "Keerthana", "Prakash", "Anupama", "Vishnu", "Malavika", "Sanjay", "Neethu", "Tarun", "Shruthi", "Abhinav", "Fathima", "Joel", "Mariam", "Gokul", "Athira", "Irfan", "Sreeja", "Kunal", "Tessa"]
-const LAST = ["Menon", "Nair", "Pillai", "Varma", "Iyer", "Kurian", "Thomas", "Rao", "Shetty", "Das", "Krishnan", "Joseph", "Mathew", "Reddy", "Kumar", "Pai", "Panicker", "Warrier", "George", "Hegde"]
-const ROLES = ["Welder", "Electrician", "Staff Nurse", "Accountant", "HVAC Technician", "Civil Site Engineer", "Sales Executive", "Data Entry Operator", "Plumber", "Pipe Fitter", "Warehouse Supervisor", "Front Office Executive", "Driver (HMV)", "Chef de Partie", "Medical Lab Technician"]
-const SKILLS = ["TIG/MIG welding; blueprint reading", "LV panel wiring; PLC basics", "ICU care; BLS certified", "Tally ERP; GST filing", "Chiller servicing; brazing", "AutoCAD; site supervision", "B2B sales; CRM", "Typing 45 wpm; MS Excel", "Pipe threading; sanitary fittings", "Isometric drawings; hydro testing", "Inventory control; SAP MM", "Guest relations; PMS Opera", "GCC licence; route planning", "Continental cuisine; HACCP", "Phlebotomy; haematology analysers"]
-const EDU = ["ITI Welder", "ITI Electrician", "B.Sc Nursing", "B.Com", "Diploma Mechanical", "B.Tech Civil", "MBA Marketing", "Plus Two", "ITI Plumber", "Diploma Mechanical", "B.Com", "BHM", "SSLC", "Diploma Culinary Arts", "DMLT"]
+const FIRST = [
+  "Aarav",
+  "Diya",
+  "Rohan",
+  "Meera",
+  "Arjun",
+  "Kavya",
+  "Nikhil",
+  "Sneha",
+  "Vivek",
+  "Anjali",
+  "Rahul",
+  "Pooja",
+  "Siddharth",
+  "Lakshmi",
+  "Varun",
+  "Nisha",
+  "Kiran",
+  "Divya",
+  "Aditya",
+  "Riya",
+  "Manoj",
+  "Asha",
+  "Harish",
+  "Gayathri",
+  "Suresh",
+  "Bhavana",
+  "Ajay",
+  "Revathi",
+  "Deepak",
+  "Swathi",
+  "Naveen",
+  "Keerthana",
+  "Prakash",
+  "Anupama",
+  "Vishnu",
+  "Malavika",
+  "Sanjay",
+  "Neethu",
+  "Tarun",
+  "Shruthi",
+  "Abhinav",
+  "Fathima",
+  "Joel",
+  "Mariam",
+  "Gokul",
+  "Athira",
+  "Irfan",
+  "Sreeja",
+  "Kunal",
+  "Tessa",
+]
+const LAST = [
+  "Menon",
+  "Nair",
+  "Pillai",
+  "Varma",
+  "Iyer",
+  "Kurian",
+  "Thomas",
+  "Rao",
+  "Shetty",
+  "Das",
+  "Krishnan",
+  "Joseph",
+  "Mathew",
+  "Reddy",
+  "Kumar",
+  "Pai",
+  "Panicker",
+  "Warrier",
+  "George",
+  "Hegde",
+]
+const ROLES = [
+  "Welder",
+  "Electrician",
+  "Staff Nurse",
+  "Accountant",
+  "HVAC Technician",
+  "Civil Site Engineer",
+  "Sales Executive",
+  "Data Entry Operator",
+  "Plumber",
+  "Pipe Fitter",
+  "Warehouse Supervisor",
+  "Front Office Executive",
+  "Driver (HMV)",
+  "Chef de Partie",
+  "Medical Lab Technician",
+]
+const SKILLS = [
+  "TIG/MIG welding; blueprint reading",
+  "LV panel wiring; PLC basics",
+  "ICU care; BLS certified",
+  "Tally ERP; GST filing",
+  "Chiller servicing; brazing",
+  "AutoCAD; site supervision",
+  "B2B sales; CRM",
+  "Typing 45 wpm; MS Excel",
+  "Pipe threading; sanitary fittings",
+  "Isometric drawings; hydro testing",
+  "Inventory control; SAP MM",
+  "Guest relations; PMS Opera",
+  "GCC licence; route planning",
+  "Continental cuisine; HACCP",
+  "Phlebotomy; haematology analysers",
+]
+const EDU = [
+  "ITI Welder",
+  "ITI Electrician",
+  "B.Sc Nursing",
+  "B.Com",
+  "Diploma Mechanical",
+  "B.Tech Civil",
+  "MBA Marketing",
+  "Plus Two",
+  "ITI Plumber",
+  "Diploma Mechanical",
+  "B.Com",
+  "BHM",
+  "SSLC",
+  "Diploma Culinary Arts",
+  "DMLT",
+]
 const LOC = ["Kochi", "Thrissur", "Kozhikode", "Thiruvananthapuram", "Kollam", "Kannur", "Palakkad", "Alappuzha", "Kottayam", "Malappuram"]
 const SOURCES = ["Google Ads", "Meta Ads", "Website", "Referral", "Walk-in", "Other"]
 export const RECRUITERS = ["QA Recruiter Anu", "QA Recruiter Basil", "QA Recruiter Chitra"]

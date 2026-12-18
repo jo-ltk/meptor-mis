@@ -30,7 +30,9 @@ describe("local backup guard", () => {
   })
 
   it("is rejected by the production environment audit", () => {
-    const names = auditProductionEnv(ready).filter((f) => f.level === "error").map((f) => f.name)
+    const names = auditProductionEnv(ready)
+      .filter((f) => f.level === "error")
+      .map((f) => f.name)
     expect(names).toEqual(expect.arrayContaining(["LOCAL_BACKUP_ENABLED", "BACKUP_DATABASE_URL", "BACKUP_ENCRYPTION_PASSPHRASE"]))
   })
 })
@@ -59,11 +61,15 @@ describe("dump format", () => {
     )
   })
 
-  const schema = 'CREATE TABLE "public"."leads" (id int);\nCREATE TABLE "public"."users" (id int);\nCREATE POLICY "p" ON "public"."leads" USING (true);\n'
+  const schema =
+    'CREATE TABLE "public"."leads" (id int);\nCREATE TABLE "public"."users" (id int);\nCREATE POLICY "p" ON "public"."leads" USING (true);\n'
   const data = 'COPY "public"."leads" ("id") FROM stdin;\n1\n2\n\\.\nCOPY "public"."users" ("id") FROM stdin;\n\\.\n'
 
   it("counts COPY rows and validates the dump", () => {
-    expect(parseCopyCounts(data)).toEqual([{ table: '"public"."leads"', rows: 2 }, { table: '"public"."users"', rows: 0 }])
+    expect(parseCopyCounts(data)).toEqual([
+      { table: '"public"."leads"', rows: 2 },
+      { table: '"public"."users"', rows: 0 },
+    ])
     expect(validateDump({ roles: "--", schema, data }, 2)).toMatchObject({ publicTables: 2, publicPolicies: 1, dataTables: 2, rows: 2 })
     expect(() => validateDump({ roles: "--", schema, data }, 3)).toThrow(/2 public tables/)
     expect(() => validateDump({ roles: "", schema, data }, 1)).toThrow(/roles.sql is empty/)

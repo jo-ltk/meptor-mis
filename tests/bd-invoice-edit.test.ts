@@ -28,7 +28,19 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoiceDetail, invoiceDocument, recordPayment, reversePayment, updateInvoice, updateWorkStatus } from "@/lib/business-development/service"
+import {
+  createCompany,
+  createEnquiry,
+  createInvoice,
+  createQuotation,
+  decideQuotation,
+  invoiceDetail,
+  invoiceDocument,
+  recordPayment,
+  reversePayment,
+  updateInvoice,
+  updateWorkStatus,
+} from "@/lib/business-development/service"
 import { PermissionError } from "@/lib/session"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
@@ -38,7 +50,9 @@ const users = [
   { id: "edit-employee", name: "Employee", email: "edit-employee@example.com", role: "employee" },
   { id: "edit-viewer", name: "Viewer", email: "edit-viewer@example.com", role: "viewer" },
 ] as const
-const actAs = (u: (typeof users)[number]) => { authState.currentUser = { ...u } }
+const actAs = (u: (typeof users)[number]) => {
+  authState.currentUser = { ...u }
+}
 
 let client: PGlite
 let db: Db
@@ -49,8 +63,18 @@ async function work(agreed = "100000") {
   actAs(users[0])
   const n = ++seq
   const { company } = await createCompany({ name: `Invoice Edit Co ${n}` })
-  const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: "2026-11-01", description: "Edit test", assigneeId: "edit-employee" })
-  const quote = await createQuotation({ enquiryId: enquiry.id, quoteDate: "2026-11-02", currency: "INR", items: [{ description: "Placement fee", quantity: "1", unitPrice: agreed }] })
+  const enquiry = await createEnquiry({
+    companyId: company.id,
+    enquiryDate: "2026-11-01",
+    description: "Edit test",
+    assigneeId: "edit-employee",
+  })
+  const quote = await createQuotation({
+    enquiryId: enquiry.id,
+    quoteDate: "2026-11-02",
+    currency: "INR",
+    items: [{ description: "Placement fee", quantity: "1", unitPrice: agreed }],
+  })
   await decideQuotation({ quotationId: quote.id, status: "Sent" })
   const { order } = await decideQuotation({ quotationId: quote.id, status: "Accepted" })
   await updateWorkStatus({ workOrderId: order!.id, status: "In Progress" })
@@ -73,22 +97,45 @@ describe("BD money: correcting an unpaid invoice", () => {
   it("corrects number, dates and amount, records an audit entry, and the balance/PDF follow", async () => {
     const order = await work()
     const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/EDIT/1", invoiceDate: "2026-11-20", amount: "40000" })
-    const result = await edit(invoice.id, { invoiceNumber: "MEP/EDIT/1A", invoiceDate: "2026-11-21", dueDate: "2026-12-06", amount: "45,000.50" })
+    const result = await edit(invoice.id, {
+      invoiceNumber: "MEP/EDIT/1A",
+      invoiceDate: "2026-11-21",
+      dueDate: "2026-12-06",
+      amount: "45,000.50",
+    })
     expect(result.changed).toBe(true)
-    expect(result.invoice).toMatchObject({ invoiceNumber: "MEP/EDIT/1A", invoiceDate: "2026-11-21", dueDate: "2026-12-06", amountMinor: 4_500_050, companyId: invoice.companyId, workOrderId: order.id, currency: "INR" })
+    expect(result.invoice).toMatchObject({
+      invoiceNumber: "MEP/EDIT/1A",
+      invoiceDate: "2026-11-21",
+      dueDate: "2026-12-06",
+      amountMinor: 4_500_050,
+      companyId: invoice.companyId,
+      workOrderId: order.id,
+      currency: "INR",
+    })
     const detail = (await invoiceDetail(invoice.id))!
     expect([detail.allocatedMinor, detail.outstandingMinor]).toEqual([0, 4_500_050])
     expect((await invoiceDocument(invoice.id))!.totalMinor).toBe(4_500_050)
-    const [log] = await db.select().from(s.auditLogs).where(and(eq(s.auditLogs.action, "bd.invoice.update"), eq(s.auditLogs.entityId, invoice.id)))
+    const [log] = await db
+      .select()
+      .from(s.auditLogs)
+      .where(and(eq(s.auditLogs.action, "bd.invoice.update"), eq(s.auditLogs.entityId, invoice.id)))
     expect(log.userId).toBe("edit-manager")
-    expect(log.details).toMatchObject({ changes: { amountMinor: { from: 4_000_000, to: 4_500_050 }, invoiceNumber: { from: "MEP/EDIT/1", to: "MEP/EDIT/1A" } } })
+    expect(log.details).toMatchObject({
+      changes: { amountMinor: { from: 4_000_000, to: 4_500_050 }, invoiceNumber: { from: "MEP/EDIT/1", to: "MEP/EDIT/1A" } },
+    })
   })
 
   it("reports no change when nothing differs (no audit entry)", async () => {
     const order = await work()
     const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/EDIT/2", invoiceDate: "2026-11-20", amount: "1000" })
     expect((await edit(invoice.id, { invoiceNumber: "MEP/EDIT/2" })).changed).toBe(false)
-    expect(await db.select().from(s.auditLogs).where(and(eq(s.auditLogs.action, "bd.invoice.update"), eq(s.auditLogs.entityId, invoice.id)))).toHaveLength(0)
+    expect(
+      await db
+        .select()
+        .from(s.auditLogs)
+        .where(and(eq(s.auditLogs.action, "bd.invoice.update"), eq(s.auditLogs.entityId, invoice.id))),
+    ).toHaveLength(0)
   })
 
   it("keeps the work-order cap: all invoices together cannot exceed the agreed amount", async () => {
@@ -112,7 +159,15 @@ describe("BD money: correcting an unpaid invoice", () => {
   it("is final once a payment is allocated — even after that payment is reversed", async () => {
     const order = await work()
     const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/EDIT/5", invoiceDate: "2026-11-20", amount: "1000" })
-    const payment = await recordPayment({ companyId: order.companyId, paymentDate: "2026-11-21", amount: "500", currency: "INR", reference: "EDIT-PAY-5", idempotencyKey: "edit-pay-5", allocations: [{ invoiceId: invoice.id, amount: "500" }] })
+    const payment = await recordPayment({
+      companyId: order.companyId,
+      paymentDate: "2026-11-21",
+      amount: "500",
+      currency: "INR",
+      reference: "EDIT-PAY-5",
+      idempotencyKey: "edit-pay-5",
+      allocations: [{ invoiceId: invoice.id, amount: "500" }],
+    })
     await expect(edit(invoice.id, { invoiceNumber: "MEP/EDIT/5", amount: "900" })).rejects.toThrow(/payments allocated/)
     await reversePayment(payment.id, "Bounced")
     await expect(edit(invoice.id, { invoiceNumber: "MEP/EDIT/5", amount: "900" })).rejects.toThrow(/payments allocated/)

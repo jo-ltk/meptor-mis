@@ -34,8 +34,8 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE '
 --    Expected: 0 for all three
 -- SELECT (SELECT count(*) FROM "session") AS sessions, (SELECT count(*) FROM "account") AS accounts, (SELECT count(*) FROM "verification") AS tokens;
 
--- 8) Migrations applied.   Expected (journal head 0051_org_team_members_listing): migrations_applied = 52 (0000 ... 0051),
---    latest_created_at = 1796400000018 (the "when" of 0051 in drizzle/meta/_journal.json). Fewer rows = pending migrations.
+-- 8) Migrations applied.   Expected (journal head 0053_org_team_members_listing): migrations_applied = 54 (0000 ... 0053),
+--    latest_created_at = 1796400000020 (the "when" of 0053 in drizzle/meta/_journal.json). Fewer rows = pending migrations.
 --    Update both numbers whenever a migration is added to the journal.
 SELECT count(*) AS migrations_applied, max(created_at) AS latest_created_at FROM drizzle.__drizzle_migrations;
 

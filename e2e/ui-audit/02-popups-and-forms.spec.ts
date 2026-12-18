@@ -103,9 +103,7 @@ test.describe("3. Popups & 4. Forms", () => {
     if ((await submitBtn.count()) > 0) {
       await submitBtn.click()
       await page.waitForTimeout(500)
-      const hasRequiredErr = await page
-        .locator('[aria-invalid="true"], .text-destructive, [role="alert"]')
-        .count()
+      const hasRequiredErr = await page.locator('[aria-invalid="true"], .text-destructive, [role="alert"]').count()
       console.log(`[FORM_REQUIRED] /candidates/new errorElements=${hasRequiredErr}`)
     }
 
@@ -115,9 +113,7 @@ test.describe("3. Popups & 4. Forms", () => {
     if ((await leadSubmit.count()) > 0) {
       await leadSubmit.click()
       await page.waitForTimeout(500)
-      const hasRequiredErr = await page
-        .locator('[aria-invalid="true"], .text-destructive, [role="alert"]')
-        .count()
+      const hasRequiredErr = await page.locator('[aria-invalid="true"], .text-destructive, [role="alert"]').count()
       console.log(`[FORM_REQUIRED] /leads/new errorElements=${hasRequiredErr}`)
     }
   })

@@ -4,6 +4,7 @@
  */
 import { connection, NextRequest, NextResponse } from "next/server"
 import { InvalidCursorError, requirePlatformAdmin, listPlatformSubscriptions } from "@/lib/platform-admin"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET(request: NextRequest) {
   // Per-request (platform administrator session): stop build-time prerendering before any work.
@@ -34,13 +35,16 @@ export async function GET(request: NextRequest) {
       cancelledAt: r["cancelled_at"],
       createdAt: r["created_at"],
     }))
-    return NextResponse.json({ subscriptions, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize }, { headers: { "Cache-Control": "private, no-store" } })
+    return NextResponse.json(
+      { subscriptions, nextCursor: page.nextCursor, hasMore: page.hasMore, pageSize: page.pageSize },
+      { headers: { "Cache-Control": "private, no-store" } },
+    )
   } catch (error) {
     if (error instanceof InvalidCursorError) return NextResponse.json({ error: error.message }, { status: 400 })
     if (error instanceof Error && error.message.includes("Platform administrator")) {
       return NextResponse.json({ error: error.message }, { status: 403 })
     }
-    console.error("Failed to list subscriptions:", error)
+    console.error("Failed to list subscriptions:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to list subscriptions" }, { status: 500 })
   }
 }

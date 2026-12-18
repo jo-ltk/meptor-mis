@@ -30,7 +30,11 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ membe
     const newRole = body.role
 
     const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => changeMemberRole(tx, memberId, newRole))
-    if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status })
+    if (!outcome.ok)
+      return NextResponse.json(
+        { error: outcome.error },
+        { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status },
+      )
 
     await audit({
       userId: user.id,
@@ -57,7 +61,11 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ mem
     if (!UUID.test(memberId)) return NextResponse.json({ error: "Member not found." }, { status: 404 })
 
     const outcome = await withOrganisationContext(user.id, membership.organisationId, (tx) => removeMember(tx, memberId))
-    if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status })
+    if (!outcome.ok)
+      return NextResponse.json(
+        { error: outcome.error },
+        { status: outcome.status === 400 && outcome.error === "Member not found." ? 404 : outcome.status },
+      )
 
     await audit({
       userId: user.id,

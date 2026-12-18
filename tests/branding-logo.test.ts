@@ -67,12 +67,22 @@ describe("logo suggestion", () => {
   })
 
   it("reads a reply wrapped in a code fence", () => {
-    const s = parseLogoSuggestion('```json\n{"primary":"#1D4ED8","palette":["#f59e0b","#1d4ed8","nope"],"name":"Coastal Blue","mood":"Calm and dependable.","taglines":["Hiring made simple","Your people, our priority"]}\n```')
-    expect(s).toEqual({ primary: "#1d4ed8", palette: ["#f59e0b"], name: "Coastal Blue", mood: "Calm and dependable.", taglines: ["Hiring made simple", "Your people, our priority"] })
+    const s = parseLogoSuggestion(
+      '```json\n{"primary":"#1D4ED8","palette":["#f59e0b","#1d4ed8","nope"],"name":"Coastal Blue","mood":"Calm and dependable.","taglines":["Hiring made simple","Your people, our priority"]}\n```',
+    )
+    expect(s).toEqual({
+      primary: "#1d4ed8",
+      palette: ["#f59e0b"],
+      name: "Coastal Blue",
+      mood: "Calm and dependable.",
+      taglines: ["Hiring made simple", "Your people, our priority"],
+    })
   })
 
   it("keeps only plain text from the model (no markup) and limits lengths", () => {
-    const s = parseLogoSuggestion(JSON.stringify({ primary: "#abc", name: "<b>Bold</b>", mood: "x".repeat(500), taglines: ["<script>alert(1)</script>", 42, "ok"] }))
+    const s = parseLogoSuggestion(
+      JSON.stringify({ primary: "#abc", name: "<b>Bold</b>", mood: "x".repeat(500), taglines: ["<script>alert(1)</script>", 42, "ok"] }),
+    )
     expect(s?.primary).toBe("#aabbcc")
     expect(s?.name).not.toMatch(/[<>]/)
     expect(s?.mood).toBe("")

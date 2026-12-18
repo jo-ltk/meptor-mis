@@ -37,7 +37,9 @@ test("candidate create, update, stale-version refusal, archive and restore", asy
 
   const staleEdit = page.getByRole("dialog").locator("form").first()
   await expect(staleEdit).toBeVisible()
-  await staleEdit.locator('[name="version"]').evaluate((el, value) => { (el as HTMLInputElement).value = value }, staleVersion)
+  await staleEdit.locator('[name="version"]').evaluate((el, value) => {
+    ;(el as HTMLInputElement).value = value
+  }, staleVersion)
   await staleEdit.locator('input[name="name"]').fill(`${name} Stale`)
   await page.getByRole("button", { name: "Save changes" }).click()
   await expect(page.getByText(/Someone else changed this record/)).toBeVisible()

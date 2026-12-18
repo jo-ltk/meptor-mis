@@ -32,14 +32,30 @@ function zipBomb(size: number) {
   const name = Buffer.from("xl/worksheets/sheet1.xml")
   const crc = crc32(raw)
   const local = Buffer.alloc(30)
-  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8); local.writeUInt32LE(crc, 14)
-  local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(size, 22); local.writeUInt16LE(name.length, 26)
+  local.writeUInt32LE(0x04034b50, 0)
+  local.writeUInt16LE(20, 4)
+  local.writeUInt16LE(8, 8)
+  local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(packed.length, 18)
+  local.writeUInt32LE(size, 22)
+  local.writeUInt16LE(name.length, 26)
   const central = Buffer.alloc(46)
-  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(8, 10); central.writeUInt32LE(crc, 16)
-  central.writeUInt32LE(packed.length, 20); central.writeUInt32LE(size, 24); central.writeUInt16LE(name.length, 28); central.writeUInt32LE(0, 42)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(8, 10)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(packed.length, 20)
+  central.writeUInt32LE(size, 24)
+  central.writeUInt16LE(name.length, 28)
+  central.writeUInt32LE(0, 42)
   const cdOffset = local.length + name.length + packed.length
   const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(central.length + name.length, 12); end.writeUInt32LE(cdOffset, 16)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(central.length + name.length, 12)
+  end.writeUInt32LE(cdOffset, 16)
   return new Uint8Array(Buffer.concat([local, name, packed, central, name, end]))
 }
 
@@ -89,7 +105,9 @@ describe.skipIf(process.env.IMPORT_BENCH !== "1")("import parse benchmark (synth
       const [sheet] = await parseXlsx(buf, 100_000)
       const ms = performance.now() - t0
       const heap = process.memoryUsage().heapUsed - heap0
-      console.log(`[import-bench] rows=${n} fileKB=${(buf.byteLength / 1024).toFixed(0)} unpackedMB=${(checkXlsxUnpackedSize(buf) / 1048576).toFixed(1)} parseMs=${ms.toFixed(0)} heapDeltaMB=${(heap / 1048576).toFixed(1)} parsed=${sheet.rows.length}`)
+      console.log(
+        `[import-bench] rows=${n} fileKB=${(buf.byteLength / 1024).toFixed(0)} unpackedMB=${(checkXlsxUnpackedSize(buf) / 1048576).toFixed(1)} parseMs=${ms.toFixed(0)} heapDeltaMB=${(heap / 1048576).toFixed(1)} parsed=${sheet.rows.length}`,
+      )
     }
   }, 900_000)
 })

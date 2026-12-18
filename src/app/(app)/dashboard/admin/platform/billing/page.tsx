@@ -66,9 +66,7 @@ export default function PlatformBillingPage() {
               <ShieldAlert className="h-5 w-5" />
               <CardTitle>Platform administrator access required</CardTitle>
             </div>
-            <CardDescription>
-              Organisation owners and regular users cannot access platform-level billing controls.
-            </CardDescription>
+            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -81,9 +79,7 @@ export default function PlatformBillingPage() {
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Platform Billing</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage subscription plans, organisation subscriptions, and billing.
-          </p>
+          <p className="text-sm text-muted-foreground">Manage subscription plans, organisation subscriptions, and billing.</p>
         </div>
       </div>
 

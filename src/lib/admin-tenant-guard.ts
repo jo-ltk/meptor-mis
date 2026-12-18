@@ -42,7 +42,10 @@ function httpCreateUserAllowedForTests(): boolean {
 }
 
 export class AdminGuardError extends Error {
-  constructor(public status: 400 | 401 | 403, message: string) {
+  constructor(
+    public status: 400 | 401 | 403,
+    message: string,
+  ) {
     super(message)
     this.name = "AdminGuardError"
   }

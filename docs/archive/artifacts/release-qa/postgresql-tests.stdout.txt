@@ -1,0 +1,66 @@
+$ vitest run --config vitest.pg.config.ts "--reporter=verbose"
+[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.pg.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
+
+ RUN  v5.1.0 D:/works/IT/meptor/Meptor MIS
+
+ ✓ tests/pg/suite.pg.test.ts > target safety guard > rejects look-alike or unsafe targets (offline check, no connection) 3ms
+stdout | tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > reports the actual PostgreSQL server version
+[pg] server: PostgreSQL 18.7 on x86_64-windows
+
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > target is the verified disposable database 0ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > reports the actual PostgreSQL server version 56ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > fresh database: every migration applies cleanly 976ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > journal, SQL files and applied history agree 1ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > migrating again is a no-op 12ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > tables and columns match the Drizzle schema 56ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > foreign keys, unique constraints and indexes exist 43ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > financial amounts are exact integers (bigint), never floating point 11ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > timestamps are timestamptz and keep the instant across session time zones 11ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > constraints reject bad data (unique, foreign key) 27ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > a failed transaction leaves no rows behind (rollback) 2ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > PostgreSQL migrations (real server) > upgrade from the previously supported schema (0000-0001) > preserves existing data and adds Business Development tables with RLS and policies 1023ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > role design > runtime role is not a superuser, has no BYPASSRLS, owns nothing and cannot create objects 182ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > role design > all 13 bd_* tables are owned by the migration role, have RLS enabled and policies 13ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > role design > the runtime role cannot alter policies, disable RLS, truncate, delete history or become the owner 13ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > role design > attempts to bypass RLS fail: row_security=off, forged role settings, forged context after the fact 14ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > default deny > no user context: every bd_* table returns zero rows and writes are refused 50ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > default deny > invalid context (empty, unknown, banned user): zero rows 7ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Admin > reads everything and writes pipeline, finance and settings 9ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Manager > reads all, writes pipeline and finance, but cannot change settings lists 7ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > sees only records assigned to them, through every related table 20ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > employee 2 sees only employee 2's records 2ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > cannot read another employee's record by id (direct lookups return nothing) 4ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > cannot modify another employee's records (0 rows affected) but can update their own 8ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > cannot reassign their enquiry to someone else or hand it to themselves from another employee 4ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > can add follow-ups and work history only for assigned records, attributed to themselves 9ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Employee > cannot create companies, enquiries, quotations, invoices, payments or allocations 10ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Viewer (read-only) > reads all Business Development data 2ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Viewer (read-only) > cannot insert, update or delete anything 7ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Finance restrictions > only Admin and Manager can write invoices, payments and allocations 6ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > Finance restrictions > financial rows are append-only for everyone (no UPDATE/DELETE policy or privilege) 5ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > transactions, rollback and connection-pool isolation > the user id disappears at COMMIT and at ROLLBACK, so a reused connection has no identity 75ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > transactions, rollback and connection-pool isolation > 60 interleaved transactions from different users on a 3-connection pool never see each other's data 428ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Row-Level Security under the restricted runtime role (real PostgreSQL) > transactions, rollback and connection-pool isolation > a nested savepoint keeps the context; a rolled-back savepoint does not drop it 3ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > auth role is a safe role pointing at the test database 64ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > auth role can use the four Better Auth tables 75ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > auth role cannot touch business tables 13ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > runtime role cannot read sessions, accounts or verifications (no leaked tokens or password hashes) 72ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > runtime role can use the legacy business tables 27ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > auth role vs runtime role on legacy tables (real PostgreSQL) > runtime role still cannot rewrite the audit trail 1421ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > complete workflow: Company → Enquiry → Follow-up → Quotation → Work → Invoice → Payment → Balance → Reports > runs end to end with application permissions and RLS both enforced 406ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > competing allocations never exceed the invoice amount: 15 simultaneous 100.00 payments on a 1000.00 invoice 423ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > duplicate submissions with the same key create exactly one payment 160ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > duplicate payment references for the same company create exactly one payment 95ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > simultaneous invoice creation respects the work-order ceiling and unique invoice numbers 163ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > rejects overpayment, over-allocation, wrong-company and wrong-currency allocations 128ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > a payment whose second allocation fails leaves nothing behind (transaction rollback) 150ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > concurrent reversals of one payment produce exactly one reversal and restore the balance 100ms
+ ✓ tests/pg/suite.pg.test.ts > real PostgreSQL validation > Business Development server actions on real PostgreSQL (runtime role) > financial concurrency (parallel connections, runtime role) > payment and reversal racing against new allocations keep every invoice balance between 0 and its amount 118ms
+
+ Test Files  1 passed (1)
+      Tests  50 passed (50)
+   Start at  03:46:55
+   Duration  9.91s (tests 90%, import 9%, transform 1%)
+

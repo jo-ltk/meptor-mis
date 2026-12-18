@@ -38,7 +38,17 @@ export type Permission = (typeof PERMISSIONS)[number]
 
 const GRANTS: Record<Role, readonly Permission[]> = {
   admin: PERMISSIONS,
-  manager: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "bd:view", "bd:manage", "bd:assigned:write", "bd:finance"],
+  manager: [
+    "reports:view",
+    "reports:export",
+    "imports:manage",
+    "targets:manage",
+    "mappings:manage",
+    "bd:view",
+    "bd:manage",
+    "bd:assigned:write",
+    "bd:finance",
+  ],
   employee: ["bd:view", "bd:assigned:write"],
   viewer: ["reports:view", "reports:export", "bd:view"],
 }

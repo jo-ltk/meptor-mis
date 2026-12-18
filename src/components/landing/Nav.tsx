@@ -1,13 +1,13 @@
-"use client";
+"use client"
 
-import { CurtainLink } from "@/components/site-ui/CurtainLink";
-import { Icon } from "@/components/site-ui/Icon";
-import { Wordmark } from "@/components/site-ui/Wordmark";
-import { getStartedHref, siteConfig } from "@/config/site";
-import { useSignedIn } from "@/lib/use-signed-in";
-import { cx } from "@/lib/cx";
+import { CurtainLink } from "@/components/site-ui/CurtainLink"
+import { Icon } from "@/components/site-ui/Icon"
+import { Wordmark } from "@/components/site-ui/Wordmark"
+import { getStartedHref, siteConfig } from "@/config/site"
+import { useSignedIn } from "@/lib/use-signed-in"
+import { cx } from "@/lib/cx"
 
-const routes = siteConfig.routes;
+const routes = siteConfig.routes
 
 export const sectionNav = [
   { id: "platform", label: "Platform" },
@@ -15,18 +15,18 @@ export const sectionNav = [
   { id: "analytics", label: "Analytics" },
   { id: "ownership", label: "Ownership" },
   { id: "pricing", label: "Pricing" },
-] as const;
+] as const
 
 interface NavProps {
   /** true while the page behind the header is dark (or the phone menu is open) */
-  dark: boolean;
-  menuOpen: boolean;
-  onToggleMenu: () => void;
+  dark: boolean
+  menuOpen: boolean
+  onToggleMenu: () => void
 }
 
 /** The floating header: wordmark, section pill, account links and the phone menu button. */
 export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
-  const signedIn = useSignedIn();
+  const signedIn = useSignedIn()
   return (
     <header className={cx("nav", (dark || menuOpen) && "tone-dark")} data-m="nav">
       <span className="nav-prog" aria-hidden="true" data-m="navprog" />
@@ -73,5 +73,5 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
         </button>
       </div>
     </header>
-  );
+  )
 }

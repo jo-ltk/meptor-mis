@@ -12,16 +12,13 @@ export const TEST_ORG_SLUG = "meptor-test"
 export async function ensureTestOrganisation(
   db: Db,
   members: Array<{ userId: string; role?: string; isDefault?: boolean }> = [],
-  org: { id?: string; name?: string; slug?: string } = {}
+  org: { id?: string; name?: string; slug?: string } = {},
 ): Promise<string> {
   const id = org.id ?? TEST_ORG_ID
   const name = org.name ?? TEST_ORG_NAME
   const slug = org.slug ?? TEST_ORG_SLUG
 
-  await db
-    .insert(schema.organisations)
-    .values({ id, name, slug, status: "active" })
-    .onConflictDoNothing()
+  await db.insert(schema.organisations).values({ id, name, slug, status: "active" }).onConflictDoNothing()
 
   for (const m of members) {
     await db
@@ -44,7 +41,7 @@ export async function ensureTestOrganisation(
 export async function ensureTestUserWithOrg(
   db: Db,
   user: { id: string; name?: string; email?: string; role?: string },
-  orgId: string = TEST_ORG_ID
+  orgId: string = TEST_ORG_ID,
 ): Promise<string> {
   await db
     .insert(schema.user)

@@ -18,6 +18,7 @@ import {
   getSubscriptionStatus,
   type CreateSubscriptionInput,
 } from "@/lib/billing"
+import { safeErrorFacts } from "@/lib/api"
 
 export async function GET() {
   try {
@@ -31,18 +32,14 @@ export async function GET() {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
     }
 
-    const { subscription, status } = await withOrganisationContext(
-      user.id,
-      membership.organisationId,
-      async () => ({
-        subscription: await getActiveSubscription(membership.organisationId),
-        status: await getSubscriptionStatus(membership.organisationId),
-      }),
-    )
+    const { subscription, status } = await withOrganisationContext(user.id, membership.organisationId, async () => ({
+      subscription: await getActiveSubscription(membership.organisationId),
+      status: await getSubscriptionStatus(membership.organisationId),
+    }))
 
     return NextResponse.json({ subscription, status })
   } catch (error) {
-    console.error("Failed to get subscription:", error)
+    console.error("Failed to get subscription:", safeErrorFacts(error))
     return NextResponse.json({ error: "Failed to get subscription" }, { status: 500 })
   }
 }
@@ -67,8 +64,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Phase 9.1 app-wide rate limiting for billing operations (trusted server-side identity + org).
-    try { await enforceRateLimit(`billing:user:${user.id}:org:${membership.organisationId}`, 10, 60) }
-    catch (e) { if (e instanceof RateLimitedError) return NextResponse.json({ error: e.message }, { status: 429, headers: { "retry-after": String(e.retryAfterSeconds) } }); throw e }
+    try {
+      await enforceRateLimit(`billing:user:${user.id}:org:${membership.organisationId}`, 10, 60)
+    } catch (e) {
+      if (e instanceof RateLimitedError)
+        return NextResponse.json({ error: e.message }, { status: 429, headers: { "retry-after": String(e.retryAfterSeconds) } })
+      throw e
+    }
 
     if (body.action === "cancel") {
       await cancelSubscription(membership.organisationId, body.cancelAtPeriodEnd ?? true)
@@ -84,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ subscription }, { status: 201 })
   } catch (error) {
-    console.error("Failed to manage subscription:", error)
+    console.error("Failed to manage subscription:", safeErrorFacts(error))
     return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to manage subscription" }, { status: 500 })
   }
 }

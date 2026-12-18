@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError, apiGet, apiKey, apiPagedQuery, apiQuery, isDenied, makeQueryClient } from "@/lib/query/api"
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe("TanStack Query helpers", () => {
   it("apiGet returns data and throws ApiError with the HTTP status", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json(200, { a: 1 })).mockResolvedValueOnce(json(403, { error: "No access." })))
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(json(200, { a: 1 }))
+        .mockResolvedValueOnce(json(403, { error: "No access." })),
+    )
     await expect(apiGet("/x")).resolves.toEqual({ a: 1 })
     const err = (await apiGet("/x").catch((e: unknown) => e)) as ApiError
     expect(err).toBeInstanceOf(ApiError)

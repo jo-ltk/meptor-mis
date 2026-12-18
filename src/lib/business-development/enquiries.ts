@@ -1,0 +1,493 @@
+/** Business Development: enquiries and follow-ups. Public entry point remains ./service (barrel). */
+import "server-only"
+import { and, asc, count, desc, eq, gt, ilike, lt, lte, or, sql } from "drizzle-orm"
+import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { z } from "zod"
+import * as s from "@/db/schema"
+import { can } from "@/lib/permissions"
+import { PermissionError } from "@/lib/session"
+import {
+  clampPageSize,
+  decodeCursor,
+  finishKeysetPage,
+  keysetPredicate,
+  parseDirCursor,
+  queryDescending,
+  splitCursorPage,
+} from "@/lib/pagination"
+import { BusinessRuleError, ENQUIRY_STATUSES, statusAfterFollowUp, validateFollowUp, type FollowUpOutcome } from "./rules"
+import {
+  isoToday,
+  clean,
+  isoDate,
+  phoneField,
+  settingId,
+  audit,
+  bd,
+  bdRead,
+  requirePermission,
+  manage,
+  PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
+  like,
+  diff,
+  opt,
+  addDays,
+  likePat,
+} from "./shared"
+
+const enquiryInput = z.object({
+  companyId: z.uuid(),
+  enquiryDate: isoDate,
+  contact: z.string().max(180).optional(),
+  phone: phoneField,
+  email: z.union([z.literal(""), z.email()]).optional(),
+  leadSourceId: settingId,
+  serviceTypeId: settingId,
+  description: z.string().trim().min(1).max(4000),
+  assigneeId: z.string().max(64).optional(),
+  priority: z.enum(["low", "normal", "high"]).optional(),
+  notes: z.string().max(4000).optional(),
+})
+
+const followUpInput = z.object({
+  enquiryId: z.uuid(),
+  scheduledDate: z.union([z.literal(""), isoDate]).optional(),
+  actualDate: isoDate,
+  outcome: z.enum(["No Response", "Connected", "Callback Requested", "Interested", "Not Interested", "Other"]),
+  notes: z.string().max(4000).optional(),
+  nextAction: z.string().max(500).optional(),
+  taskId: z.union([z.literal(""), z.uuid()]).optional(),
+})
+
+async function _listEnquiries(search = "") {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const needle = search.trim()
+  // Filter in SQL, before the limit: searching in JavaScript after LIMIT 300 silently dropped valid matches
+  // that were older than the newest 300 enquiries (same for the employee scope).
+  const pattern = needle ? `%${needle.replace(/[\\%_]/g, "\\$&")}%` : null
+  return db
+    .select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .from(s.bdEnquiries)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(
+      and(
+        me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+        pattern
+          ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern))
+          : undefined,
+      ),
+    )
+    .orderBy(desc(s.bdEnquiries.enquiryDate))
+    .limit(300)
+}
+
+async function _enquiryDetail(enquiryId: string) {
+  const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(enquiryId).success) return null
+  const db = getUserDb()
+  const [enquiry] = await db.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId))
+  if (!enquiry) return null
+  if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
+  const [[company], followUps, tasks, quotes, services, sources, work] = await Promise.all([
+    db.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId)),
+    db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
+    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
+    db.select().from(s.bdQuotations).where(eq(s.bdQuotations.enquiryId, enquiryId)).orderBy(desc(s.bdQuotations.quoteDate)),
+    db.select().from(s.bdServiceTypes).where(eq(s.bdServiceTypes.active, true)).orderBy(asc(s.bdServiceTypes.sortOrder)),
+    db.select().from(s.bdLeadSources).where(eq(s.bdLeadSources.active, true)).orderBy(asc(s.bdLeadSources.sortOrder)),
+    db.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.enquiryId, enquiryId)),
+  ])
+  return { enquiry, company, followUps, tasks, quotes, services, sources, work }
+}
+
+async function _createEnquiry(input: {
+  companyId: string
+  enquiryDate: string
+  contact?: string
+  phone?: string
+  email?: string
+  leadSourceId?: string
+  serviceTypeId?: string
+  description?: string
+  assigneeId?: string
+  priority?: string
+  notes?: string
+}) {
+  const me = await manage()
+  input = enquiryInput.parse(input)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.enquiryDate)) throw new BusinessRuleError("Choose a valid enquiry date.")
+  if (!input.description?.trim()) throw new BusinessRuleError("Enquiry description is required.")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
+    if (!company) throw new BusinessRuleError("Company not found.")
+    if (input.assigneeId) {
+      const [assignee] = await tx
+        .select({ id: s.user.id, banned: s.user.banned })
+        .from(s.user)
+        .where(and(eq(s.user.id, input.assigneeId), eq(s.user.role, "employee")))
+      if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
+    }
+    const [row] = await tx
+      .insert(s.bdEnquiries)
+      .values({
+        organisationId: getCurrentOrgId()!,
+        companyId: company.id,
+        enquiryDate: input.enquiryDate,
+        contact: clean(input.contact, 180),
+        phone: clean(input.phone, 80),
+        email: clean(input.email, 180)?.toLowerCase() ?? null,
+        leadSourceId: input.leadSourceId ? Number(input.leadSourceId) : null,
+        serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : null,
+        description: clean(input.description),
+        assigneeId: clean(input.assigneeId, 64),
+        priority: ["low", "normal", "high"].includes(input.priority ?? "") ? input.priority! : "normal",
+        status: "New",
+        notes: clean(input.notes),
+        createdBy: me.id,
+      })
+      .returning()
+    await audit(tx, me, "enquiry.create", "bd_enquiry", row.id, { companyId: company.id, status: "New" })
+    return row
+  })
+}
+
+async function _addFollowUp(input: {
+  enquiryId: string
+  scheduledDate?: string
+  actualDate: string
+  outcome: FollowUpOutcome
+  notes?: string
+  nextAction?: string
+  taskId?: string
+}) {
+  const me = await requirePermission("bd:assigned:write")
+  input = followUpInput.parse(input)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.actualDate)) throw new BusinessRuleError("Choose a valid actual follow-up date.")
+  if (input.actualDate > isoToday())
+    throw new BusinessRuleError("A follow-up cannot be recorded with a future date. Schedule it as a next action instead.")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
+    if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
+    if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
+    validateFollowUp(input.outcome, input.nextAction, enquiry.status)
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(s.bdFollowUps)
+      .where(and(eq(s.bdFollowUps.enquiryId, enquiry.id), eq(s.bdFollowUps.outcome, "No Response")))
+    if (input.outcome === "No Response" && count.n >= 3) throw new BusinessRuleError("This enquiry already has three no-response attempts.")
+    const [attempt] = await tx
+      .select({ n: sql<number>`coalesce(max(${s.bdFollowUps.attemptNumber}), 0)::int + 1` })
+      .from(s.bdFollowUps)
+      .where(eq(s.bdFollowUps.enquiryId, enquiry.id))
+    const [followUp] = await tx
+      .insert(s.bdFollowUps)
+      .values({
+        organisationId: getCurrentOrgId()!,
+        enquiryId: enquiry.id,
+        attemptNumber: attempt.n,
+        scheduledDate: input.scheduledDate || null,
+        actualDate: input.actualDate,
+        outcome: input.outcome,
+        notes: clean(input.notes),
+        nextAction: clean(input.nextAction, 500),
+        performedBy: me.id,
+      })
+      .returning()
+    if (input.taskId) {
+      const [task] = await tx
+        .select()
+        .from(s.bdFollowUpTasks)
+        .where(and(eq(s.bdFollowUpTasks.id, input.taskId), eq(s.bdFollowUpTasks.enquiryId, enquiry.id)))
+        .for("update")
+      if (!task || task.status !== "Pending") throw new BusinessRuleError("This scheduled follow-up is no longer pending.")
+      await tx
+        .update(s.bdFollowUpTasks)
+        .set({ status: "Completed", completedAt: new Date(), completedBy: me.id })
+        .where(eq(s.bdFollowUpTasks.id, task.id))
+    }
+    if (input.scheduledDate && input.nextAction?.trim())
+      await tx.insert(s.bdFollowUpTasks).values({
+        organisationId: getCurrentOrgId()!,
+        enquiryId: enquiry.id,
+        scheduledDate: input.scheduledDate,
+        nextAction: input.nextAction.trim().slice(0, 500),
+        createdBy: me.id,
+      })
+    const status = statusAfterFollowUp(input.outcome, count.n + (input.outcome === "No Response" ? 1 : 0))
+    await tx.update(s.bdEnquiries).set({ status, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+    await audit(tx, me, "followup.record", "bd_enquiry", enquiry.id, {
+      from: enquiry.status,
+      to: status,
+      followUpId: followUp.id,
+      outcome: followUp.outcome,
+      attemptNumber: followUp.attemptNumber,
+    })
+    return followUp
+  })
+}
+
+async function _reopenEnquiry(enquiryId: string, reason: string) {
+  const me = await requirePermission("bd:reopen")
+  enquiryId = z.uuid().parse(enquiryId)
+  reason = z.string().trim().min(1).max(1000).parse(reason)
+  if (!reason.trim()) throw new BusinessRuleError("A reason is required to reopen an enquiry.")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId)).for("update")
+    if (!enquiry || !["Closed - No Response", "Not Interested"].includes(enquiry.status))
+      throw new BusinessRuleError("Only closed enquiries can be reopened.")
+    await tx.update(s.bdEnquiries).set({ status: "Follow-up Required", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiryId))
+    await audit(tx, me, "enquiry.reopen", "bd_enquiry", enquiryId, {
+      from: enquiry.status,
+      to: "Follow-up Required",
+      reason: reason.trim(),
+    })
+    return true
+  })
+}
+
+const STAFF_SETTABLE_STATUSES = ["New", "Follow-up Required", "Interested", "Not Interested"] as const
+
+const enquiryUpdateInput = z.object({
+  enquiryId: z.uuid(),
+  contact: z.string().max(180).optional(),
+  phone: phoneField,
+  email: z.union([z.literal(""), z.email()]).optional(),
+  leadSourceId: settingId,
+  serviceTypeId: settingId,
+  description: z.string().trim().min(1).max(4000).optional(),
+  assigneeId: z.string().max(64).optional(),
+  priority: z.enum(["low", "normal", "high"]).optional(),
+  notes: z.string().max(4000).optional(),
+  status: z.enum(ENQUIRY_STATUSES).optional(),
+  reason: z.string().max(500).optional(),
+})
+
+async function _updateEnquiry(input: z.input<typeof enquiryUpdateInput>) {
+  const me = await requirePermission("bd:assigned:write")
+  const p = enquiryUpdateInput.parse(input)
+  const staff = can(me.role, "bd:manage")
+  const db = getUserDb()
+  return db.transaction(async (tx) => {
+    const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, p.enquiryId)).for("update")
+    if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
+    if (!staff && enquiry.assigneeId !== me.id) throw new PermissionError()
+    // Employees may update notes and priority on their own enquiries; everything else is a manager/admin change.
+    const next: Record<string, unknown> = staff
+      ? {
+          contact: opt(p.contact, (v) => clean(v, 180)),
+          phone: opt(p.phone, (v) => clean(v, 80)),
+          email: opt(p.email, (v) => clean(v, 180)?.toLowerCase() ?? null),
+          leadSourceId: opt(p.leadSourceId, (v) => (v ? Number(v) : null)),
+          serviceTypeId: opt(p.serviceTypeId, (v) => (v ? Number(v) : null)),
+          description: opt(p.description, (v) => clean(v)),
+          assigneeId: opt(p.assigneeId, (v) => clean(v, 64)),
+          priority: p.priority,
+          notes: opt(p.notes, (v) => clean(v)),
+        }
+      : { priority: p.priority, notes: opt(p.notes, (v) => clean(v)) }
+    if (p.status && p.status !== enquiry.status) {
+      if (!staff) throw new PermissionError()
+      if (!(STAFF_SETTABLE_STATUSES as readonly string[]).includes(p.status))
+        throw new BusinessRuleError("Quoted and Work Confirmed are set by quotations; closed enquiries are reopened with a reason.")
+      if (["Quoted", "Work Confirmed", "Closed - No Response"].includes(enquiry.status))
+        throw new BusinessRuleError("This enquiry's status is controlled by its quotation/follow-up workflow.")
+      if (!p.reason?.trim()) throw new BusinessRuleError("A reason is required to change an enquiry status manually.")
+      next.status = p.status
+    }
+    if (staff && typeof next.assigneeId === "string" && next.assigneeId !== enquiry.assigneeId) {
+      const [assignee] = await tx
+        .select({ id: s.user.id, banned: s.user.banned })
+        .from(s.user)
+        .where(and(eq(s.user.id, next.assigneeId), eq(s.user.role, "employee")))
+      if (!assignee || assignee.banned) throw new BusinessRuleError("Choose an Employee account for assignment.")
+    }
+    const changes = diff(enquiry as unknown as Record<string, unknown>, next)
+    if (!Object.keys(changes).length) return { changed: false }
+    const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k]]))
+    if (p.reason?.trim()) changes.reason = { from: null, to: p.reason.trim().slice(0, 500) }
+    await tx
+      .update(s.bdEnquiries)
+      .set({ ...set, updatedAt: new Date() })
+      .where(eq(s.bdEnquiries.id, enquiry.id))
+    await tx.insert(s.bdEnquiryHistory).values({ organisationId: getCurrentOrgId()!, enquiryId: enquiry.id, changes, actorId: me.id })
+    await audit(tx, me, "enquiry.update", "bd_enquiry", enquiry.id, { changes })
+    return { changed: true }
+  })
+}
+
+async function _enquiryHistory(enquiryId: string, cursor?: string | null) {
+  await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const t = s.bdEnquiryHistory,
+    size = HISTORY_PAGE_SIZE,
+    back = queryDescending(true, dir)
+  const rows = await getUserDb()
+    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` })
+    .from(t)
+    .leftJoin(s.user, eq(s.user.id, t.actorId))
+    .where(and(eq(t.enquiryId, z.uuid().parse(enquiryId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
+    .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
+    .limit(size + 1)
+  return finishKeysetPage(
+    rows,
+    size,
+    dir,
+    !!cur,
+    (r) => r.ck,
+    (r) => r.h.id,
+  )
+}
+
+async function _enquiryPage(opts: { search?: string; status?: string; assigneeId?: string; page?: number; cursor?: string | null } = {}) {
+  const me = await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(opts.cursor)
+  const db = getUserDb(),
+    q = opts.search?.trim() ?? ""
+  const where = and(
+    q
+      ? or(
+          sql`${s.bdCompanies.name} ilike ${like(q)}`,
+          sql`${s.bdEnquiries.description} ilike ${like(q)}`,
+          sql`${s.bdEnquiries.status} ilike ${like(q)}`,
+          sql`${s.bdEnquiries.contact} ilike ${like(q)}`,
+        )
+      : undefined,
+    opts.status ? eq(s.bdEnquiries.status, opts.status) : undefined,
+    opts.assigneeId === "none"
+      ? sql`${s.bdEnquiries.assigneeId} is null`
+      : opts.assigneeId
+        ? eq(s.bdEnquiries.assigneeId, opts.assigneeId)
+        : undefined,
+    me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+  )
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(s.bdEnquiries)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .where(where)
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdEnquiries.enquiryDate, s.bdEnquiries.id, cur, dir, true, "date")
+  const rows = await db
+    .select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .from(s.bdEnquiries)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(where, keyset))
+    .orderBy(
+      queryDescending(true, dir) ? desc(s.bdEnquiries.enquiryDate) : asc(s.bdEnquiries.enquiryDate),
+      queryDescending(true, dir) ? desc(s.bdEnquiries.id) : asc(s.bdEnquiries.id),
+    )
+    .limit(size + 1)
+  return {
+    ...finishKeysetPage(
+      rows,
+      size,
+      dir,
+      !!cur,
+      (r) => r.enquiry.enquiryDate,
+      (r) => r.enquiry.id,
+    ),
+    total: Number(total),
+    page: 1,
+  }
+}
+
+/** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). Keyset-paged on (scheduled date, id). */
+async function _followUpQueue(kind: "due" | "overdue" | "upcoming", cursor?: string | null) {
+  const me = await requirePermission("bd:view")
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const db = getUserDb(),
+    todayDate = isoToday()
+  const range =
+    kind === "due"
+      ? eq(s.bdFollowUpTasks.scheduledDate, todayDate)
+      : kind === "overdue"
+        ? lt(s.bdFollowUpTasks.scheduledDate, todayDate)
+        : and(gt(s.bdFollowUpTasks.scheduledDate, todayDate), lte(s.bdFollowUpTasks.scheduledDate, addDays(todayDate, 7)))
+  const where = and(
+    eq(s.bdFollowUpTasks.status, "Pending"),
+    range,
+    me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+  )
+  const size = PAGE_SIZE
+  const keyset = keysetPredicate(s.bdFollowUpTasks.scheduledDate, s.bdFollowUpTasks.id, cur, dir, false, "date")
+  const back = queryDescending(false, dir)
+  const rows = await db
+    .select({ task: s.bdFollowUpTasks, enquiry: s.bdEnquiries, company: s.bdCompanies, assignee: s.user.name })
+    .from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(and(where, keyset))
+    .orderBy(
+      back ? desc(s.bdFollowUpTasks.scheduledDate) : asc(s.bdFollowUpTasks.scheduledDate),
+      back ? desc(s.bdFollowUpTasks.id) : asc(s.bdFollowUpTasks.id),
+    )
+    .limit(size + 1)
+  return finishKeysetPage(
+    rows,
+    size,
+    dir,
+    !!cur,
+    (r) => r.task.scheduledDate,
+    (r) => r.task.id,
+  )
+}
+
+async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const q = search.trim()
+  const pattern = q ? likePat(q) : null
+  const cur = decodeCursor(cursorRaw ?? null)
+  // orderBy desc enquiryDate, desc id; keyset: (enquiryDate,id) < (k,id)
+  const keyset = cur
+    ? or(lt(s.bdEnquiries.enquiryDate, cur.k), and(eq(s.bdEnquiries.enquiryDate, cur.k), lt(s.bdEnquiries.id, cur.id)))
+    : undefined
+  const size = clampPageSize(pageSize, 50, 100)
+  const rows = await db
+    .select({ enquiry: s.bdEnquiries, company: s.bdCompanies, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .from(s.bdEnquiries)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
+    .leftJoin(s.bdLeadSources, eq(s.bdLeadSources.id, s.bdEnquiries.leadSourceId))
+    .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.assigneeId))
+    .where(
+      and(
+        me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+        pattern
+          ? or(ilike(s.bdCompanies.name, pattern), ilike(s.bdEnquiries.description, pattern), ilike(s.bdEnquiries.status, pattern))
+          : undefined,
+        keyset,
+      ),
+    )
+    .orderBy(desc(s.bdEnquiries.enquiryDate), desc(s.bdEnquiries.id))
+    .limit(size + 1)
+  return splitCursorPage(
+    rows,
+    size,
+    (r) => r.enquiry.enquiryDate,
+    (r) => r.enquiry.id,
+  )
+}
+
+export const listEnquiriesCursor = bdRead("listEnquiriesCursor", _listEnquiriesCursor)
+export const listEnquiries = bdRead("listEnquiries", _listEnquiries)
+export const enquiryDetail = bdRead("enquiryDetail", _enquiryDetail)
+export const createEnquiry = bd(_createEnquiry)
+export const addFollowUp = bd(_addFollowUp)
+export const reopenEnquiry = bd(_reopenEnquiry)
+export const updateEnquiry = bd(_updateEnquiry)
+export const enquiryHistory = bdRead("enquiryHistory", _enquiryHistory)
+export const enquiryPage = bdRead("enquiryPage", _enquiryPage)
+export const followUpQueue = bdRead("followUpQueue", _followUpQueue)

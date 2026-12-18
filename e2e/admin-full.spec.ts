@@ -20,13 +20,18 @@ test.describe.configure({ mode: "serial" })
 // The first visit to each page compiles it on the dev server; the sign-up journey touches many pages in one test.
 test.setTimeout(420_000)
 
-const primaryOf = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim().toLowerCase())
+const primaryOf = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim().toLowerCase())
 
 async function hydrated(page: Page, selector: string) {
-  await page.waitForFunction((sel) => {
-    const el = document.querySelector(sel)
-    return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps$"))
-  }, selector, { timeout: 120_000 })
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel)
+      return !!el && Object.keys(el).some((k) => k.startsWith("__reactProps$"))
+    },
+    selector,
+    { timeout: 120_000 },
+  )
 }
 
 async function toast(page: Page, text: string | RegExp) {
@@ -35,7 +40,10 @@ async function toast(page: Page, text: string | RegExp) {
 
 async function signIn(page: Page) {
   const origin = new URL(page.url().startsWith("http") ? page.url() : (process.env.E2E_BASE_URL ?? "http://localhost:3004")).origin
-  const r = await page.request.post("/api/auth/sign-in/email", { data: { email: USER.email, password: USER.password }, headers: { origin } })
+  const r = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: USER.email, password: USER.password },
+    headers: { origin },
+  })
   expect(r.ok(), await r.text()).toBeTruthy()
 }
 
@@ -101,7 +109,9 @@ test("branding colours apply everywhere, before the first paint, with no built-i
   // Records --primary on the first animation frame, i.e. what the person sees first, before the streamed branding arrives.
   await page.addInitScript(() => {
     requestAnimationFrame(() => {
-      ;(window as unknown as { __firstPrimary: string }).__firstPrimary = getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
+      ;(window as unknown as { __firstPrimary: string }).__firstPrimary = getComputedStyle(document.documentElement)
+        .getPropertyValue("--primary")
+        .trim()
     })
   })
   await page.goto("/dashboard")
@@ -134,7 +144,9 @@ test("branding colours apply everywhere, before the first paint, with no built-i
   expect(Buffer.from(await res.body()).equals(PNG_A)).toBeTruthy()
 
   // Hero secondary text (date line, "Compared with ...") is a tint of the brand, not the built-in teal-grey.
-  const heroMuted = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hero-muted").trim().toLowerCase())
+  const heroMuted = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--hero-muted").trim().toLowerCase(),
+  )
   expect(["#a8c2c1", "#b3cbca", ""]).not.toContain(heroMuted)
 
   // Dark mode follows the brand too.
@@ -160,7 +172,10 @@ test("Branding settings: change theme, replace and remove the logo, and it stick
 
   // Remove the logo.
   await hydrated(page, "[role=radiogroup][aria-label='Colour theme'] [role=radio]")
-  await page.getByRole("button", { name: /^Remove/ }).first().click()
+  await page
+    .getByRole("button", { name: /^Remove/ })
+    .first()
+    .click()
   await page.getByRole("button", { name: "Save changes" }).click()
   await toast(page, /saved/i)
   await page.reload()
@@ -186,7 +201,12 @@ test("Settings: stages, aliases, sources and lists – add, rename, deactivate, 
   await toast(page, "Stage added.")
   await expect(page.locator(`input[aria-label='Stage name'][value='${stage}']`)).toHaveCount(1)
   // Typing changes the input's value attribute, so the row is held by its position, not by its name.
-  const at = await page.locator("tbody tr").evaluateAll((rows, v) => rows.findIndex((r) => (r.querySelector("input[aria-label='Stage name']") as HTMLInputElement | null)?.value === v), stage)
+  const at = await page
+    .locator("tbody tr")
+    .evaluateAll(
+      (rows, v) => rows.findIndex((r) => (r.querySelector("input[aria-label='Stage name']") as HTMLInputElement | null)?.value === v),
+      stage,
+    )
   expect(at).toBeGreaterThanOrEqual(0)
   const row = page.locator("tbody tr").nth(at)
 

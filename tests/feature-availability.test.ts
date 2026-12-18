@@ -48,7 +48,10 @@ describe("feature availability switches", () => {
 describe("navigation hides unavailable features and nothing else", () => {
   const hidden = unavailableNavHrefs({ VERCEL: "1" })
 
-  it.each([["full", NAV], ["recruitment", RECRUITMENT_NAV]] as const)("%s profile: Integrations and Backups are left out, every other entry stays", (profile, base) => {
+  it.each([
+    ["full", NAV],
+    ["recruitment", RECRUITMENT_NAV],
+  ] as const)("%s profile: Integrations and Backups are left out, every other entry stays", (profile, base) => {
     const shown = hrefs(navFor(profile, undefined, [], hidden))
     expect(shown).not.toContain(INTEGRATIONS_PATH)
     expect(shown).not.toContain(BACKUPS_PATH)
@@ -72,7 +75,9 @@ describe("navigation hides unavailable features and nothing else", () => {
     expect(hrefs([bd])).not.toContain("/dashboard/follow-ups")
     // The route is still gated by the BD "bd-follow-ups" part: switching BD off removes it from the menu, as before.
     expect(hrefs(navFor("full", ["recruitment", "hr-services"]))).not.toContain("/dashboard/follow-ups")
-    expect(hrefs(navFor("full", ["recruitment", "hr-services", "business-development"], ["bd-follow-ups"]))).not.toContain("/dashboard/follow-ups")
+    expect(hrefs(navFor("full", ["recruitment", "hr-services", "business-development"], ["bd-follow-ups"]))).not.toContain(
+      "/dashboard/follow-ups",
+    )
   })
 })
 
@@ -110,8 +115,17 @@ describe("integrations API is closed while integrations are not offered", () => 
   afterEach(() => {
     process.env = { ...env }
   })
-  const put = () => PUT(new NextRequest("http://localhost/api/organisations/current/integrations", { method: "PUT", body: JSON.stringify({ provider: "resend", secret: "re_test_123456" }) }))
-  const del = () => DELETE(new NextRequest("http://localhost/api/organisations/current/integrations/resend", { method: "DELETE" }), { params: Promise.resolve({ provider: "resend" }) })
+  const put = () =>
+    PUT(
+      new NextRequest("http://localhost/api/organisations/current/integrations", {
+        method: "PUT",
+        body: JSON.stringify({ provider: "resend", secret: "re_test_123456" }),
+      }),
+    )
+  const del = () =>
+    DELETE(new NextRequest("http://localhost/api/organisations/current/integrations/resend", { method: "DELETE" }), {
+      params: Promise.resolve({ provider: "resend" }),
+    })
 
   it("GET, PUT and DELETE answer 404 and never read, store or remove credentials", async () => {
     delete process.env.MIS_FEATURE_INTEGRATIONS

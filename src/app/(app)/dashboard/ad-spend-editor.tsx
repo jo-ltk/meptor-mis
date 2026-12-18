@@ -15,11 +15,22 @@ import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 
 type Row = { id: string; periodStart: string; amount: number; notes: string | null }
 
-const monthLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+const monthLabel = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
 const thisMonth = () => new Date().toISOString().slice(0, 7)
 
 /** Enter or correct the monthly spend of one ad platform. Entering a month again replaces its amount. */
-export function AdSpendEditor({ platform, label, currency, rows }: { platform: "google" | "meta"; label: string; currency: string; rows: Row[] }) {
+export function AdSpendEditor({
+  platform,
+  label,
+  currency,
+  rows,
+}: {
+  platform: "google" | "meta"
+  label: string
+  currency: string
+  rows: Row[]
+}) {
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(thisMonth)
   const [amount, setAmount] = useState("")
@@ -45,7 +56,15 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
     })
 
   const remove = async (row: Row) => {
-    if (!(await confirmDialog({ title: "Delete this spend?", description: `${label} spend for ${monthLabel(row.periodStart)} will be removed.`, confirmLabel: "Delete", destructive: true }))) return
+    if (
+      !(await confirmDialog({
+        title: "Delete this spend?",
+        description: `${label} spend for ${monthLabel(row.periodStart)} will be removed.`,
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    )
+      return
     run(async () => {
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
@@ -62,7 +81,9 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{label} spend</DialogTitle>
-          <DialogDescription>Enter what you spent on {label} each month, in {currency}. Take the figure from your ads account or invoice.</DialogDescription>
+          <DialogDescription>
+            Enter what you spent on {label} each month, in {currency}. Take the figure from your ads account or invoice.
+          </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -72,12 +93,26 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
             </Field>
             <Field>
               <FieldLabel htmlFor="spend-amount">Amount spent ({currency})</FieldLabel>
-              <Input id="spend-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Input
+                id="spend-amount"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
             </Field>
           </div>
           <Field>
             <FieldLabel htmlFor="spend-notes">Note (optional)</FieldLabel>
-            <Input id="spend-notes" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="For example: includes GST" />
+            <Input
+              id="spend-notes"
+              value={notes}
+              maxLength={500}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="For example: includes GST"
+            />
             <FieldDescription>Saving a month that already has spend replaces it.</FieldDescription>
           </Field>
         </FieldGroup>
@@ -88,7 +123,9 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
                 <TableRow>
                   <TableHead>Month</TableHead>
                   <TableHead className="text-right">Spend</TableHead>
-                  <TableHead className="w-0"><span className="sr-only">Actions</span></TableHead>
+                  <TableHead className="w-0">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -100,10 +137,22 @@ export function AdSpendEditor({ platform, label, currency, rows }: { platform: "
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(row.amount, currency)}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${monthLabel(row.periodStart)}`} onClick={() => edit(row)} disabled={pending}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Edit ${monthLabel(row.periodStart)}`}
+                        onClick={() => edit(row)}
+                        disabled={pending}
+                      >
                         <PencilIcon />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Delete ${monthLabel(row.periodStart)}`} onClick={() => remove(row)} disabled={pending}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Delete ${monthLabel(row.periodStart)}`}
+                        onClick={() => remove(row)}
+                        disabled={pending}
+                      >
                         <Trash2Icon />
                       </Button>
                     </TableCell>

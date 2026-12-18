@@ -10,9 +10,7 @@
  */
 export const API_BASE = "/api"
 
-export type ApiResult<T> =
-  | { ok: true; status: number; data: T }
-  | { ok: false; status: number; error: string; aborted?: boolean }
+export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; aborted?: boolean }
 
 export type ApiRequestInit = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -50,7 +48,14 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   }
   const data = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null
   if (!res.ok) {
-    const error = data && typeof data.error === "string" ? data.error : res.status === 401 ? "Please sign in." : res.status === 403 ? "You do not have access to this." : "Something went wrong. Please try again."
+    const error =
+      data && typeof data.error === "string"
+        ? data.error
+        : res.status === 401
+          ? "Please sign in."
+          : res.status === 403
+            ? "You do not have access to this."
+            : "Something went wrong. Please try again."
     return { ok: false, status: res.status, error }
   }
   return { ok: true, status: res.status, data: data as T }

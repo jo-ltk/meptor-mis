@@ -22,22 +22,37 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
             onClick={() => onSelect(p)}
             className={cn(
               "group relative flex flex-col gap-2.5 rounded-xl border bg-card p-2.5 text-left outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring",
-              on ? "border-primary ring-1 ring-primary" : "hover:border-foreground/30"
+              on ? "border-primary ring-1 ring-primary" : "hover:border-foreground/30",
             )}
           >
-            <span aria-hidden className="relative flex h-14 overflow-hidden rounded-lg border" style={{ background: dark ? "#0a1b1f" : p.colours.background }}>
-              <span className="w-1/4" style={{ background: dark ? "#10262b" : p.colours.sidebar, borderRight: "1px solid rgba(0,0,0,.06)" }} />
+            <span
+              aria-hidden
+              className="relative flex h-14 overflow-hidden rounded-lg border"
+              style={{ background: dark ? "#0a1b1f" : p.colours.background }}
+            >
+              <span
+                className="w-1/4"
+                style={{ background: dark ? "#10262b" : p.colours.sidebar, borderRight: "1px solid rgba(0,0,0,.06)" }}
+              />
               <span className="flex flex-1 flex-col justify-center gap-1.5 px-2">
                 <span className="h-2 w-3/4 rounded-full" style={{ background: p.colours.primary }} />
                 <span className="flex gap-1">
-                  <span className="h-3 flex-1 rounded" style={{ background: dark ? "#16323a" : p.colours.surface, border: "1px solid rgba(0,0,0,.06)" }} />
+                  <span
+                    className="h-3 flex-1 rounded"
+                    style={{ background: dark ? "#16323a" : p.colours.surface, border: "1px solid rgba(0,0,0,.06)" }}
+                  />
                   <span className="h-3 flex-1 rounded" style={{ background: dark ? "#16323a" : p.colours.secondary }} />
                 </span>
               </span>
             </span>
             <span className="flex items-center gap-1.5">
               {[p.colours.primary, p.colours.secondary, p.colours.accent, p.colours.background].map((c, i) => (
-                <span key={i} aria-hidden className="size-3.5 rounded-full border border-black/10" style={{ background: c } as CSSProperties} />
+                <span
+                  key={i}
+                  aria-hidden
+                  className="size-3.5 rounded-full border border-black/10"
+                  style={{ background: c } as CSSProperties}
+                />
               ))}
             </span>
             <span className="space-y-0.5">
@@ -66,7 +81,12 @@ export function LogoPlacements({ logoUrl, name, primary }: { logoUrl: string | n
       // eslint-disable-next-line @next/next/no-img-element -- local object URL or private same-origin image
       <img src={logoUrl} alt="" className={cn(size, "w-auto max-w-[6rem] object-contain")} />
     ) : (
-      <span className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-semibold text-white")} style={{ background: primary }}>{(name || "M").slice(0, 1).toUpperCase()}</span>
+      <span
+        className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-semibold text-white")}
+        style={{ background: primary }}
+      >
+        {(name || "M").slice(0, 1).toUpperCase()}
+      </span>
     )
   const tile = (label: string, body: React.ReactNode) => (
     <figure className="space-y-1">
@@ -76,10 +96,35 @@ export function LogoPlacements({ logoUrl, name, primary }: { logoUrl: string | n
   )
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Where your logo appears">
-      {tile("Sidebar", <span className="flex min-w-0 items-center gap-1.5">{mark("h-6")}<span className="truncate text-caption font-semibold">{name}</span></span>)}
-      {tile("Sign-in", <span className="flex flex-col items-center gap-1">{mark("h-5")}<span className="h-1.5 w-12 rounded-full bg-border" /><span className="h-2 w-10 rounded-full" style={{ background: primary }} /></span>)}
-      {tile("Dashboard header", <span className="flex w-full items-center gap-1.5">{mark("h-5")}<span className="h-1.5 flex-1 rounded-full bg-border" /></span>)}
-      {tile("Loading", <span className="flex flex-col items-center gap-1">{mark("h-5")}<LoaderCircleIcon className="size-3.5 animate-spin" style={{ color: primary }} aria-hidden /></span>)}
+      {tile(
+        "Sidebar",
+        <span className="flex min-w-0 items-center gap-1.5">
+          {mark("h-6")}
+          <span className="truncate text-caption font-semibold">{name}</span>
+        </span>,
+      )}
+      {tile(
+        "Sign-in",
+        <span className="flex flex-col items-center gap-1">
+          {mark("h-5")}
+          <span className="h-1.5 w-12 rounded-full bg-border" />
+          <span className="h-2 w-10 rounded-full" style={{ background: primary }} />
+        </span>,
+      )}
+      {tile(
+        "Dashboard header",
+        <span className="flex w-full items-center gap-1.5">
+          {mark("h-5")}
+          <span className="h-1.5 flex-1 rounded-full bg-border" />
+        </span>,
+      )}
+      {tile(
+        "Loading",
+        <span className="flex flex-col items-center gap-1">
+          {mark("h-5")}
+          <LoaderCircleIcon className="size-3.5 animate-spin" style={{ color: primary }} aria-hidden />
+        </span>,
+      )}
     </div>
   )
 }

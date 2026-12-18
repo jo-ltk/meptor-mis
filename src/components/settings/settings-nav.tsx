@@ -21,21 +21,32 @@ export function SettingsNav({ current }: { current: string }) {
     <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none]">
       <ul className="flex w-max min-w-full gap-1.5">
         {SETTINGS_SECTIONS.filter((s) => s.key !== "data" || localBackupsOffered()).map(({ key, title, icon: Icon, href, phase }) => {
-          const base = "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          const base =
+            "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-ring"
           if (!href)
             return (
               <li key={key}>
-                <span aria-disabled="true" title="Not available yet" className={cn(base, "cursor-not-allowed border-dashed border-border text-muted-foreground")}>
+                <span
+                  aria-disabled="true"
+                  title="Not available yet"
+                  className={cn(base, "cursor-not-allowed border-dashed border-border text-muted-foreground")}
+                >
                   <Icon className="size-4" />
                   {title}
-                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">{phase}</Badge>
+                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                    {phase}
+                  </Badge>
                 </span>
               </li>
             )
           const active = key === current
           return (
             <li key={key}>
-              <Link href={href} aria-current={active ? "page" : undefined} className={cn(base, active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-accent")}>
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cn(base, active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-accent")}
+              >
                 <Icon className="size-4" />
                 {title}
               </Link>

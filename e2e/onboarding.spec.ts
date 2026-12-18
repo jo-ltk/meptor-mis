@@ -1,5 +1,6 @@
 import path from "node:path"
 import { expect, test, type Page } from "@playwright/test"
+import { signInAsFirstAdmin } from "./first-admin"
 
 /** The app not-found page (src/app/(app)/dashboard/not-found.tsx): its h1 is the only reliable sign; "404" is in a paragraph. */
 const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page doesn.t exist/i, level: 1 })
@@ -8,8 +9,6 @@ const notFoundHeading = (page: Page) => page.getByRole("heading", { name: /page 
  * Browser verification of Phase 3 (company onboarding) on the isolated e2e profile (throw-away PGlite database). Viewports are
  * resized, not device-emulated. Screenshots go to ONBOARDING_SHOTS (default test-results/onboarding).
  */
-const SETUP_TOKEN = process.env.E2E_SETUP_TOKEN || "e2e-setup-token-not-secret"
-const ADMIN = { name: "Onboarding Admin", email: "e2e-onboarding-admin@example.com", password: "E2E-onboarding-password-123" }
 const SHOTS = process.env.ONBOARDING_SHOTS || path.join("test-results", "onboarding")
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64")
 
@@ -21,23 +20,7 @@ async function fillStable(page: Page, selector: string, value: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/setup")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  if (await page.locator("#token").count()) {
-    await fillStable(page, "#token", SETUP_TOKEN)
-    await fillStable(page, "#name", ADMIN.name)
-    await fillStable(page, "#email", ADMIN.email)
-    await fillStable(page, "#password", ADMIN.password)
-    await fillStable(page, "#confirm", ADMIN.password)
-    await page.click("button[type=submit]")
-    await expect(page.getByText("Administrator created")).toBeVisible()
-  }
-  await page.goto("/login")
-  await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined)
-  await fillStable(page, "#email", ADMIN.email)
-  await fillStable(page, "#password", ADMIN.password)
-  await page.click("button[type=submit]")
-  await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 90_000 })
+  await signInAsFirstAdmin(page)
 }
 
 /** Signs in as a brand-new administrator with no organisation and creates one through the onboarding form (the real first step). */
@@ -119,7 +102,9 @@ test("a new organisation is guided through setup, can leave and resume, and land
   const preview = page.getByRole("img", { name: /Preview of the light interface/ })
   await expect(preview).toHaveAttribute("style", /--primary:\s*#1d4ed8/)
   // An invalid file is refused in the browser with a clear message; a real image is accepted, then replaced.
-  await page.getByLabel("Logo file").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") })
+  await page
+    .getByLabel("Logo file")
+    .setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") })
   await expect(page.getByText(/The logo must be PNG, JPEG or WebP/)).toBeVisible()
   await page.getByLabel("Logo file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG })
   await expect(page.getByRole("img", { name: "Logo preview" })).toBeVisible()
@@ -193,7 +178,10 @@ test("a new organisation is guided through setup, can leave and resume, and land
 
   // Completing setup revalidates the page, and the onboarding route sends a finished organisation to the dashboard on its own,
   // so the "ready" screen may already be gone: click its button only if it is still there.
-  await page.getByRole("button", { name: "Go to your dashboard" }).click({ timeout: 10_000 }).catch(() => undefined)
+  await page
+    .getByRole("button", { name: "Go to your dashboard" })
+    .click({ timeout: 10_000 })
+    .catch(() => undefined)
   await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 60_000 })
   const sidebar = page.locator("[data-slot=sidebar], [data-sidebar=sidebar]").first()
   await expect(sidebar).toContainText("Northwind Talent")
@@ -202,7 +190,9 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await expect(sidebar.getByRole("link", { name: "Other HR services", exact: true })).toHaveCount(0)
   // The saved theme and logo are live in the app shell.
   await expect(sidebar.locator("img[src*='/api/branding/asset?kind=logo']")).toBeVisible()
-  expect(await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--primary:#1d4ed8")))).toBe(true)
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--primary:#1d4ed8"))),
+  ).toBe(true)
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
   // A direct reload of the dashboard works too.
   await page.reload()
@@ -220,7 +210,10 @@ test("a new organisation is guided through setup, can leave and resume, and land
 test("onboarding layout on tablet and mobile", async ({ page }) => {
   await signIn(page)
   await createAndSwitch(page, "Mobile Org", "mobile-org")
-  for (const [name, size] of [["tablet", { width: 768, height: 1024 }], ["mobile", { width: 390, height: 844 }]] as const) {
+  for (const [name, size] of [
+    ["tablet", { width: 768, height: 1024 }],
+    ["mobile", { width: 390, height: 844 }],
+  ] as const) {
     await page.setViewportSize(size)
     await page.goto("/dashboard/onboarding")
     await stepText(page, 1)
@@ -240,6 +233,10 @@ test("onboarding layout on tablet and mobile", async ({ page }) => {
   await page.screenshot({ path: path.join(SHOTS, "step3-mobile.png"), fullPage: true })
   for (const el of await page.getByRole("button").all()) {
     const box = await el.boundingBox()
-    if (box) expect(box.height >= 24 && box.width >= 24, `button target size (${await el.innerText().catch(() => "")} ${JSON.stringify(box)})`).toBe(true)
+    if (box)
+      expect(
+        box.height >= 24 && box.width >= 24,
+        `button target size (${await el.innerText().catch(() => "")} ${JSON.stringify(box)})`,
+      ).toBe(true)
   }
 })

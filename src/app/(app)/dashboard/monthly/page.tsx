@@ -3,7 +3,14 @@ import type { Metadata } from "next"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { NoDataEmpty } from "@/components/empty-state"
-import { ComparisonBlock, ConsultantBlock, EmployerHrBlock, PaidAdsBlock, ShortfallBlock, parseAdsFilter } from "@/components/client-mis-blocks"
+import {
+  ComparisonBlock,
+  ConsultantBlock,
+  EmployerHrBlock,
+  PaidAdsBlock,
+  ShortfallBlock,
+  parseAdsFilter,
+} from "@/components/client-mis-blocks"
 import { MonthlySections } from "@/components/monthly-sections"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
@@ -46,9 +53,15 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const bd = client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(currentMonth.from, currentMonth.to)
-  const hasBd = !!bd && (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 || bd.finance.length > 0)
-  const budgets = client ? await withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets()) : []
+  const bd =
+    client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(currentMonth.from, currentMonth.to)
+  const hasBd =
+    !!bd &&
+    (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||
+      bd.finance.length > 0)
+  const budgets = client
+    ? await withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets())
+    : []
   const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null
   const fy = fiscalYearLabel(sel.month, ctx.settings.fyStartMonth)
   const monthName = formatMonth(sel.month)
@@ -67,7 +80,12 @@ async function Content({ searchParams }: Props) {
           </>
         }
         filters={<PeriodStepper param="month" kind="month" value={sel.month.slice(0, 7)} prev={sel.prev} next={sel.next} />}
-        action={<ExportButtons base={`/api/exports/monthly?month=${sel.month.slice(0, 7)}${adsFilter ? `&ads=${adsFilter}` : ""}`} canExport={ctx.canExport} />}
+        action={
+          <ExportButtons
+            base={`/api/exports/monthly?month=${sel.month.slice(0, 7)}${adsFilter ? `&ads=${adsFilter}` : ""}`}
+            canExport={ctx.canExport}
+          />
+        }
       />
       {!hasRecruitment && !hasBd ? (
         <NoDataEmpty canImport={ctx.canImport} />
@@ -76,15 +94,36 @@ async function Content({ searchParams }: Props) {
           {hasRecruitment && (
             <>
               <section aria-labelledby="monthly-headline" className="flex flex-col gap-3">
-                <SectionHeading id="monthly-headline" title="Google vs Meta this month" description={`New lead enquiries and conversions by source, compared with ${prevName}`}>
+                <SectionHeading
+                  id="monthly-headline"
+                  title="Google vs Meta this month"
+                  description={`New lead enquiries and conversions by source, compared with ${prevName}`}
+                >
                   <MethodologyDialog
                     description="Every figure in the Monthly MIS is computed from your imported CRM and income data for the selected month."
                     items={[
-                      { term: "Change", definition: `${monthName} compared with ${prevName}. Rates show the change in percentage points (pp); when ${prevName} was zero the absolute change is shown.` },
-                      { term: "Quarter to date", definition: `From the start of the financial quarter to the end of ${monthName} (${formatRangeShort(rep.qtd)}).` },
-                      { term: "FY to date", definition: `From the start of financial year ${fy} to the end of ${monthName} (${formatRangeShort(rep.ytd)}).` },
-                      { term: "Snapshot figures", definition: "Open pipeline, outstanding payments and follow-ups use the latest imported data, so they have no quarter or year figure." },
-                      { term: "Converted", definition: "Leads that first reached their won stage in the month: candidates joined, employers at their won stage, HR services converted." },
+                      {
+                        term: "Change",
+                        definition: `${monthName} compared with ${prevName}. Rates show the change in percentage points (pp); when ${prevName} was zero the absolute change is shown.`,
+                      },
+                      {
+                        term: "Quarter to date",
+                        definition: `From the start of the financial quarter to the end of ${monthName} (${formatRangeShort(rep.qtd)}).`,
+                      },
+                      {
+                        term: "FY to date",
+                        definition: `From the start of financial year ${fy} to the end of ${monthName} (${formatRangeShort(rep.ytd)}).`,
+                      },
+                      {
+                        term: "Snapshot figures",
+                        definition:
+                          "Open pipeline, outstanding payments and follow-ups use the latest imported data, so they have no quarter or year figure.",
+                      },
+                      {
+                        term: "Converted",
+                        definition:
+                          "Leads that first reached their won stage in the month: candidates joined, employers at their won stage, HR services converted.",
+                      },
                     ]}
                     note={rep.basis}
                   />
@@ -94,9 +133,18 @@ async function Content({ searchParams }: Props) {
 
               {cb && (
                 <section aria-labelledby="monthly-client" className="flex flex-col gap-3">
-                  <SectionHeading id="monthly-client" title="Month at a glance" description={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`} />
+                  <SectionHeading
+                    id="monthly-client"
+                    title="Month at a glance"
+                    description={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`}
+                  />
                   <ComparisonBlock rows={cb.comparison} currentLabel={monthName} previousLabel={prevName} />
-                  <PaidAdsBlock paid={cb.paid} previousLabel={prevName} filter={adsFilter} hrefFor={(ads) => `?month=${sel.month.slice(0, 7)}${ads ? `&ads=${ads}` : ""}`} />
+                  <PaidAdsBlock
+                    paid={cb.paid}
+                    previousLabel={prevName}
+                    filter={adsFilter}
+                    hrefFor={(ads) => `?month=${sel.month.slice(0, 7)}${ads ? `&ads=${ads}` : ""}`}
+                  />
                   <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
                   <ShortfallBlock targets={cb.targets} />
                   <ConsultantBlock consultants={cb.consultants} />
@@ -104,7 +152,11 @@ async function Content({ searchParams }: Props) {
               )}
 
               <section aria-labelledby="monthly-detail" className="flex flex-col gap-3">
-                <SectionHeading id="monthly-detail" title="Month in detail" description="Each figure for this month, last month, the quarter and the financial year so far" />
+                <SectionHeading
+                  id="monthly-detail"
+                  title="Month in detail"
+                  description="Each figure for this month, last month, the quarter and the financial year so far"
+                />
                 <MonthlySections rows={rep.rows} labels={{ current: monthName, previous: prevName }} />
               </section>
             </>

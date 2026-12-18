@@ -11,7 +11,10 @@ export type Freshness = { dataType: string; reportingDate: string; committedAt: 
  */
 export function DataFreshness({ imports, today }: { imports: Freshness; today: ISODate }) {
   if (!imports.length) return <HeroChip label="Data" value="No imports yet" tone="warning" />
-  const latest = imports.map((i) => i.reportingDate).sort().at(-1)!
+  const latest = imports
+    .map((i) => i.reportingDate)
+    .sort()
+    .at(-1)!
   const age = daysBetween(latest, today)
   const stale = age > 8
   return (

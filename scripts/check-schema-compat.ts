@@ -47,7 +47,9 @@ async function main() {
       table: string
       column: string | null
     }[]
-    const tables = (await sql`select table_name as "table" from information_schema.tables where table_schema='public'`) as unknown as { table: string }[]
+    const tables = (await sql`select table_name as "table" from information_schema.tables where table_schema='public'`) as unknown as {
+      table: string
+    }[]
     let applied: AppliedMigration[]
     try {
       applied = (await sql`select hash, created_at from drizzle.__drizzle_migrations`) as unknown as AppliedMigration[]
@@ -64,10 +66,14 @@ async function main() {
       console.error("\nNOT COMPATIBLE: apply the missing migrations (backup -> migrate -> grants -> verify) BEFORE promoting this build.")
       process.exit(1)
     }
-    if (report.unknownApplied > 0) console.warn(`WARNING: database has ${report.unknownApplied} migration(s) this build does not know (database ahead of build).`)
+    if (report.unknownApplied > 0)
+      console.warn(`WARNING: database has ${report.unknownApplied} migration(s) this build does not know (database ahead of build).`)
     console.log("COMPATIBLE: every migration in this build is applied.")
   } catch (e) {
-    console.error("Could not query the database:", e instanceof Error ? e.message.replace(/postgres(ql)?:\/\/\S+/gi, "<url>") : "unknown error")
+    console.error(
+      "Could not query the database:",
+      e instanceof Error ? e.message.replace(/postgres(ql)?:\/\/\S+/gi, "<url>") : "unknown error",
+    )
     process.exit(2)
   } finally {
     await sql.end({ timeout: 5 })

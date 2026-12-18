@@ -3,7 +3,7 @@
 import { FunnelIcon, LayoutGridIcon, ShareIcon, UserXIcon, WalletIcon, type LucideIcon } from "lucide-react"
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from "@ui-sdk/react/tabs"
 import { DeltaText } from "@/components/dashboard/delta-pill"
-import { Table, TBody, Td, Th, THead, Tr } from "@/components/sdk/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatSignedPct, formatValue } from "@/lib/format"
 import type { PeriodRow } from "@/lib/reporting/reports"
 import { cn } from "@/lib/utils"
@@ -38,63 +38,95 @@ const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "")
 function Change({ r }: { r: PeriodRow }) {
   if (r.change === null || r.change === undefined) return <span className="text-muted-foreground">—</span>
   if (r.fmt === "pct") return <DeltaText direction={dir(r.change)} text={`${sign(r.change)}${Math.abs(r.change).toFixed(1)} pp`} />
-  if (r.changePct !== null && r.changePct !== undefined) return <DeltaText direction={dir(r.changePct)} text={formatSignedPct(r.changePct)} />
+  if (r.changePct !== null && r.changePct !== undefined)
+    return <DeltaText direction={dir(r.changePct)} text={formatSignedPct(r.changePct)} />
   return <DeltaText direction={dir(r.change)} text={`${sign(r.change)}${formatValue(Math.abs(r.change), r.fmt)}`} />
 }
 
-const dash = (v: number | null | undefined, fmt: PeriodRow["fmt"]) => (v === null || v === undefined ? <span className="text-muted-foreground">—</span> : formatValue(v, fmt))
+const dash = (v: number | null | undefined, fmt: PeriodRow["fmt"]) =>
+  v === null || v === undefined ? <span className="text-muted-foreground">—</span> : formatValue(v, fmt)
 
-function GroupTable({ groups, labels, showTitles }: { groups: Group[]; labels: { current: string; previous: string }; showTitles: boolean }) {
+function GroupTable({
+  groups,
+  labels,
+  showTitles,
+}: {
+  groups: Group[]
+  labels: { current: string; previous: string }
+  showTitles: boolean
+}) {
   return (
     <div className="rounded-xl border bg-card px-2 py-2 shadow-card">
       <Table>
-        <THead>
-          <Tr>
-            <Th className="min-w-56">Metric</Th>
-            <Th numeric>{labels.current}</Th>
-            <Th numeric>{labels.previous}</Th>
-            <Th numeric>Change</Th>
-            <Th numeric>Quarter to date</Th>
-            <Th numeric>FY to date</Th>
-          </Tr>
-        </THead>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="px-2 sm:px-4 min-w-56">
+              Metric
+            </TableHead>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              {labels.current}
+            </TableHead>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              {labels.previous}
+            </TableHead>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              Change
+            </TableHead>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              Quarter to date
+            </TableHead>
+            <TableHead scope="col" className="px-2 sm:px-4 text-right">
+              FY to date
+            </TableHead>
+          </TableRow>
+        </TableHeader>
         {groups.map((g) => (
-          <TBody key={g.n}>
+          <TableBody key={g.n}>
             {showTitles && (
               <tr>
-                <th colSpan={6} scope="colgroup" className="px-4 pt-5 pb-2 text-left text-overline font-medium text-muted-foreground uppercase">
+                <th
+                  colSpan={6}
+                  scope="colgroup"
+                  className="px-4 pt-5 pb-2 text-left text-overline font-medium text-muted-foreground uppercase"
+                >
                   {g.title}
                 </th>
               </tr>
             )}
             {g.rows.map((r, i) =>
               r.fmt === "text" ? (
-                <Tr key={i} className="hover:bg-transparent">
-                  <Td colSpan={6} className="text-muted-foreground">
+                <TableRow key={i} className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">
                     {r.label}
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                <Tr key={i}>
-                  <Td className={cn("whitespace-normal", r.indent === 2 ? "pl-9 text-muted-foreground" : "font-medium")}>
+                <TableRow key={i}>
+                  <TableCell
+                    className={cn(
+                      "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5",
+                      "whitespace-normal",
+                      r.indent === 2 ? "pl-9 text-muted-foreground" : "font-medium",
+                    )}
+                  >
                     {r.label}
                     {r.note && <div className="text-caption font-normal text-muted-foreground">{r.note}</div>}
-                  </Td>
-                  <Td numeric className="font-semibold">
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right font-semibold">
                     {dash(r.current, r.fmt)}
-                  </Td>
-                  <Td numeric className="text-muted-foreground">
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right text-muted-foreground">
                     {dash(r.previous, r.fmt)}
-                  </Td>
-                  <Td numeric>
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">
                     <Change r={r} />
-                  </Td>
-                  <Td numeric>{dash(r.qtd, r.fmt)}</Td>
-                  <Td numeric>{dash(r.ytd, r.fmt)}</Td>
-                </Tr>
-              )
+                  </TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">{dash(r.qtd, r.fmt)}</TableCell>
+                  <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-right">{dash(r.ytd, r.fmt)}</TableCell>
+                </TableRow>
+              ),
             )}
-          </TBody>
+          </TableBody>
         ))}
       </Table>
     </div>

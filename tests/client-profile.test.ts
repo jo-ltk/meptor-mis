@@ -20,7 +20,29 @@ describe("client profile switch", () => {
   })
 
   it("never hides a client module, login, account, administration or an unrelated path that merely starts like a hidden one", () => {
-    for (const ok of ["/", "/dashboard/candidates", "/dashboard/employers", "/dashboard/hr-services", "/dashboard/income", "/dashboard/meta-ads", "/dashboard/google-ads", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/imports", "/dashboard/imports/history", "/dashboard/reports", "/dashboard/leads/new", "/dashboard/account/security", "/dashboard/admin/users", "/login", "/api/exports/leads", "/api/template", "/workflow", "/companies-house"]) {
+    for (const ok of [
+      "/",
+      "/dashboard/candidates",
+      "/dashboard/employers",
+      "/dashboard/vacancies",
+      "/dashboard/hr-services",
+      "/dashboard/income",
+      "/dashboard/meta-ads",
+      "/dashboard/google-ads",
+      "/dashboard/weekly",
+      "/dashboard/monthly",
+      "/dashboard/imports",
+      "/dashboard/imports/history",
+      "/dashboard/reports",
+      "/dashboard/leads/new",
+      "/dashboard/account/security",
+      "/dashboard/admin/users",
+      "/login",
+      "/api/exports/leads",
+      "/api/template",
+      "/workflow",
+      "/companies-house",
+    ]) {
       expect(pathHiddenForProfile("recruitment", ok), ok).toBe(false)
     }
   })
@@ -31,14 +53,59 @@ describe("recruitment-client navigation", () => {
 
   it("offers exactly the client modules in the agreed order", () => {
     const titles = items.map((i) => i.title)
-    expect(titles).toEqual(["Dashboard", "Weekly MIS", "Monthly MIS", "Candidate Leads", "Employer Leads", "Other HR Services", "Income Generation", "Meta Ads", "Google Ads", "Excel Imports", "Import history", "Reports and exports", "Organisation", "User management", "Settings", "Branding", "Modules", "Integrations", "Audit logs", "Archived records", "Backups"])
+    expect(titles).toEqual([
+      "Dashboard",
+      "Weekly MIS",
+      "Monthly MIS",
+      "Candidate Leads",
+      "Employer Leads",
+      "Vacancies",
+      "Other HR Services",
+      "Income Generation",
+      "Meta Ads",
+      "Google Ads",
+      "Excel Imports",
+      "Import history",
+      "Reports and exports",
+      "Organisation",
+      "User management",
+      "Settings",
+      "Branding",
+      "Modules",
+      "Integrations",
+      "Audit logs",
+      "Archived records",
+      "Backups",
+    ])
   })
 
   it("hides the Business Development modules and Follow-ups from the client menu only", () => {
     const hrefs = items.map((i) => i.href)
-    for (const h of ["/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/follow-ups", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments"]) expect(hrefs, h).not.toContain(h)
+    for (const h of [
+      "/dashboard/business-development",
+      "/dashboard/companies",
+      "/dashboard/enquiries",
+      "/dashboard/follow-ups",
+      "/dashboard/quotations",
+      "/dashboard/work",
+      "/dashboard/invoices",
+      "/dashboard/payments",
+    ])
+      expect(hrefs, h).not.toContain(h)
     // The full navigation (other deployments) still has them: routes and code are not deleted.
-    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/dashboard/business-development", "/dashboard/companies", "/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/payments", "/dashboard/meta-ads", "/dashboard/google-ads"]))
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(
+      expect.arrayContaining([
+        "/dashboard/business-development",
+        "/dashboard/companies",
+        "/dashboard/enquiries",
+        "/dashboard/quotations",
+        "/dashboard/work",
+        "/dashboard/invoices",
+        "/dashboard/payments",
+        "/dashboard/meta-ads",
+        "/dashboard/google-ads",
+      ]),
+    )
   })
 
   it("Meta Ads and Google Ads are separate entries, not hidden by the profile", () => {
@@ -56,13 +123,30 @@ describe("recruitment-client navigation", () => {
   })
 
   it("keeps administration (users, settings, audit, archive) so login and security tooling stay reachable", () => {
-    expect(items.map((i) => i.href)).toEqual(expect.arrayContaining(["/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/audit", "/dashboard/admin/archived"]))
+    expect(items.map((i) => i.href)).toEqual(
+      expect.arrayContaining([
+        "/dashboard/admin/users",
+        "/dashboard/admin/settings",
+        "/dashboard/admin/audit",
+        "/dashboard/admin/archived",
+      ]),
+    )
   })
 
   it("leaves the original navigation untouched for other deployments", () => {
     expect(navFor("full")).toBe(NAV)
     expect(navFor()).toBe(NAV)
-    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(expect.arrayContaining(["/dashboard/business-development", "/dashboard/quotations", "/dashboard/invoices", "/dashboard/payments", "/dashboard/work", "/dashboard/companies", "/dashboard/enquiries"]))
+    expect(NAV.flatMap((g) => g.items.map((i) => i.href))).toEqual(
+      expect.arrayContaining([
+        "/dashboard/business-development",
+        "/dashboard/quotations",
+        "/dashboard/invoices",
+        "/dashboard/payments",
+        "/dashboard/work",
+        "/dashboard/companies",
+        "/dashboard/enquiries",
+      ]),
+    )
   })
 
   it("shortcuts and search never point to Business Development in the recruitment profile, and never exceed the role's permission", () => {

@@ -24,7 +24,10 @@ function distance(a: Rgb, b: Rgb) {
 export function paletteFromPixels(rgba: ArrayLike<number>, max = 4): string[] {
   const buckets = new Map<number, Bucket>()
   for (let i = 0; i + 3 < rgba.length; i += 4) {
-    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], a = rgba[i + 3]
+    const r = rgba[i],
+      g = rgba[i + 1],
+      b = rgba[i + 2],
+      a = rgba[i + 3]
     if (a < 128) continue
     const { light, sat, chroma } = hsl(r, g, b)
     if (light > 0.93) continue // background white / paper

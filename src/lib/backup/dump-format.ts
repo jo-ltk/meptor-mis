@@ -54,7 +54,13 @@ export function parseCopyCounts(dataSql: string): { table: string; rows: number 
   return out
 }
 
-export type DumpSummary = { publicTables: number; publicPolicies: number; dataTables: number; rows: number; counts: { table: string; rows: number }[] }
+export type DumpSummary = {
+  publicTables: number
+  publicPolicies: number
+  dataTables: number
+  rows: number
+  counts: { table: string; rows: number }[]
+}
 
 /** Same checks as scripts/backup/db-validate.sh. Throws with a short, safe message. */
 export function validateDump(files: { roles: string; schema: string; data: string }, minTables = 20): DumpSummary {
@@ -100,4 +106,9 @@ export function redact(text: string, url?: string): string {
 }
 
 /** UTC stamp used in file names, e.g. 2026-12-02T0815Z (same as the workflow). */
-export const backupStamp = (d = new Date()) => d.toISOString().replace(/:\d\d\.\d+Z$/, "Z").replace(/:/g, "").replace(/(T\d{4})\d*Z$/, "$1Z")
+export const backupStamp = (d = new Date()) =>
+  d
+    .toISOString()
+    .replace(/:\d\d\.\d+Z$/, "Z")
+    .replace(/:/g, "")
+    .replace(/(T\d{4})\d*Z$/, "$1Z")

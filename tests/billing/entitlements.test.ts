@@ -31,12 +31,7 @@ vi.mock("@/lib/organisation-context", () => ({
   getActiveOrganisationId: vi.fn().mockResolvedValue("org-default"),
 }))
 
-import {
-  getSubscriptionStatus,
-  isFeatureEnabled,
-  isSubscriptionActive,
-  requireActiveSubscription,
-} from "@/lib/billing/entitlements"
+import { getSubscriptionStatus, isFeatureEnabled, isSubscriptionActive, requireActiveSubscription } from "@/lib/billing/entitlements"
 
 describe("Server-side Entitlement Enforcement", () => {
   beforeEach(() => {

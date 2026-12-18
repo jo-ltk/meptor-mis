@@ -33,7 +33,17 @@ import { indianNumberInWords, rupeesInWords, type InvoiceDocument } from "@/lib/
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { InvoicePreview, invoicePdfFilename, renderInvoicePdf } from "@/lib/business-development/invoice-pdf"
-import { createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoiceDetail, invoiceDocument, recordPayment, updateWorkStatus } from "@/lib/business-development/service"
+import {
+  createCompany,
+  createEnquiry,
+  createInvoice,
+  createQuotation,
+  decideQuotation,
+  invoiceDetail,
+  invoiceDocument,
+  recordPayment,
+  updateWorkStatus,
+} from "@/lib/business-development/service"
 import { DEFAULT_INVOICE_ISSUER } from "@/lib/config/defaults"
 import { PermissionError } from "@/lib/session"
 import { TEST_ORG_ID } from "./helpers/tenant-fixture"
@@ -45,18 +55,42 @@ const users = [
   { id: "pdf-employee", name: "Employee", email: "pdf-employee@example.com", role: "employee" },
   { id: "pdf-employee-2", name: "Other employee", email: "pdf-employee-2@example.com", role: "employee" },
 ] as const
-const actAs = (u: (typeof users)[number]) => { authState.currentUser = { ...u } }
+const actAs = (u: (typeof users)[number]) => {
+  authState.currentUser = { ...u }
+}
 
 /** Set INVOICE_PDF_OUT=<dir> to keep the rendered PDFs for visual review. */
-const keep = (name: string, pdf: Buffer) => { if (process.env.INVOICE_PDF_OUT) writeFileSync(path.join(process.env.INVOICE_PDF_OUT, name), pdf) }
+const keep = (name: string, pdf: Buffer) => {
+  if (process.env.INVOICE_PDF_OUT) writeFileSync(path.join(process.env.INVOICE_PDF_OUT, name), pdf)
+}
 const pageCount = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length
 
 let client: PGlite
 
-async function acceptedWork(companyName: string, items: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[]) {
-  const { company } = await createCompany({ name: companyName, contact: "Priya Nair", phone: "+91 98450 12345", email: "accounts@example.com", address: "4th Floor, Prestige Tower\nMG Road, Bengaluru 560001" })
-  const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: "2026-11-01", description: "Recruitment support", assigneeId: "pdf-employee" })
-  const quote = await createQuotation({ enquiryId: enquiry.id, quoteDate: "2026-11-02", currency: "INR", description: "Permanent recruitment – engineering roles", items })
+async function acceptedWork(
+  companyName: string,
+  items: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[],
+) {
+  const { company } = await createCompany({
+    name: companyName,
+    contact: "Priya Nair",
+    phone: "+91 98450 12345",
+    email: "accounts@example.com",
+    address: "4th Floor, Prestige Tower\nMG Road, Bengaluru 560001",
+  })
+  const enquiry = await createEnquiry({
+    companyId: company.id,
+    enquiryDate: "2026-11-01",
+    description: "Recruitment support",
+    assigneeId: "pdf-employee",
+  })
+  const quote = await createQuotation({
+    enquiryId: enquiry.id,
+    quoteDate: "2026-11-02",
+    currency: "INR",
+    description: "Permanent recruitment – engineering roles",
+    items,
+  })
   await decideQuotation({ quotationId: quote.id, status: "Sent" })
   const { order } = await decideQuotation({ quotationId: quote.id, status: "Accepted" })
   await updateWorkStatus({ workOrderId: order!.id, status: "In Progress" })
@@ -70,7 +104,22 @@ beforeAll(async () => {
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
   for (const u of users) await ensureTestUserWithOrg(db, u)
-  await setSetting("invoiceIssuer", { ...DEFAULT_INVOICE_ISSUER, address: "12 Residency Road\nBengaluru 560025", gstin: "29ABCDE1234F1Z5", bankName: "HDFC Bank", accountName: "Meptor HR Solutions", accountNumber: "50200012345678", ifsc: "HDFC0001234", paymentTerms: "Payment due within 15 days." }, "pdf-manager", db, TEST_ORG_ID)
+  await setSetting(
+    "invoiceIssuer",
+    {
+      ...DEFAULT_INVOICE_ISSUER,
+      address: "12 Residency Road\nBengaluru 560025",
+      gstin: "29ABCDE1234F1Z5",
+      bankName: "HDFC Bank",
+      accountName: "Meptor HR Solutions",
+      accountNumber: "50200012345678",
+      ifsc: "HDFC0001234",
+      paymentTerms: "Payment due within 15 days.",
+    },
+    "pdf-manager",
+    db,
+    TEST_ORG_ID,
+  )
 })
 afterAll(async () => client?.close())
 
@@ -91,8 +140,22 @@ describe("invoice PDF: built from real invoice records", () => {
       { description: "Senior Mechanical Engineer – placement fee", quantity: "2", unitPrice: "45000", taxRate: "18" },
       { description: "Assessment centre (per candidate)", quantity: "1.5", unitPrice: "3333.33", discount: "500", taxRate: "18" },
     ])
-    const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/2026-27/0101", invoiceDate: "2026-11-20", dueDate: "2026-12-05" })
-    await recordPayment({ companyId: order.companyId, paymentDate: "2026-11-21", amount: "25000", currency: "INR", method: "NEFT", reference: "UTR-PDF-1", idempotencyKey: "pdf-pay-1", allocations: [{ invoiceId: invoice.id, amount: "25000" }] })
+    const invoice = await createInvoice({
+      workOrderId: order.id,
+      invoiceNumber: "MEP/2026-27/0101",
+      invoiceDate: "2026-11-20",
+      dueDate: "2026-12-05",
+    })
+    await recordPayment({
+      companyId: order.companyId,
+      paymentDate: "2026-11-21",
+      amount: "25000",
+      currency: "INR",
+      method: "NEFT",
+      reference: "UTR-PDF-1",
+      idempotencyKey: "pdf-pay-1",
+      allocations: [{ invoiceId: invoice.id, amount: "25000" }],
+    })
 
     const doc = (await invoiceDocument(invoice.id))!
     const detail = (await invoiceDetail(invoice.id))!
@@ -120,14 +183,22 @@ describe("invoice PDF: built from real invoice records", () => {
 
     // The on-page preview is the same layout rendered as HTML.
     const html = renderToStaticMarkup(createElement(InvoicePreview, { doc }))
-    for (const text of ["MEP/2026-27/0101", "Acme Manufacturing Pvt Ltd", "₹1,11,510.00", "₹86,510.00", "Balance due", "HDFC0001234"]) expect(html).toContain(text)
+    for (const text of ["MEP/2026-27/0101", "Acme Manufacturing Pvt Ltd", "₹1,11,510.00", "₹86,510.00", "Balance due", "HDFC0001234"])
+      expect(html).toContain(text)
     expect(html).toContain('src="data:image/png;base64,')
   })
 
   it("shows a staged invoice as one line for the invoiced amount (no invented tax split)", async () => {
     actAs(users[0])
-    const { order } = await acceptedWork("BrightStar Solutions", [{ description: "Bulk hiring – 10 positions", quantity: "10", unitPrice: "20000", taxRate: "18" }])
-    const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/2026-27/0102", invoiceDate: "2026-11-20", amount: "50000" })
+    const { order } = await acceptedWork("BrightStar Solutions", [
+      { description: "Bulk hiring – 10 positions", quantity: "10", unitPrice: "20000", taxRate: "18" },
+    ])
+    const invoice = await createInvoice({
+      workOrderId: order.id,
+      invoiceNumber: "MEP/2026-27/0102",
+      invoiceDate: "2026-11-20",
+      amount: "50000",
+    })
     const doc = (await invoiceDocument(invoice.id))!
     expect(doc.lines).toHaveLength(1)
     expect(doc.lines[0]).toMatchObject({ quantity: "1", unitPriceMinor: 5_000_000, grossMinor: 5_000_000, taxRateBp: 0 })
@@ -140,7 +211,12 @@ describe("invoice PDF: built from real invoice records", () => {
 
   it("breaks a long invoice across A4 pages", async () => {
     actAs(users[0])
-    const items = Array.from({ length: 50 }, (_, i) => ({ description: `Position ${i + 1}: ${i % 4 === 0 ? "Senior Project Manager (Infrastructure) – retained search including shortlisting, interviews and offer negotiation" : "Site Engineer – placement fee"}`, quantity: String(1 + (i % 3)), unitPrice: String(12500 + i * 250), taxRate: "18" }))
+    const items = Array.from({ length: 50 }, (_, i) => ({
+      description: `Position ${i + 1}: ${i % 4 === 0 ? "Senior Project Manager (Infrastructure) – retained search including shortlisting, interviews and offer negotiation" : "Site Engineer – placement fee"}`,
+      quantity: String(1 + (i % 3)),
+      unitPrice: String(12500 + i * 250),
+      taxRate: "18",
+    }))
     const { order } = await acceptedWork("Keystone Construction", items)
     const invoice = await createInvoice({ workOrderId: order.id, invoiceNumber: "MEP/2026-27/0103", invoiceDate: "2026-11-20" })
     const doc = (await invoiceDocument(invoice.id))!
