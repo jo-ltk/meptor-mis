@@ -34,16 +34,19 @@ export type RuleViolation = { status: 400 | 403 | 409; error: string }
 export function checkRoleChange(f: MemberFacts, newRole: OrgRole): RuleViolation | null {
   if (f.actorUserId === f.targetUserId) return { status: 403, error: "You cannot change your own role. Ask another administrator." }
   if (!assignableOrgRoles(f.actorRole).includes(newRole)) return { status: 403, error: "You cannot assign a role higher than your own." }
-  if (f.targetRole === "owner" && f.actorRole !== "owner") return { status: 403, error: "Only an organisation owner can modify another owner." }
+  if (f.targetRole === "owner" && f.actorRole !== "owner")
+    return { status: 403, error: "Only an organisation owner can modify another owner." }
   if (f.targetRole === newRole) return { status: 400, error: "This member already has that role." }
   if (f.targetRole === "owner" && f.ownerCount <= 1) return { status: 400, error: "Cannot demote the last organisation owner." }
-  if (isPrivilegedOrgRole(f.targetRole) && !isPrivilegedOrgRole(newRole) && f.privilegedCount <= 1) return { status: 400, error: "Cannot remove the last administrator." }
+  if (isPrivilegedOrgRole(f.targetRole) && !isPrivilegedOrgRole(newRole) && f.privilegedCount <= 1)
+    return { status: 400, error: "Cannot remove the last administrator." }
   return null
 }
 
 export function checkRemoval(f: MemberFacts): RuleViolation | null {
   if (f.actorUserId === f.targetUserId) return { status: 403, error: "You cannot remove yourself. Ask another administrator." }
-  if (f.targetRole === "owner" && f.actorRole !== "owner") return { status: 403, error: "Only an organisation owner can remove another owner." }
+  if (f.targetRole === "owner" && f.actorRole !== "owner")
+    return { status: 403, error: "Only an organisation owner can remove another owner." }
   if (f.targetRole === "owner" && f.ownerCount <= 1) return { status: 400, error: "Cannot remove the last organisation owner." }
   if (isPrivilegedOrgRole(f.targetRole) && f.privilegedCount <= 1) return { status: 400, error: "Cannot remove the last administrator." }
   return null
@@ -52,9 +55,16 @@ export function checkRemoval(f: MemberFacts): RuleViolation | null {
 /** Deactivation is a platform-wide sign-in ban, so it is only allowed for a person who belongs to no other organisation. */
 export function checkDeactivation(f: MemberFacts & { activePrivilegedCount: number; organisationCount: number }): RuleViolation | null {
   if (f.actorUserId === f.targetUserId) return { status: 403, error: "You cannot deactivate your own account." }
-  if (f.targetRole === "owner" && f.actorRole !== "owner") return { status: 403, error: "Only an organisation owner can deactivate another owner." }
-  if (f.organisationCount > 1) return { status: 409, error: "This person also belongs to another organisation, so their sign-in cannot be switched off here. Remove them from this organisation instead." }
-  if (isPrivilegedOrgRole(f.targetRole) && f.activePrivilegedCount <= 1) return { status: 400, error: "At least one active administrator is required." }
+  if (f.targetRole === "owner" && f.actorRole !== "owner")
+    return { status: 403, error: "Only an organisation owner can deactivate another owner." }
+  if (f.organisationCount > 1)
+    return {
+      status: 409,
+      error:
+        "This person also belongs to another organisation, so their sign-in cannot be switched off here. Remove them from this organisation instead.",
+    }
+  if (isPrivilegedOrgRole(f.targetRole) && f.activePrivilegedCount <= 1)
+    return { status: 400, error: "At least one active administrator is required." }
   return null
 }
 

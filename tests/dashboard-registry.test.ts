@@ -17,7 +17,18 @@ import {
 
 const ALL = ["recruitment", "hr-services", "business-development"] as const
 const cfg = (over: Partial<DashboardConfig> = {}): DashboardConfig => ({ ...DEFAULT_DASHBOARD, ...over })
-const def = (over: Partial<WidgetDefinition>): WidgetDefinition => ({ id: "x", name: "X", description: "", category: "Overview", module: null, permission: "reports:view", defaultVisible: true, size: "full", canHide: true, ...over })
+const def = (over: Partial<WidgetDefinition>): WidgetDefinition => ({
+  id: "x",
+  name: "X",
+  description: "",
+  category: "Overview",
+  module: null,
+  permission: "reports:view",
+  defaultVisible: true,
+  size: "full",
+  canHide: true,
+  ...over,
+})
 
 describe("widget registry", () => {
   it("registers every widget once, with valid definitions", () => {
@@ -32,7 +43,12 @@ describe("widget registry", () => {
   })
 
   it("requires the module AND the permission", () => {
-    const defs = [def({ id: "rec", module: "recruitment" }), def({ id: "bd", module: "business-development", permission: "bd:view" }), def({ id: "shared" }), def({ id: "admin-only", permission: "audit:view" })]
+    const defs = [
+      def({ id: "rec", module: "recruitment" }),
+      def({ id: "bd", module: "business-development", permission: "bd:view" }),
+      def({ id: "shared" }),
+      def({ id: "admin-only", permission: "audit:view" }),
+    ]
     const ids = (role: string, enabled: readonly (typeof ALL)[number][]) => availableWidgets(role, enabled, defs).map((w) => w.id)
     expect(ids("admin", ALL)).toEqual(["rec", "bd", "shared", "admin-only"])
     expect(ids("admin", ["business-development"])).toEqual(["bd", "shared", "admin-only"]) // recruitment off: its widget disappears for everyone
@@ -49,7 +65,10 @@ describe("widget registry", () => {
 
 describe("saved configuration validation", () => {
   it("accepts a valid configuration", () => {
-    expect(dashboardConfigSchema.safeParse(cfg({ layout: "analytics", order: ["analysis", "glance"], hidden: ["glance"], density: "compact" })).success).toBe(true)
+    expect(
+      dashboardConfigSchema.safeParse(cfg({ layout: "analytics", order: ["analysis", "glance"], hidden: ["glance"], density: "compact" }))
+        .success,
+    ).toBe(true)
   })
 
   it("rejects unknown widgets, layouts and densities, duplicates and extra keys", () => {
@@ -61,7 +80,8 @@ describe("saved configuration validation", () => {
       cfg({ order: ["glance", "glance"] }),
       cfg({ hidden: ["analysis", "analysis"] }),
       { ...cfg(), organisationId: "other" },
-    ]) expect(dashboardConfigSchema.safeParse(bad).success).toBe(false)
+    ])
+      expect(dashboardConfigSchema.safeParse(bad).success).toBe(false)
   })
 
   it("falls back to the default for a stored value that is invalid", () => {
@@ -76,7 +96,8 @@ describe("saved configuration validation", () => {
 })
 
 describe("resolving what to show", () => {
-  const show = (input: Partial<Parameters<typeof resolveDashboard>[0]> = {}) => resolveDashboard({ role: "admin", enabled: ALL, organisation: null, user: null, ...input })
+  const show = (input: Partial<Parameters<typeof resolveDashboard>[0]> = {}) =>
+    resolveDashboard({ role: "admin", enabled: ALL, organisation: null, user: null, ...input })
 
   it("the built-in default shows every widget in the standard order (existing users keep today's dashboard)", () => {
     const r = show()
@@ -88,7 +109,13 @@ describe("resolving what to show", () => {
   it("hides, shows and reorders", () => {
     expect(show({ user: cfg({ hidden: ["analysis"] }) }).visible).not.toContain("analysis")
     expect(show({ user: cfg({ hidden: [] }) }).visible).toContain("analysis")
-    expect(show({ user: cfg({ order: ["latest-imports", "analysis"] }) }).visible).toEqual(["latest-imports", "analysis", "glance", "enquiries", "outcomes"])
+    expect(show({ user: cfg({ order: ["latest-imports", "analysis"] }) }).visible).toEqual([
+      "latest-imports",
+      "analysis",
+      "glance",
+      "enquiries",
+      "outcomes",
+    ])
   })
 
   it("layouts are arrangements of the same widgets", () => {

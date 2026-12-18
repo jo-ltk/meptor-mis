@@ -7,12 +7,22 @@ import { drizzle } from "drizzle-orm/pglite"
 import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { who, auditLog } = vi.hoisted(() => ({ who: { userId: null as string | null, orgId: null as string | null }, auditLog: [] as Array<Record<string, unknown>> }))
+const { who, auditLog } = vi.hoisted(() => ({
+  who: { userId: null as string | null, orgId: null as string | null },
+  auditLog: [] as Array<Record<string, unknown>>,
+}))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND") }, redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`) } }))
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND")
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`)
+  },
+}))
 vi.mock("@/lib/audit", () => ({ audit: async (e: Record<string, unknown>) => void auditLog.push(e) }))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/auth", () => ({
@@ -30,7 +40,13 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
-  return { getCurrentOrgId: () => who.orgId, hasVerifiedContext: () => false, getUserDb: () => db(), requireCurrentOrgId: () => who.orgId, withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()) }
+  return {
+    getCurrentOrgId: () => who.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    requireCurrentOrgId: () => who.orgId,
+    withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()),
+  }
 })
 
 import { getDb, setDbForTests, type Db } from "@/db"
@@ -50,13 +66,27 @@ const cfg = (over: Partial<DashboardConfig> = {}): DashboardConfig => ({ ...DEFA
 
 let client: PGlite
 let db: Db
-const as = (userId: string | null, orgId: string | null = null) => { who.userId = userId; who.orgId = orgId }
+const as = (userId: string | null, orgId: string | null = null) => {
+  who.userId = userId
+  who.orgId = orgId
+}
 async function seed(userId: string, orgId: string, role: string, isDefault = true) {
-  await db.insert(s.user).values({ id: userId, name: userId, email: `${userId}@example.com`, emailVerified: true, role: "viewer" }).onConflictDoNothing()
+  await db
+    .insert(s.user)
+    .values({ id: userId, name: userId, email: `${userId}@example.com`, emailVerified: true, role: "viewer" })
+    .onConflictDoNothing()
   await db.insert(s.organisationMembers).values({ organisationId: orgId, userId, role, isDefault })
 }
 const mine = (userId: string, orgId: string) => readUserDashboard(getDb(), orgId, userId)
-const orgDefault = async (orgId: string) => normaliseDashboard((await db.select().from(s.settings).where(and(eq(s.settings.organisationId, orgId), eq(s.settings.key, "dashboard"))))[0]?.value)
+const orgDefault = async (orgId: string) =>
+  normaliseDashboard(
+    (
+      await db
+        .select()
+        .from(s.settings)
+        .where(and(eq(s.settings.organisationId, orgId), eq(s.settings.key, "dashboard")))
+    )[0]?.value,
+  )
 
 beforeAll(async () => {
   client = new PGlite()
@@ -64,7 +94,10 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.organisations).values([{ id: ORG_A, name: "Org A", slug: "org-a5", status: "active" }, { id: ORG_B, name: "Org B", slug: "org-b5", status: "active" }])
+  await db.insert(s.organisations).values([
+    { id: ORG_A, name: "Org A", slug: "org-a5", status: "active" },
+    { id: ORG_B, name: "Org B", slug: "org-b5", status: "active" },
+  ])
   await seed(U.aAdmin, ORG_A, "admin")
   await seed(U.aMgr, ORG_A, "manager")
   await seed(U.aView, ORG_A, "viewer")
@@ -86,10 +119,20 @@ beforeEach(() => {
 describe("personal dashboard", () => {
   it("saves hide / reorder / layout and reloads them", async () => {
     as(U.aView, ORG_A)
-    const c = cfg({ layout: "analytics", order: ["analysis", "glance", "enquiries", "outcomes", "latest-imports"], hidden: ["latest-imports"], density: "compact" })
+    const c = cfg({
+      layout: "analytics",
+      order: ["analysis", "glance", "enquiries", "outcomes", "latest-imports"],
+      hidden: ["latest-imports"],
+      density: "compact",
+    })
     expect(await saveDashboardAction({ scope: "me", config: c })).toEqual({ ok: true, data: true })
     expect(await mine(U.aView, ORG_A)).toEqual(c)
-    const r = resolveDashboard({ role: "viewer", enabled: await enabledModulesFor({ id: U.aView, activeOrganisationId: ORG_A }), organisation: null, user: await mine(U.aView, ORG_A) })
+    const r = resolveDashboard({
+      role: "viewer",
+      enabled: await enabledModulesFor({ id: U.aView, activeOrganisationId: ORG_A }),
+      organisation: null,
+      user: await mine(U.aView, ORG_A),
+    })
     expect(r.visible).toEqual(["analysis", "glance", "enquiries", "outcomes"])
     expect(r.density).toBe("compact")
     // Saving again replaces the single row.
@@ -138,7 +181,10 @@ describe("organisation default", () => {
       expect((await resetDashboardAction({ scope: "organisation" })).ok).toBe(false)
     }
     as(U.aAdmin, ORG_A)
-    expect(await saveDashboardAction({ scope: "organisation", config: cfg({ layout: "analytics", hidden: ["glance"] }) })).toEqual({ ok: true, data: true })
+    expect(await saveDashboardAction({ scope: "organisation", config: cfg({ layout: "analytics", hidden: ["glance"] }) })).toEqual({
+      ok: true,
+      data: true,
+    })
     expect(await orgDefault(ORG_A)).toMatchObject({ layout: "analytics", hidden: ["glance"] })
     expect(auditLog.find((a) => a.action === "dashboard.defaults_changed")).toMatchObject({ userId: U.aAdmin, organisationId: ORG_A })
   })
@@ -157,7 +203,10 @@ describe("organisation default", () => {
     expect(await saveDashboardAction({ scope: "organisation", config: cfg({ layout: "compact" }) })).toMatchObject({ ok: true })
     expect(await orgDefault(ORG_B)).toMatchObject({ layout: "compact" })
     expect(await orgDefault(ORG_A)).toMatchObject({ layout: "analytics" })
-    const rowsA = await db.select().from(s.settings).where(and(eq(s.settings.organisationId, ORG_A), eq(s.settings.key, "dashboard")))
+    const rowsA = await db
+      .select()
+      .from(s.settings)
+      .where(and(eq(s.settings.organisationId, ORG_A), eq(s.settings.key, "dashboard")))
     expect(rowsA.length).toBe(1)
   })
 
@@ -179,11 +228,19 @@ describe("organisation switching and modules", () => {
     await saveDashboardAction({ scope: "me", config: cfg({ layout: "operations" }) })
     expect(await mine(U.multi, ORG_B)).toMatchObject({ layout: "operations" })
     expect(await mine(U.multi, ORG_A)).toMatchObject({ layout: "compact" })
-    expect((await db.select().from(s.dashboardPreferences).where(eq(s.dashboardPreferences.userId, U.multi))).map((r) => r.organisationId).sort()).toEqual([ORG_A, ORG_B])
+    expect(
+      (await db.select().from(s.dashboardPreferences).where(eq(s.dashboardPreferences.userId, U.multi)))
+        .map((r) => r.organisationId)
+        .sort(),
+    ).toEqual([ORG_A, ORG_B])
   })
 
   it("module availability is read per organisation and preferences never change it", async () => {
-    await saveModules(db, { organisationId: ORG_A, userId: U.aAdmin, input: { enabled: { recruitment: false, "hr-services": true, "business-development": true } } })
+    await saveModules(db, {
+      organisationId: ORG_A,
+      userId: U.aAdmin,
+      input: { enabled: { recruitment: false, "hr-services": true, "business-development": true } },
+    })
     expect(await enabledModulesFor({ id: U.aAdmin, activeOrganisationId: ORG_A })).not.toContain("recruitment")
     expect(await enabledModulesFor({ id: U.bAdmin, activeOrganisationId: ORG_B })).toContain("recruitment")
     as(U.aView, ORG_A)

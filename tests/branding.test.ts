@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest"
 import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
 import { contrast, ensureContrast, isHex, normaliseHex, readableOn } from "@/lib/branding/colour"
-import { brandingCss, brandingInputSchema, brandingToInput, brandingTokens, DEFAULT_BRANDING, DEFAULT_BRANDING_INPUT, DEFAULT_COLOURS, normaliseBranding, type BrandingInput } from "@/lib/branding/model"
+import {
+  brandingCss,
+  brandingInputSchema,
+  brandingToInput,
+  brandingTokens,
+  DEFAULT_BRANDING,
+  DEFAULT_BRANDING_INPUT,
+  DEFAULT_COLOURS,
+  normaliseBranding,
+  type BrandingInput,
+} from "@/lib/branding/model"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -72,7 +82,10 @@ describe("design tokens", () => {
     }
   })
   it("keeps text readable on custom dark backgrounds, surfaces and sidebars", () => {
-    const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, background: "#101820", surface: "#18222c", sidebar: "#0b1218" } }), "light")
+    const t = brandingTokens(
+      input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, background: "#101820", surface: "#18222c", sidebar: "#0b1218" } }),
+      "light",
+    )
     expect(contrast(t.root["--foreground"], "#101820")).toBeGreaterThanOrEqual(7)
     expect(contrast(t.root["--card-foreground"], "#18222c")).toBeGreaterThanOrEqual(7)
     expect(contrast(t.root["--muted-foreground"], "#101820")).toBeGreaterThanOrEqual(4.5)
@@ -82,7 +95,8 @@ describe("design tokens", () => {
   it("tints every dark surface with the brand colour and keeps its text readable", () => {
     for (const primary of ["#c2410c", "#5b3cc4", "#1d4ed8", "#ffe14d", "#0a0a0a"]) {
       const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary } }), "dark").root
-      for (const k of ["--background", "--card", "--sidebar", "--border", "--muted", "--secondary", "--sidebar-accent"]) expect(t[k], k).toMatch(/^#[0-9a-f]{6}$/)
+      for (const k of ["--background", "--card", "--sidebar", "--border", "--muted", "--secondary", "--sidebar-accent"])
+        expect(t[k], k).toMatch(/^#[0-9a-f]{6}$/)
       expect(t["--background"]).not.toBe("#0a1b1f")
       expect(contrast(t["--foreground"], t["--background"])).toBeGreaterThanOrEqual(7)
       expect(contrast(t["--card-foreground"], t["--card"])).toBeGreaterThanOrEqual(7)
@@ -109,7 +123,12 @@ describe("design tokens", () => {
     expect(brandingCss(i)).toBe("")
   })
   it("scopes light and dark overrides separately and only emits validated values", () => {
-    const css = brandingCss(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" }, dashboard: { welcomeMessage: "</style><script>", density: "compact", cardStyle: "flat" } }))
+    const css = brandingCss(
+      input({
+        colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" },
+        dashboard: { welcomeMessage: "</style><script>", density: "compact", cardStyle: "flat" },
+      }),
+    )
     expect(css).toContain(":root:not(.dark){")
     expect(css).toContain("html.dark{")
     expect(css).toContain("--shadow-card:none")

@@ -50,7 +50,10 @@ describe("reporting periods (parity with frappe periods.py)", () => {
   it("period presets and custom ranges", () => {
     expect(presetRange("this_month", "2026-11-18")).toEqual({ from: "2026-11-01", to: "2026-11-30" })
     expect(presetRange("fytd", "2026-11-18")).toEqual({ from: "2026-04-01", to: "2026-11-18" })
-    expect(rangeFromParams({ period: "custom", from: "2026-10-01", to: "2026-10-31" }, "2026-11-18").range).toEqual({ from: "2026-10-01", to: "2026-10-31" })
+    expect(rangeFromParams({ period: "custom", from: "2026-10-01", to: "2026-10-31" }, "2026-11-18").range).toEqual({
+      from: "2026-10-01",
+      to: "2026-10-31",
+    })
     // invalid custom dates fall back to the default preset
     expect(rangeFromParams({ period: "custom", from: "2026-13-01", to: "x" }, "2026-11-18").preset).toBe("fytd")
   })

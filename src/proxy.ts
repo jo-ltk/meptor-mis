@@ -9,10 +9,19 @@ import { NextResponse, type NextRequest } from "next/server"
 import { getSessionCookie } from "better-auth/cookies"
 import { allowedHostsFor, isCrossSiteMutation } from "@/lib/csrf"
 import { clientProfile, pathHiddenForProfile } from "@/lib/client-profile"
-import { REQUEST_ID_HEADER } from "@/lib/request-id"
+import { PATHNAME_HEADER, REQUEST_ID_HEADER } from "@/lib/request-id"
 
 /** "/" is matched exactly; everything else here is a path prefix. Most of these never reach the proxy (see config.matcher). */
-const PUBLIC = ["/login", "/request-demo", "/get-started", "/start-demo", "/setup", "/api/auth", "/api/storage/local", "/api/webhooks/razorpay"]
+const PUBLIC = [
+  "/login",
+  "/request-demo",
+  "/get-started",
+  "/start-demo",
+  "/setup",
+  "/api/auth",
+  "/api/storage/local",
+  "/api/webhooks/razorpay",
+]
 /** Public endpoints that still get the cross-site mutation check (the others verify their own origin or signature). */
 /** Uptime / deploy probes: cookie-free GET only (they expose no tenant data). */
 const HEALTH = ["/api/health", "/api/health/live", "/api/health/ready"]
@@ -21,12 +30,16 @@ const PUBLIC_CHECKED = ["/api/demo-request", "/api/demo/start"]
 /**
  * Passes the request on. A client can never supply the render request id: it is removed here, and set only for a signed-in
  * GET that is not a server action, so lookups are shared within one page render but never across a mutation (request-memo.ts).
+ * The pathname header is likewise always replaced with the real one (the dashboard layout's
+ * two-step enrolment gate reads it; see request-id.ts).
  */
 function pass(request: NextRequest, withRequestId = false) {
   const headers = new Headers(request.headers)
   headers.delete(REQUEST_ID_HEADER)
+  headers.set(PATHNAME_HEADER, request.nextUrl.pathname)
   // MIS_REQUEST_MEMO=off turns the shared lookups off without a code change: every lookup then reads afresh, as before.
-  if (withRequestId && process.env.MIS_REQUEST_MEMO !== "off" && request.method === "GET" && !headers.has("next-action")) headers.set(REQUEST_ID_HEADER, crypto.randomUUID())
+  if (withRequestId && process.env.MIS_REQUEST_MEMO !== "off" && request.method === "GET" && !headers.has("next-action"))
+    headers.set(REQUEST_ID_HEADER, crypto.randomUUID())
   return NextResponse.next({ request: { headers } })
 }
 

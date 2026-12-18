@@ -16,7 +16,10 @@ vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
   class PermissionError extends Error {}
   class SessionEndedError extends PermissionError {
-    constructor() { super("Your session has ended. Please sign in again."); this.name = "SessionEndedError" }
+    constructor() {
+      super("Your session has ended. Please sign in again.")
+      this.name = "SessionEndedError"
+    }
   }
   return {
     PermissionError,
@@ -36,19 +39,38 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import { eq } from "drizzle-orm"
 import * as s from "@/db/schema"
-import {
-  seedComprehensiveData, type SeedData,
-} from "./bd-test-data"
+import { seedComprehensiveData, type SeedData } from "./bd-test-data"
 import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import {
-  createCompany, createEnquiry, addFollowUp, reopenEnquiry,
-  createQuotation, decideQuotation, updateWorkStatus,
-  createInvoice, recordPayment, reversePayment,
-  listCompanies, listEnquiries, listQuotes, listWork, listInvoices,
-  companyDetail, enquiryDetail, workDetail, invoiceBalance,
-  dashboardData, bdReport, updateEnquiry,
-  addWorkNote, paymentRegister, invoiceRegister, unallocatedPayments,
-  findCompanyDuplicates, invoicePage, unpaidInvoicesByCompany,
+  createCompany,
+  createEnquiry,
+  addFollowUp,
+  reopenEnquiry,
+  createQuotation,
+  decideQuotation,
+  updateWorkStatus,
+  createInvoice,
+  recordPayment,
+  reversePayment,
+  listCompanies,
+  listEnquiries,
+  listQuotes,
+  listWork,
+  listInvoices,
+  companyDetail,
+  enquiryDetail,
+  workDetail,
+  invoiceBalance,
+  dashboardData,
+  bdReport,
+  updateEnquiry,
+  addWorkNote,
+  paymentRegister,
+  invoiceRegister,
+  unallocatedPayments,
+  findCompanyDuplicates,
+  invoicePage,
+  unpaidInvoicesByCompany,
 } from "@/lib/business-development/service"
 import { computeQuoteTotals, parseMinorAmount } from "@/lib/business-development/rules"
 import { PermissionError } from "@/lib/session"
@@ -81,7 +103,8 @@ beforeAll(async () => {
     { id: "qa-emp1", name: "QA Employee 1", email: "qa-emp1@example.com", role: "employee" },
     { id: "qa-emp2", name: "QA Employee 2", email: "qa-emp2@example.com", role: "employee" },
     { id: "qa-viewer", name: "QA Viewer", email: "qa-viewer@example.com", role: "viewer" },
-  ]) await ensureTestUserWithOrg(db, u)
+  ])
+    await ensureTestUserWithOrg(db, u)
   seed = await seedComprehensiveData(db)
 })
 
@@ -232,11 +255,13 @@ describe("BD Enquiries - CRUD and Workflow", () => {
   it("blocks follow-up on closed enquiries without reopen", async () => {
     actAs("manager")
     const closed = seed.enquiries.find((e) => e.status === "Closed - No Response")!
-    await expect(addFollowUp({
-      enquiryId: closed.id,
-      actualDate: "2026-11-20",
-      outcome: "Connected",
-    })).rejects.toThrow(/reopen/i)
+    await expect(
+      addFollowUp({
+        enquiryId: closed.id,
+        actualDate: "2026-11-20",
+        outcome: "Connected",
+      }),
+    ).rejects.toThrow(/reopen/i)
   })
 
   it("reopens a closed enquiry", async () => {
@@ -252,11 +277,13 @@ describe("BD Enquiries - CRUD and Workflow", () => {
   it("employee cannot follow up on another employee's enquiry", async () => {
     actAs("employee2")
     const emp1Enq = seed.enquiries.find((e) => e.assigneeId === "qa-emp1")!
-    await expect(addFollowUp({
-      enquiryId: emp1Enq.id,
-      actualDate: "2026-11-20",
-      outcome: "Connected",
-    })).rejects.toBeInstanceOf(PermissionError)
+    await expect(
+      addFollowUp({
+        enquiryId: emp1Enq.id,
+        actualDate: "2026-11-20",
+        outcome: "Connected",
+      }),
+    ).rejects.toBeInstanceOf(PermissionError)
   })
 
   it("enquiry detail returns company, follow-ups, tasks, quotes, work orders", async () => {
@@ -322,19 +349,23 @@ describe("BD Quotations - CRUD and Financial Calculations", () => {
   it("validates quotation calculations reject bad data", async () => {
     actAs("manager")
     const enquiry = seed.enquiries[0]
-    await expect(createQuotation({
-      enquiryId: enquiry.id,
-      quoteDate: "2026-11-20",
-      currency: "INR",
-      items: [],
-    })).rejects.toThrow(/at least one/i)
+    await expect(
+      createQuotation({
+        enquiryId: enquiry.id,
+        quoteDate: "2026-11-20",
+        currency: "INR",
+        items: [],
+      }),
+    ).rejects.toThrow(/at least one/i)
 
-    await expect(createQuotation({
-      enquiryId: enquiry.id,
-      quoteDate: "2026-11-20",
-      currency: "INR",
-      items: [{ description: "A", quantity: "1", unitPrice: "10", discount: "11" }],
-    })).rejects.toThrow(/exceeds/i)
+    await expect(
+      createQuotation({
+        enquiryId: enquiry.id,
+        quoteDate: "2026-11-20",
+        currency: "INR",
+        items: [{ description: "A", quantity: "1", unitPrice: "10", discount: "11" }],
+      }),
+    ).rejects.toThrow(/exceeds/i)
   })
 
   it("computes quote totals exactly with integer arithmetic", () => {
@@ -469,20 +500,24 @@ describe("BD Invoices - CRUD and Balance Calculations", () => {
     const invoicedForWork = existing.filter((r) => r.work.id === work.id).reduce((sum, r) => sum + r.invoice.amountMinor, 0)
     const remaining = work.agreedAmountMinor - invoicedForWork
     if (remaining > 0) {
-      await expect(createInvoice({
-        workOrderId: work.id,
-        invoiceNumber: `INV-OVER-${Date.now()}`,
-        invoiceDate: "2026-11-20",
-        amount: String(Math.floor(remaining / 100) + 1),
-      })).rejects.toThrow(/cannot exceed/i)
+      await expect(
+        createInvoice({
+          workOrderId: work.id,
+          invoiceNumber: `INV-OVER-${Date.now()}`,
+          invoiceDate: "2026-11-20",
+          amount: String(Math.floor(remaining / 100) + 1),
+        }),
+      ).rejects.toThrow(/cannot exceed/i)
     } else {
       // If no remaining amount, any positive amount should fail
-      await expect(createInvoice({
-        workOrderId: work.id,
-        invoiceNumber: `INV-OVER-${Date.now()}`,
-        invoiceDate: "2026-11-20",
-        amount: "1.00",
-      })).rejects.toThrow(/cannot exceed/i)
+      await expect(
+        createInvoice({
+          workOrderId: work.id,
+          invoiceNumber: `INV-OVER-${Date.now()}`,
+          invoiceDate: "2026-11-20",
+          amount: "1.00",
+        }),
+      ).rejects.toThrow(/cannot exceed/i)
     }
   })
 
@@ -528,26 +563,30 @@ describe("BD Payments - Allocations and Reversals", () => {
   it("rejects allocation exceeding payment or invoice balance", async () => {
     actAs("manager")
     const invoice = seed.invoices[0]
-    await expect(recordPayment({
-      companyId: invoice.companyId,
-      paymentDate: "2026-11-20",
-      amount: "100.00",
-      currency: "INR",
-      idempotencyKey: `qa-pay-over-${Date.now()}`,
-      allocations: [{ invoiceId: invoice.id, amount: "1000.00" }],
-    })).rejects.toThrow(/exceed/i)
+    await expect(
+      recordPayment({
+        companyId: invoice.companyId,
+        paymentDate: "2026-11-20",
+        amount: "100.00",
+        currency: "INR",
+        idempotencyKey: `qa-pay-over-${Date.now()}`,
+        allocations: [{ invoiceId: invoice.id, amount: "1000.00" }],
+      }),
+    ).rejects.toThrow(/exceed/i)
   })
 
   it("rejects future payment date", async () => {
     actAs("manager")
-    await expect(recordPayment({
-      companyId: seed.companies[0].id,
-      paymentDate: "2999-01-01",
-      amount: "1.00",
-      currency: "INR",
-      idempotencyKey: `qa-pay-future-${Date.now()}`,
-      allocations: [],
-    })).rejects.toThrow(/future/i)
+    await expect(
+      recordPayment({
+        companyId: seed.companies[0].id,
+        paymentDate: "2999-01-01",
+        amount: "1.00",
+        currency: "INR",
+        idempotencyKey: `qa-pay-future-${Date.now()}`,
+        allocations: [],
+      }),
+    ).rejects.toThrow(/future/i)
   })
 
   it("idempotency key prevents duplicate payments", async () => {
@@ -606,11 +645,21 @@ describe("BD Complete Workflows A-E", () => {
     expect(Object.values(batched).every((rows) => rows.length <= 50)).toBe(true)
     const companyId = seed.invoices[0].companyId
     const expected = (await invoicePage({ companyId, status: "Unpaid" })).rows
-    expect(batched[companyId]?.map((row) => ({
-      id: row.invoice.id, invoiceNumber: row.invoice.invoiceNumber, currency: row.invoice.currency, outstandingMinor: row.outstandingMinor,
-    }))).toEqual(expected.map((row) => ({
-      id: row.invoice.id, invoiceNumber: row.invoice.invoiceNumber, currency: row.invoice.currency, outstandingMinor: row.outstandingMinor,
-    })))
+    expect(
+      batched[companyId]?.map((row) => ({
+        id: row.invoice.id,
+        invoiceNumber: row.invoice.invoiceNumber,
+        currency: row.invoice.currency,
+        outstandingMinor: row.outstandingMinor,
+      })),
+    ).toEqual(
+      expected.map((row) => ({
+        id: row.invoice.id,
+        invoiceNumber: row.invoice.invoiceNumber,
+        currency: row.invoice.currency,
+        outstandingMinor: row.outstandingMinor,
+      })),
+    )
   })
 
   it("reuses one verified transaction for nested export service contexts", async () => {
@@ -627,12 +676,21 @@ describe("BD Complete Workflows A-E", () => {
   it("Workflow A: Company → Enquiry → Follow-up → Quotation → Accepted → Work Order → Invoice → Payment → Completed", async () => {
     actAs("manager")
     const { company } = await createCompany({
-      name: "Workflow A Co", industry: "Technology", contact: "Contact A",
-      phone: "+91 90000 00001", email: "wa@example.com", address: "1 Street, Mumbai", notes: "Workflow A test",
+      name: "Workflow A Co",
+      industry: "Technology",
+      contact: "Contact A",
+      phone: "+91 90000 00001",
+      email: "wa@example.com",
+      address: "1 Street, Mumbai",
+      notes: "Workflow A test",
     })
     const enquiry = await createEnquiry({
-      companyId: company.id, enquiryDate: "2026-11-20", contact: "Contact A",
-      email: "wa@example.com", description: "Workflow A enquiry", assigneeId: seed.users.employee1.id,
+      companyId: company.id,
+      enquiryDate: "2026-11-20",
+      contact: "Contact A",
+      email: "wa@example.com",
+      description: "Workflow A enquiry",
+      assigneeId: seed.users.employee1.id,
     })
     expect(enquiry.status).toBe("New")
 
@@ -641,7 +699,9 @@ describe("BD Complete Workflows A-E", () => {
 
     actAs("manager")
     const quote = await createQuotation({
-      enquiryId: enquiry.id, quoteDate: "2026-11-21", currency: "INR",
+      enquiryId: enquiry.id,
+      quoteDate: "2026-11-21",
+      currency: "INR",
       items: [{ description: "Services", quantity: "1", unitPrice: "100000" }],
     })
     await decideQuotation({ quotationId: quote.id, status: "Sent" })
@@ -654,11 +714,18 @@ describe("BD Complete Workflows A-E", () => {
 
     actAs("manager")
     const invoice = await createInvoice({
-      workOrderId: order!.id, invoiceNumber: `INV-WA-${Date.now()}`, invoiceDate: "2026-11-20", amount: "100000.00",
+      workOrderId: order!.id,
+      invoiceNumber: `INV-WA-${Date.now()}`,
+      invoiceDate: "2026-11-20",
+      amount: "100000.00",
     })
     const payment = await recordPayment({
-      companyId: company.id, paymentDate: "2026-11-20", amount: "100000.00", currency: "INR",
-      idempotencyKey: `qa-wf-a-${Date.now()}`, allocations: [{ invoiceId: invoice.id, amount: "100000.00" }],
+      companyId: company.id,
+      paymentDate: "2026-11-20",
+      amount: "100000.00",
+      currency: "INR",
+      idempotencyKey: `qa-wf-a-${Date.now()}`,
+      allocations: [{ invoiceId: invoice.id, amount: "100000.00" }],
     })
     expect(payment.amountMinor).toBe(10_000_000)
 
@@ -669,15 +736,25 @@ describe("BD Complete Workflows A-E", () => {
   it("Workflow B: Company → Enquiry → Rejected Quotation → Lost Opportunity", async () => {
     actAs("manager")
     const { company } = await createCompany({
-      name: "Workflow B Co", industry: "Retail", contact: "Contact B",
-      phone: "+91 90000 00002", email: "wb@example.com", notes: "Workflow B test",
+      name: "Workflow B Co",
+      industry: "Retail",
+      contact: "Contact B",
+      phone: "+91 90000 00002",
+      email: "wb@example.com",
+      notes: "Workflow B test",
     })
     const enquiry = await createEnquiry({
-      companyId: company.id, enquiryDate: "2026-11-20", contact: "Contact B",
-      email: "wb@example.com", description: "Workflow B enquiry", assigneeId: seed.users.employee1.id,
+      companyId: company.id,
+      enquiryDate: "2026-11-20",
+      contact: "Contact B",
+      email: "wb@example.com",
+      description: "Workflow B enquiry",
+      assigneeId: seed.users.employee1.id,
     })
     const quote = await createQuotation({
-      enquiryId: enquiry.id, quoteDate: "2026-11-21", currency: "INR",
+      enquiryId: enquiry.id,
+      quoteDate: "2026-11-21",
+      currency: "INR",
       items: [{ description: "Services", quantity: "1", unitPrice: "50000" }],
     })
     await decideQuotation({ quotationId: quote.id, status: "Sent" })
@@ -691,12 +768,20 @@ describe("BD Complete Workflows A-E", () => {
   it("Workflow C: Company → Enquiry → Multiple Follow-ups → Converted Customer", async () => {
     actAs("manager")
     const { company } = await createCompany({
-      name: "Workflow C Co", industry: "Healthcare", contact: "Contact C",
-      phone: "+91 90000 00003", email: "wc@example.com", notes: "Workflow C test",
+      name: "Workflow C Co",
+      industry: "Healthcare",
+      contact: "Contact C",
+      phone: "+91 90000 00003",
+      email: "wc@example.com",
+      notes: "Workflow C test",
     })
     const enquiry = await createEnquiry({
-      companyId: company.id, enquiryDate: "2026-11-20", contact: "Contact C",
-      email: "wc@example.com", description: "Workflow C enquiry", assigneeId: seed.users.employee1.id,
+      companyId: company.id,
+      enquiryDate: "2026-11-20",
+      contact: "Contact C",
+      email: "wc@example.com",
+      description: "Workflow C enquiry",
+      assigneeId: seed.users.employee1.id,
     })
 
     actAs("employee1")
@@ -712,15 +797,25 @@ describe("BD Complete Workflows A-E", () => {
   it("Workflow D: Company → Approved Quotation → Work Order → Partially Paid Invoice → Remaining Payment → Fully Paid", async () => {
     actAs("manager")
     const { company } = await createCompany({
-      name: "Workflow D Co", industry: "Manufacturing", contact: "Contact D",
-      phone: "+91 90000 00004", email: "wd@example.com", notes: "Workflow D test",
+      name: "Workflow D Co",
+      industry: "Manufacturing",
+      contact: "Contact D",
+      phone: "+91 90000 00004",
+      email: "wd@example.com",
+      notes: "Workflow D test",
     })
     const enquiry = await createEnquiry({
-      companyId: company.id, enquiryDate: "2026-11-20", contact: "Contact D",
-      email: "wd@example.com", description: "Workflow D enquiry", assigneeId: seed.users.employee1.id,
+      companyId: company.id,
+      enquiryDate: "2026-11-20",
+      contact: "Contact D",
+      email: "wd@example.com",
+      description: "Workflow D enquiry",
+      assigneeId: seed.users.employee1.id,
     })
     const quote = await createQuotation({
-      enquiryId: enquiry.id, quoteDate: "2026-11-21", currency: "INR",
+      enquiryId: enquiry.id,
+      quoteDate: "2026-11-21",
+      currency: "INR",
       items: [{ description: "Services", quantity: "1", unitPrice: "100000" }],
     })
     await decideQuotation({ quotationId: quote.id, status: "Sent" })
@@ -731,22 +826,34 @@ describe("BD Complete Workflows A-E", () => {
 
     actAs("manager")
     const invoice1 = await createInvoice({
-      workOrderId: order!.id, invoiceNumber: `INV-WD-1-${Date.now()}`, invoiceDate: "2026-11-20", amount: "40000.00",
+      workOrderId: order!.id,
+      invoiceNumber: `INV-WD-1-${Date.now()}`,
+      invoiceDate: "2026-11-20",
+      amount: "40000.00",
     })
     const invoice2 = await createInvoice({
-      workOrderId: order!.id, invoiceNumber: `INV-WD-2-${Date.now()}`, invoiceDate: "2026-11-20",
+      workOrderId: order!.id,
+      invoiceNumber: `INV-WD-2-${Date.now()}`,
+      invoiceDate: "2026-11-20",
     })
     expect(invoice2.amountMinor).toBe(6_000_000)
 
     await recordPayment({
-      companyId: company.id, paymentDate: "2026-11-20", amount: "20000.00", currency: "INR",
-      idempotencyKey: `qa-wf-d-1-${Date.now()}`, allocations: [{ invoiceId: invoice1.id, amount: "20000.00" }],
+      companyId: company.id,
+      paymentDate: "2026-11-20",
+      amount: "20000.00",
+      currency: "INR",
+      idempotencyKey: `qa-wf-d-1-${Date.now()}`,
+      allocations: [{ invoiceId: invoice1.id, amount: "20000.00" }],
     })
     const bal1 = await invoiceBalance(invoice1.id)
     expect(bal1!.outstandingMinor).toBe(2000000)
 
     await recordPayment({
-      companyId: company.id, paymentDate: "2026-11-20", amount: "80000.00", currency: "INR",
+      companyId: company.id,
+      paymentDate: "2026-11-20",
+      amount: "80000.00",
+      currency: "INR",
       idempotencyKey: `qa-wf-d-2-${Date.now()}`,
       allocations: [
         { invoiceId: invoice1.id, amount: "20000.00" },
@@ -762,15 +869,25 @@ describe("BD Complete Workflows A-E", () => {
   it("Workflow E: Company → Work Order → Invoice → Overdue Payment → Payment Follow-up", async () => {
     actAs("manager")
     const { company } = await createCompany({
-      name: "Workflow E Co", industry: "Logistics", contact: "Contact E",
-      phone: "+91 90000 00005", email: "we@example.com", notes: "Workflow E test",
+      name: "Workflow E Co",
+      industry: "Logistics",
+      contact: "Contact E",
+      phone: "+91 90000 00005",
+      email: "we@example.com",
+      notes: "Workflow E test",
     })
     const enquiry = await createEnquiry({
-      companyId: company.id, enquiryDate: "2026-11-20", contact: "Contact E",
-      email: "we@example.com", description: "Workflow E enquiry", assigneeId: seed.users.employee1.id,
+      companyId: company.id,
+      enquiryDate: "2026-11-20",
+      contact: "Contact E",
+      email: "we@example.com",
+      description: "Workflow E enquiry",
+      assigneeId: seed.users.employee1.id,
     })
     const quote = await createQuotation({
-      enquiryId: enquiry.id, quoteDate: "2026-11-21", currency: "INR",
+      enquiryId: enquiry.id,
+      quoteDate: "2026-11-21",
+      currency: "INR",
       items: [{ description: "Services", quantity: "1", unitPrice: "50000" }],
     })
     await decideQuotation({ quotationId: quote.id, status: "Sent" })
@@ -781,8 +898,11 @@ describe("BD Complete Workflows A-E", () => {
 
     actAs("manager")
     const invoice = await createInvoice({
-      workOrderId: order!.id, invoiceNumber: `INV-WE-${Date.now()}`, invoiceDate: "2026-10-20",
-      dueDate: "2026-11-05", amount: "500.00",
+      workOrderId: order!.id,
+      invoiceNumber: `INV-WE-${Date.now()}`,
+      invoiceDate: "2026-10-20",
+      dueDate: "2026-11-05",
+      amount: "500.00",
     })
     const bal = await invoiceBalance(invoice.id)
     expect(bal!.outstandingMinor).toBe(50000)
@@ -830,19 +950,23 @@ describe("BD Dashboard and Reports", () => {
 
   it("employee cannot access finance operations", async () => {
     actAs("employee1")
-    await expect(createInvoice({
-      workOrderId: seed.workOrders[0].id,
-      invoiceNumber: `INV-EMP-${Date.now()}`,
-      invoiceDate: "2026-11-20",
-    })).rejects.toBeInstanceOf(PermissionError)
-    await expect(recordPayment({
-      companyId: seed.companies[0].id,
-      paymentDate: "2026-11-20",
-      amount: "1.00",
-      currency: "INR",
-      idempotencyKey: `qa-emp-pay-${Date.now()}`,
-      allocations: [],
-    })).rejects.toBeInstanceOf(PermissionError)
+    await expect(
+      createInvoice({
+        workOrderId: seed.workOrders[0].id,
+        invoiceNumber: `INV-EMP-${Date.now()}`,
+        invoiceDate: "2026-11-20",
+      }),
+    ).rejects.toBeInstanceOf(PermissionError)
+    await expect(
+      recordPayment({
+        companyId: seed.companies[0].id,
+        paymentDate: "2026-11-20",
+        amount: "1.00",
+        currency: "INR",
+        idempotencyKey: `qa-emp-pay-${Date.now()}`,
+        allocations: [],
+      }),
+    ).rejects.toBeInstanceOf(PermissionError)
   })
 
   it("financial calculations match database records", async () => {

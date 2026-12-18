@@ -1,5 +1,17 @@
 /** Reporting period presets shared by the period selector (client) and pages (server). */
-import { addDays, addMonths, fiscalYearStart, isISODate, monthRange, previousMonth, previousWeek, quarterRange, weekRange, type ISODate, type Range } from "@/lib/dates"
+import {
+  addDays,
+  addMonths,
+  fiscalYearStart,
+  isISODate,
+  monthRange,
+  previousMonth,
+  previousWeek,
+  quarterRange,
+  weekRange,
+  type ISODate,
+  type Range,
+} from "@/lib/dates"
 
 export const PRESETS = [
   { value: "this_week", label: "This week" },
@@ -40,11 +52,23 @@ export function first(v: string | string[] | undefined) {
 }
 
 /** Read ?period=…&from=…&to=… into a range (custom dates validated; max 3 years). */
-export function rangeFromParams(sp: SearchParams, today: ISODate, weekStartDay = 1, fyStartMonth = 4, fallback: Preset = "fytd"): { preset: Preset; range: Range } {
+export function rangeFromParams(
+  sp: SearchParams,
+  today: ISODate,
+  weekStartDay = 1,
+  fyStartMonth = 4,
+  fallback: Preset = "fytd",
+): { preset: Preset; range: Range } {
   const from = first(sp.from)
   const to = first(sp.to)
   const p = first(sp.period) as Preset | undefined
-  if ((p === "custom" || (!p && from && to)) && isISODate(from) && isISODate(to) && from <= to && Number(to.slice(0, 4)) - Number(from.slice(0, 4)) <= 3) {
+  if (
+    (p === "custom" || (!p && from && to)) &&
+    isISODate(from) &&
+    isISODate(to) &&
+    from <= to &&
+    Number(to.slice(0, 4)) - Number(from.slice(0, 4)) <= 3
+  ) {
     return { preset: "custom", range: { from, to } }
   }
   const preset = PRESETS.some((x) => x.value === p) && p !== "custom" ? p! : fallback

@@ -26,7 +26,13 @@ beforeAll(async () => {
   // 7 organisations; three share one created_at instant so the id tie-breaker is exercised.
   const same = new Date("2026-12-01T10:00:00.123Z")
   await db.insert(s.organisations).values(
-    Array.from({ length: 7 }, (_, i) => ({ id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, name: `Paged ${i}`, slug: `paged-${i}`, status: "active", createdAt: i < 3 ? same : new Date(Date.UTC(2026, 10, 1 + i)) })),
+    Array.from({ length: 7 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+      name: `Paged ${i}`,
+      slug: `paged-${i}`,
+      status: "active",
+      createdAt: i < 3 ? same : new Date(Date.UTC(2026, 10, 1 + i)),
+    })),
   )
 })
 afterAll(async () => {
@@ -44,9 +50,15 @@ describe("platform keyset validation", () => {
   })
 
   it("rejects tampered, foreign or injected cursors", () => {
-    for (const c of ["garbage", encodeCursor({ k: "2026-12-01 10:00:00+00", id: "not-a-uuid" }), encodeCursor({ k: "'; drop table x; --", id: "00000000-0000-4000-8000-000000000001" })])
+    for (const c of [
+      "garbage",
+      encodeCursor({ k: "2026-12-01 10:00:00+00", id: "not-a-uuid" }),
+      encodeCursor({ k: "'; drop table x; --", id: "00000000-0000-4000-8000-000000000001" }),
+    ])
       expect(() => platformKeyset({ cursor: c }), c).toThrow(InvalidCursorError)
-    expect(platformKeyset({ cursor: encodeCursor({ k: "2026-12-01 10:00:00.123456+05:30", id: "00000000-0000-4000-8000-000000000001" }) }).after).toBeTruthy()
+    expect(
+      platformKeyset({ cursor: encodeCursor({ k: "2026-12-01 10:00:00.123456+05:30", id: "00000000-0000-4000-8000-000000000001" }) }).after,
+    ).toBeTruthy()
   })
 })
 

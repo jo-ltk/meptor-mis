@@ -6,7 +6,12 @@ function normalizedHost(host: string) {
 }
 
 function hostList(raw: string | undefined) {
-  return new Set((raw ?? "").split(",").map((host) => normalizedHost(host.trim())).filter(Boolean))
+  return new Set(
+    (raw ?? "")
+      .split(",")
+      .map((host) => normalizedHost(host.trim()))
+      .filter(Boolean),
+  )
 }
 
 /** Validate an explicitly configured staging origin before Playwright can create a browser or issue a request. */

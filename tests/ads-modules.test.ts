@@ -37,10 +37,25 @@ afterAll(async () => {
   await client.close()
 })
 
-const csv = (rows: (string | number | null)[][]) => new TextEncoder().encode(rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"))
+const csv = (rows: (string | number | null)[][]) =>
+  new TextEncoder().encode(rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"))
 async function stage(dataType: DataType, rows: (string | number | null)[][], name: string, platformScope: Platform | null = null) {
   const buffer = csv(rows)
-  return stageImport(db, { organisationId: TEST_ORG_ID, dataType, filename: name, storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv", buffer, fileHash: sha256(buffer), sheetName: "CSV", columnMap: suggestMapping(dataType, rows[0] as string[]), dateFormat: "DMY", defaultCurrency: null, reportingDate: "2026-11-30", userId: USER, platformScope })
+  return stageImport(db, {
+    organisationId: TEST_ORG_ID,
+    dataType,
+    filename: name,
+    storageKey: "imports/2026/11/00000000-0000-0000-0000-000000000000.csv",
+    buffer,
+    fileHash: sha256(buffer),
+    sheetName: "CSV",
+    columnMap: suggestMapping(dataType, rows[0] as string[]),
+    dateFormat: "DMY",
+    defaultCurrency: null,
+    reportingDate: "2026-11-30",
+    userId: USER,
+    platformScope,
+  })
 }
 async function rowIssues(batchId: string) {
   const rows = await db.select().from(s.importRows).where(eq(s.importRows.batchId, batchId))
@@ -54,15 +69,38 @@ const HR = ["external_id", "enquiry_date", "employer_name", "source", "current_s
 
 describe("platform-scoped imports", () => {
   it("refuses rows of another platform and keeps the rest", async () => {
-    const meta = await stage("candidate", [CAND, ["M1", "02/11/2026", "Asha", "Meta Ads", "Contacted", "10/11/2026"], ["G1", "02/11/2026", "Bala", "Google Ads", "Contacted", "10/11/2026"], ["O1", "03/11/2026", "Chitra", "Website", "Contacted", "10/11/2026"]], "meta.csv", "meta")
+    const meta = await stage(
+      "candidate",
+      [
+        CAND,
+        ["M1", "02/11/2026", "Asha", "Meta Ads", "Contacted", "10/11/2026"],
+        ["G1", "02/11/2026", "Bala", "Google Ads", "Contacted", "10/11/2026"],
+        ["O1", "03/11/2026", "Chitra", "Website", "Contacted", "10/11/2026"],
+      ],
+      "meta.csv",
+      "meta",
+    )
     const found = await rowIssues(meta.batchId)
     expect(found.find((r) => r.id === "M1")!.issues.some((i) => i.code === "wrong_platform")).toBe(false)
-    for (const id of ["G1", "O1"]) expect(found.find((r) => r.id === id)!.issues.some((i) => i.code === "wrong_platform" && i.severity === "error"), id).toBe(true)
+    for (const id of ["G1", "O1"])
+      expect(
+        found.find((r) => r.id === id)!.issues.some((i) => i.code === "wrong_platform" && i.severity === "error"),
+        id,
+      ).toBe(true)
     expect(meta.counts.invalid).toBe(2)
   })
 
   it("an unscoped import (the normal Excel Imports page) still accepts every source", async () => {
-    const all = await stage("candidate", [CAND, ["M2", "02/11/2026", "Dev", "Meta Ads", "Contacted", "10/11/2026"], ["G2", "02/11/2026", "Esha", "Google Ads", "Contacted", "10/11/2026"], ["O2", "03/11/2026", "Fahad", "Referral", "Contacted", "10/11/2026"]], "all.csv")
+    const all = await stage(
+      "candidate",
+      [
+        CAND,
+        ["M2", "02/11/2026", "Dev", "Meta Ads", "Contacted", "10/11/2026"],
+        ["G2", "02/11/2026", "Esha", "Google Ads", "Contacted", "10/11/2026"],
+        ["O2", "03/11/2026", "Fahad", "Referral", "Contacted", "10/11/2026"],
+      ],
+      "all.csv",
+    )
     expect(all.counts.invalid).toBe(0)
   })
 })
@@ -70,11 +108,38 @@ describe("platform-scoped imports", () => {
 describe("scoped engine", () => {
   beforeAll(async () => {
     // A mixed month: candidates, employers and HR services from Meta, Google and Other sources, some converted.
-    const cand = await stage("candidate", [CAND, ["C-M1", "03/11/2026", "Meta One", "Meta Ads", "Joined", "10/11/2026"], ["C-M2", "04/11/2026", "Meta Two", "Facebook", "Contacted", "10/11/2026"], ["C-G1", "03/11/2026", "Google One", "Google Ads", "Contacted", "10/11/2026"], ["C-O1", "05/11/2026", "Other One", "Walk-in", "Joined", "10/11/2026"]], "cand.csv")
+    const cand = await stage(
+      "candidate",
+      [
+        CAND,
+        ["C-M1", "03/11/2026", "Meta One", "Meta Ads", "Joined", "10/11/2026"],
+        ["C-M2", "04/11/2026", "Meta Two", "Facebook", "Contacted", "10/11/2026"],
+        ["C-G1", "03/11/2026", "Google One", "Google Ads", "Contacted", "10/11/2026"],
+        ["C-O1", "05/11/2026", "Other One", "Walk-in", "Joined", "10/11/2026"],
+      ],
+      "cand.csv",
+    )
     await commitBatch(db, { batchId: cand.batchId, userId: USER, acknowledgeDuplicateFile: true })
-    const emp = await stage("employer", [EMP, ["E-M1", "03/11/2026", "Meta Co", "Meta Ads", "New Enquiry"], ["E-G1", "03/11/2026", "Google Co", "Google Ads", "New Enquiry"], ["E-G2", "04/11/2026", "Google Two", "Google Ads", "New Enquiry"]], "emp.csv")
+    const emp = await stage(
+      "employer",
+      [
+        EMP,
+        ["E-M1", "03/11/2026", "Meta Co", "Meta Ads", "New Enquiry"],
+        ["E-G1", "03/11/2026", "Google Co", "Google Ads", "New Enquiry"],
+        ["E-G2", "04/11/2026", "Google Two", "Google Ads", "New Enquiry"],
+      ],
+      "emp.csv",
+    )
     await commitBatch(db, { batchId: emp.batchId, userId: USER, acknowledgeDuplicateFile: true })
-    const hr = await stage("hr_service", [HR, ["H-M1", "03/11/2026", "Meta HR", "Meta Ads", "New Enquiry", "Payroll", "01/10/2026"], ["H-G1", "03/11/2026", "Google HR", "Google Ads", "New Enquiry", "Payroll", "01/10/2026"]], "hr.csv")
+    const hr = await stage(
+      "hr_service",
+      [
+        HR,
+        ["H-M1", "03/11/2026", "Meta HR", "Meta Ads", "New Enquiry", "Payroll", "01/10/2026"],
+        ["H-G1", "03/11/2026", "Google HR", "Google Ads", "New Enquiry", "Payroll", "01/10/2026"],
+      ],
+      "hr.csv",
+    )
     await commitBatch(db, { batchId: hr.batchId, userId: USER, acknowledgeDuplicateFile: true })
   })
 
@@ -130,7 +195,7 @@ describe("Income Generation sections", () => {
         ["I-E", "employer", "paid", 5000, "INR", "03/11/2026", "06/11/2026", 5000],
         ["I-H", "hr_service", "paid", 20000, "INR", "03/11/2026", "07/11/2026", 20000],
       ],
-      "income.csv"
+      "income.csv",
     )
     expect(inc.counts.invalid).toBe(0)
     await commitBatch(db, { batchId: inc.batchId, userId: USER, acknowledgeDuplicateFile: true })

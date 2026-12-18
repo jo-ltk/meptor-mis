@@ -12,10 +12,20 @@ const ORG_B = "00000000-0000-0000-0000-0000000000b2"
 let client: PGlite
 let db: Db
 
-const add = (actor: string, user: string, role: string, org = TEST_ORG_ID) => db.execute(sql`SELECT public.app_add_organisation_member(${actor}, ${org}::uuid, ${user}, ${role}) AS id`)
-const newUser = (id: string) => db.insert(s.user).values({ id, name: id, email: `${id}@test.local`, emailVerified: true, role: "viewer" }).onConflictDoNothing()
+const add = (actor: string, user: string, role: string, org = TEST_ORG_ID) =>
+  db.execute(sql`SELECT public.app_add_organisation_member(${actor}, ${org}::uuid, ${user}, ${role}) AS id`)
+const newUser = (id: string) =>
+  db
+    .insert(s.user)
+    .values({ id, name: id, email: `${id}@test.local`, emailVerified: true, role: "viewer" })
+    .onConflictDoNothing()
 const membership = async (user: string, org = TEST_ORG_ID) =>
-  (await db.select({ role: s.organisationMembers.role, isDefault: s.organisationMembers.isDefault }).from(s.organisationMembers).where(and(eq(s.organisationMembers.userId, user), eq(s.organisationMembers.organisationId, org))))[0]
+  (
+    await db
+      .select({ role: s.organisationMembers.role, isDefault: s.organisationMembers.isDefault })
+      .from(s.organisationMembers)
+      .where(and(eq(s.organisationMembers.userId, user), eq(s.organisationMembers.organisationId, org)))
+  )[0]
 
 beforeAll(async () => {
   client = new PGlite()

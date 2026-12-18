@@ -12,7 +12,9 @@ import { getAuth } from "@/lib/auth"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
-import { appRoleForOrgRole, isOrgRole } from "@/lib/organisation-invitations"
+import { appRoleForOrgRole, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
+import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
+import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import { LICENCE_WRITE_PERMISSIONS } from "@/lib/licence/model"
 import { LICENCE_INACTIVE_MESSAGE, licenceAccessFor } from "@/lib/licence/enforcement"
@@ -20,7 +22,18 @@ import { LicenceError, PermissionError } from "@/lib/errors"
 import { MODULES, PARTS, moduleForLeadType, moduleForPermission, partForLeadType, type ModuleId, type PartId } from "@/lib/modules/registry"
 
 /** impersonatedBy: id of the administrator who started this session as a demo role preview (null for a normal sign-in). */
-export type CurrentUser = { id: string; name: string; email: string; role: Role; twoFactorEnabled: boolean; impersonatedBy: string | null; activeOrganisationId?: string | null; sessionId?: string | null; /** The platform-wide account role (user.role), unaffected by the role held in an organisation. */ platformRole?: Role }
+export type CurrentUser = {
+  id: string
+  name: string
+  email: string
+  role: Role
+  twoFactorEnabled: boolean
+  impersonatedBy: string | null
+  activeOrganisationId?: string | null
+  sessionId?: string | null
+  /** The platform-wide account role (user.role), unaffected by the role held in an organisation. */ platformRole?: Role
+  /** Role in the ACTIVE organisation (organisation_members.role), or null with no membership / in a role preview. Owner and admin are distinct here even though both map to the app `admin` role; forced two-step enrolment keys off this. */ orgRole?: OrgRole | null
+}
 const requestUser = new AsyncLocalStorage<CurrentUser>()
 
 export function withRequestUser<T>(user: CurrentUser, fn: () => Promise<T>): Promise<T> {
@@ -90,6 +103,7 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
   let activeOrganisationId = sess.activeOrganisationId ?? null
   const sessionId = sess.id ?? null
   let role: Role = isRole(u.role) ? u.role : "viewer"
+  let orgRole: OrgRole | null = null
   // Permissions follow the role in the ACTIVE organisation (organisation_members.role), so changing someone's role in the team page
   // takes effect immediately and a person with different roles in two organisations gets the right one in each. A role-preview
   // (impersonation) session keeps the preview account's own role. With no membership the platform role is the fallback.
@@ -97,13 +111,28 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
     const membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
     if (membership) {
       activeOrganisationId = membership.organisationId
-      if (isOrgRole(membership.role)) role = appRoleForOrgRole(membership.role)
+      if (isOrgRole(membership.role)) {
+        role = appRoleForOrgRole(membership.role)
+        orgRole = membership.role
+      }
     }
   }
-  return { id: u.id, name: u.name, email: u.email, role, twoFactorEnabled: u.twoFactorEnabled === true, impersonatedBy, activeOrganisationId, sessionId, platformRole: isRole(u.role) ? u.role : "viewer" }
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role,
+    twoFactorEnabled: u.twoFactorEnabled === true,
+    impersonatedBy,
+    activeOrganisationId,
+    sessionId,
+    platformRole: isRole(u.role) ? u.role : "viewer",
+    orgRole,
+  }
 }
 
-const hasActiveOrganisation = async (user: CurrentUser) => !!(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))
+const hasActiveOrganisation = async (user: CurrentUser) =>
+  !!(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))
 
 /** For pages: redirect to login when signed out, to the dashboard with a notice when not allowed. */
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
@@ -111,10 +140,21 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
   if (!user) redirect("/login")
   // A signed-in user without an organisation has no tenant data to show: send them to onboarding, never to a crashing page.
   if (!(await hasActiveOrganisation(user))) redirect("/dashboard/onboarding")
+  // Organisation owners/admins must enrol in two-step verification before using the dashboard
+  // (src/lib/two-factor-enrolment.ts). The enrolment, onboarding and invitation-accept pages do
+  // not call requirePage, so this redirect cannot loop; the dashboard layout applies the same
+  // gate to pages that load their data without requirePage.
+  if (await twoFactorEnrolmentRequired(user)) redirect(TWO_FACTOR_ENROLMENT_PATH)
   if (!can(user.role, permission)) {
     // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
     // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
-    redirect(can(user.role, "reports:view") ? "/dashboard?denied=1" : can(user.role, "bd:view") ? "/dashboard/business-development?denied=1" : "/login")
+    redirect(
+      can(user.role, "reports:view")
+        ? "/dashboard?denied=1"
+        : can(user.role, "bd:view")
+          ? "/dashboard/business-development?denied=1"
+          : "/login",
+    )
   }
   // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.
   const owner = moduleForPermission(permission)
@@ -143,9 +183,13 @@ export async function requirePartPage(id: PartId): Promise<void> {
 
 /** For server actions and route handlers: throws PermissionError (never redirects). */
 export async function requirePermission(permission: Permission): Promise<CurrentUser> {
-  const user = getRequestUser() ?? await getCurrentUser()
+  const user = getRequestUser() ?? (await getCurrentUser())
   if (!user) throw new SessionEndedError()
   if (!can(user.role, permission)) throw new PermissionError()
+  // Same enrolment gate as requirePage, for server actions and API routes: an unenrolled
+  // owner/admin cannot bypass the dashboard redirect by calling the API directly. Enrolment
+  // itself goes through Better Auth (/api/auth/*) and sign-out stays available.
+  if (await twoFactorEnrolmentRequired(user)) throw new PermissionError(TWO_FACTOR_REQUIRED_MESSAGE)
   const owner = moduleForPermission(permission)
   if (owner && !(await isModuleEnabledFor(user, owner))) throw new ModuleDisabledError(owner)
   // Licence policy: while the licence is not active, anything that changes business data is refused (reading and exporting are not).

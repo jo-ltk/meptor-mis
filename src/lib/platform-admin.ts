@@ -54,8 +54,9 @@ export async function requirePlatformAdmin(): Promise<CurrentUser> {
   }
   // Platform admin is the highest-privilege surface (cross-organisation). In production it requires
   // two-step verification. This gates only the platform panel, never normal staff sign-in: enrol under
-  // Account -> Security, then return. Organisation owner/admin 2FA enforcement is deliberately not forced
-  // here yet, to avoid locking staff out without an enrolment flow.
+  // Account -> Security, then return. Organisation owners/admins are separately forced to enrol
+  // before using the dashboard (src/lib/two-factor-enrolment.ts); a platform admin with no
+  // owner/admin membership reaches the same enrolment page voluntarily from Account -> Security.
   if (process.env.NODE_ENV === "production" && !user.twoFactorEnabled) {
     throw new PermissionError("Platform administrator access requires two-step verification. Enable it under Account -> Security first.")
   }
@@ -94,11 +95,32 @@ async function runPlatform(adminUserId: string, q: ReturnType<typeof sql>): Prom
 
 export async function listPlatformOrganisations(adminUserId: string): Promise<PlatformOrganisationSummary[]> {
   if (databaseKind() === "pglite") {
-    const rows = await getDb().select({ id: organisations.id, name: organisations.name, slug: organisations.slug, status: organisations.status, plan: organisations.plan, memberCount: sql<number>`count(${organisationMembers.id})::int`, createdAt: organisations.createdAt }).from(organisations).leftJoin(organisationMembers, eq(organisations.id, organisationMembers.organisationId)).groupBy(organisations.id).orderBy(desc(organisations.createdAt))
+    const rows = await getDb()
+      .select({
+        id: organisations.id,
+        name: organisations.name,
+        slug: organisations.slug,
+        status: organisations.status,
+        plan: organisations.plan,
+        memberCount: sql<number>`count(${organisationMembers.id})::int`,
+        createdAt: organisations.createdAt,
+      })
+      .from(organisations)
+      .leftJoin(organisationMembers, eq(organisations.id, organisationMembers.organisationId))
+      .groupBy(organisations.id)
+      .orderBy(desc(organisations.createdAt))
     return rows
   }
   const rows = await runPlatform(adminUserId, sql`select * from public.app_platform_list_organisations()`)
-  return rows.map((r) => ({ id: String(r.id), name: String(r.name), slug: String(r.slug), status: String(r.status), plan: String(r.plan), memberCount: Number(r.member_count ?? 0), createdAt: new Date(String(r.created_at)) }))
+  return rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    slug: String(r.slug),
+    status: String(r.status),
+    plan: String(r.plan),
+    memberCount: Number(r.member_count ?? 0),
+    createdAt: new Date(String(r.created_at)),
+  }))
 }
 
 export async function updatePlatformOrganisationStatus(input: {
@@ -107,12 +129,27 @@ export async function updatePlatformOrganisationStatus(input: {
   status: "active" | "suspended"
 }): Promise<{ id: string; status: string }> {
   if (databaseKind() === "pglite") {
-    const [updated] = await getDb().update(organisations).set({ status: input.status, updatedAt: new Date() }).where(eq(organisations.id, input.organisationId)).returning({ id: organisations.id, status: organisations.status })
+    const [updated] = await getDb()
+      .update(organisations)
+      .set({ status: input.status, updatedAt: new Date() })
+      .where(eq(organisations.id, input.organisationId))
+      .returning({ id: organisations.id, status: organisations.status })
     if (!updated) throw new Error("Organisation not found.")
-    await audit({ userId: input.adminUser.id, userEmail: input.adminUser.email, organisationId: updated.id, action: "platform.organisation_status_changed", entity: "organisation", entityId: updated.id, details: { status: input.status } }).catch(() => {})
+    await audit({
+      userId: input.adminUser.id,
+      userEmail: input.adminUser.email,
+      organisationId: updated.id,
+      action: "platform.organisation_status_changed",
+      entity: "organisation",
+      entityId: updated.id,
+      details: { status: input.status },
+    }).catch(() => {})
     return updated
   }
-  const rows = await runPlatform(input.adminUser.id, sql`select * from public.app_platform_set_organisation_status(${input.organisationId}::uuid, ${input.status})`)
+  const rows = await runPlatform(
+    input.adminUser.id,
+    sql`select * from public.app_platform_set_organisation_status(${input.organisationId}::uuid, ${input.status})`,
+  )
   const row = rows[0]
   if (!row) throw new Error("Organisation not found.")
   return { id: String(row.id), status: String(row.status) }
@@ -153,33 +190,76 @@ export function platformKeyset(req: PlatformPageRequest) {
 async function platformPage(adminUserId: string, source: SQL, req: PlatformPageRequest): Promise<CursorPage<PlatformRow>> {
   const { pageSize, after } = platformKeyset(req)
   const where = after ? sql`where (p.created_at, p.id) < (${after.k}::timestamptz, ${after.id}::uuid)` : sql``
-  const rows = await runPlatform(adminUserId, sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`)
-  return splitCursorPage(rows, pageSize, (r) => String(r.cursor_key), (r) => String(r.id))
+  const rows = await runPlatform(
+    adminUserId,
+    sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`,
+  )
+  return splitCursorPage(
+    rows,
+    pageSize,
+    (r) => String(r.cursor_key),
+    (r) => String(r.id),
+  )
 }
 
-export async function listPlatformSubscriptions(adminUserId: string, input: { status?: string | null; plan?: string | null; search?: string | null } & PlatformPageRequest) {
-  return platformPage(adminUserId, sql`select * from public.app_platform_list_subscriptions(${input.status || null}, ${input.plan || null}, ${input.search || null})`, input)
+export async function listPlatformSubscriptions(
+  adminUserId: string,
+  input: { status?: string | null; plan?: string | null; search?: string | null } & PlatformPageRequest,
+) {
+  return platformPage(
+    adminUserId,
+    sql`select * from public.app_platform_list_subscriptions(${input.status || null}, ${input.plan || null}, ${input.search || null})`,
+    input,
+  )
 }
 
-export async function listPlatformInvoices(adminUserId: string, input: { status?: string | null; search?: string | null } & PlatformPageRequest) {
-  return platformPage(adminUserId, sql`select * from public.app_platform_list_invoices(${input.status || null}, ${input.search || null})`, input)
+export async function listPlatformInvoices(
+  adminUserId: string,
+  input: { status?: string | null; search?: string | null } & PlatformPageRequest,
+) {
+  return platformPage(
+    adminUserId,
+    sql`select * from public.app_platform_list_invoices(${input.status || null}, ${input.search || null})`,
+    input,
+  )
 }
 
 /** One page of organisations for the platform administration screen (the licence screen still loads the full list). */
-export async function listPlatformOrganisationsPage(adminUserId: string, req: PlatformPageRequest): Promise<CursorPage<PlatformOrganisationSummary>> {
+export async function listPlatformOrganisationsPage(
+  adminUserId: string,
+  req: PlatformPageRequest,
+): Promise<CursorPage<PlatformOrganisationSummary>> {
   const source =
     databaseKind() === "pglite"
       ? sql`select o.id, o.name, o.slug, o.status, o.plan, (select count(*)::int from organisation_members m where m.organisation_id = o.id) as member_count, o.created_at from organisations o`
       : sql`select * from public.app_platform_list_organisations()`
   const page = databaseKind() === "pglite" ? await pglitePage(source, req) : await platformPage(adminUserId, source, req)
-  return { ...page, rows: page.rows.map((r) => ({ id: String(r.id), name: String(r.name), slug: String(r.slug), status: String(r.status), plan: String(r.plan), memberCount: Number(r.member_count ?? 0), createdAt: new Date(String(r.created_at)) })) }
+  return {
+    ...page,
+    rows: page.rows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      slug: String(r.slug),
+      status: String(r.status),
+      plan: String(r.plan),
+      memberCount: Number(r.member_count ?? 0),
+      createdAt: new Date(String(r.created_at)),
+    })),
+  }
 }
 
 /** Local embedded database only (no SECURITY DEFINER platform functions there): same keyset query on the owner connection. */
 async function pglitePage(source: SQL, req: PlatformPageRequest): Promise<CursorPage<PlatformRow>> {
   const { pageSize, after } = platformKeyset(req)
   const where = after ? sql`where (p.created_at, p.id) < (${after.k}::timestamptz, ${after.id}::uuid)` : sql``
-  const res = await getDb().execute(sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`)
+  const res = await getDb().execute(
+    sql`select p.*, p.created_at::text as cursor_key from (${source}) p ${where} order by p.created_at desc, p.id desc limit ${pageSize + 1}`,
+  )
   const rows = (Array.isArray(res) ? res : (res as { rows: PlatformRow[] }).rows) as PlatformRow[]
-  return splitCursorPage(rows, pageSize, (r) => String(r.cursor_key), (r) => String(r.id))
+  return splitCursorPage(
+    rows,
+    pageSize,
+    (r) => String(r.cursor_key),
+    (r) => String(r.id),
+  )
 }

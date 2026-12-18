@@ -22,7 +22,10 @@ export const BILLING_FRESH_MS = 30_000
 export const PLAN_CATALOGUE_FRESH_MS = 5 * 60_000
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message)
     this.name = "ApiError"
   }
@@ -41,7 +44,7 @@ export async function apiGet<T>(path: string, { query, signal }: { query?: Query
 /** Every key starts with "api" and the path, so `invalidateQueries({ queryKey: apiKey(path) })` refreshes all variants of it. */
 export const apiKey = (path: string, query?: Query) => (query ? (["api", path, query] as const) : (["api", path] as const))
 
-export const apiQuery = <T,>(path: string, query?: Query) =>
+export const apiQuery = <T>(path: string, query?: Query) =>
   queryOptions({ queryKey: apiKey(path, query), queryFn: ({ signal }) => apiGet<T>(path, { query, signal }) })
 
 /** Keyset-paged list (`nextCursor` in the answer, `cursor` in the query), matching src/lib/pagination.ts. */

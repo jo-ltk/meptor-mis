@@ -5,12 +5,7 @@ import * as s from "@/db/schema"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { invitationDisplayStatus } from "@/lib/organisation-invitations"
-import {
-  finishKeysetPage,
-  keysetPredicate,
-  parseDirCursor,
-  queryDescending,
-} from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 
 export const ORGANISATION_LIST_PAGE_SIZE = 25
 
@@ -41,12 +36,7 @@ export type OrganisationInvitationRow = {
   createdAt: string
 }
 
-function scopedPredicate(
-  key: unknown,
-  id: unknown,
-  rawCursor: string | null | undefined,
-  sortDesc: boolean,
-) {
+function scopedPredicate(key: unknown, id: unknown, rawCursor: string | null | undefined, sortDesc: boolean) {
   const { dir, cursor } = parseDirCursor(rawCursor)
   return {
     dir,
@@ -56,11 +46,7 @@ function scopedPredicate(
   }
 }
 
-export async function loadOrganisationOverview(
-  userId: string,
-  organisationId: string,
-  role: string,
-): Promise<OrganisationOverview> {
+export async function loadOrganisationOverview(userId: string, organisationId: string, role: string): Promise<OrganisationOverview> {
   return withOrganisationContext(userId, organisationId, async (tx) => {
     const [[organisation], [members], invitationCount] = await Promise.all([
       tx
@@ -81,11 +67,13 @@ export async function loadOrganisationOverview(
         ? tx
             .select({ count: sql<number>`count(*)::int` })
             .from(s.organisationInvitations)
-            .where(and(
-              eq(s.organisationInvitations.organisationId, organisationId),
-              eq(s.organisationInvitations.status, "pending"),
-              gt(s.organisationInvitations.expiresAt, new Date()),
-            ))
+            .where(
+              and(
+                eq(s.organisationInvitations.organisationId, organisationId),
+                eq(s.organisationInvitations.status, "pending"),
+                gt(s.organisationInvitations.expiresAt, new Date()),
+              ),
+            )
         : Promise.resolve(null),
     ])
 
@@ -102,22 +90,10 @@ export async function loadOrganisationOverview(
   })
 }
 
-export async function loadOrganisationMembers(
-  userId: string,
-  organisationId: string,
-  rawCursor?: string | null,
-) {
+export async function loadOrganisationMembers(userId: string, organisationId: string, rawCursor?: string | null) {
   return withOrganisationContext(userId, organisationId, async (tx) => {
-    const page = scopedPredicate(
-      s.organisationMembers.createdAt,
-      s.organisationMembers.id,
-      rawCursor,
-      false,
-    )
-    const conditions = [
-      eq(s.organisationMembers.organisationId, organisationId),
-      ...(page.predicate ? [page.predicate] : []),
-    ]
+    const page = scopedPredicate(s.organisationMembers.createdAt, s.organisationMembers.id, rawCursor, false)
+    const conditions = [eq(s.organisationMembers.organisationId, organisationId), ...(page.predicate ? [page.predicate] : [])]
     const rows = await tx
       .select({
         id: s.organisationMembers.id,
@@ -151,22 +127,10 @@ export async function loadOrganisationMembers(
   })
 }
 
-export async function loadOrganisationInvitations(
-  userId: string,
-  organisationId: string,
-  rawCursor?: string | null,
-) {
+export async function loadOrganisationInvitations(userId: string, organisationId: string, rawCursor?: string | null) {
   return withOrganisationContext(userId, organisationId, async (tx) => {
-    const page = scopedPredicate(
-      s.organisationInvitations.createdAt,
-      s.organisationInvitations.id,
-      rawCursor,
-      true,
-    )
-    const conditions = [
-      eq(s.organisationInvitations.organisationId, organisationId),
-      ...(page.predicate ? [page.predicate] : []),
-    ]
+    const page = scopedPredicate(s.organisationInvitations.createdAt, s.organisationInvitations.id, rawCursor, true)
+    const conditions = [eq(s.organisationInvitations.organisationId, organisationId), ...(page.predicate ? [page.predicate] : [])]
     const rows = await tx
       .select({
         id: s.organisationInvitations.id,
@@ -213,18 +177,8 @@ export async function loadOrganisationBillingHistory(
   paymentCursor?: string | null,
 ) {
   return withOrganisationContext(userId, organisationId, async (tx) => {
-    const invoicePage = scopedPredicate(
-      s.billingInvoices.createdAt,
-      s.billingInvoices.id,
-      invoiceCursor,
-      true,
-    )
-    const paymentPage = scopedPredicate(
-      s.billingPayments.createdAt,
-      s.billingPayments.id,
-      paymentCursor,
-      true,
-    )
+    const invoicePage = scopedPredicate(s.billingInvoices.createdAt, s.billingInvoices.id, invoiceCursor, true)
+    const paymentPage = scopedPredicate(s.billingPayments.createdAt, s.billingPayments.id, paymentCursor, true)
     const [invoices, payments] = await Promise.all([
       loadInvoicesPage(tx, organisationId, invoicePage),
       loadPaymentsPage(tx, organisationId, paymentPage),
@@ -233,15 +187,8 @@ export async function loadOrganisationBillingHistory(
   })
 }
 
-async function loadInvoicesPage(
-  tx: Tx,
-  organisationId: string,
-  page: ReturnType<typeof scopedPredicate>,
-) {
-  const conditions = [
-    eq(s.billingInvoices.organisationId, organisationId),
-    ...(page.predicate ? [page.predicate] : []),
-  ]
+async function loadInvoicesPage(tx: Tx, organisationId: string, page: ReturnType<typeof scopedPredicate>) {
+  const conditions = [eq(s.billingInvoices.organisationId, organisationId), ...(page.predicate ? [page.predicate] : [])]
   const rows = await tx
     .select({
       id: s.billingInvoices.id,
@@ -271,15 +218,8 @@ async function loadInvoicesPage(
   )
 }
 
-async function loadPaymentsPage(
-  tx: Tx,
-  organisationId: string,
-  page: ReturnType<typeof scopedPredicate>,
-) {
-  const conditions = [
-    eq(s.billingPayments.organisationId, organisationId),
-    ...(page.predicate ? [page.predicate] : []),
-  ]
+async function loadPaymentsPage(tx: Tx, organisationId: string, page: ReturnType<typeof scopedPredicate>) {
+  const conditions = [eq(s.billingPayments.organisationId, organisationId), ...(page.predicate ? [page.predicate] : [])]
   const rows = await tx
     .select({
       id: s.billingPayments.id,

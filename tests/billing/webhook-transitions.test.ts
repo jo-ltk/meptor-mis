@@ -106,14 +106,7 @@ describe("Webhook State-Transition Matrix", () => {
   })
 
   it("validates all matrix entries are well-formed", () => {
-    const statuses: SubscriptionStatus[] = [
-      "trialing",
-      "active",
-      "past_due",
-      "suspended",
-      "cancelled",
-      "expired",
-    ]
+    const statuses: SubscriptionStatus[] = ["trialing", "active", "past_due", "suspended", "cancelled", "expired"]
     for (const s of statuses) {
       expect(ALLOWED_WEBHOOK_TRANSITIONS[s]).toBeDefined()
     }

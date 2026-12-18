@@ -10,6 +10,8 @@ import { resolveActiveOrganisation, type ValidatedMembership } from "@/lib/organ
 import { isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { PERMISSIONS } from "@/lib/permissions"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
+import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
+import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
 export { ORG_ROLES, ORG_ROLE_LABEL, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 
@@ -26,14 +28,7 @@ export type OrgPermission = (typeof ORG_PERMISSIONS)[number]
 
 const ORG_GRANTS: Record<OrgRole, readonly OrgPermission[]> = {
   owner: ORG_PERMISSIONS,
-  admin: [
-    ...PERMISSIONS,
-    "org:view",
-    "org:settings:manage",
-    "org:members:view",
-    "org:members:manage",
-    "org:invitations:manage",
-  ],
+  admin: [...PERMISSIONS, "org:view", "org:settings:manage", "org:members:view", "org:members:manage", "org:invitations:manage"],
   manager: [
     "org:view",
     "org:members:view",
@@ -65,9 +60,7 @@ export type OrganisationAuthContext = {
  * Throws `SessionEndedError` (401) if unauthenticated, or `PermissionError` (403)
  * if the user has no active organisation or lacks `permission` in that organisation.
  */
-export async function requireOrganisationPermission(
-  permission: OrgPermission,
-): Promise<OrganisationAuthContext> {
+export async function requireOrganisationPermission(permission: OrgPermission): Promise<OrganisationAuthContext> {
   const user = getRequestUser() ?? (await getCurrentUser())
   if (!user) throw new SessionEndedError()
 
@@ -78,6 +71,11 @@ export async function requireOrganisationPermission(
   if (!canOrg(membership.role, permission)) {
     throw new PermissionError("You do not have permission to perform this action in this organisation.")
   }
+  // Forced owner/admin two-step enrolment (src/lib/two-factor-enrolment.ts), decided from the
+  // membership resolved here rather than the session copy.
+  if (await twoFactorEnrolmentRequired({ ...user, activeOrganisationId: membership.organisationId }, membership.role)) {
+    throw new PermissionError(TWO_FACTOR_REQUIRED_MESSAGE)
+  }
   return { user, membership }
 }
 
@@ -86,9 +84,7 @@ export async function requireOrganisationPermission(
  * Redirects to `/login` if unauthenticated, `/dashboard/onboarding` if the user has no
  * active organisation, or `/dashboard?denied=1` if lacking permission.
  */
-export async function requireOrganisationPage(
-  permission: OrgPermission = "org:view",
-): Promise<OrganisationAuthContext> {
+export async function requireOrganisationPage(permission: OrgPermission = "org:view"): Promise<OrganisationAuthContext> {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
 
@@ -97,6 +93,9 @@ export async function requireOrganisationPage(
 
   if (!canOrg(membership.role, permission)) {
     redirect(canOrg(membership.role, "reports:view") ? "/dashboard?denied=1" : "/dashboard/business-development?denied=1")
+  }
+  if (await twoFactorEnrolmentRequired({ ...user, activeOrganisationId: membership.organisationId }, membership.role)) {
+    redirect(TWO_FACTOR_ENROLMENT_PATH)
   }
   return { user, membership }
 }

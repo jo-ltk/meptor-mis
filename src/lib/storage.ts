@@ -102,7 +102,7 @@ class SupabaseStorage implements Storage {
   constructor(
     private url: string,
     private serviceKey: string,
-    private bucket: string
+    private bucket: string,
   ) {}
 
   private headers(extra: Record<string, string> = {}) {
@@ -160,7 +160,9 @@ export function getStorage(): Storage {
     if (!url || !key) throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
     g.__misStorage = new SupabaseStorage(url.replace(/\/$/, ""), key, process.env.SUPABASE_STORAGE_BUCKET || "mis-imports")
   } else {
-    g.__misStorage = new LocalStorage(path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.STORAGE_LOCAL_DIR || ".data/uploads"))
+    g.__misStorage = new LocalStorage(
+      path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.STORAGE_LOCAL_DIR || ".data/uploads"),
+    )
   }
   return g.__misStorage
 }

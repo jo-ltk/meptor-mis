@@ -101,7 +101,15 @@ export function parseDirCursor(raw: string | null | undefined): { dir: PageDirec
  * Row-value predicate selecting the rows after (dir "next") or before (dir "prev") the cursor in the list's display order.
  * `sortDesc` is the DISPLAY order. `keyExpr`/`idExpr` are SQL fragments (columns). Values are bound parameters, never concatenated.
  */
-export function keysetPredicate(keyExpr: SQL | unknown, idExpr: SQL | unknown, cur: KeysetCursor | null, dir: PageDirection, sortDesc: boolean, keyType: KeyType = "text", idType: "uuid" | "bigint" = "uuid"): SQL | undefined {
+export function keysetPredicate(
+  keyExpr: SQL | unknown,
+  idExpr: SQL | unknown,
+  cur: KeysetCursor | null,
+  dir: PageDirection,
+  sortDesc: boolean,
+  keyType: KeyType = "text",
+  idType: "uuid" | "bigint" = "uuid",
+): SQL | undefined {
   if (!cur) return undefined
   const after = dir === "next"
   const less = sortDesc === after // desc + next => "<"; asc + prev => "<"
@@ -117,16 +125,31 @@ export function queryDescending(sortDesc: boolean, dir: PageDirection): boolean 
   return dir === "prev" ? !sortDesc : sortDesc
 }
 
-export type KeysetPage<T> = { rows: T[]; nextCursor: string | null; prevCursor: string | null; hasNext: boolean; hasPrev: boolean; pageSize: number }
+export type KeysetPage<T> = {
+  rows: T[]
+  nextCursor: string | null
+  prevCursor: string | null
+  hasNext: boolean
+  hasPrev: boolean
+  pageSize: number
+}
 
 /** Turn a `size + 1` result (fetched in query order) into a page in display order with both cursors. */
-export function finishKeysetPage<T>(rowsPlusOne: T[], size: number, dir: PageDirection, hadCursor: boolean, getKey: (r: T) => string, getId: (r: T) => string): KeysetPage<T> {
+export function finishKeysetPage<T>(
+  rowsPlusOne: T[],
+  size: number,
+  dir: PageDirection,
+  hadCursor: boolean,
+  getKey: (r: T) => string,
+  getId: (r: T) => string,
+): KeysetPage<T> {
   const more = rowsPlusOne.length > size
   let rows = more ? rowsPlusOne.slice(0, size) : rowsPlusOne
   if (dir === "prev") rows = [...rows].reverse()
   const hasNext = dir === "prev" ? hadCursor : more
   const hasPrev = dir === "prev" ? more : hadCursor
-  const first = rows[0], last = rows[rows.length - 1]
+  const first = rows[0],
+    last = rows[rows.length - 1]
   return {
     rows,
     nextCursor: hasNext && last ? encodeDirCursor("next", { k: getKey(last), id: getId(last) }) : null,
@@ -142,7 +165,14 @@ export function finishKeysetPage<T>(rowsPlusOne: T[], size: number, dir: PageDir
  * records are filtered in memory). Same cursor format and semantics as the SQL helpers, so Previous/Next behave the same.
  * `getKey` must compare correctly as a plain string (ISO dates do); ties are broken by `getId`.
  */
-export function pageInMemory<T>(rows: readonly T[], rawCursor: string | null | undefined, size: number, getKey: (r: T) => string, getId: (r: T) => string, sortDesc = true): KeysetPage<T> & { total: number } {
+export function pageInMemory<T>(
+  rows: readonly T[],
+  rawCursor: string | null | undefined,
+  size: number,
+  getKey: (r: T) => string,
+  getId: (r: T) => string,
+  sortDesc = true,
+): KeysetPage<T> & { total: number } {
   const cmp = (a: { k: string; id: string }, b: { k: string; id: string }) => {
     const c = a.k < b.k ? -1 : a.k > b.k ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
     return sortDesc ? -c : c
@@ -152,7 +182,19 @@ export function pageInMemory<T>(rows: readonly T[], rawCursor: string | null | u
   const { dir, cursor } = parseDirCursor(rawCursor)
   let page: KeysetPage<T>
   if (!cursor) page = finishKeysetPage(sorted.slice(0, size + 1), size, "next", false, getKey, getId)
-  else if (dir === "next") page = finishKeysetPage(sorted.filter((r) => cmp(keyed(r), cursor) > 0).slice(0, size + 1), size, "next", true, getKey, getId)
-  else page = finishKeysetPage(sorted.filter((r) => cmp(keyed(r), cursor) < 0).slice(-(size + 1)).reverse(), size, "prev", true, getKey, getId)
+  else if (dir === "next")
+    page = finishKeysetPage(sorted.filter((r) => cmp(keyed(r), cursor) > 0).slice(0, size + 1), size, "next", true, getKey, getId)
+  else
+    page = finishKeysetPage(
+      sorted
+        .filter((r) => cmp(keyed(r), cursor) < 0)
+        .slice(-(size + 1))
+        .reverse(),
+      size,
+      "prev",
+      true,
+      getKey,
+      getId,
+    )
   return { ...page, total: sorted.length }
 }

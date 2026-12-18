@@ -15,47 +15,85 @@ import { eq } from "drizzle-orm"
 import type { Db } from "@/db"
 import { TEST_ORG_ID } from "./helpers/tenant-fixture"
 import * as s from "@/db/schema"
-import {
-  FOLLOW_UP_OUTCOMES,
-  type FollowUpOutcome,
-} from "@/lib/business-development/rules"
+import { FOLLOW_UP_OUTCOMES, type FollowUpOutcome } from "@/lib/business-development/rules"
 
 const TODAY = "2026-11-20"
 
 const COMPANY_NAMES = [
-  "Acme Manufacturing Pvt Ltd", "BrightStar Solutions", "Capital Edge Advisors",
-  "Delta Systems Inc", "Evergreen Logistics", "First Choice Retail",
-  "Global Trade Partners", "Harbor Freight Co", "Ironclad Security",
-  "Jasmine Hotels", "Keystone Construction", "Lumina Technologies",
-  "Meridian Financial Services", "Nebula Design Studio", "Omega Logistics",
-  "Pinnacle Consulting", "Quantum Computing Labs", "Rising Sun Exports",
-  "Sterling Healthcare", "Titan Engineering", "Urban Transit Solutions",
-  "Vanguard Imports", "Wave Technologies", "Zenith Corp",
-  "AlphaBolt Industries", "BlueWave Shipping", "Crestline Foods",
-  "DeepWell Drilling", "Elite Facilities Mgmt", "Fairmont Textiles",
-  "GearBox Automotive", "Horizon Events", "Infinity Retail",
-  "Junction Railways", "Krypton Electronics", "Lotus Hospitality",
-  "Metro Transit Authority", "NorthStar Pharma", "Oceanic Fisheries",
-  "Prime Steel Works", "Quicksilver Courier", "RedLine Communications",
-  "Silverpeak Mining", "Thunderbird Aviation", "United Packers",
-  "Velvet Hospitality", "Windsor Estates", "Xpress Logistics",
-  "YellowBridge Trading", "Zenith Solutions Ltd",
+  "Acme Manufacturing Pvt Ltd",
+  "BrightStar Solutions",
+  "Capital Edge Advisors",
+  "Delta Systems Inc",
+  "Evergreen Logistics",
+  "First Choice Retail",
+  "Global Trade Partners",
+  "Harbor Freight Co",
+  "Ironclad Security",
+  "Jasmine Hotels",
+  "Keystone Construction",
+  "Lumina Technologies",
+  "Meridian Financial Services",
+  "Nebula Design Studio",
+  "Omega Logistics",
+  "Pinnacle Consulting",
+  "Quantum Computing Labs",
+  "Rising Sun Exports",
+  "Sterling Healthcare",
+  "Titan Engineering",
+  "Urban Transit Solutions",
+  "Vanguard Imports",
+  "Wave Technologies",
+  "Zenith Corp",
+  "AlphaBolt Industries",
+  "BlueWave Shipping",
+  "Crestline Foods",
+  "DeepWell Drilling",
+  "Elite Facilities Mgmt",
+  "Fairmont Textiles",
+  "GearBox Automotive",
+  "Horizon Events",
+  "Infinity Retail",
+  "Junction Railways",
+  "Krypton Electronics",
+  "Lotus Hospitality",
+  "Metro Transit Authority",
+  "NorthStar Pharma",
+  "Oceanic Fisheries",
+  "Prime Steel Works",
+  "Quicksilver Courier",
+  "RedLine Communications",
+  "Silverpeak Mining",
+  "Thunderbird Aviation",
+  "United Packers",
+  "Velvet Hospitality",
+  "Windsor Estates",
+  "Xpress Logistics",
+  "YellowBridge Trading",
+  "Zenith Solutions Ltd",
 ]
 
 const INDUSTRIES = [
-  "Manufacturing", "Technology", "Financial Services", "Logistics",
-  "Healthcare", "Construction", "Retail", "Hospitality", "Education", "Real Estate",
+  "Manufacturing",
+  "Technology",
+  "Financial Services",
+  "Logistics",
+  "Healthcare",
+  "Construction",
+  "Retail",
+  "Hospitality",
+  "Education",
+  "Real Estate",
 ]
 
 const CITIES = ["Mumbai", "Delhi", "Bangalore", "Chennai", "Hyderabad", "Pune", "Kolkata", "Ahmedabad"]
 
 export type SeedData = {
-  companies: typeof s.bdCompanies.$inferSelect[]
-  enquiries: typeof s.bdEnquiries.$inferSelect[]
-  quotations: typeof s.bdQuotations.$inferSelect[]
-  workOrders: typeof s.bdWorkOrders.$inferSelect[]
-  invoices: typeof s.bdInvoices.$inferSelect[]
-  payments: typeof s.bdPayments.$inferSelect[]
+  companies: (typeof s.bdCompanies.$inferSelect)[]
+  enquiries: (typeof s.bdEnquiries.$inferSelect)[]
+  quotations: (typeof s.bdQuotations.$inferSelect)[]
+  workOrders: (typeof s.bdWorkOrders.$inferSelect)[]
+  invoices: (typeof s.bdInvoices.$inferSelect)[]
+  payments: (typeof s.bdPayments.$inferSelect)[]
   users: {
     admin: typeof s.user.$inferSelect
     manager: typeof s.user.$inferSelect
@@ -79,10 +117,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   const ensureUser = async (id: string, name: string, email: string, role: string) => {
     const [existing] = await tx.select().from(s.user).where(eq(s.user.id, id))
     if (existing) return existing
-    const [created] = await tx
-      .insert(s.user)
-      .values({ id, name, email, role })
-      .returning()
+    const [created] = await tx.insert(s.user).values({ id, name, email, role }).returning()
     return created
   }
   const users = {
@@ -94,7 +129,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   }
 
   // ── 50 Companies ──
-  const companies: typeof s.bdCompanies.$inferSelect[] = []
+  const companies: (typeof s.bdCompanies.$inferSelect)[] = []
   for (let i = 0; i < 50; i++) {
     const name = COMPANY_NAMES[i]
     const city = CITIES[i % CITIES.length]
@@ -117,14 +152,38 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
 
   // ── 50 Enquiries (mix of statuses and assignees) ──
   const enquiryStatuses = Array.from({ length: 20 }, () => "Interested").concat([
-    "New", "New", "Follow-up Required", "Follow-up Required", "Interested",
-    "Quoted", "Work Confirmed", "Not Interested", "Closed - No Response", "New",
-    "Follow-up Required", "Interested", "Not Interested", "Closed - No Response", "Quoted",
-    "New", "Follow-up Required", "Interested", "Not Interested", "Closed - No Response",
-    "New", "Interested", "Quoted", "Work Confirmed", "Closed - No Response",
-    "New", "Follow-up Required", "Not Interested", "Interested", "Closed - No Response",
+    "New",
+    "New",
+    "Follow-up Required",
+    "Follow-up Required",
+    "Interested",
+    "Quoted",
+    "Work Confirmed",
+    "Not Interested",
+    "Closed - No Response",
+    "New",
+    "Follow-up Required",
+    "Interested",
+    "Not Interested",
+    "Closed - No Response",
+    "Quoted",
+    "New",
+    "Follow-up Required",
+    "Interested",
+    "Not Interested",
+    "Closed - No Response",
+    "New",
+    "Interested",
+    "Quoted",
+    "Work Confirmed",
+    "Closed - No Response",
+    "New",
+    "Follow-up Required",
+    "Not Interested",
+    "Interested",
+    "Closed - No Response",
   ])
-  const enquiries: typeof s.bdEnquiries.$inferSelect[] = []
+  const enquiries: (typeof s.bdEnquiries.$inferSelect)[] = []
   for (let i = 0; i < 50; i++) {
     const company = companies[i]
     const status = enquiryStatuses[i]
@@ -154,7 +213,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   for (let i = 0; i < 30; i++) {
     const enquiry = enquiries[i]
     const outcome: FollowUpOutcome = FOLLOW_UP_OUTCOMES[i % FOLLOW_UP_OUTCOMES.length]
-    const attemptNo = i % 3 + 1
+    const attemptNo = (i % 3) + 1
     await tx.insert(s.bdFollowUps).values({
       organisationId: TEST_ORG_ID,
       enquiryId: enquiry.id,
@@ -170,7 +229,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     await tx.insert(s.bdFollowUpTasks).values({
       organisationId: TEST_ORG_ID,
       enquiryId: enquiry.id,
-      scheduledDate: addDays(TODAY, i % 14 + 1),
+      scheduledDate: addDays(TODAY, (i % 14) + 1),
       nextAction: "Review status",
       status: i % 2 === 0 ? "Pending" : "Completed",
       createdBy: users.employee1.id,
@@ -180,9 +239,18 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   // ── 30 Quotations (mix of statuses) ──
   const quotationStatuses = [
     ...Array.from({ length: 20 }, () => "Accepted"),
-    "Draft", "Draft", "Sent", "Sent", "Rejected", "Rejected", "Expired", "Expired", "Draft", "Sent",
+    "Draft",
+    "Draft",
+    "Sent",
+    "Sent",
+    "Rejected",
+    "Rejected",
+    "Expired",
+    "Expired",
+    "Draft",
+    "Sent",
   ]
-  const quotations: typeof s.bdQuotations.$inferSelect[] = []
+  const quotations: (typeof s.bdQuotations.$inferSelect)[] = []
   for (let i = 0; i < 30; i++) {
     const enquiry = enquiries[i]
     const status = quotationStatuses[i]
@@ -230,7 +298,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   }
   // ── 20 Work Orders, each from one of the first 20 accepted quotations ──
   const acceptedQuotes = quotations.filter((q) => q.status === "Accepted")
-  const workOrders: typeof s.bdWorkOrders.$inferSelect[] = []
+  const workOrders: (typeof s.bdWorkOrders.$inferSelect)[] = []
   for (let i = 0; i < 20; i++) {
     const quote = acceptedQuotes[i]
     const status = WORK_STATUSES_LIST[i % WORK_STATUSES_LIST.length]
@@ -257,7 +325,7 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   }
 
   // ── 20 Invoices (mix of statuses) ──
-  const invoices: typeof s.bdInvoices.$inferSelect[] = []
+  const invoices: (typeof s.bdInvoices.$inferSelect)[] = []
   for (let i = 0; i < 20; i++) {
     const work = workOrders[i]
     const status = INVOICE_STATUSES_LIST[i % INVOICE_STATUSES_LIST.length]
@@ -280,8 +348,8 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
   }
 
   // ── 19 payments plus one reversal, for 20 payment records total ──
-  const payments: typeof s.bdPayments.$inferSelect[] = []
-  const originalAllocations: typeof s.bdPaymentAllocations.$inferSelect[] = []
+  const payments: (typeof s.bdPayments.$inferSelect)[] = []
+  const originalAllocations: (typeof s.bdPaymentAllocations.$inferSelect)[] = []
   for (let i = 0; i < 19; i++) {
     const invoice = invoices[i]
     const amount = 10000 + i * 100
@@ -305,14 +373,17 @@ export async function seedComprehensiveData(tx: Db): Promise<SeedData> {
     // Allocate to invoice (partial or full)
     const allocAmount = Math.min(amount, invoice.amountMinor)
     if (allocAmount > 0) {
-      const [allocation] = await tx.insert(s.bdPaymentAllocations).values({
-        organisationId: TEST_ORG_ID,
-        paymentId: payment.id,
-        invoiceId: invoice.id,
-        amountMinor: allocAmount,
-        allocatedAt: new Date(),
-        createdBy: users.admin.id,
-      }).returning()
+      const [allocation] = await tx
+        .insert(s.bdPaymentAllocations)
+        .values({
+          organisationId: TEST_ORG_ID,
+          paymentId: payment.id,
+          invoiceId: invoice.id,
+          amountMinor: allocAmount,
+          allocatedAt: new Date(),
+          createdBy: users.admin.id,
+        })
+        .returning()
       originalAllocations.push(allocation)
     }
   }

@@ -6,27 +6,69 @@ import type { ClientBlocks } from "./client"
 import type { MonthlyReport, WeeklyReport } from "./reports"
 import type { bdReport } from "@/lib/business-development/service"
 
-type BDReport=Awaited<ReturnType<typeof bdReport>>
-function bdSheets(report:BDReport):SheetSpec[] {
-  const rows=[
-    ["Enquiries received",report.enquiries.received],["Interested",report.enquiries.interested],["Not interested",report.enquiries.notInterested],["Closed - no response",report.enquiries.closedNoResponse],
-    ["Follow-ups completed",report.followUps.completed],["Follow-ups due",report.followUps.due],["Overdue follow-ups",report.followUps.overdue],
-    ["Quotations created",report.quotations.created],["Quotations sent",report.quotations.sent],["Quotations accepted",report.quotations.accepted],["Quotations rejected",report.quotations.rejected],
-    ["Work started",report.work.started],["Work completed",report.work.completed],["Invoices issued",report.invoices.issued],["Overdue invoices",report.invoices.overdue],
-  ].map(([metric,value])=>({metric:String(metric),value:Number(value),currency:""}))
-  const finances=report.finance.flatMap((x)=>[
-    {metric:"Invoiced",value:x.invoicedMinor/100,currency:x.currency},
-    {metric:"Collected",value:x.collectedMinor/100,currency:x.currency},
-    {metric:"Outstanding at period end",value:x.outstandingMinor/100,currency:x.currency},
+type BDReport = Awaited<ReturnType<typeof bdReport>>
+function bdSheets(report: BDReport): SheetSpec[] {
+  const rows = [
+    ["Enquiries received", report.enquiries.received],
+    ["Interested", report.enquiries.interested],
+    ["Not interested", report.enquiries.notInterested],
+    ["Closed - no response", report.enquiries.closedNoResponse],
+    ["Follow-ups completed", report.followUps.completed],
+    ["Follow-ups due", report.followUps.due],
+    ["Overdue follow-ups", report.followUps.overdue],
+    ["Quotations created", report.quotations.created],
+    ["Quotations sent", report.quotations.sent],
+    ["Quotations accepted", report.quotations.accepted],
+    ["Quotations rejected", report.quotations.rejected],
+    ["Work started", report.work.started],
+    ["Work completed", report.work.completed],
+    ["Invoices issued", report.invoices.issued],
+    ["Overdue invoices", report.invoices.overdue],
+  ].map(([metric, value]) => ({ metric: String(metric), value: Number(value), currency: "" }))
+  const finances = report.finance.flatMap((x) => [
+    { metric: "Quoted (non-draft, by quote date)", value: x.quotedMinor / 100, currency: x.currency },
+    { metric: "Accepted quotations value", value: x.acceptedQuotedMinor / 100, currency: x.currency },
+    { metric: "Invoiced", value: x.invoicedMinor / 100, currency: x.currency },
+    { metric: "Payments received (gross, net of reversals)", value: x.paymentsReceivedMinor / 100, currency: x.currency },
+    { metric: "Collected (allocated to invoices)", value: x.collectedMinor / 100, currency: x.currency },
+    { metric: "Outstanding at period end", value: x.outstandingMinor / 100, currency: x.currency },
   ])
   return [
-    {name:"Business Development",title:`BD MIS ${report.period.from} to ${report.period.to}`,notes:["Separate from recruitment. Collection is based on allocated payments by payment date. Outstanding is as of period end; later corrections do not rewrite prior balances."],columns:[{key:"metric",header:"Metric",width:38},{key:"value",header:"Count / Amount",width:18},{key:"currency",header:"Currency",width:12}],rows:[...rows,...finances]},
-    {name:"BD dimensions",columns:[{key:"dimension",header:"Dimension"},{key:"name",header:"Name",width:36},{key:"count",header:"Enquiries"}],rows:[...report.bySource.map((x)=>({dimension:"Source",...x})),...report.byService.map((x)=>({dimension:"Service",...x})),...report.byEmployee.map((x)=>({dimension:"Employee",...x}))]},
+    {
+      name: "Business Development",
+      title: `BD MIS ${report.period.from} to ${report.period.to}`,
+      notes: [
+        "Separate from recruitment. Collection is based on allocated payments by payment date. Outstanding is as of period end; later corrections do not rewrite prior balances.",
+      ],
+      columns: [
+        { key: "metric", header: "Metric", width: 38 },
+        { key: "value", header: "Count / Amount", width: 18 },
+        { key: "currency", header: "Currency", width: 12 },
+      ],
+      rows: [...rows, ...finances],
+    },
+    {
+      name: "BD dimensions",
+      columns: [
+        { key: "dimension", header: "Dimension" },
+        { key: "name", header: "Name", width: 36 },
+        { key: "count", header: "Enquiries" },
+      ],
+      rows: [
+        ...report.bySource.map((x) => ({ dimension: "Source", ...x })),
+        ...report.byService.map((x) => ({ dimension: "Service", ...x })),
+        ...report.byEmployee.map((x) => ({ dimension: "Employee", ...x })),
+      ],
+    },
   ]
 }
 
 /** Sheets of the recruitment-client MIS blocks (comparison, Paid Ads, HR statuses, shortfall reasons, consultants). */
-export function clientSheets(cb: ClientBlocks, labels: { current: string; previous: string }, opts: { targets?: boolean; ads?: "google" | "meta" | null } = {}): SheetSpec[] {
+export function clientSheets(
+  cb: ClientBlocks,
+  labels: { current: string; previous: string },
+  opts: { targets?: boolean; ads?: "google" | "meta" | null } = {},
+): SheetSpec[] {
   const paidPlatforms = opts.ads ? cb.paid.platforms.filter((p) => p.platform === opts.ads) : cb.paid.platforms
   const num = (fmt: string, v: number | null) => (fmt === "pct" || fmt === "money" || fmt === "int" ? v : null)
   const sheets: SheetSpec[] = [
@@ -41,12 +83,20 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
         { key: "change", header: "Change", width: 14 },
         { key: "changePct", header: "Change %", width: 12 },
       ],
-      rows: cb.comparison.map((r) => ({ label: `${"  ".repeat(r.indent ?? 0)}${r.label}`, current: num(r.fmt, r.current), previous: num(r.fmt, r.previous), change: r.change, changePct: r.fmt === "pct" ? null : r.changePct })),
+      rows: cb.comparison.map((r) => ({
+        label: `${"  ".repeat(r.indent ?? 0)}${r.label}`,
+        current: num(r.fmt, r.current),
+        previous: num(r.fmt, r.previous),
+        change: r.change,
+        changePct: r.fmt === "pct" ? null : r.changePct,
+      })),
     },
     {
       name: "Paid Ads",
       title: opts.ads && paidPlatforms[0] ? paidPlatforms[0].label : "Google Ads vs Meta Ads",
-      notes: ["Both platforms use the same candidate, employer and HR service leads; the platform comes from the lead source. Stage counts are leads that first reached the stage in the period."],
+      notes: [
+        "Both platforms use the same candidate, employer and HR service leads; the platform comes from the lead source. Stage counts are leads that first reached the stage in the period.",
+      ],
       columns: [
         { key: "platform", header: "Platform", width: 14 },
         { key: "type", header: "Lead type", width: 16 },
@@ -58,7 +108,7 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
           { platform: p.label, type: t.label, stage: "Total enquiries", count: t.enquiries },
           ...t.stages.map((s) => ({ platform: p.label, type: t.label, stage: s.label, count: s.total })),
           { platform: p.label, type: t.label, stage: "Conversions (won stage)", count: t.converted },
-        ])
+        ]),
       ),
     },
     {
@@ -103,7 +153,16 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
           { key: "reason", header: "Reason for not achieving target", width: 44 },
           { key: "suggestion", header: "Suggestion for facing the barrier", width: 44 },
         ],
-        rows: cb.targets.map((t) => ({ period: t.periodStart, type: t.incomeLabel, currency: t.currency, target: t.target, collected: t.collected, shortfall: t.shortfall, reason: t.reason, suggestion: t.suggestion })),
+        rows: cb.targets.map((t) => ({
+          period: t.periodStart,
+          type: t.incomeLabel,
+          currency: t.currency,
+          target: t.target,
+          collected: t.collected,
+          shortfall: t.shortfall,
+          reason: t.reason,
+          suggestion: t.suggestion,
+        })),
       },
       {
         name: "Consultants",
@@ -116,8 +175,16 @@ export function clientSheets(cb: ClientBlocks, labels: { current: string; previo
           { key: "feedback", header: "Feedback", width: 44 },
           { key: "suggestions", header: "Suggestions", width: 44 },
         ],
-        rows: cb.consultants.map((c) => ({ consultant: c.consultant, currency: c.currency, collected: c.collected, budget: c.budget, used: c.budgetUsedPct, feedback: c.feedback.join(" · ") || null, suggestions: c.suggestions.join(" · ") || null })),
-      }
+        rows: cb.consultants.map((c) => ({
+          consultant: c.consultant,
+          currency: c.currency,
+          collected: c.collected,
+          budget: c.budget,
+          used: c.budgetUsedPct,
+          feedback: c.feedback.join(" · ") || null,
+          suggestions: c.suggestions.join(" · ") || null,
+        })),
+      },
     )
   }
   return sheets
@@ -140,10 +207,16 @@ export function weeklySheets(rep: WeeklyReport, generatedFor: string, bd?: BDRep
       meta: s.kind === "platform" ? (r.meta ?? null) : null,
       other: s.kind === "platform" ? (r.other ?? null) : null,
       total: r.total,
-    }))
+    })),
   )
   return [
-    { name: "Weekly MIS", title: `Meptor Weekly MIS – ${formatRange(rep.range)}`, notes: [generatedFor, "Currencies are never mixed. Stage counts use first-reach logic."], columns: cols, rows },
+    {
+      name: "Weekly MIS",
+      title: `Meptor Weekly MIS – ${formatRange(rep.range)}`,
+      notes: [generatedFor, "Currencies are never mixed. Stage counts use first-reach logic."],
+      columns: cols,
+      rows,
+    },
     {
       name: "HR service enquiries",
       columns: [

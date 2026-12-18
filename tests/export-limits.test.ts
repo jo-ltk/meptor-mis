@@ -9,14 +9,22 @@ import { eq } from "drizzle-orm"
 import ExcelJS from "exceljs"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { who, limits } = vi.hoisted(() => ({ who: { userId: null as string | null, orgId: null as string | null }, limits: { max: 25_000 } }))
+const { who, limits } = vi.hoisted(() => ({
+  who: { userId: null as string | null, orgId: null as string | null },
+  limits: { max: 25_000 },
+}))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }))
 vi.mock("@/lib/rate-limit", () => ({ rateLimitedResponse: async () => null }))
-vi.mock("@/lib/modules/access", () => ({ isModuleEnabledFor: async () => true, isPartEnabledFor: async () => true, disabledPartsFor: async () => [], enabledModulesFor: async () => ["recruitment", "hr-services", "business-development", "income"] }))
+vi.mock("@/lib/modules/access", () => ({
+  isModuleEnabledFor: async () => true,
+  isPartEnabledFor: async () => true,
+  disabledPartsFor: async () => [],
+  enabledModulesFor: async () => ["recruitment", "hr-services", "business-development", "income"],
+}))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/export-limits", async (orig) => {
   const real = await orig<typeof import("@/lib/export-limits")>()
@@ -42,7 +50,13 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
-  return { getCurrentOrgId: () => who.orgId, hasVerifiedContext: () => false, getUserDb: () => db(), requireCurrentOrgId: () => who.orgId, withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()) }
+  return {
+    getCurrentOrgId: () => who.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    requireCurrentOrgId: () => who.orgId,
+    withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()),
+  }
 })
 
 import { setDbForTests, type Db } from "@/db"
@@ -55,7 +69,8 @@ import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let db: Db
-const get = (report: string, query = "") => exportRoute(new Request(`http://localhost/api/exports/${report}?${query}`), { params: Promise.resolve({ report }) })
+const get = (report: string, query = "") =>
+  exportRoute(new Request(`http://localhost/api/exports/${report}?${query}`), { params: Promise.resolve({ report }) })
 async function csvRows(res: Response) {
   expect(res.status).toBe(200)
   const text = await res.text()
@@ -71,12 +86,55 @@ beforeAll(async () => {
   await ensureTestUserWithOrg(db, { id: "exp-admin", name: "Admin", email: "exp-admin@example.com", role: "admin" })
   await ensureTestUserWithOrg(db, { id: "exp-consultant", name: "Consultant", email: "consultant@example.com", role: "employee" })
   const [stage] = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "candidate")).limit(1)
-  await db.insert(s.leads).values(Array.from({ length: 8 }, (_, i) => ({ organisationId: TEST_ORG_ID, leadType: "candidate", externalId: `C${i}`, name: `Cand ${i}`, enquiryDate: `2026-11-${String(i + 1).padStart(2, "0")}`, stageId: stage.id, platform: "other" })))
-  const live = await db.insert(s.incomeEntries).values([
-    { organisationId: TEST_ORG_ID, externalId: "INC-1", incomeDate: "2026-10-05", incomeType: "candidate", status: "paid", amount: 1000, currency: "INR", consultantId: "exp-consultant" },
-    { organisationId: TEST_ORG_ID, externalId: "INC-2", incomeDate: "2026-11-05", incomeType: "hr_service", status: "partly_paid", amount: 500.5, currency: "INR", invoiceDate: "2026-11-06" },
-  ]).returning()
-  const [demo] = await db.insert(s.incomeEntries).values({ organisationId: TEST_ORG_ID, externalId: "DEMO-1", incomeDate: "2026-11-01", incomeType: "candidate", status: "paid", amount: 9999, currency: "INR", isDemo: true }).returning()
+  await db.insert(s.leads).values(
+    Array.from({ length: 8 }, (_, i) => ({
+      organisationId: TEST_ORG_ID,
+      leadType: "candidate",
+      externalId: `C${i}`,
+      name: `Cand ${i}`,
+      enquiryDate: `2026-11-${String(i + 1).padStart(2, "0")}`,
+      stageId: stage.id,
+      platform: "other",
+    })),
+  )
+  const live = await db
+    .insert(s.incomeEntries)
+    .values([
+      {
+        organisationId: TEST_ORG_ID,
+        externalId: "INC-1",
+        incomeDate: "2026-10-05",
+        incomeType: "candidate",
+        status: "paid",
+        amount: 1000,
+        currency: "INR",
+        consultantId: "exp-consultant",
+      },
+      {
+        organisationId: TEST_ORG_ID,
+        externalId: "INC-2",
+        incomeDate: "2026-11-05",
+        incomeType: "hr_service",
+        status: "partly_paid",
+        amount: 500.5,
+        currency: "INR",
+        invoiceDate: "2026-11-06",
+      },
+    ])
+    .returning()
+  const [demo] = await db
+    .insert(s.incomeEntries)
+    .values({
+      organisationId: TEST_ORG_ID,
+      externalId: "DEMO-1",
+      incomeDate: "2026-11-01",
+      incomeType: "candidate",
+      status: "paid",
+      amount: 9999,
+      currency: "INR",
+      isDemo: true,
+    })
+    .returning()
   await db.insert(s.incomePayments).values([
     { organisationId: TEST_ORG_ID, incomeEntryId: live[0].id, paymentDate: "2026-10-10", amount: 600.1, currency: "INR", dedupeKey: "a" },
     { organisationId: TEST_ORG_ID, incomeEntryId: live[0].id, paymentDate: "2026-10-20", amount: 399.9, currency: "INR", dedupeKey: "b" },
@@ -98,7 +156,14 @@ describe("export date range validation", () => {
   it("accepts empty or valid inclusive ranges and refuses invalid or reversed dates", () => {
     expect(parseExportRange(null, null)).toEqual({ ok: true, from: null, to: null })
     expect(parseExportRange("2026-11-01", "2026-11-30")).toEqual({ ok: true, from: "2026-11-01", to: "2026-11-30" })
-    for (const [f, t] of [["2026-02-30", null], ["11/01/2026", null], [null, "2026-13-01"], ["2026-12-01", "2026-11-01"], ["2026-11-01'; drop", null]]) expect(parseExportRange(f, t).ok, `${f} ${t}`).toBe(false)
+    for (const [f, t] of [
+      ["2026-02-30", null],
+      ["11/01/2026", null],
+      [null, "2026-13-01"],
+      ["2026-12-01", "2026-11-01"],
+      ["2026-11-01'; drop", null],
+    ])
+      expect(parseExportRange(f, t).ok, `${f} ${t}`).toBe(false)
   })
 })
 
@@ -149,14 +214,18 @@ describe.skipIf(process.env.EXPORT_BENCH !== "1")("export benchmark (synthetic, 
   it("workbook build time and heap at several sizes", async () => {
     const columns = Array.from({ length: 20 }, (_, i) => ({ key: `c${i}`, header: `Column ${i}` }))
     for (const n of [1_000, 10_000, 50_000]) {
-      const rows = Array.from({ length: n }, (_, r) => Object.fromEntries(columns.map((c, i) => [c.key, i % 3 ? `value ${r}-${i}` : r * i])))
+      const rows = Array.from({ length: n }, (_, r) =>
+        Object.fromEntries(columns.map((c, i) => [c.key, i % 3 ? `value ${r}-${i}` : r * i])),
+      )
       global.gc?.()
       const heap0 = process.memoryUsage().heapUsed
       const t0 = performance.now()
       const buf = await toXlsx([{ name: "Bench", columns, rows }])
       const ms = performance.now() - t0
       const heap = process.memoryUsage().heapUsed - heap0
-      console.log(`[export-bench] rows=${n} ms=${ms.toFixed(0)} heapDeltaMB=${(heap / 1048576).toFixed(1)} fileKB=${(buf.length / 1024).toFixed(0)}`)
+      console.log(
+        `[export-bench] rows=${n} ms=${ms.toFixed(0)} heapDeltaMB=${(heap / 1048576).toFixed(1)} fileKB=${(buf.length / 1024).toFixed(0)}`,
+      )
     }
   }, 600_000)
 })

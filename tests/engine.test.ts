@@ -41,7 +41,14 @@ function lead(p: Partial<RLead> & { id: string }): RLead {
     ...p,
   }
 }
-const ev = (leadId: string, type: LeadType, key: string, date: string, source: REvent["source"] = "confirmed", observedFrom: string | null = null): REvent => ({
+const ev = (
+  leadId: string,
+  type: LeadType,
+  key: string,
+  date: string,
+  source: REvent["source"] = "confirmed",
+  observedFrom: string | null = null,
+): REvent => ({
   leadId,
   stageId: st(type, key).id,
   source,
@@ -113,7 +120,10 @@ describe("historical tracking from imports", () => {
   it("observed changes after a baseline count only for stages beyond the baseline", () => {
     const m = engine({
       leads: [lead({ id: "B", enquiryDate: "2026-09-01", stageId: st("candidate", "selected").id })],
-      events: [ev("B", "candidate", "screening", "2026-11-02", "baseline"), ev("B", "candidate", "selected", "2026-11-09", "observed", "2026-11-02")],
+      events: [
+        ev("B", "candidate", "screening", "2026-11-02", "baseline"),
+        ev("B", "candidate", "selected", "2026-11-09", "observed", "2026-11-02"),
+      ],
     })
     expect(m.reached(W2, st("candidate", "screening"))).toHaveLength(0) // already reached before baseline
     expect(m.reached(W2, st("candidate", "registered"))).toHaveLength(1)
@@ -136,8 +146,14 @@ describe("historical tracking from imports", () => {
 
   it("lost leads are counted in the period they moved to a lost stage (dated events only)", () => {
     const m = engine({
-      leads: [lead({ id: "X", stageId: st("candidate", "lost").id, nonConversionReason: "Salary mismatch" }), lead({ id: "Y", stageId: st("candidate", "lost").id })],
-      events: [ev("X", "candidate", "lost", "2026-11-10", "observed", "2026-11-03"), ev("Y", "candidate", "lost", "2026-11-03", "baseline")],
+      leads: [
+        lead({ id: "X", stageId: st("candidate", "lost").id, nonConversionReason: "Salary mismatch" }),
+        lead({ id: "Y", stageId: st("candidate", "lost").id }),
+      ],
+      events: [
+        ev("X", "candidate", "lost", "2026-11-10", "observed", "2026-11-03"),
+        ev("Y", "candidate", "lost", "2026-11-03", "baseline"),
+      ],
     })
     expect(m.entered(W2, ["lost"]).map((l) => l.id)).toEqual(["X"])
     expect(m.entered(W1, ["lost"])).toHaveLength(0)
@@ -159,17 +175,58 @@ describe("follow-up rule (frappe is_followable)", () => {
     expect(new Set(m.followUpsOverdue(W3).map((l) => l.id))).toEqual(new Set(["held", "active"]))
   })
   it("open pipeline excludes On Hold", () => {
-    expect(m.openLeads().map((l) => l.id).sort()).toEqual(["active", "future"])
+    expect(
+      m
+        .openLeads()
+        .map((l) => l.id)
+        .sort(),
+    ).toEqual(["active", "future"])
   })
 })
 
 describe("money rules", () => {
   const m = engine({
     income: [
-      { id: "E1", type: "employer", status: "partly_paid", amount: 1000, currency: "AED", incomeDate: "2026-11-01", invoiceDate: "2026-11-02", relatedLeadId: null },
-      { id: "E2", type: "employer", status: "expected", amount: 50000, currency: "INR", incomeDate: "2026-11-05", invoiceDate: null, relatedLeadId: null },
-      { id: "E3", type: "hr_service", status: "paid", amount: 20000, currency: "INR", incomeDate: "2026-10-01", invoiceDate: "2026-10-05", relatedLeadId: null },
-      { id: "E4", type: "candidate", status: "cancelled", amount: 999, currency: "INR", incomeDate: "2026-11-01", invoiceDate: "2026-11-01", relatedLeadId: null },
+      {
+        id: "E1",
+        type: "employer",
+        status: "partly_paid",
+        amount: 1000,
+        currency: "AED",
+        incomeDate: "2026-11-01",
+        invoiceDate: "2026-11-02",
+        relatedLeadId: null,
+      },
+      {
+        id: "E2",
+        type: "employer",
+        status: "expected",
+        amount: 50000,
+        currency: "INR",
+        incomeDate: "2026-11-05",
+        invoiceDate: null,
+        relatedLeadId: null,
+      },
+      {
+        id: "E3",
+        type: "hr_service",
+        status: "paid",
+        amount: 20000,
+        currency: "INR",
+        incomeDate: "2026-10-01",
+        invoiceDate: "2026-10-05",
+        relatedLeadId: null,
+      },
+      {
+        id: "E4",
+        type: "candidate",
+        status: "cancelled",
+        amount: 999,
+        currency: "INR",
+        incomeDate: "2026-11-01",
+        invoiceDate: "2026-11-01",
+        relatedLeadId: null,
+      },
     ],
     payments: [
       { entryId: "E1", date: "2026-11-03", amount: 400, currency: "AED" },
@@ -201,9 +258,13 @@ describe("money rules", () => {
     const c = m.combined({ INR: 5000, AED: 400 }, "2026-11-30")
     expect(c.total).toBeNull()
     expect(c.note).toContain("AED")
-    const unverified = engine({ fxRates: [{ from: "AED", to: "INR", rate: 22.7, effectiveFrom: "2026-01-01", verified: false, source: "guess" }] })
+    const unverified = engine({
+      fxRates: [{ from: "AED", to: "INR", rate: 22.7, effectiveFrom: "2026-01-01", verified: false, source: "guess" }],
+    })
     expect(unverified.combined({ AED: 10 }, "2026-11-30").total).toBeNull()
-    const verified = engine({ fxRates: [{ from: "AED", to: "INR", rate: 22, effectiveFrom: "2026-01-01", verified: true, source: "Bank rate" }] })
+    const verified = engine({
+      fxRates: [{ from: "AED", to: "INR", rate: 22, effectiveFrom: "2026-01-01", verified: true, source: "Bank rate" }],
+    })
     expect(verified.combined({ INR: 100, AED: 10 }, "2026-11-30").total).toBe(320) // frappe golden: 100 + 10 × 22
     expect(verified.combined({ AED: 10 }, "2025-12-31").total).toBeNull() // rate not yet effective
   })
@@ -231,8 +292,22 @@ describe("report builders use the same engine numbers", () => {
     leads: [
       lead({ id: "G1", platform: "google", enquiryDate: "2026-11-03", stageId: st("candidate", "contacted").id }),
       lead({ id: "M1", platform: "meta", enquiryDate: "2026-11-04", stageId: st("candidate", "joined").id }),
-      lead({ id: "E1", type: "employer", platform: "meta", enquiryDate: "2026-11-05", positionsRequired: 4, stageId: st("employer", "fee_discussion").id }),
-      lead({ id: "H1", type: "hr_service", platform: "other", enquiryDate: "2026-11-06", serviceType: "Payroll Management", stageId: st("hr_service", "converted").id }),
+      lead({
+        id: "E1",
+        type: "employer",
+        platform: "meta",
+        enquiryDate: "2026-11-05",
+        positionsRequired: 4,
+        stageId: st("employer", "fee_discussion").id,
+      }),
+      lead({
+        id: "H1",
+        type: "hr_service",
+        platform: "other",
+        enquiryDate: "2026-11-06",
+        serviceType: "Payroll Management",
+        stageId: st("hr_service", "converted").id,
+      }),
     ],
     events: [
       ev("G1", "candidate", "contacted", "2026-11-04"),
@@ -281,7 +356,9 @@ describe("report builders use the same engine numbers", () => {
     expect(s.platforms.map((p) => p.enquiries.value)).toEqual(d.platformTotals.map((p) => p.enquiries))
     expect(s.platforms.map((p) => p.converted.value)).toEqual(d.platformConversions.map((p) => p.converted))
     // …as the weekly "Total enquiries" platform cells…
-    const totals = weekly(m, W1).sections.flatMap((x) => (x.kind === "platform" && x.rows[0]?.label === "Total enquiries" ? [x.rows[0]] : []))
+    const totals = weekly(m, W1).sections.flatMap((x) =>
+      x.kind === "platform" && x.rows[0]?.label === "Total enquiries" ? [x.rows[0]] : [],
+    )
     for (const p of ["google", "meta", "other"] as const) expect(by[p].enquiries.value).toBe(totals.reduce((a, r) => a + (r[p] ?? 0), 0))
     // …and as the monthly Google / Meta rows for the same month.
     const month = monthly(m, "2026-11-15")
@@ -294,7 +371,9 @@ describe("report builders use the same engine numbers", () => {
     const next = platformSummary(m, W2)
     expect(next.total.enquiries).toEqual({ value: 0, previous: 4 })
     expect(next.otherShare).toBeNull()
-    const followups = weekly(m, W1).sections.find((x) => x.id === "followups")!.rows.find((r) => r.label === "Overdue follow-ups")!
+    const followups = weekly(m, W1)
+      .sections.find((x) => x.id === "followups")!
+      .rows.find((r) => r.label === "Overdue follow-ups")!
     for (const p of ["google", "meta", "other"] as const) expect(by[p].overdueFollowUps).toBe(followups[p] ?? 0)
   })
 })

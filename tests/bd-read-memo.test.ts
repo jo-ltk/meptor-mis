@@ -1,5 +1,5 @@
 /**
- * Business Development reads used while rendering (bdRead in src/lib/business-development/service.ts) are loaded once per
+ * Business Development reads used while rendering (bdRead in src/lib/business-development/shared.ts, re-exported via service.ts) are loaded once per
  * read-only request and never shared across requests, users, server actions or calls without a request id.
  * Uses PGlite (in-memory PostgreSQL); no shared database is touched.
  */
@@ -41,7 +41,16 @@ import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 let client: PGlite
 let n = 0
-const addCompany = () => createCompany({ name: `Memo Company ${++n}`, industry: "Technology", contact: "Memo Contact", phone: "+91 99999 00000", email: `memo${n}@example.com`, address: "1 Test Street", notes: "bdRead test" })
+const addCompany = () =>
+  createCompany({
+    name: `Memo Company ${++n}`,
+    industry: "Technology",
+    contact: "Memo Contact",
+    phone: "+91 99999 00000",
+    email: `memo${n}@example.com`,
+    address: "1 Test Street",
+    notes: "bdRead test",
+  })
 const inRequest = (id: string, extra: Record<string, string> = {}) => {
   headerState.current = new Headers({ [REQUEST_ID_HEADER]: id, cookie: "mis.session_token=memo", ...extra })
 }

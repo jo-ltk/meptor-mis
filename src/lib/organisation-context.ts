@@ -49,10 +49,7 @@ async function queryUserOrg(userId: string, orgId: string | null): Promise<Valid
   }
 }
 
-export async function validateOrganisationMembership(
-  userId: string,
-  organisationId: string,
-): Promise<ValidatedMembership> {
+export async function validateOrganisationMembership(userId: string, organisationId: string): Promise<ValidatedMembership> {
   if (!userId?.trim() || !organisationId?.trim()) {
     throw new OrganisationAccessError("A valid user and organisation are required.")
   }
@@ -70,10 +67,7 @@ export async function validateOrganisationMembership(
  * 2. Otherwise falls back to the user's default active membership (or first active membership).
  * Returns `null` if the user has no active organisation memberships.
  */
-export async function resolveActiveOrganisation(
-  userId: string,
-  sessionActiveOrgId?: string | null,
-): Promise<ValidatedMembership | null> {
+export async function resolveActiveOrganisation(userId: string, sessionActiveOrgId?: string | null): Promise<ValidatedMembership | null> {
   if (!userId?.trim()) return null
 
   if (sessionActiveOrgId) {
@@ -104,7 +98,8 @@ export function resolveActiveOrganisationMemo(userId: string, sessionActiveOrgId
   return requestMemo("active-organisation", [userId, sessionActiveOrgId ?? ""], async () => {
     const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
     // Validating the resolved organisation directly returns this same membership, so later lookups keyed by it reuse it.
-    if (membership && membership.organisationId !== sessionActiveOrgId) await requestMemoSeed("active-organisation", [userId, membership.organisationId], membership)
+    if (membership && membership.organisationId !== sessionActiveOrgId)
+      await requestMemoSeed("active-organisation", [userId, membership.organisationId], membership)
     return membership
   })
 }
@@ -136,11 +131,7 @@ export async function switchActiveOrganisation(
  * inside `withUserContext(userId, organisationId, fn)` so the signed
  * `app.identity_token` carries the verified `org_id` claim.
  */
-export async function withOrganisationContext<T>(
-  userId: string,
-  organisationId: string,
-  fn: (tx: Tx) => Promise<T>,
-): Promise<T> {
+export async function withOrganisationContext<T>(userId: string, organisationId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   await validateOrganisationMembership(userId, organisationId)
   return withUserContext(userId, organisationId, fn)
 }
@@ -255,7 +246,9 @@ export async function createOrganisationForUser(input: {
 
   // A new organisation starts empty; without default stages/sources/lists nothing can be imported or reported.
   // Privileged, owner-checked seeding: the creator's global role may not be allowed to write configuration tables.
-  await getDb().execute(sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${org.organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`)
+  await getDb().execute(
+    sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${org.organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
+  )
 
   if (input.sessionId) {
     // The session table is owned by Better Auth and has no policy for the runtime role.

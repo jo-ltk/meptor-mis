@@ -8,12 +8,22 @@ import { drizzle } from "drizzle-orm/pglite"
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { who, created } = vi.hoisted(() => ({ who: { userId: null as string | null, orgId: null as string | null }, created: [] as Array<Record<string, unknown>> }))
+const { who, created } = vi.hoisted(() => ({
+  who: { userId: null as string | null, orgId: null as string | null },
+  created: [] as Array<Record<string, unknown>>,
+}))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND") }, redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`) } }))
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND")
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`)
+  },
+}))
 vi.mock("@/lib/audit", () => ({ audit: async () => {} }))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/auth", () => ({
@@ -25,9 +35,14 @@ vi.mock("@/lib/auth", () => ({
         const { user } = await import("@/db/schema")
         const [{ n }] = [{ n: created.length }]
         const id = `demo-u-${n}`
-        const dup = await getDb().select().from(user).where(eq(user.email, String(body.email)))
+        const dup = await getDb()
+          .select()
+          .from(user)
+          .where(eq(user.email, String(body.email)))
         if (dup.length) throw new Error("User already exists")
-        await getDb().insert(user).values({ id, name: String(body.name), email: String(body.email), emailVerified: false, role: String(body.role) })
+        await getDb()
+          .insert(user)
+          .values({ id, name: String(body.name), email: String(body.email), emailVerified: false, role: String(body.role) })
         return { user: { id, email: body.email } }
       },
       getSession: async () => {
@@ -42,7 +57,14 @@ vi.mock("@/lib/auth", () => ({
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
-  return { getCurrentOrgId: () => who.orgId, hasVerifiedContext: () => false, getUserDb: () => db(), requireCurrentOrgId: () => who.orgId, withUserContext: async (_u: string, a: unknown, b?: unknown) => (typeof a === "function" ? a : (b as (tx: unknown) => Promise<unknown>))(db()) }
+  return {
+    getCurrentOrgId: () => who.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    requireCurrentOrgId: () => who.orgId,
+    withUserContext: async (_u: string, a: unknown, b?: unknown) =>
+      (typeof a === "function" ? a : (b as (tx: unknown) => Promise<unknown>))(db()),
+  }
 })
 
 import { setDbForTests, type Db } from "@/db"
@@ -50,7 +72,16 @@ import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { activateLicenceAction } from "@/app/(app)/dashboard/admin/settings/licence/actions"
 import { updateLicenceTermsAction } from "@/app/(app)/dashboard/admin/platform/licences/actions"
-import { DEMO_FEATURES, DEMO_MAX_USERS, demoOrganisationName, demoOrganisationSlug, demoSignupEnabled, demoSignupSchema, isDemoLicence, newDemoRef } from "@/lib/demo/model"
+import {
+  DEMO_FEATURES,
+  DEMO_MAX_USERS,
+  demoOrganisationName,
+  demoOrganisationSlug,
+  demoSignupEnabled,
+  demoSignupSchema,
+  isDemoLicence,
+  newDemoRef,
+} from "@/lib/demo/model"
 import { createDemoAccount, ensureDemoLicence, isDemoAccount } from "@/lib/demo/service"
 import { accessFromRecord, assertSeatAvailable, hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
 import { grantDemoLicence, platformCreateLicence, readLicence } from "@/lib/licence/service"
@@ -62,7 +93,10 @@ const DAY = 24 * 60 * 60 * 1000
 
 let client: PGlite
 let db: Db
-const as = (userId: string | null, orgId: string | null = null) => { who.userId = userId; who.orgId = orgId }
+const as = (userId: string | null, orgId: string | null = null) => {
+  who.userId = userId
+  who.orgId = orgId
+}
 
 beforeAll(async () => {
   client = new PGlite()
@@ -70,7 +104,10 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.organisations).values([{ id: DEMO_ORG, name: "Demo · Acme", slug: "demo-acme", status: "active" }, { id: CUSTOMER_ORG, name: "Customer", slug: "customer-d2", status: "active" }])
+  await db.insert(s.organisations).values([
+    { id: DEMO_ORG, name: "Demo · Acme", slug: "demo-acme", status: "active" },
+    { id: CUSTOMER_ORG, name: "Customer", slug: "customer-d2", status: "active" },
+  ])
   await db.insert(s.user).values([
     { id: "d-owner", name: "Demo owner", email: "d-owner@example.com", emailVerified: false, role: "viewer" },
     { id: "c-owner", name: "Customer owner", email: "c-owner@example.com", emailVerified: true, role: "viewer" },
@@ -116,7 +153,9 @@ describe("demo rules (pure)", () => {
     expect(demoSignupSchema.safeParse({ name: "Jo", email: "jo@example.com", password: "a-long-enough-pass" }).success).toBe(true)
     expect(demoSignupSchema.safeParse({ name: "Jo", email: "jo@example.com", password: "short" }).success).toBe(false)
     expect(demoSignupSchema.safeParse({ name: "Jo", email: "nope", password: "a-long-enough-pass" }).success).toBe(false)
-    expect(demoSignupSchema.safeParse({ name: "Jo", email: "jo@example.com", password: "a-long-enough-pass", role: "admin" }).success).toBe(false)
+    expect(demoSignupSchema.safeParse({ name: "Jo", email: "jo@example.com", password: "a-long-enough-pass", role: "admin" }).success).toBe(
+      false,
+    )
   })
 })
 
@@ -126,7 +165,10 @@ describe("demo account", () => {
     expect(r.ok).toBe(true)
     expect(created[0]).toMatchObject({ email: "sam@example.com", role: "viewer" })
     if (r.ok) expect(await isDemoAccount(r.userId)).toBe(true)
-    expect(await createDemoAccount({ name: "Sam 2", email: "sam@example.com", password: "a-long-enough-pass" })).toEqual({ ok: false, code: "exists" })
+    expect(await createDemoAccount({ name: "Sam 2", email: "sam@example.com", password: "a-long-enough-pass" })).toEqual({
+      ok: false,
+      code: "exists",
+    })
     expect(await isDemoAccount("c-owner")).toBe(false)
     expect(await isDemoAccount("d-owner")).toBe(false)
   })
@@ -147,9 +189,16 @@ describe("demo licence", () => {
   })
 
   it("never replaces or extends an existing licence, whatever its kind", async () => {
-    const paid = await platformCreateLicence(db, { adminUserId: "c-owner", organisationId: CUSTOMER_ORG, terms: { customerName: "Customer", edition: "enterprise", features: null, maxUsers: null, expiresAt: null } })
+    const paid = await platformCreateLicence(db, {
+      adminUserId: "c-owner",
+      organisationId: CUSTOMER_ORG,
+      terms: { customerName: "Customer", edition: "enterprise", features: null, maxUsers: null, expiresAt: null },
+    })
     expect(paid.ok).toBe(true)
-    expect(await grantDemoLicence(db, { organisationId: CUSTOMER_ORG, userId: "c-owner", customerName: "x" })).toMatchObject({ ok: false, code: "exists" })
+    expect(await grantDemoLicence(db, { organisationId: CUSTOMER_ORG, userId: "c-owner", customerName: "x" })).toMatchObject({
+      ok: false,
+      code: "exists",
+    })
     const l = await readLicence(db, CUSTOMER_ORG)
     expect(l).toMatchObject({ edition: "enterprise", maxUsers: null })
     expect(isDemoLicence(l!)).toBe(false)
@@ -162,7 +211,11 @@ describe("demo licence", () => {
 describe("server-side enforcement", () => {
   it("applies the demo limits even when licence enforcement is off, but only to demo workspaces and only when demo sign-up is on", async () => {
     await grantDemoLicence(db, { organisationId: DEMO_ORG, userId: "d-owner", customerName: "Demo · Acme" })
-    await platformCreateLicence(db, { adminUserId: "c-owner", organisationId: CUSTOMER_ORG, terms: { customerName: "Customer", edition: "starter", features: null, maxUsers: 1, expiresAt: null } })
+    await platformCreateLicence(db, {
+      adminUserId: "c-owner",
+      organisationId: CUSTOMER_ORG,
+      terms: { customerName: "Customer", edition: "starter", features: null, maxUsers: 1, expiresAt: null },
+    })
 
     process.env.DEMO_SIGNUP = "on"
     const demo = await licenceAccessFor({ id: "d-owner", activeOrganisationId: DEMO_ORG })
@@ -190,15 +243,24 @@ describe("server-side enforcement", () => {
     await grantDemoLicence(db, { organisationId: DEMO_ORG, userId: "d-owner", customerName: "Demo · Acme" })
     process.env.DEMO_SIGNUP = "on"
     const owner = { id: "d-owner", activeOrganisationId: DEMO_ORG }
-    await db.insert(s.user).values([1, 2].map((i) => ({ id: `d-m${i}`, name: `m${i}`, email: `d-m${i}@example.com`, emailVerified: true, role: "viewer" }))).onConflictDoNothing()
-    await db.insert(s.organisationMembers).values([1, 2].map((i) => ({ organisationId: DEMO_ORG, userId: `d-m${i}`, role: "member" }))).onConflictDoNothing()
+    await db
+      .insert(s.user)
+      .values([1, 2].map((i) => ({ id: `d-m${i}`, name: `m${i}`, email: `d-m${i}@example.com`, emailVerified: true, role: "viewer" })))
+      .onConflictDoNothing()
+    await db
+      .insert(s.organisationMembers)
+      .values([1, 2].map((i) => ({ organisationId: DEMO_ORG, userId: `d-m${i}`, role: "member" })))
+      .onConflictDoNothing()
     await expect(assertSeatAvailable(db, owner, DEMO_ORG)).rejects.toBeInstanceOf(LicenceError)
     await db.delete(s.organisationMembers).where(eq(s.organisationMembers.userId, "d-m2"))
     await expect(assertSeatAvailable(db, owner, DEMO_ORG)).resolves.toBeUndefined()
   })
 
   it("keeps the demo modules and nothing outside the demo licence", () => {
-    const a = accessFromRecord({ status: "active", features: DEMO_FEATURES, maxUsers: 3, edition: "professional", ref: newDemoRef(), expiresAt: null } as never, true)
+    const a = accessFromRecord(
+      { status: "active", features: DEMO_FEATURES, maxUsers: 3, edition: "professional", ref: newDemoRef(), expiresAt: null } as never,
+      true,
+    )
     expect(hasFeature(a, "business-development")).toBe(true)
     expect(a.demo).toBe(true)
   })
@@ -208,7 +270,12 @@ describe("a demo user cannot reach platform administration", () => {
   it("refuses platform licence edits from a demo workspace owner", async () => {
     await grantDemoLicence(db, { organisationId: DEMO_ORG, userId: "d-owner", customerName: "Demo · Acme" })
     as("d-owner", DEMO_ORG)
-    expect(await updateLicenceTermsAction({ organisationId: DEMO_ORG, terms: { customerName: "Demo", edition: "enterprise", features: null, maxUsers: null, expiresAt: null } })).toMatchObject({ ok: false })
+    expect(
+      await updateLicenceTermsAction({
+        organisationId: DEMO_ORG,
+        terms: { customerName: "Demo", edition: "enterprise", features: null, maxUsers: null, expiresAt: null },
+      }),
+    ).toMatchObject({ ok: false })
     expect(await readLicence(db, DEMO_ORG)).toMatchObject({ edition: "professional", maxUsers: DEMO_MAX_USERS })
   })
 })

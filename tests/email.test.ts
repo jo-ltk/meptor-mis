@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { providerSend } = vi.hoisted(() => ({ providerSend: vi.fn() }))
-vi.mock("resend", () => ({ Resend: class { emails = { send: providerSend } } }))
+vi.mock("resend", () => ({
+  Resend: class {
+    emails = { send: providerSend }
+  },
+}))
 vi.mock("server-only", () => ({}))
 
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
@@ -14,29 +18,38 @@ beforeEach(() => {
 
 describe("Resend email helper", () => {
   it("uses the SDK on the server and forwards reply-to and idempotency options", async () => {
-    await expect(sendEmail({
-      to: "admin@example.com",
-      from: "onboarding@resend.dev",
-      replyTo: "lead@example.com",
-      subject: "New demo request",
-      html: "<p>New request</p>",
-      text: "New request",
-      idempotencyKey: "demo-request/123",
-    })).resolves.toBe("email_123")
-    expect(providerSend).toHaveBeenCalledWith({
-      from: "onboarding@resend.dev",
-      to: ["admin@example.com"],
-      replyTo: "lead@example.com",
-      subject: "New demo request",
-      html: "<p>New request</p>",
-      text: "New request",
-    }, { idempotencyKey: "demo-request/123" })
+    await expect(
+      sendEmail({
+        to: "admin@example.com",
+        from: "onboarding@resend.dev",
+        replyTo: "lead@example.com",
+        subject: "New demo request",
+        html: "<p>New request</p>",
+        text: "New request",
+        idempotencyKey: "demo-request/123",
+      }),
+    ).resolves.toBe("email_123")
+    expect(providerSend).toHaveBeenCalledWith(
+      {
+        from: "onboarding@resend.dev",
+        to: ["admin@example.com"],
+        replyTo: "lead@example.com",
+        subject: "New demo request",
+        html: "<p>New request</p>",
+        text: "New request",
+      },
+      { idempotencyKey: "demo-request/123" },
+    )
   })
 
   it("rejects a Resend provider error without exposing response data", async () => {
     providerSend.mockResolvedValueOnce({ data: null, error: { statusCode: 401, message: "secret response" } })
     let caught: unknown
-    try { await sendEmail({ to: "admin@example.com", subject: "x", html: "x", text: "x" }) } catch (error) { caught = error }
+    try {
+      await sendEmail({ to: "admin@example.com", subject: "x", html: "x", text: "x" })
+    } catch (error) {
+      caught = error
+    }
     expect(String(caught)).toContain("HTTP 401")
     expect(String(caught)).not.toContain("secret response")
   })

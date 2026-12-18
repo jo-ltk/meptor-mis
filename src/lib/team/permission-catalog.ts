@@ -44,6 +44,12 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 export function roleMatrix(): { role: Role; groups: { title: string; granted: string[] }[] }[] {
   return ROLES.map((role) => {
     const held = new Set<Permission>(permissionsForRole(role))
-    return { role, groups: PERMISSION_GROUPS.map((g) => ({ title: g.title, granted: g.items.filter((i) => held.has(i.permission)).map((i) => i.label) })) }
+    return {
+      role,
+      groups: PERMISSION_GROUPS.map((g) => ({
+        title: g.title,
+        granted: g.items.filter((i) => held.has(i.permission)).map((i) => i.label),
+      })),
+    }
   })
 }

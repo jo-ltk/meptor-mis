@@ -16,19 +16,54 @@ export type InvitationRow = { id: string; email: string; role: string; status: T
 
 export async function listTeam(tx: Tx, organisationId: string): Promise<{ members: MemberRow[]; invitations: InvitationRow[] }> {
   const members = await tx
-    .select({ memberId: organisationMembers.id, userId: organisationMembers.userId, name: user.name, email: user.email, role: organisationMembers.role, banned: user.banned, joinedAt: organisationMembers.createdAt })
+    .select({
+      memberId: organisationMembers.id,
+      userId: organisationMembers.userId,
+      name: user.name,
+      email: user.email,
+      role: organisationMembers.role,
+      banned: user.banned,
+      joinedAt: organisationMembers.createdAt,
+    })
     .from(organisationMembers)
     .innerJoin(user, eq(organisationMembers.userId, user.id))
     .where(and(eq(organisationMembers.organisationId, organisationId), notLike(user.email, PREVIEW_EMAIL_LIKE)))
     .orderBy(asc(user.name))
   const invitations = await tx
-    .select({ id: organisationInvitations.id, email: organisationInvitations.email, role: organisationInvitations.role, status: organisationInvitations.status, expiresAt: organisationInvitations.expiresAt, createdAt: organisationInvitations.createdAt })
+    .select({
+      id: organisationInvitations.id,
+      email: organisationInvitations.email,
+      role: organisationInvitations.role,
+      status: organisationInvitations.status,
+      expiresAt: organisationInvitations.expiresAt,
+      createdAt: organisationInvitations.createdAt,
+    })
     .from(organisationInvitations)
-    .where(and(eq(organisationInvitations.organisationId, organisationId), inArray(organisationInvitations.status, ["pending", "expired", "revoked"])))
+    .where(
+      and(
+        eq(organisationInvitations.organisationId, organisationId),
+        inArray(organisationInvitations.status, ["pending", "expired", "revoked"]),
+      ),
+    )
     .orderBy(desc(organisationInvitations.createdAt))
   return {
-    members: members.map((m) => ({ memberId: m.memberId, userId: m.userId, name: m.name, email: m.email, role: m.role, active: !m.banned, joinedAt: m.joinedAt.toISOString() })),
-    invitations: invitations.map((i) => ({ id: i.id, email: i.email, role: i.role, status: invitationDisplayStatus(i.status, i.expiresAt) as TeamStatus, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString() })),
+    members: members.map((m) => ({
+      memberId: m.memberId,
+      userId: m.userId,
+      name: m.name,
+      email: m.email,
+      role: m.role,
+      active: !m.banned,
+      joinedAt: m.joinedAt.toISOString(),
+    })),
+    invitations: invitations.map((i) => ({
+      id: i.id,
+      email: i.email,
+      role: i.role,
+      status: invitationDisplayStatus(i.status, i.expiresAt) as TeamStatus,
+      expiresAt: i.expiresAt.toISOString(),
+      createdAt: i.createdAt.toISOString(),
+    })),
   }
 }
 
@@ -62,27 +97,47 @@ async function lockedTarget(tx: Tx, actor: Actor, memberId: string) {
 export type Outcome<T> = ({ ok: true } & T) | ({ ok: false } & RuleViolation)
 const notFound = { ok: false as const, status: 400 as const, error: "Member not found." }
 
-export async function changeMemberRole(tx: Tx, actor: Actor, memberId: string, newRole: OrgRole): Promise<Outcome<{ userId: string; previousRole: string; memberId: string }>> {
+export async function changeMemberRole(
+  tx: Tx,
+  actor: Actor,
+  memberId: string,
+  newRole: OrgRole,
+): Promise<Outcome<{ userId: string; previousRole: string; memberId: string }>> {
   const found = await lockedTarget(tx, actor, memberId)
   if (!found) return notFound
   const violation = checkRoleChange(found.facts, newRole)
   if (violation) return { ok: false, ...violation }
-  await tx.update(organisationMembers).set({ role: newRole, updatedAt: new Date() }).where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
+  await tx
+    .update(organisationMembers)
+    .set({ role: newRole, updatedAt: new Date() })
+    .where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
   return { ok: true, userId: found.target.userId, previousRole: found.target.role, memberId: found.target.id }
 }
 
-export async function removeMember(tx: Tx, actor: Actor, memberId: string): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
+export async function removeMember(
+  tx: Tx,
+  actor: Actor,
+  memberId: string,
+): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
   const found = await lockedTarget(tx, actor, memberId)
   if (!found) return notFound
   const violation = checkRemoval(found.facts)
   if (violation) return { ok: false, ...violation }
   // Only the membership goes. The person's account and every record they created (leads, quotations, audit entries) stay as history.
-  await tx.delete(organisationMembers).where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
+  await tx
+    .delete(organisationMembers)
+    .where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
   return { ok: true, userId: found.target.userId, role: found.target.role, memberId: found.target.id }
 }
 
 /** Validates a deactivate/activate request; the caller performs the sign-in ban with the returned user id. */
-export async function prepareActivation(tx: Tx, actor: Actor, memberId: string, active: boolean, organisationCount: (userId: string) => Promise<number>): Promise<Outcome<{ userId: string; role: string; wasActive: boolean }>> {
+export async function prepareActivation(
+  tx: Tx,
+  actor: Actor,
+  memberId: string,
+  active: boolean,
+  organisationCount: (userId: string) => Promise<number>,
+): Promise<Outcome<{ userId: string; role: string; wasActive: boolean }>> {
   const found = await lockedTarget(tx, actor, memberId)
   if (!found) return notFound
   if (!active) {
@@ -98,14 +153,26 @@ export async function prepareActivation(tx: Tx, actor: Actor, memberId: string, 
  * Re-issues an invitation: a new secret, a fresh seven-day window and status pending. Accepted and revoked invitations cannot be
  * resent (send a new invitation instead). The old link stops working because only the new token hash is stored.
  */
-export async function reissueInvitation(tx: Tx, organisationId: string, invitationId: string, tokenHash: string, now = new Date()): Promise<{ ok: true; email: string; role: string; expiresAt: Date } | { ok: false; status: 404 | 409; error: string }> {
+export async function reissueInvitation(
+  tx: Tx,
+  organisationId: string,
+  invitationId: string,
+  tokenHash: string,
+  now = new Date(),
+): Promise<{ ok: true; email: string; role: string; expiresAt: Date } | { ok: false; status: 404 | 409; error: string }> {
   const [row] = await tx
-    .select({ id: organisationInvitations.id, email: organisationInvitations.email, role: organisationInvitations.role, status: organisationInvitations.status })
+    .select({
+      id: organisationInvitations.id,
+      email: organisationInvitations.email,
+      role: organisationInvitations.role,
+      status: organisationInvitations.status,
+    })
     .from(organisationInvitations)
     .where(and(eq(organisationInvitations.id, invitationId), eq(organisationInvitations.organisationId, organisationId)))
     .limit(1)
   if (!row) return { ok: false, status: 404, error: "Invitation not found." }
-  if (row.status !== "pending" && row.status !== "expired") return { ok: false, status: 409, error: "Only a pending or expired invitation can be resent." }
+  if (row.status !== "pending" && row.status !== "expired")
+    return { ok: false, status: 409, error: "Only a pending or expired invitation can be resent." }
   const [member] = await tx
     .select({ id: organisationMembers.id })
     .from(organisationMembers)
@@ -118,9 +185,19 @@ export async function reissueInvitation(tx: Tx, organisationId: string, invitati
   const [other] = await tx
     .select({ id: organisationInvitations.id })
     .from(organisationInvitations)
-    .where(and(eq(organisationInvitations.organisationId, organisationId), sql`lower(${organisationInvitations.email}) = lower(${row.email})`, eq(organisationInvitations.status, "pending"), ne(organisationInvitations.id, row.id)))
+    .where(
+      and(
+        eq(organisationInvitations.organisationId, organisationId),
+        sql`lower(${organisationInvitations.email}) = lower(${row.email})`,
+        eq(organisationInvitations.status, "pending"),
+        ne(organisationInvitations.id, row.id),
+      ),
+    )
     .limit(1)
   if (other) return { ok: false, status: 409, error: "An active invitation already exists for this email." }
-  await tx.update(organisationInvitations).set({ tokenHash, status: "pending", expiresAt }).where(and(eq(organisationInvitations.id, row.id), eq(organisationInvitations.organisationId, organisationId)))
+  await tx
+    .update(organisationInvitations)
+    .set({ tokenHash, status: "pending", expiresAt })
+    .where(and(eq(organisationInvitations.id, row.id), eq(organisationInvitations.organisationId, organisationId)))
   return { ok: true, email: row.email, role: row.role, expiresAt }
 }

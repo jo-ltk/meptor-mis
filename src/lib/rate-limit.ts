@@ -12,7 +12,11 @@ export type RateLimitResult = { allowed: boolean; remaining: number; retryAfterS
 
 export class RateLimitedError extends Error {
   retryAfterSeconds: number
-  constructor(retryAfterSeconds: number, message = "Too many requests. Please slow down.") { super(message); this.name = "RateLimitedError"; this.retryAfterSeconds = retryAfterSeconds }
+  constructor(retryAfterSeconds: number, message = "Too many requests. Please slow down.") {
+    super(message)
+    this.name = "RateLimitedError"
+    this.retryAfterSeconds = retryAfterSeconds
+  }
 }
 
 /**
@@ -33,7 +37,10 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
       window_start = CASE WHEN public.app_rate_limits.window_start <= ${windowStart.toISOString()} THEN ${now.toISOString()} ELSE public.app_rate_limits.window_start END
     RETURNING count, window_start
   `)
-  const rows = (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []) as Array<{ count: number; window_start: string | Date }>
+  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as Array<{
+    count: number
+    window_start: string | Date
+  }>
   const row = rows[0]
   const count = Number(row?.count ?? 1)
   const ws = new Date(row?.window_start ?? now)
@@ -53,7 +60,10 @@ export async function enforceRateLimit(key: string, limit: number, windowSeconds
 export async function rateLimitedResponse(key: string, limit: number, windowSeconds: number): Promise<Response | null> {
   const r = await rateLimit(key, limit, windowSeconds)
   if (r.allowed) return null
-  return Response.json({ error: "Too many requests. Please slow down and try again shortly." }, { status: 429, headers: { "retry-after": String(r.retryAfterSeconds), "cache-control": "no-store" } })
+  return Response.json(
+    { error: "Too many requests. Please slow down and try again shortly." },
+    { status: 429, headers: { "retry-after": String(r.retryAfterSeconds), "cache-control": "no-store" } },
+  )
 }
 
 /** Extract a trusted client address (Vercel overwrites x-forwarded-for; do not trust arbitrary client header chains blindly). */

@@ -13,12 +13,30 @@ const call = (path: string, over: Record<string, unknown> = {}) =>
 
 describe("admin-plugin tenant guard (cross-tenant account takeover regression)", () => {
   it("lets an administrator act on people in the same organisation", async () => {
-    for (const p of ["/admin/set-role", "/admin/ban-user", "/admin/unban-user", "/admin/set-user-password", "/admin/revoke-user-sessions", "/admin/impersonate-user"])
+    for (const p of [
+      "/admin/set-role",
+      "/admin/ban-user",
+      "/admin/unban-user",
+      "/admin/set-user-password",
+      "/admin/revoke-user-sessions",
+      "/admin/impersonate-user",
+    ])
       await expect(call(p)).resolves.toBeUndefined()
   })
 
   it("refuses every user-targeted action on a user of another organisation", async () => {
-    for (const p of ["/admin/set-role", "/admin/ban-user", "/admin/unban-user", "/admin/set-user-password", "/admin/remove-user", "/admin/update-user", "/admin/list-user-sessions", "/admin/revoke-user-session", "/admin/revoke-user-sessions", "/admin/impersonate-user"])
+    for (const p of [
+      "/admin/set-role",
+      "/admin/ban-user",
+      "/admin/unban-user",
+      "/admin/set-user-password",
+      "/admin/remove-user",
+      "/admin/update-user",
+      "/admin/list-user-sessions",
+      "/admin/revoke-user-session",
+      "/admin/revoke-user-sessions",
+      "/admin/impersonate-user",
+    ])
       await expect(call(p, { body: { userId: "b1" } })).rejects.toMatchObject({ status: 403 })
     await expect(call("/admin/get-user", { body: undefined, query: { id: "b1" } })).rejects.toMatchObject({ status: 403 })
   })

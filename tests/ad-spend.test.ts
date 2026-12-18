@@ -31,11 +31,23 @@ describe("ad spend spread over a report period", () => {
 
 describe("ad metrics", () => {
   it("works out cost per lead, cost per placement and return on spend", () => {
-    expect(adMetrics({ spend: 50000, leads: 200, placements: 10, income: 125000 })).toMatchObject({ costPerLead: 250, costPerPlacement: 5000, returnOnSpend: 2.5 })
+    expect(adMetrics({ spend: 50000, leads: 200, placements: 10, income: 125000 })).toMatchObject({
+      costPerLead: 250,
+      costPerPlacement: 5000,
+      returnOnSpend: 2.5,
+    })
   })
 
   it("leaves a figure empty instead of dividing by zero", () => {
-    expect(adMetrics({ spend: 0, leads: 200, placements: 10, income: 5000 })).toMatchObject({ costPerLead: null, costPerPlacement: null, returnOnSpend: null })
-    expect(adMetrics({ spend: 1000, leads: 0, placements: 0, income: 0 })).toMatchObject({ costPerLead: null, costPerPlacement: null, returnOnSpend: null })
+    expect(adMetrics({ spend: 0, leads: 200, placements: 10, income: 5000 })).toMatchObject({
+      costPerLead: null,
+      costPerPlacement: null,
+      returnOnSpend: null,
+    })
+    expect(adMetrics({ spend: 1000, leads: 0, placements: 0, income: 0 })).toMatchObject({
+      costPerLead: null,
+      costPerPlacement: null,
+      returnOnSpend: null,
+    })
   })
 })

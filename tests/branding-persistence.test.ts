@@ -21,7 +21,10 @@ vi.mock("@/db/rls", () => ({
   hasVerifiedContext: () => false,
   getUserDb: () => undefined,
 }))
-vi.mock("@/lib/organisation-context", () => ({ withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) => fn((await import("@/db")).getDb()) }))
+vi.mock("@/lib/organisation-context", () => ({
+  withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+    fn((await import("@/db")).getDb()),
+}))
 vi.mock("@/lib/session", async () => {
   const { can } = await import("@/lib/permissions")
   class PermissionError extends Error {}
@@ -95,7 +98,20 @@ describe("branding persistence", () => {
 
   it("saves, normalises and reloads identity, colours, theme, sidebar and dashboard settings", async () => {
     const r = await saveBrandingAction(
-      form(settings({ identity: { companyName: "Acme Staffing", tagline: "People first", contactEmail: "hello@acme.example", website: "https://acme.example" }, colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "7C3AED" }, theme: { mode: "dark", brandColours: true }, sidebar: { ...DEFAULT_BRANDING_INPUT.sidebar, density: "compact", showName: false }, dashboard: { welcomeMessage: "Hello team", density: "compact", cardStyle: "elevated" } }))
+      form(
+        settings({
+          identity: {
+            companyName: "Acme Staffing",
+            tagline: "People first",
+            contactEmail: "hello@acme.example",
+            website: "https://acme.example",
+          },
+          colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "7C3AED" },
+          theme: { mode: "dark", brandColours: true },
+          sidebar: { ...DEFAULT_BRANDING_INPUT.sidebar, density: "compact", showName: false },
+          dashboard: { welcomeMessage: "Hello team", density: "compact", cardStyle: "elevated" },
+        }),
+      ),
     )
     expect(r.ok).toBe(true)
     const b = await readBranding(db, TEST_ORG_ID)
@@ -136,7 +152,10 @@ describe("branding persistence", () => {
     expect(svg).toMatchObject({ ok: false, error: expect.stringMatching(/PNG, JPEG or WebP/) })
     const big = new Uint8Array(600 * 1024)
     big.set(PNG)
-    expect(await saveBrandingAction(form(settings(), { logo: big }))).toMatchObject({ ok: false, error: expect.stringMatching(/too large/) })
+    expect(await saveBrandingAction(form(settings(), { logo: big }))).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/too large/),
+    })
     expect(await readBranding(db, TEST_ORG_ID)).toEqual(before)
   })
 
@@ -196,7 +215,10 @@ describe("organisation isolation", () => {
     const b = await readBranding(db, OTHER_ORG)
     const foreign = { ...b, assets: { ...b.assets } }
     ctx.orgId = TEST_ORG_ID
-    await db.insert(s.settings).values({ organisationId: TEST_ORG_ID, key: "branding", value: foreign as never }).onConflictDoUpdate({ target: [s.settings.organisationId, s.settings.key], set: { value: foreign as never } })
+    await db
+      .insert(s.settings)
+      .values({ organisationId: TEST_ORG_ID, key: "branding", value: foreign as never })
+      .onConflictDoUpdate({ target: [s.settings.organisationId, s.settings.key], set: { value: foreign as never } })
     expect((await getAsset(new Request("http://x/api/branding/asset?kind=logo"))).status).toBe(404)
   })
 
