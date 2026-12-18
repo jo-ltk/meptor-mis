@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2018",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -23,9 +19,7 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
@@ -40,10 +34,7 @@
     ".next-e2e/types/**/*.ts",
     ".next-e2e/dev/types/**/*.ts",
     ".next-pg/types/**/*.ts",
-    ".next-pg/dev/types/**/*.ts",
+    ".next-pg/dev/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "docs/audits/prototypes"
-  ]
+  "exclude": ["node_modules", "docs/audits/prototypes"]
 }

@@ -5,11 +5,7 @@ import { closeDb, getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { ownerClient, ensureVerified } from "./env"
 import { user } from "@/db/schema"
-import {
-  deleteOrganisationIntegration,
-  listOrganisationIntegrations,
-  upsertOrganisationIntegration,
-} from "@/lib/integrations"
+import { deleteOrganisationIntegration, listOrganisationIntegrations, upsertOrganisationIntegration } from "@/lib/integrations"
 import { createOrganisationForUser, withOrganisationContext } from "@/lib/organisation-context"
 
 describe("M2.6 platform admin & tenant-aware integrations (real PostgreSQL)", () => {

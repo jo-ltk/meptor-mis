@@ -91,9 +91,9 @@ describe("M2.2 authentication & active organisation context (real PostgreSQL)", 
 
     await expect(validateOrganisationMembership(userB, org1Id)).rejects.toBeInstanceOf(OrganisationAccessError)
     await expect(validateOrganisationMembership(userA, suspendedOrgId)).rejects.toBeInstanceOf(OrganisationAccessError)
-    await expect(
-      validateOrganisationMembership(userA, "00000000-0000-0000-0000-000000000000"),
-    ).rejects.toBeInstanceOf(OrganisationAccessError)
+    await expect(validateOrganisationMembership(userA, "00000000-0000-0000-0000-000000000000")).rejects.toBeInstanceOf(
+      OrganisationAccessError,
+    )
   })
 
   it("resolves active organisation from session or default membership, and returns null for users without memberships", async () => {
@@ -117,9 +117,7 @@ describe("M2.2 authentication & active organisation context (real PostgreSQL)", 
     const [row] = await owner`SELECT active_organisation_id FROM session WHERE id = ${sessionA}`
     expect(row.active_organisation_id).toBe(org2Id)
 
-    await expect(switchActiveOrganisation(sessionA, userA, suspendedOrgId)).rejects.toBeInstanceOf(
-      OrganisationAccessError,
-    )
+    await expect(switchActiveOrganisation(sessionA, userA, suspendedOrgId)).rejects.toBeInstanceOf(OrganisationAccessError)
     const [unchanged] = await owner`SELECT active_organisation_id FROM session WHERE id = ${sessionA}`
     expect(unchanged.active_organisation_id).toBe(org2Id)
   })
@@ -138,9 +136,7 @@ describe("M2.2 authentication & active organisation context (real PostgreSQL)", 
       expect(payload.sub).toBe(userA)
       expect(payload.org_id).toBe(org1Id)
 
-      await expect(
-        withUserContext(userA, org2Id, async () => "conflict"),
-      ).rejects.toThrow("Database organisation context conflict.")
+      await expect(withUserContext(userA, org2Id, async () => "conflict")).rejects.toThrow("Database organisation context conflict.")
     })
 
     expect(getCurrentOrgId()).toBeNull()

@@ -34,7 +34,19 @@ describe("M3 user directory is tenant scoped (real PostgreSQL, restricted role)"
     ;({ createOrganisationForUser } = await import("@/lib/organisation-context"))
     ;({ isMemberOfOrganisation } = await import("@/lib/admin-tenant-guard"))
     const now = new Date()
-    await getAuthDb().insert(s.user).values([a, a2, b, loner].map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true, role: "admin", createdAt: now, updatedAt: now })))
+    await getAuthDb()
+      .insert(s.user)
+      .values(
+        [a, a2, b, loner].map((id) => ({
+          id,
+          name: id,
+          email: `${id}@example.com`,
+          emailVerified: true,
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
     owner = ownerClient(1)
     const hex = process.env.DATABASE_IDENTITY_HMAC_KEY
     if (!hex) throw new Error("DATABASE_IDENTITY_HMAC_KEY is required for PostgreSQL tests.")
@@ -46,17 +58,30 @@ describe("M3 user directory is tenant scoped (real PostgreSQL, restricted role)"
 
   afterAll(async () => {
     for (const o of [orgA, orgB].filter(Boolean)) {
-      for (const t of ["settings", "audit_logs"]) await owner.unsafe(`DELETE FROM ${t} WHERE organisation_id = $1`, [o]).catch(() => undefined)
+      for (const t of ["settings", "audit_logs"])
+        await owner.unsafe(`DELETE FROM ${t} WHERE organisation_id = $1`, [o]).catch(() => undefined)
       await owner`DELETE FROM organisations WHERE id = ${o}`.catch(() => undefined)
     }
-    for (const id of [a, a2, b, loner]) await getAuthDb().delete(s.user).where(eq(s.user.id, id)).catch(() => undefined)
+    for (const id of [a, a2, b, loner])
+      await getAuthDb()
+        .delete(s.user)
+        .where(eq(s.user.id, id))
+        .catch(() => undefined)
     await owner.end({ timeout: 5 })
     await closeDb()
   })
 
   const visible = (userId: string, org: string) =>
     withUserContext(userId, org, async (tx) => {
-      const rows = await tx.select({ id: s.user.id }).from(s.user).where(sql`${s.user.id} in (${sql.join([a, a2, b, loner].map((x) => sql`${x}`), sql`, `)})`)
+      const rows = await tx
+        .select({ id: s.user.id })
+        .from(s.user)
+        .where(
+          sql`${s.user.id} in (${sql.join(
+            [a, a2, b, loner].map((x) => sql`${x}`),
+            sql`, `,
+          )})`,
+        )
       return rows.map((r) => r.id).sort()
     })
 
@@ -66,7 +91,9 @@ describe("M3 user directory is tenant scoped (real PostgreSQL, restricted role)"
   })
 
   it("an administrator of one organisation cannot read a user of another organisation by id", async () => {
-    const rows = await withUserContext(a, orgA, (tx) => tx.select({ id: s.user.id, email: s.user.email }).from(s.user).where(eq(s.user.id, b)))
+    const rows = await withUserContext(a, orgA, (tx) =>
+      tx.select({ id: s.user.id, email: s.user.email }).from(s.user).where(eq(s.user.id, b)),
+    )
     expect(rows).toEqual([])
   })
 

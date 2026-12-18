@@ -16,7 +16,9 @@ afterEach(() => {
 
 describe("api client", () => {
   it("builds same-origin /api URLs and drops empty query values", () => {
-    expect(apiUrl("/platform/billing/invoices", { search: "acme", status: "", page: null })).toBe("/api/platform/billing/invoices?search=acme")
+    expect(apiUrl("/platform/billing/invoices", { search: "acme", status: "", page: null })).toBe(
+      "/api/platform/billing/invoices?search=acme",
+    )
     expect(apiUrl("api/organisations")).toBe("/api/organisations")
     expect(apiUrl("organisations/switch")).toBe("/api/organisations/switch")
   })
@@ -26,20 +28,40 @@ describe("api client", () => {
   })
 
   it("returns data, the server's error text, or an aborted marker – never throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [1] })))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ items: [1] })),
+    )
     expect(await apiRequest<{ items: number[] }>("/x")).toEqual({ ok: true, status: 200, data: { items: [1] } })
 
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Not allowed here." }, { status: 403 })))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "Not allowed here." }, { status: 403 })),
+    )
     expect(await apiRequest("/x")).toEqual({ ok: false, status: 403, error: "Not allowed here." })
 
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 500 })))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html>", { status: 500 })),
+    )
     expect(await apiRequest("/x")).toMatchObject({ ok: false, status: 500, error: expect.stringMatching(/went wrong/) })
 
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline") }))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline")
+      }),
+    )
     expect(await apiRequest("/x")).toMatchObject({ ok: false, status: 0, error: expect.stringMatching(/Network/) })
 
     const ctrl = new AbortController()
-    vi.stubGlobal("fetch", vi.fn((_u: string, init: RequestInit) => new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_u: string, init: RequestInit) =>
+          new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+      ),
+    )
     const pending = apiRequest("/x", { signal: ctrl.signal })
     ctrl.abort()
     expect(await pending).toMatchObject({ ok: false, aborted: true })
@@ -64,7 +86,12 @@ describe("OpenRouter retries", () => {
 
   it("does not retry after its own timeout (the time budget is spent)", async () => {
     configure()
-    const fetchMock = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_r, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")))))
+    const fetchMock = vi.fn(
+      (_u: string, init: RequestInit) =>
+        new Promise<Response>((_r, reject) =>
+          init.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError"))),
+        ),
+    )
     vi.stubGlobal("fetch", fetchMock)
     const err = await complete([{ role: "user", content: "hi" }], { timeoutMs: 20 }).catch((e) => e)
     expect(err).toBeInstanceOf(OpenRouterError)
@@ -75,7 +102,9 @@ describe("OpenRouter retries", () => {
   it("still retries a quick gateway-timeout reply once", async () => {
     configure()
     let n = 0
-    const fetchMock = vi.fn(async () => (++n === 1 ? new Response("{}", { status: 504 }) : Response.json({ model: "m", choices: [{ message: { content: "ok" } }] })))
+    const fetchMock = vi.fn(async () =>
+      ++n === 1 ? new Response("{}", { status: 504 }) : Response.json({ model: "m", choices: [{ message: { content: "ok" } }] }),
+    )
     vi.stubGlobal("fetch", fetchMock)
     expect((await complete([{ role: "user", content: "hi" }])).text).toBe("ok")
     expect(fetchMock).toHaveBeenCalledTimes(2)

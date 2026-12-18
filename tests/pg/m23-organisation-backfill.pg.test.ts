@@ -4,15 +4,39 @@ import { ownerClient } from "./env"
 const MEPTOR_ORG_ID = "00000000-0000-4000-8000-000000000001"
 
 const BUSINESS_TABLES = [
-  "stage_definitions", "stage_aliases", "lead_sources", "source_aliases",
-  "lookup_values", "exchange_rates", "import_mappings", "import_batches",
-  "import_rows", "import_row_issues", "leads", "hr_service_leads",
-  "lead_snapshots", "lead_stage_events", "income_entries", "income_payments",
-  "targets", "consultant_budgets",
-  "bd_companies", "bd_service_types", "bd_lead_sources", "bd_enquiries",
-  "bd_follow_ups", "bd_followup_tasks", "bd_quotations", "bd_quotation_items",
-  "bd_company_history", "bd_enquiry_history", "bd_quotation_history",
-  "bd_work_orders", "bd_work_history", "bd_invoices", "bd_payments",
+  "stage_definitions",
+  "stage_aliases",
+  "lead_sources",
+  "source_aliases",
+  "lookup_values",
+  "exchange_rates",
+  "import_mappings",
+  "import_batches",
+  "import_rows",
+  "import_row_issues",
+  "leads",
+  "hr_service_leads",
+  "lead_snapshots",
+  "lead_stage_events",
+  "income_entries",
+  "income_payments",
+  "targets",
+  "consultant_budgets",
+  "bd_companies",
+  "bd_service_types",
+  "bd_lead_sources",
+  "bd_enquiries",
+  "bd_follow_ups",
+  "bd_followup_tasks",
+  "bd_quotations",
+  "bd_quotation_items",
+  "bd_company_history",
+  "bd_enquiry_history",
+  "bd_quotation_history",
+  "bd_work_orders",
+  "bd_work_history",
+  "bd_invoices",
+  "bd_payments",
   "bd_payment_allocations",
 ] as const
 
@@ -65,9 +89,9 @@ describe("M2.3 original organisation backfill & constraint enforcement (real Pos
   })
 
   it("rejects inserting a NULL organisation_id or invalid foreign-key organisation_id", async () => {
-    await expect(
-      owner`INSERT INTO bd_companies (name, organisation_id) VALUES ('Invalid Null Org Co', NULL)`,
-    ).rejects.toMatchObject({ code: "23502" })
+    await expect(owner`INSERT INTO bd_companies (name, organisation_id) VALUES ('Invalid Null Org Co', NULL)`).rejects.toMatchObject({
+      code: "23502",
+    })
 
     await expect(
       owner`

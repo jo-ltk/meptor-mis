@@ -14,7 +14,12 @@ const { proxy } = await import("@/proxy")
 
 const counter = () => {
   let n = 0
-  return { fn: async () => ++n, get calls() { return n } }
+  return {
+    fn: async () => ++n,
+    get calls() {
+      return n
+    },
+  }
 }
 
 describe("requestMemo", () => {
@@ -133,7 +138,12 @@ describe("proxy render request id", () => {
   })
 
   it("never sets one for server actions or other methods, and strips a client-sent one", () => {
-    const action = proxy(new NextRequest("http://localhost/dashboard", { method: "POST", headers: { ...signedIn, "next-action": "x", [REQUEST_ID_HEADER]: "forged" } }))
+    const action = proxy(
+      new NextRequest("http://localhost/dashboard", {
+        method: "POST",
+        headers: { ...signedIn, "next-action": "x", [REQUEST_ID_HEADER]: "forged" },
+      }),
+    )
     expect(forwarded(action)).toBeNull()
     const getAction = proxy(new NextRequest("http://localhost/dashboard", { headers: { ...signedIn, "next-action": "x" } }))
     expect(forwarded(getAction)).toBeNull()

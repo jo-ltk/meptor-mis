@@ -1,5 +1,4 @@
 import ExcelJS from "exceljs"
-import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
 import { DEFAULT_LOOKUPS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
@@ -7,7 +6,15 @@ import { normaliseKey, type LeadType } from "@/lib/domain"
 import { safeCell, toCsv } from "@/lib/export"
 import { suggestMapping, templateColumns } from "@/lib/imports/fields"
 import { detectKind, FileRejectedError, parseCsv, parseFile, parseXlsx } from "@/lib/imports/parse"
-import { cleanText, enumValue, normalisePhone, parseNumber, validateRow, type StageInfo, type ValidationContext } from "@/lib/imports/validate"
+import {
+  cleanText,
+  enumValue,
+  normalisePhone,
+  parseNumber,
+  validateRow,
+  type StageInfo,
+  type ValidationContext,
+} from "@/lib/imports/validate"
 import { can, ROLES, type Permission } from "@/lib/permissions"
 
 let id = 0
@@ -26,19 +33,42 @@ const stages: StageInfo[] = (["candidate", "employer", "hr_service"] as LeadType
 })
 const stageAliases = new Map<string, number>()
 for (const t of ["candidate", "employer", "hr_service"] as LeadType[])
-  for (const s of DEFAULT_STAGES[t]) for (const a of s.aliases ?? []) stageAliases.set(`${t}|${normaliseKey(a)}`, stages.find((x) => x.leadType === t && x.key === s.key)!.id)
+  for (const s of DEFAULT_STAGES[t])
+    for (const a of s.aliases ?? [])
+      stageAliases.set(`${t}|${normaliseKey(a)}`, stages.find((x) => x.leadType === t && x.key === s.key)!.id)
 const sources = DEFAULT_SOURCES.map((s, i) => ({ id: i + 1, name: s.name, platform: s.platform }))
 const sourceAliases = new Map<string, number>()
 DEFAULT_SOURCES.forEach((s, i) => s.aliases.forEach((a) => sourceAliases.set(normaliseKey(a), i + 1)))
 
 function ctx(dataType: ValidationContext["dataType"], over: Partial<ValidationContext> = {}): ValidationContext {
-  return { dataType, dateFormat: "DMY", defaultCurrency: null, currencies: ["INR", "AED", "USD", "SGD"], stages, stageAliases, sources, sourceAliases, lookups: DEFAULT_LOOKUPS, today: "2026-11-18", fyStartMonth: 4, ...over }
+  return {
+    dataType,
+    dateFormat: "DMY",
+    defaultCurrency: null,
+    currencies: ["INR", "AED", "USD", "SGD"],
+    stages,
+    stageAliases,
+    sources,
+    sourceAliases,
+    lookups: DEFAULT_LOOKUPS,
+    today: "2026-11-18",
+    fyStartMonth: 4,
+    ...over,
+  }
 }
 const identity = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, k]))
 
 describe("source normalisation (frappe test_meta_source_normalised)", () => {
   const m = identity(templateColumns("candidate"))
-  const row = (source: string) => validateRow(ctx("candidate"), m, { external_id: "C1", enquiry_date: "18/11/2026", candidate_name: "A", source, current_stage: "New Enquiry", phone: "9876543210" })
+  const row = (source: string) =>
+    validateRow(ctx("candidate"), m, {
+      external_id: "C1",
+      enquiry_date: "18/11/2026",
+      candidate_name: "A",
+      source,
+      current_stage: "New Enquiry",
+      phone: "9876543210",
+    })
   it("Facebook / Instagram / FB → Meta Ads", () => {
     for (const s of ["Facebook", "instagram", "FB", " Meta "]) expect(row(s).normalized.platform).toBe("meta")
   })
@@ -56,43 +86,112 @@ describe("source normalisation (frappe test_meta_source_normalised)", () => {
 describe("row validation", () => {
   const m = identity(templateColumns("candidate"))
   it("valid row with stage alias and milestone dates", () => {
-    const r = validateRow(ctx("candidate"), m, { external_id: "C9", enquiry_date: "01/11/2026", candidate_name: "Asha", source: "Google Ads", current_stage: "suitable", cv_shared_date: "05/11/2026", email: "ASHA@EXAMPLE.COM", phone: "+91 98765-43210", extra_col: "kept" })
+    const r = validateRow(ctx("candidate"), m, {
+      external_id: "C9",
+      enquiry_date: "01/11/2026",
+      candidate_name: "Asha",
+      source: "Google Ads",
+      current_stage: "suitable",
+      cv_shared_date: "05/11/2026",
+      email: "ASHA@EXAMPLE.COM",
+      phone: "+91 98765-43210",
+      extra_col: "kept",
+    })
     expect(r.issues.filter((i) => i.severity === "error")).toEqual([])
-    expect(r.normalized).toMatchObject({ stage_key: "suitable", enquiry_date: "2026-11-01", cv_shared_date: "2026-11-05", email: "asha@example.com", phone: "+919876543210", name: "Asha" })
+    expect(r.normalized).toMatchObject({
+      stage_key: "suitable",
+      enquiry_date: "2026-11-01",
+      cv_shared_date: "2026-11-05",
+      email: "asha@example.com",
+      phone: "+919876543210",
+      name: "Asha",
+    })
     expect(r.normalized.extra).toEqual({ extra_col: "kept" })
   })
   it("flags missing mandatory fields, invalid dates, unknown stage, bad email and future dates", () => {
-    const r = validateRow(ctx("candidate"), m, { enquiry_date: "32/13/2026", candidate_name: "", source: "Meta", current_stage: "Waiting room", email: "nope" })
+    const r = validateRow(ctx("candidate"), m, {
+      enquiry_date: "32/13/2026",
+      candidate_name: "",
+      source: "Meta",
+      current_stage: "Waiting room",
+      email: "nope",
+    })
     const codes = r.issues.map((i) => `${i.severity}:${i.code}`)
     expect(codes).toContain("error:invalid_date")
     expect(codes).toContain("error:missing_required")
     expect(codes).toContain("error:unknown_stage")
     expect(codes).toContain("error:invalid_email") // invalid e-mail rejects the row (not imported); was a warning before 21 Nov 2026
     expect(codes).toContain("warning:missing_id")
-    const f = validateRow(ctx("candidate"), m, { external_id: "Z", enquiry_date: "01/01/2027", candidate_name: "Z", source: "Meta", current_stage: "Contacted" })
+    const f = validateRow(ctx("candidate"), m, {
+      external_id: "Z",
+      enquiry_date: "01/01/2027",
+      candidate_name: "Z",
+      source: "Meta",
+      current_stage: "Contacted",
+    })
     expect(f.issues.map((i) => i.code)).toContain("future_date")
   })
   it("a candidate cannot use an employer-only stage", () => {
-    const r = validateRow(ctx("candidate"), m, { external_id: "C1", enquiry_date: "01/11/2026", candidate_name: "A", source: "Meta", current_stage: "Fee Discussion" })
+    const r = validateRow(ctx("candidate"), m, {
+      external_id: "C1",
+      enquiry_date: "01/11/2026",
+      candidate_name: "A",
+      source: "Meta",
+      current_stage: "Fee Discussion",
+    })
     expect(r.issues.some((i) => i.code === "unknown_stage")).toBe(true)
   })
   it("income: unsupported currency, negative amount, incomplete payment", () => {
     const im = identity(templateColumns("income"))
-    const r = validateRow(ctx("income"), im, { external_id: "I1", income_date: "01/11/2026", income_type: "Employer", status: "Paid", amount: "-5", currency: "XYZ", paid_amount: "100" })
+    const r = validateRow(ctx("income"), im, {
+      external_id: "I1",
+      income_date: "01/11/2026",
+      income_type: "Employer",
+      status: "Paid",
+      amount: "-5",
+      currency: "XYZ",
+      paid_amount: "100",
+    })
     const codes = r.issues.map((i) => i.code)
     expect(codes).toEqual(expect.arrayContaining(["negative_number", "unsupported_currency", "incomplete_payment"]))
-    const ok = validateRow(ctx("income", { defaultCurrency: "AED" }), im, { external_id: "I2", income_date: "01/11/2026", income_type: "HR Services", status: "partly paid", amount: "AED 1,200", paid_date: "05/11/2026", paid_amount: 400 })
+    const ok = validateRow(ctx("income", { defaultCurrency: "AED" }), im, {
+      external_id: "I2",
+      income_date: "01/11/2026",
+      income_type: "HR Services",
+      status: "partly paid",
+      amount: "AED 1,200",
+      paid_date: "05/11/2026",
+      paid_amount: 400,
+    })
     expect(ok.issues.filter((i) => i.severity === "error")).toEqual([])
-    expect(ok.normalized).toMatchObject({ income_type: "hr_service", status: "partly_paid", amount: 1200, currency: "AED", paid_amount: 400 })
+    expect(ok.normalized).toMatchObject({
+      income_type: "hr_service",
+      status: "partly_paid",
+      amount: 1200,
+      currency: "AED",
+      paid_amount: 400,
+    })
   })
   it("income without currency and without a file default is rejected per row (instead of failing the whole commit)", () => {
     const im = identity(templateColumns("income"))
-    const r = validateRow(ctx("income"), im, { external_id: "I9", income_date: "01/11/2026", income_type: "Employer", status: "Paid", amount: "100" })
+    const r = validateRow(ctx("income"), im, {
+      external_id: "I9",
+      income_date: "01/11/2026",
+      income_type: "Employer",
+      status: "Paid",
+      amount: "100",
+    })
     expect(r.issues.some((i) => i.code === "missing_required" && i.field === "currency" && i.severity === "error")).toBe(true)
     expect(parseNumber("1.005")).toBe(1.005)
   })
   it("targets: period start is aligned to the period", () => {
-    const r = validateRow(ctx("targets"), identity(templateColumns("targets")), { period_type: "quarterly", period_start: "15/11/2026", income_type: "all", target_amount: "1,00,000", currency: "INR" })
+    const r = validateRow(ctx("targets"), identity(templateColumns("targets")), {
+      period_type: "quarterly",
+      period_start: "15/11/2026",
+      income_type: "all",
+      target_amount: "1,00,000",
+      currency: "INR",
+    })
     expect(r.normalized).toMatchObject({ period_type: "quarter", period_start: "2026-10-01", target_amount: 100000 })
     expect(r.issues.map((i) => i.code)).toContain("period_aligned")
   })
@@ -109,8 +208,27 @@ describe("row validation", () => {
 
 describe("column mapping", () => {
   it("matches template keys, labels and common CRM headers", () => {
-    const map = suggestMapping("candidate", ["Lead ID", "Created On", "Full Name", "Mobile", "Lead Source", "Status", "Owner", "Remarks", "Unrelated"])
-    expect(map).toMatchObject({ external_id: "Lead ID", enquiry_date: "Created On", candidate_name: "Full Name", phone: "Mobile", source: "Lead Source", current_stage: "Status", assigned_to: "Owner", notes: "Remarks" })
+    const map = suggestMapping("candidate", [
+      "Lead ID",
+      "Created On",
+      "Full Name",
+      "Mobile",
+      "Lead Source",
+      "Status",
+      "Owner",
+      "Remarks",
+      "Unrelated",
+    ])
+    expect(map).toMatchObject({
+      external_id: "Lead ID",
+      enquiry_date: "Created On",
+      candidate_name: "Full Name",
+      phone: "Mobile",
+      source: "Lead Source",
+      current_stage: "Status",
+      assigned_to: "Owner",
+      notes: "Remarks",
+    })
     expect(Object.values(map)).not.toContain("Unrelated")
     expect(suggestMapping("employer", templateColumns("employer")).employer_name).toBe("employer_name")
   })
@@ -121,17 +239,77 @@ describe("file parsing", () => {
     const rootRequire = createRequire(import.meta.url)
     const exceljsRequire = createRequire(rootRequire.resolve("exceljs"))
     const CfRuleExtXform = exceljsRequire("./lib/xlsx/xform/sheet/cf-ext/cf-rule-ext-xform")
-    const model: { type: string; custom: boolean; iconSet: string; x14Id?: string } = { type: "iconSet", custom: true, iconSet: "3Triangles" }
+    const model: { type: string; custom: boolean; iconSet: string; x14Id?: string } = {
+      type: "iconSet",
+      custom: true,
+      iconSet: "3Triangles",
+    }
     new CfRuleExtXform().prepare(model)
     expect(model.x14Id).toMatch(/^\{[0-9A-F-]{36}\}$/)
   })
 
-  it("parses the candidate import example workbook in the workspace", async () => {
-    const buffer = await readFile("outputs/meptor-candidate-import-example/Meptor_Candidate_Import_Example.xlsx")
+  it("parses a candidate import example workbook (same shape as the archived example)", async () => {
+    // The example .xlsx was archived under docs/archive/outputs/ (binary; see docs/archive/README.md),
+    // so build the equivalent workbook in memory instead of reading it from disk.
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet("Candidate Leads")
+    ws.addRow([
+      "external_id",
+      "enquiry_date",
+      "candidate_name",
+      "phone",
+      "email",
+      "source",
+      "current_stage",
+      "job_role",
+      "location",
+      "assigned_to",
+      "cv_shared_date",
+      "interview_date",
+      "selection_date",
+      "joining_date",
+      "notes",
+    ])
+    ws.addRow([
+      "DEMO-CAN-001",
+      "19/11/2026",
+      "DEMO Candidate One",
+      "+91 00000 10001",
+      "demo.candidate1@example.com",
+      "Referral",
+      "New Enquiry",
+      "Payroll Executive",
+      "Kochi",
+      "Demo Recruiter A",
+      "",
+      "",
+      "",
+      "",
+      "Synthetic demo record",
+    ])
+    ws.addRow([
+      "DEMO-CAN-002",
+      "18/11/2026",
+      "DEMO Candidate Two",
+      "+91 00000 10002",
+      "demo.candidate2@example.com",
+      "Website",
+      "Contacted",
+      "HR Assistant",
+      "Kozhikode",
+      "Demo Recruiter B",
+      "",
+      "",
+      "",
+      "",
+      "Synthetic demo record",
+    ])
+    const buffer = new Uint8Array(await wb.xlsx.writeBuffer())
     const parsed = await parseFile("Meptor_Candidate_Import_Example.xlsx", buffer)
     expect(parsed.kind).toBe("xlsx")
-    expect(parsed.sheets.length).toBeGreaterThan(0)
-    expect(parsed.sheets[0].rows.length).toBeGreaterThan(0)
+    expect(parsed.sheets).toHaveLength(1)
+    expect(parsed.sheets[0].rows).toHaveLength(2)
+    expect(parsed.sheets[0].rows[0].values.candidate_name).toBe("DEMO Candidate One")
   })
 
   it("rejects legacy and macro formats and fake xlsx", () => {
@@ -184,8 +362,33 @@ describe("export safety", () => {
 
 describe("permissions", () => {
   const matrix: Record<string, Permission[]> = {
-    admin: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "settings:manage", "users:manage", "audit:view", "bd:view", "bd:manage", "bd:assigned:write", "bd:finance", "bd:reopen", "bd:settings"],
-    manager: ["reports:view", "reports:export", "imports:manage", "targets:manage", "mappings:manage", "bd:view", "bd:manage", "bd:assigned:write", "bd:finance"],
+    admin: [
+      "reports:view",
+      "reports:export",
+      "imports:manage",
+      "targets:manage",
+      "mappings:manage",
+      "settings:manage",
+      "users:manage",
+      "audit:view",
+      "bd:view",
+      "bd:manage",
+      "bd:assigned:write",
+      "bd:finance",
+      "bd:reopen",
+      "bd:settings",
+    ],
+    manager: [
+      "reports:view",
+      "reports:export",
+      "imports:manage",
+      "targets:manage",
+      "mappings:manage",
+      "bd:view",
+      "bd:manage",
+      "bd:assigned:write",
+      "bd:finance",
+    ],
     employee: ["bd:view", "bd:assigned:write"],
     viewer: ["reports:view", "reports:export", "bd:view"],
   }

@@ -5,12 +5,7 @@ import { closeDb, getAuthDb } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { ownerClient, ensureVerified } from "./env"
-import {
-  organisationInvitations,
-  organisationSettings,
-  session,
-  user,
-} from "@/db/schema"
+import { organisationInvitations, organisationSettings, session, user } from "@/db/schema"
 import {
   createOrganisationForUser,
   OrganisationAccessError,
@@ -115,17 +110,13 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
   })
 
   it("rejects switching to an organisation without membership or an inactive organisation", async () => {
-    await expect(
-      switchActiveOrganisation(sessionAId, userAId, orgBId),
-    ).rejects.toThrow(OrganisationAccessError)
+    await expect(switchActiveOrganisation(sessionAId, userAId, orgBId)).rejects.toThrow(OrganisationAccessError)
 
     // Add userA to orgB, then deactivate orgB (setup writes use the owner role).
     await owner`INSERT INTO organisation_members (organisation_id, user_id, role, is_default) VALUES (${orgBId}, ${userAId}, 'viewer', false)`
     await owner`UPDATE organisations SET status = 'suspended' WHERE id = ${orgBId}`
 
-    await expect(
-      switchActiveOrganisation(sessionAId, userAId, orgBId),
-    ).rejects.toThrow(OrganisationAccessError)
+    await expect(switchActiveOrganisation(sessionAId, userAId, orgBId)).rejects.toThrow(OrganisationAccessError)
 
     // Restore orgB active status and verify switch succeeds
     await owner`UPDATE organisations SET status = 'active' WHERE id = ${orgBId}`
@@ -144,21 +135,14 @@ describe("M2.5 organisation onboarding, switching & invitation RLS (real Postgre
         (${orgBId}, 'invitee@companyb.test', 'employee', ${tokenHash}, ${userBId}, 'pending', now() + interval '1 day')
     `
 
-    const visibleToA = await withUserContext(userAId, orgAId, (tx) =>
-      tx.select().from(organisationInvitations),
-    )
+    const visibleToA = await withUserContext(userAId, orgAId, (tx) => tx.select().from(organisationInvitations))
     // PGlite runs as superuser (bypasses RLS); real PostgreSQL meptor_app enforces RLS with 0 rows.
     if (process.env.DATABASE_URL && !process.env.DATABASE_URL.startsWith("pglite:")) {
       expect(visibleToA).toHaveLength(0)
     }
 
-    const visibleToB = await withUserContext(userBId, orgBId, (tx) =>
-      tx.select().from(organisationInvitations),
-    )
+    const visibleToB = await withUserContext(userBId, orgBId, (tx) => tx.select().from(organisationInvitations))
     expect(visibleToB).toHaveLength(1)
     expect(visibleToB[0].email).toBe("invitee@companyb.test")
   })
 })
-
-
-

@@ -18,7 +18,14 @@ const { who, auditLog } = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: () => unknown) => fn }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND") }, redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`) } }))
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND")
+  },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT ${to}`)
+  },
+}))
 vi.mock("@/lib/audit", () => ({ audit: async (e: Record<string, unknown>) => void auditLog.push(e) }))
 vi.mock("@/lib/email", () => ({ EmailNotConfiguredError: class extends Error {}, sendEmail: async () => undefined }))
 vi.mock("@/lib/rate-limit", () => ({ rateLimitedResponse: async () => null }))
@@ -33,14 +40,23 @@ vi.mock("@/lib/auth", () => ({
         const { session, user } = await import("@/db/schema")
         const [u] = await getDb().select().from(user).where(eq(user.id, who.userId))
         const [sess] = await getDb().select().from(session).where(eq(session.id, who.sessionId))
-        return { user: { ...u, banned: u.banned ?? false }, session: { id: who.sessionId, activeOrganisationId: sess?.activeOrganisationId ?? who.orgId, impersonatedBy: null } }
+        return {
+          user: { ...u, banned: u.banned ?? false },
+          session: { id: who.sessionId, activeOrganisationId: sess?.activeOrganisationId ?? who.orgId, impersonatedBy: null },
+        }
       },
     },
   }),
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
-  return { getCurrentOrgId: () => who.orgId, hasVerifiedContext: () => false, getUserDb: () => db(), requireCurrentOrgId: () => who.orgId, withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()) }
+  return {
+    getCurrentOrgId: () => who.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    requireCurrentOrgId: () => who.orgId,
+    withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()),
+  }
 })
 
 import { getDb, setDbForTests, type Db } from "@/db"
@@ -58,7 +74,17 @@ import { listTeam } from "@/lib/team/service"
 
 const ORG_A = "00000000-0000-0000-0000-00000000000a"
 const ORG_B = "00000000-0000-0000-0000-00000000000b"
-const U = { aOwner: "t-a-owner", aAdmin: "t-a-admin", aAdmin2: "t-a-admin2", aMgr: "t-a-mgr", aEmp: "t-a-emp", aView: "t-a-view", bOwner: "t-b-owner", bView: "t-b-view", multi: "t-multi" }
+const U = {
+  aOwner: "t-a-owner",
+  aAdmin: "t-a-admin",
+  aAdmin2: "t-a-admin2",
+  aMgr: "t-a-mgr",
+  aEmp: "t-a-emp",
+  aView: "t-a-view",
+  bOwner: "t-b-owner",
+  bView: "t-b-view",
+  multi: "t-multi",
+}
 
 let client: PGlite
 let db: Db
@@ -67,22 +93,38 @@ const as = (userId: string | null, orgId: string | null = null) => {
   who.userId = userId
   who.orgId = orgId
 }
-const json = (url: string, method: string, body?: unknown) => new NextRequest(`http://localhost${url}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+const json = (url: string, method: string, body?: unknown) =>
+  new NextRequest(`http://localhost${url}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 const ctxFor = <T extends Record<string, string>>(p: T) => ({ params: Promise.resolve(p) })
-const patch = (id: string, body: unknown) => patchMember(json(`/api/organisations/current/members/${id}`, "PATCH", body), ctxFor({ memberId: id }))
+const patch = (id: string, body: unknown) =>
+  patchMember(json(`/api/organisations/current/members/${id}`, "PATCH", body), ctxFor({ memberId: id }))
 const del = (id: string) => removeMemberRoute(json(`/api/organisations/current/members/${id}`, "DELETE"), ctxFor({ memberId: id }))
-const resend = (id: string) => resendInvitation(json(`/api/organisations/current/invitations/${id}/resend`, "POST"), ctxFor({ invitationId: id }))
-const revoke = (id: string) => revokeInvitation(json(`/api/organisations/current/invitations/${id}`, "DELETE"), ctxFor({ invitationId: id }))
+const resend = (id: string) =>
+  resendInvitation(json(`/api/organisations/current/invitations/${id}/resend`, "POST"), ctxFor({ invitationId: id }))
+const revoke = (id: string) =>
+  revokeInvitation(json(`/api/organisations/current/invitations/${id}`, "DELETE"), ctxFor({ invitationId: id }))
 const invite = (body: unknown) => createInvitation(json("/api/organisations/current/invitations", "POST", body))
 
 async function seedMember(userId: string, orgId: string, role: string, isDefault = true) {
-  await db.insert(s.user).values({ id: userId, name: userId, email: `${userId}@example.com`, emailVerified: true, role: "admin" }).onConflictDoNothing()
-  const [row] = await db.insert(s.organisationMembers).values({ organisationId: orgId, userId, role, isDefault }).returning({ id: s.organisationMembers.id })
+  await db
+    .insert(s.user)
+    .values({ id: userId, name: userId, email: `${userId}@example.com`, emailVerified: true, role: "admin" })
+    .onConflictDoNothing()
+  const [row] = await db
+    .insert(s.organisationMembers)
+    .values({ organisationId: orgId, userId, role, isDefault })
+    .returning({ id: s.organisationMembers.id })
   memberId[`${orgId}:${userId}`] = row.id
   return row.id
 }
 const mid = (userId: string, orgId = ORG_A) => memberId[`${orgId}:${userId}`]
-const roleOf = async (userId: string, orgId = ORG_A) => (await db.select().from(s.organisationMembers).where(and(eq(s.organisationMembers.userId, userId), eq(s.organisationMembers.organisationId, orgId))))[0]?.role
+const roleOf = async (userId: string, orgId = ORG_A) =>
+  (
+    await db
+      .select()
+      .from(s.organisationMembers)
+      .where(and(eq(s.organisationMembers.userId, userId), eq(s.organisationMembers.organisationId, orgId)))
+  )[0]?.role
 
 beforeAll(async () => {
   client = new PGlite()
@@ -90,7 +132,10 @@ beforeAll(async () => {
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
-  await db.insert(s.organisations).values([{ id: ORG_A, name: "Org A", slug: "org-a", status: "active" }, { id: ORG_B, name: "Org B", slug: "org-b", status: "active" }])
+  await db.insert(s.organisations).values([
+    { id: ORG_A, name: "Org A", slug: "org-a", status: "active" },
+    { id: ORG_B, name: "Org B", slug: "org-b", status: "active" },
+  ])
   await seedMember(U.aOwner, ORG_A, "owner")
   await seedMember(U.aAdmin, ORG_A, "admin")
   await seedMember(U.aAdmin2, ORG_A, "admin")
@@ -247,7 +292,10 @@ describe("invitations", () => {
     as(U.aAdmin, ORG_A)
     await invite({ email: "again@example.com", role: "employee" })
     const [before] = await db.select().from(s.organisationInvitations).where(eq(s.organisationInvitations.email, "again@example.com"))
-    await db.update(s.organisationInvitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(s.organisationInvitations.id, before.id))
+    await db
+      .update(s.organisationInvitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(s.organisationInvitations.id, before.id))
     const res = await resend(before.id)
     expect(res.status).toBe(200)
     const body = (await res.json()) as { acceptUrl: string; emailSent: boolean }
@@ -266,7 +314,10 @@ describe("invitations", () => {
     as(U.aAdmin, ORG_A)
     await invite({ email: "gone@example.com", role: "viewer" })
     const [inv] = await db.select().from(s.organisationInvitations).where(eq(s.organisationInvitations.email, "gone@example.com"))
-    await db.update(s.organisationInvitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(s.organisationInvitations.id, inv.id))
+    await db
+      .update(s.organisationInvitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(s.organisationInvitations.id, inv.id))
     const team = await getDb().transaction((tx) => listTeam(tx, ORG_A))
     expect(team.invitations.find((i) => i.email === "gone@example.com")?.status).toBe("expired")
     expect((await revoke(inv.id)).status).toBe(200) // a lapsed invitation is still recorded as pending until retired; revoking it is harmless
@@ -287,7 +338,15 @@ describe("invitations", () => {
 
   it("an invitation cannot be resent when the person has since joined", async () => {
     as(U.aAdmin, ORG_A)
-    await db.insert(s.organisationInvitations).values({ organisationId: ORG_A, email: "t-a-emp@example.com", role: "viewer", tokenHash: "stale-hash", invitedByUserId: U.aAdmin, status: "expired", expiresAt: new Date(Date.now() - 1000) })
+    await db.insert(s.organisationInvitations).values({
+      organisationId: ORG_A,
+      email: "t-a-emp@example.com",
+      role: "viewer",
+      tokenHash: "stale-hash",
+      invitedByUserId: U.aAdmin,
+      status: "expired",
+      expiresAt: new Date(Date.now() - 1000),
+    })
     const [inv] = await db.select().from(s.organisationInvitations).where(eq(s.organisationInvitations.tokenHash, "stale-hash"))
     expect((await resend(inv.id)).status).toBe(409)
   })
@@ -299,7 +358,12 @@ describe("role changes", () => {
     expect((await patch(mid(U.aEmp), { role: "manager" })).status).toBe(200)
     expect(await roleOf(U.aEmp)).toBe("manager")
     const entry = auditLog.find((a) => a.action === "organisation.member_role_changed")!
-    expect(entry).toMatchObject({ userId: U.aAdmin, organisationId: ORG_A, entity: "organisation_member", details: { targetUserId: U.aEmp, previousRole: "employee", newRole: "manager" } })
+    expect(entry).toMatchObject({
+      userId: U.aAdmin,
+      organisationId: ORG_A,
+      entity: "organisation_member",
+      details: { targetUserId: U.aEmp, previousRole: "employee", newRole: "manager" },
+    })
     as(U.aEmp, ORG_A)
     await expect(requirePermission("bd:finance")).resolves.toBeTruthy()
     as(U.aAdmin, ORG_A)
@@ -353,13 +417,18 @@ describe("role changes", () => {
 describe("removal and deactivation preserve history", () => {
   it("removes only the membership: the account, authored records and audit history stay", async () => {
     await seedMember("t-leaver", ORG_A, "employee")
-    await db.insert(s.auditLogs).values({ organisationId: ORG_A, userId: "t-leaver", userEmail: "t-leaver@example.com", action: "demo.history" })
+    await db
+      .insert(s.auditLogs)
+      .values({ organisationId: ORG_A, userId: "t-leaver", userEmail: "t-leaver@example.com", action: "demo.history" })
     as(U.aAdmin, ORG_A)
     expect((await del(mid("t-leaver"))).status).toBe(200)
     expect(await roleOf("t-leaver")).toBeUndefined()
     expect((await db.select().from(s.user).where(eq(s.user.id, "t-leaver"))).length).toBe(1)
     expect((await db.select().from(s.auditLogs).where(eq(s.auditLogs.userId, "t-leaver"))).length).toBe(1)
-    expect(auditLog.find((a) => a.action === "organisation.member_removed")).toMatchObject({ organisationId: ORG_A, details: { targetUserId: "t-leaver", role: "employee" } })
+    expect(auditLog.find((a) => a.action === "organisation.member_removed")).toMatchObject({
+      organisationId: ORG_A,
+      details: { targetUserId: "t-leaver", role: "employee" },
+    })
   })
 
   it("a removed member loses access immediately, even with a session that still names the organisation", async () => {
@@ -467,11 +536,27 @@ describe("member and invitation lists are paged on the server", () => {
 
   it("pages invitations newest first and validates the cursor", async () => {
     as(U.aOwner, ORG_A)
-    for (const n of [1, 2, 3]) await db.insert(s.organisationInvitations).values({ organisationId: ORG_A, email: `paged-${n}@example.com`, role: "viewer", tokenHash: `paged-hash-${n}`, invitedByUserId: U.aOwner, expiresAt: new Date(Date.now() + 1e9) }).onConflictDoNothing()
-    const first = (await (await listInvitations(json("/api/organisations/current/invitations?limit=2", "GET"))).json()) as { invitations: { id: string }[]; nextCursor: string | null }
+    for (const n of [1, 2, 3])
+      await db
+        .insert(s.organisationInvitations)
+        .values({
+          organisationId: ORG_A,
+          email: `paged-${n}@example.com`,
+          role: "viewer",
+          tokenHash: `paged-hash-${n}`,
+          invitedByUserId: U.aOwner,
+          expiresAt: new Date(Date.now() + 1e9),
+        })
+        .onConflictDoNothing()
+    const first = (await (await listInvitations(json("/api/organisations/current/invitations?limit=2", "GET"))).json()) as {
+      invitations: { id: string }[]
+      nextCursor: string | null
+    }
     expect(first.invitations).toHaveLength(2)
     expect(first.nextCursor).toBeTruthy()
-    const second = (await (await listInvitations(json(`/api/organisations/current/invitations?limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`, "GET"))).json()) as { invitations: { id: string }[] }
+    const second = (await (
+      await listInvitations(json(`/api/organisations/current/invitations?limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`, "GET"))
+    ).json()) as { invitations: { id: string }[] }
     const ids = [...first.invitations, ...second.invitations].map((i) => i.id)
     expect(new Set(ids).size).toBe(ids.length)
     const bogus = Buffer.from(JSON.stringify({ k: "drop table", id: "x" })).toString("base64url")

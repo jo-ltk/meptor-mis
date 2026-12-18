@@ -20,21 +20,33 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
   const webhook = webhookClient(1)
   const dbWebhook = drizzle(webhook, { schema })
 
-  let orgAId = ""; let orgBId = ""; let planId = ""; let subAId = ""; let subBId = ""
-  let provSubA = ""; let provSubB = ""
+  let orgAId = ""
+  let orgBId = ""
+  let planId = ""
+  let subAId = ""
+  let subBId = ""
+  let provSubA = ""
+  let provSubB = ""
 
   beforeAll(async () => {
     await ensureWebhookVerified()
     provSubA = `sub_a04_a_${Date.now()}`
     provSubB = `sub_a04_b_${Date.now()}`
-    const [plan] = await owner`INSERT INTO subscription_plans (code, name, interval, currency, price_minor, status) VALUES (${`a04_${Date.now()}`}, 'A04', 'monthly', 'INR', 10000, 'active') RETURNING id`
+    const [plan] =
+      await owner`INSERT INTO subscription_plans (code, name, interval, currency, price_minor, status) VALUES (${`a04_${Date.now()}`}, 'A04', 'monthly', 'INR', 10000, 'active') RETURNING id`
     planId = plan.id
-    const [orgA] = await owner`INSERT INTO organisations (name, slug, status) VALUES ('A04 A', ${`a04-a-${Date.now()}`}, 'active') RETURNING id`
-    const [orgB] = await owner`INSERT INTO organisations (name, slug, status) VALUES ('A04 B', ${`a04-b-${Date.now()}`}, 'active') RETURNING id`
-    orgAId = orgA.id; orgBId = orgB.id
-    const [sA] = await owner`INSERT INTO organisation_subscriptions (organisation_id, plan_id, status, provider_subscription_id) VALUES (${orgAId}, ${planId}, 'active', ${provSubA}) RETURNING id`
-    const [sB] = await owner`INSERT INTO organisation_subscriptions (organisation_id, plan_id, status, provider_subscription_id) VALUES (${orgBId}, ${planId}, 'active', ${provSubB}) RETURNING id`
-    subAId = sA.id; subBId = sB.id
+    const [orgA] =
+      await owner`INSERT INTO organisations (name, slug, status) VALUES ('A04 A', ${`a04-a-${Date.now()}`}, 'active') RETURNING id`
+    const [orgB] =
+      await owner`INSERT INTO organisations (name, slug, status) VALUES ('A04 B', ${`a04-b-${Date.now()}`}, 'active') RETURNING id`
+    orgAId = orgA.id
+    orgBId = orgB.id
+    const [sA] =
+      await owner`INSERT INTO organisation_subscriptions (organisation_id, plan_id, status, provider_subscription_id) VALUES (${orgAId}, ${planId}, 'active', ${provSubA}) RETURNING id`
+    const [sB] =
+      await owner`INSERT INTO organisation_subscriptions (organisation_id, plan_id, status, provider_subscription_id) VALUES (${orgBId}, ${planId}, 'active', ${provSubB}) RETURNING id`
+    subAId = sA.id
+    subBId = sB.id
   })
 
   afterAll(async () => {
@@ -45,7 +57,9 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
     await owner`DELETE FROM organisation_subscriptions WHERE id IN (${subAId}, ${subBId})`
     await owner`DELETE FROM subscription_plans WHERE id = ${planId}`
     await owner`DELETE FROM organisations WHERE id IN (${orgAId}, ${orgBId})`
-    await owner.end(); await app.end(); await webhook.end()
+    await owner.end()
+    await app.end()
+    await webhook.end()
   })
 
   it("webhook role is not superuser and does not bypass RLS", async () => {
@@ -98,14 +112,34 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
     const providerInvoiceId = `inv_a04_${Date.now()}`
     await owner`INSERT INTO billing_invoices (organisation_id, subscription_id, provider_invoice_id, invoice_number, status, subtotal_minor, tax_minor, total_minor, currency, period_start, period_end, due_date)
       VALUES (${orgAId}, ${subAId}, ${providerInvoiceId}, ${`INV-A04-${Date.now()}`}, 'open', 10000, 0, 10000, 'INR', now(), now(), now())`
-    await expect(handlePaymentCaptured(dbWebhook as unknown as Db, { id: `pay_a04_bad_${Date.now()}`, subscription_id: provSubA, invoice_id: providerInvoiceId, amount: 999, currency: 'INR' })).rejects.toThrow(/Amount mismatch/)
+    await expect(
+      handlePaymentCaptured(dbWebhook as unknown as Db, {
+        id: `pay_a04_bad_${Date.now()}`,
+        subscription_id: provSubA,
+        invoice_id: providerInvoiceId,
+        amount: 999,
+        currency: "INR",
+      }),
+    ).rejects.toThrow(/Amount mismatch/)
     const payId = `pay_a04_ok_${Date.now()}`
-    await handlePaymentCaptured(dbWebhook as unknown as Db, { id: payId, subscription_id: provSubA, invoice_id: providerInvoiceId, amount: 10000, currency: 'INR' })
-    await handlePaymentCaptured(dbWebhook as unknown as Db, { id: payId, subscription_id: provSubA, invoice_id: providerInvoiceId, amount: 10000, currency: 'INR' }) // idempotent
+    await handlePaymentCaptured(dbWebhook as unknown as Db, {
+      id: payId,
+      subscription_id: provSubA,
+      invoice_id: providerInvoiceId,
+      amount: 10000,
+      currency: "INR",
+    })
+    await handlePaymentCaptured(dbWebhook as unknown as Db, {
+      id: payId,
+      subscription_id: provSubA,
+      invoice_id: providerInvoiceId,
+      amount: 10000,
+      currency: "INR",
+    }) // idempotent
     const pays = await owner`SELECT id FROM billing_payments WHERE provider='razorpay' AND provider_payment_id=${payId}`
     expect(pays).toHaveLength(1)
     const [inv] = await owner`SELECT status, organisation_id FROM billing_invoices WHERE provider_invoice_id=${providerInvoiceId}`
-    expect(inv.status).toBe('paid')
+    expect(inv.status).toBe("paid")
     expect(inv.organisation_id).toBe(orgAId)
   })
 
@@ -116,7 +150,8 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
     const payload = { event: "subscription.activated", payload: { subscription: { entity: { id: provSubA } } } }
     const res = await processRazorpayWebhookEvent({ db: dbWebhook, eventId, payload })
     expect(res.status).toBe("processed")
-    const [row] = await owner`SELECT status, error_message FROM billing_webhook_events WHERE provider='razorpay' AND provider_event_id=${eventId}`
+    const [row] =
+      await owner`SELECT status, error_message FROM billing_webhook_events WHERE provider='razorpay' AND provider_event_id=${eventId}`
     expect(row.status).toBe("processed")
     expect(row.error_message).toBeNull()
   })
@@ -127,7 +162,10 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
     const eventId = `evt_a04_stale_${Date.now()}`
     const staleStart = Math.floor(Date.now() / 1000) - 86400 * 30
     const staleEnd = Math.floor(Date.now() / 1000) - 86400 * 20
-    const payload = { event: "subscription.activated", payload: { subscription: { entity: { id: provSubB, current_start: staleStart, current_end: staleEnd } } } }
+    const payload = {
+      event: "subscription.activated",
+      payload: { subscription: { entity: { id: provSubB, current_start: staleStart, current_end: staleEnd } } },
+    }
     const res = await processRazorpayWebhookEvent({ db: dbWebhook, eventId, payload })
     expect(res.status).toBe("processed")
     const [b] = await owner`SELECT status FROM organisation_subscriptions WHERE id=${subBId}`
@@ -147,4 +185,3 @@ describe("A-04 Razorpay webhook DB security (real PostgreSQL, meptor_webhook rol
     await expect(app`SELECT public.app_webhook_claim_event('razorpay','evt_nope','x','{}'::jsonb)`).rejects.toThrow()
   })
 })
-
