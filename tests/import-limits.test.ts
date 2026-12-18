@@ -2,7 +2,8 @@
  * Import safety: an .xlsx is checked for its unpacked size (ZIP central directory) before ExcelJS reads it, so a small
  * "zip bomb" cannot exhaust memory. Ordinary workbooks still parse. IMPORT_BENCH=1 prints parse time and heap at several sizes.
  */
-import { deflateRawSync } from "node:zlib"
+// Native CRC-32: a JS loop over the 200 MB entry took ~45 s and timed out under coverage.
+import { crc32, deflateRawSync } from "node:zlib"
 import ExcelJS from "exceljs"
 import { describe, expect, it } from "vitest"
 import { checkXlsxUnpackedSize, FileRejectedError, parseCsv, parseXlsx, XLSX_MAX_UNPACKED_BYTES } from "@/lib/imports/parse"
@@ -13,16 +14,6 @@ async function workbook(rows: number, cols = 6) {
   ws.addRow(Array.from({ length: cols }, (_, i) => `Column ${i}`))
   for (let r = 0; r < rows; r++) ws.addRow(Array.from({ length: cols }, (_, i) => (i === 0 ? `L${r}` : `value ${r}-${i}`)))
   return new Uint8Array(await wb.xlsx.writeBuffer())
-}
-
-/** CRC-32 (IEEE) for the hand-built archive below. */
-function crc32(data: Uint8Array) {
-  let c = ~0
-  for (const b of data) {
-    c ^= b
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
-  }
-  return ~c >>> 0
 }
 
 /** A real, well-formed ZIP with one deflated entry: a tiny file that unpacks to `size` bytes of zeros. */
