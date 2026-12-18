@@ -9,6 +9,7 @@ import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { CandidateForm } from "./candidate-form"
 
 export const metadata = { title: "Add candidate" }
@@ -31,7 +32,10 @@ async function NewCandidateContent() {
   const user = await requirePage("imports:manage")
   await requireModulePage("recruitment")
   await requirePartPage("candidates")
-  const config = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb()))
+  const [config, cvAutofill] = await Promise.all([
+    withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb())),
+    cvAutofillAvailability(user),
+  ])
   const stages = config.stageRows
     .filter((stage) => stage.leadType === "candidate" && stage.isActive)
     .map((stage) => ({ value: String(stage.id), label: stage.label }))
@@ -50,7 +54,7 @@ async function NewCandidateContent() {
           </Button>
         }
       />
-      <CandidateForm sources={sources} stages={stages} today={today("Asia/Kolkata")} />
+      <CandidateForm sources={sources} stages={stages} today={today("Asia/Kolkata")} cvAutofill={cvAutofill} />
     </PageContainer>
   )
 }

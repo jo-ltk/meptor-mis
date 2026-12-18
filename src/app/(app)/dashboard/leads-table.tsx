@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { OverdueBadge, overdueStrip } from "@/components/sdk/overdue-badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Button } from "@/components/ui/button"
+import { CvAutofill, type CvAutofillAvailability } from "@/components/candidates/cv-autofill"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
 import { BriefcaseIcon, ContactIcon, MailIcon, PhoneIcon, UserIcon, XIcon } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -81,12 +82,15 @@ export function LeadsTable({
   focusLeadId,
   canEdit = false,
   canArchive = false,
+  cvAutofill,
 }: {
   data: LeadRow[]
   type: LeadType
   focusLeadId?: string
   canEdit?: boolean
   canArchive?: boolean
+  /** Candidates only: whether "Auto-fill from CV" is offered in the edit form (undefined hides it). */
+  cvAutofill?: CvAutofillAvailability
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -403,6 +407,7 @@ export function LeadsTable({
                       <input type="hidden" name="id" value={detail.lead.id} />
                       <input type="hidden" name="leadType" value={detail.lead.leadType} />
                       <input type="hidden" name="version" value={detail.lead.version} />
+                      {type === "candidate" && cvAutofill && <CvAutofill availability={cvAutofill} className="sm:col-span-2" />}
                       <FormSection
                         icon={UserIcon}
                         title="Record"

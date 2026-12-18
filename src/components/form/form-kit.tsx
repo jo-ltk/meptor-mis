@@ -100,8 +100,32 @@ function createValueStore(): ValueStore {
 
 const NO_VALUES: FormValues = {}
 
+/**
+ * Values pushed into the form from outside its fields (for example "Auto-fill from CV"). Each fill is a new object, so a
+ * field applies it once: the same mechanism as a controlled `value`, without wiring every field.
+ */
+type Fill = { values: FormValues }
+type FillStore = { get: () => Fill; set: (values: FormValues) => void; subscribe: (listener: () => void) => () => void }
+
+function createFillStore(): FillStore {
+  let fill: Fill = { values: {} }
+  const listeners = new Set<() => void>()
+  return {
+    get: () => fill,
+    set: (values) => {
+      fill = { values }
+      listeners.forEach((l) => l())
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+
 type FormCtx = {
   store: ValueStore
+  fill: FillStore
   setValue: (name: string, value: string) => void
   register: (name: string, check: () => string | null) => () => void
   submitted: boolean
@@ -126,6 +150,11 @@ function useFormCtx() {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error("Form fields must be inside <ValidatedForm>.")
   return ctx
+}
+
+/** Set several fields at once from outside them (each field shows the value and validates it as if typed). */
+export function useFormFill() {
+  return useFormCtx().fill.set
 }
 
 export function useFormValues() {
@@ -157,6 +186,7 @@ export function ValidatedForm({
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
   const [store] = useState(createValueStore)
+  const [fill] = useState(createFillStore)
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
@@ -227,8 +257,8 @@ export function ValidatedForm({
   }
 
   const ctx = useMemo<FormCtx>(
-    () => ({ store, setValue, register, submitted, pending, serverErrors, clearServerError }),
-    [store, setValue, register, submitted, pending, serverErrors, clearServerError],
+    () => ({ store, fill, setValue, register, submitted, pending, serverErrors, clearServerError }),
+    [store, fill, setValue, register, submitted, pending, serverErrors, clearServerError],
   )
 
   return (
@@ -287,6 +317,23 @@ function useValidatedField(
   useEffect(() => {
     if (sync !== undefined) setValue(name, sync)
   }, [sync, name, setValue])
+  // A fill from outside the field (useFormFill): applied once per fill, only to the fields it names.
+  const fill = useSyncExternalStore(form.fill.subscribe, form.fill.get, form.fill.get)
+  const [fillSeen, setFillSeen] = useState(fill)
+  if (fill !== fillSeen) {
+    setFillSeen(fill)
+    const v = fill.values[name]
+    if (v !== undefined) {
+      setLocal(v)
+      setDirty(true)
+    }
+  }
+  useEffect(() => {
+    const v = fill.values[name]
+    if (v === undefined) return
+    setValue(name, v)
+    clearServerError(name)
+  }, [fill, name, setValue, clearServerError])
   // Re-renders when this field's own message changes, including one caused by another field (a date that must not be
   // before the enquiry date), but not on every keystroke elsewhere in the form.
   const error = useSyncExternalStore(

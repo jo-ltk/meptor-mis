@@ -28,11 +28,22 @@ import {
 } from "@/components/form/form-kit"
 import { dateInputName, LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
+import { CvAutofill, type CvAutofillAvailability } from "@/components/candidates/cv-autofill"
 import { createCandidateAction } from "../../candidate-actions"
 
 const formatDate = (iso: string) => iso.split("-").reverse().join("/")
 
-export function CandidateForm({ sources, stages, today }: { sources: Option[]; stages: Option[]; today: string }) {
+export function CandidateForm({
+  sources,
+  stages,
+  today,
+  cvAutofill,
+}: {
+  sources: Option[]
+  stages: Option[]
+  today: string
+  cvAutofill: CvAutofillAvailability
+}) {
   const milestone =
     (label: string): Validator =>
     (v, values) => {
@@ -49,6 +60,7 @@ export function CandidateForm({ sources, stages, today }: { sources: Option[]; s
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
     >
       <div className="grid min-w-0 gap-4">
+        <CvAutofill availability={cvAutofill} />
         <FormSection icon={UserIcon} title="Candidate" description="Who they are and how they reached you.">
           <TextField
             name="name"

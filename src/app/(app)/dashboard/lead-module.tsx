@@ -29,6 +29,7 @@ import { LeadModuleCharts } from "./lead-module-charts"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { LeadsTable, type LeadRow } from "./leads-table"
+import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 
 const LEAD_PAGE_SIZE = 100
 
@@ -82,6 +83,8 @@ export async function LeadModule({
   }
   // Only this lead type's leads and history; no income, payments or targets (nothing on this page uses money).
   const ctx = await reportContext(searchParams, { platform, leadTypes: [type], money: false })
+  // CV auto-fill in the candidate edit popup: only for people who may add candidates (the extract endpoint checks again).
+  const cvAutofill = type === "candidate" && ctx.canImport ? await cvAutofillAvailability(ctx.user) : undefined
   const m = ctx.engine
   const r = ctx.range
   const meta = META[type]
@@ -397,6 +400,7 @@ export async function LeadModule({
                 focusLeadId={first(ctx.sp.lead)}
                 canEdit={ctx.canImport}
                 canArchive={ctx.canArchive}
+                cvAutofill={cvAutofill}
               />
               <BdCursorPager
                 total={leadPage.total}
