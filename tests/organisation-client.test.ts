@@ -22,17 +22,21 @@ const overview = {
 function renderPaymentsTab(role: "admin" | "viewer") {
   // The dashboard layout provides the query cache (billing data); the payments tab must still make no request.
   return renderToStaticMarkup(
-    createElement(QueryClientProvider, { client: makeQueryClient() }, createElement(OrganisationClient, {
-      overview,
-      role,
-      userName: "Example User",
-      canManageMembers: role === "admin",
-      canManageInvitations: role === "admin",
-      isPlatformAdmin: false,
-      membersPage: null,
-      invitationsPage: null,
-      initialTab: "payments",
-    })),
+    createElement(
+      QueryClientProvider,
+      { client: makeQueryClient() },
+      createElement(OrganisationClient, {
+        overview,
+        role,
+        userName: "Example User",
+        canManageMembers: role === "admin",
+        canManageInvitations: role === "admin",
+        isPlatformAdmin: false,
+        membersPage: null,
+        invitationsPage: null,
+        initialTab: "payments",
+      }),
+    ),
   )
 }
 

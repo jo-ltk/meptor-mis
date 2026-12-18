@@ -4,7 +4,15 @@ import { count, eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 const { auth, ctx } = vi.hoisted(() => ({
-  auth: { signedOut: false, user: { id: "mod-admin", name: "Admin", email: "mod-admin@example.com", role: "admin" } as { id: string; name: string; email: string; role: string } },
+  auth: {
+    signedOut: false,
+    user: { id: "mod-admin", name: "Admin", email: "mod-admin@example.com", role: "admin" } as {
+      id: string
+      name: string
+      email: string
+      role: string
+    },
+  },
   ctx: { orgId: "00000000-0000-0000-0000-000000000001" as string | null },
 }))
 
@@ -24,29 +32,36 @@ vi.mock("@/lib/audit", () => ({ audit: async () => {} }))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/auth", () => ({
   getAuth: () => ({
-    api: { getSession: async () => (auth.signedOut ? null : { user: { ...auth.user, banned: false }, session: { id: "s1", activeOrganisationId: ctx.orgId, impersonatedBy: null } }) },
+    api: {
+      getSession: async () =>
+        auth.signedOut
+          ? null
+          : { user: { ...auth.user, banned: false }, session: { id: "s1", activeOrganisationId: ctx.orgId, impersonatedBy: null } },
+    },
   }),
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
   return {
-  requireCurrentOrgId: () => {
-    if (!ctx.orgId) throw new Error("No active organisation context")
-    return ctx.orgId
-  },
-  getCurrentOrgId: () => ctx.orgId,
-  hasVerifiedContext: () => false,
-  getUserDb: () => db(),
-  withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()),
+    requireCurrentOrgId: () => {
+      if (!ctx.orgId) throw new Error("No active organisation context")
+      return ctx.orgId
+    },
+    getCurrentOrgId: () => ctx.orgId,
+    hasVerifiedContext: () => false,
+    getUserDb: () => db(),
+    withUserContext: async (_u: string, _o: string, fn: (tx: unknown) => Promise<unknown>) => fn(db()),
   }
 })
 vi.mock("@/lib/organisation-context", async () => {
-  const resolve = async () => (ctx.orgId ? { organisationId: ctx.orgId, slug: "x", name: "Org", role: auth.user.role, isDefault: true } : null)
+  const resolve = async () =>
+    ctx.orgId ? { organisationId: ctx.orgId, slug: "x", name: "Org", role: auth.user.role, isDefault: true } : null
   return {
     resolveActiveOrganisation: resolve,
     resolveActiveOrganisationForRender: resolve,
     resolveActiveOrganisationMemo: resolve,
-    withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) => fn((await import("@/db")).getDb()),
+    withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+      fn((await import("@/db")).getDb()),
   }
 })
 
@@ -61,7 +76,15 @@ import { createCompany, listCompanies } from "@/lib/business-development/service
 import { enabledModulesFor, isModuleEnabledFor } from "@/lib/modules/access"
 import { DEFAULT_MODULES } from "@/lib/modules/config"
 import { readModules, resetModules } from "@/lib/modules/service"
-import { ModuleDisabledError, PermissionError, requireLeadTypeModule, requireModule, requireModulePage, requirePage, requirePermission } from "@/lib/session"
+import {
+  ModuleDisabledError,
+  PermissionError,
+  requireLeadTypeModule,
+  requireModule,
+  requireModulePage,
+  requirePage,
+  requirePermission,
+} from "@/lib/session"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 const ORG_B = "00000000-0000-0000-0000-0000000000b2"
@@ -121,7 +144,13 @@ describe("module configuration persistence", () => {
   it("rejects invalid submissions and leaves the saved choice untouched", async () => {
     await save({ recruitment: false })
     const before = await readModules(db, TEST_ORG_ID)
-    for (const bad of [{ enabled: { recruitment: true } }, { enabled: { ...ALL_ON.enabled, payroll: true } }, { enabled: { ...ALL_ON.enabled, recruitment: "no" } }, null, "x"]) {
+    for (const bad of [
+      { enabled: { recruitment: true } },
+      { enabled: { ...ALL_ON.enabled, payroll: true } },
+      { enabled: { ...ALL_ON.enabled, recruitment: "no" } },
+      null,
+      "x",
+    ]) {
       expect((await saveModulesAction(bad)).ok).toBe(false)
     }
     expect(await readModules(db, TEST_ORG_ID)).toEqual(before)
@@ -171,7 +200,11 @@ describe("organisation isolation", () => {
 
   it("gives a user with no organisation the defaults, and no tenant data comes with them", async () => {
     asOrg(null)
-    expect(await enabledModulesFor({ id: "nobody", activeOrganisationId: null })).toEqual(["recruitment", "hr-services", "business-development"])
+    expect(await enabledModulesFor({ id: "nobody", activeOrganisationId: null })).toEqual([
+      "recruitment",
+      "hr-services",
+      "business-development",
+    ])
   })
 })
 
@@ -189,7 +222,8 @@ describe("server-side enforcement", () => {
 
   it("does not disturb shared permissions or other organisations", async () => {
     await save({ "business-development": false, recruitment: false, "hr-services": false })
-    for (const p of ["reports:view", "reports:export", "imports:manage", "settings:manage", "users:manage"] as const) await expect(requirePermission(p), p).resolves.toBeTruthy()
+    for (const p of ["reports:view", "reports:export", "imports:manage", "settings:manage", "users:manage"] as const)
+      await expect(requirePermission(p), p).resolves.toBeTruthy()
     asOrg(ORG_B)
     await expect(requirePermission("bd:view")).resolves.toBeTruthy()
     await expect(requireModule("recruitment")).resolves.toBeUndefined()
@@ -250,14 +284,20 @@ describe("server-side enforcement", () => {
     await save({ "business-development": false })
     await expect(createCompany({ name: "Blocked Ltd" })).rejects.toBeInstanceOf(ModuleDisabledError)
     await expect(listCompanies()).rejects.toBeInstanceOf(ModuleDisabledError)
-    const post = await createCompanyRoute(new Request("http://x/api/business-development/companies", { method: "POST", body: JSON.stringify({ name: "Blocked Ltd" }) }))
+    const post = await createCompanyRoute(
+      new Request("http://x/api/business-development/companies", { method: "POST", body: JSON.stringify({ name: "Blocked Ltd" }) }),
+    )
     expect(post.status).toBe(403)
     expect(await post.json()).toMatchObject({ error: expect.stringMatching(/turned off/) })
-    const pdf = await invoicePdfRoute(new Request("http://x/api/business-development/invoices/x/pdf"), { params: Promise.resolve({ id: "00000000-0000-0000-0000-0000000000aa" }) })
+    const pdf = await invoicePdfRoute(new Request("http://x/api/business-development/invoices/x/pdf"), {
+      params: Promise.resolve({ id: "00000000-0000-0000-0000-0000000000aa" }),
+    })
     expect(pdf.status).toBe(403)
     // On: the same route moves on to its own checks (this invoice does not exist, so it answers with its own client error).
     await save({})
-    const again = await invoicePdfRoute(new Request("http://x/api/business-development/invoices/x/pdf"), { params: Promise.resolve({ id: "00000000-0000-0000-0000-0000000000aa" }) })
+    const again = await invoicePdfRoute(new Request("http://x/api/business-development/invoices/x/pdf"), {
+      params: Promise.resolve({ id: "00000000-0000-0000-0000-0000000000aa" }),
+    })
     expect(again.status).not.toBe(403)
     expect(again.status).toBeLessThan(500)
   })
@@ -265,8 +305,14 @@ describe("server-side enforcement", () => {
   it("protects recruitment server actions by the lead's own module", async () => {
     const [stage] = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "hr_service")).limit(1)
     const [cStage] = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "candidate")).limit(1)
-    const [hr] = await db.insert(s.leads).values({ organisationId: TEST_ORG_ID, leadType: "hr_service", name: "HR lead", enquiryDate: "2026-11-03", stageId: stage.id }).returning({ id: s.leads.id })
-    const [cand] = await db.insert(s.leads).values({ organisationId: TEST_ORG_ID, leadType: "candidate", name: "Candidate lead", enquiryDate: "2026-11-03", stageId: cStage.id }).returning({ id: s.leads.id })
+    const [hr] = await db
+      .insert(s.leads)
+      .values({ organisationId: TEST_ORG_ID, leadType: "hr_service", name: "HR lead", enquiryDate: "2026-11-03", stageId: stage.id })
+      .returning({ id: s.leads.id })
+    const [cand] = await db
+      .insert(s.leads)
+      .values({ organisationId: TEST_ORG_ID, leadType: "candidate", name: "Candidate lead", enquiryDate: "2026-11-03", stageId: cStage.id })
+      .returning({ id: s.leads.id })
     expect((await getLeadDetail(hr.id)).ok).toBe(true)
     await save({ "hr-services": false })
     const blocked = await getLeadDetail(hr.id)
@@ -279,7 +325,9 @@ describe("data preservation", () => {
   it("disabling and re-enabling a module changes no record", async () => {
     const created = await createCompany({ name: "Preserved Industries Ltd", email: "keep@example.com" })
     const [stage] = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "candidate")).limit(1)
-    await db.insert(s.leads).values({ organisationId: TEST_ORG_ID, leadType: "candidate", name: "Kept candidate", enquiryDate: "2026-11-04", stageId: stage.id })
+    await db
+      .insert(s.leads)
+      .values({ organisationId: TEST_ORG_ID, leadType: "candidate", name: "Kept candidate", enquiryDate: "2026-11-04", stageId: stage.id })
 
     const snapshot = async () => ({
       companies: await db.select().from(s.bdCompanies).orderBy(s.bdCompanies.id),

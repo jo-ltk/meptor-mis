@@ -5,11 +5,7 @@ import * as schema from "@/db/schema"
 import { ownerClient, appClient, appUrl } from "./env"
 
 let withUserContext: typeof import("@/db/rls").withUserContext
-import {
-  processRazorpayWebhookEvent,
-  handlePaymentCaptured,
-  handlePaymentFailed,
-} from "@/lib/billing/webhook-processor"
+import { processRazorpayWebhookEvent, handlePaymentCaptured, handlePaymentFailed } from "@/lib/billing/webhook-processor"
 
 describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real PostgreSQL)", () => {
   const owner = ownerClient(1)
@@ -36,9 +32,7 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
 
   beforeAll(async () => {
     process.env.DATABASE_URL = appUrl
-    const keyHex =
-      process.env.DATABASE_IDENTITY_HMAC_KEY ??
-      "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
+    const keyHex = process.env.DATABASE_IDENTITY_HMAC_KEY ?? "79c6625a68e0230944f4e2d95eed936a7579091d66ee67cb66923e398baf09c1"
     process.env.DATABASE_IDENTITY_HMAC_KEY = keyHex
     const rls = await import("@/db/rls")
     withUserContext = rls.withUserContext
@@ -237,13 +231,34 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
 
   it("Org A sees only Org A records and cannot read Org B records", async () => {
     await withUserContext(testUserId, orgAId, async (tx) => {
-      const subs = await tx.select({ id: schema.organisationSubscriptions.id }).from(schema.organisationSubscriptions).where(inArray(schema.organisationSubscriptions.id, [subAId, subBId]))
-      const items = await tx.select({ id: schema.subscriptionItems.id }).from(schema.subscriptionItems).where(inArray(schema.subscriptionItems.id, [itemAId, itemBId]))
-      const custs = await tx.select({ id: schema.billingCustomers.id }).from(schema.billingCustomers).where(inArray(schema.billingCustomers.id, [custAId, custBId]))
-      const invs = await tx.select({ id: schema.billingInvoices.id }).from(schema.billingInvoices).where(inArray(schema.billingInvoices.id, [invAId, invBId]))
-      const pays = await tx.select({ id: schema.billingPayments.id }).from(schema.billingPayments).where(inArray(schema.billingPayments.id, [payAId, payBId]))
-      const ents = await tx.select({ id: schema.organisationEntitlements.id }).from(schema.organisationEntitlements).where(inArray(schema.organisationEntitlements.id, [entAId, entBId]))
-      const usages = await tx.select({ id: schema.usageRecords.id }).from(schema.usageRecords).where(inArray(schema.usageRecords.id, [usageAId, usageBId]))
+      const subs = await tx
+        .select({ id: schema.organisationSubscriptions.id })
+        .from(schema.organisationSubscriptions)
+        .where(inArray(schema.organisationSubscriptions.id, [subAId, subBId]))
+      const items = await tx
+        .select({ id: schema.subscriptionItems.id })
+        .from(schema.subscriptionItems)
+        .where(inArray(schema.subscriptionItems.id, [itemAId, itemBId]))
+      const custs = await tx
+        .select({ id: schema.billingCustomers.id })
+        .from(schema.billingCustomers)
+        .where(inArray(schema.billingCustomers.id, [custAId, custBId]))
+      const invs = await tx
+        .select({ id: schema.billingInvoices.id })
+        .from(schema.billingInvoices)
+        .where(inArray(schema.billingInvoices.id, [invAId, invBId]))
+      const pays = await tx
+        .select({ id: schema.billingPayments.id })
+        .from(schema.billingPayments)
+        .where(inArray(schema.billingPayments.id, [payAId, payBId]))
+      const ents = await tx
+        .select({ id: schema.organisationEntitlements.id })
+        .from(schema.organisationEntitlements)
+        .where(inArray(schema.organisationEntitlements.id, [entAId, entBId]))
+      const usages = await tx
+        .select({ id: schema.usageRecords.id })
+        .from(schema.usageRecords)
+        .where(inArray(schema.usageRecords.id, [usageAId, usageBId]))
 
       expect(subs.map((r) => r.id)).toEqual([subAId])
       expect(items.map((r) => r.id)).toEqual([itemAId])
@@ -257,8 +272,14 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
 
   it("switching organisation context changes database visibility to Org B", async () => {
     await withUserContext(testUserId, orgBId, async (tx) => {
-      const subs = await tx.select({ id: schema.organisationSubscriptions.id }).from(schema.organisationSubscriptions).where(inArray(schema.organisationSubscriptions.id, [subAId, subBId]))
-      const invs = await tx.select({ id: schema.billingInvoices.id }).from(schema.billingInvoices).where(inArray(schema.billingInvoices.id, [invAId, invBId]))
+      const subs = await tx
+        .select({ id: schema.organisationSubscriptions.id })
+        .from(schema.organisationSubscriptions)
+        .where(inArray(schema.organisationSubscriptions.id, [subAId, subBId]))
+      const invs = await tx
+        .select({ id: schema.billingInvoices.id })
+        .from(schema.billingInvoices)
+        .where(inArray(schema.billingInvoices.id, [invAId, invBId]))
       expect(subs.map((r) => r.id)).toEqual([subBId])
       expect(invs.map((r) => r.id)).toEqual([invBId])
     })
@@ -293,9 +314,8 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
         payment: {
           entity: {
             id: `pay_conc_${Date.now()}`,
-            subscription_id: (
-              await owner`SELECT provider_subscription_id FROM organisation_subscriptions WHERE id = ${subAId}`
-            )[0].provider_subscription_id,
+            subscription_id: (await owner`SELECT provider_subscription_id FROM organisation_subscriptions WHERE id = ${subAId}`)[0]
+              .provider_subscription_id,
             amount: 199900,
             currency: "INR",
           },
@@ -334,7 +354,7 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
         invoice_id: provInvId,
         amount: 99900,
         currency: "INR",
-      })
+      }),
     ).rejects.toThrow("Amount mismatch")
 
     // Wrong currency -> rejected
@@ -345,7 +365,7 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
         invoice_id: provInvId,
         amount: 199900,
         currency: "USD",
-      })
+      }),
     ).rejects.toThrow("Currency mismatch")
 
     // Valid payment -> marks invoice paid
@@ -358,10 +378,7 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
       currency: "INR",
     })
 
-    const [invAfter] = await db
-      .select()
-      .from(schema.billingInvoices)
-      .where(eq(schema.billingInvoices.providerInvoiceId, provInvId))
+    const [invAfter] = await db.select().from(schema.billingInvoices).where(eq(schema.billingInvoices.providerInvoiceId, provInvId))
     expect(invAfter.status).toBe("paid")
 
     // Payment failed after successful capture -> does not overwrite paid invoice
@@ -374,10 +391,7 @@ describe("Phase 7 Billing PostgreSQL RLS & Webhook/Payment Integration (real Pos
       error_description: "Delayed failure",
     })
 
-    const [invAfterFail] = await db
-      .select()
-      .from(schema.billingInvoices)
-      .where(eq(schema.billingInvoices.providerInvoiceId, provInvId))
+    const [invAfterFail] = await db.select().from(schema.billingInvoices).where(eq(schema.billingInvoices.providerInvoiceId, provInvId))
     expect(invAfterFail.status).toBe("paid")
   })
 })

@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // session's headers() read rejects after the prerender ends ("[api] unhandled error ... headers() rejects" in the build log).
 const calls: string[] = []
 vi.mock("server-only", () => ({}))
-vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), connection: async () => void calls.push("connection") }))
+vi.mock("next/server", async (orig) => ({
+  ...(await orig<typeof import("next/server")>()),
+  connection: async () => void calls.push("connection"),
+}))
 vi.mock("@/lib/session", () => ({
   SessionEndedError: class SessionEndedError extends Error {
     name = "SessionEndedError"
@@ -14,7 +17,9 @@ vi.mock("@/lib/session", () => ({
     return null
   },
 }))
-vi.mock("@/lib/api", () => ({ apiError: (e: Error) => Response.json({ error: e.name }, { status: e.name === "SessionEndedError" ? 401 : 500 }) }))
+vi.mock("@/lib/api", () => ({
+  apiError: (e: Error) => Response.json({ error: e.name }, { status: e.name === "SessionEndedError" ? 401 : 500 }),
+}))
 vi.mock("@/lib/notifications/service", () => ({ notificationsFor: async () => [] }))
 
 describe("GET /api/notifications", () => {

@@ -98,8 +98,16 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
       }
 
       const enquiryStatuses = [
-        "Interested", "Interested", "New", "Follow-up Required", "Interested", "Quoted", "Work Confirmed",
-        "Not Interested", "Closed - No Response", "New",
+        "Interested",
+        "Interested",
+        "New",
+        "Follow-up Required",
+        "Interested",
+        "Quoted",
+        "Work Confirmed",
+        "Not Interested",
+        "Closed - No Response",
+        "New",
       ]
       const enquiryIds: string[] = []
       for (let i = 0; i < TABLE_COUNTS.enquiries; i++) {
@@ -128,7 +136,7 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           `
           await tx`
             insert into bd_followup_tasks (organisation_id, id, enquiry_id, scheduled_date, next_action, status, created_by)
-            values (${QA_ORG_ID}, ${rowId(runId, "follow-up-task", i)}, ${id}, ${addDays(today, i % 14 + 1)}, ${`${tag}Review enquiry ${i + 1}`}, 'Pending', ${users.admin.id})
+            values (${QA_ORG_ID}, ${rowId(runId, "follow-up-task", i)}, ${id}, ${addDays(today, (i % 14) + 1)}, ${`${tag}Review enquiry ${i + 1}`}, 'Pending', ${users.admin.id})
             on conflict (id) do nothing
           `
         }
@@ -136,7 +144,16 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
 
       const quoteStatuses = [
         ...Array.from({ length: 20 }, () => "Accepted"),
-        "Draft", "Draft", "Sent", "Sent", "Rejected", "Rejected", "Expired", "Expired", "Draft", "Sent",
+        "Draft",
+        "Draft",
+        "Sent",
+        "Sent",
+        "Rejected",
+        "Rejected",
+        "Expired",
+        "Expired",
+        "Draft",
+        "Sent",
       ]
       const quoteIds: string[] = []
       const quoteAmounts: number[] = []
@@ -164,9 +181,14 @@ export async function seedBdQa50(runIdValue: string): Promise<{ runId: string; c
           values (${QA_ORG_ID}, ${rowId(runId, "quotation-item", i)}, ${id}, 1, ${`${tag}Service line ${i + 1}`}, 1000, ${subtotal}, ${discount}, ${taxRateBp}, ${subtotal}, ${tax}, ${total})
           on conflict (id) do nothing
         `
-        const history = status === "Accepted"
-          ? [{ from: null, to: "Draft" }, { from: "Draft", to: "Sent" }, { from: "Sent", to: "Accepted" }]
-          : [{ from: null, to: status }]
+        const history =
+          status === "Accepted"
+            ? [
+                { from: null, to: "Draft" },
+                { from: "Draft", to: "Sent" },
+                { from: "Sent", to: "Accepted" },
+              ]
+            : [{ from: null, to: status }]
         for (let h = 0; h < history.length; h++) {
           await tx`
             insert into bd_quotation_history (organisation_id, id, quotation_id, from_status, to_status, reason, actor_id)
@@ -319,7 +341,14 @@ export async function cleanupBdQa50(runIdValue: string) {
         if (result.count > 0) throw new Error(`Cannot remove QA run users while ${reference.relation} still references them.`)
       }
       await tx`delete from "user" where id = any(${qaUserIds})`
-      return { companies: TABLE_COUNTS.companies, enquiries: TABLE_COUNTS.enquiries, quotations: TABLE_COUNTS.quotations, workOrders: TABLE_COUNTS.workOrders, invoices: TABLE_COUNTS.invoices, payments: TABLE_COUNTS.payments }
+      return {
+        companies: TABLE_COUNTS.companies,
+        enquiries: TABLE_COUNTS.enquiries,
+        quotations: TABLE_COUNTS.quotations,
+        workOrders: TABLE_COUNTS.workOrders,
+        invoices: TABLE_COUNTS.invoices,
+        payments: TABLE_COUNTS.payments,
+      }
     })
   } finally {
     await owner.end()

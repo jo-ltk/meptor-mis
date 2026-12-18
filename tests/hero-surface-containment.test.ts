@@ -15,9 +15,13 @@ function files(dir: string): string[] {
 describe("hero-surface containment", () => {
   it("every hero-surface element contains its decorative glow", () => {
     const uses = files(path.join(process.cwd(), "src")).flatMap((f) =>
-      [...readFileSync(f, "utf8").matchAll(/["'`][^"'`]*\bhero-surface\b[^"'`]*["'`]/g)].map((m) => ({ f: path.relative(process.cwd(), f), cls: m[0] })),
+      [...readFileSync(f, "utf8").matchAll(/["'`][^"'`]*\bhero-surface\b[^"'`]*["'`]/g)].map((m) => ({
+        f: path.relative(process.cwd(), f),
+        cls: m[0],
+      })),
     )
     expect(uses.length).toBeGreaterThanOrEqual(3)
-    for (const u of uses) for (const c of ["relative", "isolate", "overflow-hidden"]) expect(u.cls.split(/[\s"'`]+/), `${u.f}: ${u.cls}`).toContain(c)
+    for (const u of uses)
+      for (const c of ["relative", "isolate", "overflow-hidden"]) expect(u.cls.split(/[\s"'`]+/), `${u.f}: ${u.cls}`).toContain(c)
   })
 })

@@ -54,7 +54,10 @@ describe("migration compatibility gate", () => {
       const behind = compareApplied(entries, [{ hash: entries[0].hash, created_at: 1 }])
       expect(behind.ok).toBe(false)
       expect(behind.missing).toEqual(["0001_b"])
-      const current = compareApplied(entries, entries.map((e) => ({ hash: e.hash, created_at: e.when })))
+      const current = compareApplied(
+        entries,
+        entries.map((e) => ({ hash: e.hash, created_at: e.when })),
+      )
       expect(current.ok).toBe(true)
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -99,11 +102,26 @@ describe("migration compatibility gate", () => {
   })
 
   it("fails when a required column is absent even if hashes match", () => {
-    const r = compareApplied([], [], [{ table: "organisations", column: null }, { table: "organisation_members", column: null }, { table: "session", column: "id" }])
+    const r = compareApplied(
+      [],
+      [],
+      [
+        { table: "organisations", column: null },
+        { table: "organisation_members", column: null },
+        { table: "session", column: "id" },
+      ],
+    )
     expect(r.ok).toBe(false)
     expect(r.schemaProblems).toContainEqual(expect.stringContaining("session.active_organisation_id"))
     // production catalog as observed on 2026-12-06: no organisation tables at all
-    const prodLike = compareApplied([], [], [{ table: "session", column: "id" }, { table: "leads", column: null }])
+    const prodLike = compareApplied(
+      [],
+      [],
+      [
+        { table: "session", column: "id" },
+        { table: "leads", column: null },
+      ],
+    )
     expect(prodLike.ok).toBe(false)
     expect(prodLike.schemaProblems.length).toBeGreaterThanOrEqual(3)
   })

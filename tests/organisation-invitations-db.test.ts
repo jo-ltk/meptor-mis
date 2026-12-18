@@ -22,7 +22,12 @@ const input = (email: string, over: Partial<Parameters<typeof createOrganisation
   ...over,
 })
 const pendingCount = async (email: string) =>
-  (await db.select().from(s.organisationInvitations).where(and(eq(s.organisationInvitations.email, email), eq(s.organisationInvitations.status, "pending")))).length
+  (
+    await db
+      .select()
+      .from(s.organisationInvitations)
+      .where(and(eq(s.organisationInvitations.email, email), eq(s.organisationInvitations.status, "pending")))
+  ).length
 
 beforeAll(async () => {
   client = new PGlite()
@@ -39,9 +44,23 @@ afterAll(async () => {
 
 describe("organisation invitations: database-level duplicate protection", () => {
   it("rejects a second pending invitation for the same e-mail (case-insensitive) at the database", async () => {
-    await db.insert(s.organisationInvitations).values({ organisationId: TEST_ORG_ID, email: "dup@example.com", role: "viewer", tokenHash: "t-a", invitedByUserId: ADMIN, expiresAt: new Date(Date.now() + 1e6) })
+    await db.insert(s.organisationInvitations).values({
+      organisationId: TEST_ORG_ID,
+      email: "dup@example.com",
+      role: "viewer",
+      tokenHash: "t-a",
+      invitedByUserId: ADMIN,
+      expiresAt: new Date(Date.now() + 1e6),
+    })
     await expect(
-      db.insert(s.organisationInvitations).values({ organisationId: TEST_ORG_ID, email: "DUP@example.com", role: "viewer", tokenHash: "t-b", invitedByUserId: ADMIN, expiresAt: new Date(Date.now() + 1e6) }),
+      db.insert(s.organisationInvitations).values({
+        organisationId: TEST_ORG_ID,
+        email: "DUP@example.com",
+        role: "viewer",
+        tokenHash: "t-b",
+        invitedByUserId: ADMIN,
+        expiresAt: new Date(Date.now() + 1e6),
+      }),
     ).rejects.toThrow()
   })
 
@@ -58,7 +77,10 @@ describe("organisation invitations: database-level duplicate protection", () => 
     await db.update(s.organisationInvitations).set({ status: "revoked" }).where(eq(s.organisationInvitations.email, "again@example.com"))
     expect("created" in (await createOrganisationInvitation(db, input("again@example.com")))).toBe(true)
     // An expired invitation is still "pending" in the table and must not block a fresh one.
-    await db.update(s.organisationInvitations).set({ expiresAt: new Date(Date.now() - 1000) }).where(and(eq(s.organisationInvitations.email, "again@example.com"), eq(s.organisationInvitations.status, "pending")))
+    await db
+      .update(s.organisationInvitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(and(eq(s.organisationInvitations.email, "again@example.com"), eq(s.organisationInvitations.status, "pending")))
     expect("created" in (await createOrganisationInvitation(db, input("again@example.com")))).toBe(true)
     expect(await pendingCount("again@example.com")).toBe(1)
   })
@@ -79,12 +101,18 @@ describe("organisation invitations: acceptance", () => {
     expect("created" in made).toBe(true)
     const run = async (userId: string) => {
       const res = await db.execute(sql`SELECT organisation_id, role FROM public.app_accept_invitation(${userId}, ${"accept-hash"})`)
-      return (Array.isArray(res) ? res : ((res as unknown as { rows: unknown[] }).rows ?? [])) as { organisation_id: string; role: string }[]
+      return (Array.isArray(res) ? res : ((res as unknown as { rows: unknown[] }).rows ?? [])) as {
+        organisation_id: string
+        role: string
+      }[]
     }
     expect(await run("inv_other")).toHaveLength(0) // wrong person
     const ok = await run("inv_new")
     expect(ok).toEqual([{ organisation_id: TEST_ORG_ID, role: "manager" }])
-    const [member] = await db.select().from(s.organisationMembers).where(and(eq(s.organisationMembers.userId, "inv_new"), eq(s.organisationMembers.organisationId, TEST_ORG_ID)))
+    const [member] = await db
+      .select()
+      .from(s.organisationMembers)
+      .where(and(eq(s.organisationMembers.userId, "inv_new"), eq(s.organisationMembers.organisationId, TEST_ORG_ID)))
     expect(member.role).toBe("manager")
     expect(await run("inv_new")).toHaveLength(0) // single use
   })

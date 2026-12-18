@@ -80,22 +80,113 @@ describe("Business Development notification feed", () => {
     await ensureDefaults(db)
     for (const u of users) await ensureTestUserWithOrg(db, u)
     const day = today("Asia/Kolkata")
-    const [companyA] = await db.insert(s.bdCompanies).values({ organisationId: TEST_ORG_ID, name: "Notif Company A", createdBy: users[0].id }).returning()
-    const [companyB] = await db.insert(s.bdCompanies).values({ organisationId: TEST_ORG_ID, name: "Notif Company B", createdBy: users[0].id }).returning()
-    const [enqA] = await db.insert(s.bdEnquiries).values({ organisationId: TEST_ORG_ID, companyId: companyA.id, enquiryDate: "2026-11-19", status: "Quoted", assigneeId: users[2].id, createdBy: users[0].id }).returning()
-    const [enqB] = await db.insert(s.bdEnquiries).values({ organisationId: TEST_ORG_ID, companyId: companyB.id, enquiryDate: "2026-11-19", status: "Quoted", assigneeId: users[3].id, createdBy: users[0].id }).returning()
-    const [quoteA] = await db.insert(s.bdQuotations).values({ organisationId: TEST_ORG_ID, quoteNumber: "NOTIF-QA", companyId: companyA.id, enquiryId: enqA.id, quoteDate: "2026-11-19", amountMinor: 100000, subtotalMinor: 100000, currency: "INR", status: "Accepted", createdBy: users[0].id }).returning()
-    await db.insert(s.bdQuotations).values({ organisationId: TEST_ORG_ID, quoteNumber: "NOTIF-QB", companyId: companyB.id, enquiryId: enqB.id, quoteDate: "2026-11-19", amountMinor: 50000, subtotalMinor: 50000, currency: "INR", status: "Rejected", createdBy: users[0].id })
+    const [companyA] = await db
+      .insert(s.bdCompanies)
+      .values({ organisationId: TEST_ORG_ID, name: "Notif Company A", createdBy: users[0].id })
+      .returning()
+    const [companyB] = await db
+      .insert(s.bdCompanies)
+      .values({ organisationId: TEST_ORG_ID, name: "Notif Company B", createdBy: users[0].id })
+      .returning()
+    const [enqA] = await db
+      .insert(s.bdEnquiries)
+      .values({
+        organisationId: TEST_ORG_ID,
+        companyId: companyA.id,
+        enquiryDate: "2026-11-19",
+        status: "Quoted",
+        assigneeId: users[2].id,
+        createdBy: users[0].id,
+      })
+      .returning()
+    const [enqB] = await db
+      .insert(s.bdEnquiries)
+      .values({
+        organisationId: TEST_ORG_ID,
+        companyId: companyB.id,
+        enquiryDate: "2026-11-19",
+        status: "Quoted",
+        assigneeId: users[3].id,
+        createdBy: users[0].id,
+      })
+      .returning()
+    const [quoteA] = await db
+      .insert(s.bdQuotations)
+      .values({
+        organisationId: TEST_ORG_ID,
+        quoteNumber: "NOTIF-QA",
+        companyId: companyA.id,
+        enquiryId: enqA.id,
+        quoteDate: "2026-11-19",
+        amountMinor: 100000,
+        subtotalMinor: 100000,
+        currency: "INR",
+        status: "Accepted",
+        createdBy: users[0].id,
+      })
+      .returning()
+    await db.insert(s.bdQuotations).values({
+      organisationId: TEST_ORG_ID,
+      quoteNumber: "NOTIF-QB",
+      companyId: companyB.id,
+      enquiryId: enqB.id,
+      quoteDate: "2026-11-19",
+      amountMinor: 50000,
+      subtotalMinor: 50000,
+      currency: "INR",
+      status: "Rejected",
+      createdBy: users[0].id,
+    })
     await db.insert(s.bdFollowUpTasks).values([
       { organisationId: TEST_ORG_ID, enquiryId: enqA.id, scheduledDate: day, nextAction: "Call A", createdBy: users[0].id },
       { organisationId: TEST_ORG_ID, enquiryId: enqB.id, scheduledDate: day, nextAction: "Call B", createdBy: users[0].id },
       { organisationId: TEST_ORG_ID, enquiryId: enqB.id, scheduledDate: "2026-01-05", nextAction: "Late call B", createdBy: users[0].id },
     ])
-    const [work] = await db.insert(s.bdWorkOrders).values({ organisationId: TEST_ORG_ID, orderNumber: "NOTIF-W", companyId: companyA.id, enquiryId: enqA.id, quotationId: quoteA.id, agreedAmountMinor: 100000, currency: "INR", assigneeId: users[2].id, status: "In Progress", createdBy: users[0].id }).returning()
-    await db.insert(s.bdInvoices).values({ organisationId: TEST_ORG_ID, invoiceNumber: "NOTIF-I1", companyId: companyA.id, workOrderId: work.id, invoiceDate: "2026-01-01", dueDate: "2026-01-31", amountMinor: 100000, currency: "INR", createdBy: users[0].id })
+    const [work] = await db
+      .insert(s.bdWorkOrders)
+      .values({
+        organisationId: TEST_ORG_ID,
+        orderNumber: "NOTIF-W",
+        companyId: companyA.id,
+        enquiryId: enqA.id,
+        quotationId: quoteA.id,
+        agreedAmountMinor: 100000,
+        currency: "INR",
+        assigneeId: users[2].id,
+        status: "In Progress",
+        createdBy: users[0].id,
+      })
+      .returning()
+    await db.insert(s.bdInvoices).values({
+      organisationId: TEST_ORG_ID,
+      invoiceNumber: "NOTIF-I1",
+      companyId: companyA.id,
+      workOrderId: work.id,
+      invoiceDate: "2026-01-01",
+      dueDate: "2026-01-31",
+      amountMinor: 100000,
+      currency: "INR",
+      createdBy: users[0].id,
+    })
     await db.insert(s.bdPayments).values([
-      { organisationId: TEST_ORG_ID, companyId: companyA.id, paymentDate: day, amountMinor: 25000, currency: "INR", idempotencyKey: "notif-pay-manager", recordedBy: users[1].id },
-      { organisationId: TEST_ORG_ID, companyId: companyA.id, paymentDate: day, amountMinor: 7000, currency: "INR", idempotencyKey: "notif-pay-admin", recordedBy: users[0].id },
+      {
+        organisationId: TEST_ORG_ID,
+        companyId: companyA.id,
+        paymentDate: day,
+        amountMinor: 25000,
+        currency: "INR",
+        idempotencyKey: "notif-pay-manager",
+        recordedBy: users[1].id,
+      },
+      {
+        organisationId: TEST_ORG_ID,
+        companyId: companyA.id,
+        paymentDate: day,
+        amountMinor: 7000,
+        currency: "INR",
+        idempotencyKey: "notif-pay-admin",
+        recordedBy: users[0].id,
+      },
     ])
   })
 

@@ -44,7 +44,11 @@ export function checkTargets(owner = ownerUrl, app = appUrl, auth = authUrl): st
   } catch {
     return ["A test database URL is not a valid URL."]
   }
-  for (const [label, u] of [["TEST_DATABASE_URL", o], ["TEST_DATABASE_APP_URL", a], ["TEST_DATABASE_AUTH_URL", h]] as const) {
+  for (const [label, u] of [
+    ["TEST_DATABASE_URL", o],
+    ["TEST_DATABASE_APP_URL", a],
+    ["TEST_DATABASE_AUTH_URL", h],
+  ] as const) {
     if (!/^postgres(ql)?:$/.test(u.protocol)) problems.push(`${label} must be a postgres:// URL (PGlite is not accepted).`)
     if (decodeURIComponent(u.pathname.slice(1)) !== DISPOSABLE_DB) problems.push(`${label} must target the database "${DISPOSABLE_DB}".`)
   }
@@ -65,9 +69,15 @@ export function checkWebhookTarget(webhook = webhookUrl, owner = ownerUrl): stri
   if (!webhook) return ["TEST_DATABASE_WEBHOOK_URL is not set (required for webhook security tests)."]
   if (!owner) return ["TEST_DATABASE_URL is not set."]
   let w: URL, o: URL
-  try { w = new URL(webhook); o = new URL(owner) } catch { return ["A test database URL is not a valid URL."] }
+  try {
+    w = new URL(webhook)
+    o = new URL(owner)
+  } catch {
+    return ["A test database URL is not a valid URL."]
+  }
   if (!/^postgres(ql)?:$/.test(w.protocol)) problems.push("TEST_DATABASE_WEBHOOK_URL must be a postgres:// URL (PGlite is not accepted).")
-  if (decodeURIComponent(w.pathname.slice(1)) !== DISPOSABLE_DB) problems.push(`TEST_DATABASE_WEBHOOK_URL must target the database "${DISPOSABLE_DB}".`)
+  if (decodeURIComponent(w.pathname.slice(1)) !== DISPOSABLE_DB)
+    problems.push(`TEST_DATABASE_WEBHOOK_URL must target the database "${DISPOSABLE_DB}".`)
   if (decodeURIComponent(w.username) !== "meptor_webhook") problems.push("TEST_DATABASE_WEBHOOK_URL must use the meptor_webhook role.")
   const port = (u: URL) => u.port || "5432"
   if (o.hostname !== w.hostname || port(o) !== port(w)) problems.push("The webhook and owner URLs must point at the same host and port.")
@@ -82,16 +92,22 @@ export async function verifyTargets(): Promise<void> {
   const app = postgres(appUrl!, { max: 1, onnotice: () => {} })
   const auth = postgres(authUrl!, { max: 1, onnotice: () => {} })
   try {
-    const [o] = await owner`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
+    const [o] =
+      await owner`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
       shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') as marker, version() as version`
-    const [a] = await app`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
+    const [a] =
+      await app`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
       (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
-    const [h] = await auth`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
+    const [h] =
+      await auth`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su,
       (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
     const bad: string[] = []
-    if (o.db !== DISPOSABLE_DB || a.db !== DISPOSABLE_DB || h.db !== DISPOSABLE_DB) bad.push("Connected database name is not the disposable test database.")
-    if (o.marker !== DISPOSABLE_MARKER) bad.push("The database lacks the disposable marker. Run PART 1 of artifacts/release-qa/postgres-test-setup.sql.")
-    if (o.role !== "meptor_migrator" || a.role !== "meptor_app" || h.role !== "meptor_auth") bad.push("Connected roles do not match the meptor_migrator/meptor_app/meptor_auth project identity.")
+    if (o.db !== DISPOSABLE_DB || a.db !== DISPOSABLE_DB || h.db !== DISPOSABLE_DB)
+      bad.push("Connected database name is not the disposable test database.")
+    if (o.marker !== DISPOSABLE_MARKER)
+      bad.push("The database lacks the disposable marker. Run PART 1 of docs/archive/artifacts/release-qa/postgres-test-setup.sql.")
+    if (o.role !== "meptor_migrator" || a.role !== "meptor_app" || h.role !== "meptor_auth")
+      bad.push("Connected roles do not match the meptor_migrator/meptor_app/meptor_auth project identity.")
     if (o.su) bad.push("TEST_DATABASE_URL must not be a superuser; use meptor_migrator.")
     if (a.su || a.bypass) bad.push("TEST_DATABASE_APP_URL must be a non-superuser role without BYPASSRLS.")
     if (h.su || h.bypass) bad.push("TEST_DATABASE_AUTH_URL must be a non-superuser role without BYPASSRLS.")
@@ -133,7 +149,8 @@ export async function ensureWebhookVerified(): Promise<void> {
   if (problems.length) throw new Error(`Refusing to run webhook PostgreSQL tests:\n- ${problems.join("\n- ")}`)
   const w = postgres(webhookUrl!, { max: 1, onnotice: () => {} })
   try {
-    const [r] = await w`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su, (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
+    const [r] =
+      await w`select current_database() as db, current_user as role, (select rolsuper from pg_roles where rolname = current_user) as su, (select rolbypassrls from pg_roles where rolname = current_user) as bypass`
     const bad: string[] = []
     if (r.db !== DISPOSABLE_DB) bad.push("Webhook role connected database name is not the disposable test database.")
     if (r.role !== "meptor_webhook") bad.push("TEST_DATABASE_WEBHOOK_URL must connect as meptor_webhook.")
@@ -154,7 +171,7 @@ export async function resetSchema(owner: ReturnType<typeof ownerClient>) {
 }
 
 export const part2Sql = () => {
-  const text = fs.readFileSync(path.resolve(process.cwd(), "artifacts/release-qa/postgres-test-setup.sql"), "utf8")
+  const text = fs.readFileSync(path.resolve(process.cwd(), "docs/archive/artifacts/release-qa/postgres-test-setup.sql"), "utf8")
   const marker = text.indexOf("PART-2-BEGIN")
   return text.slice(text.indexOf("\n", marker))
 }

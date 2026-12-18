@@ -2,7 +2,15 @@ import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
 import { sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, encodeDirCursor, type KeysetPage, type PageDirection } from "@/lib/pagination"
+import {
+  finishKeysetPage,
+  keysetPredicate,
+  parseDirCursor,
+  queryDescending,
+  encodeDirCursor,
+  type KeysetPage,
+  type PageDirection,
+} from "@/lib/pagination"
 
 /** Walks a real table (many equal sort keys) through the same predicate/order/finish helpers the BD pages use. */
 type Row = { id: string; d: string }
@@ -14,8 +22,19 @@ async function page(cursor: string | null, size = 4): Promise<KeysetPage<Row>> {
   const { dir, cursor: cur } = parseDirCursor(cursor)
   const where = keysetPredicate(col("d"), col("id"), cur, dir as PageDirection, true, "date")
   const desc_ = queryDescending(true, dir)
-  const rows = (await db.execute(sql`select id::text as id, d::text as d from t ${where ? sql`where ${where}` : sql``} order by d ${sql.raw(desc_ ? "desc" : "asc")}, id ${sql.raw(desc_ ? "desc" : "asc")} limit ${size + 1}`)).rows as Row[]
-  return finishKeysetPage(rows, size, dir, !!cur, (r) => r.d, (r) => r.id)
+  const rows = (
+    await db.execute(
+      sql`select id::text as id, d::text as d from t ${where ? sql`where ${where}` : sql``} order by d ${sql.raw(desc_ ? "desc" : "asc")}, id ${sql.raw(desc_ ? "desc" : "asc")} limit ${size + 1}`,
+    )
+  ).rows as Row[]
+  return finishKeysetPage(
+    rows,
+    size,
+    dir,
+    !!cur,
+    (r) => r.d,
+    (r) => r.id,
+  )
 }
 async function walk(): Promise<string[]> {
   const out: string[] = []

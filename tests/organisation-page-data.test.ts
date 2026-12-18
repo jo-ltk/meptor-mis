@@ -45,11 +45,11 @@ beforeAll(async () => {
     emailVerified: true,
     role: "viewer",
   })
-  await ensureTestOrganisation(
-    db,
-    [{ userId: MEMBER_B, role: "viewer", isDefault: true }],
-    { id: OTHER_ORG_ID, name: "Organisation B", slug: "organisation-b" },
-  )
+  await ensureTestOrganisation(db, [{ userId: MEMBER_B, role: "viewer", isDefault: true }], {
+    id: OTHER_ORG_ID,
+    name: "Organisation B",
+    slug: "organisation-b",
+  })
 
   await db.insert(s.organisationInvitations).values([
     {

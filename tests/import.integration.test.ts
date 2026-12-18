@@ -34,7 +34,9 @@ afterAll(async () => {
 })
 
 function csv(rows: (string | number | null)[][]) {
-  return new TextEncoder().encode(rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"))
+  return new TextEncoder().encode(
+    rows.map((r) => r.map((c) => (c === null ? "" : `"${String(c).replace(/"/g, '""')}"`)).join(",")).join("\n"),
+  )
 }
 
 async function stage(dataType: DataType, rows: (string | number | null)[][], reportingDate: string, name = "file.csv") {
@@ -54,7 +56,8 @@ async function stage(dataType: DataType, rows: (string | number | null)[][], rep
     userId: USER,
   })
 }
-const commit = (batchId: string, extra: Partial<Parameters<typeof commitBatch>[1]> = {}) => commitBatch(db, { batchId, userId: USER, acknowledgeDuplicateFile: true, ...extra })
+const commit = (batchId: string, extra: Partial<Parameters<typeof commitBatch>[1]> = {}) =>
+  commitBatch(db, { batchId, userId: USER, acknowledgeDuplicateFile: true, ...extra })
 
 const H = ["external_id", "enquiry_date", "candidate_name", "phone", "email", "source", "current_stage", "cv_shared_date"]
 
@@ -73,13 +76,15 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
         ["C5", "31/02/2026", "Bad date", "", "", "Google", "Contacted", null],
         ["C6", "05/11/2026", "Odd stage", "", "", "Google", "Waiting room", null],
       ],
-      "2026-11-05"
+      "2026-11-05",
     )
     firstBatch = res.batchId
     expect(res.counts).toMatchObject({ total: 7, new: 3, duplicate_in_file: 1, possible_duplicate: 1, invalid: 2 })
     expect(await db.select().from(s.leads)).toHaveLength(0)
     const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
-    expect(issues.map((i) => i.code)).toEqual(expect.arrayContaining(["duplicate_in_file", "possible_duplicate", "invalid_date", "unknown_stage"]))
+    expect(issues.map((i) => i.code)).toEqual(
+      expect.arrayContaining(["duplicate_in_file", "possible_duplicate", "invalid_date", "unknown_stage"]),
+    )
   })
 
   it("commits valid rows in one transaction; invalid rows and undecided duplicates are not saved", async () => {
@@ -114,9 +119,20 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   })
 
   it("next week's export: updates are shown field by field and stage changes are recorded as observed", async () => {
-    const res = await stage("candidate", [H, ["C1", "01/11/2026", "Asha (TEST)", "9000000001", "a@example.com", "Google", "CV Shared", null], ["C7", "10/11/2026", "New lead (TEST)", "9000000007", "", "Meta", "Screening", null]], "2026-11-12")
+    const res = await stage(
+      "candidate",
+      [
+        H,
+        ["C1", "01/11/2026", "Asha (TEST)", "9000000001", "a@example.com", "Google", "CV Shared", null],
+        ["C7", "10/11/2026", "New lead (TEST)", "9000000007", "", "Meta", "Screening", null],
+      ],
+      "2026-11-12",
+    )
     expect(res.counts).toMatchObject({ update: 1, new: 1 })
-    const [row] = await db.select().from(s.importRows).where(and(eq(s.importRows.batchId, res.batchId), eq(s.importRows.externalId, "C1")))
+    const [row] = await db
+      .select()
+      .from(s.importRows)
+      .where(and(eq(s.importRows.batchId, res.batchId), eq(s.importRows.externalId, "C1")))
     expect(row.changes).toEqual({ stage: { from: "Contacted", to: "CV Shared" } })
     await commit(res.batchId)
     const c1 = (await db.select().from(s.leads).where(eq(s.leads.externalId, "C1")))[0]
@@ -143,7 +159,12 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   })
 
   it("an explicitly included possible duplicate is imported", async () => {
-    const res = await stage("candidate", [H, ["", "06/11/2026", "Maybe dup (TEST)", "9000000001", "", "Google", "New Enquiry", null]], "2026-11-12", "dup.csv")
+    const res = await stage(
+      "candidate",
+      [H, ["", "06/11/2026", "Maybe dup (TEST)", "9000000001", "", "Google", "New Enquiry", null]],
+      "2026-11-12",
+      "dup.csv",
+    )
     expect(res.counts.possible_duplicate).toBe(1)
     const [r] = await db.select().from(s.importRows).where(eq(s.importRows.batchId, res.batchId))
     const stats = await commit(res.batchId, { includeRowIds: [r.id] })
@@ -151,7 +172,12 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   })
 
   it("updates can be declined", async () => {
-    const res = await stage("candidate", [H, ["C1", "01/11/2026", "Asha Renamed", "9000000001", "a@example.com", "Google", "CV Shared", null]], "2026-11-13", "decline.csv")
+    const res = await stage(
+      "candidate",
+      [H, ["C1", "01/11/2026", "Asha Renamed", "9000000001", "a@example.com", "Google", "CV Shared", null]],
+      "2026-11-13",
+      "decline.csv",
+    )
     expect(res.counts.update).toBe(1)
     const stats = await commit(res.batchId, { applyUpdates: false })
     expect(stats).toMatchObject({ updated: 0, skipped: 1 })
@@ -159,28 +185,65 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   })
 
   it("a failed chunk stays incomplete and resumes safely after correction", async () => {
-    const records=Array.from({length:100},(_,i)=>[`C${20+i}`,"06/11/2026",`Chunk ${i} (TEST)`,String(9000000020+i),"","Google","Contacted",null])
-    const res = await stage("candidate", [H, ...records, ["C120", "06/11/2026", "Interrupted (TEST)", "9000000120", "", "Google", "Contacted", null]], "2026-11-13", "fail.csv")
+    const records = Array.from({ length: 100 }, (_, i) => [
+      `C${20 + i}`,
+      "06/11/2026",
+      `Chunk ${i} (TEST)`,
+      String(9000000020 + i),
+      "",
+      "Google",
+      "Contacted",
+      null,
+    ])
+    const res = await stage(
+      "candidate",
+      [H, ...records, ["C120", "06/11/2026", "Interrupted (TEST)", "9000000120", "", "Google", "Contacted", null]],
+      "2026-11-13",
+      "fail.csv",
+    )
     // Corrupt row 101: the first bounded chunk commits while the next chunk fails.
     const rows = await db.select().from(s.importRows).where(eq(s.importRows.batchId, res.batchId))
     const second = rows.find((r) => r.externalId === "C120")!
-    await db.update(s.importRows).set({ normalized: { ...(second.normalized as object), enquiry_date: null } }).where(eq(s.importRows.id, second.id))
+    await db
+      .update(s.importRows)
+      .set({ normalized: { ...(second.normalized as object), enquiry_date: null } })
+      .where(eq(s.importRows.id, second.id))
     await expect(commit(res.batchId)).rejects.toBeTruthy()
     expect(await db.select().from(s.leads).where(eq(s.leads.externalId, "C20"))).toHaveLength(1)
     expect(await db.select().from(s.leads).where(eq(s.leads.externalId, "C120"))).toHaveLength(0)
     const [b] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, res.batchId))
     expect(b.status).toBe("committing")
-    await db.update(s.importRows).set({normalized:{...(second.normalized as object),enquiry_date:"2026-11-06"}}).where(eq(s.importRows.id,second.id))
-    const resumed=await commit(res.batchId)
+    await db
+      .update(s.importRows)
+      .set({ normalized: { ...(second.normalized as object), enquiry_date: "2026-11-06" } })
+      .where(eq(s.importRows.id, second.id))
+    const resumed = await commit(res.batchId)
     expect(resumed.inserted).toBe(101)
-    expect(await db.select().from(s.leads).where(inArray(s.leads.externalId,["C20","C119","C120"]))).toHaveLength(3)
-    const [complete]=await db.select().from(s.importBatches).where(eq(s.importBatches.id,res.batchId))
+    expect(
+      await db
+        .select()
+        .from(s.leads)
+        .where(inArray(s.leads.externalId, ["C20", "C119", "C120"])),
+    ).toHaveLength(3)
+    const [complete] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, res.batchId))
     expect(complete.status).toBe("committed")
   })
 })
 
 describe("income and targets import", () => {
-  const IH = ["external_id", "income_date", "income_type", "related_record_external_id", "status", "amount", "currency", "invoice_date", "paid_date", "paid_amount", "payment_reference"]
+  const IH = [
+    "external_id",
+    "income_date",
+    "income_type",
+    "related_record_external_id",
+    "status",
+    "amount",
+    "currency",
+    "invoice_date",
+    "paid_date",
+    "paid_amount",
+    "payment_reference",
+  ]
   it("supports several payments per income record and counts collected by payment date", async () => {
     const res = await stage(
       "income",
@@ -193,7 +256,7 @@ describe("income and targets import", () => {
         ["INC3", "03/11/2026", "Candidate", "", "paid", "100", "XYZ", "", "", "", ""],
       ],
       "2026-11-15",
-      "income.csv"
+      "income.csv",
     )
     expect(res.counts).toMatchObject({ new: 3, duplicate_in_file: 1, invalid: 1 })
     await commit(res.batchId)
@@ -206,11 +269,21 @@ describe("income and targets import", () => {
     const entry = (await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, "INC1")))[0]
     expect(entry.relatedLeadId).not.toBeNull()
     // Re-import with the same payments → nothing new.
-    const again = await stage("income", [IH, ["INC1", "01/11/2026", "Employer", "C1", "partly_paid", "10000", "INR", "02/11/2026", "05/11/2026", "4000", "R1"]], "2026-11-16", "income2.csv")
+    const again = await stage(
+      "income",
+      [IH, ["INC1", "01/11/2026", "Employer", "C1", "partly_paid", "10000", "INR", "02/11/2026", "05/11/2026", "4000", "R1"]],
+      "2026-11-16",
+      "income2.csv",
+    )
     expect(again.counts.unchanged).toBe(1)
   })
   it("never converts currencies: changing the currency of an existing record is rejected", async () => {
-    const res = await stage("income", [IH, ["INC2", "03/11/2026", "HR Service", "", "expected", "500", "INR", "", "", "", ""]], "2026-11-16", "cur.csv")
+    const res = await stage(
+      "income",
+      [IH, ["INC2", "03/11/2026", "HR Service", "", "expected", "500", "INR", "", "", "", ""]],
+      "2026-11-16",
+      "cur.csv",
+    )
     expect(res.counts.invalid).toBe(1)
   })
   it("targets upsert by period, type and currency", async () => {
@@ -231,29 +304,65 @@ describe("income and targets import", () => {
 describe("configuration", () => {
   it("default stages match the Frappe pipeline (no stage removed or merged)", async () => {
     const st = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "employer"))
-    expect(st.filter((x) => x.rank).sort((a, b) => a.rank! - b.rank!).map((x) => x.label)).toEqual([
-      "New Enquiry", "Contacted", "Requirement Received", "Fee Discussion", "Payment Model Agreed", "Proposal Sent", "Agreement Signed", "Recruitment Active", "Placement", "Joining Confirmed",
+    expect(
+      st
+        .filter((x) => x.rank)
+        .sort((a, b) => a.rank! - b.rank!)
+        .map((x) => x.label),
+    ).toEqual([
+      "New Enquiry",
+      "Contacted",
+      "Requirement Received",
+      "Fee Discussion",
+      "Payment Model Agreed",
+      "Proposal Sent",
+      "Agreement Signed",
+      "Recruitment Active",
+      "Placement",
+      "Joining Confirmed",
     ])
     const cand = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, "candidate"))
     expect(cand.filter((x) => x.rank)).toHaveLength(9)
   })
   it("ensureDefaults is idempotent and keeps admin edits", async () => {
-    await db.update(s.stageDefinitions).set({ label: "Called" }).where(and(eq(s.stageDefinitions.leadType, "candidate"), eq(s.stageDefinitions.key, "contacted")))
+    await db
+      .update(s.stageDefinitions)
+      .set({ label: "Called" })
+      .where(and(eq(s.stageDefinitions.leadType, "candidate"), eq(s.stageDefinitions.key, "contacted")))
     await ensureDefaults(db)
-    const [c] = await db.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.leadType, "candidate"), eq(s.stageDefinitions.key, "contacted")))
+    const [c] = await db
+      .select()
+      .from(s.stageDefinitions)
+      .where(and(eq(s.stageDefinitions.leadType, "candidate"), eq(s.stageDefinitions.key, "contacted")))
     expect(c.label).toBe("Called")
   })
 })
 
-describe("Business Development storage invariants",()=>{
-  it("accepts the Employee role and enforces payment references per company",async()=>{
-    await db.insert(s.user).values({id:"bd-employee",name:"Employee",email:"bd-employee@example.com",role:"employee"})
-    const [company]=await db.insert(s.bdCompanies).values({organisationId:TEST_ORG_ID,name:"DEMO Northwind (DEMO)",createdBy:USER}).returning()
-    const [otherCompany]=await db.insert(s.bdCompanies).values({organisationId:TEST_ORG_ID,name:"DEMO Southwind (DEMO)",createdBy:USER}).returning()
-    const payment={organisationId:TEST_ORG_ID,paymentDate:"2026-11-01",amountMinor:10000,currency:"INR",reference:"DEMO-REF-1",idempotencyKey:"demo-key-1",recordedBy:USER}
-    await db.insert(s.bdPayments).values({...payment,companyId:company.id})
-    await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-2",companyId:company.id})).rejects.toThrow()
-    await expect(db.insert(s.bdPayments).values({...payment,idempotencyKey:"demo-key-3",companyId:otherCompany.id})).resolves.toBeDefined()
+describe("Business Development storage invariants", () => {
+  it("accepts the Employee role and enforces payment references per company", async () => {
+    await db.insert(s.user).values({ id: "bd-employee", name: "Employee", email: "bd-employee@example.com", role: "employee" })
+    const [company] = await db
+      .insert(s.bdCompanies)
+      .values({ organisationId: TEST_ORG_ID, name: "DEMO Northwind (DEMO)", createdBy: USER })
+      .returning()
+    const [otherCompany] = await db
+      .insert(s.bdCompanies)
+      .values({ organisationId: TEST_ORG_ID, name: "DEMO Southwind (DEMO)", createdBy: USER })
+      .returning()
+    const payment = {
+      organisationId: TEST_ORG_ID,
+      paymentDate: "2026-11-01",
+      amountMinor: 10000,
+      currency: "INR",
+      reference: "DEMO-REF-1",
+      idempotencyKey: "demo-key-1",
+      recordedBy: USER,
+    }
+    await db.insert(s.bdPayments).values({ ...payment, companyId: company.id })
+    await expect(db.insert(s.bdPayments).values({ ...payment, idempotencyKey: "demo-key-2", companyId: company.id })).rejects.toThrow()
+    await expect(
+      db.insert(s.bdPayments).values({ ...payment, idempotencyKey: "demo-key-3", companyId: otherCompany.id }),
+    ).resolves.toBeDefined()
   })
 })
 
@@ -275,37 +384,63 @@ describe("import double submission", () => {
 
 describe("QA50 regressions: import duplicate, phone and name rules", () => {
   it("B1: a row with a NEW CRM ID but the phone/e-mail of an existing candidate is a possible duplicate, not silently imported", async () => {
-    const base = await stage("candidate", [H, ["QA-B1-1", "01/11/2026", "Base Person (TEST)", "+44 7700 900111", "b1@example.com", "Google", "Contacted", null]], "2026-11-10", "b1-base.csv")
+    const base = await stage(
+      "candidate",
+      [H, ["QA-B1-1", "01/11/2026", "Base Person (TEST)", "+44 7700 900111", "b1@example.com", "Google", "Contacted", null]],
+      "2026-11-10",
+      "b1-base.csv",
+    )
     await commit(base.batchId)
-    const res = await stage("candidate", [
-      H,
-      ["QA-B1-2", "02/11/2026", "Same phone new ID (TEST)", "07700 900111", "", "Google", "Contacted", null],
-      ["QA-B1-3", "02/11/2026", "Same email new ID (TEST)", "", "B1@Example.com", "Google", "Contacted", null],
-      ["QA-B1-4", "02/11/2026", "Row twin A (TEST)", "9811122233", "", "Google", "Contacted", null],
-      ["QA-B1-5", "02/11/2026", "Row twin B (TEST)", "+91 98111 22233", "", "Google", "Contacted", null],
-    ], "2026-11-11", "b1-dupes.csv")
+    const res = await stage(
+      "candidate",
+      [
+        H,
+        ["QA-B1-2", "02/11/2026", "Same phone new ID (TEST)", "07700 900111", "", "Google", "Contacted", null],
+        ["QA-B1-3", "02/11/2026", "Same email new ID (TEST)", "", "B1@Example.com", "Google", "Contacted", null],
+        ["QA-B1-4", "02/11/2026", "Row twin A (TEST)", "9811122233", "", "Google", "Contacted", null],
+        ["QA-B1-5", "02/11/2026", "Row twin B (TEST)", "+91 98111 22233", "", "Google", "Contacted", null],
+      ],
+      "2026-11-11",
+      "b1-dupes.csv",
+    )
     expect(res.counts).toMatchObject({ total: 4, new: 1, possible_duplicate: 3 })
     await commit(res.batchId)
-    const saved = await db.select({ externalId: s.leads.externalId }).from(s.leads).where(inArray(s.leads.externalId, ["QA-B1-2", "QA-B1-3", "QA-B1-4", "QA-B1-5"]))
+    const saved = await db
+      .select({ externalId: s.leads.externalId })
+      .from(s.leads)
+      .where(inArray(s.leads.externalId, ["QA-B1-2", "QA-B1-3", "QA-B1-4", "QA-B1-5"]))
     expect(saved.map((x) => x.externalId)).toEqual(["QA-B1-4"])
   })
 
   it("B5: free text in the phone column is warned about and left empty; matching ignores country code and formatting", async () => {
-    const res = await stage("candidate", [
-      H,
-      ["QA-B5-1", "03/11/2026", "Bad Phone (TEST)", "call me maybe", "b5@example.com", "Google", "Contacted", null],
-      ["QA-B5-2", "03/11/2026", "Run together (TEST)", "98111222339811122234", "b5b@example.com", "Google", "Contacted", null],
-    ], "2026-11-12", "b5.csv")
+    const res = await stage(
+      "candidate",
+      [
+        H,
+        ["QA-B5-1", "03/11/2026", "Bad Phone (TEST)", "call me maybe", "b5@example.com", "Google", "Contacted", null],
+        ["QA-B5-2", "03/11/2026", "Run together (TEST)", "98111222339811122234", "b5b@example.com", "Google", "Contacted", null],
+      ],
+      "2026-11-12",
+      "b5.csv",
+    )
     expect(res.counts).toMatchObject({ total: 2, new: 2, invalid: 0 })
     const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
     expect(issues.filter((i) => i.code === "invalid_phone")).toHaveLength(2)
     await commit(res.batchId)
-    const rows = await db.select({ phone: s.leads.phone }).from(s.leads).where(inArray(s.leads.externalId, ["QA-B5-1", "QA-B5-2"]))
+    const rows = await db
+      .select({ phone: s.leads.phone })
+      .from(s.leads)
+      .where(inArray(s.leads.externalId, ["QA-B5-1", "QA-B5-2"]))
     expect(rows).toEqual([{ phone: null }, { phone: null }])
   })
 
   it("B6: a name longer than the 180-character form limit is rejected with a clear message", async () => {
-    const res = await stage("candidate", [H, ["QA-B6-1", "03/11/2026", "N".repeat(181), "", "b6@example.com", "Google", "Contacted", null]], "2026-11-13", "b6.csv")
+    const res = await stage(
+      "candidate",
+      [H, ["QA-B6-1", "03/11/2026", "N".repeat(181), "", "b6@example.com", "Google", "Contacted", null]],
+      "2026-11-13",
+      "b6.csv",
+    )
     expect(res.counts).toMatchObject({ total: 1, invalid: 1 })
     const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
     expect(issues.find((i) => i.code === "name_too_long")?.message).toMatch(/maximum is 180/)

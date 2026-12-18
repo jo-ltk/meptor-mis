@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  invitationDisplayStatus,
-  isOrgRole,
-  normaliseInvitationEmail,
-  parseInvitationRole,
-} from "@/lib/organisation-invitations"
+import { invitationDisplayStatus, isOrgRole, normaliseInvitationEmail, parseInvitationRole } from "@/lib/organisation-invitations"
 
 describe("organisation invitation roles and display states", () => {
   it("accepts only defined organisation roles", () => {

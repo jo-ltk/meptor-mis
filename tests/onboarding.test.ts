@@ -4,7 +4,15 @@ import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 const { auth, ctx } = vi.hoisted(() => ({
-  auth: { signedOut: false, user: { id: "ob-admin", name: "Admin", email: "ob-admin@example.com", role: "admin" } as { id: string; name: string; email: string; role: string } },
+  auth: {
+    signedOut: false,
+    user: { id: "ob-admin", name: "Admin", email: "ob-admin@example.com", role: "admin" } as {
+      id: string
+      name: string
+      email: string
+      role: string
+    },
+  },
   ctx: { orgId: "00000000-0000-0000-0000-000000000001" as string | null },
 }))
 
@@ -22,7 +30,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/audit", () => ({ audit: async () => {} }))
 vi.mock("@/db/bootstrap", async (orig) => ({ ...(await orig<typeof import("@/db/bootstrap")>()), ensureDatabase: async () => {} }))
 vi.mock("@/lib/auth", () => ({
-  getAuth: () => ({ api: { getSession: async () => (auth.signedOut ? null : { user: { ...auth.user, banned: false }, session: { id: "s1", activeOrganisationId: ctx.orgId, impersonatedBy: null } }) } }),
+  getAuth: () => ({
+    api: {
+      getSession: async () =>
+        auth.signedOut
+          ? null
+          : { user: { ...auth.user, banned: false }, session: { id: "s1", activeOrganisationId: ctx.orgId, impersonatedBy: null } },
+    },
+  }),
 }))
 vi.mock("@/db/rls", async () => {
   const { getDb: db } = await import("@/db")
@@ -38,12 +53,14 @@ vi.mock("@/db/rls", async () => {
   }
 })
 vi.mock("@/lib/organisation-context", async () => {
-  const resolve = async () => (ctx.orgId ? { organisationId: ctx.orgId, slug: "x", name: "Org", role: auth.user.role, isDefault: true } : null)
+  const resolve = async () =>
+    ctx.orgId ? { organisationId: ctx.orgId, slug: "x", name: "Org", role: auth.user.role, isDefault: true } : null
   return {
-  resolveActiveOrganisation: resolve,
-  resolveActiveOrganisationForRender: resolve,
-  resolveActiveOrganisationMemo: resolve,
-  withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) => fn((await import("@/db")).getDb()),
+    resolveActiveOrganisation: resolve,
+    resolveActiveOrganisationForRender: resolve,
+    resolveActiveOrganisationMemo: resolve,
+    withActiveOrganisationContext: async (_u: string, _o: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+      fn((await import("@/db")).getDb()),
   }
 })
 
@@ -64,8 +81,15 @@ import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./he
 
 const ORG_B = "00000000-0000-0000-0000-0000000000b2"
 const COMPANY = {
-  companyName: "Acme Staffing", businessType: "Recruitment agency", industry: "Healthcare", contactEmail: "hello@acme.example", phone: "+91 98765 43210",
-  website: "https://acme.example", address: "12 MG Road, Pune", country: "IN", timeZone: "Asia/Kolkata",
+  companyName: "Acme Staffing",
+  businessType: "Recruitment agency",
+  industry: "Healthcare",
+  contactEmail: "hello@acme.example",
+  phone: "+91 98765 43210",
+  website: "https://acme.example",
+  address: "12 MG Road, Pune",
+  country: "IN",
+  timeZone: "Asia/Kolkata",
 }
 
 let client: PGlite
@@ -106,7 +130,9 @@ describe("company validation", () => {
   const ok = companyInputSchema.safeParse(COMPANY)
   it("accepts a complete company and trims it", () => {
     expect(ok.success).toBe(true)
-    expect(companyInputSchema.parse({ ...COMPANY, companyName: "  Acme  ", industry: "", phone: "", website: "", address: "" })).toMatchObject({ companyName: "Acme", phone: "" })
+    expect(
+      companyInputSchema.parse({ ...COMPANY, companyName: "  Acme  ", industry: "", phone: "", website: "", address: "" }),
+    ).toMatchObject({ companyName: "Acme", phone: "" })
   })
   it.each([
     ["name", { companyName: "" }, "companyName"],
@@ -130,7 +156,10 @@ describe("company validation", () => {
   })
   it("reads progress tolerantly: nothing, junk or a damaged row means completed (legacy), never stuck", () => {
     for (const raw of [undefined, null, "x", 3, {}, { status: "weird" }]) expect(normaliseOnboarding(raw).status).toBe("completed")
-    expect(normaliseOnboarding({ status: "in_progress", step: 99, startedAt: "2026-01-01" })).toMatchObject({ status: "in_progress", step: LAST_STEP })
+    expect(normaliseOnboarding({ status: "in_progress", step: 99, startedAt: "2026-01-01" })).toMatchObject({
+      status: "in_progress",
+      step: LAST_STEP,
+    })
     expect(normaliseOnboarding({ status: "in_progress", step: "x" })).toMatchObject({ step: 0 })
     expect(normaliseCompany({ country: "ZZ", phone: "+1 555 0100 000" })).toMatchObject({ country: "IN", phone: "+1 555 0100 000" })
   })
@@ -179,7 +208,14 @@ describe("starting, saving, resuming and completing", () => {
     await saveCompanyAction(COMPANY)
     const before = await readBranding(db, TEST_ORG_ID)
     const r = await saveBrandingAction(
-      brandingForm({ ...DEFAULT_BRANDING_INPUT, identity: before.identity, colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" }, theme: { mode: "dark", brandColours: true }, sidebar: { ...DEFAULT_BRANDING_INPUT.sidebar, defaultState: "collapsed" }, dashboard: { ...DEFAULT_BRANDING_INPUT.dashboard, density: "compact" } }),
+      brandingForm({
+        ...DEFAULT_BRANDING_INPUT,
+        identity: before.identity,
+        colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" },
+        theme: { mode: "dark", brandColours: true },
+        sidebar: { ...DEFAULT_BRANDING_INPUT.sidebar, defaultState: "collapsed" },
+        dashboard: { ...DEFAULT_BRANDING_INPUT.dashboard, density: "compact" },
+      }),
     )
     expect(r.ok).toBe(true)
     expect((await saveModulesAction({ enabled: { recruitment: true, "hr-services": false, "business-development": true } })).ok).toBe(true)
@@ -196,7 +232,13 @@ describe("starting, saving, resuming and completing", () => {
     await startOnboarding(db, { organisationId: TEST_ORG_ID, userId: "ob-admin" })
     await saveCompanyAction(COMPANY)
     const b = await readBranding(db, TEST_ORG_ID)
-    await saveBrandingAction(brandingForm({ ...DEFAULT_BRANDING_INPUT, identity: { ...b.identity, tagline: "People first" }, colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" } }))
+    await saveBrandingAction(
+      brandingForm({
+        ...DEFAULT_BRANDING_INPUT,
+        identity: { ...b.identity, tagline: "People first" },
+        colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" },
+      }),
+    )
     await saveCompanyAction({ ...COMPANY, companyName: "Acme Staffing Ltd" })
     const after = await readBranding(db, TEST_ORG_ID)
     expect(after.identity).toMatchObject({ companyName: "Acme Staffing Ltd", tagline: "People first" })
@@ -205,7 +247,14 @@ describe("starting, saving, resuming and completing", () => {
 
   it("invalid input saves nothing and does not advance", async () => {
     await startOnboarding(db, { organisationId: TEST_ORG_ID, userId: "ob-admin" })
-    for (const bad of [{ ...COMPANY, contactEmail: "nope" }, { ...COMPANY, website: "ftp://x" }, { ...COMPANY, companyName: "" }, null, "x"]) expect((await saveCompanyAction(bad)).ok).toBe(false)
+    for (const bad of [
+      { ...COMPANY, contactEmail: "nope" },
+      { ...COMPANY, website: "ftp://x" },
+      { ...COMPANY, companyName: "" },
+      null,
+      "x",
+    ])
+      expect((await saveCompanyAction(bad)).ok).toBe(false)
     expect(await readOnboarding(db, TEST_ORG_ID)).toMatchObject({ step: 0 })
     expect((await readBranding(db, TEST_ORG_ID)).identity.companyName).toBe("")
   })
@@ -257,7 +306,13 @@ describe("existing organisations", () => {
   })
 
   it("an incomplete organisation resumes, and its existing branding and modules are untouched until a step saves them", async () => {
-    await saveBrandingAction(brandingForm({ ...DEFAULT_BRANDING_INPUT, identity: { ...DEFAULT_BRANDING_INPUT.identity, companyName: "Legacy Co" }, colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#aa0000" } }))
+    await saveBrandingAction(
+      brandingForm({
+        ...DEFAULT_BRANDING_INPUT,
+        identity: { ...DEFAULT_BRANDING_INPUT.identity, companyName: "Legacy Co" },
+        colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#aa0000" },
+      }),
+    )
     await saveModulesAction({ enabled: { recruitment: false, "hr-services": true, "business-development": true } })
     const brandingBefore = await readBranding(db, TEST_ORG_ID)
     const modulesBefore = await readModules(db, TEST_ORG_ID)
