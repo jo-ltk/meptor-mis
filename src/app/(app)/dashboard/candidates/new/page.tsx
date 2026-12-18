@@ -32,10 +32,8 @@ async function NewCandidateContent() {
   const user = await requirePage("imports:manage")
   await requireModulePage("recruitment")
   await requirePartPage("candidates")
-  const [config, cvAutofill] = await Promise.all([
-    withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb())),
-    cvAutofillAvailability(user),
-  ])
+  const config = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb()))
+  const cvAutofill = cvAutofillAvailability()
   const stages = config.stageRows
     .filter((stage) => stage.leadType === "candidate" && stage.isActive)
     .map((stage) => ({ value: String(stage.id), label: stage.label }))

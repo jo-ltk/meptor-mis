@@ -3,37 +3,21 @@
  *
  * Uses the existing OpenRouter integration (src/lib/assistant/openrouter.ts) and its configured models
  * (OPENROUTER_MODEL + OPENROUTER_FALLBACK_MODELS, free-only unless OPENROUTER_ALLOW_PAID_MODELS=true). Only the extracted
- * TEXT is sent, never the file. Like the assistant, AI is opt-in at two levels: the deployment (AI_ASSISTANT_ENABLED=on
- * and a configured key) and the organisation (organisation_settings.ai_enabled). Neither CV text nor extracted values are
- * logged.
+ * TEXT is sent, never the file. Same rule as the branding logo lookup: available whenever OpenRouter is configured
+ * (OPENROUTER_API_KEY + a model). Neither CV text nor extracted values are logged.
  */
 import "server-only"
-import { eq } from "drizzle-orm"
-import { organisationSettings } from "@/db/schema"
-import { getCurrentOrgId } from "@/db/rls"
 import { complete, openRouterConfig } from "@/lib/assistant/openrouter"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { CvAiOutputSchema, cvExtractionMessages, groundFields, parseModelJson, type CvExtraction } from "./fields"
 
 export type CvAutofillAvailability = { enabled: true } | { enabled: false; reason: string }
 
 const BY_HAND = "You can still fill in the details by hand."
 
-/** Whether CV auto-fill may send data to the AI for this user's active organisation. Fails closed. */
-export async function cvAutofillAvailability(user: { id: string; activeOrganisationId?: string | null }): Promise<CvAutofillAvailability> {
-  if (process.env.AI_ASSISTANT_ENABLED?.trim().toLowerCase() !== "on")
-    return { enabled: false, reason: `AI features are switched off on this system. ${BY_HAND}` }
+/** Whether CV auto-fill can call the AI: the same OpenRouter configuration the logo lookup uses. */
+export function cvAutofillAvailability(): CvAutofillAvailability {
   if (!openRouterConfig())
     return { enabled: false, reason: `The AI service is not set up yet (an administrator needs to configure OpenRouter). ${BY_HAND}` }
-  const orgOn = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-    const [row] = await tx
-      .select({ aiEnabled: organisationSettings.aiEnabled })
-      .from(organisationSettings)
-      .where(eq(organisationSettings.organisationId, getCurrentOrgId()!))
-      .limit(1)
-    return row?.aiEnabled === true
-  }).catch(() => false)
-  if (!orgOn) return { enabled: false, reason: `AI is switched off for your organisation. An administrator can turn it on. ${BY_HAND}` }
   return { enabled: true }
 }
 

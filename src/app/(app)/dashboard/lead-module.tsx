@@ -84,7 +84,7 @@ export async function LeadModule({
   // Only this lead type's leads and history; no income, payments or targets (nothing on this page uses money).
   const ctx = await reportContext(searchParams, { platform, leadTypes: [type], money: false })
   // CV auto-fill in the candidate edit popup: only for people who may add candidates (the extract endpoint checks again).
-  const cvAutofill = type === "candidate" && ctx.canImport ? await cvAutofillAvailability(ctx.user) : undefined
+  const cvAutofill = type === "candidate" && ctx.canImport ? cvAutofillAvailability() : undefined
   const m = ctx.engine
   const r = ctx.range
   const meta = META[type]

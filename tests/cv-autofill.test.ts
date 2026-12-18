@@ -51,7 +51,7 @@ vi.mock("@/lib/cv-autofill/service", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/cv-autofill/service")>()
   return {
     ...real,
-    cvAutofillAvailability: vi.fn(async () => (gate.enabled ? { enabled: true } : { enabled: false, reason: "AI is switched off for your organisation." })),
+    cvAutofillAvailability: vi.fn(() => (gate.enabled ? { enabled: true } : { enabled: false, reason: "The AI service is not set up yet." })),
   }
 })
 vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
@@ -327,16 +327,17 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
   })
 })
 
-describe("cvAutofillAvailability (deployment switches)", () => {
+describe("cvAutofillAvailability (same rule as the logo lookup)", () => {
   afterEach(() => vi.unstubAllEnvs())
 
-  it("is off unless AI_ASSISTANT_ENABLED=on and OpenRouter is configured", async () => {
+  it("is on when OpenRouter has a key and a model, off otherwise", async () => {
     const real = (await vi.importActual<typeof import("@/lib/cv-autofill/service")>("@/lib/cv-autofill/service")).cvAutofillAvailability
-    vi.stubEnv("AI_ASSISTANT_ENABLED", "")
-    expect(await real({ id: "u" })).toMatchObject({ enabled: false, reason: expect.stringMatching(/switched off on this system/) })
-    vi.stubEnv("AI_ASSISTANT_ENABLED", "on")
     vi.stubEnv("OPENROUTER_API_KEY", "")
-    expect(await real({ id: "u" })).toMatchObject({ enabled: false, reason: expect.stringMatching(/not set up/) })
+    expect(real()).toMatchObject({ enabled: false, reason: expect.stringMatching(/not set up/) })
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key")
+    vi.stubEnv("OPENROUTER_MODEL", "test/model:free")
+    vi.stubEnv("AI_ASSISTANT_ENABLED", "")
+    expect(real()).toEqual({ enabled: true })
   })
 })
 
@@ -370,11 +371,11 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(ai.calls).toHaveLength(0)
   })
 
-  it("is refused with a plain reason when AI is off, without calling the AI", async () => {
+  it("is refused with a plain reason when AI is not set up, without calling the AI", async () => {
     gate.enabled = false
     const res = await POST(upload("cv.pdf", pdf(CV_LINES)))
     expect(res.status).toBe(503)
-    expect((await res.json()).error).toMatch(/switched off/)
+    expect((await res.json()).error).toMatch(/not set up/)
     expect(ai.calls).toHaveLength(0)
   })
 

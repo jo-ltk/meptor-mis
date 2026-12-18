@@ -3,7 +3,7 @@
  *
  * 1. Sign-in, the same permission as creating a candidate (imports:manage), the Recruitment module and Candidates part
  *    switched on, all in the active organisation (requirePermission / requireLeadTypeModule).
- * 2. AI must be on for the deployment and the organisation (else 503 with a plain reason; staff fill in by hand).
+ * 2. OpenRouter must be configured (same rule as the logo lookup; else 503 with a plain reason, staff fill in by hand).
  * 3. Per-user rate limit: a burst limit per instance, then a shared hourly limit (same store as the assistant).
  * 4. Size cap (CV_MAX_BYTES) while reading the body; file type by signature (magic bytes), not by name.
  * 5. Text extraction in memory, then ONE OpenRouter request with the text only; the reply is Zod-validated and checked
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     return apiError(e)
   }
 
-  const availability = await cvAutofillAvailability(user)
+  const availability = cvAutofillAvailability()
   if (!availability.enabled) return json(503, availability.reason)
 
   const key = `cv-extract:${user.id}`
