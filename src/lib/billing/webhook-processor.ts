@@ -11,8 +11,8 @@
  *   potentially stale transition is detected
  * - Transactional payment-to-invoice mapping with amount/currency validation
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { sql } from "drizzle-orm"
+import { sql, type SQL } from "drizzle-orm"
+import { z } from "zod"
 import { getDb } from "@/db"
 
 export type SubscriptionStatus =
@@ -80,6 +80,75 @@ export interface WebhookProcessResult {
   status: "processed" | "duplicate" | "ignored_stale"
   eventId: string
   eventType: string
+}
+
+/**
+ * Razorpay webhook payloads are external input: fields are `unknown` until narrowed here.
+ * Loose objects keep unknown provider fields instead of rejecting the whole event, matching
+ * the previous tolerant handling of missing/extra fields.
+ */
+const subscriptionEntitySchema = z.looseObject({
+  id: z.unknown().optional(),
+  current_start: z.unknown().optional(),
+  current_end: z.unknown().optional(),
+  start_at: z.unknown().optional(),
+})
+type RazorpaySubscriptionEntity = z.infer<typeof subscriptionEntitySchema>
+
+const paymentEntitySchema = z.looseObject({
+  id: z.unknown().optional(),
+  subscription_id: z.unknown().optional(),
+  invoice_id: z.unknown().optional(),
+  amount: z.unknown().optional(),
+  currency: z.unknown().optional(),
+  error_description: z.unknown().optional(),
+  error_code: z.unknown().optional(),
+  notes: z
+    .looseObject({
+      subscription_id: z.unknown().optional(),
+      invoice_id: z.unknown().optional(),
+    })
+    .nullish()
+    .catch(undefined),
+})
+type RazorpayPaymentEntity = z.infer<typeof paymentEntitySchema>
+
+const webhookEnvelopeSchema = z.looseObject({
+  event: z.unknown().optional(),
+  payload: z
+    .looseObject({
+      subscription: z.unknown().optional(),
+      payment: z.unknown().optional(),
+    })
+    .nullish()
+    .catch(undefined),
+})
+
+function parseSubscription(value: unknown): RazorpaySubscriptionEntity | undefined {
+  const parsed = subscriptionEntitySchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
+function parsePayment(value: unknown): RazorpayPaymentEntity | undefined {
+  const parsed = paymentEntitySchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** Razorpay wraps entities as `{ entity: {...} }`; some deliveries carry the entity directly. */
+function entityOf(value: unknown): unknown {
+  const parsed = z.looseObject({ entity: z.unknown().optional() }).safeParse(value)
+  return parsed.success ? (parsed.data.entity ?? value) : value
+}
+
+/** Epoch-seconds field to Date; missing/zero/non-numeric values stay null, as before. */
+function epochDate(value: unknown): Date | null {
+  const seconds =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : Number.NaN
+  return seconds ? new Date(seconds * 1000) : null
 }
 
 /**
@@ -193,11 +262,15 @@ export async function resolveSubscriptionTransition(params: {
 export async function processRazorpayWebhookEvent(params: {
   db: ReturnType<typeof getDb>
   eventId: string
-  payload: any
+  payload: unknown
   providerFetcher?: ProviderSubscriptionFetcher | null
 }): Promise<WebhookProcessResult> {
   const { db, eventId, payload, providerFetcher } = params
-  const eventType: string = payload.event ?? "unknown"
+  const envelope = webhookEnvelopeSchema.safeParse(payload)
+  const eventType: string =
+    envelope.success && typeof envelope.data.event === "string" && envelope.data.event
+      ? envelope.data.event
+      : "unknown"
 
   const claimRows = (await run(db, sql`select id, claim from public.app_webhook_claim_event('razorpay', ${eventId}, ${eventType}, ${JSON.stringify(payload)}::jsonb)`)) as unknown as Array<{ id: string; claim: string }>
   const claim = claimRows[0]
@@ -220,11 +293,12 @@ export async function processRazorpayWebhookEvent(params: {
 
 async function dispatchRazorpayEvent(
   db: ReturnType<typeof getDb>,
-  payload: any,
+  payload: unknown,
   providerFetcher?: ProviderSubscriptionFetcher | null
 ) {
-  const eventType = payload.event
-  const payloadEntity = payload.payload ?? {}
+  const envelope = webhookEnvelopeSchema.safeParse(payload)
+  const eventType = envelope.success ? envelope.data.event : undefined
+  const payloadEntity = (envelope.success ? envelope.data.payload : undefined) ?? {}
 
   switch (eventType) {
     case "subscription.created":
@@ -232,7 +306,7 @@ async function dispatchRazorpayEvent(
       // P9.3: authentication is NOT activation. Authenticated/created -> trialing; only subscription.activated -> active.
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "trialing",
         eventType,
         providerFetcher
@@ -242,7 +316,7 @@ async function dispatchRazorpayEvent(
     case "subscription.activated":
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "active",
         "subscription.activated",
         providerFetcher
@@ -252,15 +326,15 @@ async function dispatchRazorpayEvent(
     case "subscription.charged":
       await handleSubscriptionCharged(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
-        payloadEntity.payment?.entity ?? payloadEntity.payment
+        entityOf(payloadEntity.subscription),
+        entityOf(payloadEntity.payment)
       )
       break
 
     case "subscription.pending":
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "past_due",
         "subscription.pending",
         providerFetcher
@@ -270,7 +344,7 @@ async function dispatchRazorpayEvent(
     case "subscription.halted":
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "suspended",
         "subscription.halted",
         providerFetcher
@@ -280,7 +354,7 @@ async function dispatchRazorpayEvent(
     case "subscription.cancelled":
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "cancelled",
         "subscription.cancelled",
         providerFetcher
@@ -290,7 +364,7 @@ async function dispatchRazorpayEvent(
     case "subscription.completed":
       await handleSubscriptionStateChange(
         db,
-        payloadEntity.subscription?.entity ?? payloadEntity.subscription,
+        entityOf(payloadEntity.subscription),
         "expired",
         "subscription.completed",
         providerFetcher
@@ -298,11 +372,11 @@ async function dispatchRazorpayEvent(
       break
 
     case "payment.captured":
-      await handlePaymentCaptured(db, payloadEntity.payment?.entity ?? payloadEntity.payment)
+      await handlePaymentCaptured(db, entityOf(payloadEntity.payment))
       break
 
     case "payment.failed":
-      await handlePaymentFailed(db, payloadEntity.payment?.entity ?? payloadEntity.payment)
+      await handlePaymentFailed(db, entityOf(payloadEntity.payment))
       break
 
     default:
@@ -311,12 +385,12 @@ async function dispatchRazorpayEvent(
   }
 }
 
-async function run(db: ReturnType<typeof getDb>, query: any) {
+async function run(db: ReturnType<typeof getDb>, query: SQL) {
   try {
     return await db.execute(query)
-  } catch (e: any) {
-    const cause = e?.cause
-    if (cause && typeof cause.message === "string") throw cause
+  } catch (e: unknown) {
+    const cause = (e as { cause?: unknown } | null)?.cause
+    if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") throw cause
     throw e
   }
 }
@@ -337,24 +411,19 @@ async function resolveSubscription(db: ReturnType<typeof getDb>, providerSubscri
 
 async function handleSubscriptionStateChange(
   db: ReturnType<typeof getDb>,
-  subscription: any,
+  subscriptionValue: unknown,
   targetStatus: SubscriptionStatus,
   eventType: string,
   providerFetcher?: ProviderSubscriptionFetcher | null
 ) {
+  const subscription = parseSubscription(subscriptionValue)
   if (!subscription?.id) return
 
   const internalSub = await resolveSubscription(db, String(subscription.id))
   if (!internalSub) return
 
-  const eventPeriodStart = subscription.current_start
-    ? new Date(subscription.current_start * 1000)
-    : subscription.start_at
-      ? new Date(subscription.start_at * 1000)
-      : null
-  const eventPeriodEnd = subscription.current_end
-    ? new Date(subscription.current_end * 1000)
-    : null
+  const eventPeriodStart = epochDate(subscription.current_start) ?? epochDate(subscription.start_at)
+  const eventPeriodEnd = epochDate(subscription.current_end)
 
   const decision = await resolveSubscriptionTransition({
     currentStatus: internalSub.status as SubscriptionStatus,
@@ -387,30 +456,29 @@ async function handleSubscriptionStateChange(
 
 async function handleSubscriptionCharged(
   db: ReturnType<typeof getDb>,
-  subscription: any,
-  payment: any
+  subscriptionValue: unknown,
+  paymentValue: unknown
 ) {
-  if (!subscription?.id || !payment) return
+  const subscription = parseSubscription(subscriptionValue)
+  if (!subscription?.id || !paymentValue) return
+  const payment = parsePayment(paymentValue) ?? {}
   const providerSubscriptionId = String(subscription.id)
 
-  const periodStart = subscription.current_start
-    ? new Date(subscription.current_start * 1000)
-    : new Date()
-  const periodEnd = subscription.current_end
-    ? new Date(subscription.current_end * 1000)
-    : new Date()
+  const periodStart = epochDate(subscription.current_start) ?? new Date()
+  const periodEnd = epochDate(subscription.current_end) ?? new Date()
 
   const amountMinor = Number(payment.amount ?? 0)
   if (!Number.isInteger(amountMinor) || amountMinor < 0) {
-    throw new Error(`Invalid payment amount: ${payment.amount}`)
+    throw new Error(`Invalid payment amount: ${String(payment.amount)}`)
   }
 
-  await run(db, sql`select public.app_webhook_apply_subscription_charged(${providerSubscriptionId}, ${payment.invoice_id ?? null}, ${amountMinor}, ${payment.currency || "INR"}, ${periodStart}, ${periodEnd}, ${JSON.stringify({
+  await run(db, sql`select public.app_webhook_apply_subscription_charged(${providerSubscriptionId}, ${payment.invoice_id == null ? null : String(payment.invoice_id)}, ${amountMinor}, ${String(payment.currency || "INR")}, ${periodStart}, ${periodEnd}, ${JSON.stringify({
     razorpaySubscriptionId: subscription.id,
   })}::jsonb)`)
 }
 
-export async function handlePaymentCaptured(db: ReturnType<typeof getDb>, payment: any) {
+export async function handlePaymentCaptured(db: ReturnType<typeof getDb>, paymentValue: unknown) {
+  const payment = parsePayment(paymentValue)
   if (!payment?.id) return
 
   const providerSubscriptionId = payment.subscription_id || payment.notes?.subscription_id
@@ -420,17 +488,17 @@ export async function handlePaymentCaptured(db: ReturnType<typeof getDb>, paymen
 
   const amountMinor = Number(payment.amount)
   if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
-    throw new Error(`Invalid captured payment amount: ${payment.amount}`)
+    throw new Error(`Invalid captured payment amount: ${String(payment.amount)}`)
   }
 
   const currency = typeof payment.currency === "string" ? payment.currency.toUpperCase() : ""
   if (!currency || currency.length !== 3) {
-    throw new Error(`Invalid captured payment currency: ${payment.currency}`)
+    throw new Error(`Invalid captured payment currency: ${String(payment.currency)}`)
   }
 
   const providerInvoiceId = payment.invoice_id || payment.notes?.invoice_id || null
 
-  await run(db, sql`select public.app_webhook_apply_payment_captured(${String(providerSubscriptionId)}, ${String(payment.id)}, ${providerInvoiceId}, ${amountMinor}, ${currency}, ${JSON.stringify({
+  await run(db, sql`select public.app_webhook_apply_payment_captured(${String(providerSubscriptionId)}, ${String(payment.id)}, ${providerInvoiceId == null ? null : String(providerInvoiceId)}, ${amountMinor}, ${currency}, ${JSON.stringify({
     razorpayPaymentId: payment.id,
     razorpaySubscriptionId: providerSubscriptionId,
     providerInvoiceId,
@@ -439,7 +507,8 @@ export async function handlePaymentCaptured(db: ReturnType<typeof getDb>, paymen
   })}::jsonb)`)
 }
 
-export async function handlePaymentFailed(db: ReturnType<typeof getDb>, payment: any) {
+export async function handlePaymentFailed(db: ReturnType<typeof getDb>, paymentValue: unknown) {
+  const payment = parsePayment(paymentValue)
   if (!payment?.id) return
 
   const providerSubscriptionId = payment.subscription_id || payment.notes?.subscription_id
@@ -449,7 +518,7 @@ export async function handlePaymentFailed(db: ReturnType<typeof getDb>, payment:
   const currency = typeof payment.currency === "string" ? payment.currency.toUpperCase() : "INR"
   const providerInvoiceId = payment.invoice_id || payment.notes?.invoice_id || null
 
-  await run(db, sql`select public.app_webhook_apply_payment_failed(${String(providerSubscriptionId)}, ${String(payment.id)}, ${providerInvoiceId}, ${amountMinor}, ${currency}, ${payment.error_description || payment.error_code || "Payment failed"}, ${JSON.stringify({
+  await run(db, sql`select public.app_webhook_apply_payment_failed(${String(providerSubscriptionId)}, ${String(payment.id)}, ${providerInvoiceId == null ? null : String(providerInvoiceId)}, ${amountMinor}, ${currency}, ${String(payment.error_description || payment.error_code || "Payment failed")}, ${JSON.stringify({
     razorpayPaymentId: payment.id,
     razorpaySubscriptionId: providerSubscriptionId,
     providerInvoiceId,
