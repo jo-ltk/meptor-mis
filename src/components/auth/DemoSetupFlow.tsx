@@ -417,6 +417,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   function openDashboard() {
     setLeaving(true)
     // The dashboard is a different root layout: a full page load.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentional full page load across root layouts
     window.location.href = "/dashboard"
   }
 

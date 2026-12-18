@@ -16,6 +16,7 @@ import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { requireCurrentOrgId } from "@/db/rls"
 import { getStorage, newStorageKey, sha256, uploadToken, verifyUploadToken } from "@/lib/storage"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 const dataType = z.enum(DATA_TYPES)
 
@@ -23,6 +24,7 @@ const dataType = z.enum(DATA_TYPES)
 export async function requestUpload(input: { filename: string; size: number; contentType: string }) {
   return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
+    await enforceRateLimit(`upload:user:${user.id}:org:${await requireCurrentOrgId()}`, 30, 600)
     const settings = await getSettings(tx)
     const name = String(input.filename ?? "").slice(0, 255)
     const lower = name.toLowerCase()

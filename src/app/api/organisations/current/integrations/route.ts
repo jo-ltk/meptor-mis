@@ -52,14 +52,17 @@ export async function PUT(req: NextRequest) {
     const provider = body.provider
 
     const status = body.status === "disabled" ? "disabled" : "configured"
-    const config =
+    if (typeof body.secret === "string" && body.secret.length > 4096) {
+      return NextResponse.json({ error: "Secret is too long." }, { status: 400 })
+    }
+    const configEntries =
       body.config && typeof body.config === "object" && !Array.isArray(body.config)
-        ? Object.fromEntries(
-            Object.entries(body.config as Record<string, unknown>)
-              .filter(([, v]) => typeof v === "string")
-              .map(([k, v]) => [k, String(v)]),
-          )
-        : undefined
+        ? Object.entries(body.config as Record<string, unknown>).filter(([, v]) => typeof v === "string")
+        : []
+    if (configEntries.length > 20 || configEntries.some(([k, v]) => k.length > 64 || String(v).length > 512)) {
+      return NextResponse.json({ error: "Integration config is too large." }, { status: 400 })
+    }
+    const config = configEntries.length ? Object.fromEntries(configEntries.map(([k, v]) => [k, String(v)])) : undefined
 
     const integration = await withOrganisationContext(user.id, membership.organisationId, () =>
       upsertOrganisationIntegration({

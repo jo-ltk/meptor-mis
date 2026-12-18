@@ -5,25 +5,8 @@ import nextTs from "eslint-config-next/typescript"
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // shadcn/ui only: files already migrated off the beta @ui-sdk must not import it again.
-  // Add files here as each remaining @ui-sdk usage migrates; once every file is listed, apply it to src/**.
-  // src/components/sdk/link-tabs.tsx is the one sdk wrapper still on @ui-sdk (tabs), so it is excluded.
-  {
-    files: [
-      "src/components/sdk/**",
-      "src/components/data-freshness.tsx",
-      "src/components/empty-state.tsx",
-      "src/app/(app)/dashboard/weekly/**",
-      "src/app/(app)/dashboard/follow-ups/**",
-    ],
-    ignores: ["src/components/sdk/link-tabs.tsx"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        { patterns: [{ regex: "^@ui-sdk/", message: "Use the shadcn/ui components in @/components/ui instead of the beta @ui-sdk." }] },
-      ],
-    },
-  },
+  // UI direction (Joel, 2026-12-19): @ui-sdk / src/components/sdk is the chosen UI system and stays.
+  // shadcn/ui (src/components/ui) is being phased out gradually; do not add new shadcn usage.
   // Public landing copy is design-owned markup that must stay byte-identical.
   { files: ["src/components/landing/**"], rules: { "react/no-unescaped-entities": "off" } },
   // Override default ignores of eslint-config-next.
@@ -42,6 +25,7 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "test-results/**",
     "playwright-report/**",
+    "docs/archive/dead-code/**",
   ]),
 ])
 

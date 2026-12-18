@@ -36,5 +36,5 @@
     ".next-pg/types/**/*.ts",
     ".next-pg/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "docs/audits/prototypes"]
+  "exclude": ["node_modules", "docs/audits/prototypes", "docs/archive/dead-code"]
 }

@@ -776,8 +776,8 @@ function LogoField({ logo, width, onChange }: { logo: string; width: number; onC
       <FieldLabel htmlFor="issuer-logo">Logo</FieldLabel>
       <div className="flex flex-wrap items-center gap-4 rounded-lg border border-dashed p-4">
         <div className="flex h-20 min-w-40 items-center justify-center rounded-md bg-white p-2 ring-1 ring-border">
-          {/* eslint-disable-next-line @next/next/no-img-element -- data-URL preview */}
           {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- data-URL preview, next/image cannot optimise it
             <img src={logo} alt="Invoice logo" style={{ width: `${width}pt`, maxWidth: "100%", maxHeight: "64pt", objectFit: "contain" }} />
           ) : (
             <span className="px-2 text-center text-xs text-muted-foreground">Built-in Meptor logo</span>

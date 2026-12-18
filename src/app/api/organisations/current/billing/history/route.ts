@@ -5,7 +5,7 @@ import { PermissionError, SessionEndedError } from "@/lib/session"
 
 export async function GET(request: NextRequest) {
   try {
-    const { user, membership } = await requireOrganisationPermission("org:view")
+    const { user, membership } = await requireOrganisationPermission("org:members:manage") // billing data: owners/admins only
     const { invoices, payments } = await loadOrganisationBillingHistory(
       user.id,
       membership.organisationId,

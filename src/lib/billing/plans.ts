@@ -9,6 +9,27 @@ import { eq, and } from "drizzle-orm"
 import { getDb } from "@/db"
 import { subscriptionPlans } from "@/db/schema"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
+import { z } from "zod"
+
+const planFeaturesSchema = z.record(z.string().max(64), z.union([z.boolean(), z.number().finite()])).refine((f) => Object.keys(f).length <= 32, "Too many plan features")
+const createPlanSchema = z.object({
+  code: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(500).optional(),
+  interval: z.enum(["monthly", "yearly"]),
+  currency: z.string().trim().length(3),
+  priceMinor: z.number().int().min(0).max(100_000_000),
+  trialDays: z.number().int().min(0).max(365).optional(),
+  features: planFeaturesSchema,
+})
+const updatePlanSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().max(500).optional(),
+  priceMinor: z.number().int().min(0).max(100_000_000).optional(),
+  trialDays: z.number().int().min(0).max(365).optional(),
+  features: planFeaturesSchema.optional(),
+  status: z.enum(["active", "inactive"]).optional(),
+})
 
 export interface PlanFeature {
   enabled: boolean
@@ -94,8 +115,9 @@ export async function getPlanByCode(code: string): Promise<PlanOutput | null> {
  * Create a new subscription plan.
  * Platform admin only.
  */
-export async function createPlan(input: CreatePlanInput): Promise<PlanOutput> {
+export async function createPlan(rawInput: CreatePlanInput): Promise<PlanOutput> {
   await requirePlatformAdmin()
+  const input = createPlanSchema.parse(rawInput)
 
   const featuresJson = JSON.stringify(input.features)
 
@@ -126,8 +148,9 @@ export async function createPlan(input: CreatePlanInput): Promise<PlanOutput> {
  * IMPORTANT: Updating a plan creates a new version.
  * Existing subscriptions continue on their locked version.
  */
-export async function updatePlan(code: string, input: UpdatePlanInput): Promise<PlanOutput> {
+export async function updatePlan(code: string, rawInput: UpdatePlanInput): Promise<PlanOutput> {
   await requirePlatformAdmin()
+  const input = updatePlanSchema.parse(rawInput)
 
   const current = await getDb()
     .select()

@@ -47,6 +47,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
   const abortRef = useRef<AbortController | null>(null)
   const [dragging, setDragging] = useState(false)
   const [busyFile, setBusyFile] = useState<string | null>(null)
+  const [busySeconds, setBusySeconds] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<CvExtraction | null>(null)
   const [draft, setDraft] = useState<Record<CvFieldKey, string>>({ name: "", phone: "", email: "", jobRole: "", location: "", notes: "" })
@@ -72,6 +73,11 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
     const controller = new AbortController()
     abortRef.current = controller
     setBusyFile(file.name)
+    setBusySeconds(0)
+    const started = Date.now()
+    const ticker = setInterval(() => setBusySeconds(Math.floor((Date.now() - started) / 1000)), 1000)
+    // AI extraction can hang on a slow free model: stop after 90s with a clear message instead of spinning forever.
+    const timeout = setTimeout(() => controller.abort(), 90_000)
     try {
       const body = new FormData()
       body.append("file", file)
@@ -84,8 +90,13 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
       setDraft(Object.fromEntries(CV_FIELDS.map((k) => [k, data.fields[k] ?? ""])) as Record<CvFieldKey, string>)
       setResult(data)
     } catch {
-      if (!controller.signal.aborted) setError(`The CV could not be sent. Check your connection and try again. ${BY_HAND}`)
+      if (Date.now() - started >= 90_000)
+        setError(`The AI took too long to read this CV. Please try again, or fill in the details by hand.`)
+      else if (!controller.signal.aborted)
+        setError(`The CV could not be sent. Check your connection and try again. ${BY_HAND}`)
     } finally {
+      clearInterval(ticker)
+      clearTimeout(timeout)
       if (abortRef.current === controller) {
         abortRef.current = null
         setBusyFile(null)
@@ -137,12 +148,13 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
             {busy ? <LoaderCircleIcon aria-hidden className="size-4 animate-spin" /> : <SparklesIcon aria-hidden className="size-4" />}
           </span>
           <div className="min-w-0">
-            <p className="text-label font-medium">{busy ? "Reading the CV…" : "Auto-fill from CV"}</p>
+            <p className="text-label font-medium">{busy ? `Reading the CV… ${busySeconds}s` : "Auto-fill from CV"}</p>
             <p className="text-caption text-muted-foreground">
               {busy ? (
                 <span className="inline-flex max-w-full items-center gap-1">
                   <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
                   <span className="truncate">{busyFile}</span>
+                  {busySeconds >= 10 && <span>· AI is working, this can take up to a minute</span>}
                 </span>
               ) : (
                 <>Drop a PDF, DOC or DOCX here (up to {CV_MAX_BYTES / 1024 / 1024} MB). You check every value before it is used.</>

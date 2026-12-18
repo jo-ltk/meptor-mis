@@ -257,7 +257,7 @@ export async function processRazorpayWebhookEvent(params: {
     await run(db, sql`select public.app_webhook_mark_event(${webhookRecordId}::uuid, 'processed', null)`)
     return { status: "processed", eventId, eventType }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = error instanceof Error ? error.name : "UnknownError" // never persist raw error text
     await run(db, sql`select public.app_webhook_mark_event(${webhookRecordId}::uuid, 'failed', ${message})`)
     throw error
   }
