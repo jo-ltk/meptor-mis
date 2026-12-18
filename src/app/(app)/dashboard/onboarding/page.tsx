@@ -40,7 +40,8 @@ async function Content() {
         <OnboardingForm />
         {demo && (
           <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
-            This workspace is on a trial: it is kept apart from every other company, limited to 3 people and 14 days, until your licence is activated.
+            This workspace is on a trial: it is kept apart from every other company, limited to 3 people and 14 days, until your licence is
+            activated.
           </p>
         )}
         <p className="mx-auto max-w-lg px-4 text-center text-caption text-muted-foreground">
@@ -55,7 +56,9 @@ async function Content() {
     return (
       <div className="mx-auto max-w-lg p-6 text-center" role="status">
         <h1 className="text-section-title">{active.name} is being set up</h1>
-        <p className="mt-2 text-body-sm text-muted-foreground">An administrator is finishing the workspace setup. Please check back soon.</p>
+        <p className="mt-2 text-body-sm text-muted-foreground">
+          An administrator is finishing the workspace setup. Please check back soon.
+        </p>
       </div>
     )
   }
@@ -64,5 +67,13 @@ async function Content() {
     branding: await readBranding(tx, active.organisationId),
     modules: await readModules(tx, active.organisationId),
   }))
-  return <OnboardingWizard organisationName={active.name} initialStep={Math.min(state.step, LAST_STEP)} company={company} branding={branding} modules={modules} />
+  return (
+    <OnboardingWizard
+      organisationName={active.name}
+      initialStep={Math.min(state.step, LAST_STEP)}
+      company={company}
+      branding={branding}
+      modules={modules}
+    />
+  )
 }

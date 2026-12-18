@@ -8,8 +8,18 @@ import { Label } from "@/components/ui/label"
 import { AssetRejectedError, ASSET_LIMITS, validateAsset, type AssetKind } from "@/lib/branding/assets"
 import { normaliseHex } from "@/lib/branding/colour"
 import {
-  assetUrl, brandingInputSchema, brandingToInput, COLOUR_KEYS, COLOUR_LABELS, contrastWarnings, DEFAULT_BRANDING_INPUT, DEFAULT_COLOURS,
-  type Branding, type BrandingInput, type ColourKey, type Scheme,
+  assetUrl,
+  brandingInputSchema,
+  brandingToInput,
+  COLOUR_KEYS,
+  COLOUR_LABELS,
+  contrastWarnings,
+  DEFAULT_BRANDING_INPUT,
+  DEFAULT_COLOURS,
+  type Branding,
+  type BrandingInput,
+  type ColourKey,
+  type Scheme,
 } from "@/lib/branding/model"
 import { cn } from "@/lib/utils"
 import { saveBrandingAction } from "./actions"
@@ -60,7 +70,8 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   }, [draft, baseInput])
   const warnings = useMemo(() => contrastWarnings(previewInput), [previewInput])
 
-  const set = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) => setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }))
+  const set = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) =>
+    setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }))
 
   const savedLogoUrl = base.assets.logoKey ? assetUrl("logo", base.assets.version) : null
   const savedFaviconUrl = base.assets.faviconKey ? assetUrl("favicon", base.assets.version) : null
@@ -126,32 +137,91 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
       <div className="space-y-4">
-        <Section title="Company identity" description="Shown in the sidebar and on the dashboard. Leave the name blank to keep the default.">
+        <Section
+          title="Company identity"
+          description="Shown in the sidebar and on the dashboard. Leave the name blank to keep the default."
+        >
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Company name" value={draft.identity.companyName} onChange={(v) => set("identity", { companyName: v })} placeholder={organisationName} error={errors["identity.companyName"]} />
-            <TextField label="Tagline" value={draft.identity.tagline} onChange={(v) => set("identity", { tagline: v })} error={errors["identity.tagline"]} />
-            <TextField label="Contact email" type="email" value={draft.identity.contactEmail} onChange={(v) => set("identity", { contactEmail: v })} error={errors["identity.contactEmail"]} />
-            <TextField label="Website" value={draft.identity.website} onChange={(v) => set("identity", { website: v })} placeholder="https://" error={errors["identity.website"]} />
+            <TextField
+              label="Company name"
+              value={draft.identity.companyName}
+              onChange={(v) => set("identity", { companyName: v })}
+              placeholder={organisationName}
+              error={errors["identity.companyName"]}
+            />
+            <TextField
+              label="Tagline"
+              value={draft.identity.tagline}
+              onChange={(v) => set("identity", { tagline: v })}
+              error={errors["identity.tagline"]}
+            />
+            <TextField
+              label="Contact email"
+              type="email"
+              value={draft.identity.contactEmail}
+              onChange={(v) => set("identity", { contactEmail: v })}
+              error={errors["identity.contactEmail"]}
+            />
+            <TextField
+              label="Website"
+              value={draft.identity.website}
+              onChange={(v) => set("identity", { website: v })}
+              placeholder="https://"
+              error={errors["identity.website"]}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <AssetField kind="logo" label="Logo" shown={logoShown} error={assetError.logo} onPick={(f) => pick("logo", f)} onRemove={() => removeAsset("logo")} pendingChange={!!logo.file || logo.remove} />
-            <AssetField kind="favicon" label="Favicon" shown={faviconShown} error={assetError.favicon} onPick={(f) => pick("favicon", f)} onRemove={() => removeAsset("favicon")} pendingChange={!!favicon.file || favicon.remove} small />
+            <AssetField
+              kind="logo"
+              label="Logo"
+              shown={logoShown}
+              error={assetError.logo}
+              onPick={(f) => pick("logo", f)}
+              onRemove={() => removeAsset("logo")}
+              pendingChange={!!logo.file || logo.remove}
+            />
+            <AssetField
+              kind="favicon"
+              label="Favicon"
+              shown={faviconShown}
+              error={assetError.favicon}
+              onPick={(f) => pick("favicon", f)}
+              onRemove={() => removeAsset("favicon")}
+              pendingChange={!!favicon.file || favicon.remove}
+              small
+            />
           </div>
         </Section>
 
-        <Section title="Brand colours" description="Pick a ready-made theme, or fine-tune each colour below. Text colours are chosen automatically so everything stays readable.">
+        <Section
+          title="Brand colours"
+          description="Pick a ready-made theme, or fine-tune each colour below. Text colours are chosen automatically so everything stays readable."
+        >
           <PresetPicker selectedId={matchPreset(draft.colours)?.id ?? null} onSelect={(p) => setDraft((d) => applyPreset(d, p))} />
           <div className="grid gap-4 sm:grid-cols-2">
             {COLOUR_KEYS.map((k: ColourKey) => (
-              <ColourField key={k} label={COLOUR_LABELS[k].label} hint={COLOUR_LABELS[k].hint} value={draft.colours[k]} defaultValue={DEFAULT_COLOURS[k]} onChange={(v) => set("colours", { [k]: v })} error={errors[`colours.${k}`]} />
+              <ColourField
+                key={k}
+                label={COLOUR_LABELS[k].label}
+                hint={COLOUR_LABELS[k].hint}
+                value={draft.colours[k]}
+                defaultValue={DEFAULT_COLOURS[k]}
+                onChange={(v) => set("colours", { [k]: v })}
+                error={errors[`colours.${k}`]}
+              />
             ))}
           </div>
           {warnings.map((w) => (
-            <p key={w} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">{w}</p>
+            <p key={w} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
+              {w}
+            </p>
           ))}
         </Section>
 
-        <Section title="Theme" description="The default for your team. Anyone can still switch light or dark for themselves from the top bar.">
+        <Section
+          title="Theme"
+          description="The default for your team. Anyone can still switch light or dark for themselves from the top bar."
+        >
           <Choice
             name="theme-mode"
             legend="Default appearance"
@@ -163,13 +233,45 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
               { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },
             ]}
           />
-          <Toggle label="Use custom brand colours" hint="Turn off to keep the standard Meptor colours without losing your choices. In dark mode, only the primary colour is applied." checked={draft.theme.brandColours} onChange={(brandColours) => set("theme", { brandColours })} />
+          <Toggle
+            label="Use custom brand colours"
+            hint="Turn off to keep the standard Meptor colours without losing your choices. In dark mode, only the primary colour is applied."
+            checked={draft.theme.brandColours}
+            onChange={(brandColours) => set("theme", { brandColours })}
+          />
         </Section>
 
         <Section title="Sidebar">
-          <Choice name="sb-state" legend="On sign-in" value={draft.sidebar.defaultState} onChange={(defaultState) => set("sidebar", { defaultState })} options={[{ value: "expanded", label: "Expanded" }, { value: "collapsed", label: "Collapsed" }]} />
-          <Choice name="sb-density" legend="Menu density" value={draft.sidebar.density} onChange={(density) => set("sidebar", { density })} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} />
-          <Choice name="sb-style" legend="Appearance" value={draft.sidebar.style} onChange={(style) => set("sidebar", { style })} options={[{ value: "default", label: "Sidebar colour" }, { value: "brand", label: "Brand colour" }]} />
+          <Choice
+            name="sb-state"
+            legend="On sign-in"
+            value={draft.sidebar.defaultState}
+            onChange={(defaultState) => set("sidebar", { defaultState })}
+            options={[
+              { value: "expanded", label: "Expanded" },
+              { value: "collapsed", label: "Collapsed" },
+            ]}
+          />
+          <Choice
+            name="sb-density"
+            legend="Menu density"
+            value={draft.sidebar.density}
+            onChange={(density) => set("sidebar", { density })}
+            options={[
+              { value: "comfortable", label: "Comfortable" },
+              { value: "compact", label: "Compact" },
+            ]}
+          />
+          <Choice
+            name="sb-style"
+            legend="Appearance"
+            value={draft.sidebar.style}
+            onChange={(style) => set("sidebar", { style })}
+            options={[
+              { value: "default", label: "Sidebar colour" },
+              { value: "brand", label: "Brand colour" },
+            ]}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <Toggle label="Show company logo" checked={draft.sidebar.showLogo} onChange={(showLogo) => set("sidebar", { showLogo })} />
             <Toggle label="Show organisation name" checked={draft.sidebar.showName} onChange={(showName) => set("sidebar", { showName })} />
@@ -177,9 +279,35 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
         </Section>
 
         <Section title="Dashboard" description="Appearance only. Your charts, figures and reports are not affected.">
-          <TextField label="Welcome message" value={draft.dashboard.welcomeMessage} onChange={(v) => set("dashboard", { welcomeMessage: v })} placeholder="Welcome back" hint="Shown under the dashboard title." error={errors["dashboard.welcomeMessage"]} />
-          <Choice name="dash-density" legend="Density" value={draft.dashboard.density} onChange={(density) => set("dashboard", { density })} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} />
-          <Choice name="dash-cards" legend="Card style" value={draft.dashboard.cardStyle} onChange={(cardStyle) => set("dashboard", { cardStyle })} options={[{ value: "bordered", label: "Bordered" }, { value: "elevated", label: "Elevated" }, { value: "flat", label: "Flat" }]} />
+          <TextField
+            label="Welcome message"
+            value={draft.dashboard.welcomeMessage}
+            onChange={(v) => set("dashboard", { welcomeMessage: v })}
+            placeholder="Welcome back"
+            hint="Shown under the dashboard title."
+            error={errors["dashboard.welcomeMessage"]}
+          />
+          <Choice
+            name="dash-density"
+            legend="Density"
+            value={draft.dashboard.density}
+            onChange={(density) => set("dashboard", { density })}
+            options={[
+              { value: "comfortable", label: "Comfortable" },
+              { value: "compact", label: "Compact" },
+            ]}
+          />
+          <Choice
+            name="dash-cards"
+            legend="Card style"
+            value={draft.dashboard.cardStyle}
+            onChange={(cardStyle) => set("dashboard", { cardStyle })}
+            options={[
+              { value: "bordered", label: "Bordered" },
+              { value: "elevated", label: "Elevated" },
+              { value: "flat", label: "Flat" },
+            ]}
+          />
         </Section>
       </div>
 
@@ -188,7 +316,16 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           <h2 className="text-card-title">Live preview</h2>
           <div role="group" aria-label="Preview mode" className="inline-flex rounded-full border bg-card p-0.5">
             {(["light", "dark"] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={scheme === s} onClick={() => setScheme(s)} className={cn("rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring", scheme === s ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+              <button
+                key={s}
+                type="button"
+                aria-pressed={scheme === s}
+                onClick={() => setScheme(s)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-caption capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  scheme === s ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                )}
+              >
                 {s}
               </button>
             ))}
@@ -199,18 +336,42 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       </aside>
 
       <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 px-4 py-3 shadow-pop backdrop-blur xl:col-span-2 print:hidden">
-        <p role="status" className="mr-auto text-body-sm text-muted-foreground">{pending ? "Saving…" : dirty ? "You have unsaved changes." : "All changes saved."}</p>
+        <p role="status" className="mr-auto text-body-sm text-muted-foreground">
+          {pending ? "Saving…" : dirty ? "You have unsaved changes." : "All changes saved."}
+        </p>
         <Button type="button" variant="ghost" onClick={resetToDefaults} disabled={pending}>
           <RotateCcwIcon data-icon="inline-start" /> Reset to defaults
         </Button>
-        <Button type="button" variant="outline" onClick={discard} disabled={!dirty || pending}>Discard</Button>
-        <Button type="button" onClick={save} disabled={!dirty || pending || hasErrors}>Save changes</Button>
+        <Button type="button" variant="outline" onClick={discard} disabled={!dirty || pending}>
+          Discard
+        </Button>
+        <Button type="button" onClick={save} disabled={!dirty || pending || hasErrors}>
+          Save changes
+        </Button>
       </div>
     </div>
   )
 }
 
-export function AssetField({ kind, label, shown, error, onPick, onRemove, pendingChange, small }: { kind: AssetKind; label: string; shown: string | null; error?: string; onPick: (f: File | undefined) => void; onRemove: () => void; pendingChange: boolean; small?: boolean }) {
+export function AssetField({
+  kind,
+  label,
+  shown,
+  error,
+  onPick,
+  onRemove,
+  pendingChange,
+  small,
+}: {
+  kind: AssetKind
+  label: string
+  shown: string | null
+  error?: string
+  onPick: (f: File | undefined) => void
+  onRemove: () => void
+  pendingChange: boolean
+  small?: boolean
+}) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="space-y-1.5">
@@ -234,9 +395,28 @@ export function AssetField({ kind, label, shown, error, onPick, onRemove, pendin
             </Button>
           )}
         </div>
-        <input ref={input} type="file" hidden accept={kind === "logo" ? "image/png,image/jpeg,image/webp" : "image/png,image/x-icon,image/vnd.microsoft.icon,.ico"} aria-label={`${label} file`} onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = "" }} />
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept={kind === "logo" ? "image/png,image/jpeg,image/webp" : "image/png,image/x-icon,image/vnd.microsoft.icon,.ico"}
+          aria-label={`${label} file`}
+          onChange={(e) => {
+            onPick(e.target.files?.[0])
+            e.target.value = ""
+          }}
+        />
       </div>
-      {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : <p className="text-caption text-muted-foreground">{ASSET_LIMITS[kind].label}{pendingChange ? " · not saved yet" : ""}</p>}
+      {error ? (
+        <p role="alert" className="text-caption text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p className="text-caption text-muted-foreground">
+          {ASSET_LIMITS[kind].label}
+          {pendingChange ? " · not saved yet" : ""}
+        </p>
+      )}
     </div>
   )
 }

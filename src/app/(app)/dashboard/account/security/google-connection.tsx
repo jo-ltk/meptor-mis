@@ -30,7 +30,11 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
   async function connect() {
     setBusy(true)
     setError(null)
-    const r = await authClient.linkSocial({ provider: "google", callbackURL: "/dashboard/account/security", errorCallbackURL: "/dashboard/account/security" })
+    const r = await authClient.linkSocial({
+      provider: "google",
+      callbackURL: "/dashboard/account/security",
+      errorCallbackURL: "/dashboard/account/security",
+    })
     if (r.error) {
       setBusy(false)
       setError("Google could not be connected. Try again in a moment.")
@@ -39,7 +43,15 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
   }
 
   async function disconnect() {
-    if (!(await confirmDialog({ title: "Disconnect Google?", description: "You will sign in with your email and password only.", confirmLabel: "Disconnect", destructive: true }))) return
+    if (
+      !(await confirmDialog({
+        title: "Disconnect Google?",
+        description: "You will sign in with your email and password only.",
+        confirmLabel: "Disconnect",
+        destructive: true,
+      }))
+    )
+      return
     if (!accountId) return
     setBusy(true)
     setError(null)
@@ -58,7 +70,9 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
       <CardHeader>
         <CardTitle>Google sign-in</CardTitle>
         <CardDescription>
-          {linked ? "You can sign in with Google or with your email and password." : "Connect the Google account that uses your Meptor email, then use “Continue with Google” on the sign-in page."}
+          {linked
+            ? "You can sign in with Google or with your email and password."
+            : "Connect the Google account that uses your Meptor email, then use “Continue with Google” on the sign-in page."}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -69,7 +83,10 @@ export function GoogleConnection({ accountId, twoFactorEnabled }: { accountId: s
         )}
         {twoFactorEnabled && (
           <Alert>
-            <AlertDescription>Your account uses an authenticator app, so sign-in stays email + password + code. Google sign-in is not used for accounts with multi-factor authentication.</AlertDescription>
+            <AlertDescription>
+              Your account uses an authenticator app, so sign-in stays email + password + code. Google sign-in is not used for accounts with
+              multi-factor authentication.
+            </AlertDescription>
           </Alert>
         )}
         {linked ? (

@@ -27,11 +27,38 @@ async function Content() {
   const me = await requirePage("users:manage")
   const active = await resolveActiveOrganisation(me.id, me.activeOrganisationId)
   if (!active) return null
-  const [settings, team] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) => [await getSettings(tx), await listTeam(tx, active.organisationId)] as const)
+  const [settings, team] = await withActiveOrganisationContext(
+    me.id,
+    active.organisationId,
+    async (tx) => [await getSettings(tx), await listTeam(tx, active.organisationId)] as const,
+  )
 
   const rows: TeamRow[] = [
-    ...team.members.map((m): TeamRow => ({ kind: "member", id: m.memberId, userId: m.userId, name: m.name, email: m.email, role: m.role, status: m.active ? "active" : "deactivated", at: m.joinedAt, isMe: m.userId === me.id })),
-    ...team.invitations.map((i): TeamRow => ({ kind: "invitation", id: i.id, name: i.email, email: "Invitation sent", role: i.role, status: i.status, at: i.createdAt, isMe: false })),
+    ...team.members.map(
+      (m): TeamRow => ({
+        kind: "member",
+        id: m.memberId,
+        userId: m.userId,
+        name: m.name,
+        email: m.email,
+        role: m.role,
+        status: m.active ? "active" : "deactivated",
+        at: m.joinedAt,
+        isMe: m.userId === me.id,
+      }),
+    ),
+    ...team.invitations.map(
+      (i): TeamRow => ({
+        kind: "invitation",
+        id: i.id,
+        name: i.email,
+        email: "Invitation sent",
+        role: i.role,
+        status: i.status,
+        at: i.createdAt,
+        isMe: false,
+      }),
+    ),
   ]
   const pending = team.invitations.filter((i) => i.status === "pending").length
   const deactivated = team.members.filter((m) => !m.active).length
@@ -53,13 +80,16 @@ async function Content() {
       />
       <SettingsNav current="users" />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to everyone, whatever their role.
+        People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to
+        everyone, whatever their role.
       </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
         <TeamTable data={rows} viewer={{ role: active.role, userId: me.id }} />
       </div>
       <details className="group rounded-xl border bg-card shadow-card">
-        <summary className="cursor-pointer select-none rounded-xl p-5 text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">What each role can do</summary>
+        <summary className="cursor-pointer select-none rounded-xl p-5 text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          What each role can do
+        </summary>
         <div className="grid gap-4 border-t p-5 md:grid-cols-2 xl:grid-cols-4">
           {roleMatrix().map(({ role, groups }) => (
             <section key={role} aria-label={ROLE_LABEL[role]} className="min-w-0 space-y-2">
@@ -69,13 +99,22 @@ async function Content() {
                 <div key={g.title}>
                   <div className="text-xs font-medium text-muted-foreground">{g.title}</div>
                   {g.granted.length ? (
-                    <ul className="list-disc pl-4 text-body-sm">{g.granted.map((x) => <li key={x}>{x}</li>)}</ul>
+                    <ul className="list-disc pl-4 text-body-sm">
+                      {g.granted.map((x) => (
+                        <li key={x}>{x}</li>
+                      ))}
+                    </ul>
                   ) : (
                     <p className="text-body-sm text-muted-foreground">No access</p>
                   )}
                 </div>
               ))}
-              {role === "admin" && <p className="text-xs text-muted-foreground">An Owner has everything an Administrator has, plus deleting the organisation. Only an Owner can appoint or change another Owner.</p>}
+              {role === "admin" && (
+                <p className="text-xs text-muted-foreground">
+                  An Owner has everything an Administrator has, plus deleting the organisation. Only an Owner can appoint or change another
+                  Owner.
+                </p>
+              )}
             </section>
           ))}
         </div>

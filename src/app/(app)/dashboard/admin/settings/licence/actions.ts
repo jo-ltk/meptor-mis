@@ -28,9 +28,25 @@ export async function activateLicenceAction(input: { token: string }) {
       if (e instanceof RateLimitedError) throw new LicenceError("Too many attempts. Wait a few minutes and try again.")
       throw e
     }
-    const result = await activateLicenceToken(tx, { organisationId: membership.organisationId, userId: me.id, token, publicKey: process.env.LICENCE_PUBLIC_KEY })
+    const result = await activateLicenceToken(tx, {
+      organisationId: membership.organisationId,
+      userId: me.id,
+      token,
+      publicKey: process.env.LICENCE_PUBLIC_KEY,
+    })
     if (!result.ok) throw new LicenceError(result.message)
-    await audit({ userId: me.id, userEmail: me.email, organisationId: membership.organisationId, action: "licence.activated", entity: "licence", entityId: result.licence.id, details: { ref: result.licence.ref, edition: result.licence.edition } }, tx)
+    await audit(
+      {
+        userId: me.id,
+        userEmail: me.email,
+        organisationId: membership.organisationId,
+        action: "licence.activated",
+        entity: "licence",
+        entityId: result.licence.id,
+        details: { ref: result.licence.ref, edition: result.licence.edition },
+      },
+      tx,
+    )
     revalidatePath("/dashboard", "layout")
     return { status: result.licence.status }
   })
@@ -41,9 +57,24 @@ export async function deactivateLicenceAction() {
   return runAction(async (tx) => {
     const me = await requirePermission("settings:manage")
     const { membership } = await requireOrganisationPermission("org:settings:manage")
-    const result = await changeLicenceStatus(tx, { actor: { kind: "organisation", userId: me.id }, organisationId: membership.organisationId, to: "deactivated" })
+    const result = await changeLicenceStatus(tx, {
+      actor: { kind: "organisation", userId: me.id },
+      organisationId: membership.organisationId,
+      to: "deactivated",
+    })
     if (!result.ok) throw new LicenceError(result.message)
-    await audit({ userId: me.id, userEmail: me.email, organisationId: membership.organisationId, action: "licence.deactivated", entity: "licence", entityId: result.licence.id, details: { ref: result.licence.ref } }, tx)
+    await audit(
+      {
+        userId: me.id,
+        userEmail: me.email,
+        organisationId: membership.organisationId,
+        action: "licence.deactivated",
+        entity: "licence",
+        entityId: result.licence.id,
+        details: { ref: result.licence.ref },
+      },
+      tx,
+    )
     revalidatePath("/dashboard", "layout")
     return true
   })

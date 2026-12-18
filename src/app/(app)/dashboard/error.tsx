@@ -4,13 +4,7 @@ import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Mascot } from "@/components/fun/mascot"
 
-export default function AppError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string }
-  reset: () => void
-}) {
+export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[app-error]", error.digest ?? error.message)
   }, [error])

@@ -68,8 +68,14 @@ function formatMoney(amountMinor: number, currency: string) {
 export default function BillingPage() {
   // Both requests in parallel, cached per signed-in session (shared with any other screen using the same keys), re-checked
   // with the server on every visit, and cancelled if the screen closes first.
-  const sub = useQuery({ ...apiQuery<{ subscription?: Subscription }>("/organisations/current/billing/subscription"), staleTime: BILLING_FRESH_MS })
-  const history = useQuery({ ...apiQuery<{ invoices?: Invoice[]; payments?: Payment[] }>("/organisations/current/billing/history"), staleTime: BILLING_FRESH_MS })
+  const sub = useQuery({
+    ...apiQuery<{ subscription?: Subscription }>("/organisations/current/billing/subscription"),
+    staleTime: BILLING_FRESH_MS,
+  })
+  const history = useQuery({
+    ...apiQuery<{ invoices?: Invoice[]; payments?: Payment[] }>("/organisations/current/billing/history"),
+    staleTime: BILLING_FRESH_MS,
+  })
   const loading = sub.isPending || history.isPending
   const error = sub.error?.message ?? history.error?.message ?? null
   const failed = Boolean(sub.error || history.error)
@@ -97,12 +103,14 @@ export default function BillingPage() {
       </div>
 
       {/* Honest provider-not-configured notice; no fake checkout, no dead actions. */}
-      <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" role="note">
+      <div
+        className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
+        role="note"
+      >
         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
-          Payment-provider billing is not configured in this build. The core Meptor MIS is fully usable without it.
-          Subscription checkout, plan changes, and cancellation through a payment provider are disabled; any data shown
-          below is read-only.
+          Payment-provider billing is not configured in this build. The core Meptor MIS is fully usable without it. Subscription checkout,
+          plan changes, and cancellation through a payment provider are disabled; any data shown below is read-only.
         </span>
       </div>
 
@@ -188,8 +196,8 @@ export default function BillingPage() {
                   No Active Subscription
                 </CardTitle>
                 <CardDescription>
-                  You are currently on the free plan. Payment-provider upgrade is not available in this build; the core
-                  MIS remains fully usable.
+                  You are currently on the free plan. Payment-provider upgrade is not available in this build; the core MIS remains fully
+                  usable.
                 </CardDescription>
               </CardHeader>
             </Card>

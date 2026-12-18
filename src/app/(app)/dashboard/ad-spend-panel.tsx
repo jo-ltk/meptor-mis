@@ -20,11 +20,13 @@ import type { AdsPlatform } from "./ads-module"
  */
 export async function AdSpendPanel({ platform, searchParams }: { platform: AdsPlatform; searchParams: Promise<SearchParams> }) {
   const ctx = await reportContext(searchParams, { platform })
-  const m = ctx.engine, r = ctx.range
+  const m = ctx.engine,
+    r = ctx.range
   const currency = ctx.settings.baseCurrency
   const label = PAID_PLATFORM_LABEL[platform]
 
-  let leads = 0, placements = 0
+  let leads = 0,
+    placements = 0
   for (const type of LEAD_TYPES) {
     leads += m.enquiries(r, { type, platform }).length
     const won = m.wonStage(type)
@@ -43,7 +45,15 @@ export async function AdSpendPanel({ platform, searchParams }: { platform: AdsPl
       .from(s.incomePayments)
       .innerJoin(s.incomeEntries, eq(s.incomeEntries.id, s.incomePayments.incomeEntryId))
       .innerJoin(s.leads, eq(s.leads.id, s.incomeEntries.relatedLeadId))
-      .where(and(eq(s.leads.platform, platform), ne(s.incomeEntries.status, "cancelled"), eq(s.incomeEntries.isDemo, demo), eq(s.incomePayments.currency, currency), between(s.incomePayments.paymentDate, r.from, r.to)))
+      .where(
+        and(
+          eq(s.leads.platform, platform),
+          ne(s.incomeEntries.status, "cancelled"),
+          eq(s.incomeEntries.isDemo, demo),
+          eq(s.incomePayments.currency, currency),
+          between(s.incomePayments.paymentDate, r.from, r.to),
+        ),
+      )
     return { rows, income: Number(inc?.total ?? 0) }
   })
 
@@ -56,18 +66,53 @@ export async function AdSpendPanel({ platform, searchParams }: { platform: AdsPl
     <section aria-labelledby="ad-spend-h" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="ad-spend-h" className="text-section-title text-foreground">Spend and return</h2>
+          <h2 id="ad-spend-h" className="text-section-title text-foreground">
+            Spend and return
+          </h2>
           <p className="text-body-sm text-muted-foreground">
-            {label}, all lead types, {formatRangeShort(r)}. {noSpend ? (canEdit ? "Enter your monthly spend to see cost per lead and return." : "No spend entered for this period yet.") : "Monthly spend is spread evenly over the days of each month."}
+            {label}, all lead types, {formatRangeShort(r)}.{" "}
+            {noSpend
+              ? canEdit
+                ? "Enter your monthly spend to see cost per lead and return."
+                : "No spend entered for this period yet."
+              : "Monthly spend is spread evenly over the days of each month."}
           </p>
         </div>
-        {canEdit && <AdSpendEditor platform={platform} label={label} currency={currency} rows={rows.map((row) => ({ ...row, amount: Number(row.amount) }))} />}
+        {canEdit && (
+          <AdSpendEditor
+            platform={platform}
+            label={label}
+            currency={currency}
+            rows={rows.map((row) => ({ ...row, amount: Number(row.amount) }))}
+          />
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <KpiCard label="Ad spend" icon={WalletMinimalIcon} value={noSpend ? null : money(x.spend)} emptyText="Not entered" comparison={<>Entered by hand</>} />
-        <KpiCard label="Cost per lead" value={money(x.costPerLead)} emptyText={noSpend ? "Needs spend" : "No leads"} comparison={<>Spend ÷ {formatInt(leads)} leads</>} />
-        <KpiCard label="Cost per placement" value={money(x.costPerPlacement)} emptyText={noSpend ? "Needs spend" : "No placements"} comparison={<>Spend ÷ {formatInt(placements)} reached the final stage</>} />
-        <KpiCard label="Return on spend" value={x.returnOnSpend === null ? null : `${x.returnOnSpend.toFixed(2)}×`} emptyText={noSpend ? "Needs spend" : "No income yet"} comparison={<>{formatMoney(income, currency)} collected ÷ spend</>} />
+        <KpiCard
+          label="Ad spend"
+          icon={WalletMinimalIcon}
+          value={noSpend ? null : money(x.spend)}
+          emptyText="Not entered"
+          comparison={<>Entered by hand</>}
+        />
+        <KpiCard
+          label="Cost per lead"
+          value={money(x.costPerLead)}
+          emptyText={noSpend ? "Needs spend" : "No leads"}
+          comparison={<>Spend ÷ {formatInt(leads)} leads</>}
+        />
+        <KpiCard
+          label="Cost per placement"
+          value={money(x.costPerPlacement)}
+          emptyText={noSpend ? "Needs spend" : "No placements"}
+          comparison={<>Spend ÷ {formatInt(placements)} reached the final stage</>}
+        />
+        <KpiCard
+          label="Return on spend"
+          value={x.returnOnSpend === null ? null : `${x.returnOnSpend.toFixed(2)}×`}
+          emptyText={noSpend ? "Needs spend" : "No income yet"}
+          comparison={<>{formatMoney(income, currency)} collected ÷ spend</>}
+        />
       </div>
     </section>
   )

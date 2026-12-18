@@ -24,14 +24,22 @@ export async function runLocalBackupAction(input: { includeStorage: boolean }): 
           userEmail: me.email,
           action: "backup.local_run",
           entity: "backup",
-          details: { archive: result.database.archive, bytes: result.database.bytes, tables: result.database.publicTables, rows: result.database.rows, storageFiles: result.storage?.files ?? null },
+          details: {
+            archive: result.database.archive,
+            bytes: result.database.bytes,
+            tables: result.database.publicTables,
+            rows: result.database.rows,
+            storageFiles: result.storage?.files ?? null,
+          },
         }),
       )
       revalidatePath("/dashboard/admin/backups")
       return { ok: true, data: result }
     } catch (e) {
       const message = e instanceof LocalBackupError ? e.message : "The backup failed."
-      await withActiveOrganisationContext(me.id, me.activeOrganisationId, () => audit({ userId: me.id, userEmail: me.email, action: "backup.local_failed", entity: "backup", details: { message } })).catch(() => {})
+      await withActiveOrganisationContext(me.id, me.activeOrganisationId, () =>
+        audit({ userId: me.id, userEmail: me.email, action: "backup.local_failed", entity: "backup", details: { message } }),
+      ).catch(() => {})
       return { ok: false, error: message }
     }
   } catch (e) {

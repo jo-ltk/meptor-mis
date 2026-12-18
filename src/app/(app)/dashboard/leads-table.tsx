@@ -15,12 +15,30 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { formatDate } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { EVENT_SOURCE_LABEL, HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES, type EventSource, type LeadType } from "@/lib/domain"
+import {
+  EVENT_SOURCE_LABEL,
+  HR_CONSULTATION_STATUSES,
+  HR_CONVERSION_STATUSES,
+  HR_FOLLOW_UP_STATUSES,
+  HR_PROPOSAL_AGREEMENT_STATUSES,
+  type EventSource,
+  type LeadType,
+} from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
-import { DateField, FormSection, SelectField, SubmitButton, TextareaField, TextField, ValidatedForm, validators } from "@/components/form/form-kit"
+import {
+  DateField,
+  FormSection,
+  SelectField,
+  SubmitButton,
+  TextareaField,
+  TextField,
+  ValidatedForm,
+  validators,
+} from "@/components/form/form-kit"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
+import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 
@@ -57,7 +75,19 @@ const leadDetailKey = (id: string) => ["lead-detail", id] as const
 /** The lead shown in the side sheet. Opened from the table (full row) or from a `?lead=<id>` link (id only). */
 type Opened = { id: string; name?: string; externalId?: string | null; enquiryDate?: string; stage?: string }
 
-export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchive = false }: { data: LeadRow[]; type: LeadType; focusLeadId?: string; canEdit?: boolean; canArchive?: boolean }) {
+export function LeadsTable({
+  data,
+  type,
+  focusLeadId,
+  canEdit = false,
+  canArchive = false,
+}: {
+  data: LeadRow[]
+  type: LeadType
+  focusLeadId?: string
+  canEdit?: boolean
+  canArchive?: boolean
+}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState<Opened | null>(null)
@@ -103,64 +133,99 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
   const extra2 = type === "candidate" ? null : type === "employer" ? "Payment model" : "Conversion"
 
   // Memoised so opening or closing the record dialog does not re-render every row of the table.
-  const columns = useMemo<ColumnDef<LeadRow, unknown>[]>(() => [
-    {
-      accessorKey: "name",
-      header: ({ column }) => <SortHeader column={column} title={type === "candidate" ? "Candidate" : "Employer"} />,
-      cell: ({ row }) => (
-        <div className="min-w-40">
-          <Button
-            variant="link"
-            className="h-auto rounded-sm p-0 text-left font-medium whitespace-normal text-foreground no-underline hover:underline"
-            onClick={() => setOpen(row.original)}
-          >
-            {row.original.name}
-          </Button>
-          {row.original.externalId && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
-        </div>
-      ),
-      meta: { label: "Name" },
-    },
-    { accessorKey: "externalId", header: "CRM ID", cell: ({ row }) => <span className="font-mono text-xs">{row.original.externalId ?? "—"}</span>, meta: { label: "CRM ID" } },
-    { accessorKey: "enquiryDate", header: ({ column }) => <SortHeader column={column} title="Enquiry" />, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.enquiryDate)}</span>, meta: { label: "Enquiry date" } },
-    {
-      accessorKey: "platform",
-      header: "Ad platform",
-      cell: ({ row }) => (
-        <div className="flex flex-col items-start gap-0.5">
-          <Badge variant={row.original.platform === "Google" ? "secondary" : "outline"}>{row.original.platform}</Badge>
-          {row.original.source && row.original.source !== row.original.platform && <span className="text-caption text-muted-foreground">{row.original.source}</span>}
-        </div>
-      ),
-      meta: { label: "Source" },
-    },
-    {
-      accessorKey: "stage",
-      header: ({ column }) => <SortHeader column={column} title="Current stage" />,
-      cell: ({ row }) => <StageBadge label={row.original.stage} category={row.original.stageCategory} />,
-      meta: { label: "Stage" },
-    },
-    { accessorKey: "extra1", header: extra1, cell: ({ row }) => row.original.extra1 ?? "—", meta: { label: extra1 } },
-    ...(extra2 ? [{ accessorKey: "extra2", header: extra2, cell: ({ row }: { row: { original: LeadRow } }) => row.original.extra2 ?? "—", meta: { label: extra2 } } as ColumnDef<LeadRow, unknown>] : []),
-    { accessorKey: "assignedTo", header: "Assigned to", cell: ({ row }) => row.original.assignedTo ?? "—", meta: { label: "Assigned to" } },
-    { accessorKey: "location", header: "Location", cell: ({ row }) => row.original.location ?? "—", meta: { label: "Location" } },
-    {
-      accessorKey: "nextFollowUp",
-      header: ({ column }) => <SortHeader column={column} title="Follow-up" />,
-      cell: ({ row }) =>
-        row.original.nextFollowUp ? (
-          <span className="whitespace-nowrap">
-            {formatDate(row.original.nextFollowUp)}
-            {row.original.overdue && (row.original.overdueDays ? <OverdueBadge className="ml-2" days={row.original.overdueDays} /> : <span className="ml-1 font-medium text-destructive">(overdue)</span>)}
-          </span>
-        ) : (
-          "—"
+  const columns = useMemo<ColumnDef<LeadRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: "name",
+        header: ({ column }) => <SortHeader column={column} title={type === "candidate" ? "Candidate" : "Employer"} />,
+        cell: ({ row }) => (
+          <div className="min-w-40">
+            <Button
+              variant="link"
+              className="h-auto rounded-sm p-0 text-left font-medium whitespace-normal text-foreground no-underline hover:underline"
+              onClick={() => setOpen(row.original)}
+            >
+              {row.original.name}
+            </Button>
+            {row.original.externalId && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
+          </div>
         ),
-      meta: { label: "Follow-up" },
-    },
-  ], [type, extra1, extra2])
+        meta: { label: "Name" },
+      },
+      {
+        accessorKey: "externalId",
+        header: "CRM ID",
+        cell: ({ row }) => <span className="font-mono text-xs">{row.original.externalId ?? "—"}</span>,
+        meta: { label: "CRM ID" },
+      },
+      {
+        accessorKey: "enquiryDate",
+        header: ({ column }) => <SortHeader column={column} title="Enquiry" />,
+        cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.enquiryDate)}</span>,
+        meta: { label: "Enquiry date" },
+      },
+      {
+        accessorKey: "platform",
+        header: "Ad platform",
+        cell: ({ row }) => (
+          <div className="flex flex-col items-start gap-0.5">
+            <Badge variant={row.original.platform === "Google" ? "secondary" : "outline"}>{row.original.platform}</Badge>
+            {row.original.source && row.original.source !== row.original.platform && (
+              <span className="text-caption text-muted-foreground">{row.original.source}</span>
+            )}
+          </div>
+        ),
+        meta: { label: "Source" },
+      },
+      {
+        accessorKey: "stage",
+        header: ({ column }) => <SortHeader column={column} title="Current stage" />,
+        cell: ({ row }) => <StageBadge label={row.original.stage} category={row.original.stageCategory} />,
+        meta: { label: "Stage" },
+      },
+      { accessorKey: "extra1", header: extra1, cell: ({ row }) => row.original.extra1 ?? "—", meta: { label: extra1 } },
+      ...(extra2
+        ? [
+            {
+              accessorKey: "extra2",
+              header: extra2,
+              cell: ({ row }: { row: { original: LeadRow } }) => row.original.extra2 ?? "—",
+              meta: { label: extra2 },
+            } as ColumnDef<LeadRow, unknown>,
+          ]
+        : []),
+      {
+        accessorKey: "assignedTo",
+        header: "Assigned to",
+        cell: ({ row }) => row.original.assignedTo ?? "—",
+        meta: { label: "Assigned to" },
+      },
+      { accessorKey: "location", header: "Location", cell: ({ row }) => row.original.location ?? "—", meta: { label: "Location" } },
+      {
+        accessorKey: "nextFollowUp",
+        header: ({ column }) => <SortHeader column={column} title="Follow-up" />,
+        cell: ({ row }) =>
+          row.original.nextFollowUp ? (
+            <span className="whitespace-nowrap">
+              {formatDate(row.original.nextFollowUp)}
+              {row.original.overdue &&
+                (row.original.overdueDays ? (
+                  <OverdueBadge className="ml-2" days={row.original.overdueDays} />
+                ) : (
+                  <span className="ml-1 font-medium text-destructive">(overdue)</span>
+                ))}
+            </span>
+          ) : (
+            "—"
+          ),
+        meta: { label: "Follow-up" },
+      },
+    ],
+    [type, extra1, extra2],
+  )
 
-  const table = useMemo(() => (
+  const table = useMemo(
+    () => (
       <DataTable
         columns={columns}
         data={data}
@@ -174,7 +239,9 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         rowAccent={(r) => overdueStrip(r.overdueDays)}
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
-  ), [columns, data])
+    ),
+    [columns, data],
+  )
 
   return (
     <>
@@ -184,18 +251,26 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
         <DialogContent
           className={cn(
             "fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[calc(100dvh-1rem)] w-[min(1040px,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop sm:max-h-[min(880px,calc(100dvh-2rem))] sm:w-[min(1040px,calc(100vw-2rem))]",
-            "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+            "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
           )}
         >
           <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
             <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate text-section-title">{open?.name ?? detail?.lead.name ?? (current ? "Record not found" : "Loading…")}</DialogTitle>
+              <DialogTitle className="truncate text-section-title">
+                {open?.name ?? detail?.lead.name ?? (current ? "Record not found" : "Loading…")}
+              </DialogTitle>
               <DialogDescription className="mt-0.5 text-body-sm text-muted-foreground">
                 {(open?.externalId ?? detail?.lead.externalId) ? `CRM ID ${open?.externalId ?? detail?.lead.externalId} · ` : ""}
                 Enquiry {formatDate(open?.enquiryDate ?? detail?.lead.enquiryDate)} · {open?.stage ?? detail?.lead.stage ?? "—"}
               </DialogDescription>
             </div>
-            <DialogClose aria-label="Close" className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", FOCUS)}>
+            <DialogClose
+              aria-label="Close"
+              className={cn(
+                "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                FOCUS,
+              )}
+            >
               <XIcon aria-hidden className="size-4" />
             </DialogClose>
           </div>
@@ -232,7 +307,10 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                         ["Follow-up status", detail.lead.hr?.followUpStatus],
                         ["Follow-up date", detail.lead.hr?.followUpDate ? formatDate(detail.lead.hr.followUpDate) : null],
                         ["Conversion", detail.lead.hr?.conversionStatus],
-                        ...LEAD_DATE_FIELDS[detail.lead.leadType as LeadType].map((f): [string, unknown] => [`${f.label} date`, detail.lead.dates[f.key] ? formatDate(detail.lead.dates[f.key]) : null]),
+                        ...LEAD_DATE_FIELDS[detail.lead.leadType as LeadType].map((f): [string, unknown] => [
+                          `${f.label} date`,
+                          detail.lead.dates[f.key] ? formatDate(detail.lead.dates[f.key]) : null,
+                        ]),
                         ["Non-conversion reason", detail.lead.nonConversionReason],
                         [detail.lead.leadType === "hr_service" ? "Remarks" : "Other / notes", detail.lead.notes],
                       ] as [string, unknown][]
@@ -247,7 +325,9 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                   </dl>
                   {detail.lead.archived && (
                     <p role="status" className="rounded-md border border-destructive/40 p-3 text-destructive">
-                      Archived on {formatDate(detail.lead.archivedAt?.slice(0, 10))}{detail.lead.archiveReason ? ` — ${detail.lead.archiveReason}` : ""}. Restore it from Administration → Archived records.
+                      Archived on {formatDate(detail.lead.archivedAt?.slice(0, 10))}
+                      {detail.lead.archiveReason ? ` — ${detail.lead.archiveReason}` : ""}. Restore it from Administration → Archived
+                      records.
                     </p>
                   )}
                   <div className="space-y-2">
@@ -258,7 +338,11 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                           <li key={i} className="space-y-0.5">
                             <div className="font-medium">{e.stage}</div>
                             <div className="text-xs text-muted-foreground">
-                              {e.source === "observed" && e.from ? `Between ${formatDate(e.from)} and ${formatDate(e.date)}` : e.source === "baseline" ? `Already at this stage on ${formatDate(e.date)} (first import)` : formatDate(e.date)}
+                              {e.source === "observed" && e.from
+                                ? `Between ${formatDate(e.from)} and ${formatDate(e.date)}`
+                                : e.source === "baseline"
+                                  ? `Already at this stage on ${formatDate(e.date)} (first import)`
+                                  : formatDate(e.date)}
                             </div>
                             <Badge variant={e.source === "confirmed" ? "secondary" : "outline"}>
                               {EVENT_SOURCE_LABEL[e.source as EventSource]}
@@ -272,8 +356,12 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                   </div>
                   <div className="space-y-2">
                     <h3 className="text-label font-semibold">Seen in imports</h3>
-                    <p className="text-xs text-muted-foreground">{detail.snapshots.map((s) => `${formatDate(s.asOf)}: ${s.stage}`).join(" · ") || "—"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {detail.snapshots.map((s) => `${formatDate(s.asOf)}: ${s.stage}`).join(" · ") || "—"}
+                    </p>
                   </div>
+                  {detail.lead.leadType === "candidate" && <CandidateRecruitmentPanel candidateId={detail.lead.id} canEdit={editable} />}
+                  {detail.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={detail.lead.id} canEdit={editable} />}
                   {Object.keys(detail.lead.extra ?? {}).length > 0 && (
                     <div className="space-y-2">
                       <h3 className="text-label font-semibold">Extra columns from the file</h3>
@@ -290,33 +378,208 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                 </div>
                 {editable && (
                   <section aria-labelledby="lead-edit-heading" className="min-w-0 space-y-3 lg:border-l lg:border-border lg:pl-6">
-                    <h3 id="lead-edit-heading" className="text-label font-semibold">Edit this record</h3>
+                    <h3 id="lead-edit-heading" className="text-label font-semibold">
+                      Edit this record
+                    </h3>
                     {/* Keyed by version: the fields and the hidden version token always come from the same copy of the record. A cached
                         copy re-checked in the background remounts the form with the newer values instead of pairing old values with the
                         new token (which would let a save overwrite someone else's change). A refused save marks the cached copy stale. */}
-                    <ValidatedForm key={detail.lead.version} action={async (form) => { const result = await updateRecruitmentLead(form); if (!result.ok) { void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" }); return { error: result.error } } forgetLead(detail.lead.id); toast.success("Record updated.", { description: "Your changes are saved." }); setOpen(null); router.refresh() }} errorTitle="Record not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-                      <input type="hidden" name="id" value={detail.lead.id}/><input type="hidden" name="leadType" value={detail.lead.leadType}/><input type="hidden" name="version" value={detail.lead.version}/>
-                      <FormSection icon={UserIcon} title="Record" description="Core details and current pipeline position." className="sm:col-span-2">
-                        <TextField name="name" label="Name" required maxLength={180} defaultValue={detail.lead.name} autoFocus className="sm:col-span-2" />
+                    <ValidatedForm
+                      key={detail.lead.version}
+                      action={async (form) => {
+                        const result = await updateRecruitmentLead(form)
+                        if (!result.ok) {
+                          void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" })
+                          return { error: result.error }
+                        }
+                        forgetLead(detail.lead.id)
+                        toast.success("Record updated.", { description: "Your changes are saved." })
+                        setOpen(null)
+                        router.refresh()
+                      }}
+                      errorTitle="Record not saved"
+                      className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
+                    >
+                      <input type="hidden" name="id" value={detail.lead.id} />
+                      <input type="hidden" name="leadType" value={detail.lead.leadType} />
+                      <input type="hidden" name="version" value={detail.lead.version} />
+                      <FormSection
+                        icon={UserIcon}
+                        title="Record"
+                        description="Core details and current pipeline position."
+                        className="sm:col-span-2"
+                      >
+                        <TextField
+                          name="name"
+                          label="Name"
+                          required
+                          maxLength={180}
+                          defaultValue={detail.lead.name}
+                          autoFocus
+                          className="sm:col-span-2"
+                        />
                         <DateField name="enquiryDate" label="Enquiry date" required defaultValue={detail.lead.enquiryDate} />
-                        <SelectField name="sourceId" label="Lead source" required options={detail.sources.map((x) => ({ value: String(x.id), label: x.name }))} defaultValue={String(detail.lead.sourceId ?? "")} placeholder="Choose source" />
-                        <SelectField name="stageId" label="Current stage" options={detail.stages.map((x) => ({ value: String(x.id), label: x.label }))} defaultValue={String(detail.lead.stageId ?? "")} placeholder="Choose stage" />
+                        <SelectField
+                          name="sourceId"
+                          label="Lead source"
+                          required
+                          options={detail.sources.map((x) => ({ value: String(x.id), label: x.name }))}
+                          defaultValue={String(detail.lead.sourceId ?? "")}
+                          placeholder="Choose source"
+                        />
+                        <SelectField
+                          name="stageId"
+                          label="Current stage"
+                          options={detail.stages.map((x) => ({ value: String(x.id), label: x.label }))}
+                          defaultValue={String(detail.lead.stageId ?? "")}
+                          placeholder="Choose stage"
+                        />
                       </FormSection>
-                      <FormSection icon={ContactIcon} title="Contact" description="Contact details for this record." className="sm:col-span-2">
-                        <TextField name="contactPerson" label="Contact person" defaultValue={detail.lead.contactPerson ?? ""} maxLength={180} />
-                        <TextField name="phone" label="Phone" type="tel" inputMode="tel" allow={PHONE_TYPING} validate={(v) => phoneProblem(v)} icon={PhoneIcon} defaultValue={detail.lead.phone ?? ""} maxLength={80} />
-                        <TextField name="email" label="Email" type="email" inputMode="email" validate={validators.email} icon={MailIcon} defaultValue={detail.lead.email ?? ""} maxLength={254} />
+                      <FormSection
+                        icon={ContactIcon}
+                        title="Contact"
+                        description="Contact details for this record."
+                        className="sm:col-span-2"
+                      >
+                        <TextField
+                          name="contactPerson"
+                          label="Contact person"
+                          defaultValue={detail.lead.contactPerson ?? ""}
+                          maxLength={180}
+                        />
+                        <TextField
+                          name="phone"
+                          label="Phone"
+                          type="tel"
+                          inputMode="tel"
+                          allow={PHONE_TYPING}
+                          validate={(v) => phoneProblem(v)}
+                          icon={PhoneIcon}
+                          defaultValue={detail.lead.phone ?? ""}
+                          maxLength={80}
+                        />
+                        <TextField
+                          name="email"
+                          label="Email"
+                          type="email"
+                          inputMode="email"
+                          validate={validators.email}
+                          icon={MailIcon}
+                          defaultValue={detail.lead.email ?? ""}
+                          maxLength={254}
+                        />
                         <TextField name="location" label="Location" defaultValue={detail.lead.location ?? ""} maxLength={180} />
-                        {type === "candidate" && <TextField name="jobRole" label="Job role" defaultValue={detail.lead.jobRole ?? ""} maxLength={180} />}
-                        {type === "employer" && <><TextField name="positionsRequired" label="Positions required" inputMode="numeric" validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")} defaultValue={String(detail.lead.positionsRequired ?? "")} maxLength={9}/><TextField name="paymentModel" label="Payment model" defaultValue={detail.lead.paymentModel ?? ""} maxLength={100}/><TextField name="feeDiscussion" label="Fee discussion" defaultValue={detail.lead.feeDiscussion ?? ""} maxLength={1000}/><TextField name="recruitmentStatus" label="Recruitment status" defaultValue={detail.lead.recruitmentStatus ?? ""} maxLength={200}/><TextField name="placementStatus" label="Placement status" defaultValue={detail.lead.placementStatus ?? ""} maxLength={200}/></>}
-                        {type === "hr_service" && <><TextField name="serviceType" label="Service type" defaultValue={detail.lead.hr?.serviceType ?? ""} maxLength={180}/><DateField name="followUpDate" label="Follow-up date" defaultValue={detail.lead.hr?.followUpDate ?? ""}/>{([["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES, detail.lead.hr?.consultationStatus], ["proposalAgreementStatus", "Proposal / agreement status", HR_PROPOSAL_AGREEMENT_STATUSES, detail.lead.hr?.proposalAgreementStatus], ["followUpStatus", "Follow-up status", HR_FOLLOW_UP_STATUSES, detail.lead.hr?.followUpStatus], ["conversionStatus", "Conversion status", HR_CONVERSION_STATUSES, detail.lead.hr?.conversionStatus]] as const).map(([name, label, values, current]) => <SelectField key={name} name={name} label={label} options={values.map((value) => ({ value, label: value }))} defaultValue={current ?? ""} placeholder="Not recorded" />)}<TextareaField name="commercialDetails" label="Commercial details" maxLength={2000} rows={2} defaultValue={detail.lead.hr?.commercialDetails ?? ""} className="sm:col-span-2" /></>}
-                        <TextField name="assignedTo" label="Assigned to" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180}/>
+                        {type === "candidate" && (
+                          <TextField name="jobRole" label="Job role" defaultValue={detail.lead.jobRole ?? ""} maxLength={180} />
+                        )}
+                        {type === "employer" && (
+                          <>
+                            <TextField
+                              name="positionsRequired"
+                              label="Positions required"
+                              inputMode="numeric"
+                              validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")}
+                              defaultValue={String(detail.lead.positionsRequired ?? "")}
+                              maxLength={9}
+                            />
+                            <TextField
+                              name="paymentModel"
+                              label="Payment model"
+                              defaultValue={detail.lead.paymentModel ?? ""}
+                              maxLength={100}
+                            />
+                            <TextField
+                              name="feeDiscussion"
+                              label="Fee discussion"
+                              defaultValue={detail.lead.feeDiscussion ?? ""}
+                              maxLength={1000}
+                            />
+                            <TextField
+                              name="recruitmentStatus"
+                              label="Recruitment status"
+                              defaultValue={detail.lead.recruitmentStatus ?? ""}
+                              maxLength={200}
+                            />
+                            <TextField
+                              name="placementStatus"
+                              label="Placement status"
+                              defaultValue={detail.lead.placementStatus ?? ""}
+                              maxLength={200}
+                            />
+                          </>
+                        )}
+                        {type === "hr_service" && (
+                          <>
+                            <TextField
+                              name="serviceType"
+                              label="Service type"
+                              defaultValue={detail.lead.hr?.serviceType ?? ""}
+                              maxLength={180}
+                            />
+                            <DateField name="followUpDate" label="Follow-up date" defaultValue={detail.lead.hr?.followUpDate ?? ""} />
+                            {(
+                              [
+                                ["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES, detail.lead.hr?.consultationStatus],
+                                [
+                                  "proposalAgreementStatus",
+                                  "Proposal / agreement status",
+                                  HR_PROPOSAL_AGREEMENT_STATUSES,
+                                  detail.lead.hr?.proposalAgreementStatus,
+                                ],
+                                ["followUpStatus", "Follow-up status", HR_FOLLOW_UP_STATUSES, detail.lead.hr?.followUpStatus],
+                                ["conversionStatus", "Conversion status", HR_CONVERSION_STATUSES, detail.lead.hr?.conversionStatus],
+                              ] as const
+                            ).map(([name, label, values, current]) => (
+                              <SelectField
+                                key={name}
+                                name={name}
+                                label={label}
+                                options={values.map((value) => ({ value, label: value }))}
+                                defaultValue={current ?? ""}
+                                placeholder="Not recorded"
+                              />
+                            ))}
+                            <TextareaField
+                              name="commercialDetails"
+                              label="Commercial details"
+                              maxLength={2000}
+                              rows={2}
+                              defaultValue={detail.lead.hr?.commercialDetails ?? ""}
+                              className="sm:col-span-2"
+                            />
+                          </>
+                        )}
+                        <TextField name="assignedTo" label="Assigned to" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180} />
                       </FormSection>
-                      <FormSection icon={BriefcaseIcon} title="Stage and notes" description="Record stage changes, milestones, and notes." className="sm:col-span-2">
+                      <FormSection
+                        icon={BriefcaseIcon}
+                        title="Stage and notes"
+                        description="Record stage changes, milestones, and notes."
+                        className="sm:col-span-2"
+                      >
                         <DateField name="stageDate" label="Date of a stage change" />
-                        {LEAD_DATE_FIELDS[type].map((f) => <DateField key={f.key} name={`date_${f.key}`} label={`${f.label} date`} defaultValue={detail.lead.dates[f.key] ?? ""} />)}
-                        <TextField name="nonConversionReason" label="Non-conversion reason" defaultValue={detail.lead.nonConversionReason ?? ""} maxLength={500}/>
-                        <TextareaField name="notes" label={type === "hr_service" ? "Remarks" : "Other / notes"} defaultValue={detail.lead.notes ?? ""} maxLength={4000} rows={4} className="sm:col-span-2" />
+                        {LEAD_DATE_FIELDS[type].map((f) => (
+                          <DateField
+                            key={f.key}
+                            name={`date_${f.key}`}
+                            label={`${f.label} date`}
+                            defaultValue={detail.lead.dates[f.key] ?? ""}
+                          />
+                        ))}
+                        <TextField
+                          name="nonConversionReason"
+                          label="Non-conversion reason"
+                          defaultValue={detail.lead.nonConversionReason ?? ""}
+                          maxLength={500}
+                        />
+                        <TextareaField
+                          name="notes"
+                          label={type === "hr_service" ? "Remarks" : "Other / notes"}
+                          defaultValue={detail.lead.notes ?? ""}
+                          maxLength={4000}
+                          rows={4}
+                          className="sm:col-span-2"
+                        />
                       </FormSection>
                       <SubmitButton className="sm:col-span-2">Save changes</SubmitButton>
                     </ValidatedForm>
@@ -335,7 +598,8 @@ export function LeadsTable({ data, type, focusLeadId, canEdit = false, canArchiv
                   onClick={async () => {
                     const reason = await confirmWithReason({
                       title: `Archive ${detail.lead.name}?`,
-                      description: "The record leaves all lists, reports and exports. Its stage history and audit trail are kept, and an administrator can restore it later.",
+                      description:
+                        "The record leaves all lists, reports and exports. Its stage history and audit trail are kept, and an administrator can restore it later.",
                       reason: { label: "Reason (required)", minLength: 3, maxLength: 500 },
                       confirmLabel: "Archive record",
                       destructive: true,

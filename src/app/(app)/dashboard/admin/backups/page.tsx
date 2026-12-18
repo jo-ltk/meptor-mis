@@ -44,8 +44,8 @@ async function Content() {
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Save an encrypted copy of the whole MIS database (roles, structure and all data) to a folder on this computer. It uses
-        the same format as the nightly GitHub backup and restores the same way (docs/AUTOMATED_BACKUPS.md).
+        Save an encrypted copy of the whole MIS database (roles, structure and all data) to a folder on this computer. It uses the same
+        format as the nightly GitHub backup and restores the same way (docs/AUTOMATED_BACKUPS.md).
       </p>
 
       <div className="rounded-xl border bg-card p-5 shadow-card">
@@ -54,14 +54,17 @@ async function Content() {
           <>
             <BackupNow storageAvailable={status.storage} />
             <p className="mt-4 text-body-sm text-muted-foreground">
-              Saved to <span className="font-mono break-all">{status.dir}</span>. Files are encrypted with your backup passphrase; without it they cannot be opened.
+              Saved to <span className="font-mono break-all">{status.dir}</span>. Files are encrypted with your backup passphrase; without
+              it they cannot be opened.
             </p>
           </>
         ) : (
           <div className="text-body-sm">
             <p className="mb-2 text-muted-foreground">Not set up on this computer yet:</p>
             <ul className="list-disc space-y-1 pl-5">
-              {status.missing.map((m) => <li key={m}>{m}</li>)}
+              {status.missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
             </ul>
             <p className="mt-3 text-muted-foreground">After changing .env.local, restart the app.</p>
           </div>
@@ -103,8 +106,8 @@ async function Content() {
       <div className="rounded-xl border bg-card p-5 shadow-card text-body-sm">
         <h2 className="mb-2 text-body font-medium">Nightly backups</h2>
         <p className="text-muted-foreground">
-          Once the GitHub workflow is set up, a backup also runs every night at 01:47 IST, is test-restored into a throw-away database,
-          and is kept on GitHub for 30 days (Actions → Supabase backup).
+          Once the GitHub workflow is set up, a backup also runs every night at 01:47 IST, is test-restored into a throw-away database, and
+          is kept on GitHub for 30 days (Actions → Supabase backup).
         </p>
       </div>
     </PageContainer>

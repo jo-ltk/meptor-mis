@@ -32,7 +32,13 @@ export function LeadModuleCharts({
         rows={funnelRows}
         periodName={periodName}
       />
-      <DonutChart title={adsLabel ? `${adsLabel} sources` : "Google versus Meta"} description={adsLabel ? "Enquiries in the period by lead source" : "Enquiries in the period by source"} centerLabel="enquiries" data={platforms} periodName={periodName} />
+      <DonutChart
+        title={adsLabel ? `${adsLabel} sources` : "Google versus Meta"}
+        description={adsLabel ? "Enquiries in the period by lead source" : "Enquiries in the period by source"}
+        centerLabel="enquiries"
+        data={platforms}
+        periodName={periodName}
+      />
       <BarsChart
         title="Enquiry trend"
         description={adsLabel ? "By enquiry date" : "By enquiry date and source"}

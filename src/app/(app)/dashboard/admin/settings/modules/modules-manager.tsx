@@ -30,7 +30,19 @@ function lockedReason(id: ModuleId, enabled: Record<ModuleId, boolean>): string 
   return null
 }
 
-function Switch({ checked, disabled, busy, label, onChange }: { checked: boolean; disabled?: boolean; busy?: boolean; label: string; onChange: () => void }) {
+function Switch({
+  checked,
+  disabled,
+  busy,
+  label,
+  onChange,
+}: {
+  checked: boolean
+  disabled?: boolean
+  busy?: boolean
+  label: string
+  onChange: () => void
+}) {
   return (
     <button
       type="button"
@@ -44,7 +56,12 @@ function Switch({ checked, disabled, busy, label, onChange }: { checked: boolean
         checked ? "bg-primary" : "bg-muted-foreground/30",
       )}
     >
-      <span className={cn("pointer-events-none grid size-5 place-items-center rounded-full bg-white shadow transition-transform", checked ? "translate-x-[1.35rem]" : "translate-x-0.5")}>
+      <span
+        className={cn(
+          "pointer-events-none grid size-5 place-items-center rounded-full bg-white shadow transition-transform",
+          checked ? "translate-x-[1.35rem]" : "translate-x-0.5",
+        )}
+      >
         {busy && <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" aria-hidden />}
       </span>
     </button>
@@ -87,9 +104,16 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
     <div className="max-w-4xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-2xl text-body-sm text-muted-foreground">
-          Choose which business modules {organisationName} uses. A module that is off disappears from the menu, shortcuts, search and dashboard, and cannot be opened by address. Your records are never deleted.
+          Choose which business modules {organisationName} uses. A module that is off disappears from the menu, shortcuts, search and
+          dashboard, and cannot be opened by address. Your records are never deleted.
         </p>
-        <Button type="button" variant="outline" size="sm" disabled={atDefaults || busy !== null} onClick={() => persist(DEFAULT_MODULES, "reset", "Modules restored to their defaults.")}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={atDefaults || busy !== null}
+          onClick={() => persist(DEFAULT_MODULES, "reset", "Modules restored to their defaults.")}
+        >
           <RotateCcwIcon />
           Restore defaults
         </Button>
@@ -105,7 +129,12 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
           const statusId = `module-${id}-status`
           return (
             <li key={id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-4 md:p-5">
-              <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", on ? "bg-secondary text-primary" : "bg-muted text-muted-foreground")}>
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-lg",
+                  on ? "bg-secondary text-primary" : "bg-muted text-muted-foreground",
+                )}
+              >
                 <Icon className="size-5" aria-hidden />
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -132,7 +161,13 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
                           <p className="text-body-sm font-medium">{part.name}</p>
                           <p className="text-caption text-muted-foreground">{part.description}</p>
                         </div>
-                        <Switch checked={config.parts[part.id]} disabled={busy !== null && busy !== part.id} busy={busy === part.id || busy === "reset"} label={`${part.name} in ${def.name}`} onChange={() => togglePart(part.id)} />
+                        <Switch
+                          checked={config.parts[part.id]}
+                          disabled={busy !== null && busy !== part.id}
+                          busy={busy === part.id || busy === "reset"}
+                          label={`${part.name} in ${def.name}`}
+                          onChange={() => togglePart(part.id)}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -142,7 +177,13 @@ export function ModulesManager({ saved, organisationName }: { saved: ModulesConf
               </div>
               <div className="flex items-center gap-2 sm:pt-1">
                 <span className="text-label text-muted-foreground sm:hidden">{on ? "On" : "Off"}</span>
-                <Switch checked={on} disabled={!!locked || (busy !== null && busy !== id)} busy={busy === id || busy === "reset"} label={`${def.name} module`} onChange={() => void toggle(id)} />
+                <Switch
+                  checked={on}
+                  disabled={!!locked || (busy !== null && busy !== id)}
+                  busy={busy === id || busy === "reset"}
+                  label={`${def.name} module`}
+                  onChange={() => void toggle(id)}
+                />
               </div>
             </li>
           )

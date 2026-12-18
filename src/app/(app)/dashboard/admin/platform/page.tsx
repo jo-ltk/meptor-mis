@@ -45,7 +45,10 @@ export default function PlatformAdminPage() {
     if (!window.confirm(`${nextStatus === "suspended" ? "Suspend" : "Activate"} ${org.name}?`)) return
     setUpdatingId(org.id)
     setActionError(null)
-    const r = await apiRequest<{ organisation?: { status?: string } }>(`/platform/organisations/${encodeURIComponent(org.id)}/status`, { method: "PATCH", body: { status: nextStatus } })
+    const r = await apiRequest<{ organisation?: { status?: string } }>(`/platform/organisations/${encodeURIComponent(org.id)}/status`, {
+      method: "PATCH",
+      body: { status: nextStatus },
+    })
     setUpdatingId(null)
     if (!r.ok) {
       setActionError(r.error)
@@ -53,8 +56,13 @@ export default function PlatformAdminPage() {
     }
     // Update the one row from the server's answer instead of reloading every page of organisations.
     const status = r.data.organisation?.status ?? nextStatus
-    queryClient.setQueryData<InfiniteData<OrgPage, string | null>>(pagesQuery.queryKey, (cur) =>
-      cur && { ...cur, pages: cur.pages.map((p) => ({ ...p, organisations: p.organisations?.map((o) => (o.id === org.id ? { ...o, status } : o)) })) }
+    queryClient.setQueryData<InfiniteData<OrgPage, string | null>>(
+      pagesQuery.queryKey,
+      (cur) =>
+        cur && {
+          ...cur,
+          pages: cur.pages.map((p) => ({ ...p, organisations: p.organisations?.map((o) => (o.id === org.id ? { ...o, status } : o)) })),
+        },
     )
   }
 
@@ -76,9 +84,7 @@ export default function PlatformAdminPage() {
               <ShieldAlert className="h-5 w-5" />
               <CardTitle>Platform administrator access required</CardTitle>
             </div>
-            <CardDescription>
-              Organisation owners and regular users cannot access platform-level controls.
-            </CardDescription>
+            <CardDescription>Organisation owners and regular users cannot access platform-level controls.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -91,9 +97,7 @@ export default function PlatformAdminPage() {
         <ShieldCheck className="h-6 w-6 text-primary" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Platform Administration</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage tenant organisations, statuses, billing, and platform-level governance.
-          </p>
+          <p className="text-sm text-muted-foreground">Manage tenant organisations, statuses, billing, and platform-level governance.</p>
         </div>
       </div>
 
@@ -126,7 +130,10 @@ export default function PlatformAdminPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Organisations ({orgs.length}{nextCursor ? "+" : ""})</CardTitle>
+          <CardTitle>
+            Organisations ({orgs.length}
+            {nextCursor ? "+" : ""})
+          </CardTitle>
           <CardDescription>Suspending an organisation immediately blocks active sessions.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -138,8 +145,7 @@ export default function PlatformAdminPage() {
                   <div>
                     <p className="font-medium">{org.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      <code>{org.slug}</code> · {org.memberCount} members · Plan:{" "}
-                      <span className="capitalize">{org.plan}</span>
+                      <code>{org.slug}</code> · {org.memberCount} members · Plan: <span className="capitalize">{org.plan}</span>
                     </p>
                   </div>
                 </div>

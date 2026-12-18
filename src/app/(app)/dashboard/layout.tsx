@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
@@ -15,7 +16,11 @@ import { QueryScope } from "@/lib/query/scope"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
-import { listUserOrganisationsForRender, resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import {
+  listUserOrganisationsForRender,
+  resolveActiveOrganisationForRender,
+  withActiveOrganisationContextForRender,
+} from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
@@ -27,12 +32,45 @@ import { getCurrentUser } from "@/lib/session"
 import { getDataMode } from "@/lib/settings"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
 import { TrialBanner } from "@/components/trial-banner"
+import { PATHNAME_HEADER } from "@/lib/request-id"
+import { TWO_FACTOR_ENROLMENT_PATH, isTwoFactorExemptPath } from "@/lib/two-factor-enrolment"
+import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
+
+/**
+ * Forced two-step enrolment for organisation owners/admins (src/lib/two-factor-enrolment.ts):
+ * every dashboard page redirects to Account -> Security until it is enabled, except the
+ * enrolment page itself, onboarding and invitation acceptance. Sign-out (sidebar/navbar) and
+ * the Better Auth endpoints stay reachable. requirePage/requirePermission apply the same
+ * gate to data pages, actions and APIs; this covers pages that load data another way.
+ * The pathname comes from the proxy (PATHNAME_HEADER); if it is missing the gate fails open
+ * here rather than risk a redirect loop on the enrolment page, and requirePage still gates.
+ */
+async function TwoFactorEnrolmentGate() {
+  const pathname = (await headers()).get(PATHNAME_HEADER)
+  if (!pathname || isTwoFactorExemptPath(pathname)) return null
+  const user = await getCurrentUser()
+  if (user && (await twoFactorEnrolmentRequired(user))) redirect(TWO_FACTOR_ENROLMENT_PATH)
+  return null
+}
 
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
-  const [active, enabledModules, disabledParts] = await Promise.all([resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null), enabledModulesFor(user), disabledPartsFor(user)])
-  return <SidebarNav role={user.role} profile={clientProfile()} canViewOrganisation={canOrg(active?.role, "org:view")} enabledModules={enabledModules} disabledParts={disabledParts} unavailable={unavailableNavHrefs()} />
+  const [active, enabledModules, disabledParts] = await Promise.all([
+    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
+    enabledModulesFor(user),
+    disabledPartsFor(user),
+  ])
+  return (
+    <SidebarNav
+      role={user.role}
+      profile={clientProfile()}
+      canViewOrganisation={canOrg(active?.role, "org:view")}
+      enabledModules={enabledModules}
+      disabledParts={disabledParts}
+      unavailable={unavailableNavHrefs()}
+    />
+  )
 }
 
 async function UserMenu() {
@@ -44,10 +82,7 @@ async function UserMenu() {
   ])
   return (
     <div className="space-y-2">
-      <OrganisationSwitcher
-        organisations={organisations}
-        activeOrganisationId={active?.organisationId ?? null}
-      />
+      <OrganisationSwitcher organisations={organisations} activeOrganisationId={active?.organisationId ?? null} />
       <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
     </div>
   )
@@ -58,11 +93,20 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  return <>
-    {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
-    <QueryScope scope={[user.id, user.activeOrganisationId ?? "", user.role, user.impersonatedBy ?? ""].join("|")} />
-    <AppNavbar user={{ name: user.name, email: user.email, role: user.role }} demoRole={demoRole} profile={clientProfile()} enabledModules={await enabledModulesFor(user)} disabledParts={await disabledPartsFor(user)} brand={<SidebarBrand />} />
-  </>
+  return (
+    <>
+      {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
+      <QueryScope scope={[user.id, user.activeOrganisationId ?? "", user.role, user.impersonatedBy ?? ""].join("|")} />
+      <AppNavbar
+        user={{ name: user.name, email: user.email, role: user.role }}
+        demoRole={demoRole}
+        profile={clientProfile()}
+        enabledModules={await enabledModulesFor(user)}
+        disabledParts={await disabledPartsFor(user)}
+        brand={<SidebarBrand />}
+      />
+    </>
+  )
 }
 
 /** Same height as the navbar so the page does not jump when it streams in. */
@@ -95,15 +139,20 @@ async function DemoBanner() {
   // (outside it the query saw no rows, so a demo organisation never showed this banner).
   const user = await getCurrentUser()
   if (!user || !(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))) return null
-  if ((await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) => getDataMode(tx))) !== "demo") return null
+  if ((await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) => getDataMode(tx))) !== "demo")
+    return null
   return (
-    <div role="status" className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3">
+    <div
+      role="status"
+      className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3"
+    >
       <Badge variant="warning" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
         DEMO DATA
       </Badge>
       <span>
-        You are viewing the <strong>DEMO</strong> environment. All names, figures and dates are synthetic test data – not Meptor client data.
+        You are viewing the <strong>DEMO</strong> environment. All names, figures and dates are synthetic test data – not Meptor client
+        data.
       </span>
     </div>
   )
@@ -134,48 +183,51 @@ async function DemoWorkspaceBanner() {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <QueryProvider>
-    <NavigationProgressProvider>
-      <SidebarProvider>
+      <NavigationProgressProvider>
         <Suspense fallback={null}>
-          <BrandingRuntime />
+          <TwoFactorEnrolmentGate />
         </Suspense>
-        <AppSidebar
-          brand={
-            <Suspense fallback={<DefaultSidebarBrand />}>
-              <SidebarBrand />
-            </Suspense>
-          }
-          nav={
-            <Suspense fallback={<NavFallback />}>
-              <NavForUser />
-            </Suspense>
-          }
-          footer={
-            <Suspense fallback={<Skeleton className="h-12 w-full" />}>
-              <UserMenu />
-            </Suspense>
-          }
-        />
-        <SidebarInset className="min-w-0">
-          <Suspense fallback={<NavbarFallback />}>
-            <TopNavbar />
-          </Suspense>
+        <SidebarProvider>
           <Suspense fallback={null}>
-            <DemoBanner />
+            <BrandingRuntime />
           </Suspense>
+          <AppSidebar
+            brand={
+              <Suspense fallback={<DefaultSidebarBrand />}>
+                <SidebarBrand />
+              </Suspense>
+            }
+            nav={
+              <Suspense fallback={<NavFallback />}>
+                <NavForUser />
+              </Suspense>
+            }
+            footer={
+              <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+                <UserMenu />
+              </Suspense>
+            }
+          />
+          <SidebarInset className="min-w-0">
+            <Suspense fallback={<NavbarFallback />}>
+              <TopNavbar />
+            </Suspense>
+            <Suspense fallback={null}>
+              <DemoBanner />
+            </Suspense>
+            <Suspense fallback={null}>
+              <DemoWorkspaceBanner />
+            </Suspense>
+            {children}
+            {/* Room below the content so the floating assistant button never covers the last controls. */}
+            <div aria-hidden className="h-20 shrink-0 print:hidden" />
+          </SidebarInset>
           <Suspense fallback={null}>
-            <DemoWorkspaceBanner />
+            <Assistant />
           </Suspense>
-          {children}
-          {/* Room below the content so the floating assistant button never covers the last controls. */}
-          <div aria-hidden className="h-20 shrink-0 print:hidden" />
-        </SidebarInset>
-        <Suspense fallback={null}>
-          <Assistant />
-        </Suspense>
-        <FunFx />
-      </SidebarProvider>
-    </NavigationProgressProvider>
+          <FunFx />
+        </SidebarProvider>
+      </NavigationProgressProvider>
     </QueryProvider>
   )
 }

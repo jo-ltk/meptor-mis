@@ -25,7 +25,10 @@ export async function saveCompanyAction(input: unknown) {
     const me = await requirePermission("settings:manage")
     const organisationId = requireCurrentOrgId()
     const r = await saveCompanyStep(tx, { organisationId, userId: me.id, input })
-    await audit({ userId: me.id, userEmail: me.email, action: "onboarding.company", entity: "settings", details: { company: r.company } }, tx)
+    await audit(
+      { userId: me.id, userEmail: me.email, action: "onboarding.company", entity: "settings", details: { company: r.company } },
+      tx,
+    )
     revalidatePath("/dashboard", "layout")
     return r
   })
@@ -42,7 +45,10 @@ export async function completeOnboardingAction() {
   return runAction(async (tx) => {
     const me = await requirePermission("settings:manage")
     const done = await completeOnboarding(tx, { organisationId: requireCurrentOrgId(), userId: me.id })
-    await audit({ userId: me.id, userEmail: me.email, action: "onboarding.complete", entity: "settings", details: { completedAt: done.completedAt } }, tx)
+    await audit(
+      { userId: me.id, userEmail: me.email, action: "onboarding.complete", entity: "settings", details: { completedAt: done.completedAt } },
+      tx,
+    )
     revalidatePath("/dashboard", "layout")
     return done
   })
@@ -59,7 +65,9 @@ const teamMemberSchema = z.object({
  * away. Same path as Settings → Users → Add user (addMemberWithSignIn). Not inside runAction: Better Auth cannot create the sign-in
  * inside an open transaction on the single-connection local database.
  */
-export async function addTeamMemberAction(input: unknown): Promise<ActionResult<{ name: string; email: string; role: string; password: string }>> {
+export async function addTeamMemberAction(
+  input: unknown,
+): Promise<ActionResult<{ name: string; email: string; role: string; password: string }>> {
   try {
     const me = await requirePermission("users:manage")
     const v = teamMemberSchema.parse(input)

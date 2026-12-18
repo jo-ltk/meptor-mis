@@ -22,7 +22,22 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
   const stages = config.stageRows.filter((x) => x.leadType === type && x.isActive).map((x) => ({ value: String(x.id), label: x.label }))
   const sources = config.sourceRows.filter((x) => x.isActive).map((x) => ({ value: String(x.id), label: x.name }))
   const title = type === "employer" ? "Add an employer" : "Add an HR service enquiry"
-  return <PageContainer><PageHero eyebrow="Recruitment" title={title} action={<Button nativeButton={false} variant="outline" render={<Link href={type === "employer" ? "/dashboard/employers" : "/dashboard/hr-services"} />}>Back to list</Button>} />
-    <RecruitmentLeadForm type={type} stages={stages} sources={sources} today={today("Asia/Kolkata")} />
-  </PageContainer>
+  return (
+    <PageContainer>
+      <PageHero
+        eyebrow="Recruitment"
+        title={title}
+        action={
+          <Button
+            nativeButton={false}
+            variant="outline"
+            render={<Link href={type === "employer" ? "/dashboard/employers" : "/dashboard/hr-services"} />}
+          >
+            Back to list
+          </Button>
+        }
+      />
+      <RecruitmentLeadForm type={type} stages={stages} sources={sources} today={today("Asia/Kolkata")} />
+    </PageContainer>
+  )
 }

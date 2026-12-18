@@ -48,15 +48,32 @@ export async function viewAsDemoRole(input: { role: string }) {
       // Nobody signs in to this account with a password: it is only entered through this preview.
       const password = crypto.randomBytes(24).toString("base64url")
       userId = (await getAuth().api.createUser({ body: { email, password, name: demoRoleName(role), role } })).user.id
-      await audit({ userId: me.id, userEmail: me.email, organisationId, action: "user.create", entity: "user", entityId: userId, details: { email, role, demo: true } })
+      await audit({
+        userId: me.id,
+        userEmail: me.email,
+        organisationId,
+        action: "user.create",
+        entity: "user",
+        entityId: userId,
+        details: { email, role, demo: true },
+      })
     }
     // Make sure it belongs to this organisation (also repairs an account left behind by an earlier failed switch).
     const res = await getDb().execute(sql`SELECT public.app_is_org_member(${userId}, ${organisationId}::uuid) AS ok`)
     const rows = Array.isArray(res) ? (res as unknown as { ok: boolean }[]) : ((res as unknown as { rows?: { ok: boolean }[] }).rows ?? [])
-    if (rows[0]?.ok !== true) await getDb().execute(sql`SELECT public.app_add_organisation_member(${me.id}, ${organisationId}::uuid, ${userId}, ${role})`)
+    if (rows[0]?.ok !== true)
+      await getDb().execute(sql`SELECT public.app_add_organisation_member(${me.id}, ${organisationId}::uuid, ${userId}, ${role})`)
 
     await getAuth().api.impersonateUser({ body: { userId }, headers: await headers() })
-    await audit({ userId: me.id, userEmail: me.email, organisationId, action: "demo.view_as", entity: "user", entityId: userId, details: { role } })
+    await audit({
+      userId: me.id,
+      userEmail: me.email,
+      organisationId,
+      action: "demo.view_as",
+      entity: "user",
+      entityId: userId,
+      details: { role },
+    })
     return true
   })
 }

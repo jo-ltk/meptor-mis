@@ -35,17 +35,20 @@ const LEAD_PAGE_SIZE = 100
 const META: Record<LeadType, { title: string; description: string; plural: string }> = {
   candidate: {
     title: "Candidate leads",
-    description: "Job seekers from Google, Meta and other sources and how far they progressed: contacted, screening, registration, CV shared, interview, selection and joining.",
+    description:
+      "Job seekers from Google, Meta and other sources and how far they progressed: contacted, screening, registration, CV shared, interview, selection and joining.",
     plural: "candidate leads",
   },
   employer: {
     title: "Employer leads",
-    description: "Companies that asked Meptor to recruit: requirements, fee discussion, proposals, agreements, active recruitment, placements and joinings.",
+    description:
+      "Companies that asked Meptor to recruit: requirements, fee discussion, proposals, agreements, active recruitment, placements and joinings.",
     plural: "employer leads",
   },
   hr_service: {
     title: "Other HR services",
-    description: "Enquiries for HR consultancy, payroll, compliance and other services: consultation, commercial discussion, proposal, agreement, follow-up and conversion.",
+    description:
+      "Enquiries for HR consultancy, payroll, compliance and other services: consultation, commercial discussion, proposal, agreement, follow-up and conversion.",
     plural: "HR service enquiries",
   },
 }
@@ -58,7 +61,19 @@ type AdsPlatform = Exclude<Platform, "other">
  * chart, filter and export on the page belongs to that ad platform alone; nothing of the other platform or of Other
  * can leak in. `intro` renders under the hero (the Ads pages put their lead-type tabs there).
  */
-export async function LeadModule({ type, searchParams, path, platform, intro }: { type: LeadType; searchParams: Promise<SearchParams>; path: string; platform?: AdsPlatform; intro?: React.ReactNode }) {
+export async function LeadModule({
+  type,
+  searchParams,
+  path,
+  platform,
+  intro,
+}: {
+  type: LeadType
+  searchParams: Promise<SearchParams>
+  path: string
+  platform?: AdsPlatform
+  intro?: React.ReactNode
+}) {
   // The Ads pages reuse this view for their own platform and stay available; the lead pages belong to their module.
   if (!platform) {
     await requireModulePage(moduleForLeadType(type)!)
@@ -100,24 +115,39 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
 
   // The table is keyset-paged (newest first, id tiebreaker) and searched on the server, so the page payload stays bounded.
   const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
-  const matching = search ? allRows.filter((x) => [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location].some((v) => v?.toLowerCase().includes(search))) : allRows
-  const leadPage = pageInMemory(matching, first(ctx.sp.lcursor), LEAD_PAGE_SIZE, (x) => x.enquiryDate, (x) => x.id)
+  const matching = search
+    ? allRows.filter((x) =>
+        [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location].some((v) => v?.toLowerCase().includes(search)),
+      )
+    : allRows
+  const leadPage = pageInMemory(
+    matching,
+    first(ctx.sp.lcursor),
+    LEAD_PAGE_SIZE,
+    (x) => x.enquiryDate,
+    (x) => x.id,
+  )
   const rows = leadPage.rows
 
-  const trend: Record<string, string | number>[] = bucketRanges(r, ctx.settings.weekStartDay).map((b): Record<string, string | number> =>
-    platform
-      ? { label: b.label, count: m.enquiries(b.range, { type, platform }).length }
-      : {
-          label: b.label,
-          google: m.enquiries(b.range, { type, platform: "google" }).length,
-          meta: m.enquiries(b.range, { type, platform: "meta" }).length,
-          other: m.enquiries(b.range, { type, platform: "other" }).length,
-        },
+  const trend: Record<string, string | number>[] = bucketRanges(r, ctx.settings.weekStartDay).map(
+    (b): Record<string, string | number> =>
+      platform
+        ? { label: b.label, count: m.enquiries(b.range, { type, platform }).length }
+        : {
+            label: b.label,
+            google: m.enquiries(b.range, { type, platform: "google" }).length,
+            meta: m.enquiries(b.range, { type, platform: "meta" }).length,
+            other: m.enquiries(b.range, { type, platform: "other" }).length,
+          },
   )
   // Within one ad platform the split that matters is the lead source (e.g. Facebook, Instagram).
   const sourceCounts = new Map<string, number>()
-  if (platform) for (const l of m.enquiries(r, { type, platform })) sourceCounts.set(l.sourceName ?? "Source not recorded", (sourceCounts.get(l.sourceName ?? "Source not recorded") ?? 0) + 1)
-  const sourceRows = [...sourceCounts].sort((a, b) => b[1] - a[1]).map(([label, value], i) => ({ key: label, label, value, color: ((i % 5) + 1) as 1 | 2 | 3 | 4 | 5 }))
+  if (platform)
+    for (const l of m.enquiries(r, { type, platform }))
+      sourceCounts.set(l.sourceName ?? "Source not recorded", (sourceCounts.get(l.sourceName ?? "Source not recorded") ?? 0) + 1)
+  const sourceRows = [...sourceCounts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, value], i) => ({ key: label, label, value, color: ((i % 5) + 1) as 1 | 2 | 3 | 4 | 5 }))
   const adsLabel = platform ? PAID_PLATFORM_LABEL[platform] : null
   const importHref = platform ? `/dashboard/imports?platform=${platform}` : "/dashboard/imports"
   const distribution = m.stageDistribution(type).map((d) => ({ label: d.stage.label, count: d.count }))
@@ -163,7 +193,11 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
               </Button>
             )}
             {ctx.canExport && hasAny && (
-              <Button nativeButton={false} size="lg" render={<a href={`/api/exports/leads?type=${type}${platform ? `&platform=${platform}` : ""}&format=xlsx`} />}>
+              <Button
+                nativeButton={false}
+                size="lg"
+                render={<a href={`/api/exports/leads?type=${type}${platform ? `&platform=${platform}` : ""}&format=xlsx`} />}
+              >
                 <DownloadIcon />
                 Export Excel
               </Button>
@@ -179,47 +213,65 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{meta.description}</p>
           {platform ? (
             <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              <KpiCard label={`${adsLabel} enquiries`} icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
-              <KpiCard label={won ? `${won.label} in period` : "Conversions"} icon={CircleCheckIcon} value={formatInt(wonCount)} comparison={<>Reached the final stage</>} />
-              <KpiCard label="Conversion rate" value={formatPct(pct(wonCount, total))} comparison={<>Conversions ÷ enquiries, {adsLabel} only</>} footer={[{ label: "Lost", value: formatInt(f.lost) }, { label: "Open now", value: formatInt(f.open) }]} />
+              <KpiCard
+                label={`${adsLabel} enquiries`}
+                icon={UsersIcon}
+                value={formatInt(total)}
+                comparison={<>Enquiries dated {periodName}</>}
+              />
+              <KpiCard
+                label={won ? `${won.label} in period` : "Conversions"}
+                icon={CircleCheckIcon}
+                value={formatInt(wonCount)}
+                comparison={<>Reached the final stage</>}
+              />
+              <KpiCard
+                label="Conversion rate"
+                value={formatPct(pct(wonCount, total))}
+                comparison={<>Conversions ÷ enquiries, {adsLabel} only</>}
+                footer={[
+                  { label: "Lost", value: formatInt(f.lost) },
+                  { label: "Open now", value: formatInt(f.open) },
+                ]}
+              />
               <KpiCard label="Overdue follow-ups" value={formatInt(overdue.size)} comparison={<>{adsLabel} leads, latest data</>} />
             </section>
           ) : (
-          <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
-            <KpiCard
-              label="Google Ads enquiries"
-              value={formatInt(f.enquiries.google)}
-              comparison={
-                <>
-                  <b>{formatPct(pct(f.enquiries.google, total))}</b> of enquiries
-                </>
-              }
-            />
-            <KpiCard
-              label="Meta Ads enquiries"
-              value={formatInt(f.enquiries.meta)}
-              comparison={
-                <>
-                  <b>{formatPct(pct(f.enquiries.meta, total))}</b> of enquiries
-                </>
-              }
-            />
-            <KpiCard
-              label={won ? `${won.label} in period` : "Conversions"}
-              icon={CircleCheckIcon}
-              value={formatInt(wonCount)}
-              comparison={
-                <>
-                  <b>{formatPct(pct(wonCount, total))}</b> conversion
-                </>
-              }
-              footer={[
-                { label: "Lost", value: formatInt(f.lost) },
-                { label: "Open now", value: formatInt(f.open) },
-              ]}
-            />
-          </section>
+            <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
+              <KpiCard
+                label="Google Ads enquiries"
+                value={formatInt(f.enquiries.google)}
+                comparison={
+                  <>
+                    <b>{formatPct(pct(f.enquiries.google, total))}</b> of enquiries
+                  </>
+                }
+              />
+              <KpiCard
+                label="Meta Ads enquiries"
+                value={formatInt(f.enquiries.meta)}
+                comparison={
+                  <>
+                    <b>{formatPct(pct(f.enquiries.meta, total))}</b> of enquiries
+                  </>
+                }
+              />
+              <KpiCard
+                label={won ? `${won.label} in period` : "Conversions"}
+                icon={CircleCheckIcon}
+                value={formatInt(wonCount)}
+                comparison={
+                  <>
+                    <b>{formatPct(pct(wonCount, total))}</b> conversion
+                  </>
+                }
+                footer={[
+                  { label: "Lost", value: formatInt(f.lost) },
+                  { label: "Open now", value: formatInt(f.open) },
+                ]}
+              />
+            </section>
           )}
           <p className="-mt-2 text-caption text-muted-foreground">
             <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
@@ -230,7 +282,16 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
             funnelRows={f.rows}
             enquiries={f.enquiries.total}
             trend={trend}
-            platforms={platform ? sourceRows : PLATFORMS.map((p) => ({ key: p, label: PLATFORM_LABEL[p], value: f.enquiries[p], color: p === "google" ? 1 : p === "meta" ? 2 : 4 }))}
+            platforms={
+              platform
+                ? sourceRows
+                : PLATFORMS.map((p) => ({
+                    key: p,
+                    label: PLATFORM_LABEL[p],
+                    value: f.enquiries[p],
+                    color: p === "google" ? 1 : p === "meta" ? 2 : 4,
+                  }))
+            }
             adsLabel={adsLabel}
             distribution={distribution}
             periodName={periodName}
@@ -238,7 +299,11 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
           <Card>
             <CardHeader>
               <CardTitle>Stage-wise counts and conversion</CardTitle>
-              <CardDescription>{platform ? `${adsLabel} leads only; conversion % compares each stage with enquiries and with the stage before.` : "Counts by source; conversion % compares each stage with enquiries and with the stage before."}</CardDescription>
+              <CardDescription>
+                {platform
+                  ? `${adsLabel} leads only; conversion % compares each stage with enquiries and with the stage before.`
+                  : "Counts by source; conversion % compares each stage with enquiries and with the stage before."}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
@@ -317,9 +382,31 @@ export async function LeadModule({ type, searchParams, path, platform, intro }: 
             </CardHeader>
             <CardContent>
               {/* `?q=` (navbar search) pre-fills the table search; the key resets it when a new search arrives. */}
-              <div className="mb-3"><LiveSearchInput className="h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm" aria-label="Search records" placeholder="Search name, ID, stage, source…" defaultValue={first(ctx.sp.q) ?? ""} /></div>
-              <LeadsTable key={`${first(ctx.sp.q) ?? ""}|${first(ctx.sp.lcursor) ?? ""}`} data={rows} type={type} focusLeadId={first(ctx.sp.lead)} canEdit={ctx.canImport} canArchive={ctx.canArchive} />
-              <BdCursorPager total={leadPage.total} shown={rows.length} prevCursor={leadPage.prevCursor} nextCursor={leadPage.nextCursor} params={ctx.sp as Record<string, string | string[] | undefined>} path={path} cursorParam="lcursor" />
+              <div className="mb-3">
+                <LiveSearchInput
+                  className="h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm"
+                  aria-label="Search records"
+                  placeholder="Search name, ID, stage, source…"
+                  defaultValue={first(ctx.sp.q) ?? ""}
+                />
+              </div>
+              <LeadsTable
+                key={`${first(ctx.sp.q) ?? ""}|${first(ctx.sp.lcursor) ?? ""}`}
+                data={rows}
+                type={type}
+                focusLeadId={first(ctx.sp.lead)}
+                canEdit={ctx.canImport}
+                canArchive={ctx.canArchive}
+              />
+              <BdCursorPager
+                total={leadPage.total}
+                shown={rows.length}
+                prevCursor={leadPage.prevCursor}
+                nextCursor={leadPage.nextCursor}
+                params={ctx.sp as Record<string, string | string[] | undefined>}
+                path={path}
+                cursorParam="lcursor"
+              />
             </CardContent>
           </Card>
         </>
@@ -352,7 +439,8 @@ function EmployerExtras({ ctx, path, ads }: { ctx: Awaited<ReturnType<typeof rep
         <CardHeader>
           <CardTitle>Positions and status</CardTitle>
           <CardDescription>
-            {formatInt(e.enquiries)} employer enquiries in the period · <b>{formatInt(e.positionsRequired)}</b> positions required ({formatInt(e.withPositions)} employers stated a number) · {formatInt(e.placements)} placements
+            {formatInt(e.enquiries)} employer enquiries in the period · <b>{formatInt(e.positionsRequired)}</b> positions required (
+            {formatInt(e.withPositions)} employers stated a number) · {formatInt(e.placements)} placements
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -430,7 +518,9 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
         <CardHeader>
           <CardTitle>Status overview</CardTitle>
           <CardDescription>
-            {formatInt(status.enquiries)} enquiries in the period · {formatInt(status.converted)} converted ({formatPct(status.conversionRate)}) · {formatInt(status.followUpsDue)} follow-ups due · {formatInt(status.followUpsOverdue)} overdue · {formatInt(status.followUpsCompleted)} marked completed
+            {formatInt(status.enquiries)} enquiries in the period · {formatInt(status.converted)} converted (
+            {formatPct(status.conversionRate)}) · {formatInt(status.followUpsDue)} follow-ups due · {formatInt(status.followUpsOverdue)}{" "}
+            overdue · {formatInt(status.followUpsCompleted)} marked completed
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -459,32 +549,37 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
         </CardHeader>
         <CardContent>
           {services.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Service</TableHead>
-                <TableHead className="text-right">Enquiries</TableHead>
-                <TableHead className="text-right">Converted</TableHead>
-                <TableHead className="text-right">Lost</TableHead>
-                <TableHead className="text-right">Open now</TableHead>
-                <TableHead className="text-right">Conversion</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {services.map((s) => (
-                <TableRow key={s.service}>
-                  <TableCell className="font-medium whitespace-normal">{s.service}</TableCell>
-                  <TableCell className="text-right">{formatInt(s.enquiries)}</TableCell>
-                  <TableCell className="text-right">{formatInt(s.converted)}</TableCell>
-                  <TableCell className="text-right">{formatInt(s.lost)}</TableCell>
-                  <TableCell className="text-right">{formatInt(s.open)}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatPct(s.conversionRate)}</TableCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Service</TableHead>
+                  <TableHead className="text-right">Enquiries</TableHead>
+                  <TableHead className="text-right">Converted</TableHead>
+                  <TableHead className="text-right">Lost</TableHead>
+                  <TableHead className="text-right">Open now</TableHead>
+                  <TableHead className="text-right">Conversion</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {services.map((s) => (
+                  <TableRow key={s.service}>
+                    <TableCell className="font-medium whitespace-normal">{s.service}</TableCell>
+                    <TableCell className="text-right">{formatInt(s.enquiries)}</TableCell>
+                    <TableCell className="text-right">{formatInt(s.converted)}</TableCell>
+                    <TableCell className="text-right">{formatInt(s.lost)}</TableCell>
+                    <TableCell className="text-right">{formatInt(s.open)}</TableCell>
+                    <TableCell className="text-right font-semibold">{formatPct(s.conversionRate)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
-            <EmptyState bordered={false} className="py-8" title="No HR service activity in this period" description="Choose a longer period or import newer HR service enquiries." />
+            <EmptyState
+              bordered={false}
+              className="py-8"
+              title="No HR service activity in this period"
+              description="Choose a longer period or import newer HR service enquiries."
+            />
           )}
         </CardContent>
       </Card>
@@ -555,31 +650,41 @@ function HrExtras({ ctx, platform }: { ctx: Awaited<ReturnType<typeof reportCont
         </CardHeader>
         <CardContent>
           {over.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Employer</TableHead>
-                <TableHead>Follow-up</TableHead>
-                <TableHead>Follow-up status</TableHead>
-                <TableHead>Stage</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {over
-                .sort((a, b) => ((a.nextFollowUp ?? "") < (b.nextFollowUp ?? "") ? -1 : 1))
-                .slice(0, 8)
-                .map((l) => (
-                  <TableRow key={l.id}>
-                    <TableCell className={cn("max-w-48 truncate font-medium", l.nextFollowUp && overdueStrip(daysBetween(l.nextFollowUp, m.today)))}>{l.name}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDate(l.nextFollowUp)}{l.nextFollowUp && <OverdueBadge className="ml-2" days={daysBetween(l.nextFollowUp, m.today)} />}</TableCell>
-                    <TableCell>{l.followUpStatus ?? "—"}</TableCell>
-                    <TableCell>
-                      <StageBadge label={m.currentStage(l)?.label ?? "?"} category={m.currentStage(l)?.category} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-            </TableBody>
-          </Table>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employer</TableHead>
+                  <TableHead>Follow-up</TableHead>
+                  <TableHead>Follow-up status</TableHead>
+                  <TableHead>Stage</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {over
+                  .sort((a, b) => ((a.nextFollowUp ?? "") < (b.nextFollowUp ?? "") ? -1 : 1))
+                  .slice(0, 8)
+                  .map((l) => (
+                    <TableRow key={l.id}>
+                      <TableCell
+                        className={cn(
+                          "max-w-48 truncate font-medium",
+                          l.nextFollowUp && overdueStrip(daysBetween(l.nextFollowUp, m.today)),
+                        )}
+                      >
+                        {l.name}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatDate(l.nextFollowUp)}
+                        {l.nextFollowUp && <OverdueBadge className="ml-2" days={daysBetween(l.nextFollowUp, m.today)} />}
+                      </TableCell>
+                      <TableCell>{l.followUpStatus ?? "—"}</TableCell>
+                      <TableCell>
+                        <StageBadge label={m.currentStage(l)?.label ?? "?"} category={m.currentStage(l)?.category} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
           ) : (
             <EmptyState bordered={false} className="py-8" title="No overdue follow-ups" />
           )}

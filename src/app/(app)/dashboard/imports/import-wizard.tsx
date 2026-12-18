@@ -105,7 +105,9 @@ export function ImportWizard({
   const [sourceMap, setSourceMap] = useState<Record<string, string>>({})
 
   // step 4
-  const [result, setResult] = useState<{ inserted: number; updated: number; unchanged: number; skipped: number; rejected: number } | null>(null)
+  const [result, setResult] = useState<{ inserted: number; updated: number; unchanged: number; skipped: number; rejected: number } | null>(
+    null,
+  )
 
   const sheet = useMemo(() => analysis?.sheets.find((s) => s.name === sheetName) ?? null, [analysis, sheetName])
   const fields = FIELDS[dataType]
@@ -153,15 +155,26 @@ export function ImportWizard({
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "The upload failed. Please try again.")
       setUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt })
       setBusy("Reading the worksheets…")
-      const an = await analyzeUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt, filename: f.name, dataType })
+      const an = await analyzeUpload({
+        key: req.data.key,
+        token: req.data.token,
+        expiresAt: req.data.expiresAt,
+        filename: f.name,
+        dataType,
+      })
       if (!an.ok) throw new Error(an.error)
       setAnalysis(an.data)
       // The template's "Instructions" sheet is help text, never data: don't pick it.
       const dataSheets = an.data.sheets.filter((s) => !isInstructionsSheet(s.name))
       // Prefer a worksheet named like the data type (template workbooks have one sheet per type).
-      const named = dataSheets.find((s) => s.name.toLowerCase().includes(DATA_TYPE_LABEL[dataType].split(" ")[0].toLowerCase()) && s.rowCount > 0)
+      const named = dataSheets.find(
+        (s) => s.name.toLowerCase().includes(DATA_TYPE_LABEL[dataType].split(" ")[0].toLowerCase()) && s.rowCount > 0,
+      )
       const best = named ?? dataSheets.find((s) => s.rowCount > 0)
-      if (!best) throw new Error(`No data found in this file. Type or paste your ${DATA_TYPE_LABEL[dataType].toLowerCase()} into the matching worksheet (not "Instructions") and upload it again.`)
+      if (!best)
+        throw new Error(
+          `No data found in this file. Type or paste your ${DATA_TYPE_LABEL[dataType].toLowerCase()} into the matching worksheet (not "Instructions") and upload it again.`,
+        )
       applySheet(an.data, best.name)
       setStep(1)
     } catch (e) {
@@ -172,14 +185,10 @@ export function ImportWizard({
     }
   }
 
-  const loadRows = useCallback(
-    async (id: string, status: string, offset = 0) => {
-      const res = await getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset })
-      if (res.ok) setRows(res.data)
-    },
-    []
-  )
-
+  const loadRows = useCallback(async (id: string, status: string, offset = 0) => {
+    const res = await getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset })
+    if (res.ok) setRows(res.data)
+  }, [])
 
   async function runValidation(existingBatch?: string) {
     setError(null)
@@ -219,8 +228,12 @@ export function ImportWizard({
     setBusy("Saving the mappings and checking again…")
     const res = await saveValueMappings({
       dataType,
-      stages: Object.entries(stageMap).filter(([, v]) => v).map(([value, id]) => ({ value, stageId: Number(id) })),
-      sources: Object.entries(sourceMap).filter(([, v]) => v).map(([value, id]) => ({ value, sourceId: Number(id) })),
+      stages: Object.entries(stageMap)
+        .filter(([, v]) => v)
+        .map(([value, id]) => ({ value, stageId: Number(id) })),
+      sources: Object.entries(sourceMap)
+        .filter(([, v]) => v)
+        .map(([value, id]) => ({ value, sourceId: Number(id) })),
     })
     setBusy(null)
     if (!res.ok) return setError(res.error)
@@ -238,12 +251,16 @@ export function ImportWizard({
     try {
       res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: ackDuplicate })
       while (res.ok && !res.data.complete) {
-        setBusy(`Saving a large import… ${res.data.inserted + res.data.updated + res.data.unchanged + res.data.skipped + res.data.rejected} rows processed. Please keep this page open.`)
+        setBusy(
+          `Saving a large import… ${res.data.inserted + res.data.updated + res.data.unchanged + res.data.skipped + res.data.rejected} rows processed. Please keep this page open.`,
+        )
         res = await resumeImport(batchId)
       }
     } catch {
       setBusy(null)
-      return setError("The connection was interrupted while saving. Completed chunks are preserved. Resume this import from Import history.")
+      return setError(
+        "The connection was interrupted while saving. Completed chunks are preserved. Resume this import from Import history.",
+      )
     }
     setBusy(null)
     if (!res.ok) return setError(res.error)
@@ -270,7 +287,11 @@ export function ImportWizard({
     <div className="space-y-6">
       <Card data-print="hide" className="py-4">
         <CardContent className="px-5">
-          <ImportStepper steps={STEPS} current={step} states={error ? { [step]: "error" } : step === STEPS.length - 1 ? { [step]: "done" } : undefined} />
+          <ImportStepper
+            steps={STEPS}
+            current={step}
+            states={error ? { [step]: "error" } : step === STEPS.length - 1 ? { [step]: "done" } : undefined}
+          />
         </CardContent>
       </Card>
 
@@ -281,7 +302,11 @@ export function ImportWizard({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <BlockingOverlay open={!!busy} title={busy || ""} description="This can take a few seconds for large files. Please keep this page open." />
+      <BlockingOverlay
+        open={!!busy}
+        title={busy || ""}
+        description="This can take a few seconds for large files. Please keep this page open."
+      />
 
       {step === 0 && (
         <Card>
@@ -289,14 +314,19 @@ export function ImportWizard({
             <CardTitle>Upload your Excel file</CardTitle>
             <CardDescription>
               We will check the data before saving it. Nothing changes in the MIS until you confirm.
-              {platformScope && ` This import is for ${platformScope === "meta" ? "Meta" : "Google"} Ads only: rows from any other source are refused.`}
+              {platformScope &&
+                ` This import is for ${platformScope === "meta" ? "Meta" : "Google"} Ads only: rows from any other source are refused.`}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup>
               <FieldSet>
                 <FieldLegend>1. What does the file contain?</FieldLegend>
-                <RadioGroup value={dataType} onValueChange={(v) => setDataType(v as DataType)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <RadioGroup
+                  value={dataType}
+                  onValueChange={(v) => setDataType(v as DataType)}
+                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                >
                   {DATA_TYPES.map((t) => (
                     <FieldLabel key={t} htmlFor={`dt-${t}`}>
                       <Field orientation="horizontal">
@@ -370,7 +400,8 @@ export function ImportWizard({
               <span className="truncate">{file?.name}</span>
             </CardTitle>
             <CardDescription>
-              Tell us which column holds each piece of information. We have pre-selected the columns we recognised. Columns marked * are required.
+              Tell us which column holds each piece of information. We have pre-selected the columns we recognised. Columns marked * are
+              required.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -379,7 +410,8 @@ export function ImportWizard({
                 <InfoIcon />
                 <AlertTitle>This exact file was imported before</AlertTitle>
                 <AlertDescription>
-                  {analysis.previousImport.filename} was saved on {formatDate(String(analysis.previousImport.committedAt).slice(0, 10))}. Importing it again will usually change nothing.
+                  {analysis.previousImport.filename} was saved on {formatDate(String(analysis.previousImport.committedAt).slice(0, 10))}.
+                  Importing it again will usually change nothing.
                 </AlertDescription>
               </Alert>
             )}
@@ -487,7 +519,9 @@ export function ImportWizard({
                               </SelectContent>
                             </Select>
                           </TableCell>
-                          <TableCell className="hidden max-w-48 truncate align-top text-muted-foreground md:table-cell">{sample === undefined ? "" : String(sample)}</TableCell>
+                          <TableCell className="hidden max-w-48 truncate align-top text-muted-foreground md:table-cell">
+                            {sample === undefined ? "" : String(sample)}
+                          </TableCell>
                         </TableRow>
                       )
                     })}
@@ -505,14 +539,22 @@ export function ImportWizard({
               <div className="flex flex-wrap items-end gap-2">
                 <Field className="max-w-xs">
                   <FieldLabel htmlFor="mapname">Save this column matching for next time (optional)</FieldLabel>
-                  <Input id="mapname" placeholder="e.g. CRM weekly export" value={mappingName} onChange={(e) => setMappingName(e.target.value)} />
+                  <Input
+                    id="mapname"
+                    placeholder="e.g. CRM weekly export"
+                    value={mappingName}
+                    onChange={(e) => setMappingName(e.target.value)}
+                  />
                 </Field>
                 <Button
                   variant="outline"
                   disabled={!mappingName.trim()}
                   onClick={async () => {
                     const res = await saveColumnMapping({ dataType, name: mappingName, columnMap, dateFormat, defaultCurrency })
-                    if (res.ok) toast.success("Column matching saved.", { description: "Future imports with the same columns will match them automatically." })
+                    if (res.ok)
+                      toast.success("Column matching saved.", {
+                        description: "Future imports with the same columns will match them automatically.",
+                      })
                     else toast.error(res.error)
                   }}
                 >
@@ -538,9 +580,7 @@ export function ImportWizard({
           <Card>
             <CardHeader>
               <CardTitle>Validation summary</CardTitle>
-              <CardDescription>
-                {b.total} rows checked. Nothing is saved until you confirm.
-              </CardDescription>
+              <CardDescription>{b.total} rows checked. Nothing is saved until you confirm.</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -557,7 +597,16 @@ export function ImportWizard({
                   <div key={label} className="rounded-lg bg-muted p-4">
                     <dt className="flex items-center gap-1.5 text-caption text-muted-foreground">
                       {n > 0 && tone !== "neutral" && (
-                        <span aria-hidden className={tone === "success" ? "size-1.5 rounded-full bg-success" : tone === "warning" ? "size-1.5 rounded-full bg-warning" : "size-1.5 rounded-full bg-destructive"} />
+                        <span
+                          aria-hidden
+                          className={
+                            tone === "success"
+                              ? "size-1.5 rounded-full bg-success"
+                              : tone === "warning"
+                                ? "size-1.5 rounded-full bg-warning"
+                                : "size-1.5 rounded-full bg-destructive"
+                          }
+                        />
                       )}
                       {label}
                     </dt>
@@ -596,9 +645,14 @@ export function ImportWizard({
                 {review.unknownStages.map((u) => (
                   <div key={"st" + u.value} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
                     <div className="text-sm">
-                      Stage <span className="font-medium">&quot;{u.value}&quot;</span> <span className="text-muted-foreground">({u.rows} rows)</span>
+                      Stage <span className="font-medium">&quot;{u.value}&quot;</span>{" "}
+                      <span className="text-muted-foreground">({u.rows} rows)</span>
                     </div>
-                    <Select disabled={!canMapValues} value={stageMap[u.value] ?? ""} onValueChange={(v) => setStageMap((m) => ({ ...m, [u.value]: v as string }))}>
+                    <Select
+                      disabled={!canMapValues}
+                      value={stageMap[u.value] ?? ""}
+                      onValueChange={(v) => setStageMap((m) => ({ ...m, [u.value]: v as string }))}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue placeholder="Choose our stage…" />
                       </SelectTrigger>
@@ -620,9 +674,14 @@ export function ImportWizard({
                 {review.unknownSources.map((u) => (
                   <div key={"so" + u.value} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
                     <div className="text-sm">
-                      Source <span className="font-medium">&quot;{u.value}&quot;</span> <span className="text-muted-foreground">({u.rows} rows)</span>
+                      Source <span className="font-medium">&quot;{u.value}&quot;</span>{" "}
+                      <span className="text-muted-foreground">({u.rows} rows)</span>
                     </div>
-                    <Select disabled={!canMapValues} value={sourceMap[u.value] ?? ""} onValueChange={(v) => setSourceMap((m) => ({ ...m, [u.value]: v as string }))}>
+                    <Select
+                      disabled={!canMapValues}
+                      value={sourceMap[u.value] ?? ""}
+                      onValueChange={(v) => setSourceMap((m) => ({ ...m, [u.value]: v as string }))}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue placeholder="Choose our source…" />
                       </SelectTrigger>
@@ -639,7 +698,10 @@ export function ImportWizard({
               </CardContent>
               {canMapValues && (
                 <CardFooter>
-                  <Button disabled={!!busy || (!Object.values(stageMap).some(Boolean) && !Object.values(sourceMap).some(Boolean))} onClick={onSaveValueMappings}>
+                  <Button
+                    disabled={!!busy || (!Object.values(stageMap).some(Boolean) && !Object.values(sourceMap).some(Boolean))}
+                    onClick={onSaveValueMappings}
+                  >
                     Save and check again
                   </Button>
                 </CardFooter>
@@ -680,7 +742,8 @@ export function ImportWizard({
             <CardHeader>
               <CardTitle>Preview</CardTitle>
               <CardDescription>
-                {b.total} rows read from {b.sheetName ? `worksheet "${b.sheetName}"` : "the file"}, data as of {formatDate(b.reportingDate)}.
+                {b.total} rows read from {b.sheetName ? `worksheet "${b.sheetName}"` : "the file"}, data as of {formatDate(b.reportingDate)}
+                .
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -695,7 +758,14 @@ export function ImportWizard({
                 <TabsList className="flex h-auto flex-wrap">
                   <TabsTrigger value="all">All ({b.total})</TabsTrigger>
                   {(["new", "update", "unchanged", "possible_duplicate", "duplicate_in_file", "invalid"] as const).map((st) => {
-                    const n = { new: b.new, update: b.update, unchanged: b.unchanged, possible_duplicate: b.review, duplicate_in_file: b.duplicate, invalid: b.invalid }[st]
+                    const n = {
+                      new: b.new,
+                      update: b.update,
+                      unchanged: b.unchanged,
+                      possible_duplicate: b.review,
+                      duplicate_in_file: b.duplicate,
+                      invalid: b.invalid,
+                    }[st]
                     return n ? (
                       <TabsTrigger key={st} value={st}>
                         {STATUS_LABEL[st]} ({n})
@@ -753,7 +823,8 @@ export function ImportWizard({
                             <ul className="mb-1 space-y-0.5">
                               {Object.entries(r.changes).map(([k, c]) => (
                                 <li key={k}>
-                                  <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} → <span className="font-medium">{String(c.to ?? "empty")}</span>
+                                  <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} →{" "}
+                                  <span className="font-medium">{String(c.to ?? "empty")}</span>
                                 </li>
                               ))}
                             </ul>
@@ -778,9 +849,53 @@ export function ImportWizard({
                 </Table>
               </div>
               {(() => {
-                const total = tab === "all" ? b.total : ({ new: b.new, update: b.update, unchanged: b.unchanged, possible_duplicate: b.review, duplicate_in_file: b.duplicate, invalid: b.invalid } as Record<string, number>)[tab] ?? 0
+                const total =
+                  tab === "all"
+                    ? b.total
+                    : ((
+                        {
+                          new: b.new,
+                          update: b.update,
+                          unchanged: b.unchanged,
+                          possible_duplicate: b.review,
+                          duplicate_in_file: b.duplicate,
+                          invalid: b.invalid,
+                        } as Record<string, number>
+                      )[tab] ?? 0)
                 if (total <= 200) return null
-                return <div className="flex items-center justify-between text-sm"><span>Rows {previewOffset + 1}–{Math.min(previewOffset + rows.length, total)} of {total.toLocaleString("en-IN")}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={previewOffset === 0} onClick={() => { const n = Math.max(0, previewOffset - 200); setPreviewOffset(n); if (batchId) void loadRows(batchId, tab, n) }}>Previous</Button><Button variant="outline" size="sm" disabled={previewOffset + 200 >= total} onClick={() => { const n = previewOffset + 200; setPreviewOffset(n); if (batchId) void loadRows(batchId, tab, n) }}>Next</Button></div></div>
+                return (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>
+                      Rows {previewOffset + 1}–{Math.min(previewOffset + rows.length, total)} of {total.toLocaleString("en-IN")}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={previewOffset === 0}
+                        onClick={() => {
+                          const n = Math.max(0, previewOffset - 200)
+                          setPreviewOffset(n)
+                          if (batchId) void loadRows(batchId, tab, n)
+                        }}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={previewOffset + 200 >= total}
+                        onClick={() => {
+                          const n = previewOffset + 200
+                          setPreviewOffset(n)
+                          if (batchId) void loadRows(batchId, tab, n)
+                        }}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )
               })()}
             </CardContent>
             <CardFooter className="flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -817,15 +932,21 @@ export function ImportWizard({
                       cancelLabel: "Go back",
                       confirmLabel: "Save to MIS",
                       description: (
-                      <>
-                        <ul className="list-disc space-y-1 pl-5 text-left">
-                          <li>{b.new + include.size} new records will be added.</li>
-                          <li>{applyUpdates ? b.update : 0} existing records will be updated{!applyUpdates && b.update ? ` (${b.update} updates skipped)` : ""}.</li>
-                          <li>{b.unchanged} unchanged records are recorded in this snapshot.</li>
-                          <li>{b.invalid + b.duplicate + (b.review - include.size)} rows will not be imported (errors, duplicates, undecided).</li>
-                        </ul>
-                        <p className="mt-2">Everything is saved together – if anything fails, nothing is saved.</p>
-                      </>
+                        <>
+                          <ul className="list-disc space-y-1 pl-5 text-left">
+                            <li>{b.new + include.size} new records will be added.</li>
+                            <li>
+                              {applyUpdates ? b.update : 0} existing records will be updated
+                              {!applyUpdates && b.update ? ` (${b.update} updates skipped)` : ""}.
+                            </li>
+                            <li>{b.unchanged} unchanged records are recorded in this snapshot.</li>
+                            <li>
+                              {b.invalid + b.duplicate + (b.review - include.size)} rows will not be imported (errors, duplicates,
+                              undecided).
+                            </li>
+                          </ul>
+                          <p className="mt-2">Everything is saved together – if anything fails, nothing is saved.</p>
+                        </>
                       ),
                     })
                     if (ok) onCommit()
@@ -848,7 +969,13 @@ export function ImportWizard({
           </CardHeader>
           <CardContent>
             <div className="mx-auto grid max-w-xl grid-cols-2 gap-3 text-center sm:grid-cols-5">
-              {Object.entries({ Added: result.inserted, Updated: result.updated, Unchanged: result.unchanged, Skipped: result.skipped, Rejected: result.rejected }).map(([k, v]) => (
+              {Object.entries({
+                Added: result.inserted,
+                Updated: result.updated,
+                Unchanged: result.unchanged,
+                Skipped: result.skipped,
+                Rejected: result.rejected,
+              }).map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-muted p-3">
                   <div className="text-kpi-sm tabular-nums">{formatInt(v)}</div>
                   <div className="text-caption text-muted-foreground">{k}</div>
@@ -857,7 +984,9 @@ export function ImportWizard({
             </div>
           </CardContent>
           <CardFooter className="flex-wrap justify-center gap-2">
-            <Button nativeButton={false} render={<Link href="/dashboard" />}>Open the dashboard</Button>
+            <Button nativeButton={false} render={<Link href="/dashboard" />}>
+              Open the dashboard
+            </Button>
             {batchId && (
               <Button nativeButton={false} variant="outline" render={<Link href={`/dashboard/imports/${batchId}`} />}>
                 View import details
@@ -872,4 +1001,3 @@ export function ImportWizard({
     </div>
   )
 }
-

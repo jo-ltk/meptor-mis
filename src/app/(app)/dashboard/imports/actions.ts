@@ -27,9 +27,13 @@ export async function requestUpload(input: { filename: string; size: number; con
     const name = String(input.filename ?? "").slice(0, 255)
     const lower = name.toLowerCase()
     const ext = lower.endsWith(".xlsx") ? "xlsx" : lower.endsWith(".csv") ? "csv" : null
-    if (!ext) throw new FileRejectedError("Only Excel (.xlsx) and CSV (.csv) files can be uploaded. Old .xls and macro files (.xlsm) are not accepted.")
+    if (!ext)
+      throw new FileRejectedError(
+        "Only Excel (.xlsx) and CSV (.csv) files can be uploaded. Old .xls and macro files (.xlsm) are not accepted.",
+      )
     if (!(input.size > 0)) throw new FileRejectedError("The file is empty.")
-    if (input.size > settings.maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB. Please split it or remove unused columns.`)
+    if (input.size > settings.maxUploadMb * 1024 * 1024)
+      throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB. Please split it or remove unused columns.`)
     checkDeclaredMime(ext, input.contentType)
     const key = newStorageKey(ext)
     const expiresAt = Date.now() + 300_000
@@ -37,16 +41,22 @@ export async function requestUpload(input: { filename: string; size: number; con
     // A provider-signed upload URL can have a longer lifetime than the user-bound import token.
     const token = uploadToken(key, user.id, expiresAt)
     const q = new URLSearchParams({ key, exp: String(expiresAt) })
-    const upload = { url: `/api/storage/upload?${q}`, method: "PUT" as const, headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token } }
+    const upload = {
+      url: `/api/storage/upload?${q}`,
+      method: "PUT" as const,
+      headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token },
+    }
     return { key, expiresAt, token, upload }
   })
 }
 
 async function readUpload(key: string, token: string, expiresAt: number, userId: string, tx: DbOrTx = getDb()) {
-  if (!verifyUploadToken(key, userId, expiresAt, token)) throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
+  if (!verifyUploadToken(key, userId, expiresAt, token))
+    throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
   const buf = await getStorage().read(key)
   const settings = await getSettings(tx)
-  if (buf.byteLength > settings.maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB.`)
+  if (buf.byteLength > settings.maxUploadMb * 1024 * 1024)
+    throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB.`)
   return buf
 }
 
@@ -58,7 +68,11 @@ export async function analyzeUpload(input: { key: string; token: string; expires
     const buf = await readUpload(input.key, input.token, input.expiresAt, user.id, tx)
     const settings = await getSettings(tx)
     const sheets = await analyzeFile(input.filename, buf, settings.maxImportRows)
-    const saved = await tx.select().from(s.importMappings).where(eq(s.importMappings.dataType, dt)).orderBy(desc(s.importMappings.updatedAt))
+    const saved = await tx
+      .select()
+      .from(s.importMappings)
+      .where(eq(s.importMappings.dataType, dt))
+      .orderBy(desc(s.importMappings.updatedAt))
     const hash = sha256(buf)
     const [previous] = await tx
       .select({ id: s.importBatches.id, committedAt: s.importBatches.committedAt, filename: s.importBatches.originalFilename })
@@ -72,7 +86,13 @@ export async function analyzeUpload(input: { key: string; token: string; expires
         const match = saved.find((m) => Object.values(m.columnMap).every((h) => sh.headers.includes(h)))
         return { ...sh, suggested, savedMappingId: match?.id ?? null }
       }),
-      savedMappings: saved.map((m) => ({ id: m.id, name: m.name, columnMap: m.columnMap, dateFormat: m.dateFormat, defaultCurrency: m.defaultCurrency })),
+      savedMappings: saved.map((m) => ({
+        id: m.id,
+        name: m.name,
+        columnMap: m.columnMap,
+        dateFormat: m.dateFormat,
+        defaultCurrency: m.defaultCurrency,
+      })),
       currencies: settings.currencies,
       previousImport: previous ?? null,
     }
@@ -129,7 +149,18 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       userId: user.id,
       batchId: p.batchId,
     })
-    if (!p.batchId) await audit({ userId: user.id, userEmail: user.email, action: "import.upload", entity: "import_batch", entityId: res.batchId, details: { dataType: p.dataType, filename, ...res.counts } }, tx)
+    if (!p.batchId)
+      await audit(
+        {
+          userId: user.id,
+          userEmail: user.email,
+          action: "import.upload",
+          entity: "import_batch",
+          entityId: res.batchId,
+          details: { dataType: p.dataType, filename, ...res.counts },
+        },
+        tx,
+      )
     return { batchId: res.batchId, ...(await batchReview(res.batchId)) }
   })
 }
@@ -153,7 +184,13 @@ async function batchReview(batchId: string) {
     .groupBy(s.importRowIssues.code, s.importRowIssues.value)
     .orderBy(desc(count()))
   const issueSummary = await db
-    .select({ severity: s.importRowIssues.severity, message: sql<string>`min(${s.importRowIssues.message})`, code: s.importRowIssues.code, field: s.importRowIssues.field, n: count() })
+    .select({
+      severity: s.importRowIssues.severity,
+      message: sql<string>`min(${s.importRowIssues.message})`,
+      code: s.importRowIssues.code,
+      field: s.importRowIssues.field,
+      n: count(),
+    })
     .from(s.importRowIssues)
     .where(eq(s.importRowIssues.batchId, batchId))
     .groupBy(s.importRowIssues.severity, s.importRowIssues.code, s.importRowIssues.field)
@@ -212,7 +249,12 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
       ? await db
           .select({ rowId: s.importRowIssues.rowId, severity: s.importRowIssues.severity, message: s.importRowIssues.message })
           .from(s.importRowIssues)
-          .where(inArray(s.importRowIssues.rowId, rows.map((r) => r.id)))
+          .where(
+            inArray(
+              s.importRowIssues.rowId,
+              rows.map((r) => r.id),
+            ),
+          )
       : []
     return rows.map((r) => {
       const n = r.normalized as Record<string, unknown>
@@ -226,7 +268,12 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
         name: (n.name ?? n.employer_name ?? n.candidate_name ?? n.income_type ?? null) as string | null,
         date: (n.enquiry_date ?? n.income_date ?? n.period_start ?? null) as string | null,
         stage: (n.stage_label ?? n.status ?? null) as string | null,
-        detail: (n.source_name ?? (n.amount !== undefined ? `${n.amount ?? ""} ${n.currency ?? ""}` : n.target_amount !== undefined ? `${n.target_amount ?? ""} ${n.currency ?? ""}` : null)) as string | null,
+        detail: (n.source_name ??
+          (n.amount !== undefined
+            ? `${n.amount ?? ""} ${n.currency ?? ""}`
+            : n.target_amount !== undefined
+              ? `${n.target_amount ?? ""} ${n.currency ?? ""}`
+              : null)) as string | null,
         changes: r.changes,
         issues: issues.filter((i) => i.rowId === r.id).map((i) => ({ severity: i.severity, message: i.message })),
       }
@@ -236,7 +283,11 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
 export type PreviewRow = Extract<Awaited<ReturnType<typeof getPreviewRows>>, { ok: true }>["data"][number]
 
 // ───────────────────────────── 4. value mapping (unknown stages / sources)
-export async function saveValueMappings(input: { dataType: string; stages: { value: string; stageId: number }[]; sources: { value: string; sourceId: number }[] }) {
+export async function saveValueMappings(input: {
+  dataType: string
+  stages: { value: string; stageId: number }[]
+  sources: { value: string; sourceId: number }[]
+}) {
   return runAction(async () => {
     const user = await requirePermission("mappings:manage")
     const dt = dataType.parse(input.dataType)
@@ -245,12 +296,18 @@ export async function saveValueMappings(input: { dataType: string; stages: { val
     await db.transaction(async (tx) => {
       for (const m of input.stages) {
         if (!isLeadType(dt)) break
-        const [st] = await tx.select().from(s.stageDefinitions).where(and(eq(s.stageDefinitions.id, m.stageId), eq(s.stageDefinitions.leadType, dt)))
+        const [st] = await tx
+          .select()
+          .from(s.stageDefinitions)
+          .where(and(eq(s.stageDefinitions.id, m.stageId), eq(s.stageDefinitions.leadType, dt)))
         if (!st) throw new ImportError("Please choose a valid stage.")
         await tx
           .insert(s.stageAliases)
           .values({ organisationId, leadType: dt, alias: normaliseKey(m.value), stageId: m.stageId })
-          .onConflictDoUpdate({ target: [s.stageAliases.organisationId, s.stageAliases.leadType, s.stageAliases.alias], set: { stageId: m.stageId } })
+          .onConflictDoUpdate({
+            target: [s.stageAliases.organisationId, s.stageAliases.leadType, s.stageAliases.alias],
+            set: { stageId: m.stageId },
+          })
       }
       for (const m of input.sources) {
         const [src] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, m.sourceId))
@@ -261,12 +318,24 @@ export async function saveValueMappings(input: { dataType: string; stages: { val
           .onConflictDoUpdate({ target: [s.sourceAliases.organisationId, s.sourceAliases.alias], set: { sourceId: m.sourceId } })
       }
     })
-    await audit({ userId: user.id, userEmail: user.email, action: "mapping.values", entity: dt, details: { stages: input.stages, sources: input.sources } })
+    await audit({
+      userId: user.id,
+      userEmail: user.email,
+      action: "mapping.values",
+      entity: dt,
+      details: { stages: input.stages, sources: input.sources },
+    })
     return true
   })
 }
 
-export async function saveColumnMapping(input: { dataType: string; name: string; columnMap: Record<string, string>; dateFormat: string; defaultCurrency: string | null }) {
+export async function saveColumnMapping(input: {
+  dataType: string
+  name: string
+  columnMap: Record<string, string>
+  dateFormat: string
+  defaultCurrency: string | null
+}) {
   return runAction(async () => {
     const user = await requirePermission("mappings:manage")
     const dt = dataType.parse(input.dataType)
@@ -277,7 +346,15 @@ export async function saveColumnMapping(input: { dataType: string; name: string;
     const organisationId = requireCurrentOrgId()
     await getDb()
       .insert(s.importMappings)
-      .values({ dataType: dt, name, columnMap, dateFormat: input.dateFormat, defaultCurrency: input.defaultCurrency, createdBy: user.id, organisationId })
+      .values({
+        dataType: dt,
+        name,
+        columnMap,
+        dateFormat: input.dateFormat,
+        defaultCurrency: input.defaultCurrency,
+        createdBy: user.id,
+        organisationId,
+      })
       .onConflictDoUpdate({
         target: [s.importMappings.organisationId, s.importMappings.dataType, s.importMappings.name],
         set: { columnMap, dateFormat: input.dateFormat, defaultCurrency: input.defaultCurrency, updatedAt: new Date() },
@@ -288,7 +365,12 @@ export async function saveColumnMapping(input: { dataType: string; name: string;
 }
 
 // ───────────────────────────── 5. commit / cancel
-export async function commitImport(input: { batchId: string; includeRowIds: number[]; applyUpdates: boolean; acknowledgeDuplicateFile: boolean }) {
+export async function commitImport(input: {
+  batchId: string
+  includeRowIds: number[]
+  applyUpdates: boolean
+  acknowledgeDuplicateFile: boolean
+}) {
   return runAction(async () => {
     const user = await requirePermission("imports:manage")
     const stats = await commitBatch(getDb(), { ...input, userId: user.id, userEmail: user.email })
@@ -299,13 +381,21 @@ export async function commitImport(input: { batchId: string; includeRowIds: numb
 
 /** Resume a chunked commit after a timeout/interruption; completed rows are durably marked and skipped on retry. */
 export async function resumeImport(batchId: string) {
-  return runAction(async()=>{
-    const user=await requirePermission("imports:manage")
-    const id=z.uuid().parse(batchId)
-    const [batch]=await getDb().select().from(s.importBatches).where(eq(s.importBatches.id,id))
-    if(!batch||batch.status!=="committing")throw new ImportError("This import has no interrupted commit to resume.")
-    const stats=await commitBatch(getDb(),{batchId:id,userId:user.id,userEmail:user.email,applyUpdates:batch.applyUpdates,acknowledgeDuplicateFile:true})
-    revalidatePath("/dashboard/imports/history");revalidatePath(`/dashboard/imports/${id}`);revalidatePath("/dashboard")
+  return runAction(async () => {
+    const user = await requirePermission("imports:manage")
+    const id = z.uuid().parse(batchId)
+    const [batch] = await getDb().select().from(s.importBatches).where(eq(s.importBatches.id, id))
+    if (!batch || batch.status !== "committing") throw new ImportError("This import has no interrupted commit to resume.")
+    const stats = await commitBatch(getDb(), {
+      batchId: id,
+      userId: user.id,
+      userEmail: user.email,
+      applyUpdates: batch.applyUpdates,
+      acknowledgeDuplicateFile: true,
+    })
+    revalidatePath("/dashboard/imports/history")
+    revalidatePath(`/dashboard/imports/${id}`)
+    revalidatePath("/dashboard")
     return stats
   })
 }

@@ -1,7 +1,17 @@
 "use client"
 
 import Link from "next/link"
-import { BriefcaseIcon, CalendarCheckIcon, ContactIcon, MailIcon, MapPinIcon, NotebookPenIcon, PhoneIcon, UserIcon, UserRoundCheckIcon } from "lucide-react"
+import {
+  BriefcaseIcon,
+  CalendarCheckIcon,
+  ContactIcon,
+  MailIcon,
+  MapPinIcon,
+  NotebookPenIcon,
+  PhoneIcon,
+  UserIcon,
+  UserRoundCheckIcon,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   CheckboxField,
@@ -33,16 +43,56 @@ export function CandidateForm({ sources, stages, today }: { sources: Option[]; s
     }
 
   return (
-    <ValidatedForm action={createCandidateAction} errorTitle="Candidate not saved" className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <ValidatedForm
+      action={createCandidateAction}
+      errorTitle="Candidate not saved"
+      className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
+    >
       <div className="grid min-w-0 gap-4">
         <FormSection icon={UserIcon} title="Candidate" description="Who they are and how they reached you.">
-          <TextField name="name" label="Candidate name" required requiredMessage="Enter the candidate's name." maxLength={180} autoComplete="off" autoFocus placeholder="e.g. Priya Nair" className="sm:col-span-2" />
-          <DateField name="enquiryDate" label="Enquiry date" required defaultValue={today} max={today} validate={(v) => (v > today ? "Enquiry date can't be in the future." : null)} />
-          <SelectField name="sourceId" label="Lead source" required options={sources} placeholder="Select a source" requiredMessage="Choose where this candidate came from." />
-          <SelectField name="stageId" label="Current stage" required options={stages} placeholder="Select a stage" requiredMessage="Choose the candidate's current stage." className="sm:col-span-2" />
+          <TextField
+            name="name"
+            label="Candidate name"
+            required
+            requiredMessage="Enter the candidate's name."
+            maxLength={180}
+            autoComplete="off"
+            autoFocus
+            placeholder="e.g. Priya Nair"
+            className="sm:col-span-2"
+          />
+          <DateField
+            name="enquiryDate"
+            label="Enquiry date"
+            required
+            defaultValue={today}
+            max={today}
+            validate={(v) => (v > today ? "Enquiry date can't be in the future." : null)}
+          />
+          <SelectField
+            name="sourceId"
+            label="Lead source"
+            required
+            options={sources}
+            placeholder="Select a source"
+            requiredMessage="Choose where this candidate came from."
+          />
+          <SelectField
+            name="stageId"
+            label="Current stage"
+            required
+            options={stages}
+            placeholder="Select a stage"
+            requiredMessage="Choose the candidate's current stage."
+            className="sm:col-span-2"
+          />
         </FormSection>
 
-        <FormSection icon={ContactIcon} title="Contact and role" description="Used to spot duplicates. Add at least a phone or email if you have one.">
+        <FormSection
+          icon={ContactIcon}
+          title="Contact and role"
+          description="Used to spot duplicates. Add at least a phone or email if you have one."
+        >
           <TextField
             name="phone"
             label="Phone"
@@ -56,19 +106,48 @@ export function CandidateForm({ sources, stages, today }: { sources: Option[]; s
             validate={(v) => phoneProblem(v)}
             hint="Digits, spaces, + and - only."
           />
-          <TextField name="email" label="Email" type="email" inputMode="email" autoComplete="off" icon={MailIcon} maxLength={254} placeholder="name@example.com" validate={validators.email} />
+          <TextField
+            name="email"
+            label="Email"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            icon={MailIcon}
+            maxLength={254}
+            placeholder="name@example.com"
+            validate={validators.email}
+          />
           <TextField name="jobRole" label="Job role" icon={BriefcaseIcon} maxLength={180} placeholder="e.g. Staff nurse" />
           <TextField name="location" label="Location" icon={MapPinIcon} maxLength={180} placeholder="e.g. Kochi" />
-          <TextField name="assignedTo" label="Assigned to" icon={UserRoundCheckIcon} maxLength={180} placeholder="Team member" className="sm:col-span-2" />
+          <TextField
+            name="assignedTo"
+            label="Assigned to"
+            icon={UserRoundCheckIcon}
+            maxLength={180}
+            placeholder="Team member"
+            className="sm:col-span-2"
+          />
         </FormSection>
 
         <FormSection icon={NotebookPenIcon} title="Notes">
-          <TextareaField name="notes" label="Other / notes" maxLength={4000} rows={4} placeholder="Anything the team should know" className="sm:col-span-2" />
+          <TextareaField
+            name="notes"
+            label="Other / notes"
+            maxLength={4000}
+            rows={4}
+            placeholder="Anything the team should know"
+            className="sm:col-span-2"
+          />
         </FormSection>
       </div>
 
       <aside className="grid min-w-0 gap-4 lg:sticky lg:top-4">
-        <FormSection icon={CalendarCheckIcon} title="Milestone dates" description="Fill in only the steps already reached. Nothing is guessed." className="[&>div]:lg:grid-cols-1">
+        <FormSection
+          icon={CalendarCheckIcon}
+          title="Milestone dates"
+          description="Fill in only the steps already reached. Nothing is guessed."
+          className="[&>div]:lg:grid-cols-1"
+        >
           {LEAD_DATE_FIELDS.candidate.map((f) => (
             <DateField key={f.key} name={dateInputName(f.key)} label={`${f.label} date`} max={today} validate={milestone(f.label)} />
           ))}

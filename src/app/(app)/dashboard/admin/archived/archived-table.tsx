@@ -64,12 +64,29 @@ const columns: ColumnDef<ArchivedRow, unknown>[] = [
   },
   { accessorKey: "leadType", header: "Type", cell: ({ row }) => <TypeBadge type={row.original.leadType} />, meta: { label: "Type" } },
   { accessorKey: "stage", header: "Stage", meta: { label: "Stage" } },
-  { accessorKey: "archivedAt", header: "Archived", cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt?.slice(0, 10))}</span>, meta: { label: "Archived" } },
+  {
+    accessorKey: "archivedAt",
+    header: "Archived",
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt?.slice(0, 10))}</span>,
+    meta: { label: "Archived" },
+  },
   { accessorKey: "archivedBy", header: "By", cell: ({ row }) => row.original.archivedBy ?? "—", meta: { label: "By" } },
-  { accessorKey: "archiveReason", header: "Reason", cell: ({ row }) => <span className="break-words">{row.original.archiveReason ?? "—"}</span>, meta: { label: "Reason" } },
+  {
+    accessorKey: "archiveReason",
+    header: "Reason",
+    cell: ({ row }) => <span className="break-words">{row.original.archiveReason ?? "—"}</span>,
+    meta: { label: "Reason" },
+  },
   { id: "restore", header: "", cell: ({ row }) => <RestoreButton row={row.original} />, enableSorting: false, meta: { label: "Restore" } },
 ]
 
 export function ArchivedTable({ data }: { data: ArchivedRow[] }) {
-  return <DataTable columns={columns} data={data} searchPlaceholder="Search archived records…" initialSorting={[{ id: "archivedAt", desc: true }]} />
+  return (
+    <DataTable
+      columns={columns}
+      data={data}
+      searchPlaceholder="Search archived records…"
+      initialSorting={[{ id: "archivedAt", desc: true }]}
+    />
+  )
 }

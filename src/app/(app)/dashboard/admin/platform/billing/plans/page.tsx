@@ -48,9 +48,7 @@ export default function PlatformBillingPlansPage() {
               <ShieldAlert className="h-5 w-5" />
               <CardTitle>Platform administrator access required</CardTitle>
             </div>
-            <CardDescription>
-              Organisation owners and regular users cannot access platform-level billing controls.
-            </CardDescription>
+            <CardDescription>Organisation owners and regular users cannot access platform-level billing controls.</CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -64,9 +62,7 @@ export default function PlatformBillingPlansPage() {
           <ShieldCheck className="h-6 w-6 text-primary" />
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Subscription Plans</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage subscription plans, pricing, and feature entitlements
-            </p>
+            <p className="text-sm text-muted-foreground">Manage subscription plans, pricing, and feature entitlements</p>
           </div>
         </div>
         {/* Plan creation/editing is not exposed in this read-only build; no dead action buttons. */}
@@ -100,7 +96,7 @@ export default function PlatformBillingPlansPage() {
                     </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
-                    <code>{plan.code}</code>  {(plan.priceMinor / 100).toLocaleString()} {plan.currency} {" "}
+                    <code>{plan.code}</code> {(plan.priceMinor / 100).toLocaleString()} {plan.currency}{" "}
                     {plan.trialDays ? `${plan.trialDays} day trial` : "No trial"}
                   </p>
                   {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}

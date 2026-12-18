@@ -55,22 +55,38 @@ export default function IncomePage(props: Props) {
 }
 
 async function Content({ searchParams }: Props) {
-  const [user, sp] = await Promise.all([
-    requirePage("reports:view"),
-    searchParams,
-  ])
+  const [user, sp] = await Promise.all([requirePage("reports:view"), searchParams])
   // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
-  const { settings, today, preset, range, engine: m, imports, extra } = await requestMemo("income-page", [user.id, user.activeOrganisationId ?? "", JSON.stringify(sp)], () => withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
-    const db = getDb()
-    const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
-    const today = todayFn(settings.timeZone)
-    const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
-    const demoFlag = dataMode === "demo"
-    const [engine, imports, extraRes] = await Promise.all([
-      // Same validated history cache as the other report pages (loadEngine cacheScope).
-      resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null).then((mb) => loadEngine(db, { today, settings, dataMode, cacheScope: mb ? engineCacheScope(user.id, mb.organisationId, mb.role, user.role) : undefined })),
-      lastImports(db),
-      db.execute(sql`
+  const {
+    settings,
+    today,
+    preset,
+    range,
+    engine: m,
+    imports,
+    extra,
+  } = await requestMemo(
+    "income-page",
+    [user.id, user.activeOrganisationId ?? "", JSON.stringify(sp)],
+    () =>
+      withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+        const db = getDb()
+        const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+        const today = todayFn(settings.timeZone)
+        const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
+        const demoFlag = dataMode === "demo"
+        const [engine, imports, extraRes] = await Promise.all([
+          // Same validated history cache as the other report pages (loadEngine cacheScope).
+          resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null).then((mb) =>
+            loadEngine(db, {
+              today,
+              settings,
+              dataMode,
+              cacheScope: mb ? engineCacheScope(user.id, mb.organisationId, mb.role, user.role) : undefined,
+            }),
+          ),
+          lastImports(db),
+          db.execute(sql`
         SELECT
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
             SELECT id, period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
@@ -89,16 +105,30 @@ async function Content({ searchParams }: Props) {
             ORDER BY period_start DESC
           ) t) AS budgets
       `),
-    ])
-    type ExtraRow = {
-      targets: (typeof s.targets.$inferSelect)[]
-      users: { id: string; name: string; banned: boolean | null }[]
-      budgets: (typeof s.consultantBudgets.$inferSelect)[]
-    }
-    const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
-    return { settings, today, preset, range, engine, imports, extra: row }
-  }), { ttlMs: REPORT_CONTEXT_TTL_MS })
-  const ctx = { user, sp, settings, today, preset, range, engine: m, imports, canImport: can(user.role, "imports:manage"), canExport: can(user.role, "reports:export"), canArchive: can(user.role, "records:archive") }
+        ])
+        type ExtraRow = {
+          targets: (typeof s.targets.$inferSelect)[]
+          users: { id: string; name: string; banned: boolean | null }[]
+          budgets: (typeof s.consultantBudgets.$inferSelect)[]
+        }
+        const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
+        return { settings, today, preset, range, engine, imports, extra: row }
+      }),
+    { ttlMs: REPORT_CONTEXT_TTL_MS },
+  )
+  const ctx = {
+    user,
+    sp,
+    settings,
+    today,
+    preset,
+    range,
+    engine: m,
+    imports,
+    canImport: can(user.role, "imports:manage"),
+    canExport: can(user.role, "reports:export"),
+    canArchive: can(user.role, "records:archive"),
+  }
   const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
   const types: readonly IncomeType[] = SECTIONS[section].types
   const sum = incomeSummary(m, ctx.range, types)
@@ -116,21 +146,71 @@ async function Content({ searchParams }: Props) {
   const targetRows = allTargetRows.filter((t) => inSection(t.incomeType))
   // A banned user stays selectable only where income is already assigned to them, so editing that record never drops the link.
   const assignedIds = new Set(m.income.map((i) => i.consultantId).filter(Boolean) as string[])
-  const consultantUsers = allUsers.filter((u) => !u.banned || assignedIds.has(u.id)).map((u) => ({ id: u.id, name: u.banned ? `${u.name} (inactive)` : u.name }))
+  const consultantUsers = allUsers
+    .filter((u) => !u.banned || assignedIds.has(u.id))
+    .map((u) => ({ id: u.id, name: u.banned ? `${u.name} (inactive)` : u.name }))
   const userName = new Map(allUsers.map((u) => [u.id, u.name]))
-  const budgets = budgetRows.map((b) => ({ id: b.id, consultantId: b.consultantId, consultant: userName.get(b.consultantId) ?? "Former user", periodStart: b.periodStart, currency: b.currency, budget: b.budgetAmount, feedback: b.feedback, suggestions: b.improvementSuggestions }))
-  const consultants = consultantSummary(m, budgets.map((b) => ({ consultantId: b.consultantId, consultantName: b.consultant, periodStart: b.periodStart, currency: b.currency, budget: b.budget, feedback: b.feedback, suggestions: b.suggestions })), ctx.range).map((c) => ({ consultantId: c.consultantId, consultant: userName.get(c.consultantId) ?? c.consultant, currency: c.currency, collected: c.collected, budget: c.budget, budgetUsedPct: c.budgetUsedPct }))
+  const budgets = budgetRows.map((b) => ({
+    id: b.id,
+    consultantId: b.consultantId,
+    consultant: userName.get(b.consultantId) ?? "Former user",
+    periodStart: b.periodStart,
+    currency: b.currency,
+    budget: b.budgetAmount,
+    feedback: b.feedback,
+    suggestions: b.improvementSuggestions,
+  }))
+  const consultants = consultantSummary(
+    m,
+    budgets.map((b) => ({
+      consultantId: b.consultantId,
+      consultantName: b.consultant,
+      periodStart: b.periodStart,
+      currency: b.currency,
+      budget: b.budget,
+      feedback: b.feedback,
+      suggestions: b.suggestions,
+    })),
+    ctx.range,
+  ).map((c) => ({
+    consultantId: c.consultantId,
+    consultant: userName.get(c.consultantId) ?? c.consultant,
+    currency: c.currency,
+    collected: c.collected,
+    budget: c.budget,
+    budgetUsedPct: c.budgetUsedPct,
+  }))
   const shownBudgets = budgets.filter((b) => inRange(b.periodStart, ctx.range))
   const leadExt = new Map(m.leads.map((l) => [l.id, l.externalId ?? l.name]))
   const consultantOf = new Map(m.income.map((i) => [i.id, i.consultantId ?? null]))
-  const progressRows = targetProgress(m, ctx.range).filter((p) => inSection(p.incomeType)).map((p, i) => ({ ...p, id: targetRows.find((t) => t.periodStart === p.periodStart && t.periodType === p.periodType && t.incomeType === p.incomeType && t.currency === p.currency)?.id ?? String(i) }))
+  const progressRows = targetProgress(m, ctx.range)
+    .filter((p) => inSection(p.incomeType))
+    .map((p, i) => ({
+      ...p,
+      id:
+        targetRows.find(
+          (t) =>
+            t.periodStart === p.periodStart && t.periodType === p.periodType && t.incomeType === p.incomeType && t.currency === p.currency,
+        )?.id ?? String(i),
+    }))
   const openIncome = m.income
     .filter((i) => i.status !== "cancelled" && types.includes(i.type))
-    .map((i) => ({ id: i.id, externalId: i.externalId ?? i.id.slice(0, 8), typeLabel: INCOME_TYPE_LABEL[i.type], currency: i.currency, amount: i.amount, paid: Math.round(m.paymentsOf(i.id).reduce((a, p) => a + p.amount, 0) * 100) / 100, related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null }))
+    .map((i) => ({
+      id: i.id,
+      externalId: i.externalId ?? i.id.slice(0, 8),
+      typeLabel: INCOME_TYPE_LABEL[i.type],
+      currency: i.currency,
+      amount: i.amount,
+      paid: Math.round(m.paymentsOf(i.id).reduce((a, p) => a + p.amount, 0) * 100) / 100,
+      related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
+    }))
     .filter((i) => i.amount - i.paid > 0.004)
   const rows: IncomeRow[] = m.income
     .filter((i) => types.includes(i.type))
-    .filter((i) => inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range))
+    .filter(
+      (i) =>
+        inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range),
+    )
     .map((i) => {
       const pays = m.paymentsOf(i.id)
       return {
@@ -143,7 +223,11 @@ async function Content({ searchParams }: Props) {
         currency: i.currency,
         invoiceDate: i.invoiceDate,
         paid: Math.round(pays.reduce((a, p) => a + p.amount, 0) * 100) / 100,
-        lastPayment: pays.map((p) => p.date).sort().at(-1) ?? null,
+        lastPayment:
+          pays
+            .map((p) => p.date)
+            .sort()
+            .at(-1) ?? null,
         related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
         consultantId: consultantOf.get(i.id) ?? null,
         consultant: consultantOf.get(i.id) ? (userName.get(consultantOf.get(i.id)!) ?? null) : null,
@@ -163,7 +247,9 @@ async function Content({ searchParams }: Props) {
           <>
             <DataFreshness imports={ctx.imports} today={ctx.today} />
             <HeroChip label="Period" value={periodLabel} />
-            {sum.currencies.length > 0 && <HeroChip label={sum.currencies.length > 1 ? "Currencies" : "Currency"} value={sum.currencies.join(" · ")} />}
+            {sum.currencies.length > 0 && (
+              <HeroChip label={sum.currencies.length > 1 ? "Currencies" : "Currency"} value={sum.currencies.join(" · ")} />
+            )}
           </>
         }
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
@@ -177,29 +263,45 @@ async function Content({ searchParams }: Props) {
         }
       />
       {!hasData ? (
-        <><NoDataEmpty canImport={ctx.canImport} what="income records" />{ctx.canImport&&<IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types}/>}</>
+        <>
+          <NoDataEmpty canImport={ctx.canImport} what="income records" />
+          {ctx.canImport && (
+            <IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types} />
+          )}
+        </>
       ) : (
         <>
           <LinkTabs
             value={section}
             label="Income sections"
-            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({ value: k, label: SECTIONS[k].label, href: tabHref(k) }))}
+            items={(Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]).map((k) => ({
+              value: k,
+              label: SECTIONS[k].label,
+              href: tabHref(k),
+            }))}
           />
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
             {section === "hr"
               ? "Company income for HR services: income records with their payment details, the consultant budgets, feedback and suggestions. "
               : "Candidate and employer recruitment income: income and invoice dates, payments, targets, and the reasons and suggestions behind any shortfall. "}
-            Collected income is counted on the actual payment date. Expected, proposed and invoiced amounts are shown separately and never counted as collected. Each currency is reported on its own.
+            Collected income is counted on the actual payment date. Expected, proposed and invoiced amounts are shown separately and never
+            counted as collected. Each currency is reported on its own.
           </p>
           {sum.byCurrency.length > 1 && (
             <Alert variant="info">
               <InfoIcon />
               <AlertDescription>
-                Amounts in {sum.currencies.join(", ")} are never added together. A combined total is only shown where Settings holds a verified exchange rate.
+                Amounts in {sum.currencies.join(", ")} are never added together. A combined total is only shown where Settings holds a
+                verified exchange rate.
               </AlertDescription>
             </Alert>
           )}
-          {sum.byCurrency.length === 0 && <EmptyState title={`No ${SECTIONS[section].label} yet`} description="Add an income record below, or import income from Excel." />}
+          {sum.byCurrency.length === 0 && (
+            <EmptyState
+              title={`No ${SECTIONS[section].label} yet`}
+              description="Add an income record below, or import income from Excel."
+            />
+          )}
           {sum.byCurrency.map((c) => (
             <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
               <KpiCard
@@ -210,13 +312,21 @@ async function Content({ searchParams }: Props) {
                 comparison={
                   c.target ? (
                     <>
-                      <b>{formatPct(c.achievement)}</b> of target{c.shortfall ? <> · shortfall <b>{formatMoney(c.shortfall, c.currency)}</b></> : null}
+                      <b>{formatPct(c.achievement)}</b> of target
+                      {c.shortfall ? (
+                        <>
+                          {" "}
+                          · shortfall <b>{formatMoney(c.shortfall, c.currency)}</b>
+                        </>
+                      ) : null}
                     </>
                   ) : (
                     "No target set for this period"
                   )
                 }
-                target={c.target ? { actual: c.collected, target: c.target, format: (n) => formatMoney(n, c.currency, { compact: true }) } : null}
+                target={
+                  c.target ? { actual: c.collected, target: c.target, format: (n) => formatMoney(n, c.currency, { compact: true }) } : null
+                }
                 footer={[
                   { label: "Outstanding", value: formatMoney(c.outstanding, c.currency) },
                   { label: "Proposed", value: formatMoney(c.proposed, c.currency) },
@@ -246,7 +356,9 @@ async function Content({ searchParams }: Props) {
                           <TableCell className="font-medium">{t.label}</TableCell>
                           <TableCell className="text-right font-semibold">{formatMoney(t.collected, c.currency)}</TableCell>
                           <TableCell className="text-right">{formatMoney(t.invoiced, c.currency)}</TableCell>
-                          <TableCell className="text-right">{t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}</TableCell>
+                          <TableCell className="text-right">
+                            {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
+                          </TableCell>
                           <TableCell className="text-right">{formatPct(t.achievement)}</TableCell>
                         </TableRow>
                       ))}
@@ -259,7 +371,9 @@ async function Content({ searchParams }: Props) {
           <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
           <Card>
             <CardHeader>
-              <CardTitle className="text-section-title">{section === "hr" ? "Company income and payment details" : "Candidate and employer income"}</CardTitle>
+              <CardTitle className="text-section-title">
+                {section === "hr" ? "Company income and payment details" : "Candidate and employer income"}
+              </CardTitle>
               <CardDescription>Records dated, invoiced or paid in the period. Multiple payments per record are supported.</CardDescription>
               {ctx.canImport && (
                 <CardAction>
@@ -268,24 +382,41 @@ async function Content({ searchParams }: Props) {
               )}
             </CardHeader>
             <CardContent>
-              <IncomeTable key={section} data={rows} canManage={ctx.canImport} currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types} />
+              <IncomeTable
+                key={section}
+                data={rows}
+                canManage={ctx.canImport}
+                currencies={ctx.settings.currencies}
+                consultants={consultantUsers}
+                allowedTypes={types}
+              />
             </CardContent>
           </Card>
           <TargetReasonsCard canManage={can(ctx.user.role, "targets:manage")} rows={progressRows} />
-          {section === "hr" && <ConsultantsCard
-            canManage={can(ctx.user.role, "targets:manage")}
-            summary={consultants}
-            budgets={shownBudgets}
-            consultants={consultantUsers}
-            currencies={ctx.settings.currencies}
-            defaultMonth={ctx.range.to.slice(0, 7)}
-          />}
+          {section === "hr" && (
+            <ConsultantsCard
+              canManage={can(ctx.user.role, "targets:manage")}
+              summary={consultants}
+              budgets={shownBudgets}
+              consultants={consultantUsers}
+              currencies={ctx.settings.currencies}
+              defaultMonth={ctx.range.to.slice(0, 7)}
+            />
+          )}
           <TargetsCard
             key={section}
             allowedTypes={types}
             canManage={can(ctx.user.role, "targets:manage")}
             currencies={ctx.settings.currencies}
-            data={targetRows.map((t) => ({ id: t.id, periodType: t.periodType, periodStart: t.periodStart, incomeType: t.incomeType, currency: t.currency, amount: Number(t.targetAmount), notes: t.notes }))}
+            data={targetRows.map((t) => ({
+              id: t.id,
+              periodType: t.periodType,
+              periodStart: t.periodStart,
+              incomeType: t.incomeType,
+              currency: t.currency,
+              amount: Number(t.targetAmount),
+              notes: t.notes,
+            }))}
           />
         </>
       )}

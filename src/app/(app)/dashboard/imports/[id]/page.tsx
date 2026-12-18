@@ -43,7 +43,7 @@ async function Content({ params }: Props) {
       .select({ b: s.importBatches, by: s.user.name })
       .from(s.importBatches)
       .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
-      .where(eq(s.importBatches.id, id))
+      .where(eq(s.importBatches.id, id)),
   )
   if (!row) notFound()
   const b = row.b
@@ -57,7 +57,12 @@ async function Content({ params }: Props) {
     ["Saved", b.committedAt ? b.committedAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"],
     ["Worksheet", b.sheetName ?? "—"],
     ["File size", `${(b.fileSize / 1024).toFixed(1)} KB`],
-    ["File fingerprint (SHA-256)", <code key="h" className="font-mono text-xs break-all">{b.fileHash}</code>],
+    [
+      "File fingerprint (SHA-256)",
+      <code key="h" className="font-mono text-xs break-all">
+        {b.fileHash}
+      </code>,
+    ],
   ]
   const counts: [string, number][] = [
     ["Rows", b.totalRows],
@@ -75,7 +80,11 @@ async function Content({ params }: Props) {
         title={b.originalFilename}
         chips={
           <>
-            <HeroChip label="Status" value={BATCH_STATUS_LABEL[b.status] ?? b.status} tone={STATUS_CHIP[b.status as keyof typeof STATUS_CHIP]} />
+            <HeroChip
+              label="Status"
+              value={BATCH_STATUS_LABEL[b.status] ?? b.status}
+              tone={STATUS_CHIP[b.status as keyof typeof STATUS_CHIP]}
+            />
             <HeroChip label="Data as of" value={formatDate(b.reportingDate)} />
             <HeroChip label="Rows" value={b.totalRows.toLocaleString("en-IN")} />
           </>
@@ -96,7 +105,9 @@ async function Content({ params }: Props) {
         }
       />
       <div className="-mt-2 flex flex-wrap items-center gap-2">
-        <p className="mr-auto max-w-3xl text-body-sm text-muted-foreground">Everything about this upload: what was read, what changed and which rows were not imported.</p>
+        <p className="mr-auto max-w-3xl text-body-sm text-muted-foreground">
+          Everything about this upload: what was read, what changed and which rows were not imported.
+        </p>
         {/* Raw rows of the file: same permission as the original file (imports:manage), enforced again by the API. */}
         {(b.rejectedRows > 0 || b.duplicateRows > 0 || b.reviewRows > 0) && can(user.role, "imports:manage") && (
           <Button nativeButton={false} variant="outline" size="sm" render={<a href={`/api/imports/${b.id}/rejected`} />}>
@@ -104,7 +115,7 @@ async function Content({ params }: Props) {
             Rows not imported
           </Button>
         )}
-        {b.status === "committing" && can(user.role,"imports:manage") && <ResumeImportButton batchId={b.id}/>}
+        {b.status === "committing" && can(user.role, "imports:manage") && <ResumeImportButton batchId={b.id} />}
         {b.status === "staged" && can(user.role, "imports:manage") && <CancelBatchButton batchId={b.id} />}
       </div>
       {b.status === "staged" && (
@@ -112,18 +123,26 @@ async function Content({ params }: Props) {
           <TriangleAlertIcon />
           <AlertDescription>
             <span>
-              <strong>This import was never confirmed.</strong> Nothing from it is in the reports. Upload the file again to finish it, or cancel it.
+              <strong>This import was never confirmed.</strong> Nothing from it is in the reports. Upload the file again to finish it, or
+              cancel it.
             </span>
           </AlertDescription>
         </Alert>
       )}
       {b.status === "committing" && (
-        <Alert variant="warning"><TriangleAlertIcon/><AlertDescription>This import was interrupted while saving. Completed chunks are preserved; use Resume import to continue safely.</AlertDescription></Alert>
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertDescription>
+            This import was interrupted while saving. Completed chunks are preserved; use Resume import to continue safely.
+          </AlertDescription>
+        </Alert>
       )}
       {b.status === "failed" && (
         <Alert variant="destructive">
           <InfoIcon />
-          <AlertDescription>Validation or staging failed before rows were committed. Check the error below and upload the file again.</AlertDescription>
+          <AlertDescription>
+            Validation or staging failed before rows were committed. Check the error below and upload the file again.
+          </AlertDescription>
         </Alert>
       )}
       <Card>

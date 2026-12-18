@@ -18,7 +18,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
 import { formatDate } from "@/lib/dates"
-import { DATA_TYPE_LABEL, LEAD_TYPE_LABEL, LEAD_TYPES, LOOKUP_LIST_LABEL, LOOKUP_LISTS, PLATFORM_LABEL, PLATFORMS, STAGE_CATEGORY_LABEL, type DataType, type LeadType, type StageCategory } from "@/lib/domain"
+import {
+  DATA_TYPE_LABEL,
+  LEAD_TYPE_LABEL,
+  LEAD_TYPES,
+  LOOKUP_LIST_LABEL,
+  LOOKUP_LISTS,
+  PLATFORM_LABEL,
+  PLATFORMS,
+  STAGE_CATEGORY_LABEL,
+  type DataType,
+  type LeadType,
+  type StageCategory,
+} from "@/lib/domain"
 import {
   addExchangeRate,
   addLookup,
@@ -37,11 +49,29 @@ import {
   updateStage,
 } from "./actions"
 
-type Stage = { id: number; leadType: string; key: string; label: string; rank: number | null; category: string; reportLabel: string | null; dateField: string | null; isActive: boolean }
+type Stage = {
+  id: number
+  leadType: string
+  key: string
+  label: string
+  rank: number | null
+  category: string
+  reportLabel: string | null
+  dateField: string | null
+  isActive: boolean
+}
 type Alias = { id: number; alias: string; stageId?: number; sourceId?: number }
 type Source = { id: number; name: string; platform: string; isActive: boolean }
 type Lookup = { id: number; list: string; value: string; isActive: boolean }
-type Fx = { id: number; fromCurrency: string; toCurrency: string; rate: number; effectiveFrom: string; verified: boolean; source: string | null }
+type Fx = {
+  id: number
+  fromCurrency: string
+  toCurrency: string
+  rate: number
+  effectiveFrom: string
+  verified: boolean
+  source: string | null
+}
 type Mapping = { id: number; dataType: string; name: string; columns: number; updatedAt: string }
 
 function useRun() {
@@ -63,7 +93,12 @@ function AliasChips({ aliases, onDelete }: { aliases: Alias[]; onDelete: (id: nu
       {aliases.map((a) => (
         <Badge key={a.id} variant="outline" className="gap-1 pr-1">
           {a.alias}
-          <button type="button" aria-label={`Remove ${a.alias}`} onClick={() => onDelete(a.id)} className="-my-1 inline-flex size-6 items-center justify-center rounded-sm hover:bg-muted">
+          <button
+            type="button"
+            aria-label={`Remove ${a.alias}`}
+            onClick={() => onDelete(a.id)}
+            className="-my-1 inline-flex size-6 items-center justify-center rounded-sm hover:bg-muted"
+          >
             <XIcon className="size-3" />
           </button>
         </Badge>
@@ -75,15 +110,25 @@ function AliasChips({ aliases, onDelete }: { aliases: Alias[]; onDelete: (id: nu
 function InlineAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (v: string) => Promise<boolean> }) {
   const [key, setKey] = useState(0)
   return (
-    <ValidatedForm action={async (form) => {
-      const value = String(form.get("value") ?? "")
-      if (!value.trim()) return { error: "Enter a value." }
-      if (await onAdd(value)) { setKey((k) => k + 1); return }
-      return { error: "Could not add this value. Check it and try again." }
-    }} errorTitle="Value not added" className="flex items-start gap-2">
+    <ValidatedForm
+      action={async (form) => {
+        const value = String(form.get("value") ?? "")
+        if (!value.trim()) return { error: "Enter a value." }
+        if (await onAdd(value)) {
+          setKey((k) => k + 1)
+          return
+        }
+        return { error: "Could not add this value. Check it and try again." }
+      }}
+      errorTitle="Value not added"
+      className="flex items-start gap-2"
+    >
       <TextField key={key} name="value" label={placeholder} placeholder={placeholder} defaultValue="" className="min-w-0 flex-1" />
       {/* Lines up with the input under the label row (min-h-5 + gap-1.5); a spinner alone while saving, so it keeps its size. */}
-      <SubmitButton pendingText="" className="mt-[1.625rem] size-11 shrink-0 rounded-lg px-0 sm:size-10"><PlusIcon /><span className="sr-only">Add</span></SubmitButton>
+      <SubmitButton pendingText="" className="mt-[1.625rem] size-11 shrink-0 rounded-lg px-0 sm:size-10">
+        <PlusIcon />
+        <span className="sr-only">Add</span>
+      </SubmitButton>
     </ValidatedForm>
   )
 }
@@ -104,10 +149,22 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
         {s.rank ? (
           <div className="flex items-center gap-1">
             <span className="w-5 tabular-nums">{s.rank}</span>
-            <Button size="icon-xs" variant="ghost" disabled={first} aria-label="Move up" onClick={() => run(moveStage({ id: s.id, direction: "up" }), "Order changed.")}>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              disabled={first}
+              aria-label="Move up"
+              onClick={() => run(moveStage({ id: s.id, direction: "up" }), "Order changed.")}
+            >
               <ArrowUpIcon />
             </Button>
-            <Button size="icon-xs" variant="ghost" disabled={last} aria-label="Move down" onClick={() => run(moveStage({ id: s.id, direction: "down" }), "Order changed.")}>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              disabled={last}
+              aria-label="Move down"
+              onClick={() => run(moveStage({ id: s.id, direction: "down" }), "Order changed.")}
+            >
               <ArrowDownIcon />
             </Button>
           </div>
@@ -117,24 +174,49 @@ function StageRow({ s, aliases, first, last }: { s: Stage; aliases: Alias[]; fir
       </TableCell>
       <TableCell data-label="Stage name" className="align-top">
         <Input className="min-w-40" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Stage name" />
-        <div className="mt-1 text-xs text-muted-foreground">{STAGE_CATEGORY_LABEL[s.category as StageCategory]}{s.dateField ? ` · date column: ${s.dateField}` : ""}</div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          {STAGE_CATEGORY_LABEL[s.category as StageCategory]}
+          {s.dateField ? ` · date column: ${s.dateField}` : ""}
+        </div>
       </TableCell>
       <TableCell data-label="Row label in Weekly / Monthly MIS" className="align-top">
-        <Input className="min-w-40" value={reportLabel} placeholder="(not a report row)" onChange={(e) => setReportLabel(e.target.value)} aria-label="Report row label" disabled={!s.rank} />
+        <Input
+          className="min-w-40"
+          value={reportLabel}
+          placeholder="(not a report row)"
+          onChange={(e) => setReportLabel(e.target.value)}
+          aria-label="Report row label"
+          disabled={!s.rank}
+        />
       </TableCell>
       <TableCell data-label="Other names in CRM exports" className="space-y-2 align-top">
         <AliasChips aliases={aliases} onDelete={(id) => run(deleteStageAlias(id), "Alternative name removed.")} />
-        <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addStageAlias({ stageId: s.id, alias: v }), "Alternative name added.")} />
+        <InlineAdd
+          placeholder="name in CRM export"
+          onAdd={(v) => run(addStageAlias({ stageId: s.id, alias: v }), "Alternative name added.")}
+        />
       </TableCell>
       <TableCell className="align-top">
         <div className="flex items-center gap-2">
-          <Checkbox id={`act-${s.id}`} checked={s.isActive} onCheckedChange={(v) => run(updateStage({ id: s.id, label: s.label, reportLabel: s.reportLabel, dateField: s.dateField, isActive: !!v }))} />
+          <Checkbox
+            id={`act-${s.id}`}
+            checked={s.isActive}
+            onCheckedChange={(v) =>
+              run(updateStage({ id: s.id, label: s.label, reportLabel: s.reportLabel, dateField: s.dateField, isActive: !!v }))
+            }
+          />
           <Label htmlFor={`act-${s.id}`} className="text-xs font-normal">
             Active
           </Label>
         </div>
         {dirty && (
-          <Button size="sm" className="mt-2" onClick={() => run(updateStage({ id: s.id, label, reportLabel: reportLabel || null, dateField: s.dateField, isActive: s.isActive }))}>
+          <Button
+            size="sm"
+            className="mt-2"
+            onClick={() =>
+              run(updateStage({ id: s.id, label, reportLabel: reportLabel || null, dateField: s.dateField, isActive: s.isActive }))
+            }
+          >
             Save
           </Button>
         )}
@@ -157,7 +239,9 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
       <CardHeader>
         <CardTitle>Pipeline stages</CardTitle>
         <CardDescription>
-          Rename stages, change the order, add stages and record the names your CRM uses. Reports always use the current order, so a stage counts when a lead reaches it or any later stage. Deactivated stages are hidden but history is kept. Unknown stage names in a file are never guessed – they must be mapped here or during an import.
+          Rename stages, change the order, add stages and record the names your CRM uses. Reports always use the current order, so a stage
+          counts when a lead reaches it or any later stage. Deactivated stages are hidden but history is kept. Unknown stage names in a file
+          are never guessed – they must be mapped here or during an import.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -183,7 +267,13 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
             </TableHeader>
             <TableBody>
               {[...pipeline, ...side].map((s, i) => (
-                <StageRow key={s.id} s={s} aliases={aliases.filter((a) => a.stageId === s.id)} first={i === 0} last={i === pipeline.length - 1} />
+                <StageRow
+                  key={s.id}
+                  s={s}
+                  aliases={aliases.filter((a) => a.stageId === s.id)}
+                  first={i === 0}
+                  last={i === pipeline.length - 1}
+                />
               ))}
             </TableBody>
           </Table>
@@ -230,7 +320,13 @@ function StagesTab({ stages, aliases }: { stages: Stage[]; aliases: Alias[] }) {
         <Button
           disabled={!newLabel.trim()}
           onClick={async () => {
-            if (await run(addStage({ leadType: type, label: newLabel, category: newCat, afterStageId: after === "end" ? null : Number(after) }), "Stage added.")) setNewLabel("")
+            if (
+              await run(
+                addStage({ leadType: type, label: newLabel, category: newCat, afterStageId: after === "end" ? null : Number(after) }),
+                "Stage added.",
+              )
+            )
+              setNewLabel("")
           }}
         >
           <PlusIcon />
@@ -249,7 +345,10 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
     <Card>
       <CardHeader>
         <CardTitle>Lead sources</CardTitle>
-        <CardDescription>Each source belongs to Google, Meta or Other for the Google-versus-Meta reports. Add the spellings your CRM uses (e.g. “FB”, “Insta”).</CardDescription>
+        <CardDescription>
+          Each source belongs to Google, Meta or Other for the Google-versus-Meta reports. Add the spellings your CRM uses (e.g. “FB”,
+          “Insta”).
+        </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <Table className={STACK}>
@@ -264,9 +363,14 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
           <TableBody>
             {sources.map((s) => (
               <TableRow key={s.id}>
-                <TableCell data-label="Source" className="font-medium">{s.name}</TableCell>
+                <TableCell data-label="Source" className="font-medium">
+                  {s.name}
+                </TableCell>
                 <TableCell data-label="Reported as">
-                  <Select value={s.platform} onValueChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: v as string, isActive: s.isActive }))}>
+                  <Select
+                    value={s.platform}
+                    onValueChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: v as string, isActive: s.isActive }))}
+                  >
                     <SelectTrigger size="sm" className="w-28">
                       <SelectValue>{PLATFORM_LABEL[s.platform as keyof typeof PLATFORM_LABEL]}</SelectValue>
                     </SelectTrigger>
@@ -280,11 +384,18 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
                   </Select>
                 </TableCell>
                 <TableCell data-label="Other names in CRM exports" className="space-y-2">
-                  <AliasChips aliases={aliases.filter((a) => a.sourceId === s.id)} onDelete={(id) => run(deleteSourceAlias(id), "Removed.")} />
+                  <AliasChips
+                    aliases={aliases.filter((a) => a.sourceId === s.id)}
+                    onDelete={(id) => run(deleteSourceAlias(id), "Removed.")}
+                  />
                   <InlineAdd placeholder="name in CRM export" onAdd={(v) => run(addSourceAlias({ sourceId: s.id, alias: v }), "Added.")} />
                 </TableCell>
                 <TableCell data-label="Active">
-                  <Checkbox checked={s.isActive} aria-label="Active" onCheckedChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: s.platform, isActive: !!v }))} />
+                  <Checkbox
+                    checked={s.isActive}
+                    aria-label="Active"
+                    onCheckedChange={(v) => run(saveSource({ id: s.id, name: s.name, platform: s.platform, isActive: !!v }))}
+                  />
                 </TableCell>
               </TableRow>
             ))}
@@ -308,7 +419,10 @@ function SourcesTab({ sources, aliases }: { sources: Source[]; aliases: Alias[] 
             ))}
           </SelectContent>
         </Select>
-        <Button disabled={!name.trim()} onClick={async () => (await run(saveSource({ id: null, name, platform, isActive: true }), "Source added.")) && setName("")}>
+        <Button
+          disabled={!name.trim()}
+          onClick={async () => (await run(saveSource({ id: null, name, platform, isActive: true }), "Source added.")) && setName("")}
+        >
           <PlusIcon />
           Add source
         </Button>
@@ -332,7 +446,11 @@ function ListsTab({ lookups }: { lookups: Lookup[] }) {
               .filter((l) => l.list === list)
               .map((l) => (
                 <div key={l.id} className="flex items-center gap-2">
-                  <Checkbox id={`lk-${l.id}`} checked={l.isActive} onCheckedChange={(v) => run(toggleLookup({ id: l.id, isActive: !!v }))} />
+                  <Checkbox
+                    id={`lk-${l.id}`}
+                    checked={l.isActive}
+                    onCheckedChange={(v) => run(toggleLookup({ id: l.id, isActive: !!v }))}
+                  />
                   <Label htmlFor={`lk-${l.id}`} className={l.isActive ? "font-normal" : "font-normal text-muted-foreground line-through"}>
                     {l.value}
                   </Label>
@@ -361,7 +479,8 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
       <CardHeader>
         <CardTitle>Exchange rates</CardTitle>
         <CardDescription>
-          Currencies are never added together automatically. A combined total in {settings.baseCurrency} is shown only when a rate here is ticked as verified, has a source and applies on the report date. No rate is assumed.
+          Currencies are never added together automatically. A combined total in {settings.baseCurrency} is shown only when a rate here is
+          ticked as verified, has a source and applies on the report date. No rate is assumed.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -382,12 +501,21 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
               <TableRow key={r.id}>
                 <TableCell data-label="From">{r.fromCurrency}</TableCell>
                 <TableCell data-label="To">{r.toCurrency}</TableCell>
-                <TableCell data-label="Rate" className="text-right tabular-nums">{r.rate}</TableCell>
+                <TableCell data-label="Rate" className="text-right tabular-nums">
+                  {r.rate}
+                </TableCell>
                 <TableCell data-label="Applies from">{formatDate(r.effectiveFrom)}</TableCell>
                 <TableCell data-label="Source">{r.source ?? "—"}</TableCell>
-                <TableCell data-label="Verified">{r.verified ? <Badge variant="success">Verified</Badge> : <Badge variant="neutral">Not used</Badge>}</TableCell>
+                <TableCell data-label="Verified">
+                  {r.verified ? <Badge variant="success">Verified</Badge> : <Badge variant="neutral">Not used</Badge>}
+                </TableCell>
                 <TableCell>
-                  <Button size="icon-sm" variant="ghost" aria-label="Delete rate" onClick={() => run(deleteExchangeRate(r.id), "Rate deleted.")}>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Delete rate"
+                    onClick={() => run(deleteExchangeRate(r.id), "Rate deleted.")}
+                  >
                     <XIcon />
                   </Button>
                 </TableCell>
@@ -418,7 +546,9 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
             </SelectContent>
           </Select>
           <Field className="w-28">
-            <FieldLabel htmlFor="fx-rate">1 {from} = ? {settings.baseCurrency}</FieldLabel>
+            <FieldLabel htmlFor="fx-rate">
+              1 {from} = ? {settings.baseCurrency}
+            </FieldLabel>
             <Input id="fx-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
           </Field>
           <Field className="w-40">
@@ -435,7 +565,12 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
               Verified
             </Label>
           </div>
-          <Button disabled={!rate || !date} onClick={() => run(addExchangeRate({ fromCurrency: from, rate: Number(rate), effectiveFrom: date, source, verified }), "Rate saved.")}>
+          <Button
+            disabled={!rate || !date}
+            onClick={() =>
+              run(addExchangeRate({ fromCurrency: from, rate: Number(rate), effectiveFrom: date, source, verified }), "Rate saved.")
+            }
+          >
             Add rate
           </Button>
         </CardFooter>
@@ -493,7 +628,12 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="base">Reporting currency</FieldLabel>
-            <Input id="base" value={v.baseCurrency} maxLength={3} onChange={(e) => setV({ ...v, baseCurrency: e.target.value.toUpperCase() })} />
+            <Input
+              id="base"
+              value={v.baseCurrency}
+              maxLength={3}
+              onChange={(e) => setV({ ...v, baseCurrency: e.target.value.toUpperCase() })}
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="curs">Enabled currencies</FieldLabel>
@@ -504,7 +644,12 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
             <FieldLabel htmlFor="mb">Largest upload (MB) / rows per import</FieldLabel>
             <div className="flex gap-2">
               <Input id="mb" type="number" value={v.maxUploadMb} onChange={(e) => setV({ ...v, maxUploadMb: Number(e.target.value) })} />
-              <Input type="number" aria-label="Rows per import" value={v.maxImportRows} onChange={(e) => setV({ ...v, maxImportRows: Number(e.target.value) })} />
+              <Input
+                type="number"
+                aria-label="Rows per import"
+                value={v.maxImportRows}
+                onChange={(e) => setV({ ...v, maxImportRows: Number(e.target.value) })}
+              />
             </div>
           </Field>
           <Field orientation="horizontal" className="md:col-span-2">
@@ -526,7 +671,7 @@ function ReportingTab({ settings }: { settings: AppSettings }) {
                   .map((c) => c.trim())
                   .filter(Boolean),
               }),
-              "Reporting rules saved."
+              "Reporting rules saved.",
             )
           }
         >
@@ -543,7 +688,9 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Saved column matching</CardTitle>
-        <CardDescription>Created from the import screen. When a file has the same columns, its saved matching is applied automatically.</CardDescription>
+        <CardDescription>
+          Created from the import screen. When a file has the same columns, its saved matching is applied automatically.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Table className={STACK}>
@@ -559,7 +706,9 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
           <TableBody>
             {mappings.map((m) => (
               <TableRow key={m.id}>
-                <TableCell data-label="Name" className="font-medium">{m.name}</TableCell>
+                <TableCell data-label="Name" className="font-medium">
+                  {m.name}
+                </TableCell>
                 <TableCell data-label="Data">{DATA_TYPE_LABEL[m.dataType as DataType] ?? m.dataType}</TableCell>
                 <TableCell data-label="Columns">{m.columns}</TableCell>
                 <TableCell data-label="Updated">{new Date(m.updatedAt).toLocaleDateString("en-IN")}</TableCell>
@@ -599,7 +748,13 @@ const ISSUER_FIELDS: { key: IssuerTextKey; label: string; placeholder?: string; 
   { key: "ifsc", label: "IFSC", placeholder: "HDFC0001234" },
   { key: "branch", label: "Branch" },
   { key: "upiId", label: "UPI ID" },
-  { key: "paymentTerms", label: "Payment terms", placeholder: "e.g. Payment due within 15 days of the invoice date.", multiline: true, wide: true },
+  {
+    key: "paymentTerms",
+    label: "Payment terms",
+    placeholder: "e.g. Payment due within 15 days of the invoice date.",
+    multiline: true,
+    wide: true,
+  },
   { key: "notes", label: "Notes on every invoice", multiline: true, wide: true },
 ]
 
@@ -608,8 +763,10 @@ const LOGO_MAX_BYTES = 300 * 1024
 function LogoField({ logo, width, onChange }: { logo: string; width: number; onChange: (logo: string, width: number) => void }) {
   const pick = (file: File | undefined) => {
     if (!file) return
-    if (!["image/png", "image/jpeg"].includes(file.type)) return void toast.error("Upload the logo as a PNG or JPEG image.", { description: "Choose another file." })
-    if (file.size > LOGO_MAX_BYTES) return void toast.error("The logo must be 300 KB or smaller.", { description: "Choose a smaller file." })
+    if (!["image/png", "image/jpeg"].includes(file.type))
+      return void toast.error("Upload the logo as a PNG or JPEG image.", { description: "Choose another file." })
+    if (file.size > LOGO_MAX_BYTES)
+      return void toast.error("The logo must be 300 KB or smaller.", { description: "Choose a smaller file." })
     const reader = new FileReader()
     reader.onload = () => typeof reader.result === "string" && onChange(reader.result, width)
     reader.readAsDataURL(file)
@@ -620,19 +777,47 @@ function LogoField({ logo, width, onChange }: { logo: string; width: number; onC
       <div className="flex flex-wrap items-center gap-4 rounded-lg border border-dashed p-4">
         <div className="flex h-20 min-w-40 items-center justify-center rounded-md bg-white p-2 ring-1 ring-border">
           {/* eslint-disable-next-line @next/next/no-img-element -- data-URL preview */}
-          {logo ? <img src={logo} alt="Invoice logo" style={{ width: `${width}pt`, maxWidth: "100%", maxHeight: "64pt", objectFit: "contain" }} /> : <span className="px-2 text-center text-xs text-muted-foreground">Built-in Meptor logo</span>}
+          {logo ? (
+            <img src={logo} alt="Invoice logo" style={{ width: `${width}pt`, maxWidth: "100%", maxHeight: "64pt", objectFit: "contain" }} />
+          ) : (
+            <span className="px-2 text-center text-xs text-muted-foreground">Built-in Meptor logo</span>
+          )}
         </div>
         <div className="grid gap-2">
-          <Input id="issuer-logo" type="file" accept="image/png,image/jpeg" className="max-w-72" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = "" }} />
+          <Input
+            id="issuer-logo"
+            type="file"
+            accept="image/png,image/jpeg"
+            className="max-w-72"
+            onChange={(e) => {
+              pick(e.target.files?.[0])
+              e.target.value = ""
+            }}
+          />
           {logo ? (
             <div className="flex flex-wrap items-center gap-3">
-              <Label htmlFor="issuer-logo-width" className="font-normal">Width on PDF</Label>
-              <input id="issuer-logo-width" type="range" min={60} max={220} step={5} value={width} onChange={(e) => onChange(logo, Number(e.target.value))} className="w-40 accent-primary" />
+              <Label htmlFor="issuer-logo-width" className="font-normal">
+                Width on PDF
+              </Label>
+              <input
+                id="issuer-logo-width"
+                type="range"
+                min={60}
+                max={220}
+                step={5}
+                value={width}
+                onChange={(e) => onChange(logo, Number(e.target.value))}
+                className="w-40 accent-primary"
+              />
               <span className="text-xs tabular-nums text-muted-foreground">{width} pt</span>
-              <Button size="sm" variant="ghost" onClick={() => onChange("", width)}>Remove</Button>
+              <Button size="sm" variant="ghost" onClick={() => onChange("", width)}>
+                Remove
+              </Button>
             </div>
           ) : null}
-          <FieldDescription>PNG or JPEG, up to 300 KB. A transparent PNG looks best. With no upload, invoices use the built-in Meptor logo.</FieldDescription>
+          <FieldDescription>
+            PNG or JPEG, up to 300 KB. A transparent PNG looks best. With no upload, invoices use the built-in Meptor logo.
+          </FieldDescription>
         </div>
       </div>
     </Field>
@@ -646,7 +831,9 @@ function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
     <Card>
       <CardHeader>
         <CardTitle>Invoice details</CardTitle>
-        <CardDescription>Printed on Business Development invoice PDFs as the sender and payment information. Empty fields are left off the PDF.</CardDescription>
+        <CardDescription>
+          Printed on Business Development invoice PDFs as the sender and payment information. Empty fields are left off the PDF.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
@@ -655,9 +842,20 @@ function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
             <Field key={f.key} className={f.wide ? "md:col-span-2" : undefined}>
               <FieldLabel htmlFor={`issuer-${f.key}`}>{f.label}</FieldLabel>
               {f.multiline ? (
-                <Textarea id={`issuer-${f.key}`} rows={3} placeholder={f.placeholder} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+                <Textarea
+                  id={`issuer-${f.key}`}
+                  rows={3}
+                  placeholder={f.placeholder}
+                  value={v[f.key]}
+                  onChange={(e) => setV({ ...v, [f.key]: e.target.value })}
+                />
               ) : (
-                <Input id={`issuer-${f.key}`} placeholder={f.placeholder} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+                <Input
+                  id={`issuer-${f.key}`}
+                  placeholder={f.placeholder}
+                  value={v[f.key]}
+                  onChange={(e) => setV({ ...v, [f.key]: e.target.value })}
+                />
               )}
             </Field>
           ))}
@@ -684,7 +882,10 @@ export function SettingsTabs(props: {
 }) {
   return (
     <Tabs defaultValue="stages" className="gap-4">
-      <TabsList className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap max-sm:*:shrink-0 sm:w-fit sm:flex-wrap" aria-label="Settings sections">
+      <TabsList
+        className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap max-sm:*:shrink-0 sm:w-fit sm:flex-wrap"
+        aria-label="Settings sections"
+      >
         <TabsTrigger value="stages">Stages</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="lists">Lists</TabsTrigger>

@@ -46,30 +46,48 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
           ) : undefined
         }
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">Every uploaded file, when it was uploaded and by whom, and what it changed. Open an import to see its rows and problems.</p>
+      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
+        Every uploaded file, when it was uploaded and by whom, and what it changed. Open an import to see its rows and problems.
+      </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
-          <HistoryTable
-            data={rows.map(({ b, by }) => ({
-              id: b.id,
-              dataType: b.dataType,
-              filename: b.originalFilename,
-              status: b.status,
-              reportingDate: b.reportingDate,
-              uploadedAt: b.uploadedAt.toISOString(),
-              uploadedBy: by,
-              total: b.totalRows,
-              new: b.newRows,
-              updated: b.updatedRows,
-              duplicates: b.duplicateRows + b.reviewRows,
-              rejected: b.rejectedRows,
-            }))}
-          />
+        <HistoryTable
+          data={rows.map(({ b, by }) => ({
+            id: b.id,
+            dataType: b.dataType,
+            filename: b.originalFilename,
+            status: b.status,
+            reportingDate: b.reportingDate,
+            uploadedAt: b.uploadedAt.toISOString(),
+            uploadedBy: by,
+            total: b.totalRows,
+            new: b.newRows,
+            updated: b.updatedRows,
+            duplicates: b.duplicateRows + b.reviewRows,
+            rejected: b.rejectedRows,
+          }))}
+        />
       </div>
       <nav aria-label="Import history pages" className="flex items-center justify-between text-sm">
-        <span>Showing {rows.length.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} batches</span>
+        <span>
+          Showing {rows.length.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} batches
+        </span>
         <div className="flex gap-3">
-          {prevCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/dashboard/imports/history?cursor=${encodeURIComponent(prevCursor)}`}>Previous</Link>}
-          {nextCursor && <Link className="text-primary underline-offset-4 hover:underline" href={`/dashboard/imports/history?cursor=${encodeURIComponent(nextCursor)}`}>Next</Link>}
+          {prevCursor && (
+            <Link
+              className="text-primary underline-offset-4 hover:underline"
+              href={`/dashboard/imports/history?cursor=${encodeURIComponent(prevCursor)}`}
+            >
+              Previous
+            </Link>
+          )}
+          {nextCursor && (
+            <Link
+              className="text-primary underline-offset-4 hover:underline"
+              href={`/dashboard/imports/history?cursor=${encodeURIComponent(nextCursor)}`}
+            >
+              Next
+            </Link>
+          )}
         </div>
       </nav>
     </PageContainer>

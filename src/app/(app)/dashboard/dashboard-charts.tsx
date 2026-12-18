@@ -87,10 +87,22 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
             title="Source share"
             description="All enquiries in the period by source"
             centerLabel="enquiries"
-            data={d.platformTotals.map((p) => ({ key: p.platform, label: p.label, value: p.enquiries, color: SOURCE_COLOR[p.platform] ?? 4 }))}
+            data={d.platformTotals.map((p) => ({
+              key: p.platform,
+              label: p.label,
+              value: p.enquiries,
+              color: SOURCE_COLOR[p.platform] ?? 4,
+            }))}
             periodName={periodName}
           />
-          <BarsChart title="Google versus Meta" description="Enquiries per lead type and source" data={d.platformByType} xKey="type" series={SOURCE_SERIES} periodName={periodName} />
+          <BarsChart
+            title="Google versus Meta"
+            description="Enquiries per lead type and source"
+            data={d.platformByType}
+            xKey="type"
+            series={SOURCE_SERIES}
+            periodName={periodName}
+          />
           <SourceConversionCard rows={d.platformConversions} total={totalEnquiries} className="lg:col-span-2" />
         </TabsPanel>
 
@@ -153,7 +165,17 @@ const TREND_VIEWS: { value: TrendView; label: string }[] = [
 ]
 
 /** Small segmented switch for a chart card's action slot. */
-function ViewSwitch<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+function ViewSwitch<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+  label: string
+}) {
   return (
     <div role="group" aria-label={label} className="flex w-full rounded-full border border-border bg-card p-0.5 sm:inline-flex sm:w-auto">
       {options.map((o) => (
@@ -226,7 +248,15 @@ function EnquiryTrendCard({ d, periodName }: { d: DashboardData; periodName?: st
 }
 
 /** Conversion rate per source as bars; numbers stay as labels. Bars are scaled to the best source. */
-function SourceConversionCard({ rows, total, className }: { rows: DashboardData["platformConversions"]; total: number; className?: string }) {
+function SourceConversionCard({
+  rows,
+  total,
+  className,
+}: {
+  rows: DashboardData["platformConversions"]
+  total: number
+  className?: string
+}) {
   const rate = (r: (typeof rows)[number]) => (r.enquiries ? (r.converted / r.enquiries) * 100 : null)
   const best = Math.max(0, ...rows.map((r) => rate(r) ?? 0))
   return (
@@ -234,9 +264,13 @@ function SourceConversionCard({ rows, total, className }: { rows: DashboardData[
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5">
           Conversions by source
-          <MetricInfo label="conversions by source">Leads of any type that first reached their won stage in the period, divided by enquiries from the same source.</MetricInfo>
+          <MetricInfo label="conversions by source">
+            Leads of any type that first reached their won stage in the period, divided by enquiries from the same source.
+          </MetricInfo>
         </CardTitle>
-        <CardDescription>Which channel turns enquiries into joined candidates, placements and won HR services. Bars are scaled to the best source.</CardDescription>
+        <CardDescription>
+          Which channel turns enquiries into joined candidates, placements and won HR services. Bars are scaled to the best source.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="grid gap-4">
@@ -253,8 +287,15 @@ function SourceConversionCard({ rows, total, className }: { rows: DashboardData[
                     <b className="ml-2 font-semibold text-foreground">{formatPct(rt)}</b>
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${r.platform}: ${formatPct(rt)} conversion rate`}>
-                  <div className={cn("h-full rounded-full", r.key === "other" && "opacity-70")} style={{ width: `${width}%`, background: platformColor(r.key as Platform) }} />
+                <div
+                  className="h-2 overflow-hidden rounded-full bg-muted"
+                  role="img"
+                  aria-label={`${r.platform}: ${formatPct(rt)} conversion rate`}
+                >
+                  <div
+                    className={cn("h-full rounded-full", r.key === "other" && "opacity-70")}
+                    style={{ width: `${width}%`, background: platformColor(r.key as Platform) }}
+                  />
                 </div>
               </li>
             )
@@ -270,7 +311,9 @@ function MoneySummaryCard({ money, className }: { money: DashboardData["money"];
     <SurfaceCard className={className}>
       <CardHeader>
         <CardTitle>Income by currency</CardTitle>
-        <CardDescription>Collected in the period by payment date, target, achievement and invoiced amounts still unpaid at period end</CardDescription>
+        <CardDescription>
+          Collected in the period by payment date, target, achievement and invoiced amounts still unpaid at period end
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {money.length ? (
@@ -289,7 +332,9 @@ function MoneySummaryCard({ money, className }: { money: DashboardData["money"];
                 <TableRow key={m.currency}>
                   <TableCell className="font-medium">{m.currency}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(m.collected, m.currency)}</TableCell>
-                  <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">{m.target ? formatMoney(m.target, m.currency) : "No target"}</TableCell>
+                  <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
+                    {m.target ? formatMoney(m.target, m.currency) : "No target"}
+                  </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">{formatPct(m.achievement)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(m.outstanding, m.currency)}</TableCell>
                 </TableRow>

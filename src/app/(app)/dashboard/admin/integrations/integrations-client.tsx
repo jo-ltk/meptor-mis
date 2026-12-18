@@ -109,9 +109,7 @@ export function OrganisationIntegrationsClient() {
         <Plug className="h-6 w-6 text-primary" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Organisation Integrations</h1>
-          <p className="text-sm text-muted-foreground">
-            Credentials are encrypted at rest and never exposed after saving.
-          </p>
+          <p className="text-sm text-muted-foreground">Credentials are encrypted at rest and never exposed after saving.</p>
         </div>
       </div>
 
@@ -120,11 +118,7 @@ export function OrganisationIntegrationsClient() {
           {error}
         </p>
       )}
-      {success && (
-        <p className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
-          {success}
-        </p>
-      )}
+      {success && <p className="rounded-md bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">{success}</p>}
 
       <div className="grid gap-4 md:grid-cols-2">
         {PROVIDERS.map((p) => {
@@ -134,9 +128,7 @@ export function OrganisationIntegrationsClient() {
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-base">{p.label}</CardTitle>
-                  <Badge variant={existing ? "secondary" : "outline"}>
-                    {existing ? existing.status : "Not configured"}
-                  </Badge>
+                  <Badge variant={existing ? "secondary" : "outline"}>{existing ? existing.status : "Not configured"}</Badge>
                 </div>
                 <CardDescription>{p.description}</CardDescription>
               </CardHeader>
@@ -159,11 +151,7 @@ export function OrganisationIntegrationsClient() {
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => handleSave(p.id)}
-                    disabled={saving === p.id}
-                  >
+                  <Button size="sm" onClick={() => handleSave(p.id)} disabled={saving === p.id}>
                     {saving === p.id ? "Saving..." : existing ? "Rotate secret" : "Save"}
                   </Button>
                   {existing && (

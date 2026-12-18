@@ -10,7 +10,13 @@ import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -20,7 +26,6 @@ import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organi
 import { assignableOrgRoles, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive } from "./actions"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
-
 
 function randomPassword() {
   const a = new Uint8Array(12)
@@ -34,7 +39,17 @@ export function AddUserDialog() {
   const [password, setPassword] = useState("")
   const [passwordVersion, setPasswordVersion] = useState(0)
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setAdded(null); setPassword(""); setPasswordVersion((v) => v + 1) } }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        if (!o) {
+          setAdded(null)
+          setPassword("")
+          setPasswordVersion((v) => v + 1)
+        }
+      }}
+    >
       <DialogTrigger render={<Button size="lg" />}>
         <UserPlusIcon />
         Add user
@@ -42,7 +57,11 @@ export function AddUserDialog() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{added ? "User added" : "Add a user"}</DialogTitle>
-          <DialogDescription>{added ? "They can sign in now. Share the email and temporary password with them securely." : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}</DialogDescription>
+          <DialogDescription>
+            {added
+              ? "They can sign in now. Share the email and temporary password with them securely."
+              : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}
+          </DialogDescription>
         </DialogHeader>
         {added ? (
           <FieldGroup>
@@ -56,23 +75,81 @@ export function AddUserDialog() {
             </Field>
           </FieldGroup>
         ) : null}
-        {!added&&<ValidatedForm action={async (formData) => {
-          const input = { name: String(formData.get("name") ?? ""), email: String(formData.get("email") ?? ""), role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number], password: String(formData.get("password") ?? "") }
-          const r = await createUser(input)
-          if (!r.ok) return { error: r.error }
-          toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
-          setAdded({ email: input.email, password: input.password })
-          setPassword("")
-          setPasswordVersion((v) => v + 1)
-        }} errorTitle="User not created" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-          <TextField name="name" label="Full name" required validate={(v) => v.trim().length >= 2 ? null : "Enter a name."} defaultValue="" />
-          <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />
-          <SelectField name="role" label="Role" required options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))} defaultValue="viewer" hint={<RoleHint />} />
-          <TextField key={passwordVersion} name="password" label="Temporary password" required type={"password" as "text"} autoComplete="new-password" validate={(v) => v.length >= 12 ? null : "Use at least 12 characters."} defaultValue={password} />
-          <Button type="button" variant="outline" onClick={() => { setPassword(randomPassword()); setPasswordVersion((v) => v + 1) }}>Generate</Button>
-          <DialogFooter className="sm:col-span-2"><SubmitButton>Create user</SubmitButton></DialogFooter>
-        </ValidatedForm>}
-        {added&&<DialogFooter><Button type="button" onClick={() => { setOpen(false); setAdded(null); setPassword(""); setPasswordVersion((v) => v + 1) }}>Done</Button></DialogFooter>}
+        {!added && (
+          <ValidatedForm
+            action={async (formData) => {
+              const input = {
+                name: String(formData.get("name") ?? ""),
+                email: String(formData.get("email") ?? ""),
+                role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number],
+                password: String(formData.get("password") ?? ""),
+              }
+              const r = await createUser(input)
+              if (!r.ok) return { error: r.error }
+              toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
+              setAdded({ email: input.email, password: input.password })
+              setPassword("")
+              setPasswordVersion((v) => v + 1)
+            }}
+            errorTitle="User not created"
+            className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
+          >
+            <TextField
+              name="name"
+              label="Full name"
+              required
+              validate={(v) => (v.trim().length >= 2 ? null : "Enter a name.")}
+              defaultValue=""
+            />
+            <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />
+            <SelectField
+              name="role"
+              label="Role"
+              required
+              options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
+              defaultValue="viewer"
+              hint={<RoleHint />}
+            />
+            <TextField
+              key={passwordVersion}
+              name="password"
+              label="Temporary password"
+              required
+              type={"password" as "text"}
+              autoComplete="new-password"
+              validate={(v) => (v.length >= 12 ? null : "Use at least 12 characters.")}
+              defaultValue={password}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setPassword(randomPassword())
+                setPasswordVersion((v) => v + 1)
+              }}
+            >
+              Generate
+            </Button>
+            <DialogFooter className="sm:col-span-2">
+              <SubmitButton>Create user</SubmitButton>
+            </DialogFooter>
+          </ValidatedForm>
+        )}
+        {added && (
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setAdded(null)
+                setPassword("")
+                setPasswordVersion((v) => v + 1)
+              }}
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -105,7 +182,11 @@ const STATUS_TONE: Record<TeamStatus, "success" | "destructive" | "warning" | "n
 
 async function call(url: string, method: string, body?: unknown): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   try {
-    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined })
+    const res = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    })
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
     return res.ok ? { ok: true, data } : { ok: false, error: typeof data.error === "string" ? data.error : "That did not work. Try again." }
   } catch {
@@ -117,21 +198,47 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
   const canTouch = row.role !== "owner" || viewer.role === "owner"
   const items: React.ReactNode[] = []
   if (row.kind === "member" && !row.isMe && canTouch) {
-    items.push(<DropdownMenuItem key="role" onClick={() => onOpen({ type: "role", row })}>Change role…</DropdownMenuItem>)
-    items.push(<DropdownMenuItem key="pw" onClick={() => onOpen({ type: "password", row })}><KeyRoundIcon />Reset password</DropdownMenuItem>)
+    items.push(
+      <DropdownMenuItem key="role" onClick={() => onOpen({ type: "role", row })}>
+        Change role…
+      </DropdownMenuItem>,
+    )
+    items.push(
+      <DropdownMenuItem key="pw" onClick={() => onOpen({ type: "password", row })}>
+        <KeyRoundIcon />
+        Reset password
+      </DropdownMenuItem>,
+    )
     items.push(<DropdownMenuSeparator key="s" />)
     items.push(
       row.status === "active" ? (
-        <DropdownMenuItem key="act" variant="destructive" onClick={() => onOpen({ type: "deactivate", row })}>Deactivate…</DropdownMenuItem>
+        <DropdownMenuItem key="act" variant="destructive" onClick={() => onOpen({ type: "deactivate", row })}>
+          Deactivate…
+        </DropdownMenuItem>
       ) : (
-        <DropdownMenuItem key="act" onClick={() => onOpen({ type: "activate", row })}>Activate</DropdownMenuItem>
+        <DropdownMenuItem key="act" onClick={() => onOpen({ type: "activate", row })}>
+          Activate
+        </DropdownMenuItem>
       ),
     )
-    items.push(<DropdownMenuItem key="rm" variant="destructive" onClick={() => onOpen({ type: "remove", row })}>Remove from organisation…</DropdownMenuItem>)
+    items.push(
+      <DropdownMenuItem key="rm" variant="destructive" onClick={() => onOpen({ type: "remove", row })}>
+        Remove from organisation…
+      </DropdownMenuItem>,
+    )
   }
   if (row.kind === "invitation" && (row.status === "pending" || row.status === "expired")) {
-    items.push(<DropdownMenuItem key="re" onClick={() => onOpen({ type: "resend", row })}><SendIcon />Resend invitation</DropdownMenuItem>)
-    items.push(<DropdownMenuItem key="rv" variant="destructive" onClick={() => onOpen({ type: "revoke", row })}>Revoke invitation…</DropdownMenuItem>)
+    items.push(
+      <DropdownMenuItem key="re" onClick={() => onOpen({ type: "resend", row })}>
+        <SendIcon />
+        Resend invitation
+      </DropdownMenuItem>,
+    )
+    items.push(
+      <DropdownMenuItem key="rv" variant="destructive" onClick={() => onOpen({ type: "revoke", row })}>
+        Revoke invitation…
+      </DropdownMenuItem>,
+    )
   }
   if (!items.length) return null
   return (
@@ -139,14 +246,41 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.name}`} />}>
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">{items}</DropdownMenuContent>
+      <DropdownMenuContent align="end" className="min-w-56">
+        {items}
+      </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-function Confirm({ open, title, description, confirmLabel, destructive, busy, onConfirm, onClose, children }: { open: boolean; title: string; description: React.ReactNode; confirmLabel: string; destructive?: boolean; busy: boolean; onConfirm: () => void; onClose: () => void; children?: React.ReactNode }) {
+function Confirm({
+  open,
+  title,
+  description,
+  confirmLabel,
+  destructive,
+  busy,
+  onConfirm,
+  onClose,
+  children,
+}: {
+  open: boolean
+  title: string
+  description: React.ReactNode
+  confirmLabel: string
+  destructive?: boolean
+  busy: boolean
+  onConfirm: () => void
+  onClose: () => void
+  children?: React.ReactNode
+}) {
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o && !busy) onClose()
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -154,7 +288,9 @@ function Confirm({ open, title, description, confirmLabel, destructive, busy, on
         </DialogHeader>
         {children}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={busy}>
             {busy && <Spinner />}
             {confirmLabel}
@@ -175,13 +311,20 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
   const assignable = assignableOrgRoles(viewer.role)
   const row = dialog?.row
 
-  const close = () => { setDialog(null); setLink(null) }
+  const close = () => {
+    setDialog(null)
+    setLink(null)
+  }
   const open = (d: Dialog_) => {
     if (d?.type === "role") setNewRole(assignable.find((r) => r !== d.row.role) ?? "viewer")
     if (d?.type === "password") setPw(randomPassword())
     setDialog(d)
   }
-  async function run(p: Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }>, success: string, keepOpen?: (d: Record<string, unknown>) => void) {
+  async function run(
+    p: Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }>,
+    success: string,
+    keepOpen?: (d: Record<string, unknown>) => void,
+  ) {
     setBusy(true)
     const r = await p
     setBusy(false)
@@ -198,16 +341,46 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       header: ({ column }) => <SortHeader column={column} title="Member" />,
       cell: ({ row: r }) => (
         <div className="min-w-0">
-          <div className="truncate font-medium">{r.original.name} {r.original.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}</div>
+          <div className="truncate font-medium">
+            {r.original.name} {r.original.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
+          </div>
           <div className="truncate text-xs text-muted-foreground">{r.original.email}</div>
         </div>
       ),
       meta: { label: "Member" },
     },
-    { accessorKey: "role", header: "Role", cell: ({ row: r }) => <Badge variant={r.original.role === "owner" || r.original.role === "admin" ? "default" : "secondary"}>{isOrgRole(r.original.role) ? ORG_ROLE_LABEL[r.original.role] : r.original.role}</Badge>, meta: { label: "Role" } },
-    { accessorKey: "status", header: "Status", cell: ({ row: r }) => <StatusBadge tone={STATUS_TONE[r.original.status]}>{TEAM_STATUS_LABEL[r.original.status]}</StatusBadge>, meta: { label: "Status" } },
-    { accessorKey: "at", header: ({ column }) => <SortHeader column={column} title="Joined / invited" />, cell: ({ row: r }) => new Date(r.original.at).toLocaleDateString("en-IN", { dateStyle: "medium" }), meta: { label: "Joined / invited" } },
-    { id: "actions", header: "", enableHiding: false, cell: ({ row: r }) => <div className="flex justify-end"><RowActions row={r.original} viewer={viewer} onOpen={open} /></div> },
+    {
+      accessorKey: "role",
+      header: "Role",
+      cell: ({ row: r }) => (
+        <Badge variant={r.original.role === "owner" || r.original.role === "admin" ? "default" : "secondary"}>
+          {isOrgRole(r.original.role) ? ORG_ROLE_LABEL[r.original.role] : r.original.role}
+        </Badge>
+      ),
+      meta: { label: "Role" },
+    },
+    {
+      accessorKey: "status",
+      header: "Status",
+      cell: ({ row: r }) => <StatusBadge tone={STATUS_TONE[r.original.status]}>{TEAM_STATUS_LABEL[r.original.status]}</StatusBadge>,
+      meta: { label: "Status" },
+    },
+    {
+      accessorKey: "at",
+      header: ({ column }) => <SortHeader column={column} title="Joined / invited" />,
+      cell: ({ row: r }) => new Date(r.original.at).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+      meta: { label: "Joined / invited" },
+    },
+    {
+      id: "actions",
+      header: "",
+      enableHiding: false,
+      cell: ({ row: r }) => (
+        <div className="flex justify-end">
+          <RowActions row={r.original} viewer={viewer} onOpen={open} />
+        </div>
+      ),
+    },
   ]
 
   const who = row ? `${row.name} (${row.email})` : ""
@@ -220,7 +393,13 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         emptyMessage="No team members match."
         facets={[
           { columnId: "role", title: "Role", options: ORG_ROLES.map((r) => ({ value: r, label: ORG_ROLE_LABEL[r] })) },
-          { columnId: "status", title: "Status", options: (Object.keys(TEAM_STATUS_LABEL) as TeamStatus[]).filter((s) => s !== "accepted").map((s) => ({ value: s, label: TEAM_STATUS_LABEL[s] })) },
+          {
+            columnId: "status",
+            title: "Status",
+            options: (Object.keys(TEAM_STATUS_LABEL) as TeamStatus[])
+              .filter((s) => s !== "accepted")
+              .map((s) => ({ value: s, label: TEAM_STATUS_LABEL[s] })),
+          },
         ]}
         mobileHidden={["at", "role"]}
       />
@@ -237,16 +416,28 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         <Field>
           <FieldLabel>New role</FieldLabel>
           <Select value={newRole} onValueChange={(v) => setNewRole(v as OrgRole)}>
-            <SelectTrigger className="w-full" aria-label="New role"><SelectValue>{ORG_ROLE_LABEL[newRole]}</SelectValue></SelectTrigger>
+            <SelectTrigger className="w-full" aria-label="New role">
+              <SelectValue>{ORG_ROLE_LABEL[newRole]}</SelectValue>
+            </SelectTrigger>
             <SelectContent>
-              {assignable.filter((r) => r !== row?.role).map((r) => <SelectItem key={r} value={r}>{ORG_ROLE_LABEL[r]}</SelectItem>)}
+              {assignable
+                .filter((r) => r !== row?.role)
+                .map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {ORG_ROLE_LABEL[r]}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
-          <FieldDescription>{newRole === "owner" ? "Owner: everything an Administrator can do, plus deleting the organisation." : ROLE_DESCRIPTION[newRole]}</FieldDescription>
+          <FieldDescription>
+            {newRole === "owner" ? "Owner: everything an Administrator can do, plus deleting the organisation." : ROLE_DESCRIPTION[newRole]}
+          </FieldDescription>
         </Field>
         {row && (isPrivilegedOrgRole(row.role) || isPrivilegedOrgRole(newRole)) && (
           <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-body-sm">
-            {isPrivilegedOrgRole(newRole) ? "This gives full control of the organisation's team, settings and data." : "This removes their ability to manage the organisation."}
+            {isPrivilegedOrgRole(newRole)
+              ? "This gives full control of the organisation's team, settings and data."
+              : "This removes their ability to manage the organisation."}
           </p>
         )}
       </Confirm>
@@ -259,7 +450,13 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(setMemberActive({ memberId: row.id, active: false }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })), "Account deactivated.")}
+        onConfirm={() =>
+          row &&
+          run(
+            setMemberActive({ memberId: row.id, active: false }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            "Account deactivated.",
+          )
+        }
       />
       <Confirm
         open={dialog?.type === "activate"}
@@ -268,7 +465,13 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         confirmLabel="Activate"
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(setMemberActive({ memberId: row.id, active: true }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })), "Account activated.")}
+        onConfirm={() =>
+          row &&
+          run(
+            setMemberActive({ memberId: row.id, active: true }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            "Account activated.",
+          )
+        }
       />
       <Confirm
         open={dialog?.type === "remove"}
@@ -293,11 +496,22 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       <Confirm
         open={dialog?.type === "resend"}
         title={link ? "Invitation resent" : "Resend invitation"}
-        description={link ? "Share this new link if the e-mail does not arrive. Earlier links no longer work and it is valid for 7 days." : `A new link is issued to ${row?.email ?? ""} and the earlier link stops working.`}
+        description={
+          link
+            ? "Share this new link if the e-mail does not arrive. Earlier links no longer work and it is valid for 7 days."
+            : `A new link is issued to ${row?.email ?? ""} and the earlier link stops working.`
+        }
         confirmLabel={link ? "Done" : "Resend"}
         busy={busy}
         onClose={close}
-        onConfirm={() => (link ? close() : row && run(call(`/api/organisations/current/invitations/${row.id}/resend`, "POST"), "Invitation resent.", (d) => setLink(typeof d.acceptUrl === "string" ? d.acceptUrl : null)))}
+        onConfirm={() =>
+          link
+            ? close()
+            : row &&
+              run(call(`/api/organisations/current/invitations/${row.id}/resend`, "POST"), "Invitation resent.", (d) =>
+                setLink(typeof d.acceptUrl === "string" ? d.acceptUrl : null),
+              )
+        }
       >
         {link && (
           <Field>
@@ -313,7 +527,14 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         confirmLabel="Reset password"
         busy={busy}
         onClose={close}
-        onConfirm={() => row?.userId && pw.length >= 12 && run(resetPassword({ userId: row.userId, password: pw }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })), "Password reset.")}
+        onConfirm={() =>
+          row?.userId &&
+          pw.length >= 12 &&
+          run(
+            resetPassword({ userId: row.userId, password: pw }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            "Password reset.",
+          )
+        }
       >
         <Field>
           <FieldLabel htmlFor="newpw">New password</FieldLabel>

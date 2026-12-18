@@ -44,7 +44,9 @@ async function run<T>(fn: (admin: Awaited<ReturnType<typeof requirePlatformAdmin
 }
 
 const note = (admin: { id: string; email: string }, organisationId: string, action: string, details: Record<string, unknown>) =>
-  audit({ userId: admin.id, userEmail: admin.email, organisationId, action: `licence.${action}`, entity: "licence", details }).catch(() => {})
+  audit({ userId: admin.id, userEmail: admin.email, organisationId, action: `licence.${action}`, entity: "licence", details }).catch(
+    () => {},
+  )
 
 export async function createLicenceAction(input: { organisationId: string; terms: z.infer<typeof termsInput> }) {
   return run(async (admin, tx) => {
@@ -73,7 +75,13 @@ export async function setLicenceStatusAction(input: { organisationId: string; to
     const organisationId = orgId.parse(input.organisationId)
     const to = z.enum(LICENCE_STATUSES).parse(input.to)
     const renewUntil = input.renewUntil === undefined ? undefined : input.renewUntil ? new Date(`${input.renewUntil}T23:59:59Z`) : null
-    const r = await changeLicenceStatus(tx, { actor: { kind: "platform", userId: admin.id }, organisationId, to, reason: input.reason, renewUntil })
+    const r = await changeLicenceStatus(tx, {
+      actor: { kind: "platform", userId: admin.id },
+      organisationId,
+      to,
+      reason: input.reason,
+      renewUntil,
+    })
     if (!r.ok) throw new LicenceError(r.message)
     await note(admin, organisationId, to, { ref: r.licence.ref, reason: input.reason?.slice(0, 300) ?? null })
     revalidatePath("/dashboard/admin/platform/licences")

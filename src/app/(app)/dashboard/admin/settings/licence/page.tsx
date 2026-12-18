@@ -31,7 +31,11 @@ async function Content() {
   const { licence, events, members } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const licence = await readLicence(tx, active.organisationId)
     const events = licence ? await readLicenceEvents(tx, active.organisationId) : []
-    const [m] = await tx.select({ n: count() }).from(s.organisationMembers).innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId)).where(and(eq(s.organisationMembers.organisationId, active.organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
+    const [m] = await tx
+      .select({ n: count() })
+      .from(s.organisationMembers)
+      .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
+      .where(and(eq(s.organisationMembers.organisationId, active.organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
     return { licence, events, members: Number(m?.n ?? 0) }
   })
   const view: LicenceView | null = licence
@@ -43,7 +47,8 @@ async function Content() {
         source: licence.source,
         activatedAt: licence.activatedAt?.toISOString() ?? null,
         expiresAt: licence.expiresAt?.toISOString() ?? null,
-        features: entitlementsOf({ edition: licence.edition, features: licence.explicitFeatures, maxUsers: licence.explicitMaxUsers }).features,
+        features: entitlementsOf({ edition: licence.edition, features: licence.explicitFeatures, maxUsers: licence.explicitMaxUsers })
+          .features,
         maxUsers: licence.maxUsers,
         revokedReason: licence.status === "revoked" ? licence.revokedReason : null,
       }
@@ -58,7 +63,14 @@ async function Content() {
         members={members}
         enforced={licenceEnforced()}
         supportEmail={process.env.LICENCE_SUPPORT_EMAIL?.trim() || null}
-        events={events.map((e) => ({ id: e.id, action: e.action, from: e.fromStatus, to: e.toStatus, actor: e.actorKind, at: e.createdAt.toISOString() }))}
+        events={events.map((e) => ({
+          id: e.id,
+          action: e.action,
+          from: e.fromStatus,
+          to: e.toStatus,
+          actor: e.actorKind,
+          at: e.createdAt.toISOString(),
+        }))}
       />
     </PageContainer>
   )

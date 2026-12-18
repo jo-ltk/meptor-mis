@@ -19,7 +19,15 @@ import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, save
 const SELECT = controlClass
 
 // ───────────────────────────── record a payment received
-export type OpenIncome = { id: string; externalId: string; typeLabel: string; currency: string; amount: number; paid: number; related: string | null }
+export type OpenIncome = {
+  id: string
+  externalId: string
+  typeLabel: string
+  currency: string
+  amount: number
+  paid: number
+  related: string | null
+}
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
 export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today: string }) {
@@ -30,7 +38,12 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
   const due = picked ? Math.max(Math.round((picked.amount - picked.paid) * 100) / 100, 0) : null
   async function submit(form: FormData) {
     setBusy(true)
-    const res = await recordIncomePayment({ incomeEntryId: entryId, paymentDate: String(form.get("paymentDate") ?? ""), amount: Number(form.get("amount")), reference: String(form.get("reference") ?? "") })
+    const res = await recordIncomePayment({
+      incomeEntryId: entryId,
+      paymentDate: String(form.get("paymentDate") ?? ""),
+      amount: Number(form.get("amount")),
+      reference: String(form.get("reference") ?? ""),
+    })
     setBusy(false)
     if (res.ok) {
       toast.success("Payment recorded.", { description: "The amount still due is updated." })
@@ -40,7 +53,12 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
   }
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={!entries.length} title={entries.length ? undefined : "No income record has an amount still due"}>
+      <Button
+        variant="outline"
+        onClick={() => setOpen(true)}
+        disabled={!entries.length}
+        title={entries.length ? undefined : "No income record has an amount still due"}
+      >
         <PlusIcon />
         Record a payment
       </Button>
@@ -48,7 +66,10 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Record a payment received</DialogTitle>
-            <DialogDescription>Money actually received, on the date it was received. It is added to the income record&apos;s payment history and counted as collected on that date.</DialogDescription>
+            <DialogDescription>
+              Money actually received, on the date it was received. It is added to the income record&apos;s payment history and counted as
+              collected on that date.
+            </DialogDescription>
           </DialogHeader>
           <form action={submit} className="grid gap-3">
             <label className="grid gap-1 text-sm">
@@ -75,7 +96,9 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
                 <Input name="amount" type="number" min="0.01" step="0.01" required max={due ?? undefined} />
               </label>
             </div>
-            {due !== null && <p className="text-xs text-muted-foreground">Still due on this record: {formatMoney(due, picked!.currency)}.</p>}
+            {due !== null && (
+              <p className="text-xs text-muted-foreground">Still due on this record: {formatMoney(due, picked!.currency)}.</p>
+            )}
             <label className="grid gap-1 text-sm">
               Payment reference (receipt, UTR…)
               <Input name="reference" maxLength={180} />
@@ -114,7 +137,11 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
   async function submit(form: FormData) {
     if (!edit) return
     setBusy(true)
-    const res = await saveTargetReasons({ id: edit.id, shortfallReason: String(form.get("reason") ?? ""), improvementSuggestion: String(form.get("suggestion") ?? "") })
+    const res = await saveTargetReasons({
+      id: edit.id,
+      shortfallReason: String(form.get("reason") ?? ""),
+      improvementSuggestion: String(form.get("suggestion") ?? ""),
+    })
     setBusy(false)
     if (res.ok) {
       toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
@@ -125,7 +152,10 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
     <Card>
       <CardHeader>
         <CardTitle>Target achievement: reasons and suggestions</CardTitle>
-        <CardDescription>For each target, what was collected in its own period, the reason it was not reached and the suggested way past the barrier. Both are written by your team; nothing is generated.</CardDescription>
+        <CardDescription>
+          For each target, what was collected in its own period, the reason it was not reached and the suggested way past the barrier. Both
+          are written by your team; nothing is generated.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {rows.length ? (
@@ -145,16 +175,25 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap">{r.periodType === "month" ? formatMonth(r.periodStart) : `${r.periodType} from ${formatDate(r.periodStart)}`}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {r.periodType === "month" ? formatMonth(r.periodStart) : `${r.periodType} from ${formatDate(r.periodStart)}`}
+                  </TableCell>
                   <TableCell>{r.incomeLabel}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.target, r.currency)}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.collected, r.currency)}</TableCell>
                   <TableCell className="text-right font-semibold">{formatPct(r.achievement)}</TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">{r.reason ?? (r.shortfall > 0 && r.closed ? <span className="text-muted-foreground">Not recorded</span> : "—")}</TableCell>
+                  <TableCell className="max-w-64 whitespace-normal">
+                    {r.reason ?? (r.shortfall > 0 && r.closed ? <span className="text-muted-foreground">Not recorded</span> : "—")}
+                  </TableCell>
                   <TableCell className="max-w-64 whitespace-normal">{r.suggestion ?? "—"}</TableCell>
                   {canManage && (
                     <TableCell>
-                      <Button size="icon-sm" variant="ghost" aria-label={`Reason and suggestion for ${r.incomeLabel} target`} onClick={() => setEdit(r)}>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Reason and suggestion for ${r.incomeLabel} target`}
+                        onClick={() => setEdit(r)}
+                      >
                         <PencilIcon />
                       </Button>
                     </TableCell>
@@ -172,7 +211,9 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
           <DialogHeader>
             <DialogTitle>Reason and suggestion</DialogTitle>
             <DialogDescription>
-              {edit ? `${edit.incomeLabel} · ${edit.periodType === "month" ? formatMonth(edit.periodStart) : formatDate(edit.periodStart)} · ${formatPct(edit.achievement)} achieved` : ""}
+              {edit
+                ? `${edit.incomeLabel} · ${edit.periodType === "month" ? formatMonth(edit.periodStart) : formatDate(edit.periodStart)} · ${formatPct(edit.achievement)} achieved`
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <form action={submit} className="grid gap-3" key={edit?.id}>
@@ -198,8 +239,24 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
 
 // ───────────────────────────── consultants
 export type ConsultantOption = { id: string; name: string }
-export type ConsultantBudgetRow = { id: string; consultantId: string; consultant: string; periodStart: string; currency: string; budget: number | null; feedback: string | null; suggestions: string | null }
-export type ConsultantSummaryRow = { consultantId: string; consultant: string; currency: string; collected: number; budget: number | null; budgetUsedPct: number | null }
+export type ConsultantBudgetRow = {
+  id: string
+  consultantId: string
+  consultant: string
+  periodStart: string
+  currency: string
+  budget: number | null
+  feedback: string | null
+  suggestions: string | null
+}
+export type ConsultantSummaryRow = {
+  consultantId: string
+  consultant: string
+  currency: string
+  collected: number
+  budget: number | null
+  budgetUsedPct: number | null
+}
 
 export function ConsultantsCard({
   summary,
@@ -242,7 +299,8 @@ export function ConsultantsCard({
       <CardHeader>
         <CardTitle>HR service consultants: budget, income and feedback</CardTitle>
         <CardDescription>
-          Income is what was collected in the period on HR-service income assigned to the consultant. The budget estimate for the consultant is entered by hand and is never calculated; an empty budget means none was set.
+          Income is what was collected in the period on HR-service income assigned to the consultant. The budget estimate for the consultant
+          is entered by hand and is never calculated; an empty budget means none was set.
         </CardDescription>
         {canManage && (
           <CardAction>
@@ -269,7 +327,9 @@ export function ConsultantsCard({
                 <TableRow key={`${r.consultantId}-${r.currency}`}>
                   <TableCell className="font-medium">{r.consultant}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.collected, r.currency)}</TableCell>
-                  <TableCell className="text-right">{r.budget === null ? <span className="text-muted-foreground">Not set</span> : formatMoney(r.budget, r.currency)}</TableCell>
+                  <TableCell className="text-right">
+                    {r.budget === null ? <span className="text-muted-foreground">Not set</span> : formatMoney(r.budget, r.currency)}
+                  </TableCell>
                   <TableCell className="text-right">{r.budgetUsedPct === null ? "—" : formatPct(r.budgetUsedPct)}</TableCell>
                 </TableRow>
               ))}
@@ -286,11 +346,17 @@ export function ConsultantsCard({
                 <li key={b.id} className="rounded-md border p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">
-                      {b.consultant} · {formatMonth(b.periodStart)} · {b.budget === null ? "no budget set" : `budget ${formatMoney(b.budget, b.currency)}`}
+                      {b.consultant} · {formatMonth(b.periodStart)} ·{" "}
+                      {b.budget === null ? "no budget set" : `budget ${formatMoney(b.budget, b.currency)}`}
                     </span>
                     {canManage && (
                       <span className="flex gap-1">
-                        <Button size="icon-sm" variant="ghost" aria-label={`Edit ${b.consultant} ${formatMonth(b.periodStart)}`} onClick={() => setEdit(b)}>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Edit ${b.consultant} ${formatMonth(b.periodStart)}`}
+                          onClick={() => setEdit(b)}
+                        >
                           <PencilIcon />
                         </Button>
                         <Button
@@ -298,11 +364,18 @@ export function ConsultantsCard({
                           variant="ghost"
                           aria-label={`Delete ${b.consultant} ${formatMonth(b.periodStart)}`}
                           onClick={async () => {
-                            const ok = await confirmDialog({ title: "Delete this entry?", description: `${b.consultant} · ${formatMonth(b.periodStart)} · ${b.currency}. The budget, feedback and suggestions for this month are removed.`, confirmLabel: "Delete", destructive: true })
+                            const ok = await confirmDialog({
+                              title: "Delete this entry?",
+                              description: `${b.consultant} · ${formatMonth(b.periodStart)} · ${b.currency}. The budget, feedback and suggestions for this month are removed.`,
+                              confirmLabel: "Delete",
+                              destructive: true,
+                            })
                             if (!ok) return
                             const r = await deleteConsultantBudget(b.id)
                             if (r.ok) {
-                              toast.success("Entry deleted.", { description: "Its budget, feedback and suggestions for that month are removed." })
+                              toast.success("Entry deleted.", {
+                                description: "Its budget, feedback and suggestions for that month are removed.",
+                              })
                             } else toast.error(r.error)
                           }}
                         >
@@ -342,7 +415,9 @@ export function ConsultantsCard({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{edit ? "Edit consultant entry" : "Consultant budget and feedback"}</DialogTitle>
-              <DialogDescription>One entry per consultant, month and currency; saving again for the same month replaces it.</DialogDescription>
+              <DialogDescription>
+                One entry per consultant, month and currency; saving again for the same month replaces it.
+              </DialogDescription>
             </DialogHeader>
             <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2" key={edit?.id ?? "new"}>
               <label className="grid gap-1 text-sm sm:col-span-2">
