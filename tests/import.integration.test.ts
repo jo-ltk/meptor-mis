@@ -13,16 +13,19 @@ import { suggestMapping } from "@/lib/imports/fields"
 import { loadEngine } from "@/lib/reporting/load"
 import { dashboard, weekly } from "@/lib/reporting/reports"
 import { sha256 } from "@/lib/storage"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
 import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 import type { DataType } from "@/lib/domain"
 
 let client: PGlite
 let db: Db
+const loggedQueries: string[] = []
 const USER = "test-user"
 
 beforeAll(async () => {
   client = new PGlite()
-  db = drizzle({ client, schema: s }) as unknown as Db
+  db = drizzle({ client, schema: s, logger: { logQuery: (query) => loggedQueries.push(query) } }) as unknown as Db
   setDbForTests(db)
   await runMigrations(db, "pglite")
   await ensureDefaults(db)
@@ -176,6 +179,28 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
     expect(await db.select().from(s.leads).where(inArray(s.leads.externalId,["C20","C119","C120"]))).toHaveLength(3)
     const [complete]=await db.select().from(s.importBatches).where(eq(s.importBatches.id,res.batchId))
     expect(complete.status).toBe("committed")
+  })
+
+  it("writes milestone events in one insert and replaces corrected dates", async () => {
+    loggedQueries.length = 0
+    const { leadId, touched } = await withActiveOrganisationContext(USER, TEST_ORG_ID, async (tx) => {
+      const [lead] = await tx.select({ id: s.leads.id }).from(s.leads).where(eq(s.leads.externalId, "C2"))
+      const touched = await recordMilestoneEvents(
+        tx,
+        lead.id,
+        "candidate",
+        { cv_shared_date: "2026-11-03" },
+        { cv_shared_date: "2026-11-04", interview_date: "2026-11-05" },
+      )
+      return { leadId: lead.id, touched }
+    })
+    const stageEventWrites = loggedQueries.filter((query) => /(?:insert into|delete from) "lead_stage_events"/i.test(query))
+    expect(touched.size).toBe(2)
+    expect(stageEventWrites.filter((query) => /^insert into/i.test(query.trim()))).toHaveLength(1)
+    expect(stageEventWrites.filter((query) => /^delete from/i.test(query.trim()))).toHaveLength(1)
+
+    const events = await db.select().from(s.leadStageEvents).where(eq(s.leadStageEvents.leadId, leadId))
+    expect(events.filter((event) => event.eventSource === "confirmed").map((event) => event.eventDate).sort()).toEqual(["2026-11-04", "2026-11-05"])
   })
 })
 

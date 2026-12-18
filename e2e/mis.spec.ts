@@ -138,6 +138,7 @@ test("MFA enrollment, rejected factor and recovery code sign-in", async ({page})
 async function ensureAdmin(page: Page) {
   await page.goto("/setup")
   if (await page.locator("#token").isVisible().catch(() => false)) {
+    await waitForHydration(page, "#token")
     await page.fill("#token", SETUP_TOKEN)
     await page.fill("#name", "E2E Admin")
     await page.fill("#email", ADMIN.email)
@@ -248,11 +249,14 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
 })
 
 test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({page})=>{
-  test.setTimeout(240_000)
+  // Real-PG + next dev compiles routes on first hit; this test covers 3 full CRUD cycles (candidate/employer/HR service).
+  test.setTimeout(420_000)
   await ensureAdmin(page)
   const stamp=Date.now()
   const candidate=`CRUD Candidate ${stamp}`
-  await page.goto("/dashboard/candidates/new")
+  await page.goto("/dashboard/candidates/new", { waitUntil: "commit" })
+  // Controlled fields reset to their initial value if filled before hydration on a cold-compiled page.
+  await waitForHydration(page, 'input[name="name"]')
   await page.getByLabel(/Candidate name/).fill(candidate)
   await page.getByRole("combobox", { name: "Lead source" }).click()
   await page.locator('[role="listbox"]:visible').waitFor({ state: "visible" })
@@ -265,16 +269,18 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
   await page.locator('input[name="phone"]').fill(`90000${String(stamp).slice(-5)}`)
   await page.locator('input[name="email"]').fill(`candidate-${stamp}@example.test`)
   await page.getByRole("button",{name:"Save candidate"}).click()
-  await page.waitForURL(/\/candidates\?scope=all&lead=/)
+  await page.waitForURL(/\/candidates\?scope=all&lead=/, { waitUntil: "commit" })
   await expect(page.getByRole("heading",{name:candidate})).toBeVisible()
   await page.getByText("Edit this record").click()
   await page.getByRole("dialog").locator('input[name="name"]').fill(`${candidate} Updated`)
   await page.getByRole("button",{name:"Save changes"}).click()
   await expect(page.getByText("Record updated.")).toBeVisible()
+  await expect(page.getByRole("dialog")).toBeHidden()
   await expect(page.getByRole("button",{name:`${candidate} Updated`})).toBeVisible()
 
   for(const [type,name] of [["employer","CRUD Employer"],["hr_service","CRUD HR Service"]] as const){
-    await page.goto(`/dashboard/leads/new?type=${type}`)
+    await page.goto(`/dashboard/leads/new?type=${type}`, { waitUntil: "commit" })
+    await waitForHydration(page, 'input[name="name"]')
     const record=`${name} ${stamp}`
     await page.locator('input[name="name"]').fill(record)
     await page.getByRole("combobox").nth(0).click()
@@ -287,12 +293,13 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
     else await page.getByLabel("Service type").fill("Payroll advisory")
     await page.getByRole("button",{name:"Save record"}).click()
     const path=type==="employer"?"employers":"hr-services"
-    await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`))
+    await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`), { waitUntil: "commit" })
     await expect(page.getByRole("heading",{name:record})).toBeVisible()
     await page.getByText("Edit this record").click()
     await page.getByRole("dialog").locator('input[name="name"]').fill(`${record} Updated`)
     await page.getByRole("button",{name:"Save changes"}).click()
     await expect(page.getByText("Record updated.")).toBeVisible()
+    await expect(page.getByRole("dialog")).toBeHidden()
     await expect(page.getByRole("button",{name:`${record} Updated`})).toBeVisible()
   }
 })
@@ -328,7 +335,7 @@ test("Income CRUD persists and exports updated values", async ({page})=>{
 })
 
 test("Viewer role: can read and export, cannot import or administer (enforced on the server)", async ({ page }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(420_000)
   await ensureAdmin(page)
   const created = await page.request.post("/api/auth/admin/create-user", {
     data: { email: VIEWER.email, password: VIEWER.password, name: "E2E Viewer", role: "viewer" },
@@ -357,14 +364,14 @@ test("Viewer role: can read and export, cannot import or administer (enforced on
   })
   expect(acceptRes.ok()).toBeTruthy()
 
-  // Reload to pick up the updated session (activeOrganisationId is now set).
-  await page.goto("/dashboard")
+  // Reload to pick up the updated session (activeOrganisationId is now set). The post-login landing redirect can interrupt this goto.
+  await expect(async () => { await page.goto("/dashboard") }).toPass({ timeout: 60_000 })
   await expect(page.getByRole("link", { name: "Weekly MIS" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Excel Imports" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "User Management" })).toHaveCount(0)
 
   for (const path of ["/dashboard/imports", "/dashboard/admin/users", "/dashboard/admin/settings", "/dashboard/admin/audit"]) {
-    await page.goto(path)
+    await page.goto(path, { waitUntil: "commit" })
     await expect(page).toHaveURL(/\/dashboard\?denied=1/)
   }
   await expect(page.getByText("Your role does not have access to that page.")).toBeVisible()
@@ -472,7 +479,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
   const idFromUrl = () => new URL(page.url()).pathname.split("/").at(-1)!
 
   await page.goto("/dashboard/companies")
-  await page.waitForLoadState("networkidle")
+  await expect(page.getByLabel("Company name")).toBeVisible()
   await page.getByLabel("Company name").fill("DEMO BD No Response (E2E)")
   await page.getByLabel("Contact person").fill("Fictional Contact")
   await page.getByLabel("Email").fill("bd-noresponse@example.com")
@@ -492,7 +499,7 @@ test("Business Development: no-response closure, duplicate gate, edit history, i
 
   // Duplicate gate: the same e-mail is flagged, the form keeps its values, and creation needs explicit confirmation.
   await page.goto("/dashboard/companies")
-  await page.waitForLoadState("networkidle")
+  await expect(page.getByLabel("Company name")).toBeVisible()
   await page.getByLabel("Company name").fill("DEMO BD No Response Copy (E2E)")
   await page.getByLabel("Email").fill("bd-noresponse@example.com")
   await page.getByRole("button", { name: "Create company" }).click()

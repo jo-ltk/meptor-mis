@@ -1,7 +1,7 @@
 /**
  * Team management rules (pure, no database): who may assign which organisation role, and which role changes, removals and
- * deactivations are refused so an organisation can never lose its last owner/administrator. The server routes and actions call
- * these with facts read inside a transaction; the UI only uses them to hide choices, never as the security check.
+ * deactivations are refused so an organisation can never lose its last owner/administrator. The database function
+ * `app_manage_organisation_member` enforces these rules; the UI uses the helpers to hide invalid choices.
  */
 import { ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 

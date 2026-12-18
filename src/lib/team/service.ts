@@ -3,95 +3,91 @@
  * the verified identity (withOrganisationContext) and takes the organisation id from the verified membership, never from the client.
  * The organisation row is locked so two administrators acting at once cannot both pass the "last administrator" check.
  */
-import { and, asc, desc, eq, inArray, ne, notLike, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
-import { organisationInvitations, organisationMembers, user } from "@/db/schema"
+import { executeRows } from "@/db/schema-requirements"
+import { organisationInvitations } from "@/db/schema"
 import { INVITATION_TTL_MS, invitationDisplayStatus, type OrgRole } from "@/lib/organisation-invitations"
-import { checkDeactivation, checkRemoval, checkRoleChange, type RuleViolation, type TeamStatus } from "./rules"
+import type { RuleViolation, TeamStatus } from "./rules"
 
-export type Actor = { userId: string; role: string; organisationId: string }
 export type MemberRow = { memberId: string; userId: string; name: string; email: string; role: string; active: boolean; joinedAt: string }
 export type InvitationRow = { id: string; email: string; role: string; status: TeamStatus; expiresAt: string; createdAt: string }
 
 export async function listTeam(tx: Tx, organisationId: string): Promise<{ members: MemberRow[]; invitations: InvitationRow[] }> {
-  const members = await tx
-    .select({ memberId: organisationMembers.id, userId: organisationMembers.userId, name: user.name, email: user.email, role: organisationMembers.role, banned: user.banned, joinedAt: organisationMembers.createdAt })
-    .from(organisationMembers)
-    .innerJoin(user, eq(organisationMembers.userId, user.id))
-    .where(and(eq(organisationMembers.organisationId, organisationId), notLike(user.email, PREVIEW_EMAIL_LIKE)))
-    .orderBy(asc(user.name))
+  const memberResult = await tx.execute(sql`SELECT * FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`)
+  const members = executeRows<{ member_id: string; user_id: string; member_name: string; member_email: string; member_role: string; is_banned: boolean; joined_at: Date | string }>(memberResult)
   const invitations = await tx
     .select({ id: organisationInvitations.id, email: organisationInvitations.email, role: organisationInvitations.role, status: organisationInvitations.status, expiresAt: organisationInvitations.expiresAt, createdAt: organisationInvitations.createdAt })
     .from(organisationInvitations)
     .where(and(eq(organisationInvitations.organisationId, organisationId), inArray(organisationInvitations.status, ["pending", "expired", "revoked"])))
     .orderBy(desc(organisationInvitations.createdAt))
   return {
-    members: members.map((m) => ({ memberId: m.memberId, userId: m.userId, name: m.name, email: m.email, role: m.role, active: !m.banned, joinedAt: m.joinedAt.toISOString() })),
+    members: members.map((m) => ({ memberId: m.member_id, userId: m.user_id, name: m.member_name, email: m.member_email, role: m.member_role, active: !m.is_banned, joinedAt: (m.joined_at instanceof Date ? m.joined_at : new Date(m.joined_at)).toISOString() })),
     invitations: invitations.map((i) => ({ id: i.id, email: i.email, role: i.role, status: invitationDisplayStatus(i.status, i.expiresAt) as TeamStatus, expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString() })),
   }
 }
 
-async function lockedTarget(tx: Tx, actor: Actor, memberId: string) {
-  await tx.execute(sql`SELECT id FROM public.organisations WHERE id = ${actor.organisationId}::uuid FOR UPDATE`)
-  const [target] = await tx
-    .select({ id: organisationMembers.id, userId: organisationMembers.userId, role: organisationMembers.role, banned: user.banned })
-    .from(organisationMembers)
-    .innerJoin(user, eq(organisationMembers.userId, user.id))
-    .where(and(eq(organisationMembers.id, memberId), eq(organisationMembers.organisationId, actor.organisationId)))
-    .limit(1)
-  if (!target) return null
-  const rows = await tx
-    .select({ role: organisationMembers.role, banned: user.banned })
-    .from(organisationMembers)
-    .innerJoin(user, eq(organisationMembers.userId, user.id))
-    .where(eq(organisationMembers.organisationId, actor.organisationId))
-  const privileged = rows.filter((r) => r.role === "owner" || r.role === "admin")
-  const facts = {
-    actorRole: actor.role,
-    actorUserId: actor.userId,
-    targetUserId: target.userId,
-    targetRole: target.role,
-    ownerCount: rows.filter((r) => r.role === "owner").length,
-    privilegedCount: privileged.length,
-    activePrivilegedCount: privileged.filter((r) => !r.banned).length,
-  }
-  return { target, facts }
-}
-
 export type Outcome<T> = ({ ok: true } & T) | ({ ok: false } & RuleViolation)
-const notFound = { ok: false as const, status: 400 as const, error: "Member not found." }
 
-export async function changeMemberRole(tx: Tx, actor: Actor, memberId: string, newRole: OrgRole): Promise<Outcome<{ userId: string; previousRole: string; memberId: string }>> {
-  const found = await lockedTarget(tx, actor, memberId)
-  if (!found) return notFound
-  const violation = checkRoleChange(found.facts, newRole)
-  if (violation) return { ok: false, ...violation }
-  await tx.update(organisationMembers).set({ role: newRole, updatedAt: new Date() }).where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
-  return { ok: true, userId: found.target.userId, previousRole: found.target.role, memberId: found.target.id }
+type MemberOperationRow = {
+  ok: boolean
+  status_code: number
+  error: string | null
+  member_id: string | null
+  user_id: string | null
+  member_role: string | null
+  previous_role: string | null
+  was_active: boolean | null
 }
 
-export async function removeMember(tx: Tx, actor: Actor, memberId: string): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
-  const found = await lockedTarget(tx, actor, memberId)
-  if (!found) return notFound
-  const violation = checkRemoval(found.facts)
-  if (violation) return { ok: false, ...violation }
-  // Only the membership goes. The person's account and every record they created (leads, quotations, audit entries) stay as history.
-  await tx.delete(organisationMembers).where(and(eq(organisationMembers.id, found.target.id), eq(organisationMembers.organisationId, actor.organisationId)))
-  return { ok: true, userId: found.target.userId, role: found.target.role, memberId: found.target.id }
+type MemberOperationResult =
+  | { ok: true; userId: string; role: string; memberId: string; previousRole: string | null; wasActive: boolean }
+  | { ok: false; status: RuleViolation["status"]; error: string }
+
+async function runMemberOperation(tx: Tx, memberId: string, action: "change_role" | "remove" | "deactivate" | "activate", newRole: OrgRole | null = null): Promise<MemberOperationResult> {
+  const result = await tx.execute(sql`SELECT * FROM public.app_manage_organisation_member(${memberId}::uuid, ${action}::text, ${newRole}::text)`)
+  const [row] = executeRows<MemberOperationRow>(result)
+  if (!row) throw new Error("Team member operation returned no result.")
+  if (!row.ok) {
+    const status = row.status_code
+    if ((status !== 400 && status !== 403 && status !== 409) || !row.error) {
+      throw new Error("Team member operation returned an invalid failure.")
+    }
+    return { ok: false, status, error: row.error }
+  }
+  if (!row.member_id || !row.user_id || !row.member_role || typeof row.was_active !== "boolean") {
+    throw new Error("Team member operation returned incomplete data.")
+  }
+  return {
+    ok: true,
+    userId: row.user_id,
+    role: row.member_role,
+    memberId: row.member_id,
+    previousRole: row.previous_role,
+    wasActive: row.was_active,
+  }
+}
+
+export async function changeMemberRole(tx: Tx, memberId: string, newRole: OrgRole): Promise<Outcome<{ userId: string; previousRole: string; memberId: string }>> {
+  const result = await runMemberOperation(tx, memberId, "change_role", newRole)
+  if (!result.ok) return result
+  if (!result.previousRole) throw new Error("Team member role change returned no previous role.")
+  return { ok: true, userId: result.userId, previousRole: result.previousRole, memberId: result.memberId }
+}
+
+export async function removeMember(tx: Tx, memberId: string): Promise<Outcome<{ userId: string; role: string; memberId: string }>> {
+  const result = await runMemberOperation(tx, memberId, "remove")
+  if (!result.ok) return result
+  // Only the membership goes. The person's account and every record they created stay as history.
+  return { ok: true, userId: result.userId, role: result.role, memberId: result.memberId }
 }
 
 /** Validates a deactivate/activate request; the caller performs the sign-in ban with the returned user id. */
-export async function prepareActivation(tx: Tx, actor: Actor, memberId: string, active: boolean, organisationCount: (userId: string) => Promise<number>): Promise<Outcome<{ userId: string; role: string; wasActive: boolean }>> {
-  const found = await lockedTarget(tx, actor, memberId)
-  if (!found) return notFound
-  if (!active) {
-    const violation = checkDeactivation({ ...found.facts, organisationCount: await organisationCount(found.target.userId) })
-    if (violation) return { ok: false, ...violation }
-  } else if (found.target.role === "owner" && actor.role !== "owner") {
-    return { ok: false, status: 403, error: "Only an organisation owner can reactivate another owner." }
-  }
-  return { ok: true, userId: found.target.userId, role: found.target.role, wasActive: !found.target.banned }
+export async function prepareActivation(tx: Tx, memberId: string, active: boolean): Promise<Outcome<{ userId: string; role: string; wasActive: boolean }>> {
+  const result = await runMemberOperation(tx, memberId, active ? "activate" : "deactivate")
+  if (!result.ok) return result
+  return { ok: true, userId: result.userId, role: result.role, wasActive: result.wasActive }
 }
 
 /**
@@ -106,13 +102,13 @@ export async function reissueInvitation(tx: Tx, organisationId: string, invitati
     .limit(1)
   if (!row) return { ok: false, status: 404, error: "Invitation not found." }
   if (row.status !== "pending" && row.status !== "expired") return { ok: false, status: 409, error: "Only a pending or expired invitation can be resent." }
-  const [member] = await tx
-    .select({ id: organisationMembers.id })
-    .from(organisationMembers)
-    .innerJoin(user, eq(organisationMembers.userId, user.id))
-    .where(and(eq(organisationMembers.organisationId, organisationId), sql`lower(${user.email}) = lower(${row.email})`))
-    .limit(1)
-  if (member) return { ok: false, status: 409, error: "This person is already a member of the organisation." }
+  const members = executeRows<{ member_email: string }>(await tx.execute(sql`
+    SELECT member_email
+      FROM public.app_list_organisation_members(${organisationId}::uuid, NULL)
+     WHERE lower(member_email) = lower(${row.email})
+     LIMIT 1
+  `))
+  if (members.length > 0) return { ok: false, status: 409, error: "This person is already a member of the organisation." }
   const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
   // A different, still-valid pending invitation for the same e-mail would violate the one-pending-per-email index.
   const [other] = await tx

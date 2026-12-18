@@ -124,18 +124,27 @@ Supersedes the classification above. Fresh verification on `main` @ `d0299fe` + 
 
 ---
 
-# Staging execution attempt (17 Dec 2026): still **READY FOR STAGING** — verification blocked
+# Infrastructure verification, 17 Dec 2026 (after PR #39, commit e3d4b88)
 
-Read-only checks executed (report: `MEPTOR-STAGING-VERIFICATION-REPORT.md`). No deploy/commit/migration/restore performed (none authorised).
+Read-only checks. Nothing deployed, migrated, restored, reset or changed; no secret values printed.
 
-- **Backups broken:** last success 1 Dec (encrypted db+storage artifacts, restore test passed; expire ~31 Dec). DB job failing since 3 Dec (`EAUTHQUERY` pooler auth — backup secret likely stale vs live project; prod app itself HTTP 200). Storage job failing since 15 Dec — root cause fixed locally (branding keys now covered by `storage-backup.ts`, tests 18/18) but uncommitted, so nightly runs still fail.
-- **Staging Supabase unreachable:** pooler EAUTHQUERY + direct DNS ENOTFOUND → project appears paused. Migration journal unreadable.
-- **Vercel blocked:** local CLI login lacks team project access (403); env-name audit pending owner re-auth. `.vercel` untouched.
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | GitHub CI on e3d4b88 | **PASS** | CI run 50122908631 (push) completed `success`: typecheck, lint, unit tests, production build. PR run 50122056572 also green |
+| 2 | Vercel Production on e3d4b88 | **PASS** | GitHub deployment record for e3d4b88 `success`; `vercel inspect` shows target production, status Ready; `/` and `/login` answer 200 |
+| 3 | Staging Supabase connectivity | **BLOCKED** | Pooler accepts TCP but `EAUTHQUERY` on every port and both URLs; direct host not reachable (IPv6 only). Project appears paused or its password changed. Needs the Supabase dashboard |
+| 4 | Staging vs production migrations 0000-0050 | **BLOCKED** | Staging unreachable; no production DB credentials on this PC (Vercel sensitive vars are not exportable). Indirect: 17 Dec backup has 66 public tables, equal to migrations 0000-0050 applied to a clean database; policies 192 vs 186 locally (role-guarded policies, not explained further). Nothing is known to be pending, but this is not proof |
+| 5 | Production env names | **PASS with warnings** | All required names present (`DATABASE_URL`, `AUTH_DATABASE_URL`, `BETTER_AUTH_*`, `DATABASE_IDENTITY_HMAC_KEY` + key id, `SUPABASE_*`, `STORAGE_DRIVER`, pool settings). `SETUP_TOKEN`, `DATABASE_MIGRATION_URL`, `MIS_FEATURE_INTEGRATIONS` absent as required. Warnings: Preview shares all Production secrets; backup passphrase/DB URL/local-backup and a test webhook URL sit in Vercel runtime env. Values cannot be checked, so `env:check` was not run |
+| 6 | RLS on `identity_verification_keys`, `subscription_plans`, `billing_webhook_events` | **PASS by design, live grants UNCONFIRMED** | Backup restore: exactly these 3 public tables have no RLS. Design (0013, 0030, `03-grants-after-migration.sql`): app roles have no access to the key and webhook tables, `subscription_plans` has full CRUD for `meptor_app` (broad grant in `03-grants`, kept on purpose by 0030 because `plans.ts` writes plans as the app role; writes are gated only by `requirePlatformAdmin()` in code; `DELETE` is unused). Correction 17 Dec: an earlier version of this row said read-only, which was wrong and matches the live CRUD grant the owner observed; webhook rows only via SECURITY DEFINER functions, `anon`/`authenticated` revoked. Not enabling RLS is deliberate: the app role never touches the first two, and a blind enable could break webhook functions. Owner must run `04-verify.sql` (checks 5, 8, 20-22 updated 17 Dec) on production to confirm the grants are live |
+| 7 | Backups and restore test | **PASS** | Run 50116147989 (17 Dec 17:38 UTC, commit 223520d): database 66 tables, 192 policies, 67 data tables, 8,351 rows, encrypted artifact, restore into a disposable database: 0 row-count mismatches, policies 192/192. Storage: 68 files, 897,805 bytes, manifest SHA-256 verified, decrypt round trip passed. Artifacts expire 16 Jan 2027. Storage restore into a bucket was not exercised. The earlier failure (run 50114119121) was the branding-key bug, now fixed on main. The next scheduled run is 20:17 UTC daily |
+| 8 | Remaining blockers | see `MEPTOR-REMAINING-ISSUES.md` | |
 
-Unblock order: unpause staging project → fix backup DB secret + dispatch manual backup → authorise commit of storage fix → Vercel re-auth + env audit → explicit staging deploy authorisation.
+## Security follow-up (17 Dec 2026, review only, nothing changed)
 
----
+- **Vercel Preview isolation: FAIL (owner action).** 22 variables, including `DATABASE_URL`, `AUTH_DATABASE_URL`, `BETTER_AUTH_SECRET`, `DATABASE_IDENTITY_HMAC_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `BACKUP_*`, are scoped `Production, Preview`. A Preview deployment of the merged PR #39 branch is Ready (`meptor-bqlbii398`) and runs against the production database and bucket. Preview URLs are behind Vercel SSO (302 to `vercel.com/sso-api`), so only team members can open them; the risk is unreviewed branch code using production credentials, not public access. Manual steps: `MEPTOR-REMAINING-ISSUES.md` item 4.
+- **`subscription_plans`: CRUD for `meptor_app` is intended, not drift.** `03-grants` line 16 grants CRUD on all tables, 0030 deliberately does not narrow it, `plans.ts` inserts, upserts and updates as `meptor_app`. Protection is the app-level `requirePlatformAdmin()` gate; the plans/billing UI is hidden. Optional hardening (reviewed migration, not applied): `REVOKE DELETE, TRUNCATE ON public.subscription_plans FROM meptor_app` (no code path deletes plans). Making it read-only would break plan management.
+- **`identity_verification_keys`, `billing_webhook_events`:** `03-grants` revokes all app/auth access after the broad grant, and revokes `anon`/`authenticated` from every table. Still to confirm on production with `04-verify.sql` checks 20-22.
+- **Supabase Data API is not used by the app** (no `supabase-js`, no `/rest/v1`; storage uses the Storage HTTP API). Turning the Data API off for `public` removes the remaining exposure path for the no-RLS tables.
+- **`04-verify.sql` updated:** check 8 now expects 51 migrations and `max(created_at) = 1796400000017` (0050); check 5 covers all privileges; new checks 20-22 for the three no-RLS tables. New checks parse and run on a fully migrated local database.
 
-# Blocker resolution evidence (17 Dec 2026, second pass)
-
-Root causes confirmed (see `MEPTOR-STAGING-VERIFICATION-REPORT.md` §Final blocker resolution): backup secrets created 1 Dec 20:31 UTC and **never updated**; DB password on target project changed after the successful 1 Dec 20:53 run (password-auth failures 3–15 Dec), project unavailable via pooler from 16 Dec (EAUTHQUERY). Storage fixed locally (branding keys; 18/18 tests re-verified today), uncommitted. Latest artifacts: DB 1 Dec (expires **31 Dec 2026**), storage 14 Dec (expires 13 Jan 2027). Staging project still unreachable (owner-confirmed ref `cgswknpladbtlwzfyxby`; production `ctazrgfjmvgyyurvdcre`). No secret values accessed/printed; nothing deployed, committed, migrated, or restored. Status unchanged: **READY FOR STAGING**.
+**Daily use by 3-4 employees:** yes. Production is live on the latest commit with green CI and tested backups. Open items are owner verifications and Preview isolation, none of which stop daily work.

@@ -48,12 +48,13 @@ if (profile === "demo") {
   env.OPENROUTER_API_KEY = ""
 } else if (profile === "pg") {
   // Real PostgreSQL with the restricted roles, on the disposable database meptor_mis_test ONLY.
-  // URLs come from .env.test.local (git-ignored) and are never printed.
-  const tf = {}
+  // URLs may be passed explicitly for an isolated local cluster, otherwise read from .env.test.local.
+  const testDbKeys = ["TEST_DATABASE_URL", "TEST_DATABASE_APP_URL", "TEST_DATABASE_AUTH_URL", "TEST_DATABASE_WEBHOOK_URL"]
+  const tf = Object.fromEntries(testDbKeys.filter((k) => env[k]).map((k) => [k, env[k]]))
   if (fs.existsSync(".env.test.local")) {
     for (const line of fs.readFileSync(".env.test.local", "utf8").split(/\r?\n/)) {
       const m = line.match(/^\s*(TEST_DATABASE_URL|TEST_DATABASE_APP_URL|TEST_DATABASE_AUTH_URL|TEST_DATABASE_WEBHOOK_URL)\s*=\s*(.*?)\s*$/)
-      if (m) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
+      if (m && tf[m[1]] === undefined) tf[m[1]] = m[2].replace(/^["']|["']$/g, "")
     }
   }
   const want = { DATABASE_URL: ["TEST_DATABASE_APP_URL", "meptor_app"], AUTH_DATABASE_URL: ["TEST_DATABASE_AUTH_URL", "meptor_auth"], DATABASE_MIGRATION_URL: ["TEST_DATABASE_URL", "meptor_migrator"] }

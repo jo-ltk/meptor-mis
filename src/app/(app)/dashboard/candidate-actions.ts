@@ -128,7 +128,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
   return { id: lead.id }
   })
   if (!("id" in outcome)) return outcome
-  revalidatePath("/dashboard", "layout")
+  revalidatePath("/dashboard")
   revalidatePath("/dashboard/candidates")
   redirect(`/dashboard/candidates?scope=all&lead=${outcome.id}`)
 }

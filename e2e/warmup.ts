@@ -20,6 +20,20 @@ const WARM_ROUTES = [
   "/api/exports/bd-balances",
   "/api/imports/00000000-0000-4000-8000-000000000000/rejected",
   "/api/imports/00000000-0000-4000-8000-000000000000/file",
+  "/api/business-development/invoices/00000000-0000-4000-8000-000000000000/balance",
+  "/api/business-development/companies",
+  // Page routes compile on first hit in next dev; warm them unauthenticated (redirect/401) so CRUD flows don't pay cold-compile cost.
+  "/login",
+  "/setup",
+  "/dashboard/candidates/new",
+  "/dashboard/candidates?scope=all",
+  "/dashboard/leads/new?type=employer",
+  "/dashboard/employers?scope=all",
+  "/dashboard/leads/new?type=hr_service",
+  "/dashboard/hr-services?scope=all",
+  "/dashboard/imports",
+  "/dashboard/imports/history",
+  "/dashboard/admin/users",
 ]
 
 export default async function globalSetup() {

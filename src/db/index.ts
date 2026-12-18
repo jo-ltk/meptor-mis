@@ -120,7 +120,7 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
     // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
     // pooler and the next query on one waits until the platform timeout. Keep idle_timeout short but long enough
     // to reuse sockets across back-to-back requests within a warm instance.
-    idle_timeout: 20,
+    idle_timeout: process.env.VERCEL === "1" ? 20 : 60,
     max_lifetime: 120,
     connect_timeout: 15,
   })

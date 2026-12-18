@@ -76,16 +76,16 @@
   - `BACKUP_ENCRYPTION_PASSPHRASE` (≥ 24 chars, from password manager)  
   - `SUPABASE_SERVICE_ROLE_KEY`  
   - `SUPABASE_URL`  
-- [ ] Confirm last successful backup run (date and artifact checksum)  
-- [ ] Artifacts not expired (within 30-day retention; DB artifact from 1 Dec 2026 expires ~31 Dec 2026)  
-- [ ] Test restore procedure: decrypt → compare row counts — functional documented in `docs/BACKUP_RESTORE.md`  
+- [x] Confirm last successful backup run (date and artifact checksum) - run 50116147989, 17 Dec 2026 17:38 UTC, DB archive SHA-256 0c17799d...ced74  
+- [x] Artifacts not expired (17 Dec artifacts expire 16 Jan 2027)  
+- [x] Test restore procedure: decrypt, restore into a disposable database, compare row counts (0 mismatches, policies 192/192) - done by the workflow  
 
 ## I. Reliable storage backup
 
-- [ ] Confirm storage backup job runs nightly (GitHub Actions `supabase-backup.yml`)  
-- [] Verify backup includes `mis-imports` bucket files + branding logos  
-- [] Test manual backup dispatch and confirm green  
-- [] Verify restore test passes (decrypt round-trip checksum)  
+- [x] Confirm storage backup job runs nightly (GitHub Actions `supabase-backup.yml`; daily 20:17 UTC; manual run green)  
+- [x] Verify backup includes `mis-imports` bucket files + branding logos (68 files, manifest verified)  
+- [x] Test manual backup dispatch and confirm green (run 50116147989)  
+- [x] Verify restore test passes (decrypt round-trip checksum)  
 
 ## I. Recovery instructions
 

@@ -1,5 +1,6 @@
 "use server"
 
+import { BusinessRuleError } from "@/lib/business-development/rules"
 import { and, eq, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
@@ -26,7 +27,7 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
     const t = targetSchema.parse(input)
     const organisationId = requireCurrentOrgId()
     const settings = await getSettings(tx)
-    if (!settings.currencies.includes(t.currency)) throw new Error("Currency not enabled")
+    if (!settings.currencies.includes(t.currency)) throw new BusinessRuleError("Currency not enabled")
     const start = t.periodType === "month" ? monthStart(t.periodStart) : t.periodType === "quarter" ? quarterRange(t.periodStart, settings.fyStartMonth).from : fiscalYearStart(t.periodStart, settings.fyStartMonth)
     const values = { periodType: t.periodType, periodStart: start, incomeType: t.incomeType, currency: t.currency, targetAmount: t.targetAmount, notes: t.notes ?? null, updatedBy: user.id, isDemo: settings.dataMode === "demo", organisationId }
     await tx
@@ -60,24 +61,24 @@ const incomeRecordSchema=z.object({id:z.uuid().optional(),consultantId:z.string(
 export async function saveIncomeRecord(input:z.input<typeof incomeRecordSchema>){
   return runAction(async(tx)=>{
     const user=await requirePermission("imports:manage");const p=incomeRecordSchema.parse(input);const organisationId=requireCurrentOrgId();const db=tx;const settings=await getSettings(tx)
-    if(!settings.currencies.includes(p.currency))throw new Error("Choose a currency enabled in Settings.")
+    if(!settings.currencies.includes(p.currency))throw new BusinessRuleError("Choose a currency enabled in Settings.")
     const [dup]=await db.select({id:s.incomeEntries.id}).from(s.incomeEntries).where(and(eq(s.incomeEntries.externalId,p.externalId),p.id?ne(s.incomeEntries.id,p.id):undefined,eq(s.incomeEntries.organisationId,organisationId))).limit(1)
-    if(dup)throw new Error("This income record ID already exists.")
+    if(dup)throw new BusinessRuleError("This income record ID already exists.")
     const related=p.relatedExternalId?await db.select({id:s.leads.id}).from(s.leads).where(and(eq(s.leads.externalId,p.relatedExternalId),eq(s.leads.leadType,p.incomeType),eq(s.leads.organisationId,organisationId))).limit(1):[]
     // Consultants are real users and are assigned to HR-service income only; candidate and employer income stay separate.
     let consultantId:string|null=null
     if(p.consultantId){
-      if(p.incomeType!=="hr_service")throw new Error("A consultant can only be assigned to HR service income.")
+      if(p.incomeType!=="hr_service")throw new BusinessRuleError("A consultant can only be assigned to HR service income.")
       const [u]=await db.select({id:s.user.id}).from(s.user).where(eq(s.user.id,p.consultantId)).limit(1)
-      if(!u)throw new Error("Choose an existing user as the consultant.")
+      if(!u)throw new BusinessRuleError("Choose an existing user as the consultant.")
       consultantId=u.id
     }
     const values={externalId:p.externalId,incomeDate:p.incomeDate,incomeType:p.incomeType,status:p.status,amount:p.amount,currency:p.currency,invoiceDate:p.invoiceDate||null,relatedExternalId:p.relatedExternalId||null,relatedLeadId:related[0]?.id??null,notes:p.notes||null,consultantId}
     if(p.id){
-      const [old]=await db.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.id,p.id),eq(s.incomeEntries.organisationId,organisationId)));if(!old)throw new Error("Income record not found.")
+      const [old]=await db.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.id,p.id),eq(s.incomeEntries.organisationId,organisationId)));if(!old)throw new BusinessRuleError("Income record not found.")
       const received=await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId,p.id));const total=received.reduce((sum,x)=>sum+Number(x.amount),0)
-      if(p.amount+0.000001<total)throw new Error("The total amount cannot be less than payments already received.")
-      if(received.some(x=>x.currency!==p.currency))throw new Error("Currency cannot change after payments have been recorded.")
+      if(p.amount+0.000001<total)throw new BusinessRuleError("The total amount cannot be less than payments already received.")
+      if(received.some(x=>x.currency!==p.currency))throw new BusinessRuleError("Currency cannot change after payments have been recorded.")
       await db.update(s.incomeEntries).set({...values,updatedAt:new Date()}).where(and(eq(s.incomeEntries.id,p.id),eq(s.incomeEntries.organisationId,organisationId)))
       await audit({userId:user.id,userEmail:user.email,action:"income.update.manual",entity:"income_entry",entityId:p.id,details:{before:old,after:values}})
     }else{
@@ -109,16 +110,16 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
     const p = paymentSchema.parse(input)
     const organisationId = requireCurrentOrgId()
     const settings = await getSettings(tx)
-    if (p.paymentDate > today(settings.timeZone)) throw new Error("The payment date cannot be in the future. Collected income is counted on actual payment dates.")
+    if (p.paymentDate > today(settings.timeZone)) throw new BusinessRuleError("The payment date cannot be in the future. Collected income is counted on actual payment dates.")
     const [entry] = await tx.select().from(s.incomeEntries).where(and(eq(s.incomeEntries.id, p.incomeEntryId), eq(s.incomeEntries.organisationId, organisationId))).for("update")
-    if (!entry) throw new Error("Income record not found.")
-    if (p.paymentDate < entry.incomeDate) throw new Error(`The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`)
-    if (entry.status === "cancelled") throw new Error("This income record is cancelled. Change its status before recording a payment.")
+    if (!entry) throw new BusinessRuleError("Income record not found.")
+    if (p.paymentDate < entry.incomeDate) throw new BusinessRuleError(`The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`)
+    if (entry.status === "cancelled") throw new BusinessRuleError("This income record is cancelled. Change its status before recording a payment.")
     const received = await tx.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, entry.id))
     const receivedCents = received.reduce((a, x) => a + Math.round(Number(x.amount) * 100), 0)
     const cents = Math.round(p.amount * 100)
     const dueCents = Math.round(Number(entry.amount) * 100) - receivedCents
-    if (cents > dueCents) throw new Error(`This is more than the amount still due (${(Math.max(dueCents, 0) / 100).toFixed(2)} ${entry.currency}). Raise the record's total first if the amount really is higher.`)
+    if (cents > dueCents) throw new BusinessRuleError(`This is more than the amount still due (${(Math.max(dueCents, 0) / 100).toFixed(2)} ${entry.currency}). Raise the record's total first if the amount really is higher.`)
     const reference = p.reference?.trim() || null
     const status = receivedCents + cents >= Math.round(Number(entry.amount) * 100) ? "paid" : "partly_paid"
     await tx.insert(s.incomePayments).values({
@@ -155,7 +156,7 @@ export async function saveTargetReasons(input: z.input<typeof reasonSchema>) {
     const p = reasonSchema.parse(input)
     const organisationId = requireCurrentOrgId()
     const [old] = await tx.select().from(s.targets).where(and(eq(s.targets.id, p.id), eq(s.targets.organisationId, organisationId)))
-    if (!old) throw new Error("Target not found.")
+    if (!old) throw new BusinessRuleError("Target not found.")
     await tx.update(s.targets).set({ shortfallReason: p.shortfallReason || null, improvementSuggestion: p.improvementSuggestion || null, updatedBy: user.id, updatedAt: new Date() }).where(and(eq(s.targets.id, p.id), eq(s.targets.organisationId, organisationId)))
     await audit({ userId: user.id, userEmail: user.email, action: "target.reasons.save", entity: "target", entityId: p.id, details: { before: { reason: old.shortfallReason, suggestion: old.improvementSuggestion }, after: { reason: p.shortfallReason || null, suggestion: p.improvementSuggestion || null } } }, tx)
     revalidatePath("/dashboard/income")
@@ -182,11 +183,11 @@ export async function saveConsultantBudget(input: z.input<typeof consultantSchem
     const p = consultantSchema.parse(input)
     const organisationId = requireCurrentOrgId()
     const settings = await getSettings(tx)
-    if (!settings.currencies.includes(p.currency)) throw new Error("Currency not enabled")
+    if (!settings.currencies.includes(p.currency)) throw new BusinessRuleError("Currency not enabled")
     const [consultant] = await tx.select({ id: s.user.id, name: s.user.name }).from(s.user).where(eq(s.user.id, p.consultantId)).limit(1)
-    if (!consultant) throw new Error("Choose an existing user as the consultant.")
+    if (!consultant) throw new BusinessRuleError("Choose an existing user as the consultant.")
     const budget = p.budgetAmount === "" || p.budgetAmount === null || p.budgetAmount === undefined ? null : Number(p.budgetAmount)
-    if (budget === null && !p.feedback && !p.improvementSuggestions) throw new Error("Enter a budget, feedback or a suggestion.")
+    if (budget === null && !p.feedback && !p.improvementSuggestions) throw new BusinessRuleError("Enter a budget, feedback or a suggestion.")
     const values = { organisationId, consultantId: consultant.id, periodStart: monthStart(p.periodStart), currency: p.currency, budgetAmount: budget, feedback: p.feedback || null, improvementSuggestions: p.improvementSuggestions || null, updatedBy: user.id, isDemo: settings.dataMode === "demo" }
     await tx
       .insert(s.consultantBudgets)
