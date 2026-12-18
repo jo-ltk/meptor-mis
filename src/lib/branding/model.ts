@@ -151,7 +151,10 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
 
   const primaryChanged = changed("primary")
   // Dark: lighten until the primary reads on the dark page AND its (dark) button text reads on it; lightening helps both.
-  const primary = scheme === "dark" ? ensureContrast(ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), mix(DARK_BASE, c.primary, 0.07), 4.5), INK, 4.5) : c.primary
+  const primary =
+    scheme === "dark"
+      ? ensureContrast(ensureContrast(ensureContrast(c.primary, DARK_BG, 4.5), mix(DARK_BASE, c.primary, 0.07), 4.5), INK, 4.5)
+      : c.primary
   if (primaryChanged) {
     const hero = mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65)
     const strong = scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25)
@@ -165,7 +168,7 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
       "--sidebar-ring": primary,
       "--chart-1": primary,
       "--chart-2": scheme === "dark" ? mix(primary, DARK_BASE, 0.45) : mix(primary, WHITE, 0.55),
-      "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.30) : mix(primary, WHITE, 0.72),
+      "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.3) : mix(primary, WHITE, 0.72),
       "--chart-5": strong,
       // Dashboard hero band follows the brand: a deep shade of the primary, a light tint for its glow, and its secondary text
       // (dates, subtitles) a pale tint of the brand instead of the built-in teal-grey.
@@ -228,10 +231,19 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
     }
     if (changed("surface")) {
       const f = ensureContrast(fg, c.surface, 7)
-      Object.assign(root, { "--card": c.surface, "--popover": c.surface, "--input-background": c.surface, "--card-foreground": f, "--popover-foreground": f })
+      Object.assign(root, {
+        "--card": c.surface,
+        "--popover": c.surface,
+        "--input-background": c.surface,
+        "--card-foreground": f,
+        "--popover-foreground": f,
+      })
     }
     if (changed("secondary")) {
-      Object.assign(root, { "--secondary": c.secondary, "--secondary-foreground": ensureContrast(mix(primary, "#000000", 0.25), c.secondary, 4.5) })
+      Object.assign(root, {
+        "--secondary": c.secondary,
+        "--secondary-foreground": ensureContrast(mix(primary, "#000000", 0.25), c.secondary, 4.5),
+      })
     }
     if (changed("accent")) {
       Object.assign(root, {
@@ -250,7 +262,13 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
     const base = brandSidebar ? (scheme === "dark" ? mix(c.primary, "#000000", 0.55) : c.primary) : c.sidebar
     const on = readableOn(base)
     const tint = (t: number) => mix(base, on, t)
-    Object.assign(root, { "--sidebar": base, "--sidebar-foreground": on, "--sidebar-border": tint(0.2), "--sidebar-accent": tint(0.12), "--sidebar-accent-foreground": on })
+    Object.assign(root, {
+      "--sidebar": base,
+      "--sidebar-foreground": on,
+      "--sidebar-border": tint(0.2),
+      "--sidebar-accent": tint(0.12),
+      "--sidebar-accent-foreground": on,
+    })
     if (brandSidebar) Object.assign(root, { "--sidebar-primary": on, "--sidebar-primary-foreground": base, "--sidebar-ring": on })
     // Muted text, borders and inputs inside the sidebar follow the sidebar's own colour, not the page's.
     Object.assign(sidebar, { "--foreground": on, "--muted-foreground": ensureContrast(tint(0.35), base, 4.5), "--border": tint(0.2) })
@@ -262,17 +280,24 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
   return { root, sidebar }
 }
 
-const decl = (t: Record<string, string>) => Object.entries(t).map(([k, v]) => `${k}:${v}`).join(";")
+const decl = (t: Record<string, string>) =>
+  Object.entries(t)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(";")
 
 /** Stylesheet injected by the app shell. Values come only from validated HEX / enum fields, never free text. */
 export function brandingCss(input: BrandingInput): string {
   const out: string[] = []
-  for (const [scheme, sel] of [["light", ":root:not(.dark)"], ["dark", "html.dark"]] as const) {
+  for (const [scheme, sel] of [
+    ["light", ":root:not(.dark)"],
+    ["dark", "html.dark"],
+  ] as const) {
     const t = brandingTokens(input, scheme)
     if (Object.keys(t.root).length) out.push(`${sel}{${decl(t.root)}}`)
     if (Object.keys(t.sidebar).length) out.push(`${sel} [data-sidebar="sidebar"]{${decl(t.sidebar)}}`)
   }
-  if (input.sidebar.density === "compact") out.push(`[data-slot="sidebar-menu-button"]{padding-block:.3125rem}[data-slot="sidebar-group-label"]{height:1.75rem}`)
+  if (input.sidebar.density === "compact")
+    out.push(`[data-slot="sidebar-menu-button"]{padding-block:.3125rem}[data-slot="sidebar-group-label"]{height:1.75rem}`)
   if (input.dashboard.density === "compact") out.push(`[data-slot="card"]:not([data-size="sm"]){--card-spacing:.75rem;gap:.5rem}`)
   return out.join("\n")
 }
@@ -281,8 +306,11 @@ export function brandingCss(input: BrandingInput): string {
 export function contrastWarnings(input: BrandingInput): string[] {
   const w: string[] = []
   const c = input.colours
-  if (contrast(c.primary, c.background) < 3) w.push("Primary is very close to the background colour: links and outlines may be hard to see.")
-  if (contrast(c.primary, c.surface) < 3) w.push("Primary is very close to the card colour: links and outlines may be hard to see on cards.")
-  if (contrast(c.accent, c.background) < 1.05 && c.accent !== DEFAULT_COLOURS.accent) w.push("Accent barely differs from the background, so highlights will be hard to notice.")
+  if (contrast(c.primary, c.background) < 3)
+    w.push("Primary is very close to the background colour: links and outlines may be hard to see.")
+  if (contrast(c.primary, c.surface) < 3)
+    w.push("Primary is very close to the card colour: links and outlines may be hard to see on cards.")
+  if (contrast(c.accent, c.background) < 1.05 && c.accent !== DEFAULT_COLOURS.accent)
+    w.push("Accent barely differs from the background, so highlights will be hard to notice.")
   return w
 }

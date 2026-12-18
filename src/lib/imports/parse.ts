@@ -33,14 +33,28 @@ export class FileRejectedError extends Error {
 /** Browser-declared types accepted per extension (browsers report CSV inconsistently; empty means "unknown"). */
 const ALLOWED_MIME: Record<"xlsx" | "csv", string[]> = {
   xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream", "application/zip", ""],
-  csv: ["text/csv", "text/plain", "application/csv", "text/comma-separated-values", "application/vnd.ms-excel", "application/octet-stream", ""],
+  csv: [
+    "text/csv",
+    "text/plain",
+    "application/csv",
+    "text/comma-separated-values",
+    "application/vnd.ms-excel",
+    "application/octet-stream",
+    "",
+  ],
 }
 export const CANONICAL_MIME = { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", csv: "text/csv" } as const
 
 /** Rejects a declared MIME type that does not belong to the extension (e.g. an .exe or image renamed to .csv). */
 export function checkDeclaredMime(ext: "xlsx" | "csv", contentType: string | undefined) {
-  const type = String(contentType ?? "").split(";")[0].trim().toLowerCase()
-  if (!ALLOWED_MIME[ext].includes(type)) throw new FileRejectedError(`This file's type (${type.slice(0, 80)}) does not match a .${ext} file. Please export the file again as .xlsx or CSV.`)
+  const type = String(contentType ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase()
+  if (!ALLOWED_MIME[ext].includes(type))
+    throw new FileRejectedError(
+      `This file's type (${type.slice(0, 80)}) does not match a .${ext} file. Please export the file again as .xlsx or CSV.`,
+    )
 }
 
 /**
@@ -55,7 +69,8 @@ export const XLSX_MAX_UNPACKED_BYTES = 200 * 1024 * 1024
  * malformed archive, ZIP64 entries (a spreadsheet never needs them) or a total above XLSX_MAX_UNPACKED_BYTES.
  */
 export function checkXlsxUnpackedSize(buf: Uint8Array, max = XLSX_MAX_UNPACKED_BYTES): number {
-  const damaged = () => new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
+  const damaged = () =>
+    new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
   // End of central directory record: signature 0x06054b50, within the last 22 + 65,535 bytes (comment).
   let eocd = -1
@@ -76,7 +91,10 @@ export function checkXlsxUnpackedSize(buf: Uint8Array, max = XLSX_MAX_UNPACKED_B
     const unpacked = view.getUint32(pos + 24, true)
     if (unpacked === 0xffffffff) throw damaged()
     total += unpacked
-    if (total > max) throw new FileRejectedError(`This Excel file unpacks to more than ${Math.round(max / 1048576)} MB, which is too large to read safely. Please split it into smaller files or save it as CSV.`)
+    if (total > max)
+      throw new FileRejectedError(
+        `This Excel file unpacks to more than ${Math.round(max / 1048576)} MB, which is too large to read safely. Please split it into smaller files or save it as CSV.`,
+      )
     pos += 46 + view.getUint16(pos + 28, true) + view.getUint16(pos + 30, true) + view.getUint16(pos + 32, true)
   }
   return total
@@ -85,17 +103,24 @@ export function checkXlsxUnpackedSize(buf: Uint8Array, max = XLSX_MAX_UNPACKED_B
 export function detectKind(filename: string, buf: Uint8Array): FileKind {
   const lower = filename.toLowerCase()
   if (lower.endsWith(".xlsx")) {
-    if (!(buf[0] === 0x50 && buf[1] === 0x4b)) throw new FileRejectedError("This file is named .xlsx but is not a valid Excel workbook. Please export it again from Excel or your CRM.")
+    if (!(buf[0] === 0x50 && buf[1] === 0x4b))
+      throw new FileRejectedError(
+        "This file is named .xlsx but is not a valid Excel workbook. Please export it again from Excel or your CRM.",
+      )
     return "xlsx"
   }
   if (lower.endsWith(".csv") || lower.endsWith(".txt")) {
-    if (buf[0] === 0x50 && buf[1] === 0x4b) throw new FileRejectedError("This file looks like an Excel workbook. Please rename it to .xlsx or save it as CSV.")
+    if (buf[0] === 0x50 && buf[1] === 0x4b)
+      throw new FileRejectedError("This file looks like an Excel workbook. Please rename it to .xlsx or save it as CSV.")
     // Text files never contain NUL bytes; executables, images and other binaries renamed to .csv do.
-    if (buf.subarray(0, 8192).includes(0)) throw new FileRejectedError("This file is not a plain-text CSV file. In Excel choose File → Save As → CSV UTF-8.")
+    if (buf.subarray(0, 8192).includes(0))
+      throw new FileRejectedError("This file is not a plain-text CSV file. In Excel choose File → Save As → CSV UTF-8.")
     return "csv"
   }
   if (/\.(xls|xlsm|xlsb|xltm)$/.test(lower)) {
-    throw new FileRejectedError("Old Excel (.xls) and macro-enabled files (.xlsm) are not accepted. In Excel choose File → Save As → Excel Workbook (.xlsx) or CSV.")
+    throw new FileRejectedError(
+      "Old Excel (.xls) and macro-enabled files (.xlsm) are not accepted. In Excel choose File → Save As → Excel Workbook (.xlsx) or CSV.",
+    )
   }
   throw new FileRejectedError("Only Excel (.xlsx) and CSV (.csv) files can be uploaded.")
 }
@@ -107,7 +132,11 @@ export function cellToPlain(v: ExcelJS.CellValue): unknown {
   if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return typeof v === "string" ? v.trim() : v
   if (typeof v === "object") {
     const o = v as unknown as Record<string, unknown>
-    if ("richText" in o && Array.isArray(o.richText)) return (o.richText as { text: string }[]).map((r) => r.text).join("").trim()
+    if ("richText" in o && Array.isArray(o.richText))
+      return (o.richText as { text: string }[])
+        .map((r) => r.text)
+        .join("")
+        .trim()
     if ("formula" in o || "sharedFormula" in o) {
       const r = o.result as ExcelJS.CellValue | undefined
       if (r && typeof r === "object" && "error" in (r as object)) return null
@@ -199,7 +228,8 @@ export function parseCsv(buf: Uint8Array, maxRows = 20000): ParsedSheet[] {
   const text = decodeText(buf)
   // Keep empty lines so row numbers match the line numbers the user sees in Excel / a text editor.
   const res = Papa.parse<string[]>(text, { skipEmptyLines: false, dynamicTyping: false })
-  if (res.errors.length && !res.data.length) throw new FileRejectedError("We could not read this CSV file. Please check that it is a comma-separated file.")
+  if (res.errors.length && !res.data.length)
+    throw new FileRejectedError("We could not read this CSV file. Please check that it is a comma-separated file.")
   const matrix = res.data.map((cells, i) => ({ rowNumber: i + 1, cells: cells.map((c) => (typeof c === "string" ? c.trim() : c)) }))
   return [sheetFromMatrix("CSV", matrix, maxRows)]
 }

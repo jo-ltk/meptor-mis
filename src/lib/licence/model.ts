@@ -30,9 +30,27 @@ export type EditionDefinition = { id: Edition; name: string; description: string
 
 /** Edition boundaries follow what the product already separates: the three modules, personal dashboards and team size. */
 export const EDITION_DEFINITIONS: Record<Edition, EditionDefinition> = {
-  starter: { id: "starter", name: "Starter", description: "Recruitment and HR Services for a small team.", features: ["recruitment", "hr-services"], maxUsers: 5 },
-  professional: { id: "professional", name: "Professional", description: "Adds Business Development and dashboard customisation.", features: ["recruitment", "hr-services", "business-development", "dashboard-customization"], maxUsers: 25 },
-  enterprise: { id: "enterprise", name: "Enterprise", description: "Everything, with no user limit.", features: [...FEATURES], maxUsers: null },
+  starter: {
+    id: "starter",
+    name: "Starter",
+    description: "Recruitment and HR Services for a small team.",
+    features: ["recruitment", "hr-services"],
+    maxUsers: 5,
+  },
+  professional: {
+    id: "professional",
+    name: "Professional",
+    description: "Adds Business Development and dashboard customisation.",
+    features: ["recruitment", "hr-services", "business-development", "dashboard-customization"],
+    maxUsers: 25,
+  },
+  enterprise: {
+    id: "enterprise",
+    name: "Enterprise",
+    description: "Everything, with no user limit.",
+    features: [...FEATURES],
+    maxUsers: null,
+  },
 }
 
 /* ---------------------------------- status ---------------------------------- */
@@ -72,7 +90,11 @@ export function canTransition(from: LicenceStatus, to: LicenceStatus, actor: Tra
   if (!TRANSITIONS[from].includes(to)) return false
   // An organisation administrator may only activate (a verified token) a pending, expired or deactivated licence, or deactivate its own active one.
   // Suspension, revocation and reinstatement are the product administrator's: a suspended or revoked licence cannot be bypassed by pasting another token.
-  if (actor === "organisation") return (to === "active" && (from === "pending" || from === "expired" || from === "deactivated")) || (to === "deactivated" && from === "active")
+  if (actor === "organisation")
+    return (
+      (to === "active" && (from === "pending" || from === "expired" || from === "deactivated")) ||
+      (to === "deactivated" && from === "active")
+    )
   return true
 }
 
@@ -96,7 +118,17 @@ export function isWritable(status: LicenceStatus | "none"): boolean {
 }
 
 /** Permissions that change business data: refused while the licence is not active (reads and exports are unaffected). */
-export const LICENCE_WRITE_PERMISSIONS = ["imports:manage", "targets:manage", "mappings:manage", "bd:manage", "bd:assigned:write", "bd:finance", "bd:reopen", "bd:settings", "records:archive"] as const
+export const LICENCE_WRITE_PERMISSIONS = [
+  "imports:manage",
+  "targets:manage",
+  "mappings:manage",
+  "bd:manage",
+  "bd:assigned:write",
+  "bd:finance",
+  "bd:reopen",
+  "bd:settings",
+  "records:archive",
+] as const
 
 /* ---------------------------------- records ---------------------------------- */
 
@@ -112,7 +144,10 @@ export const licenceTermsSchema = z
     expiresAt: z.date().nullable(),
   })
   .strict()
-  .refine((t) => !t.features || new Set(t.features).size === t.features.length, { message: "A feature is listed twice.", path: ["features"] })
+  .refine((t) => !t.features || new Set(t.features).size === t.features.length, {
+    message: "A feature is listed twice.",
+    path: ["features"],
+  })
 export type LicenceTerms = z.infer<typeof licenceTermsSchema>
 
 export type LicenceEntitlements = { features: readonly Feature[]; maxUsers: number | null }

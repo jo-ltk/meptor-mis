@@ -59,10 +59,7 @@ export async function getOrganisationEntitlements(organisationId?: string): Prom
     }
   }
 
-  const rows = await getDb()
-    .select()
-    .from(organisationEntitlements)
-    .where(eq(organisationEntitlements.organisationId, orgId))
+  const rows = await getDb().select().from(organisationEntitlements).where(eq(organisationEntitlements.organisationId, orgId))
 
   const entitlements: OrganisationEntitlements = {}
   for (const row of rows) {
@@ -118,11 +115,7 @@ export async function isFeatureEnabled(feature: string, organisationId?: string)
  * Check if a usage limit is within bounds.
  * Throws if the limit is exceeded.
  */
-export async function checkUsageLimit(
-  feature: string,
-  currentUsage: number,
-  organisationId?: string
-): Promise<void> {
+export async function checkUsageLimit(feature: string, currentUsage: number, organisationId?: string): Promise<void> {
   const orgId = organisationId || (await getCurrentOrgId())
 
   if (!orgId) {
@@ -151,9 +144,7 @@ export async function checkUsageLimit(
   }
 
   if (currentUsage >= row[0].limitValue) {
-    throw new Error(
-      `Usage limit exceeded for ${feature} (${currentUsage}/${row[0].limitValue}). Please upgrade your plan.`
-    )
+    throw new Error(`Usage limit exceeded for ${feature} (${currentUsage}/${row[0].limitValue}). Please upgrade your plan.`)
   }
 }
 

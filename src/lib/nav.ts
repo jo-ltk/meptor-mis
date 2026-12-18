@@ -26,6 +26,7 @@ export const NAV: NavGroup[] = [
     items: [
       { title: "Candidate leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
       { title: "Employer leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Vacancies", href: "/dashboard/vacancies", icon: "briefcase-business", permission: "reports:view" },
       // Follow-ups lists recruitment leads, so it sits here. Its permission and route gating (BD part "bd-follow-ups") are unchanged.
       { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
     ],
@@ -68,7 +69,13 @@ export const NAV: NavGroup[] = [
   {
     label: "Administration",
     items: [
-      { title: "Organisation", href: "/dashboard/admin/organisation", icon: "building-2", permission: "reports:view", organisationPermission: "org:view" },
+      {
+        title: "Organisation",
+        href: "/dashboard/admin/organisation",
+        icon: "building-2",
+        permission: "reports:view",
+        organisationPermission: "org:view",
+      },
       { title: "User management", href: "/dashboard/admin/users", icon: "shield", permission: "users:manage" },
       { title: "Settings", href: "/dashboard/admin/settings", icon: "settings", permission: "settings:manage" },
       { title: "Branding", href: "/dashboard/admin/settings/branding", icon: "palette", permission: "settings:manage" },
@@ -101,6 +108,7 @@ export const RECRUITMENT_NAV: NavGroup[] = [
     items: [
       { title: "Candidate Leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
       { title: "Employer Leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Vacancies", href: "/dashboard/vacancies", icon: "briefcase-business", permission: "reports:view" },
       { title: "Other HR Services", href: "/dashboard/hr-services", icon: "handshake", permission: "reports:view" },
     ],
   },
@@ -145,10 +153,17 @@ export function moduleAvailable(path: string, enabled: EnabledModules, disabledP
  * `navFor` with the organisation's disabled modules and this environment's unavailable features (`unavailableNavHrefs()` in
  * src/lib/feature-availability.ts) removed; empty groups dropped. Same array as before when no filter is given.
  */
-export function navFor(profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = [], unavailable: readonly string[] = []): NavGroup[] {
+export function navFor(
+  profile: ClientProfile = "full",
+  enabled?: EnabledModules,
+  disabledParts: readonly PartId[] = [],
+  unavailable: readonly string[] = [],
+): NavGroup[] {
   const base = profile === "recruitment" ? RECRUITMENT_NAV : NAV
   if (!enabled && unavailable.length === 0) return base
-  return base.map((g) => ({ ...g, items: g.items.filter((i) => !unavailable.includes(i.href) && moduleAvailable(i.href, enabled, disabledParts)) })).filter((g) => g.items.length > 0)
+  return base
+    .map((g) => ({ ...g, items: g.items.filter((i) => !unavailable.includes(i.href) && moduleAvailable(i.href, enabled, disabledParts)) }))
+    .filter((g) => g.items.length > 0)
 }
 
 export type NavModule = ModuleId
@@ -158,7 +173,9 @@ export const MODULE_LABEL = Object.fromEntries(MODULE_IDS.map((id) => [id, MODUL
 
 /** Titles of the navigation entries that belong to a module (for the module settings page). */
 export function navTitlesForModule(id: ModuleId): string[] {
-  return NAV.flatMap((g) => g.items).filter((i) => moduleForPath(i.href) === id).map((i) => i.title)
+  return NAV.flatMap((g) => g.items)
+    .filter((i) => moduleForPath(i.href) === id)
+    .map((i) => i.title)
 }
 
 export type NavAction = NavItem & { module: NavModule; hint: string }
@@ -168,24 +185,119 @@ export type NavAction = NavItem & { module: NavModule; hint: string }
  * matches what the target page or form requires on the server.
  */
 export const NAV_ACTIONS: NavAction[] = [
-  { module: "recruitment", title: "Candidate lead", hint: "Add one candidate by hand", href: "/dashboard/candidates/new", icon: "user-plus", permission: "imports:manage" },
-  { module: "recruitment", title: "Employer lead", hint: "A company that wants to hire", href: "/dashboard/leads/new?type=employer", icon: "briefcase-business", permission: "imports:manage" },
-  { module: "hr-services", title: "HR service enquiry", hint: "Payroll, compliance and other HR work", href: "/dashboard/leads/new?type=hr_service", icon: "handshake", permission: "imports:manage" },
-  { module: "recruitment", title: "Upload Excel / CSV", hint: "Import a weekly lead sheet", href: "/dashboard/imports", icon: "file-spreadsheet", permission: "imports:manage" },
-  { module: "business-development", title: "Company", hint: "Start a new client record", href: "/dashboard/companies#add-company", icon: "building-2", permission: "bd:manage" },
-  { module: "business-development", title: "Enquiry", hint: "Open the company, then create the enquiry", href: "/dashboard/companies", icon: "message-square-text", permission: "bd:manage" },
-  { module: "business-development", title: "Payment received", hint: "Record money against invoices", href: "/dashboard/payments/new", icon: "banknote", permission: "bd:finance" },
+  {
+    module: "recruitment",
+    title: "Candidate lead",
+    hint: "Add one candidate by hand",
+    href: "/dashboard/candidates/new",
+    icon: "user-plus",
+    permission: "imports:manage",
+  },
+  {
+    module: "recruitment",
+    title: "Employer lead",
+    hint: "A company that wants to hire",
+    href: "/dashboard/leads/new?type=employer",
+    icon: "briefcase-business",
+    permission: "imports:manage",
+  },
+  {
+    module: "hr-services",
+    title: "HR service enquiry",
+    hint: "Payroll, compliance and other HR work",
+    href: "/dashboard/leads/new?type=hr_service",
+    icon: "handshake",
+    permission: "imports:manage",
+  },
+  {
+    module: "recruitment",
+    title: "Upload Excel / CSV",
+    hint: "Import a weekly lead sheet",
+    href: "/dashboard/imports",
+    icon: "file-spreadsheet",
+    permission: "imports:manage",
+  },
+  {
+    module: "business-development",
+    title: "Company",
+    hint: "Start a new client record",
+    href: "/dashboard/companies#add-company",
+    icon: "building-2",
+    permission: "bd:manage",
+  },
+  {
+    module: "business-development",
+    title: "Enquiry",
+    hint: "Open the company, then create the enquiry",
+    href: "/dashboard/companies",
+    icon: "message-square-text",
+    permission: "bd:manage",
+  },
+  {
+    module: "business-development",
+    title: "Payment received",
+    hint: "Record money against invoices",
+    href: "/dashboard/payments/new",
+    icon: "banknote",
+    permission: "bd:finance",
+  },
 ]
 
-export type SearchTarget = { id: string; module: NavModule; title: string; icon: string; permission: Permission; path: string; params?: Record<string, string> }
+export type SearchTarget = {
+  id: string
+  module: NavModule
+  title: string
+  icon: string
+  permission: Permission
+  path: string
+  params?: Record<string, string>
+}
 
 /** Where the navbar search sends a query: list pages that already filter by `?q=`. */
 export const SEARCH_TARGETS: SearchTarget[] = [
-  { id: "candidates", module: "recruitment", title: "Candidate leads", icon: "users", permission: "reports:view", path: "/dashboard/candidates", params: { scope: "all" } },
-  { id: "employers", module: "recruitment", title: "Employer leads", icon: "briefcase-business", permission: "reports:view", path: "/dashboard/employers", params: { scope: "all" } },
-  { id: "hr-services", module: "hr-services", title: "HR service leads", icon: "handshake", permission: "reports:view", path: "/dashboard/hr-services", params: { scope: "all" } },
-  { id: "companies", module: "business-development", title: "Companies", icon: "building-2", permission: "bd:view", path: "/dashboard/companies" },
-  { id: "enquiries", module: "business-development", title: "Enquiries", icon: "message-square-text", permission: "bd:view", path: "/dashboard/enquiries" },
+  {
+    id: "candidates",
+    module: "recruitment",
+    title: "Candidate leads",
+    icon: "users",
+    permission: "reports:view",
+    path: "/dashboard/candidates",
+    params: { scope: "all" },
+  },
+  {
+    id: "employers",
+    module: "recruitment",
+    title: "Employer leads",
+    icon: "briefcase-business",
+    permission: "reports:view",
+    path: "/dashboard/employers",
+    params: { scope: "all" },
+  },
+  {
+    id: "hr-services",
+    module: "hr-services",
+    title: "HR service leads",
+    icon: "handshake",
+    permission: "reports:view",
+    path: "/dashboard/hr-services",
+    params: { scope: "all" },
+  },
+  {
+    id: "companies",
+    module: "business-development",
+    title: "Companies",
+    icon: "building-2",
+    permission: "bd:view",
+    path: "/dashboard/companies",
+  },
+  {
+    id: "enquiries",
+    module: "business-development",
+    title: "Enquiries",
+    icon: "message-square-text",
+    permission: "bd:view",
+    path: "/dashboard/enquiries",
+  },
 ]
 
 export function searchHref(target: SearchTarget, query: string): string {
@@ -198,26 +310,58 @@ export function navItemVisible(item: Pick<NavItem, "permission" | "hideFor">, ro
 
 const inProfile = (profile: ClientProfile, module: NavModule) => profile !== "recruitment" || module !== "business-development"
 
-export function actionsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): NavAction[] {
-  return NAV_ACTIONS.filter((a) => navItemVisible(a, role) && inProfile(profile, a.module) && (!enabled || (enabled.includes(a.module) && moduleAvailable(a.href, enabled, disabledParts))))
+export function actionsForRole(
+  role: Role,
+  profile: ClientProfile = "full",
+  enabled?: EnabledModules,
+  disabledParts: readonly PartId[] = [],
+): NavAction[] {
+  return NAV_ACTIONS.filter(
+    (a) =>
+      navItemVisible(a, role) &&
+      inProfile(profile, a.module) &&
+      (!enabled || (enabled.includes(a.module) && moduleAvailable(a.href, enabled, disabledParts))),
+  )
 }
 
-export function searchTargetsForRole(role: Role, profile: ClientProfile = "full", enabled?: EnabledModules, disabledParts: readonly PartId[] = []): SearchTarget[] {
-  return SEARCH_TARGETS.filter((t) => navItemVisible(t, role) && inProfile(profile, t.module) && (!enabled || (enabled.includes(t.module) && moduleAvailable(t.path, enabled, disabledParts))))
+export function searchTargetsForRole(
+  role: Role,
+  profile: ClientProfile = "full",
+  enabled?: EnabledModules,
+  disabledParts: readonly PartId[] = [],
+): SearchTarget[] {
+  return SEARCH_TARGETS.filter(
+    (t) =>
+      navItemVisible(t, role) &&
+      inProfile(profile, t.module) &&
+      (!enabled || (enabled.includes(t.module) && moduleAvailable(t.path, enabled, disabledParts))),
+  )
 }
 
-const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = { "Business Development": "business-development", "HR Services": "hr-services", Administration: "admin" }
+const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = {
+  "Business Development": "business-development",
+  "HR Services": "hr-services",
+  Administration: "admin",
+}
 
 /** Breadcrumb for the navbar: which module the page belongs to, the section, and whether this is a page inside it. */
-export function locationForPath(pathname: string): { module: NavModule | "admin" | "account"; section: string; sectionHref: string; nested: boolean } | null {
-  if (pathname.startsWith("/dashboard/account")) return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
+export function locationForPath(
+  pathname: string,
+): { module: NavModule | "admin" | "account"; section: string; sectionHref: string; nested: boolean } | null {
+  if (pathname.startsWith("/dashboard/account"))
+    return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
   let best: { group: string; item: NavItem } | null = null
   for (const g of NAV)
     for (const i of g.items)
       if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   if (!best) return null
-  return { module: MODULE_OF_GROUP[best.group] ?? "recruitment", section: best.item.title, sectionHref: best.item.href, nested: pathname !== best.item.href }
+  return {
+    module: MODULE_OF_GROUP[best.group] ?? "recruitment",
+    section: best.item.title,
+    sectionHref: best.item.href,
+    nested: pathname !== best.item.href,
+  }
 }
 
 export function titleForPath(pathname: string): { group?: string; title: string } {

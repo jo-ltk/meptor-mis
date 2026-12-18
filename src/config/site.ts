@@ -39,11 +39,11 @@ export const siteConfig = {
   googleSignIn: process.env.NEXT_PUBLIC_GOOGLE_SIGNIN === "true",
 
   copyrightYear: 2026,
-} as const;
+} as const
 
 /** The self-serve sign-up page. With the lead forms off it is /get-started itself; with them on it stays at /start-demo. */
-export const signUpPath = siteConfig.leadForms ? siteConfig.routes.startDemo : siteConfig.routes.getStarted;
+export const signUpPath = siteConfig.leadForms ? siteConfig.routes.startDemo : siteConfig.routes.getStarted
 /** Where "Get Started" buttons lead. */
-export const getStartedHref = siteConfig.leadForms ? siteConfig.routes.getStarted : signUpPath;
+export const getStartedHref = siteConfig.leadForms ? siteConfig.routes.getStarted : signUpPath
 
-export const formatInr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+export const formatInr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN")

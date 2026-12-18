@@ -12,7 +12,8 @@ const DAY_MS = 86_400_000
 const utc = (d: ISODate) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)))
 
 function daysInMonth(monthStart: ISODate) {
-  const y = Number(monthStart.slice(0, 4)), m = Number(monthStart.slice(5, 7))
+  const y = Number(monthStart.slice(0, 4)),
+    m = Number(monthStart.slice(5, 7))
   return new Date(Date.UTC(y, m, 0)).getUTCDate()
 }
 
@@ -20,7 +21,8 @@ function daysInMonth(monthStart: ISODate) {
 export function overlapDays(monthStart: ISODate, r: Range) {
   const start = utc(monthStart)
   const end = start + (daysInMonth(monthStart) - 1) * DAY_MS
-  const from = Math.max(start, utc(r.from)), to = Math.min(end, utc(r.to))
+  const from = Math.max(start, utc(r.from)),
+    to = Math.min(end, utc(r.to))
   return to < from ? 0 : Math.round((to - from) / DAY_MS) + 1
 }
 

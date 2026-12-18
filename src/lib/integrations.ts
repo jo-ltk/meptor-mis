@@ -10,14 +10,7 @@ import { getDb } from "@/db"
 import { organisationIntegrations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 
-export const INTEGRATION_PROVIDERS = [
-  "resend",
-  "openrouter",
-  "storage",
-  "google_ads",
-  "meta_ads",
-  "webhook",
-] as const
+export const INTEGRATION_PROVIDERS = ["resend", "openrouter", "storage", "google_ads", "meta_ads", "webhook"] as const
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number]
 
 export function isIntegrationProvider(v: unknown): v is IntegrationProvider {
@@ -120,9 +113,7 @@ export type SafeIntegrationView = {
   updatedAt: Date
 }
 
-export async function listOrganisationIntegrations(
-  organisationId: string,
-): Promise<SafeIntegrationView[]> {
+export async function listOrganisationIntegrations(organisationId: string): Promise<SafeIntegrationView[]> {
   const rows = await getDb()
     .select({
       id: organisationIntegrations.id,
@@ -171,21 +162,12 @@ export async function upsertOrganisationIntegration(input: {
   const [existing] = await db
     .select()
     .from(organisationIntegrations)
-    .where(
-      and(
-        eq(organisationIntegrations.organisationId, input.organisationId),
-        eq(organisationIntegrations.provider, input.provider),
-      ),
-    )
+    .where(and(eq(organisationIntegrations.organisationId, input.organisationId), eq(organisationIntegrations.provider, input.provider)))
     .limit(1)
 
   const trimmedSecret = input.secret?.trim()
-  const encryptedSecret = trimmedSecret
-    ? encryptSecret(trimmedSecret)
-    : (existing?.encryptedSecret ?? null)
-  const secretHint = trimmedSecret
-    ? maskSecret(trimmedSecret)
-    : (existing?.secretHint ?? null)
+  const encryptedSecret = trimmedSecret ? encryptSecret(trimmedSecret) : (existing?.encryptedSecret ?? null)
+  const secretHint = trimmedSecret ? maskSecret(trimmedSecret) : (existing?.secretHint ?? null)
   const configJson = input.config ? JSON.stringify(input.config) : (existing?.configJson ?? null)
   const status = input.status ?? existing?.status ?? "configured"
 
@@ -249,12 +231,7 @@ export async function deleteOrganisationIntegration(input: {
 }): Promise<boolean> {
   const [deleted] = await getDb()
     .delete(organisationIntegrations)
-    .where(
-      and(
-        eq(organisationIntegrations.organisationId, input.organisationId),
-        eq(organisationIntegrations.provider, input.provider),
-      ),
-    )
+    .where(and(eq(organisationIntegrations.organisationId, input.organisationId), eq(organisationIntegrations.provider, input.provider)))
     .returning({ id: organisationIntegrations.id })
 
   if (!deleted) return false

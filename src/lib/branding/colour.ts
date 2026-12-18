@@ -12,8 +12,12 @@ export function isHex(value: string): boolean {
 export function normaliseHex(value: string): string | null {
   const m = HEX.exec(value.trim())
   if (!m) return null
-  let h = m[1].toLowerCase()
-  if (h.length === 3) h = h.split("").map((c) => c + c).join("")
+  let h = (m[1] ?? "").toLowerCase()
+  if (h.length === 3)
+    h = h
+      .split("")
+      .map((c) => c + c)
+      .join("")
   return `#${h}`
 }
 
@@ -23,7 +27,10 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 export function rgbToHex([r, g, b]: Rgb): string {
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")
+  const c = (v: number) =>
+    Math.max(0, Math.min(255, Math.round(v)))
+      .toString(16)
+      .padStart(2, "0")
   return `#${c(r)}${c(g)}${c(b)}`
 }
 

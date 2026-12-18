@@ -1,9 +1,20 @@
 /** A validation/business-rule failure whose message is safe and meant for the user. */
 export class BusinessRuleError extends Error {
-  constructor(message: string) { super(message); this.name = "BusinessRuleError" }
+  constructor(message: string) {
+    super(message)
+    this.name = "BusinessRuleError"
+  }
 }
 
-export const ENQUIRY_STATUSES = ["New", "Follow-up Required", "Interested", "Quoted", "Work Confirmed", "Not Interested", "Closed - No Response"] as const
+export const ENQUIRY_STATUSES = [
+  "New",
+  "Follow-up Required",
+  "Interested",
+  "Quoted",
+  "Work Confirmed",
+  "Not Interested",
+  "Closed - No Response",
+] as const
 export const FOLLOW_UP_OUTCOMES = ["No Response", "Connected", "Callback Requested", "Interested", "Not Interested", "Other"] as const
 export const QUOTATION_STATUSES = ["Draft", "Sent", "Accepted", "Rejected", "Expired"] as const
 export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Completed", "Cancelled"] as const
@@ -11,7 +22,8 @@ export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Complete
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
 
 export function validateFollowUp(outcome: FollowUpOutcome, nextAction: string | null | undefined, currentStatus: string) {
-  if (currentStatus === "Closed - No Response" || currentStatus === "Not Interested") throw new BusinessRuleError("Reopen this enquiry before adding a follow-up.")
+  if (currentStatus === "Closed - No Response" || currentStatus === "Not Interested")
+    throw new BusinessRuleError("Reopen this enquiry before adding a follow-up.")
   if (outcome === "Callback Requested" && !nextAction?.trim()) throw new BusinessRuleError("A callback requires a next action.")
 }
 
@@ -35,7 +47,8 @@ export function parseMinorAmount(value: string) {
 /** Integer division rounding half away from zero (exact, BigInt). */
 function divRound(n: bigint, d: bigint) {
   const neg = n < BigInt(0) !== d < BigInt(0)
-  const a = n < BigInt(0) ? -n : n, b = d < BigInt(0) ? -d : d
+  const a = n < BigInt(0) ? -n : n,
+    b = d < BigInt(0) ? -d : d
   const q = (a * BigInt(2) + b) / (b * BigInt(2))
   return neg ? -q : q
 }
@@ -46,7 +59,8 @@ export function parseQuantity(value: string) {
   if (!/^\d+(?:\.\d{1,3})?$/.test(normalized)) throw new BusinessRuleError("Enter a positive quantity with up to three decimal places.")
   const [whole, fraction = ""] = normalized.split(".")
   const milli = Number(whole) * 1000 + Number(fraction.padEnd(3, "0"))
-  if (!Number.isSafeInteger(milli) || milli <= 0 || milli > 1_000_000_000) throw new BusinessRuleError("Quantity is outside the supported range.")
+  if (!Number.isSafeInteger(milli) || milli <= 0 || milli > 1_000_000_000)
+    throw new BusinessRuleError("Quantity is outside the supported range.")
   return milli
 }
 
@@ -72,7 +86,13 @@ export function parseNonNegativeMinorAmount(value: string) {
   return minor
 }
 
-export type QuoteLineInput = { description: string; quantityMilli: number; unitPriceMinor: number; discountMinor: number; taxRateBp: number }
+export type QuoteLineInput = {
+  description: string
+  quantityMilli: number
+  unitPriceMinor: number
+  discountMinor: number
+  taxRateBp: number
+}
 export type QuoteLine = QuoteLineInput & { grossMinor: number; netMinor: number; taxMinor: number; totalMinor: number }
 
 /**
@@ -86,10 +106,12 @@ export type QuoteLine = QuoteLineInput & { grossMinor: number; netMinor: number;
 export function computeQuoteLine(line: QuoteLineInput): QuoteLine {
   const description = line.description.trim()
   if (!description) throw new BusinessRuleError("Each quotation item needs a description.")
-  if (!Number.isSafeInteger(line.quantityMilli) || line.quantityMilli <= 0) throw new BusinessRuleError("Each quotation item needs a positive quantity.")
+  if (!Number.isSafeInteger(line.quantityMilli) || line.quantityMilli <= 0)
+    throw new BusinessRuleError("Each quotation item needs a positive quantity.")
   if (!Number.isSafeInteger(line.unitPriceMinor) || line.unitPriceMinor < 0) throw new BusinessRuleError("Unit price cannot be negative.")
   if (!Number.isSafeInteger(line.discountMinor) || line.discountMinor < 0) throw new BusinessRuleError("Discount cannot be negative.")
-  if (!Number.isInteger(line.taxRateBp) || line.taxRateBp < 0 || line.taxRateBp > 10000) throw new BusinessRuleError("Tax rate must be between 0% and 100%.")
+  if (!Number.isInteger(line.taxRateBp) || line.taxRateBp < 0 || line.taxRateBp > 10000)
+    throw new BusinessRuleError("Tax rate must be between 0% and 100%.")
   const gross = divRound(BigInt(line.quantityMilli) * BigInt(line.unitPriceMinor), BigInt(1000))
   if (BigInt(line.discountMinor) > gross) throw new BusinessRuleError(`Discount on "${description.slice(0, 40)}" exceeds the line amount.`)
   const net = gross - BigInt(line.discountMinor)
@@ -104,8 +126,12 @@ export function computeQuoteTotals(inputs: QuoteLineInput[]) {
   if (inputs.length > 50) throw new BusinessRuleError("A quotation can have at most 50 items.")
   const lines = inputs.map(computeQuoteLine)
   const sum = (pick: (l: QuoteLine) => number) => lines.reduce((acc, l) => acc + pick(l), 0)
-  const subtotalMinor = sum((l) => l.grossMinor), discountMinor = sum((l) => l.discountMinor), taxMinor = sum((l) => l.taxMinor), totalMinor = sum((l) => l.totalMinor)
-  if (![subtotalMinor, discountMinor, taxMinor, totalMinor].every(Number.isSafeInteger)) throw new BusinessRuleError("Quotation total is outside the supported range.")
+  const subtotalMinor = sum((l) => l.grossMinor),
+    discountMinor = sum((l) => l.discountMinor),
+    taxMinor = sum((l) => l.taxMinor),
+    totalMinor = sum((l) => l.totalMinor)
+  if (![subtotalMinor, discountMinor, taxMinor, totalMinor].every(Number.isSafeInteger))
+    throw new BusinessRuleError("Quotation total is outside the supported range.")
   if (totalMinor <= 0) throw new BusinessRuleError("The quotation total must be greater than zero.")
   return { lines, subtotalMinor, discountMinor, taxMinor, totalMinor }
 }
@@ -127,7 +153,9 @@ export type AllocationEvent = {
 export function outstandingAt(invoiceMinor: number, invoiceDate: string, periodEnd: string, events: AllocationEvent[]) {
   if (invoiceDate > periodEnd) return 0
   const cutoff = new Date(`${periodEnd}T23:59:59.999+05:30`).getTime()
-  const known = events.filter((e) => new Date(e.createdAt).getTime() <= cutoff && new Date(e.allocatedAt).getTime() <= cutoff && e.paymentDate <= periodEnd)
+  const known = events.filter(
+    (e) => new Date(e.createdAt).getTime() <= cutoff && new Date(e.allocatedAt).getTime() <= cutoff && e.paymentDate <= periodEnd,
+  )
   const netAllocated = known.reduce((sum, e) => sum + (e.reversalOf ? -e.amountMinor : e.amountMinor), 0)
   return Math.max(invoiceMinor - netAllocated, 0)
 }
@@ -141,12 +169,16 @@ export function validateAllocation(amountMinor: number, paymentRemainderMinor: n
 export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number, agreedMinor: number) {
   if (![amountMinor, invoicedMinor, agreedMinor].every(Number.isSafeInteger) || amountMinor <= 0 || invoicedMinor < 0 || agreedMinor <= 0)
     throw new BusinessRuleError("Invoice amounts are outside the supported range.")
-  if (amountMinor > agreedMinor - invoicedMinor)
-    throw new BusinessRuleError("Total invoices cannot exceed the work order amount.")
+  if (amountMinor > agreedMinor - invoicedMinor) throw new BusinessRuleError("Total invoices cannot exceed the work order amount.")
 }
 
 export function normaliseContact(value: string | null | undefined) {
-  return value?.trim().toLowerCase().replace(/[\s()-]+/g, "") || null
+  return (
+    value
+      ?.trim()
+      .toLowerCase()
+      .replace(/[\s()-]+/g, "") || null
+  )
 }
 
 /**
@@ -156,14 +188,21 @@ export function normaliseContact(value: string | null | undefined) {
  */
 export function outstandingAsOf(
   invoices: readonly { id: string; amountMinor: number }[],
-  allocations: readonly { allocation: { invoiceId: string; amountMinor: number; allocatedAt: Date | string; reversesAllocationId: string | null }; payment: { paymentDate: string } }[],
+  allocations: readonly {
+    allocation: { invoiceId: string; amountMinor: number; allocatedAt: Date | string; reversesAllocationId: string | null }
+    payment: { paymentDate: string }
+  }[],
   todayDate: string,
 ): number {
   const cutoff = new Date(`${todayDate}T23:59:59.999+05:30`).getTime()
   const applied = new Map<string, number>()
   for (const x of allocations) {
     if (!(x.payment.paymentDate <= todayDate && new Date(x.allocation.allocatedAt).getTime() <= cutoff)) continue
-    applied.set(x.allocation.invoiceId, (applied.get(x.allocation.invoiceId) ?? 0) + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor))
+    applied.set(
+      x.allocation.invoiceId,
+      (applied.get(x.allocation.invoiceId) ?? 0) +
+        (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor),
+    )
   }
   return invoices.reduce((sum, invoice) => sum + Math.max(invoice.amountMinor - (applied.get(invoice.id) ?? 0), 0), 0)
 }

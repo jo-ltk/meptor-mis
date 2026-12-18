@@ -43,7 +43,12 @@ export function verifyLicenceToken(token: string, publicKeyPem: string | undefin
   const parts = token.trim().split(".")
   if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX || !parts[1] || !parts[2]) return { ok: false, reason: "malformed" }
   try {
-    const valid = verify(null, Buffer.from(`${TOKEN_PREFIX}.${parts[1]}`), createPublicKey(publicKeyPem), Buffer.from(parts[2], "base64url"))
+    const valid = verify(
+      null,
+      Buffer.from(`${TOKEN_PREFIX}.${parts[1]}`),
+      createPublicKey(publicKeyPem),
+      Buffer.from(parts[2], "base64url"),
+    )
     if (!valid) return { ok: false, reason: "signature" }
     const parsed = payloadSchema.safeParse(JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")))
     return parsed.success ? { ok: true, payload: parsed.data } : { ok: false, reason: "payload" }
@@ -56,5 +61,11 @@ export function verifyLicenceToken(token: string, publicKeyPem: string | undefin
 export const hashLicenceToken = (token: string) => createHash("sha256").update(token.trim()).digest("hex")
 
 export function termsFromPayload(p: TokenPayload): LicenceTerms {
-  return { customerName: p.customer, edition: p.edition, features: p.features, maxUsers: p.maxUsers, expiresAt: p.expiresAt ? new Date(p.expiresAt * 1000) : null }
+  return {
+    customerName: p.customer,
+    edition: p.edition,
+    features: p.features,
+    maxUsers: p.maxUsers,
+    expiresAt: p.expiresAt ? new Date(p.expiresAt * 1000) : null,
+  }
 }

@@ -115,6 +115,7 @@ export async function createPlan(input: CreatePlanInput): Promise<PlanOutput> {
     })
     .returning()
 
+  if (!created) throw new Error("Plan insert returned no row.")
   return parsePlanRow(created)
 }
 
@@ -157,6 +158,7 @@ export async function updatePlan(code: string, input: UpdatePlanInput): Promise<
     })
     .returning()
 
+  if (!updated) throw new Error("Plan update returned no row.")
   return parsePlanRow(updated)
 }
 
@@ -170,10 +172,7 @@ export async function updatePlan(code: string, input: UpdatePlanInput): Promise<
 export async function deactivatePlan(code: string): Promise<void> {
   await requirePlatformAdmin()
 
-  await getDb()
-    .update(subscriptionPlans)
-    .set({ status: "inactive", updatedAt: new Date() })
-    .where(eq(subscriptionPlans.code, code))
+  await getDb().update(subscriptionPlans).set({ status: "inactive", updatedAt: new Date() }).where(eq(subscriptionPlans.code, code))
 }
 
 /**

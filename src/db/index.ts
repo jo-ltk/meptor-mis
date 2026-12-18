@@ -47,7 +47,8 @@ function acquireLock(dir: string) {
         process.kill(pid, 0)
         alive = true
       } catch {}
-      if (alive) throw new Error(`The local database ${dir} is in use by another process (pid ${pid}). Stop the dev server (or that script) first.`)
+      if (alive)
+        throw new Error(`The local database ${dir} is in use by another process (pid ${pid}). Stop the dev server (or that script) first.`)
     }
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("The local database")) throw e
@@ -63,12 +64,7 @@ function acquireLock(dir: string) {
 
 /** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
 export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
-  const raw =
-    kind === "auth"
-      ? env.AUTH_DATABASE_POOL_MAX
-      : kind === "webhook"
-        ? env.WEBHOOK_DATABASE_POOL_MAX
-        : env.DATABASE_POOL_MAX
+  const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : kind === "webhook" ? env.WEBHOOK_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
   // Supavisor's session pool is shared across all Vercel instances. Keep each
   // process to one socket per role; project-level instance limits still matter.
   const fallback = 1

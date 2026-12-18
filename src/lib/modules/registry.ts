@@ -45,10 +45,10 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     id: "recruitment",
     name: "Recruitment",
     description: "Candidate and employer leads, from first enquiry to joining or placement.",
-    provides: ["Candidate leads", "Employer leads", "Add candidate and employer records"],
+    provides: ["Candidate leads", "Employer leads", "Vacancies and CV sharing", "Add candidate and employer records"],
     staysAvailable: "Dashboard, weekly and monthly MIS, imports, income and reports.",
     icon: "users",
-    routes: ["/dashboard/candidates", "/dashboard/employers"],
+    routes: ["/dashboard/candidates", "/dashboard/employers", "/dashboard/vacancies"],
     permissions: [],
     leadTypes: ["candidate", "employer"],
     dependsOn: [],
@@ -101,7 +101,16 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
  * module switches work exactly as before, and a part only narrows what a switched-on module offers. Parts of a module that is off
  * are off too. Like modules, parts hide pages, menu entries and shortcuts and never touch data.
  */
-export const PART_IDS = ["candidates", "employers", "bd-companies", "bd-enquiries", "bd-quotations", "bd-work-orders", "bd-invoices", "bd-follow-ups"] as const
+export const PART_IDS = [
+  "candidates",
+  "employers",
+  "bd-companies",
+  "bd-enquiries",
+  "bd-quotations",
+  "bd-work-orders",
+  "bd-invoices",
+  "bd-follow-ups",
+] as const
 export type PartId = (typeof PART_IDS)[number]
 
 export type PartDefinition = {
@@ -116,14 +125,70 @@ export type PartDefinition = {
 }
 
 export const PARTS: Record<PartId, PartDefinition> = {
-  candidates: { id: "candidates", module: "recruitment", name: "Candidates", description: "Candidate leads and adding a candidate.", routes: ["/dashboard/candidates"], leadTypes: ["candidate"] },
-  employers: { id: "employers", module: "recruitment", name: "Employers", description: "Employer leads, companies that want to hire.", routes: ["/dashboard/employers"], leadTypes: ["employer"] },
-  "bd-companies": { id: "bd-companies", module: "business-development", name: "Companies", description: "Your client company records.", routes: ["/dashboard/companies"], leadTypes: [] },
-  "bd-enquiries": { id: "bd-enquiries", module: "business-development", name: "Enquiries", description: "Enquiries and their follow-through.", routes: ["/dashboard/enquiries"], leadTypes: [] },
-  "bd-quotations": { id: "bd-quotations", module: "business-development", name: "Quotations", description: "Quotations sent to companies.", routes: ["/dashboard/quotations"], leadTypes: [] },
-  "bd-work-orders": { id: "bd-work-orders", module: "business-development", name: "Work orders", description: "Accepted work and its progress.", routes: ["/dashboard/work"], leadTypes: [] },
-  "bd-invoices": { id: "bd-invoices", module: "business-development", name: "Invoices and payments", description: "Invoices raised and payments received.", routes: ["/dashboard/invoices", "/dashboard/payments"], leadTypes: [] },
-  "bd-follow-ups": { id: "bd-follow-ups", module: "business-development", name: "Follow-ups", description: "Reminders and calls still to make.", routes: ["/dashboard/follow-ups"], leadTypes: [] },
+  candidates: {
+    id: "candidates",
+    module: "recruitment",
+    name: "Candidates",
+    description: "Candidate leads and adding a candidate.",
+    routes: ["/dashboard/candidates"],
+    leadTypes: ["candidate"],
+  },
+  employers: {
+    id: "employers",
+    module: "recruitment",
+    name: "Employers",
+    description: "Employer leads, companies that want to hire.",
+    routes: ["/dashboard/employers"],
+    leadTypes: ["employer"],
+  },
+  "bd-companies": {
+    id: "bd-companies",
+    module: "business-development",
+    name: "Companies",
+    description: "Your client company records.",
+    routes: ["/dashboard/companies"],
+    leadTypes: [],
+  },
+  "bd-enquiries": {
+    id: "bd-enquiries",
+    module: "business-development",
+    name: "Enquiries",
+    description: "Enquiries and their follow-through.",
+    routes: ["/dashboard/enquiries"],
+    leadTypes: [],
+  },
+  "bd-quotations": {
+    id: "bd-quotations",
+    module: "business-development",
+    name: "Quotations",
+    description: "Quotations sent to companies.",
+    routes: ["/dashboard/quotations"],
+    leadTypes: [],
+  },
+  "bd-work-orders": {
+    id: "bd-work-orders",
+    module: "business-development",
+    name: "Work orders",
+    description: "Accepted work and its progress.",
+    routes: ["/dashboard/work"],
+    leadTypes: [],
+  },
+  "bd-invoices": {
+    id: "bd-invoices",
+    module: "business-development",
+    name: "Invoices and payments",
+    description: "Invoices raised and payments received.",
+    routes: ["/dashboard/invoices", "/dashboard/payments"],
+    leadTypes: [],
+  },
+  "bd-follow-ups": {
+    id: "bd-follow-ups",
+    module: "business-development",
+    name: "Follow-ups",
+    description: "Reminders and calls still to make.",
+    routes: ["/dashboard/follow-ups"],
+    leadTypes: [],
+  },
 }
 
 export const isPartId = (v: unknown): v is PartId => typeof v === "string" && (PART_IDS as readonly string[]).includes(v)
@@ -133,7 +198,7 @@ export const partsOfModule = (id: string): PartDefinition[] => PART_IDS.map((p) 
 
 /** Part that owns a page path (query string and hash ignored), or null. */
 export function partForPath(path: string): PartId | null {
-  const clean = path.split("#")[0].split("?")[0]
+  const clean = (path.split("#")[0] ?? path).split("?")[0] ?? ""
   for (const p of PART_IDS) if (PARTS[p].routes.some((r) => clean === r || clean.startsWith(r + "/"))) return p
   return null
 }
@@ -145,7 +210,7 @@ export function partForLeadType(type: string): PartId | null {
 
 /** Part behind a menu or shortcut link: its path, or the lead type on the shared add-lead page. */
 export function partForHref(href: string): PartId | null {
-  const [path, query = ""] = href.split("#")[0].split("?")
+  const [path = "", query = ""] = (href.split("#")[0] ?? href).split("?")
   if (path === "/dashboard/leads/new") return partForLeadType(new URLSearchParams(query).get("type") ?? "")
   return partForPath(path)
 }
@@ -158,7 +223,7 @@ const underPrefix = (path: string, prefix: string) => path === prefix || path.st
 
 /** Module that owns a page or API path (query string and hash ignored), or null for shared pages. */
 export function moduleForPath(path: string, defs: ModuleDefinitions = MODULES): ModuleId | null {
-  const clean = path.split("#")[0].split("?")[0]
+  const clean = (path.split("#")[0] ?? path).split("?")[0] ?? ""
   for (const d of Object.values(defs)) if (d.routes.some((r) => underPrefix(clean, r))) return d.id as ModuleId
   return null
 }
@@ -187,7 +252,9 @@ export function moduleProblems(enabled: Readonly<Record<string, boolean>>, defs:
   for (const d of Object.values(defs)) {
     if (!d.canDisable && enabled[d.id] === false) out.push(`${d.name} is always on and cannot be turned off.`)
     if (enabled[d.id] !== false)
-      for (const dep of d.dependsOn) if (enabled[dep] === false) out.push(`${d.name} needs ${defs[dep]?.name ?? dep}. Turn ${defs[dep]?.name ?? dep} on first, or turn ${d.name} off as well.`)
+      for (const dep of d.dependsOn)
+        if (enabled[dep] === false)
+          out.push(`${d.name} needs ${defs[dep]?.name ?? dep}. Turn ${defs[dep]?.name ?? dep} on first, or turn ${d.name} off as well.`)
   }
   return out
 }

@@ -17,18 +17,33 @@ export type ChatMessage = z.infer<typeof ChatMessageSchema>
 export const ChatRequestSchema = z
   .object({ messages: z.array(ChatMessageSchema).min(1).max(MAX_HISTORY_MESSAGES) })
   .refine((r) => r.messages.at(-1)?.role === "user", { message: "The last message must be the question." })
-  .refine((r) => (r.messages.at(-1)?.content.length ?? 0) <= MAX_QUESTION_CHARS, { message: `Please keep questions under ${MAX_QUESTION_CHARS} characters.` })
+  .refine((r) => (r.messages.at(-1)?.content.length ?? 0) <= MAX_QUESTION_CHARS, {
+    message: `Please keep questions under ${MAX_QUESTION_CHARS} characters.`,
+  })
 
 // ───────────────────────────── plan (what the server should look up)
 export const INTENTS = ["find", "list", "pipeline", "income", "weekly", "monthly", "sources", "hr_services", "overview", "help"] as const
 export type Intent = (typeof INTENTS)[number]
 
-export const PLAN_PERIODS = ["this_week", "last_week", "this_month", "last_month", "this_quarter", "fytd", "last_12_months", "all_time"] as const
+export const PLAN_PERIODS = [
+  "this_week",
+  "last_week",
+  "this_month",
+  "last_month",
+  "this_quarter",
+  "fytd",
+  "last_12_months",
+  "all_time",
+] as const
 export type PlanPeriod = (typeof PLAN_PERIODS)[number]
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 /** Optional field that tolerates null / unknown values from the model (they are simply dropped). */
-const opt = <T extends z.ZodType>(t: T) => t.nullish().catch(undefined).transform((v) => v ?? undefined)
+const opt = <T extends z.ZodType>(t: T) =>
+  t
+    .nullish()
+    .catch(undefined)
+    .transform((v) => v ?? undefined)
 
 export const PlanSchema = z.object({
   intent: z.enum(INTENTS),
@@ -64,7 +79,12 @@ export const RecordCardSchema = z.object({
 export type RecordCard = z.infer<typeof RecordCardSchema>
 
 export const StreamEventSchema = z.discriminatedUnion("t", [
-  z.object({ t: z.literal("meta"), records: z.array(RecordCardSchema).max(20), links: z.array(LinkSchema).max(6), total: z.number().int().nonnegative().optional() }),
+  z.object({
+    t: z.literal("meta"),
+    records: z.array(RecordCardSchema).max(20),
+    links: z.array(LinkSchema).max(6),
+    total: z.number().int().nonnegative().optional(),
+  }),
   z.object({ t: z.literal("delta"), text: z.string() }),
   /** The OpenRouter model that actually answered (shown as a subtle technical detail). */
   z.object({ t: z.literal("model"), model: z.string().min(1).max(120) }),

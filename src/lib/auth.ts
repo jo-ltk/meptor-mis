@@ -8,7 +8,8 @@
  *  - Admin plugin provides roles (admin / manager / viewer), user listing, role changes, banning.
  *  - Sessions are stored in PostgreSQL (session table).
  */
-import { betterAuth } from "better-auth"
+import { betterAuth } from "better-auth"
+
 import { demoAccountIdentifier, demoSignupEnabled } from "@/lib/demo/model"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -21,6 +22,8 @@ import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
+import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
 export const ac = createAccessControl(defaultStatements)
 export const authRoles = {
@@ -52,7 +55,8 @@ export function assertSecureBaseUrl(env: Record<string, string | undefined> = pr
   } catch {
     throw new Error("BETTER_AUTH_URL is not a valid URL.")
   }
-  if (url.protocol !== "https:" && !isLocalHost(url.hostname)) throw new Error("BETTER_AUTH_URL must start with https:// in production, otherwise session cookies cannot be Secure.")
+  if (url.protocol !== "https:" && !isLocalHost(url.hostname))
+    throw new Error("BETTER_AUTH_URL must start with https:// in production, otherwise session cookies cannot be Secure.")
 }
 
 /**
@@ -61,18 +65,21 @@ export function assertSecureBaseUrl(env: Record<string, string | undefined> = pr
  * message without its parameter list, and an error code/name are written.
  */
 export function sanitizeAuthLog(message: unknown, args: unknown[] = []): string {
-  const clean = (v: string) => v
-    .replace(/params:[\s\S]*$/i, "params: [redacted]")
-    .replace(/[A-Za-z0-9_-]{24,}/g, "[redacted]")
-    .slice(0, 500)
-  const extra = args.map((a) => {
-    if (a && typeof a === "object") {
-      const e = a as { name?: unknown; code?: unknown; cause?: { code?: unknown } }
-      const code = e.code ?? e.cause?.code
-      return [typeof e.name === "string" ? e.name : "", code ? `code=${String(code)}` : ""].filter(Boolean).join(" ")
-    }
-    return ""
-  }).filter(Boolean)
+  const clean = (v: string) =>
+    v
+      .replace(/params:[\s\S]*$/i, "params: [redacted]")
+      .replace(/[A-Za-z0-9_-]{24,}/g, "[redacted]")
+      .slice(0, 500)
+  const extra = args
+    .map((a) => {
+      if (a && typeof a === "object") {
+        const e = a as { name?: unknown; code?: unknown; cause?: { code?: unknown } }
+        const code = e.code ?? e.cause?.code
+        return [typeof e.name === "string" ? e.name : "", code ? `code=${String(code)}` : ""].filter(Boolean).join(" ")
+      }
+      return ""
+    })
+    .filter(Boolean)
   return [clean(String(message ?? "")), ...extra].join(" | ")
 }
 
@@ -83,7 +90,15 @@ export function googleProviderConfig(env: Record<string, string | undefined> = p
   if (!clientId || !clientSecret) return undefined
   // An unknown Google account is refused (no public sign-up), except an explicit sign-up from the free-demo page (requestSignUp) while
   // demo sign-up is on; plain "Continue with Google" on the login page never creates an account. prompt: pick the right Google account.
-  return { google: { clientId, clientSecret, disableImplicitSignUp: true, disableSignUp: !demoSignupEnabled(env), prompt: "select_account" as const } }
+  return {
+    google: {
+      clientId,
+      clientSecret,
+      disableImplicitSignUp: true,
+      disableSignUp: !demoSignupEnabled(env),
+      prompt: "select_account" as const,
+    },
+  }
 }
 
 export const isGoogleSignInConfigured = (env: Record<string, string | undefined> = process.env) => !!googleProviderConfig(env)
@@ -101,9 +116,24 @@ export function isOAuthSessionPath(path: string | undefined | null): boolean {
  * A Google sign-up can only come from the free-demo page (see googleProviderConfig), so an account created by an OAuth callback is a
  * demo account: give it the same server-side marker createDemoAccount writes. Admin-created and e-mail demo accounts are not touched.
  */
-export async function markOAuthSignUpAsDemo(user: { id: string }, ctx: { path?: string; context: { internalAdapter: { createVerificationValue(v: { identifier: string; value: string; expiresAt: Date }): Promise<unknown> } } } | null | undefined): Promise<void> {
+export async function markOAuthSignUpAsDemo(
+  user: { id: string },
+  ctx:
+    | {
+        path?: string
+        context: {
+          internalAdapter: { createVerificationValue(v: { identifier: string; value: string; expiresAt: Date }): Promise<unknown> }
+        }
+      }
+    | null
+    | undefined,
+): Promise<void> {
   if (!ctx || !isOAuthSessionPath(ctx.path)) return
-  await ctx.context.internalAdapter.createVerificationValue({ identifier: demoAccountIdentifier(user.id), value: "demo", expiresAt: new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000) })
+  await ctx.context.internalAdapter.createVerificationValue({
+    identifier: demoAccountIdentifier(user.id),
+    value: "demo",
+    expiresAt: new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000),
+  })
 }
 
 type SessionHookContext = { path?: string; context: { internalAdapter: { findUserById(id: string): Promise<unknown> } } } | null | undefined
@@ -116,7 +146,10 @@ export async function refuseOAuthSessionForTwoFactorUser(session: { userId: stri
   if (!ctx || !isOAuthSessionPath(ctx.path)) return
   const user = (await ctx.context.internalAdapter.findUserById(session.userId)) as { twoFactorEnabled?: boolean | null } | null
   if (user?.twoFactorEnabled) {
-    throw new APIError("FORBIDDEN", { code: OAUTH_TWO_FACTOR_REQUIRED, message: "This account uses two-step verification. Sign in with your email and password." })
+    throw new APIError("FORBIDDEN", {
+      code: OAUTH_TWO_FACTOR_REQUIRED,
+      message: "This account uses two-step verification. Sign in with your email and password.",
+    })
   }
 }
 
@@ -138,7 +171,14 @@ function createAuth() {
     baseURL: process.env.BETTER_AUTH_URL,
     database: drizzleAdapter(getAuthDb(), {
       provider: "pg",
-      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit, twoFactor: schema.twoFactor },
+      schema: {
+        user: schema.user,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+        rateLimit: schema.rateLimit,
+        twoFactor: schema.twoFactor,
+      },
     }),
     emailAndPassword: {
       enabled: true,
@@ -202,19 +242,48 @@ function createAuth() {
         if (!ctx.path.startsWith("/admin/")) return
         let callerId: string | null = null
         let orgId: string | null = null
+        let caller: {
+          id: string
+          orgRole: string | null
+          activeOrganisationId: string | null
+          twoFactorEnabled: boolean
+          impersonatedBy: string | null
+        } | null = null
         if (ctx.path !== "/admin/create-user" && ctx.path !== "/admin/stop-impersonating" && ctx.path !== "/admin/has-permission") {
           const current = await getSessionFromCtx(ctx).catch(() => null)
           callerId = current?.user?.id ?? null
           if (callerId) {
-            const stored = (current?.session as { activeOrganisationId?: string | null } | undefined)?.activeOrganisationId ?? null
-            orgId = (await resolveActiveOrganisation(callerId, stored))?.organisationId ?? null
+            const sess = current?.session as { activeOrganisationId?: string | null; impersonatedBy?: string | null } | undefined
+            const membership = await resolveActiveOrganisation(callerId, sess?.activeOrganisationId ?? null)
+            orgId = membership?.organisationId ?? null
+            caller = {
+              id: callerId,
+              orgRole: membership?.role ?? null,
+              activeOrganisationId: orgId,
+              twoFactorEnabled: (current?.user as { twoFactorEnabled?: boolean } | undefined)?.twoFactorEnabled === true,
+              impersonatedBy: sess?.impersonatedBy ?? null,
+            }
           }
         }
         try {
-          await assertAdminCallAllowed({ path: ctx.path, body: ctx.body, query: ctx.query, callerId, callerActiveOrganisationId: orgId, viaHttp: Boolean(ctx.request) })
+          await assertAdminCallAllowed({
+            path: ctx.path,
+            body: ctx.body,
+            query: ctx.query,
+            callerId,
+            callerActiveOrganisationId: orgId,
+            viaHttp: Boolean(ctx.request),
+          })
         } catch (e) {
-          if (e instanceof AdminGuardError) throw new APIError(e.status === 401 ? "UNAUTHORIZED" : e.status === 400 ? "BAD_REQUEST" : "FORBIDDEN", { message: e.message })
+          if (e instanceof AdminGuardError)
+            throw new APIError(e.status === 401 ? "UNAUTHORIZED" : e.status === 400 ? "BAD_REQUEST" : "FORBIDDEN", { message: e.message })
           throw e
+        }
+        // Forced owner/admin two-step enrolment also covers the admin plugin over HTTP (set-user-password,
+        // ban, impersonate, ...), so it cannot bypass the dashboard gate. Server-side calls are already
+        // gated by requirePermission at their call site; stop-impersonating above is never gated.
+        if (ctx.request && caller && (await twoFactorEnrolmentRequired(caller))) {
+          throw new APIError("FORBIDDEN", { message: TWO_FACTOR_REQUIRED_MESSAGE })
         }
       }),
     },
@@ -225,7 +294,11 @@ function createAuth() {
         defaultRole: "viewer",
         adminRoles: ["admin"],
       }),
-      twoFactor({ issuer: "Meptor MIS", twoFactorTable: "twoFactor", accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 } }),
+      twoFactor({
+        issuer: "Meptor MIS",
+        twoFactorTable: "twoFactor",
+        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
+      }),
       nextCookies(),
     ],
   })
@@ -236,7 +309,13 @@ const g = globalThis as unknown as { __misAuth?: Auth; __misAuthKey?: string }
 
 /** The settings createAuth() reads that can change while a dev server runs (an edited .env.local). Kept in memory only. */
 const authSettingsKey = () =>
-  [process.env.BETTER_AUTH_URL, process.env.BETTER_AUTH_SECRET, process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.AUTH_COOKIE_PREFIX].join("\u0000")
+  [
+    process.env.BETTER_AUTH_URL,
+    process.env.BETTER_AUTH_SECRET,
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.AUTH_COOKIE_PREFIX,
+  ].join("\u0000")
 
 /** Lazily created so that importing this module never opens the database at build time; rebuilt if its settings change. */
 export function getAuth(): Auth {

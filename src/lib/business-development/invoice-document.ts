@@ -72,7 +72,9 @@ export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
   const { invoice, company, work, quote } = d
   const billsWholeQuote = !!quote && d.items.length > 0 && quote.currency === invoice.currency && quote.amountMinor === invoice.amountMinor
   let lines: InvoiceLine[]
-  let subtotalMinor = invoice.amountMinor, discountMinor = 0, taxMinor = 0
+  let subtotalMinor = invoice.amountMinor,
+    discountMinor = 0,
+    taxMinor = 0
   if (billsWholeQuote) {
     lines = d.items.map((item, i) => ({
       no: i + 1,
@@ -87,17 +89,22 @@ export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
     discountMinor = quote.discountMinor
     taxMinor = quote.taxMinor
   } else {
-    const scope = work.description?.trim() || quote?.description?.trim() || (quote ? `Services as per quotation ${quote.quoteNumber}` : "Services rendered")
+    const scope =
+      work.description?.trim() ||
+      quote?.description?.trim() ||
+      (quote ? `Services as per quotation ${quote.quoteNumber}` : "Services rendered")
     const staged = invoice.amountMinor !== work.agreedAmountMinor
-    lines = [{
-      no: 1,
-      description: staged ? `${scope}\nStaged invoice against work order ${work.orderNumber}` : scope,
-      quantity: "1",
-      unitPriceMinor: invoice.amountMinor,
-      discountMinor: 0,
-      taxRateBp: 0,
-      grossMinor: invoice.amountMinor,
-    }]
+    lines = [
+      {
+        no: 1,
+        description: staged ? `${scope}\nStaged invoice against work order ${work.orderNumber}` : scope,
+        quantity: "1",
+        unitPriceMinor: invoice.amountMinor,
+        discountMinor: 0,
+        taxRateBp: 0,
+        grossMinor: invoice.amountMinor,
+      },
+    ]
   }
   return {
     number: invoice.invoiceNumber,
@@ -129,7 +136,28 @@ export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
   }
 }
 
-const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"]
+const ONES = [
+  "",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+  "Eleven",
+  "Twelve",
+  "Thirteen",
+  "Fourteen",
+  "Fifteen",
+  "Sixteen",
+  "Seventeen",
+  "Eighteen",
+  "Nineteen",
+]
 const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"]
 
 function belowHundred(n: number) {
@@ -137,7 +165,8 @@ function belowHundred(n: number) {
 }
 
 function belowThousand(n: number) {
-  const h = Math.floor(n / 100), r = n % 100
+  const h = Math.floor(n / 100),
+    r = n % 100
   return [h ? `${ONES[h]} Hundred` : "", r ? belowHundred(r) : ""].filter(Boolean).join(" ")
 }
 
@@ -145,7 +174,8 @@ function belowThousand(n: number) {
 export function indianNumberInWords(n: number): string {
   if (!Number.isSafeInteger(n) || n < 0) throw new RangeError("Expected a non-negative whole number.")
   if (n === 0) return "Zero"
-  const crore = Math.floor(n / 10_000_000), rest = n % 10_000_000
+  const crore = Math.floor(n / 10_000_000),
+    rest = n % 10_000_000
   const parts = [
     crore ? `${indianNumberInWords(crore)} Crore` : "",
     Math.floor(rest / 100_000) ? `${belowHundred(Math.floor(rest / 100_000))} Lakh` : "",
@@ -157,6 +187,7 @@ export function indianNumberInWords(n: number): string {
 
 /** e.g. 11800050 → "Indian Rupees One Lakh Eighteen Thousand and Fifty Paise Only". */
 export function rupeesInWords(amountMinor: number) {
-  const rupees = Math.floor(amountMinor / 100), paise = amountMinor % 100
+  const rupees = Math.floor(amountMinor / 100),
+    paise = amountMinor % 100
   return `Indian Rupees ${indianNumberInWords(rupees)}${paise ? ` and ${belowHundred(paise)} Paise` : ""} Only`
 }

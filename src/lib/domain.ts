@@ -36,6 +36,34 @@ export const PLATFORM_LABEL: Record<Platform, string> = { google: "Google", meta
 export const PAID_PLATFORMS = ["google", "meta"] as const satisfies readonly Platform[]
 export const PAID_PLATFORM_LABEL: Record<(typeof PAID_PLATFORMS)[number], string> = { google: "Google Ads", meta: "Meta Ads" }
 
+/** Vacancy (one employer requirement) status. Closed vacancies stay for history; matching only suggests open ones. */
+export const VACANCY_STATUSES = ["open", "closed"] as const
+export type VacancyStatus = (typeof VACANCY_STATUSES)[number]
+export const VACANCY_STATUS_LABEL: Record<VacancyStatus, string> = { open: "Open", closed: "Closed" }
+
+/** Where a shared CV has got to with one employer (candidate_submissions.interview_stage). */
+export const SUBMISSION_STAGES = ["cv_shared", "screening", "interview_scheduled", "interviewed", "final_round"] as const
+export type SubmissionStage = (typeof SUBMISSION_STAGES)[number]
+export const SUBMISSION_STAGE_LABEL: Record<SubmissionStage, string> = {
+  cv_shared: "CV shared",
+  screening: "Screening",
+  interview_scheduled: "Interview scheduled",
+  interviewed: "Interviewed",
+  final_round: "Final round",
+}
+
+/** Result of one CV submission (candidate_submissions.outcome). */
+export const SUBMISSION_OUTCOMES = ["pending", "shortlisted", "rejected", "selected", "joined", "withdrawn"] as const
+export type SubmissionOutcome = (typeof SUBMISSION_OUTCOMES)[number]
+export const SUBMISSION_OUTCOME_LABEL: Record<SubmissionOutcome, string> = {
+  pending: "Pending",
+  shortlisted: "Shortlisted",
+  rejected: "Rejected",
+  selected: "Selected",
+  joined: "Joined",
+  withdrawn: "Withdrawn",
+}
+
 /** Structured HR-service status vocabularies (forms, imports and reports share these). */
 export const HR_CONSULTATION_STATUSES = ["Not started", "Scheduled", "Completed", "Not required"] as const
 export const HR_PROPOSAL_AGREEMENT_STATUSES = ["Not started", "Proposal sent", "Agreement pending", "Agreement signed", "Declined"] as const

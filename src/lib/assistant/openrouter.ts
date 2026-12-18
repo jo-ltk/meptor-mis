@@ -24,7 +24,7 @@ export type OpenRouterErrorKind = "config" | "auth" | "rate_limit" | "unavailabl
 export class OpenRouterError extends Error {
   constructor(
     readonly kind: OpenRouterErrorKind,
-    readonly status?: number
+    readonly status?: number,
   ) {
     super(`OpenRouter request failed (${kind}${status ? ` ${status}` : ""})`)
     this.name = "OpenRouterError"
@@ -41,7 +41,8 @@ export const ALL_BUSY_MESSAGE = "All AI models are currently busy. Please try ag
 /** Plain-English message for the chat window. */
 export function aiErrorMessage(e: unknown): string {
   const kind = e instanceof OpenRouterError ? e.kind : "unavailable"
-  if (kind === "config") return "The AI service is not configured yet. An administrator needs to set OPENROUTER_API_KEY and OPENROUTER_MODEL."
+  if (kind === "config")
+    return "The AI service is not configured yet. An administrator needs to set OPENROUTER_API_KEY and OPENROUTER_MODEL."
   if (kind === "auth") return "The AI service rejected the configured API key. Please ask an administrator to check the OpenRouter key."
   return ALL_BUSY_MESSAGE
 }
@@ -163,14 +164,23 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
 /** Note which model actually answered (never the prompt or answer text). */
 function recordServedModel(model: string | undefined, cfg: { models: string[]; allowPaid: boolean }) {
   if (!model) return
-  if (!cfg.allowPaid && !isFreeModelId(model) && !cfg.models.includes(model)) console.warn(`[assistant] OpenRouter answered with an unexpected model: ${model}`)
+  if (!cfg.allowPaid && !isFreeModelId(model) && !cfg.models.includes(model))
+    console.warn(`[assistant] OpenRouter answered with an unexpected model: ${model}`)
   else console.info(`[assistant] answered by ${model}`)
 }
 
 /** One non-streamed completion. Returns the text and the model that actually answered. */
 export async function complete(messages: (LlmMessage | VisionMessage)[], opts: CallOptions = {}) {
-  const { res, cfg } = await post({ messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 }, opts, 25_000)
-  const json = (await res.json().catch(() => null)) as { model?: unknown; choices?: { message?: { content?: unknown } }[]; error?: { code?: number } } | null
+  const { res, cfg } = await post(
+    { messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 },
+    opts,
+    25_000,
+  )
+  const json = (await res.json().catch(() => null)) as {
+    model?: unknown
+    choices?: { message?: { content?: unknown } }[]
+    error?: { code?: number }
+  } | null
   if (json?.error) throw new OpenRouterError(classify(Number(json.error.code) || 502), Number(json.error.code) || undefined)
   const content = json?.choices?.[0]?.message?.content
   if (typeof content !== "string" || !content.trim()) throw new OpenRouterError("bad_response")
@@ -181,7 +191,11 @@ export async function complete(messages: (LlmMessage | VisionMessage)[], opts: C
 
 /** Streamed completion: yields text chunks as they arrive; `onModel` receives the model that answered. */
 export async function* stream(messages: LlmMessage[], opts: CallOptions & { onModel?: (model: string) => void } = {}) {
-  const { res, cfg, timeout } = await post({ messages, stream: true, max_tokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 }, opts, 60_000)
+  const { res, cfg, timeout } = await post(
+    { messages, stream: true, max_tokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 },
+    opts,
+    60_000,
+  )
   if (!res.body) throw new OpenRouterError("bad_response")
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ""

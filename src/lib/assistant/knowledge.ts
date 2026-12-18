@@ -55,38 +55,148 @@ const PHRASES: [RegExp, string][] = [
 
 const STOP = new Set(
   "step steps stepwise procedure process detail details exactly a an the i me my we our us you your it its this that these those is are was were be been am do does did done to of in on at for by with from into about as and or so if then than can could should would will shall may might must please tell give show explain guide help want need know let get got way how what where which who whom why when there here some any all also just only one ok okay hi hello hey thanks thank kindly sir madam like using use used".split(
-    " "
-  )
+    " ",
+  ),
 )
 
 const SYNONYMS: Record<string, string> = {
   // people who sign in to the MIS
-  employee: "user", staff: "user", member: "user", colleague: "user", teammate: "user", account: "user", worker: "user",
+  employee: "user",
+  staff: "user",
+  member: "user",
+  colleague: "user",
+  teammate: "user",
+  account: "user",
+  worker: "user",
   // actions
-  create: "add", creat: "add", new: "add", register: "add", insert: "add", enter: "add", make: "add", onboard: "add", invite: "add", put: "add", capture: "add",
-  remove: "delete", erase: "delete", discard: "delete", cancel: "delete",
-  deactivate: "disable", deactivat: "disable", block: "disable", suspend: "disable", ban: "disable", lock: "disable", activate: "enable", unblock: "enable", unban: "enable", reactivate: "enable",
-  update: "edit", chang: "edit", change: "edit", modify: "edit", amend: "edit", correct: "edit", fix: "edit", rename: "edit", alter: "edit",
-  download: "export", extract: "export", print: "export", pdf: "export",
-  upload: "import", spreadsheet: "excel", xlsx: "excel", xls: "excel", sheet: "excel", workbook: "excel",
-  pwd: "password", passcode: "password", passwd: "password", forgot: "reset", forget: "reset", reset: "reset",
-  permission: "role", access: "role", right: "role", privilege: "role", admin: "administrator", administrat: "administrator",
-  applicant: "candidate", jobseeker: "candidate", seeker: "candidate", cv: "candidate", resume: "candidate",
-  client: "company", customer: "company", organisation: "company", organization: "company", firm: "company", business: "company",
-  quote: "quotation", estimate: "quotation", proposal: "quotation", offer: "quotation",
-  bill: "invoice", billing: "invoice",
-  pay: "payment", paid: "payment", receipt: "payment", collection: "payment", collect: "payment", receiv: "payment", receive: "payment",
-  inquiry: "enquiry", inquir: "enquiry", enquir: "enquiry", requirement: "enquiry", request: "enquiry",
-  todo: "task", reminder: "followup",
-  target: "target", goal: "target", budget: "target",
-  revenue: "income", earning: "income", sale: "income", turnover: "income", money: "income",
-  history: "history", audit: "audit", trail: "audit", activity: "audit",
-  setting: "setting", configur: "setting", configure: "setting", config: "setting", setup: "setup", preference: "setting",
-  weekly: "weekly", week: "weekly", monthly: "monthly", month: "monthly",
-  dashboard: "dashboard", home: "dashboard", overview: "dashboard",
-  filter: "filter", search: "search", find: "search", look: "search", locate: "search",
-  stage: "stage", status: "stage", pipeline: "pipeline", funnel: "pipeline",
-  source: "source", platform: "source", google: "source", meta: "source", facebook: "source", instagram: "source", campaign: "source",
+  create: "add",
+  creat: "add",
+  new: "add",
+  register: "add",
+  insert: "add",
+  enter: "add",
+  make: "add",
+  onboard: "add",
+  invite: "add",
+  put: "add",
+  capture: "add",
+  remove: "delete",
+  erase: "delete",
+  discard: "delete",
+  cancel: "delete",
+  deactivate: "disable",
+  deactivat: "disable",
+  block: "disable",
+  suspend: "disable",
+  ban: "disable",
+  lock: "disable",
+  activate: "enable",
+  unblock: "enable",
+  unban: "enable",
+  reactivate: "enable",
+  update: "edit",
+  chang: "edit",
+  change: "edit",
+  modify: "edit",
+  amend: "edit",
+  correct: "edit",
+  fix: "edit",
+  rename: "edit",
+  alter: "edit",
+  download: "export",
+  extract: "export",
+  print: "export",
+  pdf: "export",
+  upload: "import",
+  spreadsheet: "excel",
+  xlsx: "excel",
+  xls: "excel",
+  sheet: "excel",
+  workbook: "excel",
+  pwd: "password",
+  passcode: "password",
+  passwd: "password",
+  forgot: "reset",
+  forget: "reset",
+  reset: "reset",
+  permission: "role",
+  access: "role",
+  right: "role",
+  privilege: "role",
+  admin: "administrator",
+  administrat: "administrator",
+  applicant: "candidate",
+  jobseeker: "candidate",
+  seeker: "candidate",
+  cv: "candidate",
+  resume: "candidate",
+  client: "company",
+  customer: "company",
+  organisation: "company",
+  organization: "company",
+  firm: "company",
+  business: "company",
+  quote: "quotation",
+  estimate: "quotation",
+  proposal: "quotation",
+  offer: "quotation",
+  bill: "invoice",
+  billing: "invoice",
+  pay: "payment",
+  paid: "payment",
+  receipt: "payment",
+  collection: "payment",
+  collect: "payment",
+  receiv: "payment",
+  receive: "payment",
+  inquiry: "enquiry",
+  inquir: "enquiry",
+  enquir: "enquiry",
+  requirement: "enquiry",
+  request: "enquiry",
+  todo: "task",
+  reminder: "followup",
+  target: "target",
+  goal: "target",
+  budget: "target",
+  revenue: "income",
+  earning: "income",
+  sale: "income",
+  turnover: "income",
+  money: "income",
+  history: "history",
+  audit: "audit",
+  trail: "audit",
+  activity: "audit",
+  setting: "setting",
+  configur: "setting",
+  configure: "setting",
+  config: "setting",
+  setup: "setup",
+  preference: "setting",
+  weekly: "weekly",
+  week: "weekly",
+  monthly: "monthly",
+  month: "monthly",
+  dashboard: "dashboard",
+  home: "dashboard",
+  overview: "dashboard",
+  filter: "filter",
+  search: "search",
+  find: "search",
+  look: "search",
+  locate: "search",
+  stage: "stage",
+  status: "stage",
+  pipeline: "pipeline",
+  funnel: "pipeline",
+  source: "source",
+  platform: "source",
+  google: "source",
+  meta: "source",
+  facebook: "source",
+  instagram: "source",
+  campaign: "source",
 }
 
 function stem(w: string): string {
@@ -188,7 +298,8 @@ export function questionKind(question: string): "how_to" | "concept" | "data" | 
 }
 
 /** Vague follow-ups ("give me the steps", "how do I do that?") need the previous question for context. */
-const VAGUE = /^(ok(ay)?[, ]*)?(so )?(please )?(give|tell|show|explain)?( me)?( the)?( full| detailed| exact)? ?(steps?|step by step|how|details?|procedure|process|more|again)?( so i can do it| to do (it|that|this)| for (it|that|this)| please)?[.?! ]*$|\b(do (it|that|this)|that one|this one)\b/
+const VAGUE =
+  /^(ok(ay)?[, ]*)?(so )?(please )?(give|tell|show|explain)?( me)?( the)?( full| detailed| exact)? ?(steps?|step by step|how|details?|procedure|process|more|again)?( so i can do it| to do (it|that|this)| for (it|that|this)| please)?[.?! ]*$|\b(do (it|that|this)|that one|this one)\b/
 
 export const KNOWLEDGE_CONFIDENT = 0.5
 
@@ -207,7 +318,11 @@ export function answerFromKnowledge(question: string, previousQuestion?: string)
   const kind = questionKind(question)
   let hits = rankGuides(question)
   let effectiveKind = kind
-  if ((!hits.length || hits[0].score < KNOWLEDGE_CONFIDENT) && previousQuestion && (VAGUE.test(question.toLowerCase().trim()) || tokens(question).length <= 2)) {
+  if (
+    (!hits.length || hits[0].score < KNOWLEDGE_CONFIDENT) &&
+    previousQuestion &&
+    (VAGUE.test(question.toLowerCase().trim()) || tokens(question).length <= 2)
+  ) {
     const combined = searchKnowledge(`${previousQuestion} ${question}`)
     if (combined[0] && combined[0].score > (hits[0]?.score ?? 0)) {
       hits = combined
@@ -218,9 +333,13 @@ export function answerFromKnowledge(question: string, previousQuestion?: string)
   const top = hits[0]
   if (!top) return null
   // Plain requests ("weekly MIS report") usually want data: only an exact example question counts.
-  const needed = effectiveKind === "how_to" ? KNOWLEDGE_CONFIDENT : effectiveKind === "concept" ? 0.6 : effectiveKind === "other" ? 1.05 : Infinity
+  const needed =
+    effectiveKind === "how_to" ? KNOWLEDGE_CONFIDENT : effectiveKind === "concept" ? 0.6 : effectiveKind === "other" ? 1.05 : Infinity
   if (top.score < needed) return null
-  const related = hits.slice(1).filter((h) => h.score >= Math.max(0.35, top.score * 0.7)).map((h) => h.entry)
+  const related = hits
+    .slice(1)
+    .filter((h) => h.score >= Math.max(0.35, top.score * 0.7))
+    .map((h) => h.entry)
   return { entry: top.entry, score: top.score, related }
 }
 
@@ -228,7 +347,9 @@ export function answerFromKnowledge(question: string, previousQuestion?: string)
 export function formatKnowledgeAnswer(a: KnowledgeAnswer, role?: Role | null): string {
   const parts = [a.entry.answer.trim()]
   if (role && a.entry.permission && !can(role, a.entry.permission)) {
-    parts.push("**Note:** your role cannot do this. Please ask an Administrator (or an MIS Manager, where allowed) to do it for you, or to change your role.")
+    parts.push(
+      "**Note:** your role cannot do this. Please ask an Administrator (or an MIS Manager, where allowed) to do it for you, or to change your role.",
+    )
   }
   if (a.related.length) parts.push(`**Related:** ${a.related.map((e) => e.title).join(", ")} – just ask.`)
   return parts.join("\n\n")
@@ -255,7 +376,11 @@ const PAGE_PERMISSION: Record<string, Permission> = {
 }
 
 /** Guide links this role may open (the sidebar's rule for each page); unknown pages are dropped. */
-export function linksForRole(links: KnowledgeLink[] | undefined, role: Role | null | undefined, profile: ClientProfile = clientProfile()): KnowledgeLink[] {
+export function linksForRole(
+  links: KnowledgeLink[] | undefined,
+  role: Role | null | undefined,
+  profile: ClientProfile = clientProfile(),
+): KnowledgeLink[] {
   return (links ?? []).filter((l) => {
     const path = l.href.split("?")[0]
     if (pathHiddenForProfile(profile, path)) return false

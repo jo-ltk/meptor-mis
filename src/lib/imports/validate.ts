@@ -4,7 +4,16 @@
  * Errors block the row; warnings are shown but the row can be imported.
  */
 import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate } from "@/lib/dates"
-import { isLeadType, normaliseKey, PLATFORM_LABEL, type DataType, type LeadType, type LookupList, type Platform, type StageCategory } from "@/lib/domain"
+import {
+  isLeadType,
+  normaliseKey,
+  PLATFORM_LABEL,
+  type DataType,
+  type LeadType,
+  type LookupList,
+  type Platform,
+  type StageCategory,
+} from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
 import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS } from "@/lib/contact-keys"
 
@@ -14,7 +23,16 @@ const NAME_MAX_LENGTH = 180
 export type Severity = "error" | "warning"
 export type Issue = { field: string | null; severity: Severity; code: string; message: string; value?: string | null }
 
-export type StageInfo = { id: number; leadType: string; key: string; label: string; rank: number | null; category: StageCategory; dateField: string | null; isActive: boolean }
+export type StageInfo = {
+  id: number
+  leadType: string
+  key: string
+  label: string
+  rank: number | null
+  category: StageCategory
+  dateField: string | null
+  isActive: boolean
+}
 export type SourceInfo = { id: number; name: string; platform: Platform }
 
 export type ValidationContext = {
@@ -128,7 +146,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
   const mappedHeaders = new Set(Object.values(columnMap).filter(Boolean))
 
   for (const [h, v] of Object.entries(values)) {
-    if (!mappedHeaders.has(h) && v !== null && v !== undefined && v !== "") out.extra[h] = v instanceof Date ? v.toISOString().slice(0, 10) : v
+    if (!mappedHeaders.has(h) && v !== null && v !== undefined && v !== "")
+      out.extra[h] = v instanceof Date ? v.toISOString().slice(0, 10) : v
   }
 
   const raw = (key: string) => {
@@ -136,7 +155,13 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     return h ? values[h] : undefined
   }
   const add = (field: FieldDef | null, severity: Severity, code: string, message: string, value?: unknown) =>
-    issues.push({ field: field?.key ?? null, severity, code, message, value: value === undefined || value === null ? null : String(value).slice(0, 200) })
+    issues.push({
+      field: field?.key ?? null,
+      severity,
+      code,
+      message,
+      value: value === undefined || value === null ? null : String(value).slice(0, 200),
+    })
 
   for (const f of fields) {
     const v = raw(f.key)
@@ -166,7 +191,14 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         const d = parseDate(v, ctx.dateFormat)
         if (!d) {
           out[f.key] = null
-          if (f.required) add(f, "error", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date (expected ${ctx.dateFormat === "MDY" ? "MM/DD/YYYY" : ctx.dateFormat === "YMD" ? "YYYY-MM-DD" : "DD/MM/YYYY"}).`, v)
+          if (f.required)
+            add(
+              f,
+              "error",
+              "invalid_date",
+              `${label(f)} "${cleanText(v)}" is not a valid date (expected ${ctx.dateFormat === "MDY" ? "MM/DD/YYYY" : ctx.dateFormat === "YMD" ? "YYYY-MM-DD" : "DD/MM/YYYY"}).`,
+              v,
+            )
           else add(f, "warning", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date and will be left empty.`, v)
         } else out[f.key] = d
         break
@@ -176,7 +208,13 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         const n = parseNumber(v)
         if (n === null || (f.type === "integer" && !Number.isInteger(n))) {
           out[f.key] = null
-          add(f, f.required ? "error" : "warning", "invalid_number", `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}.`, v)
+          add(
+            f,
+            f.required ? "error" : "warning",
+            "invalid_number",
+            `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}.`,
+            v,
+          )
         } else if (n < 0) {
           out[f.key] = null
           add(f, "error", "negative_number", `${label(f)} cannot be negative (${n}).`, v)
@@ -186,7 +224,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "email": {
         const s = cleanText(v)?.toLowerCase() ?? null
         out[f.key] = s
-        if (s && !EMAIL_RE.test(s)) add(f, "error", "invalid_email", `Email "${s}" is not a valid email address. Correct it in the file and import the row again.`, s)
+        if (s && !EMAIL_RE.test(s))
+          add(f, "error", "invalid_email", `Email "${s}" is not a valid email address. Correct it in the file and import the row again.`, s)
         break
       }
       case "phone": {
@@ -204,10 +243,19 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         break
       }
       case "currency": {
-        const c = cleanText(v)?.toUpperCase().replace(/[^A-Z]/g, "") ?? null
+        const c =
+          cleanText(v)
+            ?.toUpperCase()
+            .replace(/[^A-Z]/g, "") ?? null
         if (!c || !ctx.currencies.includes(c)) {
           out[f.key] = null
-          add(f, "error", "unsupported_currency", `Currency "${cleanText(v)}" is not enabled. Allowed: ${ctx.currencies.join(", ")}. An administrator can add currencies in Settings.`, v)
+          add(
+            f,
+            "error",
+            "unsupported_currency",
+            `Currency "${cleanText(v)}" is not enabled. Allowed: ${ctx.currencies.join(", ")}. An administrator can add currencies in Settings.`,
+            v,
+          )
         } else out[f.key] = c
         break
       }
@@ -215,7 +263,13 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         const e = enumValue(v, f.options ?? [])
         if (!e) {
           out[f.key] = null
-          add(f, f.required ? "error" : "warning", "invalid_option", `${label(f)} "${cleanText(v)}" is not one of: ${(f.options ?? []).join(", ")}.`, v)
+          add(
+            f,
+            f.required ? "error" : "warning",
+            "invalid_option",
+            `${label(f)} "${cleanText(v)}" is not one of: ${(f.options ?? []).join(", ")}.`,
+            v,
+          )
         } else out[f.key] = e
         break
       }
@@ -224,7 +278,14 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         const list = ctx.lookups[f.lookup!] ?? []
         const match = list.find((x) => normaliseKey(x) === normaliseKey(s))
         out[f.key] = match ?? s
-        if (!match) add(f, "warning", "unknown_value", `${label(f)} "${s}" is not in the list of known values. It will be saved as entered; an administrator can add it in Settings.`, s)
+        if (!match)
+          add(
+            f,
+            "warning",
+            "unknown_value",
+            `${label(f)} "${s}" is not in the list of known values. It will be saved as entered; an administrator can add it in Settings.`,
+            s,
+          )
         break
       }
       case "source": {
@@ -234,13 +295,25 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         if (!src) {
           out.source_id = null
           out.platform = null
-          add(f, "error", "unknown_source", `Lead source "${s}" is not recognised. Map it to a known source (e.g. Google Ads, Meta Ads, Other).`, s)
+          add(
+            f,
+            "error",
+            "unknown_source",
+            `Lead source "${s}" is not recognised. Map it to a known source (e.g. Google Ads, Meta Ads, Other).`,
+            s,
+          )
         } else {
           out.source_id = src.id
           out.source_name = src.name
           out.platform = src.platform
           if (ctx.platformScope && src.platform !== ctx.platformScope)
-            add(f, "error", "wrong_platform", `Lead source "${s}" belongs to ${PLATFORM_LABEL[src.platform]}, but this import is for ${PLATFORM_LABEL[ctx.platformScope]} Ads only. Import it from the matching module.`, s)
+            add(
+              f,
+              "error",
+              "wrong_platform",
+              `Lead source "${s}" belongs to ${PLATFORM_LABEL[src.platform]}, but this import is for ${PLATFORM_LABEL[ctx.platformScope]} Ads only. Import it from the matching module.`,
+              s,
+            )
         }
         break
       }
@@ -252,7 +325,13 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         const st = resolveStage(ctx, lt, s)
         if (!st) {
           out.stage_id = null
-          add(f, "error", "unknown_stage", `Stage "${s}" is not recognised for ${lt === "hr_service" ? "HR services" : lt + "s"}. Map it to one of our stages before importing.`, s)
+          add(
+            f,
+            "error",
+            "unknown_stage",
+            `Stage "${s}" is not recognised for ${lt === "hr_service" ? "HR services" : lt + "s"}. Map it to one of our stages before importing.`,
+            s,
+          )
         } else {
           out.stage_id = st.id
           out.stage_key = st.key
@@ -270,16 +349,44 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
   if (isLeadType(dt)) {
     out.name = out[NAME_FIELD[dt]] ?? null
     if (typeof out.name === "string" && out.name.length > NAME_MAX_LENGTH)
-      add(fields.find((f) => f.key === NAME_FIELD[dt]) ?? null, "error", "name_too_long", `Name is ${out.name.length} characters long; the maximum is ${NAME_MAX_LENGTH}. Shorten it in the file and import the row again.`, String(out.name).slice(0, 60) + "…")
+      add(
+        fields.find((f) => f.key === NAME_FIELD[dt]) ?? null,
+        "error",
+        "name_too_long",
+        `Name is ${out.name.length} characters long; the maximum is ${NAME_MAX_LENGTH}. Shorten it in the file and import the row again.`,
+        String(out.name).slice(0, 60) + "…",
+      )
     const enq = out.enquiry_date as ISODate | null
-    if (enq && enq > addDays(ctx.today, 1)) add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${enq} is in the future.`, enq)
-    if (!out.external_id) add(null, "warning", "missing_id", "No record ID. This row can be imported, but next week's file cannot be matched to it automatically.")
+    if (enq && enq > addDays(ctx.today, 1))
+      add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${enq} is in the future.`, enq)
+    if (!out.external_id)
+      add(
+        null,
+        "warning",
+        "missing_id",
+        "No record ID. This row can be imported, but next week's file cannot be matched to it automatically.",
+      )
     if (dt === "candidate" && !out.phone && !out.email) add(null, "warning", "missing_contact", "No phone number or email.")
-    if (out.stage_category === "lost" && !out.non_conversion_reason) add(null, "warning", "missing_reason", "Lost / not converted, but no non-conversion reason is given.")
+    if (out.stage_category === "lost" && !out.non_conversion_reason)
+      add(null, "warning", "missing_reason", "Lost / not converted, but no non-conversion reason is given.")
     for (const st of ctx.stages.filter((s) => s.leadType === dt && s.dateField)) {
       const d = out[st.dateField!] as ISODate | null
-      if (d && enq && d < enq) add(fields.find((f) => f.key === st.dateField) ?? null, "warning", "date_before_enquiry", `${st.label} date ${d} is before the enquiry date ${enq}.`, d)
-      if (d && d > addDays(ctx.today, 1)) add(fields.find((f) => f.key === st.dateField) ?? null, "warning", "future_date", `${st.label} date ${d} is in the future; it will not be used as stage history.`, d)
+      if (d && enq && d < enq)
+        add(
+          fields.find((f) => f.key === st.dateField) ?? null,
+          "warning",
+          "date_before_enquiry",
+          `${st.label} date ${d} is before the enquiry date ${enq}.`,
+          d,
+        )
+      if (d && d > addDays(ctx.today, 1))
+        add(
+          fields.find((f) => f.key === st.dateField) ?? null,
+          "warning",
+          "future_date",
+          `${st.label} date ${d} is in the future; it will not be used as stage history.`,
+          d,
+        )
     }
   }
   if (dt === "income") {
@@ -289,19 +396,46 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     if ((paid !== null) !== (paidDate !== null)) {
       add(null, "error", "incomplete_payment", "Payment amount and payment date must both be filled in (or both left empty).")
     }
-    if (paidDate && paidDate > addDays(ctx.today, 1)) add(null, "error", "future_payment", `Payment date ${paidDate} is in the future. Collected income is counted only on actual payment dates.`, paidDate)
-    if (paid !== null && amount !== null && paid > amount) add(null, "warning", "overpaid", `Amount paid (${paid}) is more than the income amount (${amount}).`)
+    if (paidDate && paidDate > addDays(ctx.today, 1))
+      add(
+        null,
+        "error",
+        "future_payment",
+        `Payment date ${paidDate} is in the future. Collected income is counted only on actual payment dates.`,
+        paidDate,
+      )
+    if (paid !== null && amount !== null && paid > amount)
+      add(null, "warning", "overpaid", `Amount paid (${paid}) is more than the income amount (${amount}).`)
     if ((out.status === "paid" || out.status === "partly_paid") && paid === null) {
-      add(null, "warning", "paid_without_payment", "Status says paid, but no payment amount/date is given. Collected income is only counted from payments.")
+      add(
+        null,
+        "warning",
+        "paid_without_payment",
+        "Status says paid, but no payment amount/date is given. Collected income is only counted from payments.",
+      )
     }
     if (out.consultant_email && out.income_type && out.income_type !== "hr_service") {
-      add(fields.find((f) => f.key === "consultant_email") ?? null, "error", "consultant_not_hr_service", "A consultant can only be assigned to HR service income. Clear this cell or change the income type.", out.consultant_email)
+      add(
+        fields.find((f) => f.key === "consultant_email") ?? null,
+        "error",
+        "consultant_not_hr_service",
+        "A consultant can only be assigned to HR service income. Clear this cell or change the income type.",
+        out.consultant_email,
+      )
     } else if (out.consultant_email) {
       const id = ctx.consultants?.get(String(out.consultant_email))
-      if (!id) add(fields.find((f) => f.key === "consultant_email") ?? null, "error", "unknown_consultant", `Consultant "${String(out.consultant_email)}" is not a Meptor MIS user. Use the e-mail address of an existing user, or leave the cell empty.`, out.consultant_email)
+      if (!id)
+        add(
+          fields.find((f) => f.key === "consultant_email") ?? null,
+          "error",
+          "unknown_consultant",
+          `Consultant "${String(out.consultant_email)}" is not a Meptor MIS user. Use the e-mail address of an existing user, or leave the cell empty.`,
+          out.consultant_email,
+        )
       else out.consultant_id = id
     }
-    if (out.status === "invoiced" && !out.invoice_date) add(null, "warning", "missing_invoice_date", "Invoiced, but no invoice date. The income date will be used as the invoice date.")
+    if (out.status === "invoiced" && !out.invoice_date)
+      add(null, "warning", "missing_invoice_date", "Invoiced, but no invoice date. The income date will be used as the invoice date.")
   }
   if (dt === "targets") {
     const pt = (out.period_type as string | null) ?? "month"

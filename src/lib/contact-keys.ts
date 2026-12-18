@@ -17,7 +17,9 @@ export function phoneKey(raw: unknown): string | null {
 }
 
 export function emailKey(raw: unknown): string | null {
-  const e = String(raw ?? "").trim().toLowerCase()
+  const e = String(raw ?? "")
+    .trim()
+    .toLowerCase()
   return e || null
 }
 

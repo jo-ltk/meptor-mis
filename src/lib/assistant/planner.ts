@@ -28,9 +28,12 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     'period values: this_week, last_week, this_month, last_month, this_quarter, fytd (financial year to date), last_12_months, all_time. For other explicit dates use "from"/"to".',
     'Set "stage" to one of the stage names below when the question mentions a stage (joined, interview, CV shared...).',
     'Set "contact": true only if the user explicitly asks for phone, email, contact details or "all details".',
-    "Use earlier messages to resolve follow-ups like \"what about last month?\".",
+    'Use earlier messages to resolve follow-ups like "what about last month?".',
     `Today is ${today}.`,
-    "Stages: " + Object.entries(stageLabels).map(([t, l]) => `${t}: ${l.join(", ")}`).join(" | "),
+    "Stages: " +
+      Object.entries(stageLabels)
+        .map(([t, l]) => `${t}: ${l.join(", ")}`)
+        .join(" | "),
   ].join("\n")
 }
 
@@ -75,7 +78,9 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
         : undefined
   const platform: Plan["platform"] = /\bgoogle\b/.test(q) ? "google" : /\bmeta\b|facebook|instagram/.test(q) ? "meta" : undefined
   const labels = (leadType ? stageLabels[leadType] : Object.values(stageLabels).flat()) ?? []
-  const stage = labels.find((l) => q.includes(l.toLowerCase())) ?? (/\bjoin(ed|ing)?\b/.test(q) ? "Joined" : /\binterview/.test(q) ? "Interview" : undefined)
+  const stage =
+    labels.find((l) => q.includes(l.toLowerCase())) ??
+    (/\bjoin(ed|ing)?\b/.test(q) ? "Joined" : /\binterview/.test(q) ? "Interview" : undefined)
   const contact = /\b(phone|email|contact|all details)\b/.test(q) || undefined
   const base = { leadType, platform, period, contact }
 
@@ -88,7 +93,10 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
   if (stage || ((leadType || platform) && /\b(which|list|all|show)\b/.test(q))) return { intent: "list", ...base, stage }
   const search = raw
     .replace(/[?.!]/g, " ")
-    .replace(/\b(please|show|me|find|search|for|look|up|get|all|the|details|detail|of|about|who|is|record|records|candidate|candidates|employer|employers|lead|leads|company|give|ne|tell|display|list|info|information|contact|phone|email|full|complete|every|whole)\b/gi, " ")
+    .replace(
+      /\b(please|show|me|find|search|for|look|up|get|all|the|details|detail|of|about|who|is|record|records|candidate|candidates|employer|employers|lead|leads|company|give|ne|tell|display|list|info|information|contact|phone|email|full|complete|every|whole)\b/gi,
+      " ",
+    )
     .replace(/\s+/g, " ")
     .trim()
   if (search && search.length <= 60) return { intent: "find", ...base, search }

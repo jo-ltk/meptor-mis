@@ -13,7 +13,10 @@ export type ModulesConfig = { enabled: Record<ModuleId, boolean>; parts: Record<
 const allPartsOn = () => Object.fromEntries(PART_IDS.map((p) => [p, true])) as Record<PartId, boolean>
 
 export function defaultModules(defs: ModuleDefinitions = MODULES): ModulesConfig {
-  return { enabled: Object.fromEntries(Object.values(defs).map((d) => [d.id, d.defaultEnabled])) as Record<ModuleId, boolean>, parts: allPartsOn() }
+  return {
+    enabled: Object.fromEntries(Object.values(defs).map((d) => [d.id, d.defaultEnabled])) as Record<ModuleId, boolean>,
+    parts: allPartsOn(),
+  }
 }
 
 export const DEFAULT_MODULES: ModulesConfig = defaultModules()
@@ -25,10 +28,17 @@ export const DEFAULT_MODULES: ModulesConfig = defaultModules()
 export function modulesInputSchema(defs: ModuleDefinitions = MODULES) {
   const shape = Object.fromEntries(Object.keys(defs).map((id) => [id, z.boolean()]))
   return z
-    .object({ enabled: z.object(shape).strict(), parts: z.object(Object.fromEntries(PART_IDS.map((p) => [p, z.boolean()]))).strict().default(allPartsOn()) })
+    .object({
+      enabled: z.object(shape).strict(),
+      parts: z
+        .object(Object.fromEntries(PART_IDS.map((p) => [p, z.boolean()])))
+        .strict()
+        .default(allPartsOn()),
+    })
     .strict()
     .superRefine((v, ctx) => {
-      for (const message of moduleProblems(v.enabled as Record<string, boolean>, defs)) ctx.addIssue({ code: "custom", message, path: ["enabled"] })
+      for (const message of moduleProblems(v.enabled as Record<string, boolean>, defs))
+        ctx.addIssue({ code: "custom", message, path: ["enabled"] })
     }) as unknown as z.ZodType<ModulesConfig>
 }
 
@@ -38,7 +48,9 @@ export function modulesInputSchema(defs: ModuleDefinitions = MODULES) {
  * Never throws: the app must keep working whatever is in the row.
  */
 export function normaliseModules(raw: unknown, defs: ModuleDefinitions = MODULES): ModulesConfig {
-  const stored = (raw && typeof raw === "object" ? (raw as { enabled?: unknown }).enabled : undefined) as Record<string, unknown> | undefined
+  const stored = (raw && typeof raw === "object" ? (raw as { enabled?: unknown }).enabled : undefined) as
+    | Record<string, unknown>
+    | undefined
   const enabled = {} as Record<ModuleId, boolean>
   for (const d of Object.values(defs)) {
     const v = stored && typeof stored === "object" ? stored[d.id] : undefined
@@ -53,9 +65,12 @@ export function normaliseModules(raw: unknown, defs: ModuleDefinitions = MODULES
         changed = true
       }
   }
-  const storedParts = (raw && typeof raw === "object" ? (raw as { parts?: unknown }).parts : undefined) as Record<string, unknown> | undefined
+  const storedParts = (raw && typeof raw === "object" ? (raw as { parts?: unknown }).parts : undefined) as
+    | Record<string, unknown>
+    | undefined
   const parts = {} as Record<PartId, boolean>
-  for (const p of PART_IDS) parts[p] = storedParts && typeof storedParts === "object" && typeof storedParts[p] === "boolean" ? (storedParts[p] as boolean) : true
+  for (const p of PART_IDS)
+    parts[p] = storedParts && typeof storedParts === "object" && typeof storedParts[p] === "boolean" ? (storedParts[p] as boolean) : true
   return { enabled, parts }
 }
 

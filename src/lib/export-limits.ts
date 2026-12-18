@@ -12,10 +12,14 @@ import { formatInt } from "@/lib/format"
 export const EXPORT_MAX_ROWS = 25_000
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const isRealDay = (v: string) => ISO_DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
+const isRealDay = (v: string) =>
+  ISO_DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v
 
 /** Optional ?from / ?to (YYYY-MM-DD, inclusive). Both optional; invalid dates or from > to are refused. */
-export function parseExportRange(from: string | null, to: string | null): { ok: true; from: string | null; to: string | null } | { ok: false; error: string } {
+export function parseExportRange(
+  from: string | null,
+  to: string | null,
+): { ok: true; from: string | null; to: string | null } | { ok: false; error: string } {
   const f = from?.trim() || null
   const t = to?.trim() || null
   if (f && !isRealDay(f)) return { ok: false, error: "The start date must be a valid date (YYYY-MM-DD)." }

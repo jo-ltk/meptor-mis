@@ -50,7 +50,10 @@ export async function ensureDefaults(db: Db = getDb()) {
   await db.transaction(async (tx) => {
     // Settings: insert missing keys only, for the original organisation (others fall back to DEFAULT_SETTINGS until edited).
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-      await tx.insert(s.settings).values({ organisationId: "00000000-0000-4000-8000-000000000001", key, value: value as never }).onConflictDoNothing()
+      await tx
+        .insert(s.settings)
+        .values({ organisationId: "00000000-0000-4000-8000-000000000001", key, value: value as never })
+        .onConflictDoNothing()
     }
     await seedOrganisationDefaults(tx as never, "00000000-0000-4000-8000-000000000001")
   })
@@ -65,11 +68,11 @@ export async function seedOrganisationDefaults(tx: Pick<Db, "select" | "insert">
   {
     // Stages: only for lead types that have none yet (so admin edits are preserved).
     for (const type of LEAD_TYPES) {
-      const [{ n }] = await tx
+      const [stageCount] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(s.stageDefinitions)
         .where(and(eq(s.stageDefinitions.organisationId, orgId), eq(s.stageDefinitions.leadType, type)))
-      if (n > 0) continue
+      if ((stageCount?.n ?? 0) > 0) continue
       let rank = 0
       let order = 0
       for (const st of DEFAULT_STAGES[type]) {
@@ -88,6 +91,7 @@ export async function seedOrganisationDefaults(tx: Pick<Db, "select" | "insert">
             sortOrder: ++order,
           })
           .returning({ id: s.stageDefinitions.id })
+        if (!row) throw new Error("Stage insert returned no row.")
         for (const a of st.aliases ?? []) {
           await tx
             .insert(s.stageAliases)
@@ -98,27 +102,34 @@ export async function seedOrganisationDefaults(tx: Pick<Db, "select" | "insert">
     }
 
     // Sources
-    const [{ ns }] = await tx.select({ ns: sql<number>`count(*)::int` }).from(s.leadSources).where(eq(s.leadSources.organisationId, orgId))
-    if (ns === 0) {
+    const [sourceCount] = await tx
+      .select({ ns: sql<number>`count(*)::int` })
+      .from(s.leadSources)
+      .where(eq(s.leadSources.organisationId, orgId))
+    if ((sourceCount?.ns ?? 0) === 0) {
       let order = 0
       for (const src of DEFAULT_SOURCES) {
         const [row] = await tx
           .insert(s.leadSources)
           .values({ organisationId: orgId, name: src.name, platform: src.platform, sortOrder: ++order })
           .returning({ id: s.leadSources.id })
+        if (!row) throw new Error("Lead source insert returned no row.")
         for (const a of src.aliases) {
-          await tx.insert(s.sourceAliases).values({ organisationId: orgId, alias: normaliseKey(a), sourceId: row.id }).onConflictDoNothing()
+          await tx
+            .insert(s.sourceAliases)
+            .values({ organisationId: orgId, alias: normaliseKey(a), sourceId: row.id })
+            .onConflictDoNothing()
         }
       }
     }
 
     // Lookup lists
     for (const list of LOOKUP_LISTS) {
-      const [{ nl }] = await tx
+      const [lookupCount] = await tx
         .select({ nl: sql<number>`count(*)::int` })
         .from(s.lookupValues)
         .where(and(eq(s.lookupValues.organisationId, orgId), eq(s.lookupValues.list, list)))
-      if (nl > 0) continue
+      if ((lookupCount?.nl ?? 0) > 0) continue
       let order = 0
       for (const value of DEFAULT_LOOKUPS[list]) {
         await tx.insert(s.lookupValues).values({ organisationId: orgId, list, value, sortOrder: ++order }).onConflictDoNothing()
@@ -128,10 +139,16 @@ export async function seedOrganisationDefaults(tx: Pick<Db, "select" | "insert">
     // Business Development settings are rows so administrators can manage them without UI enums.
     const bdSources = ["Google", "Meta", "Referral", "Direct", "Existing Client", "Other"]
     for (const [i, name] of bdSources.entries())
-      await tx.insert(s.bdLeadSources).values({ organisationId: orgId, name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx
+        .insert(s.bdLeadSources)
+        .values({ organisationId: orgId, name, sortOrder: i + 1 })
+        .onConflictDoNothing()
     const bdServices = ["HR Services", "Payroll", "Compliance", "Training", "HR Consultancy", "Other"]
     for (const [i, name] of bdServices.entries())
-      await tx.insert(s.bdServiceTypes).values({ organisationId: orgId, name, sortOrder: i + 1 }).onConflictDoNothing()
+      await tx
+        .insert(s.bdServiceTypes)
+        .values({ organisationId: orgId, name, sortOrder: i + 1 })
+        .onConflictDoNothing()
   }
 }
 
@@ -152,7 +169,12 @@ export function organisationDefaultsPayload() {
       aliases: (st.aliases ?? []).map(normaliseKey),
     }))
   })
-  const sources = DEFAULT_SOURCES.map((src, i) => ({ name: src.name, platform: src.platform, sortOrder: i + 1, aliases: src.aliases.map(normaliseKey) }))
+  const sources = DEFAULT_SOURCES.map((src, i) => ({
+    name: src.name,
+    platform: src.platform,
+    sortOrder: i + 1,
+    aliases: src.aliases.map(normaliseKey),
+  }))
   const lookups = LOOKUP_LISTS.flatMap((list) => DEFAULT_LOOKUPS[list].map((value, i) => ({ list, value, sortOrder: i + 1 })))
   const names = (xs: string[]) => xs.map((name, i) => ({ name, sortOrder: i + 1 }))
   return {

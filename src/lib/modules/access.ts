@@ -18,10 +18,13 @@ type UserRef = { id: string; activeOrganisationId?: string | null }
 
 // Memoised per request (React cache) so the sidebar, the navbar and the page share one lookup. Never across requests.
 const lookup = cache(async (userId: string, sessionOrganisationId: string, contextOrganisationId: string): Promise<ModulesConfig> => {
-  const organisationId = contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
+  const organisationId =
+    contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
   if (!organisationId) return DEFAULT_MODULES
   // Shared by the layout (outside a transaction) and the page (inside one) of a read-only request; see request-memo.ts.
-  return requestMemo("modules", [userId, organisationId], () => withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)))
+  return requestMemo("modules", [userId, organisationId], () =>
+    withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)),
+  )
 })
 
 /**

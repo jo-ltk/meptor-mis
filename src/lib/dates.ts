@@ -151,9 +151,30 @@ export function weeksBetween(from: ISODate, to: ISODate, weekStartDay = 1): Rang
 export type DateFormat = "DMY" | "MDY" | "YMD"
 
 const MONTH_NAMES: Record<string, number> = {
-  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6,
-  jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11,
-  november: 11, dec: 12, december: 12,
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
 }
 
 function build(y: number, m: number, d: number): ISODate | null {
@@ -187,13 +208,13 @@ export function parseDate(value: unknown, format: DateFormat = "DMY"): ISODate |
   if (!s) return null
   // ISO date or ISO datetime
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/)
-  if (m) return build(+m[1], +m[2], +m[3])
+  if (m?.[1] && m[2] && m[3]) return build(+m[1], +m[2], +m[3])
   // 2026/11/18
   m = s.match(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})(?:\s.*)?$/)
-  if (m) return build(+m[1], +m[2], +m[3])
+  if (m?.[1] && m[2] && m[3]) return build(+m[1], +m[2], +m[3])
   // 18/11/2026, 18-11-2026, 18.11.26 (+ optional time)
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\s.*)?$/)
-  if (m) {
+  if (m?.[1] && m[2] && m[3]) {
     const a = +m[1]
     const b = +m[2]
     const y = +m[3]
@@ -201,16 +222,35 @@ export function parseDate(value: unknown, format: DateFormat = "DMY"): ISODate |
   }
   // 18 Nov 2026, 18-Nov-2026, 18 November 2026
   m = s.match(/^(\d{1,2})[\s\-/]+([A-Za-z]{3,9})[\s\-/,]+(\d{2,4})$/)
-  if (m && MONTH_NAMES[m[2].toLowerCase()]) return build(+m[3], MONTH_NAMES[m[2].toLowerCase()], +m[1])
+  if (m?.[1] && m[2] && m[3]) {
+    const month = MONTH_NAMES[m[2].toLowerCase()]
+    if (month) return build(+m[3], month, +m[1])
+  }
   // Nov 18, 2026
   m = s.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{2,4})$/)
-  if (m && MONTH_NAMES[m[1].toLowerCase()]) return build(+m[3], MONTH_NAMES[m[1].toLowerCase()], +m[2])
+  if (m?.[1] && m[2] && m[3]) {
+    const month = MONTH_NAMES[m[1].toLowerCase()]
+    if (month) return build(+m[3], month, +m[2])
+  }
   // Numeric string that is an Excel serial (e.g. CSV exported from Excel without formatting)
   if (/^\d{5}(\.\d+)?$/.test(s)) return excelSerialToISO(Number(s))
   return null
 }
 
-const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const MONTHS_LONG = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+]
 const WEEKDAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 /** Display only (hero eyebrow): "Wednesday, 18 November 2026". */

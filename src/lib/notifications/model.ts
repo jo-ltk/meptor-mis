@@ -4,7 +4,14 @@ import { can, type Role } from "@/lib/permissions"
  * In-app notifications: recent events and due work, built on request from the records each role may already read
  * (no notifications table). Read state is kept in the browser. Pure helpers here so they can be tested.
  */
-export type NotificationKind = "payment" | "quote-won" | "quote-lost" | "import" | "followups-due" | "followups-overdue" | "invoices-overdue"
+export type NotificationKind =
+  | "payment"
+  | "quote-won"
+  | "quote-lost"
+  | "import"
+  | "followups-due"
+  | "followups-overdue"
+  | "invoices-overdue"
 
 export type NotificationItem = {
   /** Stable id: one per record event, or one per day for "due" summaries (e.g. "followups-due:2026-12-14"). */
@@ -55,7 +62,8 @@ export const NOTIFICATION_MASCOT = {
   "invoices-overdue": "curious-ghost",
 } as const satisfies Record<NotificationKind, string>
 
-export const newestFirst = (items: NotificationItem[]) => [...items].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1)).slice(0, NOTIFICATION_LIMIT)
+export const newestFirst = (items: NotificationItem[]) =>
+  [...items].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1)).slice(0, NOTIFICATION_LIMIT)
 
 /** Items the user has not opened the bell on yet. */
 export const unreadOf = (items: NotificationItem[], seen: ReadonlySet<string>) => items.filter((i) => !seen.has(i.id))

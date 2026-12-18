@@ -48,11 +48,14 @@ export function localBackupStatus(env: Env = process.env, host?: string | null):
   return { enabled: missing.length === 0, missing, dir: backupDir(env), storage }
 }
 
-export const backupDir = (env: Env = process.env) => path.resolve(/*turbopackIgnore: true*/ env.BACKUP_LOCAL_DIR || path.join(os.homedir(), "meptor-backups"))
+export const backupDir = (env: Env = process.env) =>
+  path.resolve(/*turbopackIgnore: true*/ env.BACKUP_LOCAL_DIR || path.join(os.homedir(), "meptor-backups"))
 
 function tool(name: "pg_dump" | "pg_dumpall", env: Env) {
   const exe = process.platform === "win32" ? `${name}.exe` : name
-  const dirs = [env.PG_BIN_DIR, process.platform === "win32" ? "C:\\Program Files\\PostgreSQL\\18\\bin" : undefined].filter(Boolean) as string[]
+  const dirs = [env.PG_BIN_DIR, process.platform === "win32" ? "C:\\Program Files\\PostgreSQL\\18\\bin" : undefined].filter(
+    Boolean,
+  ) as string[]
   for (const d of dirs) if (existsSync(path.join(d, exe))) return path.join(d, exe)
   return name
 }
@@ -90,7 +93,11 @@ function run(cmd: string, args: string[], opts: { env?: Env; cwd?: string; secre
     child.stderr.on("data", (d: Buffer) => (err += d.toString()))
     child.on("error", (e) => {
       clearTimeout(timer)
-      reject(new LocalBackupError(`${path.basename(cmd)} could not be started (${(e as NodeJS.ErrnoException).code ?? "error"}). Is it installed?`))
+      reject(
+        new LocalBackupError(
+          `${path.basename(cmd)} could not be started (${(e as NodeJS.ErrnoException).code ?? "error"}). Is it installed?`,
+        ),
+      )
     })
     child.on("close", (code) => {
       clearTimeout(timer)
@@ -112,7 +119,23 @@ async function pack(src: string, files: Record<string, string | Uint8Array>, out
     const archive = path.join(outDir, `${name}.tar.gz.gpg`)
     const gpg = gpgPath(env)
     const common = ["--batch", "--yes", "--quiet", "--pinentry-mode", "loopback", "--passphrase-file", posix(passFile)]
-    await run(gpg, [...common, "--symmetric", "--cipher-algo", "AES256", "--s2k-digest-algo", "SHA512", "--s2k-mode", "3", "--s2k-count", "65011712", "--compress-algo", "none", "--output", posix(archive), posix(tarGz)])
+    await run(gpg, [
+      ...common,
+      "--symmetric",
+      "--cipher-algo",
+      "AES256",
+      "--s2k-digest-algo",
+      "SHA512",
+      "--s2k-mode",
+      "3",
+      "--s2k-count",
+      "65011712",
+      "--compress-algo",
+      "none",
+      "--output",
+      posix(archive),
+      posix(tarGz),
+    ])
     // Prove the archive opens with the passphrase and is byte-identical before calling the backup good.
     const check = path.join(tmp, "check.tar.gz")
     await run(gpg, [...common, "--decrypt", "--output", posix(check), posix(archive)])
@@ -130,7 +153,15 @@ async function pack(src: string, files: Record<string, string | Uint8Array>, out
 export type LocalBackupResult = {
   name: string
   folder: string
-  database: { archive: string; bytes: number; sha256: string; publicTables: number; publicPolicies: number; dataTables: number; rows: number }
+  database: {
+    archive: string
+    bytes: number
+    sha256: string
+    publicTables: number
+    publicPolicies: number
+    dataTables: number
+    rows: number
+  }
   storage: { archive: string; bytes: number; files: number } | null
   seconds: number
 }
@@ -155,9 +186,18 @@ export async function runLocalBackup(opts: { includeStorage: boolean; host?: str
     const prefix = env.BACKUP_ROLE_PREFIX || "meptor_"
     const schemas = ["--schema", "public", "--schema", "drizzle"]
 
-    const roles = filterRolesSql((await run(tool("pg_dumpall", env), ["--roles-only", "--no-role-passwords", "--quote-all-identifiers"], pg)).toString("utf8"), prefix)
-    const schema = fixSchemaSql((await run(tool("pg_dump", env), ["--schema-only", "--no-owner", "--no-privileges", "--quote-all-identifiers", ...schemas], pg)).toString("utf8"))
-    const data = (await run(tool("pg_dump", env), ["--data-only", "--no-owner", "--no-privileges", "--quote-all-identifiers", ...schemas], pg)).toString("utf8")
+    const roles = filterRolesSql(
+      (await run(tool("pg_dumpall", env), ["--roles-only", "--no-role-passwords", "--quote-all-identifiers"], pg)).toString("utf8"),
+      prefix,
+    )
+    const schema = fixSchemaSql(
+      (
+        await run(tool("pg_dump", env), ["--schema-only", "--no-owner", "--no-privileges", "--quote-all-identifiers", ...schemas], pg)
+      ).toString("utf8"),
+    )
+    const data = (
+      await run(tool("pg_dump", env), ["--data-only", "--no-owner", "--no-privileges", "--quote-all-identifiers", ...schemas], pg)
+    ).toString("utf8")
 
     const summary = validateDump({ roles, schema, data }, Number(env.BACKUP_MIN_TABLES) || 20)
     const dbFiles: Record<string, string> = { "roles.sql": roles, "schema.sql": schema, "data.sql": data, ...summaryFiles(summary) }
@@ -168,7 +208,23 @@ export async function runLocalBackup(opts: { includeStorage: boolean; host?: str
     const db = await pack(dbDir, dbFiles, outDir, dbName, passphrase, env)
     await fs.writeFile(
       path.join(outDir, `${dbName}.manifest.json`),
-      JSON.stringify({ kind: "database", source: "local button", format: "pg_dump roles/schema/data, tar.gz, gpg AES256", createdAt: new Date().toISOString(), archive: db.archive, sha256: db.sha256, bytes: db.bytes, publicTables: summary.publicTables, publicPolicies: summary.publicPolicies, dataTables: summary.dataTables, rows: summary.rows }, null, 2),
+      JSON.stringify(
+        {
+          kind: "database",
+          source: "local button",
+          format: "pg_dump roles/schema/data, tar.gz, gpg AES256",
+          createdAt: new Date().toISOString(),
+          archive: db.archive,
+          sha256: db.sha256,
+          bytes: db.bytes,
+          publicTables: summary.publicTables,
+          publicPolicies: summary.publicPolicies,
+          dataTables: summary.dataTables,
+          rows: summary.rows,
+        },
+        null,
+        2,
+      ),
     )
 
     let storage: LocalBackupResult["storage"] = null
@@ -196,7 +252,13 @@ export async function runLocalBackup(opts: { includeStorage: boolean; host?: str
     return {
       name: dbName,
       folder: outDir,
-      database: { ...db, publicTables: summary.publicTables, publicPolicies: summary.publicPolicies, dataTables: summary.dataTables, rows: summary.rows },
+      database: {
+        ...db,
+        publicTables: summary.publicTables,
+        publicPolicies: summary.publicPolicies,
+        dataTables: summary.dataTables,
+        rows: summary.rows,
+      },
       storage,
       seconds: Math.round((Date.now() - started) / 1000),
     }

@@ -33,16 +33,21 @@ export async function createDemoAccount(input: Pick<DemoSignupInput, "name" | "e
     return { ok: false, code: "failed" }
   }
   try {
-    await getAuthDb().insert(verification).values({
-      id: crypto.randomUUID(),
-      identifier: demoAccountIdentifier(userId),
-      value: "demo",
-      expiresAt: new Date(Date.now() + TEN_YEARS_MS),
-    })
+    await getAuthDb()
+      .insert(verification)
+      .values({
+        id: crypto.randomUUID(),
+        identifier: demoAccountIdentifier(userId),
+        value: "demo",
+        expiresAt: new Date(Date.now() + TEN_YEARS_MS),
+      })
   } catch {
     console.error("[demo] account marker could not be written")
     // Without the marker the account would be an ordinary one; do not leave it behind.
-    await getAuthDb().delete(user).where(eq(user.id, userId)).catch(() => {})
+    await getAuthDb()
+      .delete(user)
+      .where(eq(user.id, userId))
+      .catch(() => {})
     return { ok: false, code: "failed" }
   }
   return { ok: true, userId }

@@ -35,7 +35,11 @@ const SYSTEM = [
 
 /** Messages for one request. `measured` are the colours the browser measured from the same image (a hint, may be empty). */
 export function logoMessages(imageDataUrl: string, company: string, measured: string[]): LogoMessage[] {
-  const name = company.replace(/[\r\n"]+/g, " ").trim().slice(0, 80) || "the company"
+  const name =
+    company
+      .replace(/[\r\n"]+/g, " ")
+      .trim()
+      .slice(0, 80) || "the company"
   const hint = measured.length ? ` Colours measured from the image: ${measured.join(", ")}.` : ""
   return [
     { role: "system", content: SYSTEM },
@@ -52,7 +56,12 @@ export function logoMessages(imageDataUrl: string, company: string, measured: st
 const plain = (max: number) =>
   z
     .string()
-    .transform((s) => s.replace(/[\u0000-\u001f<>"`*_#]+/g, " ").replace(/\s+/g, " ").trim())
+    .transform((s) =>
+      s
+        .replace(/[\u0000-\u001f<>"`*_#]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
     .pipe(z.string().min(1).max(max))
 
 const hex = z.string().transform((s, ctx) => normaliseHex(s) ?? (ctx.addIssue({ code: "custom", message: "not a colour" }), z.NEVER))
