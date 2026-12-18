@@ -6,7 +6,7 @@ import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import * as s from "@/db/schema"
-import { today } from "@/lib/dates"
+import { isISODate, today } from "@/lib/dates"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { can, type Permission } from "@/lib/permissions"
 import {
@@ -32,7 +32,8 @@ export const currencyCode = (v: string) => {
 
 export const clean = (v: unknown, max = 4000) => (typeof v === "string" ? v.trim().slice(0, max) || null : null)
 
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+/** A real calendar date (YYYY-MM-DD): "2026-02-31" has the right shape but is not a date, and Postgres would refuse it with a raw error. */
+export const isoDate = z.string().refine(isISODate, "Enter a valid date.")
 
 export const phoneField = z
   .union([

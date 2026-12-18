@@ -231,7 +231,7 @@ function Sidebar({
           data-slot="sidebar-inner"
           tint={0.2}
           blur={4}
-          rim={variant === "floating" ? { color: "#d9f0ee" } : { alpha: 0 }}
+          rim={variant === "floating" ? { color: "color-mix(in srgb, var(--primary) 14%, white)" } : { alpha: 0 }}
           className={cn("flex size-full flex-col text-sidebar-foreground", variant === "floating" ? "rounded-3xl" : "rounded-none")}
         >
           {children}

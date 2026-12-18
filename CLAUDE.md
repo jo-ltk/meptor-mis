@@ -14,7 +14,7 @@ Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATAB
 
 - `src/app/(app)/` pages (`business-development`, `enquiries`, `quotations`, `invoices`, `payments`, `candidates`, `leads`, `imports`, `weekly`, `monthly`, `reports`, `admin`); `src/app/api/` route handlers.
 - `src/lib/business-development/{rules,service}.ts` BD logic and money rules; `src/lib/imports/` parse/validate/service; `src/lib/{auth,permissions,session,audit,storage,contact-keys}.ts`.
-- `src/db/` schema; `drizzle/` SQL migrations (latest 0053; additive; 54 migrations 0000-0053, every file journalled – `tests/migration-journal.test.ts`; check `drizzle.__drizzle_migrations` on a target database before assuming what it has); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
+- `src/db/` schema; `drizzle/` SQL migrations (latest 0055; additive; 56 migrations 0000-0055, every file journalled – `tests/migration-journal.test.ts`; check `drizzle.__drizzle_migrations` on a target database before assuming what it has); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
 
 ## Commands
 
