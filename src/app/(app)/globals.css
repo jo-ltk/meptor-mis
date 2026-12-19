@@ -724,15 +724,18 @@
   }
 }
 
-/* Toasts: theme tokens only (light, dark and brand presets all follow the same tokens).
-   No hardcoded teal/green: success uses --success, info uses --primary, warning/error their tokens. */
+/* Toasts follow the website's custom brand colour: success and info are tints of --primary on the card surface,
+   with text half --primary-strong, half --card-foreground so even a pale/yellow brand stays readable in light and
+   dark (the icon chip and leading stripe use currentColor, so they follow too). Warning/error keep their semantic
+   tokens, so a warning never looks like a success just because the brand colour changed. --accent is deliberately
+   not used here: it keeps the built-in teal tint when only the primary colour is customised. */
 html [data-sonner-toaster] {
-  --success-bg: color-mix(in oklab, var(--success-soft) 92%, transparent);
-  --success-border: color-mix(in oklab, var(--success) 35%, var(--border));
-  --success-text: var(--success);
-  --info-bg: color-mix(in oklab, var(--accent) 92%, transparent);
-  --info-border: color-mix(in oklab, var(--primary) 30%, var(--border));
-  --info-text: var(--primary-strong);
+  --success-bg: color-mix(in oklab, var(--primary) 14%, var(--card));
+  --success-border: color-mix(in oklab, var(--primary-strong) 45%, var(--border));
+  --success-text: color-mix(in oklab, var(--primary-strong) 50%, var(--card-foreground));
+  --info-bg: color-mix(in oklab, var(--primary) 8%, var(--card));
+  --info-border: color-mix(in oklab, var(--primary-strong) 35%, var(--border));
+  --info-text: color-mix(in oklab, var(--primary-strong) 50%, var(--card-foreground));
   --warning-bg: color-mix(in oklab, var(--warning-soft) 94%, transparent);
   --warning-border: color-mix(in oklab, var(--warning) 35%, var(--border));
   --warning-text: var(--warning);
@@ -784,7 +787,14 @@ html [data-sonner-toaster] {
   margin-top: 2px;
   font-size: 12.5px;
   line-height: 1.45;
-  color: color-mix(in oklab, currentColor 78%, transparent) !important;
+  /* Near-full strength: at 78% the description dropped under readable contrast on tinted toast backgrounds. */
+  color: color-mix(in oklab, currentColor 92%, transparent) !important;
+}
+/* The toast action (e.g. a notification's "Open") is a brand button on success/info toasts. */
+.cn-toast[data-type="success"] [data-button],
+.cn-toast[data-type="info"] [data-button] {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 @keyframes toast-icon-pop {
   from {

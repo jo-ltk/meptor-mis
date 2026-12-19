@@ -10,6 +10,7 @@ import { OnboardingStateError } from "@/lib/onboarding/service"
 import type { Tx } from "@/db"
 import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
+import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
 
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
@@ -20,7 +21,8 @@ export function friendlyError(e: unknown): string {
     e instanceof BusinessRuleError ||
     e instanceof OnboardingStateError ||
     e instanceof RateLimitedError ||
-    e instanceof BodyTooLargeError
+    e instanceof BodyTooLargeError ||
+    e instanceof EntryFieldError
   )
     return e.message
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check the form values and try again."
@@ -33,6 +35,8 @@ export function friendlyError(e: unknown): string {
   if (code === "23503") return "A related record is no longer available. Refresh and try again."
   if (code === "23514")
     return "These values break a financial or data rule (for example a zero or negative amount). Check the form and try again."
+  const dbMessage = entryDbErrorMessage(e)
+  if (dbMessage) return dbMessage
   // Do not emit raw database errors or request objects: drivers may attach SQL, row data or credentials.
   console.error("[api] unhandled error", e instanceof Error ? e.name : "UnknownError", safeErrorFacts(e))
   return "Something went wrong. Please try again, and contact your administrator if it keeps happening."
@@ -72,7 +76,7 @@ export function apiError(e: unknown) {
   return NextResponse.json({ error: friendlyError(e) }, { status })
 }
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string }
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string; fields?: FieldErrors }
 
 export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -80,6 +84,7 @@ export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionRe
     if (!user) throw new SessionEndedError()
     return { ok: true, data: await withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, fn)) }
   } catch (e) {
-    return { ok: false, error: friendlyError(e) }
+    // Field errors ride along so entry forms can mark the exact field instead of only showing a banner.
+    return { ok: false, error: friendlyError(e), ...(e instanceof EntryFieldError ? { fields: e.fields } : {}) }
   }
 }

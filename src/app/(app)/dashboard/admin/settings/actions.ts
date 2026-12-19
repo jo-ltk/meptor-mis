@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit"
 import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { isISODate } from "@/lib/dates"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey, PLATFORMS, STAGE_CATEGORIES } from "@/lib/domain"
+import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
 import { getSettings, setSetting } from "@/lib/settings"
 
@@ -271,6 +272,50 @@ export async function saveReportingSettings(input: z.input<typeof settingsSchema
     await audit({ userId: me.id, userEmail: me.email, action: "settings.reporting", entity: "settings", details: { before, after: v } })
     revalidatePath("/dashboard", "layout")
     return true
+  })
+}
+
+// ───────────────────────────── AI assistant (organisation opt-in)
+/**
+ * Turns the AI assistant on/off for the signed-in user's organisation
+ * (`organisation_settings.ai_enabled`, default off). Owner/admin only: the settings page
+ * permission plus `org:settings:manage` in the active organisation, like the licence actions.
+ * The organisation comes from the verified membership, never from the input. Upserts so an
+ * organisation without a settings row yet still gets the switch saved, and checks the row
+ * actually came back — a write refused by row-level security must not report success.
+ */
+export async function saveAiAssistantEnabled(input: { enabled: boolean }) {
+  return runAction(async (tx) => {
+    const me = await requirePermission("settings:manage")
+    const { membership } = await requireOrganisationPermission("org:settings:manage")
+    const enabled = z.boolean().parse(input.enabled)
+    const now = new Date()
+    const [row] = await tx
+      .insert(s.organisationSettings)
+      .values({ organisationId: membership.organisationId, aiEnabled: enabled, updatedAt: now })
+      .onConflictDoUpdate({
+        target: s.organisationSettings.organisationId,
+        set: { aiEnabled: enabled, updatedAt: now },
+      })
+      .returning({ aiEnabled: s.organisationSettings.aiEnabled })
+    if (!row || row.aiEnabled !== enabled)
+      throw new PermissionError(
+        "The AI assistant setting could not be saved. Please try again, and contact your administrator if it keeps happening.",
+      )
+    await audit(
+      {
+        userId: me.id,
+        userEmail: me.email,
+        organisationId: membership.organisationId,
+        action: enabled ? "settings.ai_assistant_enabled" : "settings.ai_assistant_disabled",
+        entity: "organisation",
+        entityId: membership.organisationId,
+        details: { aiEnabled: enabled },
+      },
+      tx,
+    )
+    revalidatePath("/dashboard", "layout")
+    return { aiEnabled: row.aiEnabled }
   })
 }
 

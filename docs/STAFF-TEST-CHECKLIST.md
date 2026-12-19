@@ -43,8 +43,9 @@ falling back to Excel.
 ## Safety checks
 
 - [ ] Demo/test organisation data never mixes with real company data
-- [ ] AI assistant is OFF unless deliberately enabled
-      (`AI_ASSISTANT_ENABLED=on` + organisation switch on)
+- [ ] AI assistant is OFF unless an owner/admin deliberately enabled it in
+      Settings → AI assistant (organisation switch; `AI_ASSISTANT_ENABLED=off`
+      in the deployment env overrides it as a kill switch)
 - [ ] Public demo sign-up is OFF (`DEMO_SIGNUP` unset/off) on production
 - [ ] Yesterday's backup exists and a restore was tested (see
       OPERATIONS-RHYTHM.md)

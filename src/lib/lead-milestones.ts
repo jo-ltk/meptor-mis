@@ -43,6 +43,25 @@ export function readLeadDates(type: LeadType, get: (name: string) => string): Re
   return out
 }
 
+/** The first date problem with the form field it belongs to, so entry forms can mark that field inline. */
+export function checkLeadDatesDetailed(
+  type: LeadType,
+  dates: Record<string, string>,
+  enquiryDate: ISODate,
+  today: ISODate,
+): { message: string; field: string } | null {
+  for (const f of LEAD_DATE_FIELDS[type]) {
+    const value = dates[f.key]
+    if (!value) continue
+    const label = `${f.label} date`
+    if (!isISODate(value)) return { message: `${label} is not a valid date.`, field: dateInputName(f.key) }
+    if (value < enquiryDate)
+      return { message: `${label} (${value}) cannot be before the enquiry date (${enquiryDate}).`, field: dateInputName(f.key) }
+    if (value > today) return { message: `${label} (${value}) cannot be in the future.`, field: dateInputName(f.key) }
+  }
+  return null
+}
+
 /** A human message for the first problem, or null. Dates must be real, not before the enquiry and not in the future. */
 export function checkLeadDates(
   type: LeadType,

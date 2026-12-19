@@ -697,10 +697,10 @@
       "id": "assistant",
       "title": "Using the Meptor AI Assistant",
       "category": "Using the app",
-      "keywords": ["assistant", "ai", "chatbot", "what can you do", "how to use assistant", "offline", "help guide"],
-      "questions": ["What can the AI assistant do?", "How do I use the assistant?", "Does the assistant work offline?"],
-      "answer": "Click the round chat button at the bottom-right of any page to open me.\n\n- **Look up data:** \"Find John Mathew\", \"Candidates in interview stage\", \"How many candidates joined this month?\", \"Show this month's collected income\", \"Show the weekly MIS\".\n- **How-to help:** \"How do I add a user?\", \"How do I import Excel?\" – these come from the built-in help guide and work even when the AI models are offline.\n- **General questions:** anything else is answered by the AI models when they are available.\n\nI only read data – I never change it. Use **New conversation** to start again; Enter sends, Shift+Enter adds a line.",
-      "links": []
+      "keywords": ["assistant", "ai", "chatbot", "what can you do", "how to use assistant", "offline", "help guide", "turn on ai", "enable ai", "switch on ai", "ai not working", "ai switched off"],
+      "questions": ["What can the AI assistant do?", "How do I use the assistant?", "Does the assistant work offline?", "How do I turn on the AI assistant?", "Why is the AI assistant not switched on?"],
+      "answer": "Click the round chat button at the bottom-right of any page to open me.\n\n- **Look up data:** \"Find John Mathew\", \"Candidates in interview stage\", \"How many candidates joined this month?\", \"Show this month's collected income\", \"Show the weekly MIS\".\n- **How-to help:** \"How do I add a user?\", \"How do I import Excel?\" – these come from the built-in help guide and work even when the AI models are offline.\n- **General questions:** anything else is answered by the AI models when they are available.\n\nI only read data – I never change it. Use **New conversation** to start again; Enter sends, Shift+Enter adds a line.\n\n**Turning the AI on:** an organisation owner or administrator goes to **Settings → AI assistant** and flips the **AI assistant for this organisation** switch on. Until then I answer from the built-in guide and keyword search only, and no chat data leaves Meptor.",
+      "links": [{ "label": "Settings", "href": "/dashboard/admin/settings" }]
     }
   ]
 }

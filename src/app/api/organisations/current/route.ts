@@ -92,6 +92,10 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    if (body.aiEnabled !== undefined && typeof body.aiEnabled !== "boolean") {
+      return NextResponse.json({ error: "AI assistant setting must be true or false." }, { status: 400 })
+    }
+
     const now = new Date()
     const settingsPatch: Partial<typeof organisationSettings.$inferInsert> = { updatedAt: now }
     if (typeof body.currency === "string") {
@@ -116,7 +120,15 @@ export async function PATCH(req: NextRequest) {
       }
 
       if (Object.keys(settingsPatch).length > 1) {
-        await tx.update(organisationSettings).set(settingsPatch).where(eq(organisationSettings.organisationId, membership.organisationId))
+        // Upsert, not update-only: an organisation without a settings row yet must still get the
+        // change saved (the AI switch included), and a write refused by row-level security must
+        // surface as an error instead of a silent "ok".
+        const [row] = await tx
+          .insert(organisationSettings)
+          .values({ organisationId: membership.organisationId, ...settingsPatch })
+          .onConflictDoUpdate({ target: organisationSettings.organisationId, set: settingsPatch })
+          .returning({ organisationId: organisationSettings.organisationId })
+        if (!row) throw new Error("organisation settings write was refused")
       }
     })
 

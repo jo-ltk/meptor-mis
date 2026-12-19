@@ -1,5 +1,5 @@
 import "server-only"
-import { and, eq, or } from "drizzle-orm"
+import { and, eq, inArray, or } from "drizzle-orm"
 import * as s from "@/db/schema"
 import type { DbOrTx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
@@ -19,7 +19,17 @@ export async function recordMilestoneEvents(
 ) {
   if (Object.keys(next).length === 0) return new Set<number>()
 
-  const stages = await db.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, leadType))
+  // Only stages for the date fields actually entered (was: every stage of the type on each save
+  // that carried a milestone date). Tenant RLS scopes the rows to the active organisation.
+  const stages = await db
+    .select({ id: s.stageDefinitions.id, dateField: s.stageDefinitions.dateField, isActive: s.stageDefinitions.isActive })
+    .from(s.stageDefinitions)
+    .where(
+      and(
+        eq(s.stageDefinitions.leadType, leadType),
+        inArray(s.stageDefinitions.dateField, Object.keys(next)),
+      ),
+    )
   const touched = new Set<number>()
   const deletions = []
   const inserts: (typeof s.leadStageEvents.$inferInsert)[] = []
