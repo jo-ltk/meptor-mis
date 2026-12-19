@@ -350,3 +350,25 @@ export async function addSettingAction(form: FormData): Promise<{ error?: string
   revalidatePath("/dashboard/business-development/settings")
   redirect("/dashboard/business-development/settings?saved=added")
 }
+
+const ARCHIVE_LIST_PATH: Record<string, string> = {
+  company: "/dashboard/companies",
+  enquiry: "/dashboard/enquiries",
+  quotation: "/dashboard/quotations",
+  workOrder: "/dashboard/work",
+  invoice: "/dashboard/invoices",
+  payment: "/dashboard/payments",
+}
+
+/** Admin only (records:archive, checked again in the service): archive a BD record and its chain. */
+export async function archiveBdAction(form: FormData): Promise<{ error?: string } | undefined> {
+  const kind = value(form, "kind"),
+    id = value(form, "id")
+  if (!ARCHIVE_LIST_PATH[kind]) return { error: "Choose a valid record to archive." }
+  const result = await runAction(() =>
+    bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
+  )
+  if (!result.ok) return { error: result.error }
+  for (const path of [...Object.values(ARCHIVE_LIST_PATH), "/dashboard/business-development", "/dashboard/follow-ups"]) revalidatePath(path)
+  redirect(`${ARCHIVE_LIST_PATH[kind]}?saved=archived`)
+}

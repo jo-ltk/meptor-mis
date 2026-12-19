@@ -338,16 +338,18 @@ export function searchTargetsForRole(
   )
 }
 
-const MODULE_OF_GROUP: Record<string, NavModule | "admin"> = {
+const MODULE_OF_GROUP: Record<string, NavModule | "admin" | "finance"> = {
   "Business Development": "business-development",
   "HR Services": "hr-services",
   Administration: "admin",
+  // Income sits in its own Finance group; without this it fell back to "Recruitment" in the breadcrumb.
+  Finance: "finance",
 }
 
 /** Breadcrumb for the navbar: which module the page belongs to, the section, and whether this is a page inside it. */
 export function locationForPath(
   pathname: string,
-): { module: NavModule | "admin" | "account"; section: string; sectionHref: string; nested: boolean } | null {
+): { module: NavModule | "admin" | "account" | "finance"; section: string; sectionHref: string; nested: boolean } | null {
   if (pathname.startsWith("/dashboard/account"))
     return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
   let best: { group: string; item: NavItem } | null = null

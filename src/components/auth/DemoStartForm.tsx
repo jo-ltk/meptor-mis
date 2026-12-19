@@ -56,6 +56,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
   const error = errorState || urlError
 
   const google = async () => {
+    if (!signupEnabled) return
     setAttempted(true)
     setBusy(true)
     setError("")
@@ -79,6 +80,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (!signupEnabled) return
     const next = {
       name: f.name.trim().length < 2 ? "Enter your name." : f.name.trim().length > 100 ? "Keep your name under 100 characters." : "",
       email: isEmail(f.email) ? "" : EMAIL_HINT,
@@ -119,7 +121,14 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
   }
 
   return (
-    <form className="form" data-m="form" onSubmit={submit} aria-labelledby="demo-start-title" noValidate>
+    <form
+      className="form"
+      data-m="form"
+      onSubmit={submit}
+      aria-labelledby="demo-start-title"
+      aria-describedby={signupEnabled ? undefined : "demo-signup-disabled"}
+      noValidate
+    >
       <div data-in="">
         <h1 className="form-h" id="demo-start-title">
           Get Started
@@ -128,6 +137,12 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time self-hosted licence.
         </p>
       </div>
+      {!signupEnabled && (
+        <p className="status info" role="alert" id="demo-signup-disabled">
+          Sign-up is not available right now, so this form is switched off. If your administrator invited you, use{" "}
+          <Link href={siteConfig.routes.login}>Login</Link> instead. For a demo or licence, contact Meptor.
+        </p>
+      )}
       {signupEnabled && googleEnabled && siteConfig.googleSignIn && (
         <>
           <Button className="g-btn" type="button" data-in="" disabled={busy} onClick={google}>
@@ -139,10 +154,10 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           </div>
         </>
       )}
-      <Field name="name" className="field" invalid={errs.name ? true : undefined} data-in="">
+      <Field name="name" className="field" disabled={!signupEnabled} invalid={errs.name ? true : undefined} data-in="">
         <FieldLabel>Full name</FieldLabel>
         <div className="input">
-          <Input type="text" autoComplete="name" maxLength={100} value={f.name} onValueChange={set("name")} />
+          <Input type="text" autoComplete="name" disabled={!signupEnabled} maxLength={100} value={f.name} onValueChange={set("name")} />
         </div>
         {errs.name && (
           <FieldError match className="fmsg">
@@ -150,10 +165,18 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           </FieldError>
         )}
       </Field>
-      <Field name="email" className="field" invalid={errs.email ? true : undefined} data-in="">
+      <Field name="email" className="field" disabled={!signupEnabled} invalid={errs.email ? true : undefined} data-in="">
         <FieldLabel>Work email</FieldLabel>
         <div className="input">
-          <Input type="text" autoComplete="email" maxLength={200} placeholder="name@yourcompany.com" value={f.email} onValueChange={set("email")} />
+          <Input
+            type="text"
+            autoComplete="email"
+            disabled={!signupEnabled}
+            maxLength={200}
+            placeholder="name@yourcompany.com"
+            value={f.email}
+            onValueChange={set("email")}
+          />
         </div>
         {errs.email && (
           <FieldError match className="fmsg">
@@ -161,9 +184,15 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           </FieldError>
         )}
       </Field>
-      <Field name="password" className="field" invalid={errs.password ? true : undefined} data-in="">
+      <Field name="password" className="field" disabled={!signupEnabled} invalid={errs.password ? true : undefined} data-in="">
         <FieldLabel>Create password</FieldLabel>
-        <PasswordInput className="input" autoComplete="new-password" value={f.password} onValueChange={set("password")}>
+        <PasswordInput
+          className="input"
+          autoComplete="new-password"
+          disabled={!signupEnabled}
+          value={f.password}
+          onValueChange={set("password")}
+        >
           <PasswordInputControl id="demo-password" style={{ paddingRight: 76 }} />
           <PasswordInputToggle className="reveal">{(state) => (state.visible ? "Hide" : "Show")}</PasswordInputToggle>
         </PasswordInput>
@@ -176,9 +205,15 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           </FieldError>
         )}
       </Field>
-      <Field name="confirm" className="field" invalid={errs.confirm ? true : undefined} data-in="">
+      <Field name="confirm" className="field" disabled={!signupEnabled} invalid={errs.confirm ? true : undefined} data-in="">
         <FieldLabel>Confirm password</FieldLabel>
-        <PasswordInput className="input" autoComplete="new-password" value={f.confirm} onValueChange={set("confirm")}>
+        <PasswordInput
+          className="input"
+          autoComplete="new-password"
+          disabled={!signupEnabled}
+          value={f.confirm}
+          onValueChange={set("confirm")}
+        >
           <PasswordInputControl id="demo-confirm" style={{ paddingRight: 76 }} />
           <PasswordInputToggle className="reveal">{(state) => (state.visible ? "Hide" : "Show")}</PasswordInputToggle>
         </PasswordInput>
@@ -216,12 +251,6 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
       <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
         A demo workspace is a 14-day trial for up to 3 users. It is not a licence.
       </p>
-      {!signupEnabled && (
-        <p className="status info" role="alert">
-          Sign-up is not available right now. If your administrator invited you, use <Link href={siteConfig.routes.login}>Login</Link>{" "}
-          instead. For a demo or licence, contact Meptor.
-        </p>
-      )}
     </form>
   )
 }

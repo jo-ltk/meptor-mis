@@ -203,6 +203,19 @@ export function pgErrorCode(error: unknown): string | undefined {
  * form as a generic "check your connection" message: thrown server-action errors are masked in production.
  */
 export function entryDbErrorMessage(error: unknown): string | null {
+  // Driver/pooler connection failures carry a word code, not a SQLSTATE (postgres.js: CONNECT_TIMEOUT,
+  // CONNECTION_CLOSED/DESTROYED/ENDED; Node: ECONNRESET/ETIMEDOUT). Unmapped, they used to be rethrown
+  // and reach the form as Next's masked production error ("Minified React error #441").
+  let e: unknown = error
+  for (let depth = 0; depth < 3 && e && typeof e === "object"; depth++) {
+    const code = (e as { code?: unknown }).code
+    if (
+      typeof code === "string" &&
+      ["CONNECT_TIMEOUT", "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECTION_ENDED", "ECONNRESET", "ETIMEDOUT", "EPIPE"].includes(code)
+    )
+      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
+    e = (e as { cause?: unknown }).cause
+  }
   switch (pgErrorCode(error)) {
     case "42501": // insufficient_privilege: row-level security refused the write
       return "You do not have permission to save this record in the active organisation. Check you are in the right organisation, or ask an administrator."
@@ -226,6 +239,14 @@ export function entryDbErrorMessage(error: unknown): string | null {
     case "42883": // undefined_function
     case "42703": // undefined_column: code deployed ahead of a database migration
       return "A database update is still pending, so this could not be saved. Tell an administrator to apply the pending migration, then try again."
+    case "55P03": // lock_not_available (e.g. advisory/row lock wait gave up)
+      return "Another save is using this record right now, so nothing was saved. Your entries are still here — try again."
+    case "08000": // connection_exception
+    case "08001": // sqlclient_unable_to_establish_sqlconnection
+    case "08004": // sqlserver_rejected_establishment_of_sqlconnection
+    case "57P02": // crash_shutdown
+    case "57P03": // cannot_connect_now
+      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
     case "40001": // serialization_failure
     case "40P01": // deadlock_detected
       return "Another save clashed with this one, so nothing was saved. Your entries are still here — try again."
@@ -247,7 +268,9 @@ export function saveFailureMessage(error: unknown): string {
   const plain =
     message.length > 0 &&
     message.length <= 300 &&
-    !/NEXT_|digest|server components|failed query|select |insert into|update |delete from|postgres|sqlstate|\b\d{5}\b/i.test(message)
+    !/NEXT_|digest|server components|minified react error|react\.dev\/errors|failed query|select |insert into|update |delete from|postgres|sqlstate|\b\d{5}\b/i.test(
+      message,
+    )
   return plain
     ? `${message} Your entries are still here.`
     : "Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening."

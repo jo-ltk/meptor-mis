@@ -41,8 +41,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
           </span>
         ),
       }}
+      offset={{ top: 72, right: 24 }}
+      mobileOffset={{ top: 16, left: 16, right: 16 }}
       style={
         {
+          // Above dialogs (z-50/60) so error feedback is never dimmed, below menus/popovers (z-[80])
+          // so a toast can never cover an open dropdown. Sonner's default is 999999999.
+          zIndex: 70,
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",

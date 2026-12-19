@@ -30,6 +30,13 @@ import {
   opt,
   phoneMatch,
   likePat,
+  companyCols,
+  enquiryCols,
+  notArchived,
+  notArchivedSql,
+  archiveInfo,
+  assertActive,
+  insertBdRow,
 } from "./shared"
 
 const companyInput = z.object({
@@ -55,25 +62,30 @@ async function _listCompanies(search = "") {
     : undefined
   const scope =
     me.role === "employee"
-      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = "bd_companies"."id" and e.assignee_id = ${me.id}${notArchivedSql("e")})`
       : undefined
-  return db.select().from(s.bdCompanies).where(and(filter, scope)).orderBy(asc(s.bdCompanies.name)).limit(100)
+  return db
+    .select(companyCols)
+    .from(s.bdCompanies)
+    .where(and(filter, scope, notArchived(s.bdCompanies.archivedAt)))
+    .orderBy(asc(s.bdCompanies.name))
+    .limit(100)
 }
 
 async function _companyDetail(companyId: string) {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(companyId).success) return null
   const db = getUserDb()
-  const [company] = await db.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
+  const [company] = await db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
   if (!company) return null
   let enquiries = await db
-    .select()
+    .select(enquiryCols)
     .from(s.bdEnquiries)
-    .where(eq(s.bdEnquiries.companyId, companyId))
+    .where(and(eq(s.bdEnquiries.companyId, companyId), notArchived(s.bdEnquiries.archivedAt)))
     .orderBy(desc(s.bdEnquiries.enquiryDate))
   if (me.role === "employee") enquiries = enquiries.filter((x) => x.assigneeId === me.id)
   if (me.role === "employee" && !enquiries.length) throw new PermissionError()
-  return { company, enquiries }
+  return { company, enquiries, archive: await archiveInfo("company", companyId) }
 }
 
 async function _createCompany(input: {
@@ -98,29 +110,29 @@ async function _createCompany(input: {
     .select({ id: s.bdCompanies.id })
     .from(s.bdCompanies)
     .where(
-      or(
-        normalizedPhone
-          ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
-          : undefined,
-        email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+      and(
+        notArchived(s.bdCompanies.archivedAt),
+        or(
+          normalizedPhone
+            ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
+            : undefined,
+          email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+        ),
       ),
     )
     .limit(1)
   return db.transaction(async (tx) => {
-    const [company] = await tx
-      .insert(s.bdCompanies)
-      .values({
-        organisationId: getCurrentOrgId()!,
-        name,
-        industry: clean(input.industry, 120),
-        contact: clean(input.contact, 180),
-        phone,
-        email,
-        address: clean(input.address, 600),
-        notes: clean(input.notes),
-        createdBy: me.id,
-      })
-      .returning()
+    const company = await insertBdRow(tx, s.bdCompanies, companyCols, {
+      organisationId: getCurrentOrgId()!,
+      name,
+      industry: clean(input.industry, 120),
+      contact: clean(input.contact, 180),
+      phone,
+      email,
+      address: clean(input.address, 600),
+      notes: clean(input.notes),
+      createdBy: me.id,
+    })
     await audit(tx, me, "company.create", "bd_company", company.id, { name, possibleDuplicateOf: duplicates?.id ?? null })
     return { company, possibleDuplicate: duplicates?.id ?? null }
   })
@@ -133,8 +145,9 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
   const parsed = companyUpdateInput.parse(input)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, parsed.companyId)).for("update")
+    const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, parsed.companyId)).for("update")
     if (!company) throw new BusinessRuleError("Company not found.")
+    await assertActive("company", company.id)
     const next = {
       name: parsed.name.trim().slice(0, 180),
       industry: opt(parsed.industry, (v) => clean(v, 120)),
@@ -154,6 +167,7 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
       .from(s.bdCompanies)
       .where(
         and(
+          notArchived(s.bdCompanies.archivedAt),
           sql`${s.bdCompanies.id} <> ${company.id}`,
           or(
             sql`lower(${s.bdCompanies.name}) = ${next.name.toLowerCase()}`,
@@ -167,7 +181,7 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
       .update(s.bdCompanies)
       .set({ ...set, updatedAt: new Date() })
       .where(eq(s.bdCompanies.id, company.id))
-      .returning()
+      .returning(companyCols)
     await tx.insert(s.bdCompanyHistory).values({ organisationId: getCurrentOrgId()!, companyId: company.id, changes, actorId: me.id })
     await audit(tx, me, "company.update", "bd_company", company.id, { changes, possibleDuplicateOf: dup?.id ?? null })
     return { company: updated, changed: true, possibleDuplicate: dup?.id ?? null }
@@ -189,7 +203,7 @@ async function _findCompanyDuplicates(input: { name?: string; phone?: string; em
   return getUserDb()
     .select({ id: s.bdCompanies.id, name: s.bdCompanies.name, phone: s.bdCompanies.phone, email: s.bdCompanies.email })
     .from(s.bdCompanies)
-    .where(or(...conds))
+    .where(and(notArchived(s.bdCompanies.archivedAt), or(...conds)))
     .limit(10)
 }
 
@@ -232,16 +246,17 @@ async function _companyPage(opts: { search?: string; page?: number; cursor?: str
         )
       : undefined,
     me.role === "employee"
-      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = "bd_companies"."id" and e.assignee_id = ${me.id}${notArchivedSql("e")})`
       : undefined,
+    notArchived(s.bdCompanies.archivedAt),
   )
   const [{ total }] = await db.select({ total: count() }).from(s.bdCompanies).where(where)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdCompanies.name, s.bdCompanies.id, cur, dir, false, "text")
   const rows = await db
     .select({
-      company: s.bdCompanies,
-      enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = ${s.bdCompanies.id})`,
+      company: companyCols,
+      enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = "bd_companies"."id"${notArchivedSql("e")}${me.role === "employee" ? sql` and e.assignee_id = ${me.id}` : sql``})`,
     })
     .from(s.bdCompanies)
     .where(and(where, keyset))
@@ -277,16 +292,16 @@ async function _listCompaniesCursor(search = "", cursorRaw?: string | null, page
     : undefined
   const scope =
     me.role === "employee"
-      ? sql`exists (select 1 from bd_enquiries e where e.company_id = ${s.bdCompanies.id} and e.assignee_id = ${me.id})`
+      ? sql`exists (select 1 from bd_enquiries e where e.company_id = "bd_companies"."id" and e.assignee_id = ${me.id}${notArchivedSql("e")})`
       : undefined
   const cur = decodeCursor(cursorRaw ?? null)
   // orderBy asc name, asc id; keyset: (name,id) > (k,id)
   const keyset = cur ? or(gt(s.bdCompanies.name, cur.k), and(eq(s.bdCompanies.name, cur.k), gt(s.bdCompanies.id, cur.id))) : undefined
   const size = clampPageSize(pageSize, 50, 100)
   const rows = await db
-    .select()
+    .select(companyCols)
     .from(s.bdCompanies)
-    .where(and(filter, scope, keyset))
+    .where(and(filter, scope, keyset, notArchived(s.bdCompanies.archivedAt)))
     .orderBy(asc(s.bdCompanies.name), asc(s.bdCompanies.id))
     .limit(size + 1)
   return splitCursorPage(

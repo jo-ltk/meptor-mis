@@ -77,9 +77,8 @@ export async function LeadModule({
 }) {
   // The Ads pages reuse this view for their own platform and stay available; the lead pages belong to their module.
   if (!platform) {
-    await requireModulePage(moduleForLeadType(type)!)
     const part = partForLeadType(type)
-    if (part) await requirePartPage(part)
+    await Promise.all([requireModulePage(moduleForLeadType(type)!), ...(part ? [requirePartPage(part)] : [])])
   }
   // Only this lead type's leads and history; no income, payments or targets (nothing on this page uses money).
   const ctx = await reportContext(searchParams, { platform, leadTypes: [type], money: false })

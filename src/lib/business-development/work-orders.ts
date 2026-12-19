@@ -16,7 +16,27 @@ import {
   stableKey,
 } from "@/lib/pagination"
 import { BusinessRuleError } from "./rules"
-import { isoToday, clean, isoDate, audit, bd, bdRead, requirePermission, manage, PAGE_SIZE, HISTORY_PAGE_SIZE, diff, opt } from "./shared"
+import {
+  isoToday,
+  clean,
+  isoDate,
+  audit,
+  bd,
+  bdRead,
+  requirePermission,
+  manage,
+  PAGE_SIZE,
+  HISTORY_PAGE_SIZE,
+  diff,
+  opt,
+  companyCols,
+  workOrderCols,
+  invoiceCols,
+  quotationCols,
+  notArchived,
+  archiveInfo,
+  assertActive,
+} from "./shared"
 
 const workInput = z.object({
   workOrderId: z.uuid(),
@@ -33,8 +53,9 @@ async function _updateWorkStatus(input: {
   input = workInput.parse(input)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, input.workOrderId)).for("update")
+    const [order] = await tx.select(workOrderCols).from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, input.workOrderId)).for("update")
     if (!order) throw new BusinessRuleError("Work order not found.")
+    await assertActive("workOrder", order.id)
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
     if (order.status === "Cancelled" || order.status === "Completed")
       throw new BusinessRuleError("Completed or cancelled work cannot be changed.")
@@ -60,7 +81,7 @@ async function _workDetail(workOrderId: string) {
     db = getUserDb()
   if (!z.uuid().safeParse(workOrderId).success) return null
   const [work] = await db
-    .select({ work: s.bdWorkOrders, company: s.bdCompanies, quote: s.bdQuotations })
+    .select({ work: workOrderCols, company: companyCols, quote: quotationCols })
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
     .innerJoin(s.bdQuotations, eq(s.bdQuotations.id, s.bdWorkOrders.quotationId))
@@ -68,20 +89,26 @@ async function _workDetail(workOrderId: string) {
   if (!work) return null
   if (me.role === "employee" && work.work.assigneeId !== me.id) throw new PermissionError()
   const invoices = await db
-    .select()
+    .select(invoiceCols)
     .from(s.bdInvoices)
-    .where(eq(s.bdInvoices.workOrderId, workOrderId))
+    .where(and(eq(s.bdInvoices.workOrderId, workOrderId), notArchived(s.bdInvoices.archivedAt)))
     .orderBy(desc(s.bdInvoices.invoiceDate))
-  return { ...work, invoices }
+  return { ...work, invoices, archive: await archiveInfo("workOrder", workOrderId) }
 }
 
 async function _listWork() {
   const me = await requirePermission("bd:view")
   return getUserDb()
-    .select({ work: s.bdWorkOrders, company: s.bdCompanies })
+    .select({ work: workOrderCols, company: companyCols })
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .where(me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined)
+    .where(
+      and(
+        notArchived(s.bdWorkOrders.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+      ),
+    )
     .orderBy(desc(s.bdWorkOrders.createdAt))
     .limit(200)
 }
@@ -101,8 +128,9 @@ async function _updateWorkOrder(input: z.input<typeof workUpdateInput>) {
     throw new BusinessRuleError("Expected end date cannot be before the start date.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, p.workOrderId)).for("update")
+    const [order] = await tx.select(workOrderCols).from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, p.workOrderId)).for("update")
     if (!order) throw new BusinessRuleError("Work order not found.")
+    await assertActive("workOrder", order.id)
     const next = {
       assigneeId: opt(p.assigneeId, (v) => clean(v, 64)),
       startDate: opt(p.startDate, (v) => v || null),
@@ -145,8 +173,9 @@ async function _addWorkNote(workOrderId: string, note: string) {
   note = z.string().trim().min(1, "Write a progress note.").max(2000).parse(note)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [order] = await tx.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, workOrderId)).for("update")
+    const [order] = await tx.select(workOrderCols).from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, workOrderId)).for("update")
     if (!order) throw new BusinessRuleError("Work order not found.")
+    await assertActive("workOrder", order.id)
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
     const [row] = await tx
       .insert(s.bdWorkHistory)
@@ -186,6 +215,7 @@ async function _workPage(opts: { status?: string; page?: number; cursor?: string
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
   const db = getUserDb()
   const where = and(
+    notArchived(s.bdWorkOrders.archivedAt),
     opts.status ? eq(s.bdWorkOrders.status, opts.status) : undefined,
     me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
   )
@@ -193,11 +223,11 @@ async function _workPage(opts: { status?: string; page?: number; cursor?: string
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdWorkOrders.createdAt, s.bdWorkOrders.id, cur, dir, true, "timestamptz")
   const rows = await db
-    .select({ work: s.bdWorkOrders, company: s.bdCompanies, assignee: s.user.name, ck: sql<string>`${s.bdWorkOrders.createdAt}::text` })
+    .select({ work: workOrderCols, company: companyCols, assignee: s.user.name, ck: sql<string>`${s.bdWorkOrders.createdAt}::text` })
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
     .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.assigneeId))
-    .where(and(where, keyset))
+    .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
     .orderBy(
       queryDescending(true, dir) ? desc(s.bdWorkOrders.createdAt) : asc(s.bdWorkOrders.createdAt),
       queryDescending(true, dir) ? desc(s.bdWorkOrders.id) : asc(s.bdWorkOrders.id),
@@ -227,10 +257,17 @@ async function _listWorkCursor(cursorRaw: string | null | undefined, pageSize = 
     : undefined
   const size = clampPageSize(pageSize, 50, 100)
   const rows = await db
-    .select({ work: s.bdWorkOrders, company: s.bdCompanies })
+    .select({ work: workOrderCols, company: companyCols })
     .from(s.bdWorkOrders)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
-    .where(and(me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined, keyset))
+    .where(
+      and(
+        notArchived(s.bdWorkOrders.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+        keyset,
+      ),
+    )
     .orderBy(desc(s.bdWorkOrders.createdAt), desc(s.bdWorkOrders.id))
     .limit(size + 1)
   return splitCursorPage(

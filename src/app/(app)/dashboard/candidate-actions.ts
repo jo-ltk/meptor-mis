@@ -199,9 +199,13 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
     timer.done("rejected")
     return outcome
   }
-  // Narrow invalidation: the list we redirect to. The dashboard is rendered per request, so revalidating it
-  // here only forced an extra shell re-render on the next navigation.
+  // The list we redirect to, plus the pages whose counts/reports include the new record (stale until
+  // reload otherwise when staff navigate there next).
   revalidatePath("/dashboard/candidates")
+  revalidatePath("/dashboard")
+  revalidatePath("/dashboard/weekly")
+  revalidatePath("/dashboard/monthly")
+  revalidatePath("/dashboard/income")
   timer.done("saved")
   redirect(`/dashboard/candidates?scope=all&lead=${outcome.id}`)
 }
@@ -357,28 +361,45 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
     return outcome
   }
   revalidatePath(`/dashboard/${destination}`)
+  revalidatePath("/dashboard")
+  revalidatePath("/dashboard/weekly")
+  revalidatePath("/dashboard/monthly")
+  revalidatePath("/dashboard/income")
   timer.done("saved")
   redirect(`/dashboard/${destination}?scope=all&lead=${outcome.id}`)
 }
 
+/** Next.js control flow (redirect/notFound thrown after the save commits) must pass through untouched. */
+function isNextControlFlow(error: unknown): boolean {
+  const digest = (error as { digest?: unknown } | null)?.digest
+  if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) return true
+  const message = error instanceof Error ? error.message : ""
+  return message.startsWith("NEXT_REDIRECT") || message.startsWith("NEXT_NOT_FOUND") || message.startsWith("REDIRECT:")
+}
+
 /**
- * Guard and known database refusals come back as a form message. Thrown, they reach the client as an opaque
- * masked 500 and the form can only say "check your connection" — which is how a permission, licence, module,
- * organisation, constraint or timeout failure used to look. Anything else (including Next's redirect, which
- * is thrown after the save commits) is rethrown unchanged.
+ * Every save failure comes back as a form message; only Next's redirect/notFound control flow is rethrown.
+ * Anything else thrown across the server-action boundary reaches the client as Next's masked production
+ * error — "Minified React error #441" — which is how an unmapped database/pooler failure (for example a
+ * connection drop on an otherwise valid candidate with blank optional fields) used to look. The raw error
+ * is never returned: the server log gets its name and database code only (no form values, no query text).
  */
 async function asFormResult(run: () => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
   try {
     return await run()
   } catch (error) {
+    if (isNextControlFlow(error)) throw error
     if (error instanceof PermissionError || error instanceof OrganisationAccessError) return { error: error.message }
     const dbMessage = entryDbErrorMessage(error)
     if (dbMessage) {
-      // Server log only, no form values: enough to tell a timeout from an RLS refusal in production logs.
-      console.error("[entry] save refused by database", pgErrorCode(error))
+      console.error("[entry] save refused by database", pgErrorCode(error) ?? (error as { code?: unknown })?.code)
       return { error: dbMessage }
     }
-    throw error
+    console.error("[entry] save failed unexpectedly", error instanceof Error ? error.name : "UnknownError", pgErrorCode(error))
+    return {
+      error:
+        "Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening.",
+    }
   }
 }
 

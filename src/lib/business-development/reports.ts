@@ -5,7 +5,21 @@ import { getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { ENQUIRY_STATUSES, outstandingAsOf } from "./rules"
-import { isoToday, bd, bdRead, requirePermission, lastMonths, localDate } from "./shared"
+import {
+  isoToday,
+  bd,
+  bdRead,
+  requirePermission,
+  lastMonths,
+  localDate,
+  enquiryCols,
+  quotationCols,
+  workOrderCols,
+  invoiceCols,
+  paymentCols,
+  notArchived,
+  notArchivedSql,
+} from "./shared"
 import { bdMoneyExtras } from "./money-summary"
 
 async function _dashboardData() {
@@ -13,21 +27,32 @@ async function _dashboardData() {
   const db = getUserDb()
   // Independent reads together: this was 8 sequential round trips before the BD home could render.
   const rows = await Promise.all([
-    db.select().from(s.bdEnquiries),
-    db.select().from(s.bdWorkOrders),
+    db.select(enquiryCols).from(s.bdEnquiries).where(notArchived(s.bdEnquiries.archivedAt)),
+    db.select(workOrderCols).from(s.bdWorkOrders).where(notArchived(s.bdWorkOrders.archivedAt)),
     db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
-    db.select().from(s.bdQuotations),
-    db.select().from(s.bdInvoices),
+    db.select(quotationCols).from(s.bdQuotations).where(notArchived(s.bdQuotations.archivedAt)),
+    db.select(invoiceCols).from(s.bdInvoices).where(notArchived(s.bdInvoices.archivedAt)),
     db
-      .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+      .select({ allocation: s.bdPaymentAllocations, payment: paymentCols })
       .from(s.bdPaymentAllocations)
-      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId)),
+      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+      .where(notArchived(s.bdPayments.archivedAt)),
     db.select().from(s.bdServiceTypes),
     db.select().from(s.bdLeadSources),
   ])
   let [enquiries, work, followups, quotes, invoices, allocations] = rows
   const services = rows[6]
   const sources = rows[7]
+  // Children of archived parents leave the dashboard too (cascade normally archives them together).
+  {
+    const enquiryIds = new Set(enquiries.map((x) => x.id)),
+      workIds = new Set(work.map((x) => x.id))
+    followups = followups.filter((x) => enquiryIds.has(x.enquiryId))
+    quotes = quotes.filter((x) => enquiryIds.has(x.enquiryId))
+    invoices = invoices.filter((x) => workIds.has(x.workOrderId))
+    const invoiceIds = new Set(invoices.map((x) => x.id))
+    allocations = allocations.filter((x) => invoiceIds.has(x.allocation.invoiceId))
+  }
   if (me.role === "employee") {
     enquiries = enquiries.filter((x) => x.assigneeId === me.id)
     work = work.filter((x) => x.assigneeId === me.id)
@@ -166,7 +191,7 @@ async function _bdReport(from: string, to: string) {
     services,
     users,
   ] = await Promise.all([
-    db.select().from(s.bdEnquiries),
+    db.select(enquiryCols).from(s.bdEnquiries).where(notArchived(s.bdEnquiries.archivedAt)),
     // Follow-ups are only ever read for the report period: filter by actual_date in SQL instead of loading every historical follow-up.
     db
       .select()
@@ -174,20 +199,26 @@ async function _bdReport(from: string, to: string) {
       .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
     // Only pending tasks are ever used (for overdue/upcoming counts): filter in SQL.
     db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
-    db.select().from(s.bdQuotations),
+    db.select(quotationCols).from(s.bdQuotations).where(notArchived(s.bdQuotations.archivedAt)),
     db.select().from(s.bdQuotationHistory),
-    db.select().from(s.bdWorkOrders),
+    db.select(workOrderCols).from(s.bdWorkOrders).where(notArchived(s.bdWorkOrders.archivedAt)),
     db.select().from(s.bdWorkHistory),
     // Invoices after the period end are never needed for outstanding/issued calculations.
-    db.select().from(s.bdInvoices).where(lte(s.bdInvoices.invoiceDate, to)),
+    db
+      .select(invoiceCols)
+      .from(s.bdInvoices)
+      .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
     // Only payments on or before the period end can contribute to collected/outstanding figures.
     db
-      .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+      .select({ allocation: s.bdPaymentAllocations, payment: paymentCols })
       .from(s.bdPaymentAllocations)
       .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-      .where(lte(s.bdPayments.paymentDate, to)),
+      .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
     // Payments after the period end never count as received in it.
-    db.select().from(s.bdPayments).where(lte(s.bdPayments.paymentDate, to)),
+    db
+      .select(paymentCols)
+      .from(s.bdPayments)
+      .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
     db.select().from(s.bdLeadSources),
     db.select().from(s.bdServiceTypes),
     db.select({ id: s.user.id, name: s.user.name }).from(s.user),
@@ -355,7 +386,16 @@ async function _notificationFeed(days = 7) {
     .from(s.bdQuotations)
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
-    .where(and(inArray(s.bdQuotations.status, ["Accepted", "Rejected"]), gte(s.bdQuotations.updatedAt, since), mine))
+    .where(
+      and(
+        notArchived(s.bdQuotations.archivedAt),
+        notArchived(s.bdEnquiries.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        inArray(s.bdQuotations.status, ["Accepted", "Rejected"]),
+        gte(s.bdQuotations.updatedAt, since),
+        mine,
+      ),
+    )
     .orderBy(desc(s.bdQuotations.updatedAt))
     .limit(10)
   const tasks = (range: SQL | undefined) =>
@@ -363,7 +403,7 @@ async function _notificationFeed(days = 7) {
       .select({ n: count() })
       .from(s.bdFollowUpTasks)
       .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
-      .where(and(eq(s.bdFollowUpTasks.status, "Pending"), range, mine))
+      .where(and(notArchived(s.bdEnquiries.archivedAt), eq(s.bdFollowUpTasks.status, "Pending"), range, mine))
   const [due] = await tasks(eq(s.bdFollowUpTasks.scheduledDate, todayDate))
   const [overdue] = await tasks(lt(s.bdFollowUpTasks.scheduledDate, todayDate))
   if (!can(me.role, "bd:finance"))
@@ -388,6 +428,8 @@ async function _notificationFeed(days = 7) {
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
     .where(
       and(
+        notArchived(s.bdPayments.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
         gte(s.bdPayments.createdAt, since),
         isNull(s.bdPayments.reversesPaymentId),
         or(isNull(s.bdPayments.recordedBy), ne(s.bdPayments.recordedBy, me.id)),
@@ -396,11 +438,11 @@ async function _notificationFeed(days = 7) {
     .orderBy(desc(s.bdPayments.createdAt))
     .limit(10)
   // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
-  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a where a.invoice_id = ${s.bdInvoices.id}), 0)`
+  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
   const [late] = await db
     .select({ n: count() })
     .from(s.bdInvoices)
-    .where(and(lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
+    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
   return {
     today: todayDate,
     quotes,

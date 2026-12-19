@@ -20,6 +20,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react"
+import { usePathname } from "next/navigation"
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -28,6 +29,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Loader2Icon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
@@ -193,6 +195,16 @@ export function ValidatedForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
   const [formKey, setFormKey] = useState(0)
+  // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
+  // cache / sheet), the old alert must not follow staff onto the next page.
+  const pathname = usePathname()
+  const [alertPath, setAlertPath] = useState(pathname)
+  if (pathname !== alertPath) {
+    setAlertPath(pathname)
+    setFormError(null)
+    setServerErrors({})
+    setSubmitted(false)
+  }
 
   const setValue = store.set
   const register = useCallback((name: string, check: () => string | null) => {
@@ -283,10 +295,18 @@ export function ValidatedForm({
             className="col-span-full flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
           >
             <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <div className="grid gap-0.5">
+            <div className="grid flex-1 gap-0.5">
               <p className="font-medium text-destructive">{errorTitle}</p>
               <p className="text-foreground/90">{formError}</p>
             </div>
+            <button
+              type="button"
+              aria-label="Dismiss this message"
+              onClick={() => setFormError(null)}
+              className="shrink-0 rounded-full p-1 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <XIcon aria-hidden className="size-4" />
+            </button>
           </div>
         )}
         <Fragment key={formKey}>{children}</Fragment>
@@ -373,7 +393,8 @@ function useValidatedField(
     timer.current = setTimeout(() => setSettled(true), SETTLE_MS)
   }
 
-  const visible = form.serverErrors[name] ?? (error && (form.submitted || touched || (dirty && settled)) ? error : null)
+  // `extra` (a rejected character, an incomplete date) shows at once: the user just did the thing it describes.
+  const visible = form.serverErrors[name] ?? (error && (extra || form.submitted || touched || (dirty && settled)) ? error : null)
   return { value, change, blur: () => setTouched(true), error: visible, ok: !error && dirty && settled && !!value.trim() }
 }
 
@@ -442,6 +463,7 @@ export function TextField({
   icon,
   className,
   allow,
+  allowMessage,
   type = "text",
   value: controlledValue,
   onTextChange,
@@ -456,6 +478,8 @@ export function TextField({
   icon?: LucideIcon
   className?: string
   allow?: RegExp
+  /** Shown when `allow` rejects typed/pasted characters (defaults to the field validator's message). */
+  allowMessage?: string
   type?: "text" | "email" | "tel" | "url"
   placeholder?: string
   maxLength?: number
@@ -463,7 +487,10 @@ export function TextField({
   autoFocus?: boolean
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
 }) {
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate }, controlledValue)
+  // Characters `allow` refuses (letters in a phone number, say) are explained, not silently swallowed:
+  // the value stays as it was and the field says why, using the validator's own wording when it has one.
+  const [rejected, setRejected] = useState<string | null>(null)
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate, extra: rejected }, controlledValue)
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <div className="relative">
@@ -474,7 +501,11 @@ export function TextField({
           required={required}
           value={f.value}
           onValueChange={(v, details) => {
-            if (allow && !allow.test(v)) return details.cancel()
+            if (allow && !allow.test(v)) {
+              setRejected(allowMessage ?? validate?.(v, {}) ?? `${label}: remove the unsupported characters and try again.`)
+              return details.cancel()
+            }
+            setRejected(null)
             f.change(v)
             onTextChange?.(v)
           }}

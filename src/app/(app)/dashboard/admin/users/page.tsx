@@ -4,6 +4,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
+import { SetupPendingCard } from "@/components/setup-pending-card"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/permissions"
@@ -27,10 +28,8 @@ async function Content() {
   const me = await requirePage("users:manage")
   const active = await resolveActiveOrganisation(me.id, me.activeOrganisationId)
   if (!active) return null
-  const [settings, team] = await withActiveOrganisationContext(
-    me.id,
-    active.organisationId,
-    async (tx) => [await getSettings(tx), await listTeam(tx, active.organisationId)] as const,
+  const [settings, team] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) =>
+    Promise.all([getSettings(tx), listTeam(tx, active.organisationId)] as const),
   )
 
   const rows: TeamRow[] = [
@@ -80,10 +79,7 @@ async function Content() {
       />
       <SettingsNav current="users" />
       {team.schemaMissing && (
-        <p className="rounded-xl border bg-card p-4 text-body-sm text-muted-foreground shadow-card">
-          A database update is still pending, so this list may be incomplete and team changes are paused. Ask an administrator to apply the
-          pending database update, then refresh this page.
-        </p>
+        <SetupPendingCard what="This team list may be incomplete and team changes are paused, because the team database functions are not installed yet." />
       )}
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
         People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to

@@ -3,6 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { SubmitButton } from "@/components/business-development/form-controls"
 import { quotationDetail } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
@@ -184,6 +185,19 @@ async function Content({ params, searchParams }: Props) {
           )}
         </div>
       </div>
+      {(can(user.role, "records:archive") || d.archive.archivedAt) && (
+        <BdCard title="Archive">
+          <BdArchiveAction
+            kind="quotation"
+            id={id}
+            title={`Archive quotation ${q.quoteNumber}?`}
+            description="This archives the quotation AND its work order and that order's invoices, if any. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
+            schemaReady={d.archive.schemaReady}
+            archivedAt={d.archive.archivedAt}
+            archiveReason={d.archive.archiveReason}
+          />
+        </BdCard>
+      )}
     </BdPage>
   )
 }

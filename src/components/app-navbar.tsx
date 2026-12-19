@@ -24,6 +24,7 @@ import {
   SunIcon,
   Trash2Icon,
   UsersIcon,
+  WalletIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
@@ -71,18 +72,19 @@ import { NotificationBell } from "@/components/notifications/notification-bell"
 
 export type NavbarUser = { name: string; email: string; role: Role }
 
-type Area = NavModule | "admin" | "account"
+type Area = NavModule | "admin" | "account" | "finance"
 
-const AREA_LABEL: Record<Area, string> = { ...MODULE_LABEL, admin: "Administration", account: "Account" }
+const AREA_LABEL: Record<Area, string> = { ...MODULE_LABEL, admin: "Administration", account: "Account", finance: "Finance" }
 const AREA_ICON: Record<Area, LucideIcon> = {
   recruitment: UsersIcon,
   "hr-services": HandshakeIcon,
   "business-development": BriefcaseBusinessIcon,
   admin: ShieldIcon,
   account: CircleUserRoundIcon,
+  finance: WalletIcon,
 }
 
-const TOOLTIP = cn("z-50 m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
+const TOOLTIP = cn("z-[80] m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
 const ICON_BUTTON = buttonVariants({
   variant: "ghost",
@@ -347,6 +349,12 @@ function SearchPalette({
   const [query, setQuery] = useState("")
   const targets = searchTargetsForRole(role, profile, enabledModules, disabledParts)
   const q = query.trim()
+  const firstTarget = targets[0]
+  useEffect(() => {
+    if (!open || q.length < 2 || !firstTarget) return
+    const timer = window.setTimeout(() => router.prefetch(searchHref(firstTarget, q)), 400)
+    return () => window.clearTimeout(timer)
+  }, [open, q, firstTarget, router])
 
   const run = (value: string) => {
     const [kind, id] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]

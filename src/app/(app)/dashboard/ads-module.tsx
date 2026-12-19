@@ -1,4 +1,5 @@
 import { LinkTabs } from "@/components/sdk/link-tabs"
+import { reportContext } from "@/lib/page-context"
 import { LEAD_TYPE_LABEL, LEAD_TYPES, PAID_PLATFORM_LABEL, type LeadType } from "@/lib/domain"
 import { first, type SearchParams } from "@/lib/period"
 import { AdSpendPanel } from "./ad-spend-panel"
@@ -32,6 +33,8 @@ export async function AdsModule({
   // Tabs keep the chosen period but start a fresh list (no stale search, scope or lead selection).
   const keep = new URLSearchParams()
   for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && !["tab", "scope", "lead", "q"].includes(k)) keep.set(k, v)
+  void reportContext(searchParams, { platform }).catch(() => {})
+  void reportContext(searchParams, { platform, leadTypes: [tab.type], money: false }).catch(() => {})
   const href = (value: string) => {
     const p = new URLSearchParams(keep)
     p.set("tab", value)

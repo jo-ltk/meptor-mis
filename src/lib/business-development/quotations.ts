@@ -15,7 +15,28 @@ import {
   splitCursorPage,
 } from "@/lib/pagination"
 import { BusinessRuleError, computeQuoteTotals, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate } from "./rules"
-import { isoToday, currencyCode, clean, isoDate, settingId, audit, bd, bdRead, requirePermission, manage, PAGE_SIZE } from "./shared"
+import {
+  isoToday,
+  currencyCode,
+  clean,
+  isoDate,
+  settingId,
+  audit,
+  bd,
+  bdRead,
+  requirePermission,
+  manage,
+  PAGE_SIZE,
+  companyCols,
+  enquiryCols,
+  quotationCols,
+  workOrderCols,
+  type WorkOrderRow,
+  notArchived,
+  archiveInfo,
+  assertActive,
+  insertBdRow,
+} from "./shared"
 
 const quoteItemInput = z.object({
   description: z.string().max(500),
@@ -82,31 +103,30 @@ async function _createQuotation(input: {
   const currency = currencyCode(input.currency)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
+    const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
     if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status))
       throw new BusinessRuleError("This enquiry cannot receive a quotation.")
-    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
+    await assertActive("enquiry", enquiry.id)
+    await assertActive("company", enquiry.companyId)
+    const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-    const [quote] = await tx
-      .insert(s.bdQuotations)
-      .values({
-        organisationId: getCurrentOrgId()!,
-        quoteNumber,
-        companyId: enquiry.companyId,
-        enquiryId: enquiry.id,
-        serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
-        quoteDate: input.quoteDate,
-        validUntil: input.validUntil || null,
-        description: clean(input.description),
-        amountMinor,
-        subtotalMinor: totals.subtotalMinor,
-        discountMinor: totals.discountMinor,
-        taxMinor: totals.taxMinor,
-        currency,
-        status: "Draft",
-        createdBy: me.id,
-      })
-      .returning()
+    const quote = await insertBdRow(tx, s.bdQuotations, quotationCols, {
+      organisationId: getCurrentOrgId()!,
+      quoteNumber,
+      companyId: enquiry.companyId,
+      enquiryId: enquiry.id,
+      serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
+      quoteDate: input.quoteDate,
+      validUntil: input.validUntil || null,
+      description: clean(input.description),
+      amountMinor,
+      subtotalMinor: totals.subtotalMinor,
+      discountMinor: totals.discountMinor,
+      taxMinor: totals.taxMinor,
+      currency,
+      status: "Draft",
+      createdBy: me.id,
+    })
     await tx.insert(s.bdQuotationItems).values(
       totals.lines.map((l, i) => ({
         organisationId: getCurrentOrgId()!,
@@ -151,8 +171,9 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
   input = decisionInput.parse(input)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [quote] = await tx.select().from(s.bdQuotations).where(eq(s.bdQuotations.id, input.quotationId)).for("update")
+    const [quote] = await tx.select(quotationCols).from(s.bdQuotations).where(eq(s.bdQuotations.id, input.quotationId)).for("update")
     if (!quote) throw new BusinessRuleError("Quotation not found.")
+    await assertActive("quotation", quote.id)
     if (quote.status !== "Draft" && quote.status !== "Sent") throw new BusinessRuleError("This quotation has already been decided.")
     if (input.status === "Accepted" && quote.status !== "Sent") throw new BusinessRuleError("Send the quotation before accepting it.")
     if (input.status === "Accepted" && quote.validUntil && quote.validUntil < isoToday())
@@ -168,27 +189,24 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
       reason: clean(input.reason, 500),
       actorId: me.id,
     })
-    let order: typeof s.bdWorkOrders.$inferSelect | undefined
+    let order: WorkOrderRow | undefined
     if (input.status === "Accepted") {
-      const [enquiry] = await tx.select().from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
+      const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
       if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
       const orderNumber = `WO-${isoToday().slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-      ;[order] = await tx
-        .insert(s.bdWorkOrders)
-        .values({
-          organisationId: getCurrentOrgId()!,
-          orderNumber,
-          companyId: quote.companyId,
-          enquiryId: quote.enquiryId,
-          quotationId: quote.id,
-          description: quote.description,
-          agreedAmountMinor: quote.amountMinor,
-          currency: quote.currency,
-          assigneeId: enquiry.assigneeId,
-          status: "Not Started",
-          createdBy: me.id,
-        })
-        .returning()
+      order = await insertBdRow(tx, s.bdWorkOrders, workOrderCols, {
+        organisationId: getCurrentOrgId()!,
+        orderNumber,
+        companyId: quote.companyId,
+        enquiryId: quote.enquiryId,
+        quotationId: quote.id,
+        description: quote.description,
+        agreedAmountMinor: quote.amountMinor,
+        currency: quote.currency,
+        assigneeId: enquiry.assigneeId,
+        status: "Not Started",
+        createdBy: me.id,
+      })
       await tx
         .insert(s.bdWorkHistory)
         .values({ organisationId: getCurrentOrgId()!, workOrderId: order.id, fromStatus: null, toStatus: "Not Started", actorId: me.id })
@@ -209,12 +227,23 @@ async function _listQuotes() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
   const assigned =
-    me.role === "employee" ? db.select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id)) : null
+    me.role === "employee"
+      ? db
+          .select({ id: s.bdEnquiries.id })
+          .from(s.bdEnquiries)
+          .where(and(eq(s.bdEnquiries.assigneeId, me.id), notArchived(s.bdEnquiries.archivedAt)))
+      : null
   return db
-    .select({ quote: s.bdQuotations, company: s.bdCompanies })
+    .select({ quote: quotationCols, company: companyCols })
     .from(s.bdQuotations)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
-    .where(assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined)
+    .where(
+      and(
+        notArchived(s.bdQuotations.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined,
+      ),
+    )
     .orderBy(desc(s.bdQuotations.quoteDate))
     .limit(200)
 }
@@ -224,7 +253,7 @@ async function _quotationDetail(quotationId: string) {
   quotationId = z.uuid().parse(quotationId)
   const db = getUserDb()
   const [row] = await db
-    .select({ quote: s.bdQuotations, company: s.bdCompanies, enquiry: s.bdEnquiries })
+    .select({ quote: quotationCols, company: companyCols, enquiry: enquiryCols })
     .from(s.bdQuotations)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
@@ -242,8 +271,11 @@ async function _quotationDetail(quotationId: string) {
     .leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId))
     .where(eq(s.bdQuotationHistory.quotationId, quotationId))
     .orderBy(asc(s.bdQuotationHistory.changedAt))
-  const [work] = await db.select().from(s.bdWorkOrders).where(eq(s.bdWorkOrders.quotationId, quotationId))
-  return { ...row, items, history, work: work ?? null }
+  const [work] = await db
+    .select(workOrderCols)
+    .from(s.bdWorkOrders)
+    .where(and(eq(s.bdWorkOrders.quotationId, quotationId), notArchived(s.bdWorkOrders.archivedAt)))
+  return { ...row, items, history, work: work ?? null, archive: await archiveInfo("quotation", quotationId) }
 }
 
 async function _quotePage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
@@ -251,6 +283,8 @@ async function _quotePage(opts: { status?: string; page?: number; cursor?: strin
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
   const db = getUserDb()
   const where = and(
+    notArchived(s.bdQuotations.archivedAt),
+    notArchived(s.bdEnquiries.archivedAt),
     opts.status ? eq(s.bdQuotations.status, opts.status) : undefined,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
@@ -262,11 +296,11 @@ async function _quotePage(opts: { status?: string; page?: number; cursor?: strin
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdQuotations.quoteDate, s.bdQuotations.id, cur, dir, true, "date")
   const rows = await db
-    .select({ quote: s.bdQuotations, company: s.bdCompanies })
+    .select({ quote: quotationCols, company: companyCols })
     .from(s.bdQuotations)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
-    .where(and(where, keyset))
+    .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
     .orderBy(
       queryDescending(true, dir) ? desc(s.bdQuotations.quoteDate) : asc(s.bdQuotations.quoteDate),
       queryDescending(true, dir) ? desc(s.bdQuotations.id) : asc(s.bdQuotations.id),
@@ -296,12 +330,24 @@ async function _listQuotesCursor(cursorRaw: string | null | undefined, pageSize 
     : undefined
   const size = clampPageSize(pageSize, 50, 100)
   const assigned =
-    me.role === "employee" ? db.select({ id: s.bdEnquiries.id }).from(s.bdEnquiries).where(eq(s.bdEnquiries.assigneeId, me.id)) : null
+    me.role === "employee"
+      ? db
+          .select({ id: s.bdEnquiries.id })
+          .from(s.bdEnquiries)
+          .where(and(eq(s.bdEnquiries.assigneeId, me.id), notArchived(s.bdEnquiries.archivedAt)))
+      : null
   const rows = await db
-    .select({ quote: s.bdQuotations, company: s.bdCompanies })
+    .select({ quote: quotationCols, company: companyCols })
     .from(s.bdQuotations)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
-    .where(and(assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined, keyset))
+    .where(
+      and(
+        notArchived(s.bdQuotations.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        assigned ? inArray(s.bdQuotations.enquiryId, assigned) : undefined,
+        keyset,
+      ),
+    )
     .orderBy(desc(s.bdQuotations.quoteDate), desc(s.bdQuotations.id))
     .limit(size + 1)
   return splitCursorPage(

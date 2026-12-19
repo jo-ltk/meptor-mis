@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
@@ -23,6 +24,7 @@ export type ArchivedRow = {
 }
 
 function RestoreButton({ row }: { row: ArchivedRow }) {
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   return (
     <Button
@@ -42,6 +44,7 @@ function RestoreButton({ row }: { row: ArchivedRow }) {
         setBusy(false)
         if (r.ok) {
           toast.success("Record restored.", { description: "It is back in its usual list." })
+          router.refresh() // QA: restored row stayed in the archived list until reload.
         } else toast.error(r.error)
       }}
     >

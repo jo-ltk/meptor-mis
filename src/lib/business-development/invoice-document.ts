@@ -10,12 +10,14 @@
 import type * as s from "@/db/schema"
 import { DEFAULT_INVOICE_ISSUER, type InvoiceIssuer } from "@/lib/config/defaults"
 
-type Invoice = typeof s.bdInvoices.$inferSelect
-type Company = typeof s.bdCompanies.$inferSelect
-type WorkOrder = typeof s.bdWorkOrders.$inferSelect
-type Quotation = typeof s.bdQuotations.$inferSelect
+// BD rows as the service returns them (archive columns omitted; see shared.ts). Kept local so this stays pure.
+type BdRow<T> = Omit<T, "archivedAt" | "archivedBy" | "archiveReason">
+type Invoice = BdRow<typeof s.bdInvoices.$inferSelect>
+type Company = BdRow<typeof s.bdCompanies.$inferSelect>
+type WorkOrder = BdRow<typeof s.bdWorkOrders.$inferSelect>
+type Quotation = BdRow<typeof s.bdQuotations.$inferSelect>
 type QuotationItem = typeof s.bdQuotationItems.$inferSelect
-type Allocation = { allocation: typeof s.bdPaymentAllocations.$inferSelect; payment: typeof s.bdPayments.$inferSelect }
+type Allocation = { allocation: typeof s.bdPaymentAllocations.$inferSelect; payment: BdRow<typeof s.bdPayments.$inferSelect> }
 
 export type InvoiceLine = {
   no: number

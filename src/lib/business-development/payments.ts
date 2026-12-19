@@ -7,7 +7,28 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { BusinessRuleError, parseMinorAmount, validateAllocation } from "./rules"
-import { isoToday, currencyCode, clean, isoDate, audit, bd, bdRead, requirePermission, finance, PAGE_SIZE, EXPORT_LIMIT } from "./shared"
+import {
+  isoToday,
+  currencyCode,
+  clean,
+  isoDate,
+  audit,
+  bd,
+  bdRead,
+  requirePermission,
+  finance,
+  PAGE_SIZE,
+  EXPORT_LIMIT,
+  companyCols,
+  invoiceCols,
+  paymentCols,
+  type CompanyRow,
+  type PaymentRow,
+  notArchived,
+  notArchivedSql,
+  assertActive,
+  insertBdRow,
+} from "./shared"
 
 const paymentInput = z.object({
   companyId: z.uuid(),
@@ -31,7 +52,9 @@ async function netAllocated(tx: Tx, field: "payment" | "invoice", id: string, be
       createdAt: s.bdPaymentAllocations.createdAt,
     })
     .from(s.bdPaymentAllocations)
-    .where(condition)
+    .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+    .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
+    .where(and(condition, notArchived(s.bdPayments.archivedAt), notArchived(s.bdInvoices.archivedAt)))
   const cutoff = before ? new Date(`${before}T23:59:59.999+05:30`).getTime() : Infinity
   const visible = rows.filter((r) => new Date(r.createdAt).getTime() <= cutoff)
   return visible.reduce((sum, r) => sum + (r.reversal ? -r.amount : r.amount), 0)
@@ -63,7 +86,7 @@ async function _recordPayment(input: {
   if (allocatedTotal > amountMinor) throw new BusinessRuleError("Allocations exceed the payment amount.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [old] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.idempotencyKey, idempotencyKey))
+    const [old] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.idempotencyKey, idempotencyKey))
     if (old) {
       const priorAllocations = await tx
         .select({ invoiceId: s.bdPaymentAllocations.invoiceId, amountMinor: s.bdPaymentAllocations.amountMinor })
@@ -91,27 +114,26 @@ async function _recordPayment(input: {
       if (!sameSubmission) throw new BusinessRuleError("This payment submission key was already used for a different payment.")
       return old
     }
-    const [company] = await tx.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
+    const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
     if (!company) throw new BusinessRuleError("Company not found.")
-    const [payment] = await tx
-      .insert(s.bdPayments)
-      .values({
-        organisationId: getCurrentOrgId()!,
-        companyId: company.id,
-        paymentDate: input.paymentDate,
-        amountMinor,
-        currency,
-        method: clean(input.method, 80),
-        reference: clean(input.reference, 120),
-        notes: clean(input.notes),
-        idempotencyKey,
-        recordedBy: me.id,
-      })
-      .returning()
+    await assertActive("company", company.id)
+    const payment = await insertBdRow(tx, s.bdPayments, paymentCols, {
+      organisationId: getCurrentOrgId()!,
+      companyId: company.id,
+      paymentDate: input.paymentDate,
+      amountMinor,
+      currency,
+      method: clean(input.method, 80),
+      reference: clean(input.reference, 120),
+      notes: clean(input.notes),
+      idempotencyKey,
+      recordedBy: me.id,
+    })
     for (const allocation of allocations) {
-      const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
+      const [invoice] = await tx.select(invoiceCols).from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
       if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency)
         throw new BusinessRuleError("Each allocation must match this company and currency.")
+      await assertActive("invoice", invoice.id)
       const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
       validateAllocation(allocation.amountMinor, amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
@@ -141,25 +163,23 @@ async function _reversePayment(paymentId: string, reason: string) {
   if (!reason.trim()) throw new BusinessRuleError("A reason is required for a financial reversal.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [payment] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.id, paymentId)).for("update")
+    const [payment] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.id, paymentId)).for("update")
     if (!payment || payment.reversesPaymentId) throw new BusinessRuleError("Payment not found or already a reversal.")
-    const [existing] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
+    await assertActive("payment", payment.id)
+    const [existing] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
     if (existing) throw new BusinessRuleError("This payment has already been reversed.")
     const reversalKey = `reverse-${payment.id}`
-    const [reversal] = await tx
-      .insert(s.bdPayments)
-      .values({
-        organisationId: getCurrentOrgId()!,
-        companyId: payment.companyId,
-        paymentDate: isoToday(),
-        amountMinor: payment.amountMinor,
-        currency: payment.currency,
-        notes: reason.trim(),
-        idempotencyKey: reversalKey,
-        reversesPaymentId: payment.id,
-        recordedBy: me.id,
-      })
-      .returning()
+    const reversal = await insertBdRow(tx, s.bdPayments, paymentCols, {
+      organisationId: getCurrentOrgId()!,
+      companyId: payment.companyId,
+      paymentDate: isoToday(),
+      amountMinor: payment.amountMinor,
+      currency: payment.currency,
+      notes: reason.trim(),
+      idempotencyKey: reversalKey,
+      reversesPaymentId: payment.id,
+      recordedBy: me.id,
+    })
     const allocations = await tx.select().from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.paymentId, payment.id))
     for (const allocation of allocations) {
       const [already] = await tx
@@ -197,8 +217,8 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
   if (me.role === "employee")
     return {
       ...finishKeysetPage<{
-        payment: typeof s.bdPayments.$inferSelect
-        company: typeof s.bdCompanies.$inferSelect
+        payment: PaymentRow
+        company: CompanyRow
         unallocatedMinor: number
       }>(
         [],
@@ -210,17 +230,19 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
       ),
     }
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
-  const allocated = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is not null then -a.amount_minor else a.amount_minor end) from bd_payment_allocations a where a.payment_id = ${s.bdPayments.id}), 0)`
+  const allocated = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is not null then -a.amount_minor else a.amount_minor end) from bd_payment_allocations a join bd_invoices i on i.id = a.invoice_id where a.payment_id = "bd_payments"."id"${notArchivedSql("i")}), 0)`
   const where = and(
+    notArchived(s.bdPayments.archivedAt),
+    notArchived(s.bdCompanies.archivedAt),
     sql`${s.bdPayments.reversesPaymentId} is null`,
-    sql`not exists (select 1 from bd_payments r where r.reverses_payment_id = ${s.bdPayments.id})`,
+    sql`not exists (select 1 from bd_payments r where r.reverses_payment_id = "bd_payments"."id"${notArchivedSql("r")})`,
     sql`${s.bdPayments.amountMinor} - ${allocated} > 0`,
     opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined,
   )
   const size = PAGE_SIZE,
     back = queryDescending(true, dir)
   const rows = await db
-    .select({ payment: s.bdPayments, company: s.bdCompanies, allocatedMinor: allocated })
+    .select({ payment: paymentCols, company: companyCols, allocatedMinor: allocated })
     .from(s.bdPayments)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
     .where(and(where, keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")))
@@ -259,14 +281,16 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
   const allocations = p.allocations.map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [payment] = await tx.select().from(s.bdPayments).where(eq(s.bdPayments.id, p.paymentId)).for("update")
+    const [payment] = await tx.select(paymentCols).from(s.bdPayments).where(eq(s.bdPayments.id, p.paymentId)).for("update")
     if (!payment || payment.reversesPaymentId) throw new BusinessRuleError("Payment not found.")
+    await assertActive("payment", payment.id)
     const [reversed] = await tx.select({ id: s.bdPayments.id }).from(s.bdPayments).where(eq(s.bdPayments.reversesPaymentId, payment.id))
     if (reversed) throw new BusinessRuleError("A reversed payment cannot be allocated.")
     for (const allocation of allocations) {
-      const [invoice] = await tx.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
+      const [invoice] = await tx.select(invoiceCols).from(s.bdInvoices).where(eq(s.bdInvoices.id, allocation.invoiceId)).for("update")
       if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency)
         throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
+      await assertActive("invoice", invoice.id)
       const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
       validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
@@ -300,16 +324,17 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdPayments.paymentDate, s.bdPayments.id, cur, dir, true, "date")
   const where = and(
+    notArchived(s.bdPayments.archivedAt),
     sql`${s.bdPayments.reversesPaymentId} is null`,
     opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined,
   )
   const [[{ total }], fetched] = await Promise.all([
     db.select({ total: count() }).from(s.bdPayments).where(where),
     db
-      .select({ payment: s.bdPayments, company: s.bdCompanies })
+      .select({ payment: paymentCols, company: companyCols })
       .from(s.bdPayments)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
-      .where(and(where, keyset))
+      .where(and(where, keyset, notArchived(s.bdCompanies.archivedAt)))
       .orderBy(
         queryDescending(true, dir) ? desc(s.bdPayments.paymentDate) : asc(s.bdPayments.paymentDate),
         queryDescending(true, dir) ? desc(s.bdPayments.id) : asc(s.bdPayments.id),
@@ -331,9 +356,14 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
         .select({ allocation: s.bdPaymentAllocations, invoiceNumber: s.bdInvoices.invoiceNumber })
         .from(s.bdPaymentAllocations)
         .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
-        .where(inArray(s.bdPaymentAllocations.paymentId, ids))
+        .where(and(inArray(s.bdPaymentAllocations.paymentId, ids), notArchived(s.bdInvoices.archivedAt)))
     : []
-  const reversals = ids.length ? await db.select().from(s.bdPayments).where(inArray(s.bdPayments.reversesPaymentId, ids)) : []
+  const reversals = ids.length
+    ? await db
+        .select(paymentCols)
+        .from(s.bdPayments)
+        .where(and(inArray(s.bdPayments.reversesPaymentId, ids), notArchived(s.bdPayments.archivedAt)))
+    : []
   return {
     rows: rows.map((x) => {
       const mine = allocations.filter((a) => a.allocation.paymentId === x.payment.id)

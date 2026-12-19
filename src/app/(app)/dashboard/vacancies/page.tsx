@@ -24,6 +24,7 @@ import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
 import { requireModulePage, requirePage } from "@/lib/session"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { SetupPendingCard } from "@/components/setup-pending-card"
 import { VacancyForm } from "./vacancy-forms"
 import { emptyVacancy } from "./vacancy-form-values"
 
@@ -94,12 +95,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       </div>
 
       {data.schemaMissing && (
-        <Card>
-          <CardContent className="py-6 text-center text-muted-foreground">
-            Vacancies setup is still pending on the database, so vacancies cannot be added or shown yet. Everything else works as normal —
-            ask an administrator to apply the pending database update, then refresh this page.
-          </CardContent>
-        </Card>
+        <SetupPendingCard what="Vacancies cannot be added or shown yet, because the vacancies tables are not in the database." />
       )}
 
       {canEdit && !data.schemaMissing && (

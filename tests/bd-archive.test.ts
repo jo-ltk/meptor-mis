@@ -1,0 +1,237 @@
+/**
+ * BD archive (soft delete, migration 0056) + companies enquiries-count regression.
+ * PGlite in-memory; no production data.
+ */
+import { PGlite } from "@electric-sql/pglite"
+import { drizzle } from "drizzle-orm/pglite"
+import { eq } from "drizzle-orm"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+
+const { authState } = vi.hoisted(() => ({
+  authState: { currentUser: { id: "arch-admin", name: "Admin", email: "arch-admin@example.com", role: "admin" } },
+}))
+vi.mock("@/lib/session", async () => {
+  const { can } = await import("@/lib/permissions")
+  class PermissionError extends Error {}
+  class SessionEndedError extends PermissionError {}
+  return {
+    PermissionError,
+    SessionEndedError,
+    getCurrentUser: async () => authState.currentUser,
+    getRequestUser: () => undefined,
+    withRequestUser: async (_u: unknown, fn: () => Promise<unknown>) => fn(),
+    requirePermission: async (permission: Parameters<typeof can>[1]) => {
+      if (!can(authState.currentUser.role, permission)) throw new PermissionError("Forbidden")
+      return authState.currentUser
+    },
+  }
+})
+vi.mock("server-only", () => ({}))
+
+import { setDbForTests, type Db } from "@/db"
+import { ensureDefaults, runMigrations } from "@/db/bootstrap"
+import * as s from "@/db/schema"
+import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
+import {
+  archiveBdRecord,
+  bdArchiveSchemaReady,
+  bdReport,
+  companyDetail,
+  companyPage,
+  createCompany,
+  createEnquiry,
+  createInvoice,
+  createQuotation,
+  dashboardData,
+  decideQuotation,
+  invoiceDetail,
+  invoicePage,
+  listCompanies,
+  listEnquiries,
+  listInvoices,
+  listQuotes,
+  listWork,
+  paymentRegister,
+  recordPayment,
+  reversePayment,
+  unallocatedPayments,
+  updateCompany,
+  updateWorkStatus,
+} from "@/lib/business-development/service"
+import { PermissionError } from "@/lib/session"
+
+let client: PGlite
+let db: Db
+const actAs = (role: string) => (authState.currentUser = { id: `arch-${role}`, name: role, email: `arch-${role}@example.com`, role })
+
+/** Full QA chain: company -> 2 enquiries -> quote -> work -> invoice -> payment allocated in full. */
+async function makeChain(name: string) {
+  actAs("admin")
+  const { company } = await createCompany({ name })
+  const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: "2026-12-01", description: "QA enquiry" })
+  await createEnquiry({ companyId: company.id, enquiryDate: "2026-12-02", description: "Second enquiry" })
+  const quote = await createQuotation({
+    enquiryId: enquiry.id,
+    quoteDate: "2026-12-03",
+    validUntil: "2027-01-31",
+    currency: "INR",
+    items: [{ description: "QA service", quantity: "1", unitPrice: "10000" }],
+  })
+  await decideQuotation({ quotationId: quote.id, status: "Sent" })
+  const { order } = await decideQuotation({ quotationId: quote.id, status: "Accepted" })
+  await updateWorkStatus({ workOrderId: order!.id, status: "In Progress" })
+  const invoice = await createInvoice({
+    workOrderId: order!.id,
+    invoiceNumber: `INV-${name}`,
+    invoiceDate: "2026-12-05",
+    amount: "10000",
+  })
+  const payment = await recordPayment({
+    companyId: company.id,
+    paymentDate: "2026-12-06",
+    amount: "10000",
+    currency: "INR",
+    idempotencyKey: `pay-${name}`,
+    allocations: [{ invoiceId: invoice.id, amount: "10000" }],
+  })
+  return { company, enquiry, quote, order: order!, invoice, payment }
+}
+
+beforeAll(async () => {
+  client = new PGlite()
+  db = drizzle({ client, schema: s }) as unknown as Db
+  setDbForTests(db)
+  await runMigrations(db, "pglite")
+  await ensureDefaults(db)
+  for (const role of ["admin", "manager", "employee", "viewer"])
+    await ensureTestUserWithOrg(db, { id: `arch-${role}`, name: role, email: `arch-${role}@example.com`, role })
+})
+afterAll(async () => {
+  setDbForTests(undefined)
+  await client.close()
+})
+
+describe("BD archive", () => {
+  it("companies list enquiries count is the real count, not 0", async () => {
+    const chain = await makeChain("CountCo")
+    actAs("admin")
+    const page = await companyPage({ search: "CountCo" })
+    expect(page.rows).toHaveLength(1)
+    expect(page.rows[0].enquiries).toBe(2)
+    // Invoice register allocated total (same unqualified-id subquery bug) is real too.
+    const invoices = await invoicePage({})
+    const row = invoices.rows.find((r) => r.invoice.id === chain.invoice.id)
+    expect(row?.allocatedMinor).toBe(1_000_000)
+    expect(row?.outstandingMinor).toBe(0)
+    expect(row?.status).toBe("Paid")
+  })
+
+  it("only admin (records:archive) can archive; manager is refused", async () => {
+    const { company } = await makeChain("PermCo")
+    actAs("manager")
+    await expect(archiveBdRecord({ kind: "company", id: company.id, reason: "QA cleanup" })).rejects.toBeInstanceOf(PermissionError)
+    actAs("viewer")
+    await expect(archiveBdRecord({ kind: "company", id: company.id, reason: "QA cleanup" })).rejects.toBeInstanceOf(PermissionError)
+  })
+
+  it("archiving a company cascades the whole chain out of lists, totals and reports", async () => {
+    const chain = await makeChain("CascadeCo")
+    actAs("admin")
+    const before = await dashboardData()
+    const result = await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA test record" })
+    expect(result.archived).toEqual({ companies: 1, enquiries: 2, quotations: 1, workOrders: 1, invoices: 1, payments: 1 })
+
+    expect(await listCompanies("CascadeCo")).toHaveLength(0)
+    expect((await companyPage({ search: "CascadeCo" })).total).toBe(0)
+    expect(await listEnquiries("CascadeCo")).toHaveLength(0)
+    expect((await listQuotes()).some((r) => r.quote.id === chain.quote.id)).toBe(false)
+    expect((await listWork()).some((r) => r.work.id === chain.order.id)).toBe(false)
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(false)
+    expect((await paymentRegister({})).rows.some((r) => r.payment.id === chain.payment.id)).toBe(false)
+    expect((await unallocatedPayments({})).rows.some((r) => r.payment.id === chain.payment.id)).toBe(false)
+
+    const after = await dashboardData()
+    expect(after.counts.quotesAccepted).toBe(before.counts.quotesAccepted - 1)
+    expect(after.counts.workInProgress).toBe(before.counts.workInProgress - 1)
+    const report = await bdReport("2026-12-01", "2026-12-31")
+    const inr = report.finance.find((f) => f.currency === "INR")!
+    // CountCo + PermCo chains remain; CascadeCo contributes nothing.
+    expect(inr.invoicedMinor).toBe(2_000_000)
+    expect(inr.paymentsReceivedMinor).toBe(2_000_000)
+
+    // Detail still opens by URL, marked archived, and cannot be changed or re-archived.
+    const detail = await companyDetail(chain.company.id)
+    expect(detail?.archive.archivedAt).toBeTruthy()
+    expect(detail?.archive.archiveReason).toBe("QA test record")
+    expect(detail?.enquiries).toHaveLength(0)
+    await expect(updateCompany({ companyId: chain.company.id, name: "Renamed" })).rejects.toThrow(/archived/i)
+    await expect(archiveBdRecord({ kind: "company", id: chain.company.id, reason: "again" })).rejects.toThrow(/already archived/i)
+
+    // Audit log records the cascade.
+    const logs = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, chain.company.id))
+    const entry = logs.find((l) => l.action === "bd.company.archive")
+    expect(entry).toBeTruthy()
+    expect((entry!.details as { cascade: unknown }).cascade).toEqual(result.archived)
+  })
+
+  it("archiving an enquiry cascades quote/work/invoices but keeps company payments", async () => {
+    const chain = await makeChain("EnquiryCo")
+    actAs("admin")
+    const result = await archiveBdRecord({ kind: "enquiry", id: chain.enquiry.id, reason: "QA enquiry" })
+    expect(result.archived).toMatchObject({ enquiries: 1, quotations: 1, workOrders: 1, invoices: 1, payments: 0 })
+    expect(await listCompanies("EnquiryCo")).toHaveLength(1)
+    const page = await companyPage({ search: "EnquiryCo" })
+    expect(page.rows[0].enquiries).toBe(1) // second enquiry still active
+    // Payment stays in the register, now unapplied (its invoice is archived).
+    const register = await paymentRegister({})
+    const row = register.rows.find((r) => r.payment.id === chain.payment.id)
+    expect(row?.allocatedMinor).toBe(0)
+    expect(row?.unallocatedMinor).toBe(1_000_000)
+  })
+
+  it("archiving a payment removes its allocations from invoice balances; reversal still works on active payments", async () => {
+    const chain = await makeChain("PaymentCo")
+    actAs("admin")
+    expect((await invoiceDetail(chain.invoice.id))?.outstandingMinor).toBe(0)
+    await archiveBdRecord({ kind: "payment", id: chain.payment.id, reason: "QA payment" })
+    expect((await invoiceDetail(chain.invoice.id))?.outstandingMinor).toBe(1_000_000)
+    await expect(reversePayment(chain.payment.id, "too late")).rejects.toThrow(/archived/i)
+
+    const other = await makeChain("ReverseCo")
+    const reversal = await reversePayment(other.payment.id, "entered twice")
+    expect(reversal.reversesPaymentId).toBe(other.payment.id)
+    // Archiving the original archives its reversal row too.
+    const result = await archiveBdRecord({ kind: "payment", id: other.payment.id, reason: "QA cleanup" })
+    expect(result.archived.payments).toBe(2)
+  })
+
+  it("archiving an invoice alone leaves the payment unapplied", async () => {
+    const chain = await makeChain("InvoiceCo")
+    actAs("admin")
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "QA invoice" })
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(false)
+    const row = (await paymentRegister({})).rows.find((r) => r.payment.id === chain.payment.id)
+    expect(row?.unallocatedMinor).toBe(1_000_000)
+  })
+
+  it("code deployed before migration 0056 still lists records and refuses archiving clearly", async () => {
+    await client.exec(`
+      ALTER TABLE bd_companies DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+      ALTER TABLE bd_enquiries DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+      ALTER TABLE bd_quotations DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+      ALTER TABLE bd_work_orders DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+      ALTER TABLE bd_invoices DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+      ALTER TABLE bd_payments DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
+    `)
+    actAs("admin")
+    expect(await bdArchiveSchemaReady()).toBe(false)
+    expect(await listCompanies("CountCo")).toHaveLength(1)
+    expect((await companyPage({ search: "CountCo" })).rows[0].enquiries).toBe(2)
+    expect((await dashboardData()).counts).toBeTruthy()
+    expect((await paymentRegister({})).rows.length).toBeGreaterThan(0)
+    const { company } = await createCompany({ name: "BehindCo" })
+    const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: "2026-12-01", description: "Behind enquiry" })
+    expect(enquiry.id).toBeTruthy()
+    await expect(archiveBdRecord({ kind: "company", id: company.id, reason: "QA cleanup" })).rejects.toThrow(/migration 0056/)
+  })
+})

@@ -10,7 +10,7 @@ export const FOCUS =
 export const POPUP_MOTION =
   "origin-(--transform-origin) transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none"
 
-export const POPUP = cn("z-50 m-0 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-pop", POPUP_MOTION)
+export const POPUP = cn("z-[80] m-0 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-pop", POPUP_MOTION)
 
 export const MENU_ITEM =
   "flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"

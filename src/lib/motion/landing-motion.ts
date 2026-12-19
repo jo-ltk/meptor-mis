@@ -184,23 +184,12 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         },
       )
     }
-    /* Section labels decode from random characters as they arrive */
-    const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    /* Section labels fade/slide in with their real text. (The old random-character "decode" showed garbled
+       frames that read as broken text, so it was removed: the label is readable at every frame.) */
     const scramble = (el: El) => {
       const txt = el.dataset.text || (el.dataset.text = el.textContent || "")
-      const o = { p: 0 }
-      gsap.to(o, {
-        p: 1,
-        duration: 0.65,
-        ease: "none",
-        onUpdate: () => {
-          const n = Math.floor(o.p * txt.length)
-          let s = txt.slice(0, n)
-          for (let i = n; i < txt.length; i += 1) s += /[\s()·]/.test(txt[i]) ? txt[i] : GLYPHS[(Math.random() * GLYPHS.length) | 0]
-          setText(el, s)
-        },
-        onComplete: () => setText(el, txt),
-      })
+      setText(el, txt)
+      gsap.fromTo(el, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out", clearProps: "opacity,transform" })
     }
 
     /* Scene 1 · Hero */
@@ -1461,7 +1450,7 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
       }
     })
 
-    /* Section labels decode as each section arrives */
+    /* Section labels reveal as each section arrives */
     qa("section p.label").forEach((l) => {
       if (l.children.length || !/^\(/.test((l.textContent || "").trim()) || l.closest(".hero")) return
       ScrollTrigger.create({ trigger: l, start: "top 92%", once: true, onEnter: () => scramble(l) })

@@ -28,7 +28,7 @@ function TooltipContent({
   Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & { hideArrow?: boolean }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} className="isolate z-50">
+      <TooltipPrimitive.Positioner align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} className="isolate z-[80]">
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(

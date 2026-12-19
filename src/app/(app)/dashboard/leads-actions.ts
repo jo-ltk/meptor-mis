@@ -403,9 +403,11 @@ export async function updateRecruitmentLead(form: FormData) {
             ? "/dashboard/employers"
             : "/dashboard/hr-services",
       )
+      revalidatePath("/dashboard")
       revalidatePath("/dashboard/weekly")
       revalidatePath("/dashboard/monthly")
       revalidatePath("/dashboard/income")
+      revalidatePath("/dashboard/admin/archived")
       timer.done("saved")
       return true
     })
@@ -553,6 +555,7 @@ export async function listArchivedLeads(cursor?: string | null) {
 
 function revalidateLeadPages() {
   for (const p of [
+    "/dashboard",
     "/dashboard/candidates",
     "/dashboard/employers",
     "/dashboard/hr-services",

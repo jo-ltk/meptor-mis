@@ -157,6 +157,7 @@ export function SidebarNav({
   const NAV = navFor(profile, enabledModules, disabledParts, unavailable)
   const pathname = navPathFor(usePathname(), useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
+  const router = useRouter()
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
   const activeHref = [...NAV, ACCOUNT_NAV]
@@ -189,6 +190,8 @@ export function SidebarNav({
                         <Link
                           href={item.href}
                           prefetch={false}
+                          onMouseEnter={() => router.prefetch(item.href)}
+                          onFocus={() => router.prefetch(item.href)}
                           aria-label={item.title}
                           aria-current={item.href === activeHref ? "page" : undefined}
                           onClick={() => isMobile && setOpenMobile(false)}

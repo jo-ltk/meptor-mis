@@ -34,12 +34,14 @@ export async function AdSpendPanel({ platform, searchParams }: { platform: AdsPl
   }
 
   const { rows, income } = await withActiveOrganisationContextForRender(ctx.user.id, ctx.user.activeOrganisationId, async (tx) => {
-    const demo = (await getDataMode(tx)) === "demo"
-    const rows = await tx
-      .select({ id: s.adSpend.id, periodStart: s.adSpend.periodStart, amount: s.adSpend.amount, notes: s.adSpend.notes })
-      .from(s.adSpend)
-      .where(and(eq(s.adSpend.platform, platform), eq(s.adSpend.currency, currency)))
-      .orderBy(desc(s.adSpend.periodStart))
+    const [demo, rows] = await Promise.all([
+      getDataMode(tx).then((mode) => mode === "demo"),
+      tx
+        .select({ id: s.adSpend.id, periodStart: s.adSpend.periodStart, amount: s.adSpend.amount, notes: s.adSpend.notes })
+        .from(s.adSpend)
+        .where(and(eq(s.adSpend.platform, platform), eq(s.adSpend.currency, currency)))
+        .orderBy(desc(s.adSpend.periodStart)),
+    ])
     const [inc] = await tx
       .select({ total: sql<string>`coalesce(sum(${s.incomePayments.amount}), 0)` })
       .from(s.incomePayments)

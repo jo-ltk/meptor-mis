@@ -3,6 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { BdCard, BdCursorPager, BdError, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
@@ -182,6 +183,19 @@ async function Content({ params, searchParams }: Props) {
           {canInvoice && remaining <= 0 && <p className="mt-4 text-sm text-muted-foreground">The full agreed amount has been invoiced.</p>}
         </BdCard>
       </div>
+      {(can(user.role, "records:archive") || item.archive.archivedAt) && (
+        <BdCard title="Archive">
+          <BdArchiveAction
+            kind="workOrder"
+            id={id}
+            title={`Archive work order ${w.orderNumber}?`}
+            description="This archives the work order AND its invoices. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
+            schemaReady={item.archive.schemaReady}
+            archivedAt={item.archive.archivedAt}
+            archiveReason={item.archive.archiveReason}
+          />
+        </BdCard>
+      )}
     </BdPage>
   )
 }

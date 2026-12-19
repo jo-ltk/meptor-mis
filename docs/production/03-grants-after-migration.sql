@@ -45,6 +45,14 @@ GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;
 -- 0015: unpaid invoices can be corrected (number, dates, amount); RLS + the bd_invoices_correction_guard trigger
 -- still block every change once a payment is allocated, and every other column.
 GRANT UPDATE (invoice_number, invoice_date, due_date, amount_minor) ON bd_invoices TO meptor_app;
+-- 0056: archiving (admin-only, guard-trigger enforced) is the one other allowed change on the append-only
+-- money tables. Guarded: this file also runs against pre-0056 databases in the upgrade rehearsal.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'bd_invoices' AND column_name = 'archived_at') THEN
+    GRANT UPDATE (archived_at, archived_by, archive_reason) ON bd_invoices, bd_payments TO meptor_app;
+  END IF;
+END $$;
 
 -- Phase 9.1 (P9-DB-001/003): billing_events is append-only + tenant-RLS; re-apply revokes AFTER broad grant.
 DO $$ BEGIN

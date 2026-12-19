@@ -986,6 +986,11 @@ export const bdCompanies = pgTable(
     email: text("email"),
     address: text("address"),
     notes: text("notes"),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -994,6 +999,9 @@ export const bdCompanies = pgTable(
     index("bd_companies_name_idx").on(t.name),
     index("bd_companies_phone_idx").on(t.phone),
     index("bd_companies_email_idx").on(t.email),
+    index("bd_companies_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 
@@ -1046,6 +1054,11 @@ export const bdEnquiries = pgTable(
     priority: text("priority").notNull().default("normal"),
     status: text("status").notNull().default("New"),
     notes: text("notes"),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -1055,6 +1068,9 @@ export const bdEnquiries = pgTable(
     index("bd_enquiries_date_idx").on(t.enquiryDate),
     index("bd_enquiries_status_idx").on(t.status),
     index("bd_enquiries_assignee_idx").on(t.assigneeId),
+    index("bd_enquiries_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 
@@ -1130,6 +1146,11 @@ export const bdQuotations = pgTable(
     taxMinor: bdMoney("tax_minor").notNull().default(0),
     currency: text("currency").notNull(),
     status: text("status").notNull().default("Draft"),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -1139,6 +1160,9 @@ export const bdQuotations = pgTable(
     index("bd_quotes_company_idx").on(t.companyId),
     index("bd_quotes_date_idx").on(t.quoteDate),
     index("bd_quotes_status_idx").on(t.status),
+    index("bd_quotations_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 
@@ -1245,6 +1269,11 @@ export const bdWorkOrders = pgTable(
     actualEndDate: bdDate("actual_end_date"),
     assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
     status: text("status").notNull().default("Not Started"),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -1253,6 +1282,9 @@ export const bdWorkOrders = pgTable(
     uniqueIndex("bd_work_orders_org_order_number_uq").on(t.organisationId, t.orderNumber),
     index("bd_work_company_idx").on(t.companyId),
     index("bd_work_status_idx").on(t.status),
+    index("bd_work_orders_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 
@@ -1294,6 +1326,11 @@ export const bdInvoices = pgTable(
     amountMinor: bdMoney("amount_minor").notNull(),
     currency: text("currency").notNull(),
     status: text("status").notNull().default("Issued"),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
@@ -1303,6 +1340,9 @@ export const bdInvoices = pgTable(
     index("bd_invoices_work_idx").on(t.workOrderId),
     index("bd_invoices_date_idx").on(t.invoiceDate),
     index("bd_invoices_due_idx").on(t.dueDate),
+    index("bd_invoices_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 
@@ -1324,6 +1364,11 @@ export const bdPayments = pgTable(
     notes: text("notes"),
     idempotencyKey: text("idempotency_key").notNull(),
     reversesPaymentId: uuid("reverses_payment_id").references((): AnyPgColumn => bdPayments.id, { onDelete: "restrict" }),
+    /** Soft delete (0056): archived BD records keep history/audit but leave lists, totals and reports. Admin only.
+     *  BD queries select explicit column maps (shared.ts) that omit these, so code deployed before 0056 still runs. */
+    archivedAt: ts("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, { onDelete: "set null" }),
+    archiveReason: text("archive_reason"),
     recordedBy: text("recorded_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
@@ -1337,6 +1382,9 @@ export const bdPayments = pgTable(
       .where(sql`${t.reversesPaymentId} is not null`),
     index("bd_payment_date_idx").on(t.paymentDate),
     index("bd_payment_company_idx").on(t.companyId),
+    index("bd_payments_archived_idx")
+      .on(t.archivedAt)
+      .where(sql`${t.archivedAt} is not null`),
   ],
 )
 

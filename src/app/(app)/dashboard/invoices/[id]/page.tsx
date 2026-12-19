@@ -15,6 +15,7 @@ import {
   str,
   tableClass,
 } from "@/components/business-development/shared"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { invoiceDetail, invoiceDocument } from "@/lib/business-development/service"
 import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
 import { can } from "@/lib/permissions"
@@ -166,6 +167,19 @@ async function Content({ params, searchParams }: Props) {
           <InvoicePreview doc={doc} />
         </div>
       </BdCard>
+      {(can(user.role, "records:archive") || d.archive.archivedAt) && (
+        <BdCard title="Archive">
+          <BdArchiveAction
+            kind="invoice"
+            id={id}
+            title={`Archive invoice ${i.invoiceNumber}?`}
+            description="This archives only this invoice. It leaves every list, total and report, and payments allocated to it stop counting toward its balance (the payments themselves stay, now unapplied). Nothing is deleted."
+            schemaReady={d.archive.schemaReady}
+            archivedAt={d.archive.archivedAt}
+            archiveReason={d.archive.archiveReason}
+          />
+        </BdCard>
+      )}
     </BdPage>
   )
 }

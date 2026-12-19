@@ -1,0 +1,87 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import { confirmWithReason } from "@/components/confirm-dialog"
+import { archiveBdAction } from "@/app/(app)/dashboard/business-development/actions"
+import type { BdArchiveKind } from "@/lib/business-development/archive"
+
+/**
+ * Admin-only archive (soft delete) for a Business Development record, with the shared confirmation
+ * popup and a required reason. `description` must say exactly what else is cascade-archived.
+ * Render only when the user holds records:archive; the server action and service check again.
+ */
+export function BdArchiveAction({
+  kind,
+  id,
+  title,
+  description,
+  schemaReady,
+  archivedAt,
+  archiveReason,
+}: {
+  kind: BdArchiveKind
+  id: string
+  /** e.g. `Archive Acme Ltd?` */
+  title: string
+  description: string
+  schemaReady: boolean
+  archivedAt: string | null
+  archiveReason: string | null
+}) {
+  const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  if (archivedAt)
+    return (
+      <div role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+        Archived on {archivedAt.slice(0, 10)}
+        {archiveReason ? ` — ${archiveReason}` : ""}. This record is hidden from lists, totals and reports; its history is kept and it
+        cannot be changed.
+      </div>
+    )
+  if (!schemaReady)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Archiving is not available yet: a database update (migration 0056) is still pending. Apply it, then this record can be archived.
+      </p>
+    )
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm text-muted-foreground">{description}</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div>
+        <button
+          type="button"
+          disabled={pending}
+          aria-busy={pending}
+          className="inline-flex min-h-10 items-center justify-center rounded-md border border-destructive/50 px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
+          onClick={async () => {
+            const reason = await confirmWithReason({
+              title,
+              description,
+              reason: { label: "Reason (required)", minLength: 3, maxLength: 500 },
+              confirmLabel: "Archive",
+              destructive: true,
+            })
+            if (!reason) return
+            const form = new FormData()
+            form.set("kind", kind)
+            form.set("id", id)
+            form.set("reason", reason)
+            startTransition(async () => {
+              const result = await archiveBdAction(form).catch(() => ({
+                error: "Archiving failed. Check your connection and try again.",
+              }))
+              if (result?.error) setError(result.error)
+            })
+          }}
+        >
+          {pending ? "Archiving…" : "Archive this record"}
+        </button>
+      </div>
+    </div>
+  )
+}

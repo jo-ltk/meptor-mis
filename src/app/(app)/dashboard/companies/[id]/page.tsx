@@ -13,6 +13,7 @@ import {
   str,
   tableClass,
 } from "@/components/business-development/shared"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { assignableEmployees, bdLookups, companyDetail, companyHistory } from "@/lib/business-development/service"
@@ -162,6 +163,19 @@ async function Content({ params, searchParams }: Props) {
           )}
         </div>
       </div>
+      {(can(user.role, "records:archive") || detail.archive.archivedAt) && (
+        <BdCard title="Archive">
+          <BdArchiveAction
+            kind="company"
+            id={id}
+            title={`Archive ${c.name}?`}
+            description="This archives the company AND everything under it: all its enquiries, quotations, work orders, invoices and payments. They leave every list, total and report. Nothing is deleted — history and the audit trail are kept."
+            schemaReady={detail.archive.schemaReady}
+            archivedAt={detail.archive.archivedAt}
+            archiveReason={detail.archive.archiveReason}
+          />
+        </BdCard>
+      )}
     </BdPage>
   )
 }

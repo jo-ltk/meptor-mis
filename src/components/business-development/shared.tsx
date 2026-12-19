@@ -96,6 +96,7 @@ const SAVED: Record<string, string> = {
   allocated: "Payment allocated.",
   reversed: "Payment reversed. A correcting entry was recorded.",
   added: "Setting added.",
+  archived: "Record archived. It no longer appears in lists, totals or reports.",
 }
 
 /** Success feedback after a server action redirect (?saved=…). */

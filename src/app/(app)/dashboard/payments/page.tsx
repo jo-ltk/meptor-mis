@@ -12,7 +12,8 @@ import {
   tableClass,
   BdAddAction,
 } from "@/components/business-development/shared"
-import { paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
+import { bdArchiveSchemaReady, paymentRegister, unpaidInvoicesByCompany } from "@/lib/business-development/service"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { PaymentRegisterForms } from "./payment-register-forms"
@@ -39,6 +40,8 @@ async function Content({ searchParams }: Props) {
     )
   const result = await paymentRegister({ cursor: str(sp.cursor) || undefined })
   const finance = can(user.role, "bd:finance")
+  const canArchive = can(user.role, "records:archive")
+  const archiveReady = canArchive ? await bdArchiveSchemaReady() : false
   const companies = [...new Set(result.rows.filter((r) => r.unallocatedMinor > 0).map((r) => r.payment.companyId))]
   const openInvoices = finance ? await unpaidInvoicesByCompany(companies) : {}
   return (
@@ -107,16 +110,31 @@ async function Content({ searchParams }: Props) {
                     {finance && (
                       <td className="min-w-64">
                         {!x.reversal && (
-                          <PaymentRegisterForms
-                            key={`${x.payment.id}-${x.unallocatedMinor}`}
-                            paymentId={x.payment.id}
-                            invoices={invs.map((i) => ({
-                              value: i.invoice.id,
-                              label: `${i.invoice.invoiceNumber} ? due ${money(i.outstandingMinor, i.invoice.currency)}`,
-                            }))}
-                            amount={invs[0] ? (Math.min(x.unallocatedMinor, invs[0].outstandingMinor) / 100).toFixed(2) : ""}
-                            canAllocate={x.unallocatedMinor > 0}
-                          />
+                          <>
+                            <PaymentRegisterForms
+                              key={`${x.payment.id}-${x.unallocatedMinor}`}
+                              paymentId={x.payment.id}
+                              invoices={invs.map((i) => ({
+                                value: i.invoice.id,
+                                label: `${i.invoice.invoiceNumber} ? due ${money(i.outstandingMinor, i.invoice.currency)}`,
+                              }))}
+                              amount={invs[0] ? (Math.min(x.unallocatedMinor, invs[0].outstandingMinor) / 100).toFixed(2) : ""}
+                              canAllocate={x.unallocatedMinor > 0}
+                            />
+                            {canArchive && (
+                              <div className="mt-3 border-t border-border pt-3">
+                                <BdArchiveAction
+                                  kind="payment"
+                                  id={x.payment.id}
+                                  title={`Archive this payment from ${x.company.name}?`}
+                                  description="This archives the payment and its reversal, if any. It leaves the register, totals and reports, and its allocations stop counting toward invoice balances. For a real money mistake, reverse the payment instead. Nothing is deleted."
+                                  schemaReady={archiveReady}
+                                  archivedAt={null}
+                                  archiveReason={null}
+                                />
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
                     )}

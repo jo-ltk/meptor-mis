@@ -115,6 +115,7 @@ export function CandidateForm({
             maxLength={80}
             placeholder="+91 98765 43210"
             allow={PHONE_TYPING}
+            allowMessage="Enter a valid phone number (7–15 digits; only digits, spaces, +, -, brackets). Letters are not accepted."
             validate={(v) => phoneProblem(v)}
             hint="Digits, spaces, + and - only."
           />

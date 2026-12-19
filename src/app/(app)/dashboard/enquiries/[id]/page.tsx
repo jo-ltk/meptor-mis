@@ -14,6 +14,7 @@ import {
   str,
   tableClass,
 } from "@/components/business-development/shared"
+import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { assignableEmployees, enquiryDetail, enquiryHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
@@ -270,6 +271,19 @@ async function Content({ params, searchParams }: Props) {
           )}
         </div>
       </div>
+      {(can(user.role, "records:archive") || detail.archive.archivedAt) && (
+        <BdCard title="Archive">
+          <BdArchiveAction
+            kind="enquiry"
+            id={id}
+            title={`Archive this enquiry?`}
+            description="This archives the enquiry AND its quotations, work orders and their invoices. They leave every list, total and report. Company payments stay (they may cover other work), but allocations to the archived invoices stop counting. Nothing is deleted."
+            schemaReady={detail.archive.schemaReady}
+            archivedAt={detail.archive.archivedAt}
+            archiveReason={detail.archive.archiveReason}
+          />
+        </BdCard>
+      )}
     </BdPage>
   )
 }

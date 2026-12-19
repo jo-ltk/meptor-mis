@@ -220,6 +220,32 @@ describe("candidate entry", () => {
     expect(audits[0].userId).toBe(admin.id)
   })
 
+  it("candidate with every optional field blank saves (phone/email/role/location/assigned/notes)", async () => {
+    actAs(admin)
+    const name = `Blank Optional ${uniq()}`
+    const url = await redirectOf(
+      createCandidateAction(candidateForm({ name, phone: "", email: "", jobRole: "", location: "", assignedTo: "", notes: "" })),
+    )
+    expect(url).toMatch(/^\/dashboard\/candidates\?scope=all&lead=/)
+    const [lead] = await leadsNamed(name)
+    expect(lead).toMatchObject({ phone: null, email: null, jobRole: null, location: null, assignedTo: null, notes: null })
+  })
+
+  it("an unmapped database failure returns a friendly message, never a raw/masked error", async () => {
+    actAs(admin)
+    await client.exec(`
+      create or replace function entry_boom() returns trigger language plpgsql as $$
+      begin raise exception 'boom-secret-detail' using errcode = 'XX999'; end $$;
+      create trigger entry_boom_trg before insert on leads for each row execute function entry_boom();`)
+    try {
+      const result = await createCandidateAction(candidateForm({ phone: "", email: "", jobRole: "", location: "" }))
+      expect(result?.error).toMatch(/unexpected reason/)
+      expect(result?.error).not.toMatch(/boom|441|XX999/)
+    } finally {
+      await client.exec(`drop trigger entry_boom_trg on leads; drop function entry_boom();`)
+    }
+  })
+
   it("missing required fields come back as field errors and save nothing", async () => {
     actAs(admin)
     const result = await createCandidateAction(candidateForm({ name: "  ", sourceId: "", stageId: "abc", enquiryDate: "" }))
@@ -465,6 +491,8 @@ describe("entry validation and error mapping (pure)", () => {
     expect(entryDbErrorMessage(pg("57014"))).toMatch(/took too long/)
     expect(entryDbErrorMessage(pg("23503"))).toMatch(/no longer available/)
     expect(entryDbErrorMessage(pg("XX000"))).toMatch(/busy/)
+    expect(entryDbErrorMessage(pg("55P03"))).toMatch(/Another save/)
+    expect(entryDbErrorMessage(Object.assign(new Error("closed"), { code: "CONNECTION_CLOSED" }))).toMatch(/busy/)
     expect(entryDbErrorMessage(new Error("boom"))).toBeNull()
   })
 
@@ -473,6 +501,9 @@ describe("entry validation and error mapping (pure)", () => {
     expect(saveFailureMessage(new Error("You do not have permission to do this."))).toMatch(/permission.*entries are still here/)
     expect(saveFailureMessage(new Error("An error occurred in the Server Components render. digest: 123"))).toMatch(/unexpected reason/)
     expect(saveFailureMessage(new Error("Failed query: insert into leads values ($1)"))).toMatch(/unexpected reason/)
+    const masked = saveFailureMessage(new Error("Minified React error #441; visit https://react.dev/errors/441 for the full message"))
+    expect(masked).toMatch(/unexpected reason/)
+    expect(masked).not.toContain("441")
   })
 
   it("timing helper is silent unless enabled and logs no values", () => {
