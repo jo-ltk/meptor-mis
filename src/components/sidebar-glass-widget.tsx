@@ -62,7 +62,7 @@ export function SidebarGlassWidget() {
         <FrostedCard
           tint={0.12}
           blur={1.5}
-          rim={{ color: "#e6f5f3" }}
+          rim={{ color: "color-mix(in srgb, var(--primary) 9%, white)" }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}

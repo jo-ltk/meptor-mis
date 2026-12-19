@@ -9,7 +9,15 @@ import { useEffect, useRef } from "react"
  */
 
 const STORE_KEY = "meptor.fun"
-const COLOURS = ["#26565d", "#7dbdb8", "#c9a04a", "#e6d3a8", "#3f7f86", "#f0c987"]
+// Derived from the active brand colour (--primary), so the burst follows a custom theme in light and dark mode.
+const COLOURS = [
+  "var(--primary)",
+  "color-mix(in srgb, var(--primary) 55%, white)",
+  "color-mix(in srgb, var(--primary) 80%, black)",
+  "color-mix(in srgb, var(--primary) 30%, white)",
+  "color-mix(in srgb, var(--primary) 70%, white)",
+  "color-mix(in srgb, var(--primary) 45%, black)",
+]
 const DOTS = 12
 
 type Burst = (x: number, y: number, big?: boolean) => void

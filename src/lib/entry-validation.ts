@@ -39,8 +39,13 @@ export function parseEntry<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data
 }
 
-const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`)
-const requiredText = (max: number, message: string) => z.string().trim().min(1, message).max(max, `Keep it under ${max} characters.`)
+/** Postgres text cannot hold a NUL byte (it fails the whole save with a raw "invalid byte sequence" error), so refuse it up front. */
+const noNul = (v: string) => !v.includes("\u0000")
+const NUL_MESSAGE = "Remove unsupported characters and try again."
+
+const text = (max: number) => z.string().trim().refine(noNul, NUL_MESSAGE).max(max, `Keep it under ${max} characters.`)
+const requiredText = (max: number, message: string) =>
+  z.string().trim().min(1, message).refine(noNul, NUL_MESSAGE).max(max, `Keep it under ${max} characters.`)
 
 /** A positive integer id as typed/submitted by a form ("12"); anything else is the same "choose one" message. */
 const idField = (message: string) =>
@@ -63,6 +68,7 @@ const optionalDate = (message: string) => z.union([z.literal(""), z.string().tri
 const phone = z
   .string()
   .trim()
+  .refine(noNul, NUL_MESSAGE)
   .max(80, "Keep it under 80 characters.")
   .superRefine((v, ctx) => {
     const m = phoneProblem(v)
@@ -87,8 +93,9 @@ export function emailProblem(raw: string): string | null {
 
 /** Money as a number: finite, within the stored range, at most two decimal places (the column is numeric(16,2)). */
 const moneyAmount = (message: string, { allowZero = false } = {}) =>
-  z.coerce
-    .number({ error: message })
+  z
+    // Plain decimal digits only: Number() alone would also take "0x10" (16), "1e3" (1000) or " " (0).
+    .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
     .refine((v) => Number.isFinite(v) && (allowZero ? v >= 0 : v > 0), message)
     .refine((v) => v <= 1e12, "That amount is too large. Check for an extra digit.")
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Enter an amount with at most two decimal places.")
@@ -169,14 +176,14 @@ export const targetSchema = z.object({
   incomeType: z.enum(["candidate", "employer", "hr_service", "all"], { error: "Choose the income type." }),
   currency,
   targetAmount: moneyAmount("Enter a target amount (0 or more).", { allowZero: true }),
-  notes: z.string().trim().max(1000, "Keep it under 1000 characters.").optional().nullable(),
+  notes: z.string().trim().refine(noNul, NUL_MESSAGE).max(1000, "Keep it under 1000 characters.").optional().nullable(),
 })
 
 export const paymentSchema = z.object({
   incomeEntryId: z.uuid("Choose an income record."),
   paymentDate: z.string().trim().refine(isISODate, "Choose the payment date."),
   amount: moneyAmount("Enter the amount received."),
-  reference: z.string().trim().max(180, "Keep it under 180 characters.").optional().nullable(),
+  reference: z.string().trim().refine(noNul, NUL_MESSAGE).max(180, "Keep it under 180 characters.").optional().nullable(),
 })
 
 /** Postgres SQLSTATE of an error (Drizzle nests the driver error under `cause`), or undefined. */

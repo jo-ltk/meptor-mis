@@ -17,7 +17,7 @@ export function GlassPanel({ className, children, tint = 0.15, ...rest }: HTMLAt
       data-slot="card"
       tint={tint}
       blur={3}
-      rim={{ color: "#d9f0ee" }}
+      rim={{ color: "color-mix(in srgb, var(--primary) 14%, white)" }}
       className={cn(
         // Solid white (card colour in dark mode) so dashboard cards stand out from the tinted backdrop; callers may override.
         "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-3xl bg-card py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]",

@@ -12,6 +12,32 @@ import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
 
+/** Zod's built-in wording ("Too small: expected string to have >=1 characters"); messages a schema author wrote never match. */
+const ZOD_DEFAULT_MESSAGE = /^(Too small|Too big|Invalid input|Invalid (string|option|format|UUID|email|number|date|key|value))/i
+
+/** "invoiceNumber" -> "Invoice number" (the last named segment of the issue path). */
+function fieldLabel(path: readonly PropertyKey[]): string {
+  const name = [...path].reverse().find((p): p is string => typeof p === "string")
+  if (!name) return "This field"
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** One plain sentence for the first problem: the schema author's own message, else a field-named rewrite of Zod's default. */
+export function zodMessage(error: z.ZodError): string {
+  const issue = error.issues[0]
+  if (!issue) return "Check the form values and try again."
+  if (!ZOD_DEFAULT_MESSAGE.test(issue.message)) return issue.message
+  const label = fieldLabel(issue.path)
+  if (issue.code === "too_small") {
+    const min = Number(issue.minimum)
+    return issue.origin === "string" && min <= 1 ? `${label} is required.` : issue.origin === "string" ? `${label} is too short (at least ${min} characters).` : `${label} is too small.`
+  }
+  if (issue.code === "too_big") return issue.origin === "string" ? `${label} is too long (at most ${Number(issue.maximum)} characters).` : `${label} is too large.`
+  if (issue.code === "invalid_type") return `${label} is required.`
+  return `${label} is not valid. Check it and try again.`
+}
+
 /** Convert any error into a plain, non-technical message (never SQL / stack traces). */
 export function friendlyError(e: unknown): string {
   if (
@@ -25,7 +51,7 @@ export function friendlyError(e: unknown): string {
     e instanceof EntryFieldError
   )
     return e.message
-  if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check the form values and try again."
+  if (e instanceof z.ZodError) return zodMessage(e)
   const dbError = e as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } }
   const code = dbError?.code ?? dbError?.cause?.code
   if (code === "23505")

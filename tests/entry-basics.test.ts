@@ -257,6 +257,21 @@ describe("candidate entry", () => {
     expect(confirmed).toContain("/dashboard/candidates")
   })
 
+  it("a double-clicked save (two identical submissions at once) stores one record, the other gets the duplicate warning", async () => {
+    actAs(admin)
+    const phone = `+91 97${String(100000000 + seq * 7).slice(-8)}`
+    const name = `Double click ${uniq()}`
+    const settled = await Promise.allSettled([
+      createCandidateAction(candidateForm({ name, phone })),
+      createCandidateAction(candidateForm({ name, phone })),
+    ])
+    const saved = settled.filter((r) => r.status === "rejected" && /^REDIRECT:/.test(String((r.reason as Error).message)))
+    const warned = settled.filter((r) => r.status === "fulfilled" && r.value?.fields?.confirmDuplicate === "duplicate")
+    expect(saved).toHaveLength(1)
+    expect(warned).toHaveLength(1)
+    expect(await leadsNamed(name)).toHaveLength(1)
+  })
+
   it("XSS / SQL-shaped text is stored as plain text and the table survives", async () => {
     actAs(admin)
     const name = `<script>alert(1)</script>'; DROP TABLE leads;-- ${uniq()}`
