@@ -99,7 +99,7 @@ async function Content({ searchParams }: Props) {
               <section aria-labelledby="monthly-headline" className="flex flex-col gap-3">
                 <SectionHeading
                   id="monthly-headline"
-                  title="Google vs Meta this month"
+                  title="Leads by source this month"
                   description={`New lead enquiries and conversions by source, compared with ${prevName}`}
                 >
                   <MethodologyDialog

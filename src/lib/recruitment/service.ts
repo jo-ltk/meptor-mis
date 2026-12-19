@@ -291,7 +291,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
   const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
   if (!(await vacanciesSchemaReady(db))) {
     const employers = await db
-      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location })
+      .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
@@ -300,7 +300,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
   const [submissions, employers, vacancies] = await Promise.all([
     submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)),
     db
-      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location })
+      .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name)),
@@ -369,7 +369,13 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
   if (!(await vacanciesSchemaReady(db))) {
     const employers = await db
-      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location, positionsRequired: s.leads.positionsRequired })
+      .select({
+        id: s.leads.id,
+        name: s.leads.name,
+        contactPerson: s.leads.contactPerson,
+        location: s.leads.location,
+        positionsRequired: s.leads.positionsRequired,
+      })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
@@ -378,7 +384,13 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
   const [vacancies, employers, candidates, submissions] = await Promise.all([
     listVacancies(db, organisationId),
     db
-      .select({ id: s.leads.id, name: s.leads.name, location: s.leads.location, positionsRequired: s.leads.positionsRequired })
+      .select({
+        id: s.leads.id,
+        name: s.leads.name,
+        contactPerson: s.leads.contactPerson,
+        location: s.leads.location,
+        positionsRequired: s.leads.positionsRequired,
+      })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name)),

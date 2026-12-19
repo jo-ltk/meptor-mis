@@ -186,7 +186,7 @@ export async function LeadModule({
             )}
             {type !== "candidate" && ctx.canImport && (
               <Button nativeButton={false} size="lg" variant="outline" render={<Link href={`/dashboard/leads/new?type=${type}`} />}>
-                Add {type === "employer" ? "employer" : "HR service"}
+                {type === "employer" ? "Add employer" : "Add HR service"}
               </Button>
             )}
             {platform && ctx.canImport && (

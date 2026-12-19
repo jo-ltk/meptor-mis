@@ -35,16 +35,24 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
         <span className="mp-nav-pill" aria-hidden="true" data-m="secpill" />
         {sectionNav.map((s, i) => (
           <a href={`#${s.id}`} data-sec={s.id} key={s.id}>
-            <span>{String(i + 1).padStart(2, "0")}</span>
-            {s.label}
+            <span>{String(i + 1).padStart(2, "0")}</span> {s.label}
           </a>
         ))}
       </nav>
       <div className="nav-actions">
-        <CurtainLink className="nav-link" href={signedIn ? routes.dashboard : routes.login}>
-          {signedIn ? "Open dashboard" : "Login"}
-        </CurtainLink>
-        {siteConfig.leadForms ? (
+        {!signedIn && (
+          <CurtainLink className="nav-link" href={routes.login}>
+            Login
+          </CurtainLink>
+        )}
+        {signedIn ? (
+          <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.dashboard}>
+            Open dashboard
+            <span className="mp-disc">
+              <Icon name="arrow-up-right" />
+            </span>
+          </CurtainLink>
+        ) : siteConfig.leadForms ? (
           <>
             <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain nav-start" href={routes.startDemo}>
               Start Free Demo

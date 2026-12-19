@@ -13,13 +13,22 @@
           "conversionRate": { "value": 0, "previous": 0 }
         },
         "money": [
-          { "currency": "INR", "collected": 6426.93, "target": 123813, "achievement": 5.2, "outstanding": 56454.89 },
+          { "currency": "INR", "collected": 6426.93, "target": 123813, "achievement": 5.2, "outstanding": 54443.31 },
           { "currency": "USD", "collected": 632.24, "target": 0, "achievement": null, "outstanding": 11200.2 }
         ],
         "moneyPrev": [
           { "currency": "INR", "collected": 2728.6 },
           { "currency": "USD", "collected": 472.13 }
         ],
+        "platformTotals": [
+          { "platform": "google", "label": "Google", "enquiries": 18 },
+          { "platform": "meta", "label": "Meta", "enquiries": 25 },
+          { "platform": "other", "label": "Other", "enquiries": 28 }
+        ],
+        "currencies": ["INR", "USD"],
+        "baseCurrency": "INR",
+        "basis": { "basis": "mixed", "confirmed": 136, "observed": 132, "baseline": 100 },
+        "hasData": true,
         "enquiryTrend": [
           { "label": "26 Oct", "candidate": 0, "employer": 0, "hr_service": 0 },
           { "label": "02 Nov", "candidate": 5, "employer": 8, "hr_service": 5 },
@@ -49,11 +58,6 @@
           { "type": "Employer", "google": 5, "meta": 7, "other": 10 },
           { "type": "HR Service", "google": 8, "meta": 11, "other": 9 }
         ],
-        "platformTotals": [
-          { "platform": "google", "label": "Google", "enquiries": 18 },
-          { "platform": "meta", "label": "Meta", "enquiries": 25 },
-          { "platform": "other", "label": "Other", "enquiries": 28 }
-        ],
         "platformConversions": [
           { "key": "google", "platform": "Google", "enquiries": 18, "converted": 0 },
           { "key": "meta", "platform": "Meta", "enquiries": 25, "converted": 0 },
@@ -68,101 +72,101 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "total": 18,
+              "google": 4,
+              "meta": 6,
+              "other": 8,
+              "pctOfEnquiries": 85.7,
+              "pctOfPrevious": 85.7
             },
             {
               "stageId": 3,
               "key": "screening",
               "label": "Screening",
               "rank": 3,
-              "total": 1,
-              "google": 1,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 4.8,
-              "pctOfPrevious": null
+              "total": 17,
+              "google": 4,
+              "meta": 5,
+              "other": 8,
+              "pctOfEnquiries": 81,
+              "pctOfPrevious": 94.4
             },
             {
               "stageId": 4,
               "key": "registered",
               "label": "Registration",
               "rank": 4,
-              "total": 18,
+              "total": 17,
               "google": 4,
-              "meta": 6,
+              "meta": 5,
               "other": 8,
-              "pctOfEnquiries": 85.7,
-              "pctOfPrevious": 1800
+              "pctOfEnquiries": 81,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 5,
               "key": "suitable",
               "label": "Suitable for vacancies",
               "rank": 5,
-              "total": 31,
-              "google": 7,
-              "meta": 10,
-              "other": 14,
-              "pctOfEnquiries": 147.6,
-              "pctOfPrevious": 172.2
+              "total": 15,
+              "google": 3,
+              "meta": 5,
+              "other": 7,
+              "pctOfEnquiries": 71.4,
+              "pctOfPrevious": 88.2
             },
             {
               "stageId": 6,
               "key": "cv_shared",
               "label": "CV shared",
               "rank": 6,
-              "total": 21,
-              "google": 6,
-              "meta": 10,
-              "other": 5,
-              "pctOfEnquiries": 100,
-              "pctOfPrevious": 67.7
+              "total": 9,
+              "google": 1,
+              "meta": 4,
+              "other": 4,
+              "pctOfEnquiries": 42.9,
+              "pctOfPrevious": 60
             },
             {
               "stageId": 7,
               "key": "interview",
               "label": "Interview",
               "rank": 7,
-              "total": 8,
-              "google": 2,
-              "meta": 6,
-              "other": 0,
-              "pctOfEnquiries": 38.1,
-              "pctOfPrevious": 38.1
+              "total": 4,
+              "google": 0,
+              "meta": 2,
+              "other": 2,
+              "pctOfEnquiries": 19,
+              "pctOfPrevious": 44.4
             },
             {
               "stageId": 8,
               "key": "selected",
               "label": "Selection",
               "rank": 8,
-              "total": 1,
+              "total": 2,
               "google": 0,
-              "meta": 1,
-              "other": 0,
-              "pctOfEnquiries": 4.8,
-              "pctOfPrevious": 12.5
+              "meta": 0,
+              "other": 2,
+              "pctOfEnquiries": 9.5,
+              "pctOfPrevious": 50
             },
             {
               "stageId": 9,
               "key": "joined",
               "label": "Joining",
               "rank": 9,
-              "total": 0,
+              "total": 2,
               "google": 0,
               "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "other": 2,
+              "pctOfEnquiries": 9.5,
+              "pctOfPrevious": 100
             }
           ],
           "lost": 0,
           "open": 80,
-          "basis": { "basis": "mixed", "confirmed": 46, "observed": 47, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 46, "observed": 47, "baseline": 100 }
         },
         "employerFunnel": {
           "type": "employer",
@@ -173,84 +177,84 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "total": 21,
+              "google": 5,
+              "meta": 7,
+              "other": 9,
+              "pctOfEnquiries": 95.5,
+              "pctOfPrevious": 95.5
             },
             {
               "stageId": 16,
               "key": "requirement_received",
               "label": "Requirement positions (requirements received)",
               "rank": 3,
-              "total": 4,
-              "google": 1,
-              "meta": 2,
-              "other": 1,
-              "pctOfEnquiries": 18.2,
-              "pctOfPrevious": null
+              "total": 18,
+              "google": 4,
+              "meta": 6,
+              "other": 8,
+              "pctOfEnquiries": 81.8,
+              "pctOfPrevious": 85.7
             },
             {
               "stageId": 17,
               "key": "fee_discussion",
               "label": "Fee discussion",
               "rank": 4,
-              "total": 15,
-              "google": 3,
+              "total": 17,
+              "google": 4,
               "meta": 6,
-              "other": 6,
-              "pctOfEnquiries": 68.2,
-              "pctOfPrevious": 375
+              "other": 7,
+              "pctOfEnquiries": 77.3,
+              "pctOfPrevious": 94.4
             },
             {
               "stageId": 18,
               "key": "payment_model_agreed",
               "label": "Payment model agreed",
               "rank": 5,
-              "total": 27,
-              "google": 7,
-              "meta": 12,
-              "other": 8,
-              "pctOfEnquiries": 122.7,
-              "pctOfPrevious": 180
+              "total": 14,
+              "google": 3,
+              "meta": 5,
+              "other": 6,
+              "pctOfEnquiries": 63.6,
+              "pctOfPrevious": 82.4
             },
             {
               "stageId": 19,
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 6,
-              "total": 25,
-              "google": 6,
-              "meta": 16,
+              "total": 7,
+              "google": 1,
+              "meta": 3,
               "other": 3,
-              "pctOfEnquiries": 113.6,
-              "pctOfPrevious": 92.6
+              "pctOfEnquiries": 31.8,
+              "pctOfPrevious": 50
             },
             {
               "stageId": 20,
               "key": "agreement_signed",
               "label": "Agreement signed",
               "rank": 7,
-              "total": 12,
-              "google": 3,
-              "meta": 7,
+              "total": 3,
+              "google": 0,
+              "meta": 1,
               "other": 2,
-              "pctOfEnquiries": 54.5,
-              "pctOfPrevious": 48
+              "pctOfEnquiries": 13.6,
+              "pctOfPrevious": 42.9
             },
             {
               "stageId": 21,
               "key": "recruitment_active",
               "label": "Recruitment status (recruitment active)",
               "rank": 8,
-              "total": 3,
+              "total": 2,
               "google": 0,
               "meta": 0,
-              "other": 3,
-              "pctOfEnquiries": 13.6,
-              "pctOfPrevious": 25
+              "other": 2,
+              "pctOfEnquiries": 9.1,
+              "pctOfPrevious": 66.7
             },
             {
               "stageId": 22,
@@ -262,7 +266,7 @@
               "meta": 0,
               "other": 1,
               "pctOfEnquiries": 4.5,
-              "pctOfPrevious": 33.3
+              "pctOfPrevious": 50
             },
             {
               "stageId": 23,
@@ -279,7 +283,7 @@
           ],
           "lost": 0,
           "open": 70,
-          "basis": { "basis": "mixed", "confirmed": 53, "observed": 47, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 53, "observed": 47, "baseline": 100 }
         },
         "hrFunnel": {
           "type": "hr_service",
@@ -290,24 +294,24 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "total": 18,
+              "google": 5,
+              "meta": 6,
+              "other": 7,
+              "pctOfEnquiries": 64.3,
+              "pctOfPrevious": 64.3
             },
             {
               "stageId": 30,
               "key": "consultation",
               "label": "Consultation",
               "rank": 3,
-              "total": 1,
-              "google": 0,
-              "meta": 1,
-              "other": 0,
-              "pctOfEnquiries": 3.6,
-              "pctOfPrevious": null
+              "total": 15,
+              "google": 5,
+              "meta": 5,
+              "other": 5,
+              "pctOfEnquiries": 53.6,
+              "pctOfPrevious": 83.3
             },
             {
               "stageId": 31,
@@ -315,64 +319,64 @@
               "label": "Commercial discussion",
               "rank": 4,
               "total": 13,
-              "google": 1,
-              "meta": 4,
-              "other": 8,
+              "google": 5,
+              "meta": 5,
+              "other": 3,
               "pctOfEnquiries": 46.4,
-              "pctOfPrevious": 1300
+              "pctOfPrevious": 86.7
             },
             {
               "stageId": 32,
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 5,
-              "total": 22,
-              "google": 3,
-              "meta": 7,
-              "other": 12,
-              "pctOfEnquiries": 78.6,
-              "pctOfPrevious": 169.2
+              "total": 9,
+              "google": 4,
+              "meta": 4,
+              "other": 1,
+              "pctOfEnquiries": 32.1,
+              "pctOfPrevious": 69.2
             },
             {
               "stageId": 33,
               "key": "agreement_signed",
               "label": "Agreement",
               "rank": 6,
-              "total": 19,
-              "google": 5,
-              "meta": 7,
-              "other": 7,
-              "pctOfEnquiries": 67.9,
-              "pctOfPrevious": 86.4
+              "total": 7,
+              "google": 4,
+              "meta": 3,
+              "other": 0,
+              "pctOfEnquiries": 25,
+              "pctOfPrevious": 77.8
             },
             {
               "stageId": 34,
               "key": "follow_up",
               "label": "Follow-up stage",
               "rank": 7,
-              "total": 9,
+              "total": 3,
               "google": 2,
-              "meta": 4,
-              "other": 3,
-              "pctOfEnquiries": 32.1,
-              "pctOfPrevious": 47.4
+              "meta": 1,
+              "other": 0,
+              "pctOfEnquiries": 10.7,
+              "pctOfPrevious": 42.9
             },
             {
               "stageId": 35,
               "key": "converted",
               "label": "Converted",
               "rank": 8,
-              "total": 0,
-              "google": 0,
+              "total": 1,
+              "google": 1,
               "meta": 0,
               "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "pctOfEnquiries": 3.6,
+              "pctOfPrevious": 33.3
             }
           ],
           "lost": 0,
           "open": 76,
-          "basis": { "basis": "mixed", "confirmed": 37, "observed": 38, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 37, "observed": 38, "baseline": 100 }
         },
         "services": [
           { "service": "Compliance", "enquiries": 11, "converted": 0, "lost": 0, "open": 22, "conversionRate": 0 },
@@ -458,11 +462,7 @@
             "employer_USD": 311.1,
             "hr_service_USD": 321.14
           }
-        ],
-        "currencies": ["INR", "USD"],
-        "baseCurrency": "INR",
-        "basis": { "basis": "mixed", "confirmed": 153, "observed": 156, "baseline": 118 },
-        "hasData": true
+        ]
       },
       {
         "range": { "from": "2026-10-01", "to": "2026-12-31" },
@@ -476,13 +476,22 @@
           "conversionRate": { "value": 0, "previous": 0 }
         },
         "money": [
-          { "currency": "INR", "collected": 12884.2, "target": 412587, "achievement": 3.1, "outstanding": 56454.89 },
+          { "currency": "INR", "collected": 12884.2, "target": 412587, "achievement": 3.1, "outstanding": 54443.31 },
           { "currency": "USD", "collected": 1860.07, "target": 0, "achievement": null, "outstanding": 11200.2 }
         ],
         "moneyPrev": [
           { "currency": "INR", "collected": 12382.64 },
           { "currency": "USD", "collected": 2898.88 }
         ],
+        "platformTotals": [
+          { "platform": "google", "label": "Google", "enquiries": 44 },
+          { "platform": "meta", "label": "Meta", "enquiries": 93 },
+          { "platform": "other", "label": "Other", "enquiries": 68 }
+        ],
+        "currencies": ["INR", "USD"],
+        "baseCurrency": "INR",
+        "basis": { "basis": "mixed", "confirmed": 427, "observed": 435, "baseline": 100 },
+        "hasData": true,
         "enquiryTrend": [
           { "label": "Oct 2026", "candidate": 23, "employer": 23, "hr_service": 22 },
           { "label": "Nov 2026", "candidate": 21, "employer": 22, "hr_service": 28 },
@@ -503,11 +512,6 @@
           { "type": "Employer", "google": 12, "meta": 30, "other": 21 },
           { "type": "HR Service", "google": 16, "meta": 31, "other": 26 }
         ],
-        "platformTotals": [
-          { "platform": "google", "label": "Google", "enquiries": 44 },
-          { "platform": "meta", "label": "Meta", "enquiries": 93 },
-          { "platform": "other", "label": "Other", "enquiries": 68 }
-        ],
         "platformConversions": [
           { "key": "google", "platform": "Google", "enquiries": 44, "converted": 0 },
           { "key": "meta", "platform": "Meta", "enquiries": 93, "converted": 0 },
@@ -522,48 +526,48 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 24,
-              "google": 5,
-              "meta": 11,
-              "other": 8,
-              "pctOfEnquiries": 34.8,
-              "pctOfPrevious": 34.8
+              "total": 58,
+              "google": 14,
+              "meta": 27,
+              "other": 17,
+              "pctOfEnquiries": 84.1,
+              "pctOfPrevious": 84.1
             },
             {
               "stageId": 3,
               "key": "screening",
               "label": "Screening",
               "rank": 3,
-              "total": 47,
-              "google": 14,
-              "meta": 19,
-              "other": 14,
-              "pctOfEnquiries": 68.1,
-              "pctOfPrevious": 195.8
+              "total": 54,
+              "google": 13,
+              "meta": 26,
+              "other": 15,
+              "pctOfEnquiries": 78.3,
+              "pctOfPrevious": 93.1
             },
             {
               "stageId": 4,
               "key": "registered",
               "label": "Registration",
               "rank": 4,
-              "total": 48,
-              "google": 13,
-              "meta": 17,
-              "other": 18,
-              "pctOfEnquiries": 69.6,
-              "pctOfPrevious": 102.1
+              "total": 47,
+              "google": 11,
+              "meta": 22,
+              "other": 14,
+              "pctOfEnquiries": 68.1,
+              "pctOfPrevious": 87
             },
             {
               "stageId": 5,
               "key": "suitable",
               "label": "Suitable for vacancies",
               "rank": 5,
-              "total": 47,
-              "google": 10,
-              "meta": 19,
-              "other": 18,
-              "pctOfEnquiries": 68.1,
-              "pctOfPrevious": 97.9
+              "total": 40,
+              "google": 7,
+              "meta": 20,
+              "other": 13,
+              "pctOfEnquiries": 58,
+              "pctOfPrevious": 85.1
             },
             {
               "stageId": 6,
@@ -571,52 +575,52 @@
               "label": "CV shared",
               "rank": 6,
               "total": 30,
-              "google": 7,
-              "meta": 14,
+              "google": 5,
+              "meta": 16,
               "other": 9,
               "pctOfEnquiries": 43.5,
-              "pctOfPrevious": 63.8
+              "pctOfPrevious": 75
             },
             {
               "stageId": 7,
               "key": "interview",
               "label": "Interview",
               "rank": 7,
-              "total": 19,
+              "total": 20,
               "google": 4,
               "meta": 11,
-              "other": 4,
-              "pctOfEnquiries": 27.5,
-              "pctOfPrevious": 63.3
+              "other": 5,
+              "pctOfEnquiries": 29,
+              "pctOfPrevious": 66.7
             },
             {
               "stageId": 8,
               "key": "selected",
               "label": "Selection",
               "rank": 8,
-              "total": 9,
-              "google": 1,
-              "meta": 6,
-              "other": 2,
-              "pctOfEnquiries": 13,
-              "pctOfPrevious": 47.4
+              "total": 10,
+              "google": 2,
+              "meta": 5,
+              "other": 3,
+              "pctOfEnquiries": 14.5,
+              "pctOfPrevious": 50
             },
             {
               "stageId": 9,
               "key": "joined",
               "label": "Joining",
               "rank": 9,
-              "total": 0,
+              "total": 3,
               "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "meta": 1,
+              "other": 2,
+              "pctOfEnquiries": 4.3,
+              "pctOfPrevious": 30
             }
           ],
           "lost": 0,
           "open": 80,
-          "basis": { "basis": "mixed", "confirmed": 135, "observed": 150, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 135, "observed": 150, "baseline": 100 }
         },
         "employerFunnel": {
           "type": "employer",
@@ -627,113 +631,113 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 29,
-              "google": 9,
-              "meta": 12,
-              "other": 8,
-              "pctOfEnquiries": 46,
-              "pctOfPrevious": 46
+              "total": 55,
+              "google": 12,
+              "meta": 24,
+              "other": 19,
+              "pctOfEnquiries": 87.3,
+              "pctOfPrevious": 87.3
             },
             {
               "stageId": 16,
               "key": "requirement_received",
               "label": "Requirement positions (requirements received)",
               "rank": 3,
-              "total": 42,
-              "google": 14,
-              "meta": 16,
-              "other": 12,
-              "pctOfEnquiries": 66.7,
-              "pctOfPrevious": 144.8
+              "total": 49,
+              "google": 11,
+              "meta": 21,
+              "other": 17,
+              "pctOfEnquiries": 77.8,
+              "pctOfPrevious": 89.1
             },
             {
               "stageId": 17,
               "key": "fee_discussion",
               "label": "Fee discussion",
               "rank": 4,
-              "total": 54,
-              "google": 15,
-              "meta": 24,
+              "total": 45,
+              "google": 10,
+              "meta": 20,
               "other": 15,
-              "pctOfEnquiries": 85.7,
-              "pctOfPrevious": 128.6
+              "pctOfEnquiries": 71.4,
+              "pctOfPrevious": 91.8
             },
             {
               "stageId": 18,
               "key": "payment_model_agreed",
               "label": "Payment model agreed",
               "rank": 5,
-              "total": 51,
-              "google": 14,
-              "meta": 24,
+              "total": 42,
+              "google": 9,
+              "meta": 20,
               "other": 13,
-              "pctOfEnquiries": 81,
-              "pctOfPrevious": 94.4
+              "pctOfEnquiries": 66.7,
+              "pctOfPrevious": 93.3
             },
             {
               "stageId": 19,
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 6,
-              "total": 44,
-              "google": 9,
-              "meta": 24,
+              "total": 38,
+              "google": 8,
+              "meta": 19,
               "other": 11,
-              "pctOfEnquiries": 69.8,
-              "pctOfPrevious": 86.3
+              "pctOfEnquiries": 60.3,
+              "pctOfPrevious": 90.5
             },
             {
               "stageId": 20,
               "key": "agreement_signed",
               "label": "Agreement signed",
               "rank": 7,
-              "total": 25,
-              "google": 5,
-              "meta": 14,
-              "other": 6,
-              "pctOfEnquiries": 39.7,
-              "pctOfPrevious": 56.8
+              "total": 23,
+              "google": 4,
+              "meta": 11,
+              "other": 8,
+              "pctOfEnquiries": 36.5,
+              "pctOfPrevious": 60.5
             },
             {
               "stageId": 21,
               "key": "recruitment_active",
               "label": "Recruitment status (recruitment active)",
               "rank": 8,
-              "total": 15,
-              "google": 3,
-              "meta": 8,
-              "other": 4,
-              "pctOfEnquiries": 23.8,
-              "pctOfPrevious": 60
+              "total": 13,
+              "google": 2,
+              "meta": 6,
+              "other": 5,
+              "pctOfEnquiries": 20.6,
+              "pctOfPrevious": 56.5
             },
             {
               "stageId": 22,
               "key": "placement",
               "label": "Placement status (placements)",
               "rank": 9,
-              "total": 8,
+              "total": 9,
               "google": 1,
               "meta": 5,
-              "other": 2,
-              "pctOfEnquiries": 12.7,
-              "pctOfPrevious": 53.3
+              "other": 3,
+              "pctOfEnquiries": 14.3,
+              "pctOfPrevious": 69.2
             },
             {
               "stageId": 23,
               "key": "joining_confirmed",
               "label": "Joining",
               "rank": 10,
-              "total": 0,
+              "total": 1,
               "google": 0,
               "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "other": 1,
+              "pctOfEnquiries": 1.6,
+              "pctOfPrevious": 11.1
             }
           ],
           "lost": 0,
           "open": 70,
-          "basis": { "basis": "mixed", "confirmed": 172, "observed": 150, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 172, "observed": 150, "baseline": 100 }
         },
         "hrFunnel": {
           "type": "hr_service",
@@ -744,89 +748,89 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 30,
-              "google": 6,
-              "meta": 11,
-              "other": 13,
-              "pctOfEnquiries": 41.1,
-              "pctOfPrevious": 41.1
+              "total": 54,
+              "google": 13,
+              "meta": 22,
+              "other": 19,
+              "pctOfEnquiries": 74,
+              "pctOfPrevious": 74
             },
             {
               "stageId": 30,
               "key": "consultation",
               "label": "Consultation",
               "rank": 3,
-              "total": 44,
-              "google": 10,
-              "meta": 16,
-              "other": 18,
-              "pctOfEnquiries": 60.3,
-              "pctOfPrevious": 146.7
+              "total": 48,
+              "google": 13,
+              "meta": 20,
+              "other": 15,
+              "pctOfEnquiries": 65.8,
+              "pctOfPrevious": 88.9
             },
             {
               "stageId": 31,
               "key": "commercial_discussion",
               "label": "Commercial discussion",
               "rank": 4,
-              "total": 52,
-              "google": 11,
-              "meta": 22,
-              "other": 19,
-              "pctOfEnquiries": 71.2,
-              "pctOfPrevious": 118.2
+              "total": 44,
+              "google": 12,
+              "meta": 19,
+              "other": 13,
+              "pctOfEnquiries": 60.3,
+              "pctOfPrevious": 91.7
             },
             {
               "stageId": 32,
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 5,
-              "total": 42,
-              "google": 8,
-              "meta": 17,
-              "other": 17,
-              "pctOfEnquiries": 57.5,
-              "pctOfPrevious": 80.8
+              "total": 32,
+              "google": 9,
+              "meta": 14,
+              "other": 9,
+              "pctOfEnquiries": 43.8,
+              "pctOfPrevious": 72.7
             },
             {
               "stageId": 33,
               "key": "agreement_signed",
               "label": "Agreement",
               "rank": 6,
-              "total": 34,
-              "google": 7,
-              "meta": 15,
-              "other": 12,
-              "pctOfEnquiries": 46.6,
-              "pctOfPrevious": 81
+              "total": 25,
+              "google": 8,
+              "meta": 11,
+              "other": 6,
+              "pctOfEnquiries": 34.2,
+              "pctOfPrevious": 78.1
             },
             {
               "stageId": 34,
               "key": "follow_up",
               "label": "Follow-up stage",
               "rank": 7,
-              "total": 15,
-              "google": 4,
+              "total": 11,
+              "google": 5,
               "meta": 4,
-              "other": 7,
-              "pctOfEnquiries": 20.5,
-              "pctOfPrevious": 44.1
+              "other": 2,
+              "pctOfEnquiries": 15.1,
+              "pctOfPrevious": 44
             },
             {
               "stageId": 35,
               "key": "converted",
               "label": "Converted",
               "rank": 8,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
+              "total": 3,
+              "google": 2,
+              "meta": 1,
               "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "pctOfEnquiries": 4.1,
+              "pctOfPrevious": 27.3
             }
           ],
           "lost": 0,
           "open": 76,
-          "basis": { "basis": "mixed", "confirmed": 120, "observed": 135, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 120, "observed": 135, "baseline": 100 }
         },
         "services": [
           { "service": "Compliance", "enquiries": 27, "converted": 0, "lost": 0, "open": 22, "conversionRate": 0 },
@@ -912,11 +916,7 @@
             "employer_USD": 556.14,
             "hr_service_USD": 199.56
           }
-        ],
-        "currencies": ["INR", "USD"],
-        "baseCurrency": "INR",
-        "basis": { "basis": "mixed", "confirmed": 490, "observed": 512, "baseline": 118 },
-        "hasData": true
+        ]
       },
       {
         "range": { "from": "2026-11-16", "to": "2026-11-22" },
@@ -930,25 +930,35 @@
           "conversionRate": { "value": 0, "previous": 0 }
         },
         "money": [
-          { "currency": "INR", "collected": 1522.33, "target": 28889.7, "achievement": 5.3, "outstanding": 56454.89 },
+          { "currency": "INR", "collected": 1522.33, "target": 28889.7, "achievement": 5.3, "outstanding": 54443.31 },
           { "currency": "USD", "collected": 178.91, "target": 0, "achievement": null, "outstanding": 11200.2 }
         ],
         "moneyPrev": [
           { "currency": "INR", "collected": 1056.68 },
           { "currency": "USD", "collected": 321.14 }
         ],
-        "enquiryTrend": [{ "label": "16 Nov", "candidate": 5, "employer": 7, "hr_service": 6 }],
-        "platformTrend": [{ "label": "16 Nov", "google": 4, "meta": 9, "other": 5 }],
-        "compareTrend": [{ "label": "16 Nov", "current": 18, "previous": 19 }],
-        "platformByType": [
-          { "type": "Candidate", "google": 2, "meta": 1, "other": 2 },
-          { "type": "Employer", "google": 2, "meta": 3, "other": 2 },
-          { "type": "HR Service", "google": 0, "meta": 5, "other": 1 }
-        ],
         "platformTotals": [
           { "platform": "google", "label": "Google", "enquiries": 4 },
           { "platform": "meta", "label": "Meta", "enquiries": 9 },
           { "platform": "other", "label": "Other", "enquiries": 5 }
+        ],
+        "currencies": ["INR", "USD"],
+        "baseCurrency": "INR",
+        "basis": { "basis": "mixed", "confirmed": 25, "observed": 32, "baseline": 100 },
+        "hasData": true,
+        "enquiryTrend": [
+          { "label": "16 Nov", "candidate": 5, "employer": 7, "hr_service": 6 }
+        ],
+        "platformTrend": [
+          { "label": "16 Nov", "google": 4, "meta": 9, "other": 5 }
+        ],
+        "compareTrend": [
+          { "label": "16 Nov", "current": 18, "previous": 19 }
+        ],
+        "platformByType": [
+          { "type": "Candidate", "google": 2, "meta": 1, "other": 2 },
+          { "type": "Employer", "google": 2, "meta": 3, "other": 2 },
+          { "type": "HR Service", "google": 0, "meta": 5, "other": 1 }
         ],
         "platformConversions": [
           { "key": "google", "platform": "Google", "enquiries": 4, "converted": 0 },
@@ -964,60 +974,60 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "total": 4,
+              "google": 1,
+              "meta": 1,
+              "other": 2,
+              "pctOfEnquiries": 80,
+              "pctOfPrevious": 80
             },
             {
               "stageId": 3,
               "key": "screening",
               "label": "Screening",
               "rank": 3,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": null
+              "total": 4,
+              "google": 1,
+              "meta": 1,
+              "other": 2,
+              "pctOfEnquiries": 80,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 4,
               "key": "registered",
               "label": "Registration",
               "rank": 4,
-              "total": 3,
-              "google": 0,
+              "total": 4,
+              "google": 1,
               "meta": 1,
               "other": 2,
-              "pctOfEnquiries": 60,
-              "pctOfPrevious": null
+              "pctOfEnquiries": 80,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 5,
               "key": "suitable",
               "label": "Suitable for vacancies",
               "rank": 5,
-              "total": 9,
-              "google": 2,
-              "meta": 4,
-              "other": 3,
-              "pctOfEnquiries": 180,
-              "pctOfPrevious": 300
+              "total": 3,
+              "google": 1,
+              "meta": 1,
+              "other": 1,
+              "pctOfEnquiries": 60,
+              "pctOfPrevious": 75
             },
             {
               "stageId": 6,
               "key": "cv_shared",
               "label": "CV shared",
               "rank": 6,
-              "total": 8,
-              "google": 1,
-              "meta": 5,
-              "other": 2,
-              "pctOfEnquiries": 160,
-              "pctOfPrevious": 88.9
+              "total": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 1,
+              "pctOfEnquiries": 20,
+              "pctOfPrevious": 33.3
             },
             {
               "stageId": 7,
@@ -1026,39 +1036,39 @@
               "rank": 7,
               "total": 1,
               "google": 0,
-              "meta": 1,
-              "other": 0,
+              "meta": 0,
+              "other": 1,
               "pctOfEnquiries": 20,
-              "pctOfPrevious": 12.5
+              "pctOfPrevious": 100
             },
             {
               "stageId": 8,
               "key": "selected",
               "label": "Selection",
               "rank": 8,
-              "total": 0,
+              "total": 1,
               "google": 0,
               "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "other": 1,
+              "pctOfEnquiries": 20,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 9,
               "key": "joined",
               "label": "Joining",
               "rank": 9,
-              "total": 0,
+              "total": 1,
               "google": 0,
               "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": null
+              "other": 1,
+              "pctOfEnquiries": 20,
+              "pctOfPrevious": 100
             }
           ],
           "lost": 0,
           "open": 80,
-          "basis": { "basis": "mixed", "confirmed": 10, "observed": 12, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 10, "observed": 12, "baseline": 100 }
         },
         "employerFunnel": {
           "type": "employer",
@@ -1069,47 +1079,47 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "total": 6,
+              "google": 2,
+              "meta": 3,
+              "other": 1,
+              "pctOfEnquiries": 85.7,
+              "pctOfPrevious": 85.7
             },
             {
               "stageId": 16,
               "key": "requirement_received",
               "label": "Requirement positions (requirements received)",
               "rank": 3,
-              "total": 0,
-              "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": null
+              "total": 5,
+              "google": 2,
+              "meta": 2,
+              "other": 1,
+              "pctOfEnquiries": 71.4,
+              "pctOfPrevious": 83.3
             },
             {
               "stageId": 17,
               "key": "fee_discussion",
               "label": "Fee discussion",
               "rank": 4,
-              "total": 4,
-              "google": 1,
-              "meta": 1,
-              "other": 2,
-              "pctOfEnquiries": 57.1,
-              "pctOfPrevious": null
+              "total": 5,
+              "google": 2,
+              "meta": 2,
+              "other": 1,
+              "pctOfEnquiries": 71.4,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 18,
               "key": "payment_model_agreed",
               "label": "Payment model agreed",
               "rank": 5,
-              "total": 4,
-              "google": 0,
-              "meta": 1,
-              "other": 3,
-              "pctOfEnquiries": 57.1,
+              "total": 5,
+              "google": 2,
+              "meta": 2,
+              "other": 1,
+              "pctOfEnquiries": 71.4,
               "pctOfPrevious": 100
             },
             {
@@ -1117,24 +1127,24 @@
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 6,
-              "total": 5,
-              "google": 1,
-              "meta": 3,
-              "other": 1,
-              "pctOfEnquiries": 71.4,
-              "pctOfPrevious": 125
-            },
-            {
-              "stageId": 20,
-              "key": "agreement_signed",
-              "label": "Agreement signed",
-              "rank": 7,
               "total": 2,
               "google": 1,
               "meta": 1,
               "other": 0,
               "pctOfEnquiries": 28.6,
               "pctOfPrevious": 40
+            },
+            {
+              "stageId": 20,
+              "key": "agreement_signed",
+              "label": "Agreement signed",
+              "rank": 7,
+              "total": 0,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "pctOfEnquiries": 0,
+              "pctOfPrevious": 0
             },
             {
               "stageId": 21,
@@ -1146,7 +1156,7 @@
               "meta": 0,
               "other": 0,
               "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "pctOfPrevious": null
             },
             {
               "stageId": 22,
@@ -1175,7 +1185,7 @@
           ],
           "lost": 0,
           "open": 70,
-          "basis": { "basis": "mixed", "confirmed": 10, "observed": 9, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 10, "observed": 9, "baseline": 100 }
         },
         "hrFunnel": {
           "type": "hr_service",
@@ -1186,60 +1196,60 @@
               "key": "contacted",
               "label": "Contacted",
               "rank": 2,
-              "total": 0,
+              "total": 3,
               "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": 0
+              "meta": 2,
+              "other": 1,
+              "pctOfEnquiries": 50,
+              "pctOfPrevious": 50
             },
             {
               "stageId": 30,
               "key": "consultation",
               "label": "Consultation",
               "rank": 3,
-              "total": 0,
+              "total": 3,
               "google": 0,
-              "meta": 0,
-              "other": 0,
-              "pctOfEnquiries": 0,
-              "pctOfPrevious": null
+              "meta": 2,
+              "other": 1,
+              "pctOfEnquiries": 50,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 31,
               "key": "commercial_discussion",
               "label": "Commercial discussion",
               "rank": 4,
-              "total": 3,
+              "total": 2,
               "google": 0,
-              "meta": 1,
-              "other": 2,
-              "pctOfEnquiries": 50,
-              "pctOfPrevious": null
+              "meta": 2,
+              "other": 0,
+              "pctOfEnquiries": 33.3,
+              "pctOfPrevious": 66.7
             },
             {
               "stageId": 32,
               "key": "proposal_sent",
               "label": "Proposal sent",
               "rank": 5,
-              "total": 5,
+              "total": 1,
               "google": 0,
               "meta": 1,
-              "other": 4,
-              "pctOfEnquiries": 83.3,
-              "pctOfPrevious": 166.7
+              "other": 0,
+              "pctOfEnquiries": 16.7,
+              "pctOfPrevious": 50
             },
             {
               "stageId": 33,
               "key": "agreement_signed",
               "label": "Agreement",
               "rank": 6,
-              "total": 4,
-              "google": 1,
+              "total": 1,
+              "google": 0,
               "meta": 1,
-              "other": 2,
-              "pctOfEnquiries": 66.7,
-              "pctOfPrevious": 80
+              "other": 0,
+              "pctOfEnquiries": 16.7,
+              "pctOfPrevious": 100
             },
             {
               "stageId": 34,
@@ -1251,7 +1261,7 @@
               "meta": 1,
               "other": 0,
               "pctOfEnquiries": 16.7,
-              "pctOfPrevious": 25
+              "pctOfPrevious": 100
             },
             {
               "stageId": 35,
@@ -1268,7 +1278,7 @@
           ],
           "lost": 0,
           "open": 76,
-          "basis": { "basis": "mixed", "confirmed": 5, "observed": 11, "baseline": 118 }
+          "basis": { "basis": "mixed", "confirmed": 5, "observed": 11, "baseline": 100 }
         },
         "services": [
           { "service": "Compliance", "enquiries": 2, "converted": 0, "lost": 0, "open": 22, "conversionRate": 0 },
@@ -1354,11 +1364,7 @@
             "employer_USD": 311.1,
             "hr_service_USD": 321.14
           }
-        ],
-        "currencies": ["INR", "USD"],
-        "baseCurrency": "INR",
-        "basis": { "basis": "mixed", "confirmed": 28, "observed": 34, "baseline": 118 },
-        "hasData": true
+        ]
       }
     ],
     "weekly": {
@@ -1370,16 +1376,96 @@
           "kind": "platform",
           "rows": [
             { "label": "Total enquiries", "fmt": "int", "google": 2, "meta": 1, "other": 2, "total": 5 },
-            { "label": "Contacted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Screening", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Registration", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 2, "total": 3 },
-            { "label": "Suitable for vacancies", "fmt": "int", "indent": 1, "google": 2, "meta": 4, "other": 3, "total": 9 },
-            { "label": "CV shared", "fmt": "int", "indent": 1, "google": 1, "meta": 5, "other": 2, "total": 8 },
-            { "label": "Interview", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 0, "total": 1 },
-            { "label": "Selection", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Joining", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Lost / not converted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Open pipeline (latest data)", "fmt": "int", "indent": 1, "google": 19, "meta": 37, "other": 24, "total": 80 }
+            {
+              "label": "Contacted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Screening",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Registration",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 2,
+              "total": 3
+            },
+            {
+              "label": "Suitable for vacancies",
+              "fmt": "int",
+              "indent": 1,
+              "google": 2,
+              "meta": 4,
+              "other": 3,
+              "total": 9
+            },
+            {
+              "label": "CV shared",
+              "fmt": "int",
+              "indent": 1,
+              "google": 1,
+              "meta": 5,
+              "other": 2,
+              "total": 8
+            },
+            {
+              "label": "Interview",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 0,
+              "total": 1
+            },
+            {
+              "label": "Selection",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Joining",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Lost / not converted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Open pipeline (latest data)",
+              "fmt": "int",
+              "indent": 1,
+              "google": 19,
+              "meta": 37,
+              "other": 24,
+              "total": 80
+            }
           ],
           "note": "Stage figures combine confirmed stage dates and changes observed between imports."
         },
@@ -1389,7 +1475,15 @@
           "kind": "platform",
           "rows": [
             { "label": "Total enquiries", "fmt": "int", "google": 2, "meta": 3, "other": 2, "total": 7 },
-            { "label": "Contacted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
+            {
+              "label": "Contacted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
             {
               "label": "Requirement positions (requirements received)",
               "fmt": "int",
@@ -1399,10 +1493,42 @@
               "other": 0,
               "total": 0
             },
-            { "label": "Fee discussion", "fmt": "int", "indent": 1, "google": 1, "meta": 1, "other": 2, "total": 4 },
-            { "label": "Payment model agreed", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 3, "total": 4 },
-            { "label": "Proposal sent", "fmt": "int", "indent": 1, "google": 1, "meta": 3, "other": 1, "total": 5 },
-            { "label": "Agreement signed", "fmt": "int", "indent": 1, "google": 1, "meta": 1, "other": 0, "total": 2 },
+            {
+              "label": "Fee discussion",
+              "fmt": "int",
+              "indent": 1,
+              "google": 1,
+              "meta": 1,
+              "other": 2,
+              "total": 4
+            },
+            {
+              "label": "Payment model agreed",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 3,
+              "total": 4
+            },
+            {
+              "label": "Proposal sent",
+              "fmt": "int",
+              "indent": 1,
+              "google": 1,
+              "meta": 3,
+              "other": 1,
+              "total": 5
+            },
+            {
+              "label": "Agreement signed",
+              "fmt": "int",
+              "indent": 1,
+              "google": 1,
+              "meta": 1,
+              "other": 0,
+              "total": 2
+            },
             {
               "label": "Recruitment status (recruitment active)",
               "fmt": "int",
@@ -1412,8 +1538,24 @@
               "other": 0,
               "total": 0
             },
-            { "label": "Placement status (placements)", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Joining", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
+            {
+              "label": "Placement status (placements)",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Joining",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
             {
               "label": "Positions required (enquiries in period)",
               "fmt": "int",
@@ -1423,8 +1565,24 @@
               "other": 1,
               "total": 7
             },
-            { "label": "Lost / not converted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Open pipeline (latest data)", "fmt": "int", "indent": 1, "google": 18, "meta": 35, "other": 17, "total": 70 }
+            {
+              "label": "Lost / not converted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Open pipeline (latest data)",
+              "fmt": "int",
+              "indent": 1,
+              "google": 18,
+              "meta": 35,
+              "other": 17,
+              "total": 70
+            }
           ],
           "note": "Stage figures combine confirmed stage dates and changes observed between imports."
         },
@@ -1434,15 +1592,87 @@
           "kind": "platform",
           "rows": [
             { "label": "Total enquiries", "fmt": "int", "google": 0, "meta": 5, "other": 1, "total": 6 },
-            { "label": "Contacted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Consultation", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Commercial discussion", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 2, "total": 3 },
-            { "label": "Proposal sent", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 4, "total": 5 },
-            { "label": "Agreement", "fmt": "int", "indent": 1, "google": 1, "meta": 1, "other": 2, "total": 4 },
-            { "label": "Follow-up stage", "fmt": "int", "indent": 1, "google": 0, "meta": 1, "other": 0, "total": 1 },
-            { "label": "Converted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Lost / not converted", "fmt": "int", "indent": 1, "google": 0, "meta": 0, "other": 0, "total": 0 },
-            { "label": "Open pipeline (latest data)", "fmt": "int", "indent": 1, "google": 15, "meta": 35, "other": 26, "total": 76 }
+            {
+              "label": "Contacted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Consultation",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Commercial discussion",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 2,
+              "total": 3
+            },
+            {
+              "label": "Proposal sent",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 4,
+              "total": 5
+            },
+            {
+              "label": "Agreement",
+              "fmt": "int",
+              "indent": 1,
+              "google": 1,
+              "meta": 1,
+              "other": 2,
+              "total": 4
+            },
+            {
+              "label": "Follow-up stage",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 1,
+              "other": 0,
+              "total": 1
+            },
+            {
+              "label": "Converted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Lost / not converted",
+              "fmt": "int",
+              "indent": 1,
+              "google": 0,
+              "meta": 0,
+              "other": 0,
+              "total": 0
+            },
+            {
+              "label": "Open pipeline (latest data)",
+              "fmt": "int",
+              "indent": 1,
+              "google": 15,
+              "meta": 35,
+              "other": 26,
+              "total": 76
+            }
           ],
           "note": "Stage figures combine confirmed stage dates and changes observed between imports."
         },
@@ -1464,9 +1694,9 @@
             { "label": "Candidate recruitment – collected (INR)", "total": 516.76, "fmt": "money" },
             { "label": "Employer recruitment – collected (INR)", "total": 705.63, "fmt": "money" },
             { "label": "Other HR services – collected (INR)", "total": 299.94, "fmt": "money" },
-            { "label": "Outstanding invoices at period end (INR)", "total": 56454.89, "fmt": "money" },
+            { "label": "Outstanding invoices at period end (INR)", "total": 54443.31, "fmt": "money" },
             { "label": "Proposed this period (INR)", "total": 1952.72, "fmt": "money", "indent": 1 },
-            { "label": "Expected this period (INR)", "total": 2291.17, "fmt": "money", "indent": 1 },
+            { "label": "Expected this period (INR)", "total": 1278.34, "fmt": "money", "indent": 1 },
             { "label": "Candidate recruitment – Nov 2026 target (INR)", "total": 126078, "fmt": "money" },
             { "label": "Collected month-to-date", "total": 1491.38, "fmt": "money", "indent": 1 },
             { "label": "Shortfall to target", "total": 124586.62, "fmt": "money", "indent": 1 },
@@ -1945,7 +2175,17 @@
           "qtd": 1,
           "ytd": 1
         },
-        { "label": "Joining", "fmt": "int", "indent": 1, "current": 0, "previous": 0, "change": 0, "changePct": null, "qtd": 0, "ytd": 0 },
+        {
+          "label": "Joining",
+          "fmt": "int",
+          "indent": 1,
+          "current": 0,
+          "previous": 0,
+          "change": 0,
+          "changePct": null,
+          "qtd": 0,
+          "ytd": 0
+        },
         {
           "label": "Lost / not converted",
           "fmt": "int",
@@ -2068,7 +2308,17 @@
           "qtd": 1,
           "ytd": 1
         },
-        { "label": "Joining", "fmt": "int", "indent": 1, "current": 0, "previous": 0, "change": 0, "changePct": null, "qtd": 0, "ytd": 0 },
+        {
+          "label": "Joining",
+          "fmt": "int",
+          "indent": 1,
+          "current": 0,
+          "previous": 0,
+          "change": 0,
+          "changePct": null,
+          "qtd": 0,
+          "ytd": 0
+        },
         {
           "label": "Lost / not converted",
           "fmt": "int",
@@ -2273,12 +2523,12 @@
           "label": "expected",
           "fmt": "money",
           "indent": 2,
-          "current": 4280.98,
+          "current": 3268.15,
           "previous": 1461.56,
-          "change": 2819.42,
-          "changePct": 192.9,
-          "qtd": 5742.54,
-          "ytd": 7124.59
+          "change": 1806.59,
+          "changePct": 123.6,
+          "qtd": 4729.71,
+          "ytd": 6111.76
         },
         {
           "label": "proposed",
@@ -2311,7 +2561,7 @@
           "change": -683.64,
           "changePct": -16.3,
           "qtd": 7726.78,
-          "ytd": 27951.3
+          "ytd": 27153.92
         },
         {
           "label": "expected",
@@ -2351,11 +2601,11 @@
           "fmt": "money",
           "indent": 2,
           "current": 1818.23,
-          "previous": 5476.82,
-          "change": -3658.59,
-          "changePct": -66.8,
-          "qtd": 7295.05,
-          "ytd": 21198.95
+          "previous": 4262.62,
+          "change": -2444.39,
+          "changePct": -57.3,
+          "qtd": 6080.85,
+          "ytd": 19984.75
         },
         {
           "label": "expected",
@@ -2726,10 +2976,10 @@
           "label": "Employer recruitment outstanding (INR)",
           "fmt": "money",
           "indent": 1,
-          "current": 20238.84,
-          "previous": 19663.67,
+          "current": 19441.46,
+          "previous": 18866.29,
           "change": 575.17,
-          "changePct": 2.9,
+          "changePct": 3,
           "qtd": null,
           "ytd": null
         },
@@ -2737,10 +2987,10 @@
           "label": "Other HR services outstanding (INR)",
           "fmt": "money",
           "indent": 1,
-          "current": 17176.66,
-          "previous": 16498.15,
+          "current": 15962.46,
+          "previous": 15283.95,
           "change": 678.51,
-          "changePct": 4.1,
+          "changePct": 4.4,
           "qtd": null,
           "ytd": null
         },
@@ -2748,10 +2998,10 @@
           "label": "Invoices with balance due (INR)",
           "fmt": "int",
           "indent": 1,
-          "current": 64,
-          "previous": 57,
+          "current": 62,
+          "previous": 55,
           "change": 7,
-          "changePct": 12.3,
+          "changePct": 12.7,
           "qtd": null,
           "ytd": null
         },
@@ -3196,7 +3446,17 @@
           "qtd": 0,
           "ytd": 0
         },
-        { "label": "Joining", "fmt": "int", "indent": 1, "current": 0, "previous": 0, "change": 0, "changePct": null, "qtd": 0, "ytd": 0 },
+        {
+          "label": "Joining",
+          "fmt": "int",
+          "indent": 1,
+          "current": 0,
+          "previous": 0,
+          "change": 0,
+          "changePct": null,
+          "qtd": 0,
+          "ytd": 0
+        },
         {
           "label": "Lost / not converted",
           "fmt": "int",
@@ -3319,7 +3579,17 @@
           "qtd": 0,
           "ytd": 0
         },
-        { "label": "Joining", "fmt": "int", "indent": 1, "current": 0, "previous": 0, "change": 0, "changePct": null, "qtd": 0, "ytd": 0 },
+        {
+          "label": "Joining",
+          "fmt": "int",
+          "indent": 1,
+          "current": 0,
+          "previous": 0,
+          "change": 0,
+          "changePct": null,
+          "qtd": 0,
+          "ytd": 0
+        },
         {
           "label": "Lost / not converted",
           "fmt": "int",
@@ -3562,7 +3832,7 @@
           "change": -4791.02,
           "changePct": -53.3,
           "qtd": 4205.21,
-          "ytd": 24429.73
+          "ytd": 23632.35
         },
         {
           "label": "expected",
@@ -3601,12 +3871,12 @@
           "label": "invoiced",
           "fmt": "money",
           "indent": 2,
-          "current": 5476.82,
+          "current": 4262.62,
           "previous": 5587.55,
-          "change": -110.73,
-          "changePct": -2,
-          "qtd": 5476.82,
-          "ytd": 19380.72
+          "change": -1324.93,
+          "changePct": -23.7,
+          "qtd": 4262.62,
+          "ytd": 18166.52
         },
         {
           "label": "expected",
@@ -3977,10 +4247,10 @@
           "label": "Employer recruitment outstanding (INR)",
           "fmt": "money",
           "indent": 1,
-          "current": 19663.67,
-          "previous": 17091.57,
+          "current": 18866.29,
+          "previous": 16294.19,
           "change": 2572.1,
-          "changePct": 15,
+          "changePct": 15.8,
           "qtd": null,
           "ytd": null
         },
@@ -3988,10 +4258,10 @@
           "label": "Other HR services outstanding (INR)",
           "fmt": "money",
           "indent": 1,
-          "current": 16498.15,
+          "current": 15283.95,
           "previous": 12299.41,
-          "change": 4198.74,
-          "changePct": 34.1,
+          "change": 2984.54,
+          "changePct": 24.3,
           "qtd": null,
           "ytd": null
         },
@@ -3999,10 +4269,10 @@
           "label": "Invoices with balance due (INR)",
           "fmt": "int",
           "indent": 1,
-          "current": 57,
-          "previous": 45,
-          "change": 12,
-          "changePct": 26.7,
+          "current": 55,
+          "previous": 44,
+          "change": 11,
+          "changePct": 25,
           "qtd": null,
           "ytd": null
         },
@@ -4205,10 +4475,10 @@
           {
             "currency": "INR",
             "proposed": 6125.17,
-            "expected": 12874.64,
+            "expected": 11861.81,
             "invoiced": 8588.24,
             "collected": 6426.93,
-            "outstanding": 56454.89,
+            "outstanding": 54443.31,
             "target": 123813,
             "achievement": 5.2,
             "shortfall": 117386.07,
@@ -4270,7 +4540,9 @@
             ]
           }
         ],
-        "monthly": [{ "label": "Nov 2026", "collected_INR": 6426.93, "target_INR": 123813, "collected_USD": 632.24, "target_USD": 0 }],
+        "monthly": [
+          { "label": "Nov 2026", "collected_INR": 6426.93, "target_INR": 123813, "collected_USD": 632.24, "target_USD": 0 }
+        ],
         "weekly": [
           { "label": "26 Oct", "collected_INR": 338.58, "collected_USD": 240.21 },
           { "label": "02 Nov", "collected_INR": 2107.43, "collected_USD": 0 },
@@ -4285,11 +4557,11 @@
         "byCurrency": [
           {
             "currency": "INR",
-            "proposed": 16319.9,
-            "expected": 18924.12,
-            "invoiced": 29628.78,
+            "proposed": 14446.17,
+            "expected": 16821.97,
+            "invoiced": 28414.58,
             "collected": 12884.2,
-            "outstanding": 56454.89,
+            "outstanding": 54443.31,
             "target": 412587,
             "achievement": 3.1,
             "shortfall": 399702.8,
@@ -4314,7 +4586,7 @@
                 "type": "hr_service",
                 "label": "Other HR services",
                 "collected": 3964.28,
-                "invoiced": 10641.63,
+                "invoiced": 9427.43,
                 "target": 362334,
                 "achievement": 1.1
               }
@@ -4324,7 +4596,7 @@
             "currency": "USD",
             "proposed": 2830.82,
             "expected": 3655.3,
-            "invoiced": 11024.96,
+            "invoiced": 10970.7,
             "collected": 1860.07,
             "outstanding": 11200.2,
             "target": 0,
@@ -4351,7 +4623,7 @@
                 "type": "hr_service",
                 "label": "Other HR services",
                 "collected": 690.23,
-                "invoiced": 2436.52,
+                "invoiced": 2382.26,
                 "target": 0,
                 "achievement": null
               }
@@ -4386,10 +4658,10 @@
           {
             "currency": "INR",
             "proposed": 1952.72,
-            "expected": 2291.17,
+            "expected": 1278.34,
             "invoiced": 3532.2,
             "collected": 1522.33,
-            "outstanding": 56454.89,
+            "outstanding": 54443.31,
             "target": 28889.7,
             "achievement": 5.3,
             "shortfall": 27367.370000000003,
@@ -4444,12 +4716,20 @@
             ]
           }
         ],
-        "monthly": [{ "label": "Nov 2026", "collected_INR": 6426.93, "target_INR": 123813, "collected_USD": 632.24, "target_USD": 0 }],
-        "weekly": [{ "label": "16 Nov", "collected_INR": 1522.33, "collected_USD": 178.91 }],
+        "monthly": [
+          { "label": "Nov 2026", "collected_INR": 6426.93, "target_INR": 123813, "collected_USD": 632.24, "target_USD": 0 }
+        ],
+        "weekly": [
+          { "label": "16 Nov", "collected_INR": 1522.33, "collected_USD": 178.91 }
+        ],
         "currencies": ["INR", "USD"]
       }
     ],
-    "nonConversion": [[], [], []],
+    "nonConversion": [
+      [],
+      [],
+      []
+    ],
     "sources": [
       [
         { "type": "Candidate", "platform": "Google", "enquiries": 5, "contacted": 0, "converted": 0, "conversionRate": 0 },
@@ -4660,101 +4940,101 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "total": 18,
+            "google": 4,
+            "meta": 6,
+            "other": 8,
+            "pctOfEnquiries": 85.7,
+            "pctOfPrevious": 85.7
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 1,
-            "google": 1,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 4.8,
-            "pctOfPrevious": null
+            "total": 17,
+            "google": 4,
+            "meta": 5,
+            "other": 8,
+            "pctOfEnquiries": 81,
+            "pctOfPrevious": 94.4
           },
           {
             "stageId": 4,
             "key": "registered",
             "label": "Registration",
             "rank": 4,
-            "total": 18,
+            "total": 17,
             "google": 4,
-            "meta": 6,
+            "meta": 5,
             "other": 8,
-            "pctOfEnquiries": 85.7,
-            "pctOfPrevious": 1800
+            "pctOfEnquiries": 81,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 31,
-            "google": 7,
-            "meta": 10,
-            "other": 14,
-            "pctOfEnquiries": 147.6,
-            "pctOfPrevious": 172.2
+            "total": 15,
+            "google": 3,
+            "meta": 5,
+            "other": 7,
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 88.2
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 21,
-            "google": 6,
-            "meta": 10,
-            "other": 5,
-            "pctOfEnquiries": 100,
-            "pctOfPrevious": 67.7
+            "total": 9,
+            "google": 1,
+            "meta": 4,
+            "other": 4,
+            "pctOfEnquiries": 42.9,
+            "pctOfPrevious": 60
           },
           {
             "stageId": 7,
             "key": "interview",
             "label": "Interview",
             "rank": 7,
-            "total": 8,
-            "google": 2,
-            "meta": 6,
-            "other": 0,
-            "pctOfEnquiries": 38.1,
-            "pctOfPrevious": 38.1
+            "total": 4,
+            "google": 0,
+            "meta": 2,
+            "other": 2,
+            "pctOfEnquiries": 19,
+            "pctOfPrevious": 44.4
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 1,
+            "total": 2,
             "google": 0,
-            "meta": 1,
-            "other": 0,
-            "pctOfEnquiries": 4.8,
-            "pctOfPrevious": 12.5
+            "meta": 0,
+            "other": 2,
+            "pctOfEnquiries": 9.5,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 9,
             "key": "joined",
             "label": "Joining",
             "rank": 9,
-            "total": 0,
+            "total": 2,
             "google": 0,
             "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "other": 2,
+            "pctOfEnquiries": 9.5,
+            "pctOfPrevious": 100
           }
         ],
         "lost": 0,
         "open": 80,
-        "basis": { "basis": "mixed", "confirmed": 46, "observed": 47, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 46, "observed": 47, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -4964,48 +5244,48 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 24,
-            "google": 5,
-            "meta": 11,
-            "other": 8,
-            "pctOfEnquiries": 34.8,
-            "pctOfPrevious": 34.8
+            "total": 58,
+            "google": 14,
+            "meta": 27,
+            "other": 17,
+            "pctOfEnquiries": 84.1,
+            "pctOfPrevious": 84.1
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 47,
-            "google": 14,
-            "meta": 19,
-            "other": 14,
-            "pctOfEnquiries": 68.1,
-            "pctOfPrevious": 195.8
+            "total": 54,
+            "google": 13,
+            "meta": 26,
+            "other": 15,
+            "pctOfEnquiries": 78.3,
+            "pctOfPrevious": 93.1
           },
           {
             "stageId": 4,
             "key": "registered",
             "label": "Registration",
             "rank": 4,
-            "total": 48,
-            "google": 13,
-            "meta": 17,
-            "other": 18,
-            "pctOfEnquiries": 69.6,
-            "pctOfPrevious": 102.1
+            "total": 47,
+            "google": 11,
+            "meta": 22,
+            "other": 14,
+            "pctOfEnquiries": 68.1,
+            "pctOfPrevious": 87
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 47,
-            "google": 10,
-            "meta": 19,
-            "other": 18,
-            "pctOfEnquiries": 68.1,
-            "pctOfPrevious": 97.9
+            "total": 40,
+            "google": 7,
+            "meta": 20,
+            "other": 13,
+            "pctOfEnquiries": 58,
+            "pctOfPrevious": 85.1
           },
           {
             "stageId": 6,
@@ -5013,52 +5293,52 @@
             "label": "CV shared",
             "rank": 6,
             "total": 30,
-            "google": 7,
-            "meta": 14,
+            "google": 5,
+            "meta": 16,
             "other": 9,
             "pctOfEnquiries": 43.5,
-            "pctOfPrevious": 63.8
+            "pctOfPrevious": 75
           },
           {
             "stageId": 7,
             "key": "interview",
             "label": "Interview",
             "rank": 7,
-            "total": 19,
+            "total": 20,
             "google": 4,
             "meta": 11,
-            "other": 4,
-            "pctOfEnquiries": 27.5,
-            "pctOfPrevious": 63.3
+            "other": 5,
+            "pctOfEnquiries": 29,
+            "pctOfPrevious": 66.7
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 9,
-            "google": 1,
-            "meta": 6,
-            "other": 2,
-            "pctOfEnquiries": 13,
-            "pctOfPrevious": 47.4
+            "total": 10,
+            "google": 2,
+            "meta": 5,
+            "other": 3,
+            "pctOfEnquiries": 14.5,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 9,
             "key": "joined",
             "label": "Joining",
             "rank": 9,
-            "total": 0,
+            "total": 3,
             "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "meta": 1,
+            "other": 2,
+            "pctOfEnquiries": 4.3,
+            "pctOfPrevious": 30
           }
         ],
         "lost": 0,
         "open": 80,
-        "basis": { "basis": "mixed", "confirmed": 135, "observed": 150, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 135, "observed": 150, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -5300,60 +5580,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "total": 4,
+            "google": 1,
+            "meta": 1,
+            "other": 2,
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "total": 4,
+            "google": 1,
+            "meta": 1,
+            "other": 2,
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 4,
             "key": "registered",
             "label": "Registration",
             "rank": 4,
-            "total": 3,
-            "google": 0,
+            "total": 4,
+            "google": 1,
             "meta": 1,
             "other": 2,
-            "pctOfEnquiries": 60,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 9,
-            "google": 2,
-            "meta": 4,
-            "other": 3,
-            "pctOfEnquiries": 180,
-            "pctOfPrevious": 300
+            "total": 3,
+            "google": 1,
+            "meta": 1,
+            "other": 1,
+            "pctOfEnquiries": 60,
+            "pctOfPrevious": 75
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 8,
-            "google": 1,
-            "meta": 5,
-            "other": 2,
-            "pctOfEnquiries": 160,
-            "pctOfPrevious": 88.9
+            "total": 1,
+            "google": 0,
+            "meta": 0,
+            "other": 1,
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 33.3
           },
           {
             "stageId": 7,
@@ -5362,39 +5642,39 @@
             "rank": 7,
             "total": 1,
             "google": 0,
-            "meta": 1,
-            "other": 0,
+            "meta": 0,
+            "other": 1,
             "pctOfEnquiries": 20,
-            "pctOfPrevious": 12.5
+            "pctOfPrevious": 100
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 0,
+            "total": 1,
             "google": 0,
             "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "other": 1,
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 9,
             "key": "joined",
             "label": "Joining",
             "rank": 9,
-            "total": 0,
+            "total": 1,
             "google": 0,
             "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "other": 1,
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 100
           }
         ],
         "lost": 0,
         "open": 80,
-        "basis": { "basis": "mixed", "confirmed": 10, "observed": 12, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 10, "observed": 12, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -5550,7 +5830,9 @@
         ["00000001-0000-4000-8000-000000000415", "New Enquiry", "Instagram", "2026-10-23", null, null],
         ["00000001-0000-4000-8000-000000000416", "Rejected", "Instagram", "2026-12-12", null, null]
       ],
-      "trend": [[2, 1, 2]],
+      "trend": [
+        [2, 1, 2]
+      ],
       "distribution": [
         ["new_enquiry", 9],
         ["contacted", 8],
@@ -5581,84 +5863,84 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 6,
             "google": 0,
-            "meta": 0,
+            "meta": 6,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 85.7,
+            "pctOfPrevious": 85.7
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 0,
+            "total": 5,
             "google": 0,
-            "meta": 0,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 4,
             "key": "registered",
             "label": "Registration",
             "rank": 4,
-            "total": 6,
+            "total": 5,
             "google": 0,
-            "meta": 6,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 85.7,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 10,
+            "total": 5,
             "google": 0,
-            "meta": 10,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 142.9,
-            "pctOfPrevious": 166.7
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 10,
+            "total": 4,
             "google": 0,
-            "meta": 10,
+            "meta": 4,
             "other": 0,
-            "pctOfEnquiries": 142.9,
-            "pctOfPrevious": 100
+            "pctOfEnquiries": 57.1,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 7,
             "key": "interview",
             "label": "Interview",
             "rank": 7,
-            "total": 6,
+            "total": 2,
             "google": 0,
-            "meta": 6,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 85.7,
-            "pctOfPrevious": 60
+            "pctOfEnquiries": 28.6,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 1,
+            "total": 0,
             "google": 0,
-            "meta": 1,
+            "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 14.3,
-            "pctOfPrevious": 16.7
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 9,
@@ -5670,7 +5952,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           }
         ],
         "lost": 0,
@@ -5792,60 +6074,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 11,
+            "total": 27,
             "google": 0,
-            "meta": 11,
+            "meta": 27,
             "other": 0,
-            "pctOfEnquiries": 34.4,
-            "pctOfPrevious": 34.4
+            "pctOfEnquiries": 84.4,
+            "pctOfPrevious": 84.4
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 19,
+            "total": 26,
             "google": 0,
-            "meta": 19,
+            "meta": 26,
             "other": 0,
-            "pctOfEnquiries": 59.4,
-            "pctOfPrevious": 172.7
+            "pctOfEnquiries": 81.3,
+            "pctOfPrevious": 96.3
           },
           {
             "stageId": 4,
             "key": "registered",
             "label": "Registration",
             "rank": 4,
-            "total": 17,
+            "total": 22,
             "google": 0,
-            "meta": 17,
+            "meta": 22,
             "other": 0,
-            "pctOfEnquiries": 53.1,
-            "pctOfPrevious": 89.5
+            "pctOfEnquiries": 68.8,
+            "pctOfPrevious": 84.6
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 19,
+            "total": 20,
             "google": 0,
-            "meta": 19,
+            "meta": 20,
             "other": 0,
-            "pctOfEnquiries": 59.4,
-            "pctOfPrevious": 111.8
+            "pctOfEnquiries": 62.5,
+            "pctOfPrevious": 90.9
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 14,
+            "total": 16,
             "google": 0,
-            "meta": 14,
+            "meta": 16,
             "other": 0,
-            "pctOfEnquiries": 43.8,
-            "pctOfPrevious": 73.7
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 7,
@@ -5857,31 +6139,31 @@
             "meta": 11,
             "other": 0,
             "pctOfEnquiries": 34.4,
-            "pctOfPrevious": 78.6
+            "pctOfPrevious": 68.8
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 6,
+            "total": 5,
             "google": 0,
-            "meta": 6,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 18.8,
-            "pctOfPrevious": 54.5
+            "pctOfEnquiries": 15.6,
+            "pctOfPrevious": 45.5
           },
           {
             "stageId": 9,
             "key": "joined",
             "label": "Joining",
             "rank": 9,
-            "total": 0,
+            "total": 1,
             "google": 0,
-            "meta": 0,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 3.1,
+            "pctOfPrevious": 20
           }
         ],
         "lost": 0,
@@ -6013,24 +6295,24 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 1,
             "google": 0,
-            "meta": 0,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 0,
+            "total": 1,
             "google": 0,
-            "meta": 0,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 4,
@@ -6042,43 +6324,43 @@
             "meta": 1,
             "other": 0,
             "pctOfEnquiries": 100,
-            "pctOfPrevious": null
+            "pctOfPrevious": 100
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 4,
+            "total": 1,
             "google": 0,
-            "meta": 4,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 400,
-            "pctOfPrevious": 400
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 5,
+            "total": 0,
             "google": 0,
-            "meta": 5,
+            "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 500,
-            "pctOfPrevious": 125
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 7,
             "key": "interview",
             "label": "Interview",
             "rank": 7,
-            "total": 1,
+            "total": 0,
             "google": 0,
-            "meta": 1,
+            "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 100,
-            "pctOfPrevious": 20
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": null
           },
           {
             "stageId": 8,
@@ -6090,7 +6372,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 9,
@@ -6180,7 +6462,9 @@
         ["00000001-0000-4000-8000-000000000415", "New Enquiry", "Instagram", "2026-10-23", null, null],
         ["00000001-0000-4000-8000-000000000416", "Rejected", "Instagram", "2026-12-12", null, null]
       ],
-      "trend": [[0, 1, 0]],
+      "trend": [
+        [0, 1, 0]
+      ],
       "distribution": [
         ["new_enquiry", 3],
         ["contacted", 6],
@@ -6211,24 +6495,24 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 1,
-            "google": 1,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 20,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 4,
@@ -6240,43 +6524,43 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 80,
-            "pctOfPrevious": 400
+            "pctOfPrevious": 100
           },
           {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 7,
-            "google": 7,
+            "total": 3,
+            "google": 3,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 140,
-            "pctOfPrevious": 175
+            "pctOfEnquiries": 60,
+            "pctOfPrevious": 75
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 6,
-            "google": 6,
+            "total": 1,
+            "google": 1,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 120,
-            "pctOfPrevious": 85.7
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 33.3
           },
           {
             "stageId": 7,
             "key": "interview",
             "label": "Interview",
             "rank": 7,
-            "total": 2,
-            "google": 2,
+            "total": 0,
+            "google": 0,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 40,
-            "pctOfPrevious": 33.3
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 8,
@@ -6288,7 +6572,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 9,
@@ -6391,30 +6675,18 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 5,
-            "google": 5,
+            "total": 14,
+            "google": 14,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 31.3,
-            "pctOfPrevious": 31.3
+            "pctOfEnquiries": 87.5,
+            "pctOfPrevious": 87.5
           },
           {
             "stageId": 3,
             "key": "screening",
             "label": "Screening",
             "rank": 3,
-            "total": 14,
-            "google": 14,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 87.5,
-            "pctOfPrevious": 280
-          },
-          {
-            "stageId": 4,
-            "key": "registered",
-            "label": "Registration",
-            "rank": 4,
             "total": 13,
             "google": 13,
             "meta": 0,
@@ -6423,28 +6695,40 @@
             "pctOfPrevious": 92.9
           },
           {
+            "stageId": 4,
+            "key": "registered",
+            "label": "Registration",
+            "rank": 4,
+            "total": 11,
+            "google": 11,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 68.8,
+            "pctOfPrevious": 84.6
+          },
+          {
             "stageId": 5,
             "key": "suitable",
             "label": "Suitable for vacancies",
             "rank": 5,
-            "total": 10,
-            "google": 10,
+            "total": 7,
+            "google": 7,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 62.5,
-            "pctOfPrevious": 76.9
+            "pctOfEnquiries": 43.8,
+            "pctOfPrevious": 63.6
           },
           {
             "stageId": 6,
             "key": "cv_shared",
             "label": "CV shared",
             "rank": 6,
-            "total": 7,
-            "google": 7,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 43.8,
-            "pctOfPrevious": 70
+            "pctOfEnquiries": 31.3,
+            "pctOfPrevious": 71.4
           },
           {
             "stageId": 7,
@@ -6456,19 +6740,19 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 25,
-            "pctOfPrevious": 57.1
+            "pctOfPrevious": 80
           },
           {
             "stageId": 8,
             "key": "selected",
             "label": "Selection",
             "rank": 8,
-            "total": 1,
-            "google": 1,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 6.3,
-            "pctOfPrevious": 25
+            "pctOfEnquiries": 12.5,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 9,
@@ -6577,60 +6861,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
-          },
-          {
-            "stageId": 3,
-            "key": "screening",
-            "label": "Screening",
-            "rank": 3,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
-          },
-          {
-            "stageId": 4,
-            "key": "registered",
-            "label": "Registration",
-            "rank": 4,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
-          },
-          {
-            "stageId": 5,
-            "key": "suitable",
-            "label": "Suitable for vacancies",
-            "rank": 5,
-            "total": 2,
-            "google": 2,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 100,
-            "pctOfPrevious": null
-          },
-          {
-            "stageId": 6,
-            "key": "cv_shared",
-            "label": "CV shared",
-            "rank": 6,
             "total": 1,
             "google": 1,
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 50,
             "pctOfPrevious": 50
+          },
+          {
+            "stageId": 3,
+            "key": "screening",
+            "label": "Screening",
+            "rank": 3,
+            "total": 1,
+            "google": 1,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 100
+          },
+          {
+            "stageId": 4,
+            "key": "registered",
+            "label": "Registration",
+            "rank": 4,
+            "total": 1,
+            "google": 1,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 100
+          },
+          {
+            "stageId": 5,
+            "key": "suitable",
+            "label": "Suitable for vacancies",
+            "rank": 5,
+            "total": 1,
+            "google": 1,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 100
+          },
+          {
+            "stageId": 6,
+            "key": "cv_shared",
+            "label": "CV shared",
+            "rank": 6,
+            "total": 0,
+            "google": 0,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 7,
@@ -6642,7 +6926,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 8,
@@ -6716,7 +7000,9 @@
         ["00000001-0000-4000-8000-000000000366", "Screening", "Google Ads", null, null, null],
         ["00000001-0000-4000-8000-000000000410", "Selected", "Google Ads", "2026-10-15", null, null]
       ],
-      "trend": [[2, 0, 0]],
+      "trend": [
+        [2, 0, 0]
+      ],
       "distribution": [
         ["new_enquiry", 3],
         ["contacted", 1],
@@ -6747,84 +7033,84 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "total": 21,
+            "google": 5,
+            "meta": 7,
+            "other": 9,
+            "pctOfEnquiries": 95.5,
+            "pctOfPrevious": 95.5
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 4,
-            "google": 1,
-            "meta": 2,
-            "other": 1,
-            "pctOfEnquiries": 18.2,
-            "pctOfPrevious": null
+            "total": 18,
+            "google": 4,
+            "meta": 6,
+            "other": 8,
+            "pctOfEnquiries": 81.8,
+            "pctOfPrevious": 85.7
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 15,
-            "google": 3,
+            "total": 17,
+            "google": 4,
             "meta": 6,
-            "other": 6,
-            "pctOfEnquiries": 68.2,
-            "pctOfPrevious": 375
+            "other": 7,
+            "pctOfEnquiries": 77.3,
+            "pctOfPrevious": 94.4
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 27,
-            "google": 7,
-            "meta": 12,
-            "other": 8,
-            "pctOfEnquiries": 122.7,
-            "pctOfPrevious": 180
+            "total": 14,
+            "google": 3,
+            "meta": 5,
+            "other": 6,
+            "pctOfEnquiries": 63.6,
+            "pctOfPrevious": 82.4
           },
           {
             "stageId": 19,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 25,
-            "google": 6,
-            "meta": 16,
+            "total": 7,
+            "google": 1,
+            "meta": 3,
             "other": 3,
-            "pctOfEnquiries": 113.6,
-            "pctOfPrevious": 92.6
+            "pctOfEnquiries": 31.8,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 12,
-            "google": 3,
-            "meta": 7,
+            "total": 3,
+            "google": 0,
+            "meta": 1,
             "other": 2,
-            "pctOfEnquiries": 54.5,
-            "pctOfPrevious": 48
+            "pctOfEnquiries": 13.6,
+            "pctOfPrevious": 42.9
           },
           {
             "stageId": 21,
             "key": "recruitment_active",
             "label": "Recruitment status (recruitment active)",
             "rank": 8,
-            "total": 3,
+            "total": 2,
             "google": 0,
             "meta": 0,
-            "other": 3,
-            "pctOfEnquiries": 13.6,
-            "pctOfPrevious": 25
+            "other": 2,
+            "pctOfEnquiries": 9.1,
+            "pctOfPrevious": 66.7
           },
           {
             "stageId": 22,
@@ -6836,7 +7122,7 @@
             "meta": 0,
             "other": 1,
             "pctOfEnquiries": 4.5,
-            "pctOfPrevious": 33.3
+            "pctOfPrevious": 50
           },
           {
             "stageId": 23,
@@ -6853,7 +7139,7 @@
         ],
         "lost": 0,
         "open": 70,
-        "basis": { "basis": "mixed", "confirmed": 53, "observed": 47, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 53, "observed": 47, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -7154,113 +7440,113 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 29,
-            "google": 9,
-            "meta": 12,
-            "other": 8,
-            "pctOfEnquiries": 46,
-            "pctOfPrevious": 46
+            "total": 55,
+            "google": 12,
+            "meta": 24,
+            "other": 19,
+            "pctOfEnquiries": 87.3,
+            "pctOfPrevious": 87.3
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 42,
-            "google": 14,
-            "meta": 16,
-            "other": 12,
-            "pctOfEnquiries": 66.7,
-            "pctOfPrevious": 144.8
+            "total": 49,
+            "google": 11,
+            "meta": 21,
+            "other": 17,
+            "pctOfEnquiries": 77.8,
+            "pctOfPrevious": 89.1
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 54,
-            "google": 15,
-            "meta": 24,
+            "total": 45,
+            "google": 10,
+            "meta": 20,
             "other": 15,
-            "pctOfEnquiries": 85.7,
-            "pctOfPrevious": 128.6
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 91.8
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 51,
-            "google": 14,
-            "meta": 24,
+            "total": 42,
+            "google": 9,
+            "meta": 20,
             "other": 13,
-            "pctOfEnquiries": 81,
-            "pctOfPrevious": 94.4
+            "pctOfEnquiries": 66.7,
+            "pctOfPrevious": 93.3
           },
           {
             "stageId": 19,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 44,
-            "google": 9,
-            "meta": 24,
+            "total": 38,
+            "google": 8,
+            "meta": 19,
             "other": 11,
-            "pctOfEnquiries": 69.8,
-            "pctOfPrevious": 86.3
+            "pctOfEnquiries": 60.3,
+            "pctOfPrevious": 90.5
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 25,
-            "google": 5,
-            "meta": 14,
-            "other": 6,
-            "pctOfEnquiries": 39.7,
-            "pctOfPrevious": 56.8
+            "total": 23,
+            "google": 4,
+            "meta": 11,
+            "other": 8,
+            "pctOfEnquiries": 36.5,
+            "pctOfPrevious": 60.5
           },
           {
             "stageId": 21,
             "key": "recruitment_active",
             "label": "Recruitment status (recruitment active)",
             "rank": 8,
-            "total": 15,
-            "google": 3,
-            "meta": 8,
-            "other": 4,
-            "pctOfEnquiries": 23.8,
-            "pctOfPrevious": 60
+            "total": 13,
+            "google": 2,
+            "meta": 6,
+            "other": 5,
+            "pctOfEnquiries": 20.6,
+            "pctOfPrevious": 56.5
           },
           {
             "stageId": 22,
             "key": "placement",
             "label": "Placement status (placements)",
             "rank": 9,
-            "total": 8,
+            "total": 9,
             "google": 1,
             "meta": 5,
-            "other": 2,
-            "pctOfEnquiries": 12.7,
-            "pctOfPrevious": 53.3
+            "other": 3,
+            "pctOfEnquiries": 14.3,
+            "pctOfPrevious": 69.2
           },
           {
             "stageId": 23,
             "key": "joining_confirmed",
             "label": "Joining",
             "rank": 10,
-            "total": 0,
+            "total": 1,
             "google": 0,
             "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "other": 1,
+            "pctOfEnquiries": 1.6,
+            "pctOfPrevious": 11.1
           }
         ],
         "lost": 0,
         "open": 70,
-        "basis": { "basis": "mixed", "confirmed": 172, "observed": 150, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 172, "observed": 150, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -7583,47 +7869,47 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "total": 6,
+            "google": 2,
+            "meta": 3,
+            "other": 1,
+            "pctOfEnquiries": 85.7,
+            "pctOfPrevious": 85.7
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "total": 5,
+            "google": 2,
+            "meta": 2,
+            "other": 1,
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 4,
-            "google": 1,
-            "meta": 1,
-            "other": 2,
-            "pctOfEnquiries": 57.1,
-            "pctOfPrevious": null
+            "total": 5,
+            "google": 2,
+            "meta": 2,
+            "other": 1,
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 4,
-            "google": 0,
-            "meta": 1,
-            "other": 3,
-            "pctOfEnquiries": 57.1,
+            "total": 5,
+            "google": 2,
+            "meta": 2,
+            "other": 1,
+            "pctOfEnquiries": 71.4,
             "pctOfPrevious": 100
           },
           {
@@ -7631,24 +7917,24 @@
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 5,
-            "google": 1,
-            "meta": 3,
-            "other": 1,
-            "pctOfEnquiries": 71.4,
-            "pctOfPrevious": 125
-          },
-          {
-            "stageId": 20,
-            "key": "agreement_signed",
-            "label": "Agreement signed",
-            "rank": 7,
             "total": 2,
             "google": 1,
             "meta": 1,
             "other": 0,
             "pctOfEnquiries": 28.6,
             "pctOfPrevious": 40
+          },
+          {
+            "stageId": 20,
+            "key": "agreement_signed",
+            "label": "Agreement signed",
+            "rank": 7,
+            "total": 0,
+            "google": 0,
+            "meta": 0,
+            "other": 0,
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 21,
@@ -7660,7 +7946,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 22,
@@ -7689,7 +7975,7 @@
         ],
         "lost": 0,
         "open": 70,
-        "basis": { "basis": "mixed", "confirmed": 10, "observed": 9, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 10, "observed": 9, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -7838,7 +8124,9 @@
         ["00000001-0000-4000-8000-000000000411", "Contacted", "Google Ads", "2026-10-29", null, null],
         ["00000001-0000-4000-8000-000000000418", "Proposal Sent", "Website", null, null, null]
       ],
-      "trend": [[2, 3, 2]],
+      "trend": [
+        [2, 3, 2]
+      ],
       "distribution": [
         ["new_enquiry", 6],
         ["contacted", 9],
@@ -7943,24 +8231,24 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 7,
             "google": 0,
-            "meta": 0,
+            "meta": 7,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 2,
+            "total": 6,
             "google": 0,
-            "meta": 2,
+            "meta": 6,
             "other": 0,
-            "pctOfEnquiries": 28.6,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 85.7,
+            "pctOfPrevious": 85.7
           },
           {
             "stageId": 17,
@@ -7972,43 +8260,43 @@
             "meta": 6,
             "other": 0,
             "pctOfEnquiries": 85.7,
-            "pctOfPrevious": 300
+            "pctOfPrevious": 100
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 12,
+            "total": 5,
             "google": 0,
-            "meta": 12,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 171.4,
-            "pctOfPrevious": 200
+            "pctOfEnquiries": 71.4,
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 19,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 16,
+            "total": 3,
             "google": 0,
-            "meta": 16,
+            "meta": 3,
             "other": 0,
-            "pctOfEnquiries": 228.6,
-            "pctOfPrevious": 133.3
+            "pctOfEnquiries": 42.9,
+            "pctOfPrevious": 60
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 7,
+            "total": 1,
             "google": 0,
-            "meta": 7,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 100,
-            "pctOfPrevious": 43.8
+            "pctOfEnquiries": 14.3,
+            "pctOfPrevious": 33.3
           },
           {
             "stageId": 21,
@@ -8244,47 +8532,47 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 12,
+            "total": 24,
             "google": 0,
-            "meta": 12,
+            "meta": 24,
             "other": 0,
-            "pctOfEnquiries": 40,
-            "pctOfPrevious": 40
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 16,
+            "total": 21,
             "google": 0,
-            "meta": 16,
+            "meta": 21,
             "other": 0,
-            "pctOfEnquiries": 53.3,
-            "pctOfPrevious": 133.3
+            "pctOfEnquiries": 70,
+            "pctOfPrevious": 87.5
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 24,
+            "total": 20,
             "google": 0,
-            "meta": 24,
+            "meta": 20,
             "other": 0,
-            "pctOfEnquiries": 80,
-            "pctOfPrevious": 150
+            "pctOfEnquiries": 66.7,
+            "pctOfPrevious": 95.2
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 24,
+            "total": 20,
             "google": 0,
-            "meta": 24,
+            "meta": 20,
             "other": 0,
-            "pctOfEnquiries": 80,
+            "pctOfEnquiries": 66.7,
             "pctOfPrevious": 100
           },
           {
@@ -8292,36 +8580,36 @@
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 24,
+            "total": 19,
             "google": 0,
-            "meta": 24,
+            "meta": 19,
             "other": 0,
-            "pctOfEnquiries": 80,
-            "pctOfPrevious": 100
+            "pctOfEnquiries": 63.3,
+            "pctOfPrevious": 95
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 14,
+            "total": 11,
             "google": 0,
-            "meta": 14,
+            "meta": 11,
             "other": 0,
-            "pctOfEnquiries": 46.7,
-            "pctOfPrevious": 58.3
+            "pctOfEnquiries": 36.7,
+            "pctOfPrevious": 57.9
           },
           {
             "stageId": 21,
             "key": "recruitment_active",
             "label": "Recruitment status (recruitment active)",
             "rank": 8,
-            "total": 8,
+            "total": 6,
             "google": 0,
-            "meta": 8,
+            "meta": 6,
             "other": 0,
-            "pctOfEnquiries": 26.7,
-            "pctOfPrevious": 57.1
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 54.5
           },
           {
             "stageId": 22,
@@ -8333,7 +8621,7 @@
             "meta": 5,
             "other": 0,
             "pctOfEnquiries": 16.7,
-            "pctOfPrevious": 62.5
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 23,
@@ -8578,47 +8866,47 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 3,
             "google": 0,
-            "meta": 0,
+            "meta": 3,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 0,
+            "total": 2,
             "google": 0,
-            "meta": 0,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 66.7,
+            "pctOfPrevious": 66.7
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 1,
+            "total": 2,
             "google": 0,
-            "meta": 1,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 33.3,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 66.7,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 1,
+            "total": 2,
             "google": 0,
-            "meta": 1,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 33.3,
+            "pctOfEnquiries": 66.7,
             "pctOfPrevious": 100
           },
           {
@@ -8626,24 +8914,24 @@
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 3,
+            "total": 1,
             "google": 0,
-            "meta": 3,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 100,
-            "pctOfPrevious": 300
+            "pctOfEnquiries": 33.3,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 1,
+            "total": 0,
             "google": 0,
-            "meta": 1,
+            "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 33.3,
-            "pctOfPrevious": 33.3
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 21,
@@ -8655,7 +8943,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 22,
@@ -8757,7 +9045,9 @@
         ["00000001-0000-4000-8000-000000000407", "Rejected", "Facebook", "2026-11-26", null, null],
         ["00000001-0000-4000-8000-000000000408", "Proposal Sent", "Facebook", "2026-11-25", null, null]
       ],
-      "trend": [[0, 3, 0]],
+      "trend": [
+        [0, 3, 0]
+      ],
       "distribution": [
         ["new_enquiry", 4],
         ["contacted", 7],
@@ -8830,72 +9120,72 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 1,
-            "google": 1,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 20,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 3,
-            "google": 3,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 60,
-            "pctOfPrevious": 300
+            "pctOfEnquiries": 80,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 7,
-            "google": 7,
+            "total": 3,
+            "google": 3,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 140,
-            "pctOfPrevious": 233.3
+            "pctOfEnquiries": 60,
+            "pctOfPrevious": 75
           },
           {
             "stageId": 19,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 6,
-            "google": 6,
+            "total": 1,
+            "google": 1,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 120,
-            "pctOfPrevious": 85.7
+            "pctOfEnquiries": 20,
+            "pctOfPrevious": 33.3
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 3,
-            "google": 3,
+            "total": 0,
+            "google": 0,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 60,
-            "pctOfPrevious": 50
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 21,
@@ -8907,7 +9197,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 22,
@@ -9078,84 +9368,84 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 9,
-            "google": 9,
+            "total": 12,
+            "google": 12,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 75,
-            "pctOfPrevious": 75
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 14,
-            "google": 14,
+            "total": 11,
+            "google": 11,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 116.7,
-            "pctOfPrevious": 155.6
+            "pctOfEnquiries": 91.7,
+            "pctOfPrevious": 91.7
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 15,
-            "google": 15,
+            "total": 10,
+            "google": 10,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 125,
-            "pctOfPrevious": 107.1
+            "pctOfEnquiries": 83.3,
+            "pctOfPrevious": 90.9
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 14,
-            "google": 14,
+            "total": 9,
+            "google": 9,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 116.7,
-            "pctOfPrevious": 93.3
+            "pctOfEnquiries": 75,
+            "pctOfPrevious": 90
           },
           {
             "stageId": 19,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 6,
-            "total": 9,
-            "google": 9,
+            "total": 8,
+            "google": 8,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 75,
-            "pctOfPrevious": 64.3
+            "pctOfEnquiries": 66.7,
+            "pctOfPrevious": 88.9
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 5,
-            "google": 5,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 41.7,
-            "pctOfPrevious": 55.6
+            "pctOfEnquiries": 33.3,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 21,
             "key": "recruitment_active",
             "label": "Recruitment status (recruitment active)",
             "rank": 8,
-            "total": 3,
-            "google": 3,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 25,
-            "pctOfPrevious": 60
+            "pctOfEnquiries": 16.7,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 22,
@@ -9167,7 +9457,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 8.3,
-            "pctOfPrevious": 33.3
+            "pctOfPrevious": 50
           },
           {
             "stageId": 23,
@@ -9369,48 +9659,48 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 16,
             "key": "requirement_received",
             "label": "Requirement positions (requirements received)",
             "rank": 3,
-            "total": 0,
-            "google": 0,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 17,
             "key": "fee_discussion",
             "label": "Fee discussion",
             "rank": 4,
-            "total": 1,
-            "google": 1,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 50,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 18,
             "key": "payment_model_agreed",
             "label": "Payment model agreed",
             "rank": 5,
-            "total": 0,
-            "google": 0,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 100,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 19,
@@ -9422,19 +9712,19 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 50,
-            "pctOfPrevious": null
+            "pctOfPrevious": 50
           },
           {
             "stageId": 20,
             "key": "agreement_signed",
             "label": "Agreement signed",
             "rank": 7,
-            "total": 1,
-            "google": 1,
+            "total": 0,
+            "google": 0,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 50,
-            "pctOfPrevious": 100
+            "pctOfEnquiries": 0,
+            "pctOfPrevious": 0
           },
           {
             "stageId": 21,
@@ -9446,7 +9736,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 22,
@@ -9520,7 +9810,9 @@
         ["00000001-0000-4000-8000-000000000406", "Requirement Received", "Google Ads", "2026-12-02", null, null],
         ["00000001-0000-4000-8000-000000000411", "Contacted", "Google Ads", "2026-10-29", null, null]
       ],
-      "trend": [[2, 0, 0]],
+      "trend": [
+        [2, 0, 0]
+      ],
       "distribution": [
         ["new_enquiry", 1],
         ["contacted", 2],
@@ -9546,7 +9838,9 @@
           { "label": "Paused", "count": 1 },
           { "label": "Active", "count": 1 }
         ],
-        "placementStatus": [{ "label": "Filled", "count": 2 }],
+        "placementStatus": [
+          { "label": "Filled", "count": 2 }
+        ],
         "employers": [
           {
             "id": "00000001-0000-4000-8000-000000000107",
@@ -9580,24 +9874,24 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "total": 18,
+            "google": 5,
+            "meta": 6,
+            "other": 7,
+            "pctOfEnquiries": 64.3,
+            "pctOfPrevious": 64.3
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 1,
-            "google": 0,
-            "meta": 1,
-            "other": 0,
-            "pctOfEnquiries": 3.6,
-            "pctOfPrevious": null
+            "total": 15,
+            "google": 5,
+            "meta": 5,
+            "other": 5,
+            "pctOfEnquiries": 53.6,
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 31,
@@ -9605,64 +9899,64 @@
             "label": "Commercial discussion",
             "rank": 4,
             "total": 13,
-            "google": 1,
-            "meta": 4,
-            "other": 8,
+            "google": 5,
+            "meta": 5,
+            "other": 3,
             "pctOfEnquiries": 46.4,
-            "pctOfPrevious": 1300
+            "pctOfPrevious": 86.7
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 22,
-            "google": 3,
-            "meta": 7,
-            "other": 12,
-            "pctOfEnquiries": 78.6,
-            "pctOfPrevious": 169.2
+            "total": 9,
+            "google": 4,
+            "meta": 4,
+            "other": 1,
+            "pctOfEnquiries": 32.1,
+            "pctOfPrevious": 69.2
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 19,
-            "google": 5,
-            "meta": 7,
-            "other": 7,
-            "pctOfEnquiries": 67.9,
-            "pctOfPrevious": 86.4
+            "total": 7,
+            "google": 4,
+            "meta": 3,
+            "other": 0,
+            "pctOfEnquiries": 25,
+            "pctOfPrevious": 77.8
           },
           {
             "stageId": 34,
             "key": "follow_up",
             "label": "Follow-up stage",
             "rank": 7,
-            "total": 9,
+            "total": 3,
             "google": 2,
-            "meta": 4,
-            "other": 3,
-            "pctOfEnquiries": 32.1,
-            "pctOfPrevious": 47.4
+            "meta": 1,
+            "other": 0,
+            "pctOfEnquiries": 10.7,
+            "pctOfPrevious": 42.9
           },
           {
             "stageId": 35,
             "key": "converted",
             "label": "Converted",
             "rank": 8,
-            "total": 0,
-            "google": 0,
+            "total": 1,
+            "google": 1,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 3.6,
+            "pctOfPrevious": 33.3
           }
         ],
         "lost": 0,
         "open": 76,
-        "basis": { "basis": "mixed", "confirmed": 37, "observed": 38, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 37, "observed": 38, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -10067,89 +10361,89 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 30,
-            "google": 6,
-            "meta": 11,
-            "other": 13,
-            "pctOfEnquiries": 41.1,
-            "pctOfPrevious": 41.1
+            "total": 54,
+            "google": 13,
+            "meta": 22,
+            "other": 19,
+            "pctOfEnquiries": 74,
+            "pctOfPrevious": 74
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 44,
-            "google": 10,
-            "meta": 16,
-            "other": 18,
-            "pctOfEnquiries": 60.3,
-            "pctOfPrevious": 146.7
+            "total": 48,
+            "google": 13,
+            "meta": 20,
+            "other": 15,
+            "pctOfEnquiries": 65.8,
+            "pctOfPrevious": 88.9
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 52,
-            "google": 11,
-            "meta": 22,
-            "other": 19,
-            "pctOfEnquiries": 71.2,
-            "pctOfPrevious": 118.2
+            "total": 44,
+            "google": 12,
+            "meta": 19,
+            "other": 13,
+            "pctOfEnquiries": 60.3,
+            "pctOfPrevious": 91.7
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 42,
-            "google": 8,
-            "meta": 17,
-            "other": 17,
-            "pctOfEnquiries": 57.5,
-            "pctOfPrevious": 80.8
+            "total": 32,
+            "google": 9,
+            "meta": 14,
+            "other": 9,
+            "pctOfEnquiries": 43.8,
+            "pctOfPrevious": 72.7
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 34,
-            "google": 7,
-            "meta": 15,
-            "other": 12,
-            "pctOfEnquiries": 46.6,
-            "pctOfPrevious": 81
+            "total": 25,
+            "google": 8,
+            "meta": 11,
+            "other": 6,
+            "pctOfEnquiries": 34.2,
+            "pctOfPrevious": 78.1
           },
           {
             "stageId": 34,
             "key": "follow_up",
             "label": "Follow-up stage",
             "rank": 7,
-            "total": 15,
-            "google": 4,
+            "total": 11,
+            "google": 5,
             "meta": 4,
-            "other": 7,
-            "pctOfEnquiries": 20.5,
-            "pctOfPrevious": 44.1
+            "other": 2,
+            "pctOfEnquiries": 15.1,
+            "pctOfPrevious": 44
           },
           {
             "stageId": 35,
             "key": "converted",
             "label": "Converted",
             "rank": 8,
-            "total": 0,
-            "google": 0,
-            "meta": 0,
+            "total": 3,
+            "google": 2,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 4.1,
+            "pctOfPrevious": 27.3
           }
         ],
         "lost": 0,
         "open": 76,
-        "basis": { "basis": "mixed", "confirmed": 120, "observed": 135, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 120, "observed": 135, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -10593,60 +10887,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 3,
             "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "meta": 2,
+            "other": 1,
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 0,
+            "total": 3,
             "google": 0,
-            "meta": 0,
-            "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "meta": 2,
+            "other": 1,
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 3,
+            "total": 2,
             "google": 0,
-            "meta": 1,
-            "other": 2,
-            "pctOfEnquiries": 50,
-            "pctOfPrevious": null
+            "meta": 2,
+            "other": 0,
+            "pctOfEnquiries": 33.3,
+            "pctOfPrevious": 66.7
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 5,
+            "total": 1,
             "google": 0,
             "meta": 1,
-            "other": 4,
-            "pctOfEnquiries": 83.3,
-            "pctOfPrevious": 166.7
+            "other": 0,
+            "pctOfEnquiries": 16.7,
+            "pctOfPrevious": 50
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 4,
-            "google": 1,
+            "total": 1,
+            "google": 0,
             "meta": 1,
-            "other": 2,
-            "pctOfEnquiries": 66.7,
-            "pctOfPrevious": 80
+            "other": 0,
+            "pctOfEnquiries": 16.7,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 34,
@@ -10658,7 +10952,7 @@
             "meta": 1,
             "other": 0,
             "pctOfEnquiries": 16.7,
-            "pctOfPrevious": 25
+            "pctOfPrevious": 100
           },
           {
             "stageId": 35,
@@ -10675,7 +10969,7 @@
         ],
         "lost": 0,
         "open": 76,
-        "basis": { "basis": "mixed", "confirmed": 5, "observed": 11, "baseline": 118 }
+        "basis": { "basis": "mixed", "confirmed": 5, "observed": 11, "baseline": 100 }
       },
       "wonCount": 0,
       "overdue": [
@@ -10859,7 +11153,9 @@
         ["00000001-0000-4000-8000-000000000413", "On Hold", "Website", "2026-11-25", "Payroll", "Converted"],
         ["00000001-0000-4000-8000-000000000414", "Commercial Discussion", "Website", "2026-10-30", null, "Converted"]
       ],
-      "trend": [[0, 5, 1]],
+      "trend": [
+        [0, 5, 1]
+      ],
       "distribution": [
         ["new_enquiry", 14],
         ["contacted", 15],
@@ -11051,72 +11347,72 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 6,
             "google": 0,
-            "meta": 0,
+            "meta": 6,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 54.5,
+            "pctOfPrevious": 54.5
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 1,
+            "total": 5,
             "google": 0,
-            "meta": 1,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 9.1,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 45.5,
+            "pctOfPrevious": 83.3
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 4,
+            "total": 5,
             "google": 0,
-            "meta": 4,
+            "meta": 5,
             "other": 0,
-            "pctOfEnquiries": 36.4,
-            "pctOfPrevious": 400
+            "pctOfEnquiries": 45.5,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 7,
+            "total": 4,
             "google": 0,
-            "meta": 7,
+            "meta": 4,
             "other": 0,
-            "pctOfEnquiries": 63.6,
-            "pctOfPrevious": 175
+            "pctOfEnquiries": 36.4,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 7,
+            "total": 3,
             "google": 0,
-            "meta": 7,
+            "meta": 3,
             "other": 0,
-            "pctOfEnquiries": 63.6,
-            "pctOfPrevious": 100
+            "pctOfEnquiries": 27.3,
+            "pctOfPrevious": 75
           },
           {
             "stageId": 34,
             "key": "follow_up",
             "label": "Follow-up stage",
             "rank": 7,
-            "total": 4,
+            "total": 1,
             "google": 0,
-            "meta": 4,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 36.4,
-            "pctOfPrevious": 57.1
+            "pctOfEnquiries": 9.1,
+            "pctOfPrevious": 33.3
           },
           {
             "stageId": 35,
@@ -11435,60 +11731,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 11,
+            "total": 22,
             "google": 0,
-            "meta": 11,
+            "meta": 22,
             "other": 0,
-            "pctOfEnquiries": 35.5,
-            "pctOfPrevious": 35.5
+            "pctOfEnquiries": 71,
+            "pctOfPrevious": 71
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 16,
+            "total": 20,
             "google": 0,
-            "meta": 16,
+            "meta": 20,
             "other": 0,
-            "pctOfEnquiries": 51.6,
-            "pctOfPrevious": 145.5
+            "pctOfEnquiries": 64.5,
+            "pctOfPrevious": 90.9
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 22,
+            "total": 19,
             "google": 0,
-            "meta": 22,
+            "meta": 19,
             "other": 0,
-            "pctOfEnquiries": 71,
-            "pctOfPrevious": 137.5
+            "pctOfEnquiries": 61.3,
+            "pctOfPrevious": 95
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 17,
+            "total": 14,
             "google": 0,
-            "meta": 17,
+            "meta": 14,
             "other": 0,
-            "pctOfEnquiries": 54.8,
-            "pctOfPrevious": 77.3
+            "pctOfEnquiries": 45.2,
+            "pctOfPrevious": 73.7
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 15,
+            "total": 11,
             "google": 0,
-            "meta": 15,
+            "meta": 11,
             "other": 0,
-            "pctOfEnquiries": 48.4,
-            "pctOfPrevious": 88.2
+            "pctOfEnquiries": 35.5,
+            "pctOfPrevious": 78.6
           },
           {
             "stageId": 34,
@@ -11500,19 +11796,19 @@
             "meta": 4,
             "other": 0,
             "pctOfEnquiries": 12.9,
-            "pctOfPrevious": 26.7
+            "pctOfPrevious": 36.4
           },
           {
             "stageId": 35,
             "key": "converted",
             "label": "Converted",
             "rank": 8,
-            "total": 0,
+            "total": 1,
             "google": 0,
-            "meta": 0,
+            "meta": 1,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 3.2,
+            "pctOfPrevious": 25
           }
         ],
         "lost": 0,
@@ -11831,36 +12127,36 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
+            "total": 2,
             "google": 0,
-            "meta": 0,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 40,
+            "pctOfPrevious": 40
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 0,
+            "total": 2,
             "google": 0,
-            "meta": 0,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 40,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 1,
+            "total": 2,
             "google": 0,
-            "meta": 1,
+            "meta": 2,
             "other": 0,
-            "pctOfEnquiries": 20,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 40,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 32,
@@ -11872,7 +12168,7 @@
             "meta": 1,
             "other": 0,
             "pctOfEnquiries": 20,
-            "pctOfPrevious": 100
+            "pctOfPrevious": 50
           },
           {
             "stageId": 33,
@@ -12004,7 +12300,9 @@
         ["00000001-0000-4000-8000-000000000393", "Follow-up", "Instagram", "2026-10-18", "Payroll", null],
         ["00000001-0000-4000-8000-000000000398", "Contacted", "Instagram", "2026-11-13", "Compliance", "Converted"]
       ],
-      "trend": [[0, 5, 0]],
+      "trend": [
+        [0, 5, 0]
+      ],
       "distribution": [
         ["new_enquiry", 7],
         ["contacted", 7],
@@ -12196,60 +12494,60 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 0,
-            "google": 0,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 62.5,
+            "pctOfPrevious": 62.5
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 0,
-            "google": 0,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 62.5,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 1,
-            "google": 1,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 12.5,
-            "pctOfPrevious": null
+            "pctOfEnquiries": 62.5,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 3,
-            "google": 3,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 37.5,
-            "pctOfPrevious": 300
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 80
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 5,
-            "google": 5,
+            "total": 4,
+            "google": 4,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 62.5,
-            "pctOfPrevious": 166.7
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 34,
@@ -12261,19 +12559,19 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": 25,
-            "pctOfPrevious": 40
+            "pctOfPrevious": 50
           },
           {
             "stageId": 35,
             "key": "converted",
             "label": "Converted",
             "rank": 8,
-            "total": 0,
-            "google": 0,
+            "total": 1,
+            "google": 1,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 12.5,
+            "pctOfPrevious": 50
           }
         ],
         "lost": 0,
@@ -12464,84 +12762,84 @@
             "key": "contacted",
             "label": "Contacted",
             "rank": 2,
-            "total": 6,
-            "google": 6,
+            "total": 13,
+            "google": 13,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 37.5,
-            "pctOfPrevious": 37.5
+            "pctOfEnquiries": 81.3,
+            "pctOfPrevious": 81.3
           },
           {
             "stageId": 30,
             "key": "consultation",
             "label": "Consultation",
             "rank": 3,
-            "total": 10,
-            "google": 10,
+            "total": 13,
+            "google": 13,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 62.5,
-            "pctOfPrevious": 166.7
+            "pctOfEnquiries": 81.3,
+            "pctOfPrevious": 100
           },
           {
             "stageId": 31,
             "key": "commercial_discussion",
             "label": "Commercial discussion",
             "rank": 4,
-            "total": 11,
-            "google": 11,
+            "total": 12,
+            "google": 12,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 68.8,
-            "pctOfPrevious": 110
+            "pctOfEnquiries": 75,
+            "pctOfPrevious": 92.3
           },
           {
             "stageId": 32,
             "key": "proposal_sent",
             "label": "Proposal sent",
             "rank": 5,
-            "total": 8,
-            "google": 8,
+            "total": 9,
+            "google": 9,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 50,
-            "pctOfPrevious": 72.7
+            "pctOfEnquiries": 56.3,
+            "pctOfPrevious": 75
           },
           {
             "stageId": 33,
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 7,
-            "google": 7,
+            "total": 8,
+            "google": 8,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 43.8,
-            "pctOfPrevious": 87.5
+            "pctOfEnquiries": 50,
+            "pctOfPrevious": 88.9
           },
           {
             "stageId": 34,
             "key": "follow_up",
             "label": "Follow-up stage",
             "rank": 7,
-            "total": 4,
-            "google": 4,
+            "total": 5,
+            "google": 5,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 25,
-            "pctOfPrevious": 57.1
+            "pctOfEnquiries": 31.3,
+            "pctOfPrevious": 62.5
           },
           {
             "stageId": 35,
             "key": "converted",
             "label": "Converted",
             "rank": 8,
-            "total": 0,
-            "google": 0,
+            "total": 2,
+            "google": 2,
             "meta": 0,
             "other": 0,
-            "pctOfEnquiries": 0,
-            "pctOfPrevious": 0
+            "pctOfEnquiries": 12.5,
+            "pctOfPrevious": 40
           }
         ],
         "lost": 0,
@@ -12850,8 +13148,8 @@
             "key": "agreement_signed",
             "label": "Agreement",
             "rank": 6,
-            "total": 1,
-            "google": 1,
+            "total": 0,
+            "google": 0,
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": null,
@@ -12867,7 +13165,7 @@
             "meta": 0,
             "other": 0,
             "pctOfEnquiries": null,
-            "pctOfPrevious": 0
+            "pctOfPrevious": null
           },
           {
             "stageId": 35,
@@ -12929,7 +13227,9 @@
         ["00000001-0000-4000-8000-000000000404", "New Enquiry", "Google Ads", "2026-12-11", "Payroll", "Pending"],
         ["00000001-0000-4000-8000-000000000409", "Rejected", "Google Ads", "2026-11-02", "Compliance", null]
       ],
-      "trend": [[0, 0, 0]],
+      "trend": [
+        [0, 0, 0]
+      ],
       "distribution": [
         ["new_enquiry", 2],
         ["contacted", 2],

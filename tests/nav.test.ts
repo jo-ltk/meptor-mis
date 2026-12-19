@@ -43,9 +43,9 @@ describe("top navbar shortcuts", () => {
     expect(searchHref(companies, "acme & co")).toBe("/dashboard/companies?q=acme+%26+co")
   })
 
-  it("places pages in Recruitment or Business Development for the breadcrumb", () => {
+  it("places pages in their own area for the breadcrumb", () => {
     expect(locationForPath("/dashboard/weekly")).toEqual({
-      module: "recruitment",
+      module: "overview",
       section: "Weekly MIS",
       sectionHref: "/dashboard/weekly",
       nested: false,
@@ -55,7 +55,10 @@ describe("top navbar shortcuts", () => {
       section: "Quotations",
       nested: true,
     })
-    expect(locationForPath("/dashboard/imports/history")).toMatchObject({ module: "recruitment", section: "Import history", nested: false })
+    expect(locationForPath("/dashboard/imports/history")).toMatchObject({ module: "data", section: "Import history", nested: false })
+    expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "recruitment", nested: true })
+    expect(locationForPath("/dashboard/meta-ads")).toMatchObject({ module: "ads" })
+    expect(locationForPath("/dashboard/admin/settings/branding")).toMatchObject({ module: "admin", section: "Settings", nested: true })
     expect(locationForPath("/dashboard/income")).toEqual({
       module: "finance",
       section: "Income and targets",
@@ -64,7 +67,7 @@ describe("top navbar shortcuts", () => {
     })
     expect(locationForPath("/dashboard/admin/users")).toMatchObject({ module: "admin" })
     expect(locationForPath("/dashboard/account/security")).toMatchObject({ module: "account" })
-    expect(locationForPath("/dashboard")).toMatchObject({ module: "recruitment", section: "Dashboard" })
+    expect(locationForPath("/dashboard")).toMatchObject({ module: "overview", section: "Dashboard" })
     expect(locationForPath("/nowhere")).toBeNull()
   })
 })

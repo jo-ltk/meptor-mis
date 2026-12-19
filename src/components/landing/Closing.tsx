@@ -2,6 +2,7 @@ import { CurtainLink } from "@/components/site-ui/CurtainLink"
 import { getStartedHref, siteConfig } from "@/config/site"
 const routes = siteConfig.routes
 import { Wordmark } from "@/components/site-ui/Wordmark"
+import { AccountCta, SignedInOnly, SignedOutOnly } from "./AccountCtas"
 
 export function Closing() {
   return (
@@ -27,8 +28,7 @@ export function Closing() {
             </span>
             {siteConfig.leadForms ? (
               <>
-                <CurtainLink className="mp-btn mp-btn--signal cta-btn" href={routes.requestDemo}>
-                  Request a Demo
+                <AccountCta className="mp-btn mp-btn--signal cta-btn" signedOutHref={routes.requestDemo} signedOutLabel="Request a Demo">
                   <span className="mp-disc">
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path
@@ -41,14 +41,15 @@ export function Closing() {
                       ></path>
                     </svg>
                   </span>
-                </CurtainLink>
-                <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo}>
-                  Start Free Demo
-                </CurtainLink>
+                </AccountCta>
+                <SignedOutOnly>
+                  <CurtainLink className="mp-btn mp-btn--light mp-btn--plain" href={routes.startDemo}>
+                    Start Free Demo
+                  </CurtainLink>
+                </SignedOutOnly>
               </>
             ) : (
-              <CurtainLink className="mp-btn mp-btn--signal cta-btn" href={getStartedHref}>
-                Get Started
+              <AccountCta className="mp-btn mp-btn--signal cta-btn" signedOutHref={getStartedHref} signedOutLabel="Get Started">
                 <span className="mp-disc">
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path
@@ -61,18 +62,28 @@ export function Closing() {
                     ></path>
                   </svg>
                 </span>
-              </CurtainLink>
+              </AccountCta>
             )}
           </div>
           {siteConfig.leadForms ? (
             <p className="cta-alt">
-              Ready to buy? <CurtainLink href={routes.getStarted}>Get Started</CurtainLink>. Want to try it first?{" "}
-              <CurtainLink href={routes.startDemo}>Start Free Demo</CurtainLink>. Already a customer?{" "}
-              <CurtainLink href={routes.login}>Login</CurtainLink>.
+              <SignedOutOnly>
+                Ready to buy? <CurtainLink href={routes.getStarted}>Get Started</CurtainLink>. Want to try it first?{" "}
+                <CurtainLink href={routes.startDemo}>Start Free Demo</CurtainLink>. Already a customer?{" "}
+                <CurtainLink href={routes.login}>Login</CurtainLink>.
+              </SignedOutOnly>
+              <SignedInOnly>
+                Already signed in? <CurtainLink href={routes.dashboard}>Open dashboard</CurtainLink>.
+              </SignedInOnly>
             </p>
           ) : (
             <p className="cta-alt">
-              Already a customer? <CurtainLink href={routes.login}>Login</CurtainLink>.
+              <SignedOutOnly>
+                Already a customer? <CurtainLink href={routes.login}>Login</CurtainLink>.
+              </SignedOutOnly>
+              <SignedInOnly>
+                Already signed in? <CurtainLink href={routes.dashboard}>Open dashboard</CurtainLink>.
+              </SignedInOnly>
             </p>
           )}
         </div>
@@ -80,7 +91,7 @@ export function Closing() {
       <footer className="foot wrap">
         <div>
           <Wordmark href="#top" style={{ color: "#f1f0ea" }} />
-          <p>Self-hosted business management for recruitment, HR services and business development, on a one-time licence.</p>
+          <p>Business management for recruitment, HR services and business development, hosted for your company on a one-time licence.</p>
         </div>
         <div>
           <h3 className="label">Platform</h3>
@@ -95,9 +106,11 @@ export function Closing() {
         <div>
           <h3 className="label">Account</h3>
           <nav aria-label="Account">
-            <CurtainLink href={routes.login}>Login</CurtainLink>
-            {siteConfig.leadForms && <CurtainLink href={routes.requestDemo}>Request a Demo</CurtainLink>}
-            <CurtainLink href={getStartedHref}>Get Started</CurtainLink>
+            <AccountCta signedOutHref={routes.login} signedOutLabel="Login" />
+            <SignedOutOnly>
+              {siteConfig.leadForms && <CurtainLink href={routes.requestDemo}>Request a Demo</CurtainLink>}
+              <CurtainLink href={getStartedHref}>Get Started</CurtainLink>
+            </SignedOutOnly>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>
             <a href="/contact">Contact</a>

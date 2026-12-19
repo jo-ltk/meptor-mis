@@ -31,7 +31,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
         chips={
           <>
             <HeroChip label="Entries shown" value={rows.length.toLocaleString("en-IN")} />
-            <HeroChip label="Page size" value={AUDIT_PAGE_SIZE.toLocaleString("en-IN")} />
+            <HeroChip label="Entries per page" value={AUDIT_PAGE_SIZE.toLocaleString("en-IN")} />
           </>
         }
       />
@@ -43,6 +43,14 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
           data={rows.map((r) => ({
             id: r.id,
             at: r.createdAt.toISOString(),
+            atLabel: r.createdAt.toLocaleString("en-IN", {
+              timeZone: settings.timeZone,
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            }),
             user: r.userEmail,
             action: r.action,
             entity: r.entity ? `${r.entity}${r.entityId ? ` ${r.entityId.slice(0, 8)}` : ""}` : null,

@@ -25,10 +25,8 @@ export async function createCompanyAction(form: FormData): Promise<{ error?: str
     const dupes = await runAction(() => bd.findCompanyDuplicates({ name: input.name, phone: input.phone, email: input.email }))
     if (!dupes.ok) return { error: dupes.error }
     if (dupes.data.length) {
-      return {
-        error: `Possible duplicate company: ${dupes.data.map((d) => d.name).join(", ")}. Confirm if this is a different company.`,
-        fields: { confirmDuplicate: "duplicate" },
-      }
+      const message = `Possible duplicate company: ${dupes.data.map((d) => d.name).join(", ")}. Tick the confirmation box below if this is a different company.`
+      return { error: message, fields: { confirmDuplicate: message } }
     }
   }
   const result = await runAction(() => bd.createCompany(input))
@@ -289,6 +287,10 @@ export async function updateInvoiceAction(form: FormData): Promise<{ error?: str
 }
 
 export async function createPaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+  if (!value(form, "method")) {
+    const message = "Enter the payment method, for example bank transfer, UPI or cheque."
+    return { error: message, fields: { method: message } }
+  }
   const companyId = value(form, "companyId")
   const invoiceIds = form.getAll("invoiceId").map(String),
     amounts = form.getAll("allocationAmount").map(String)

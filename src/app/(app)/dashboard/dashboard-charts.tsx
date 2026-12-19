@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { ChartPieIcon, FunnelIcon, LayoutGridIcon, WalletIcon, type LucideIcon } from "lucide-react"
 import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from "@ui-sdk/react/tabs"
-import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, TrendChart } from "@/components/charts"
+import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, preloadChartPlots, TrendChart } from "@/components/charts"
 import { SERIES } from "@/components/dashboard/chart-colors"
 import { CurrencySelect, MetricInfo } from "@/components/dashboard/sdk"
 import { SurfaceCard } from "@/components/dashboard/glass-surface"
@@ -53,6 +53,8 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
               <TabsTab
                 key={t.value}
                 value={t.value}
+                onMouseEnter={preloadChartPlots}
+                onFocus={preloadChartPlots}
                 className="inline-flex h-9 min-w-0 cursor-default items-center justify-center gap-2 rounded-full px-2 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary sm:px-4"
               >
                 <TabsTabIcon className="hidden sm:inline-flex">
@@ -96,7 +98,7 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
             periodName={periodName}
           />
           <BarsChart
-            title="Google versus Meta"
+            title="Enquiries by source"
             description="Enquiries per lead type and source"
             data={d.platformByType}
             xKey="type"
@@ -109,13 +111,13 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
         <TabsPanel value="pipeline" className={GRID}>
           <FunnelChart
             title="Candidate stage performance"
-            description={`Leads that first reached each stage in the period (${d.candidateFunnel.enquiries.total} enquiries)`}
+            description={`Of the ${d.candidateFunnel.enquiries.total} enquiries in the period, how many reached each stage`}
             rows={d.candidateFunnel.rows}
             periodName={periodName}
           />
           <FunnelChart
             title="Employer stage performance"
-            description={`Employers that first reached each stage in the period (${d.employerFunnel.enquiries.total} enquiries)`}
+            description={`Of the ${d.employerFunnel.enquiries.total} enquiries in the period, how many reached each stage`}
             rows={d.employerFunnel.rows}
             periodName={periodName}
           />

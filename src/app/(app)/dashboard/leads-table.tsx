@@ -97,6 +97,14 @@ export function LeadsTable({
   const [open, setOpen] = useState<Opened | null>(null)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [archiving, setArchiving] = useState(false)
+  // Rows archived or edited in this dialog update at once; the server refresh then confirms the same state
+  // (before, the archived row / old stage stayed listed until the refresh landed).
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
+  const [rowOverrides, setRowOverrides] = useState<Record<string, Partial<LeadRow>>>({})
+  const visibleData = useMemo(
+    () => data.filter((r) => !hiddenIds.has(r.id)).map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
+    [data, hiddenIds, rowOverrides],
+  )
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
   if (focusLeadId !== seenFocus) {
@@ -126,14 +134,28 @@ export function LeadsTable({
     void queryClient.invalidateQueries({ queryKey: ["lead-detail"], refetchType: "none" })
   }, [data, queryClient])
   const editable = canEdit && !!detail && !detail.lead.archived
+  const prefetchDetail = (id: string) =>
+    void queryClient.prefetchQuery({
+      queryKey: leadDetailKey(id),
+      queryFn: async () => {
+        const r = await getLeadDetail(id)
+        if (r.ok) return r.data
+        if (/could not be found/i.test(r.error)) return null
+        throw new Error(r.error)
+      },
+      staleTime: LEAD_DETAIL_FRESH_MS,
+    })
 
-  function closeSheet() {
+  // Closing always drops ?lead= so a refresh or back-navigation cannot reopen the dialog. Exactly one
+  // navigation: replace (which re-renders with fresh server data) when ?lead= is present, else refresh.
+  // Firing both raced, and the refresh could win with ?lead= still in the URL.
+  function closeSheet(refresh = false) {
     setOpen(null)
     const url = new URL(window.location.href)
     if (url.searchParams.has("lead")) {
       url.searchParams.delete("lead")
       router.replace(`${url.pathname}${url.search}`, { scroll: false })
-    }
+    } else if (refresh) router.refresh()
   }
 
   const extra1 = type === "candidate" ? "Job role" : type === "employer" ? "Positions" : "Service"
@@ -151,16 +173,9 @@ export function LeadsTable({
               variant="link"
               className="h-auto rounded-sm p-0 text-left font-medium whitespace-normal text-foreground no-underline hover:underline"
               onClick={() => setOpen(row.original)}
-              onMouseEnter={() => {
-                void queryClient.prefetchQuery({
-                  queryKey: leadDetailKey(row.original.id),
-                  queryFn: async () => {
-                    const r = await getLeadDetail(row.original.id)
-                    return r.ok ? r.data : null
-                  },
-                  staleTime: LEAD_DETAIL_FRESH_MS,
-                })
-              }}
+              onMouseEnter={() => prefetchDetail(row.original.id)}
+              onFocus={() => prefetchDetail(row.original.id)}
+              onPointerDown={() => prefetchDetail(row.original.id)}
             >
               {row.original.name}
             </Button>
@@ -238,6 +253,7 @@ export function LeadsTable({
         meta: { label: "Follow-up" },
       },
     ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- prefetchDetail only wraps queryClient
     [type, extra1, extra2, queryClient],
   )
 
@@ -245,7 +261,7 @@ export function LeadsTable({
     () => (
       <DataTable
         columns={columns}
-        data={data}
+        data={visibleData}
         searchPlaceholder={null}
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
@@ -257,7 +273,7 @@ export function LeadsTable({
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
     ),
-    [columns, data],
+    [columns, visibleData],
   )
 
   return (
@@ -274,11 +290,11 @@ export function LeadsTable({
           <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate text-section-title">
-                {open?.name ?? detail?.lead.name ?? (current ? "Record not found" : "Loading…")}
+                {detail?.lead.name ?? open?.name ?? (current ? "Record not found" : "Loading…")}
               </DialogTitle>
               <DialogDescription className="mt-0.5 text-body-sm text-muted-foreground">
-                {(open?.externalId ?? detail?.lead.externalId) ? `CRM ID ${open?.externalId ?? detail?.lead.externalId} · ` : ""}
-                Enquiry {formatDate(open?.enquiryDate ?? detail?.lead.enquiryDate)} · {open?.stage ?? detail?.lead.stage ?? "—"}
+                {(detail?.lead.externalId ?? open?.externalId) ? `CRM ID ${detail?.lead.externalId ?? open?.externalId} · ` : ""}
+                Enquiry {formatDate(detail?.lead.enquiryDate ?? open?.enquiryDate)} · {detail?.lead.stage ?? open?.stage ?? "—"}
               </DialogDescription>
             </div>
             <DialogClose
@@ -302,10 +318,18 @@ export function LeadsTable({
             ) : current && !detail ? (
               <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
             ) : !detail ? (
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-4 w-1/2" />
-                <Skeleton className="h-24 w-full" />
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" aria-busy="true" aria-label="Loading record">
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-2/3" />
+                </div>
               </div>
             ) : (
               <div className={cn("grid gap-6", editable && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]")}>
@@ -417,9 +441,16 @@ export function LeadsTable({
                           return { error: result.error, fields: result.fields }
                         }
                         forgetLead(detail.lead.id)
-                        toast.success("Record updated.", { description: "Your changes are saved." })
-                        setOpen(null)
-                        router.refresh() // QA: list showed stale stage until reload; refresh guarantees fresh row.
+                        const stageLabel = detail.stages.find((x) => String(x.id) === form.get("stageId"))?.label
+                        setRowOverrides((o) => ({
+                          ...o,
+                          [detail.lead.id]: {
+                            name: String(form.get("name") ?? detail.lead.name),
+                            ...(stageLabel ? { stage: stageLabel } : {}),
+                          },
+                        }))
+                        toast.success("Record updated.", { id: "lead-record", description: "Your changes are saved." })
+                        closeSheet(true)
                       }}
                       errorTitle="Record not saved"
                       className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
@@ -638,10 +669,13 @@ export function LeadsTable({
                     setArchiving(false)
                     if (r.ok) {
                       forgetLead(detail.lead.id)
-                      toast.success("Record archived.", { description: "An admin can restore it from Archived records." })
-                      closeSheet()
-                      router.refresh() // QA: archived row stayed listed until reload.
-                    } else toast.error(r.error)
+                      setHiddenIds((h) => new Set(h).add(detail.lead.id))
+                      toast.success("Record archived.", {
+                        id: "lead-record",
+                        description: "An admin can restore it from Archived records.",
+                      })
+                      closeSheet(true)
+                    } else toast.error(r.error, { id: "lead-record" })
                   }}
                 >
                   Archive this record

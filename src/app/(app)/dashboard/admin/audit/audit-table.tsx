@@ -4,17 +4,21 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 
-export type AuditRow = { id: number; at: string; user: string | null; action: string; entity: string | null; details: string }
+export type AuditRow = {
+  id: number
+  at: string
+  atLabel: string
+  user: string | null
+  action: string
+  entity: string | null
+  details: string
+}
 
 const columns: ColumnDef<AuditRow, unknown>[] = [
   {
     accessorKey: "at",
     header: ({ column }) => <SortHeader column={column} title="When" />,
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">
-        {new Date(row.original.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-      </span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{row.original.atLabel}</span>,
     meta: { label: "When" },
   },
   {
@@ -55,7 +59,7 @@ export function AuditTable({ data }: { data: AuditRow[] }) {
       columns={columns}
       data={data}
       searchPlaceholder="Search action, user, details…"
-      pageSize={25}
+      pageSize={50}
       initialSorting={[{ id: "at", desc: true }]}
       emptyMessage="Nothing recorded yet"
       facets={[{ columnId: "action", title: "Action" }]}
@@ -66,9 +70,7 @@ export function AuditTable({ data }: { data: AuditRow[] }) {
             <Badge variant="outline" className="max-w-full font-mono">
               <span className="truncate">{r.action}</span>
             </Badge>
-            <span className="text-xs whitespace-nowrap text-muted-foreground">
-              {new Date(r.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-            </span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">{r.atLabel}</span>
           </div>
           <p className="text-sm">
             {r.user ?? <span className="text-muted-foreground">System</span>}

@@ -28,8 +28,8 @@ export const demoSide = (intent: Intent) => {
         ? ["Your company", "Tell us who the licence is for and how many people will use it."]
         : ["All three modules", "Recruitment, HR services and business development, working together on sample data."],
       buy
-        ? ["Your installation", "Where Meptor will run: your own server, database and hosting."]
-        : ["Self-hosting", "How Meptor installs on your own server and database."],
+        ? ["Your workspace", "How your hosted Meptor workspace will be set up for your team."]
+        : ["Hosting", "How Meptor is hosted and how your data is kept private."],
       buy
         ? ["Your licence", `${formatInr(siteConfig.licencePrice)}, paid once.`]
         : ["The licence", `What the ${formatInr(siteConfig.licencePrice)} one-time licence includes.`],

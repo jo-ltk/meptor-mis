@@ -72,7 +72,17 @@ export function RecruitmentLeadForm({
           title={type === "employer" ? "Employer" : "HR service enquiry"}
           description="Who enquired and how they reached you."
         >
-          <TextField name="name" label="Name" required maxLength={180} autoFocus placeholder="Name" className="sm:col-span-2" />
+          <TextField
+            name="name"
+            label={type === "employer" ? "Company name" : "Organisation / company name"}
+            required
+            requiredMessage={type === "employer" ? "Enter the company name." : "Enter the organisation name."}
+            maxLength={180}
+            autoFocus
+            placeholder={type === "employer" ? "e.g. Acme Hospitals Pvt Ltd" : "e.g. Acme Pvt Ltd"}
+            hint="The company, not the contact person — the person goes in Contact person below."
+            className="sm:col-span-2"
+          />
           <DateField
             name="enquiryDate"
             label="Enquiry date"

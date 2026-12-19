@@ -16,13 +16,19 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
       <nav className="menu-links" aria-label="Sections">
         {sectionNav.map((s, i) => (
           <a href={`#${s.id}`} onClick={onClose} key={s.id}>
-            <span>{String(i + 1).padStart(2, "0")}</span>
-            {s.label}
+            <span>{String(i + 1).padStart(2, "0")}</span> {s.label}
           </a>
         ))}
       </nav>
       <div className="menu-actions">
-        {siteConfig.leadForms ? (
+        {signedIn ? (
+          <CurtainLink className="mp-btn mp-btn--signal" href={routes.dashboard} onNavigate={onClose}>
+            Open dashboard
+            <span className="mp-disc">
+              <Icon name="arrow-up-right" />
+            </span>
+          </CurtainLink>
+        ) : siteConfig.leadForms ? (
           <>
             <CurtainLink className="mp-btn mp-btn--signal" href={routes.requestDemo} onNavigate={onClose}>
               Request a Demo
@@ -45,11 +51,13 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
             </span>
           </CurtainLink>
         )}
-        <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={signedIn ? routes.dashboard : routes.login} onNavigate={onClose}>
-          {signedIn ? "Open dashboard" : "Login"}
-        </CurtainLink>
+        {!signedIn && (
+          <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={routes.login} onNavigate={onClose}>
+            Login
+          </CurtainLink>
+        )}
       </div>
-      <p className="menu-note">Self-hosted business management. One-time licence.</p>
+      <p className="menu-note">Business management, hosted for your company. One-time licence.</p>
     </div>
   )
 }

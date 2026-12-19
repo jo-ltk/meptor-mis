@@ -16,7 +16,7 @@ export function VacancyForm({
   initial,
   submitLabel,
 }: {
-  employers: { id: string; name: string }[]
+  employers: { id: string; name: string; contactPerson?: string | null; location?: string | null }[]
   initial: VacancyFormValues
   submitLabel: string
 }) {
@@ -51,6 +51,9 @@ export function VacancyForm({
           {employers.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name}
+              {[x.contactPerson, x.location].filter(Boolean).length
+                ? ` (${[x.contactPerson, x.location].filter(Boolean).join(" · ")})`
+                : ""}
             </option>
           ))}
         </select>

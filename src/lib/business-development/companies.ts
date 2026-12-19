@@ -106,21 +106,26 @@ async function _createCompany(input: {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BusinessRuleError("Enter a valid email address.")
   const db = getUserDb()
   const normalizedPhone = normaliseContact(phone)
-  const [duplicates] = await db
-    .select({ id: s.bdCompanies.id })
-    .from(s.bdCompanies)
-    .where(
-      and(
-        notArchived(s.bdCompanies.archivedAt),
-        or(
-          normalizedPhone
-            ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
-            : undefined,
-          email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
-        ),
-      ),
-    )
-    .limit(1)
+  // Only look for a duplicate when there is a phone or e-mail to match on: with neither, the
+  // or() below has no conditions and would match the first company in the list (false warning).
+  const [duplicates] =
+    normalizedPhone || email
+      ? await db
+          .select({ id: s.bdCompanies.id })
+          .from(s.bdCompanies)
+          .where(
+            and(
+              notArchived(s.bdCompanies.archivedAt),
+              or(
+                normalizedPhone
+                  ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
+                  : undefined,
+                email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+              ),
+            ),
+          )
+          .limit(1)
+      : []
   return db.transaction(async (tx) => {
     const company = await insertBdRow(tx, s.bdCompanies, companyCols, {
       organisationId: getCurrentOrgId()!,

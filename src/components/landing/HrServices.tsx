@@ -112,16 +112,16 @@ export function HrServices() {
                 </div>
                 <div className="hc-kv">
                   <div>
-                    Employee ID<b>MPT-0142</b>
+                    Employee ID <b>MPT-0142</b>
                   </div>
                   <div>
-                    Joined<b>14 Mar 2024</b>
+                    Joined <b>14 Mar 2024</b>
                   </div>
                   <div>
-                    Client<b>Northwind Packaging</b>
+                    Client <b>Northwind Packaging</b>
                   </div>
                   <div>
-                    Status<b>Active</b>
+                    Status <b>Active</b>
                   </div>
                 </div>
               </article>
@@ -173,7 +173,7 @@ export function HrServices() {
                   </div>
                   <div>
                     <p>
-                      Payroll query · Northwind<span>Open</span>
+                      Payroll query · Northwind <span>Open</span>
                     </p>
                     <div className="hc-track">
                       <i className="w20"></i>
@@ -181,7 +181,7 @@ export function HrServices() {
                   </div>
                   <div>
                     <p>
-                      Compliance filing · Lakeview<span>Done</span>
+                      Compliance filing · Lakeview <span>Done</span>
                     </p>
                     <div className="hc-track">
                       <i className="w100"></i>

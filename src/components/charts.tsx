@@ -30,7 +30,12 @@ export type ChartCardProps = {
   emptyMessage?: string
 }
 
-const ChartPlot = React.lazy(() => import("@/components/chart-plots"))
+const loadChartPlots = () => import("@/components/chart-plots")
+const ChartPlot = React.lazy(loadChartPlots)
+/** Warm the Recharts chunk before the first chart tab click (hover/focus), so it does not wait on the download. */
+export function preloadChartPlots() {
+  void loadChartPlots()
+}
 
 function Plot({ className, style, ...plot }: PlotProps) {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -45,7 +50,7 @@ function Plot({ className, style, ...plot }: PlotProps) {
           io.disconnect()
         }
       },
-      { rootMargin: "200px" },
+      { rootMargin: "400px" },
     )
     io.observe(el)
     return () => io.disconnect()
@@ -165,7 +170,7 @@ export function FunnelChart({
   ...card
 }: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
   const config: ChartConfig = { total: { label: "Leads", color: "var(--chart-1)" } }
-  const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries === null ? null : Math.min(100, r.pctOfEnquiries) }))
+  const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries }))
   return (
     <ChartCard
       {...card}

@@ -303,6 +303,11 @@ export class MisEngine {
     return this.followable(f).filter((l) => !!l.nextFollowUp && l.nextFollowUp < ref)
   }
 
+  /** Overdue as of today (latest data): the one definition for lists, badges and "latest data" cards. */
+  followUpsOverdueNow(f: LeadFilter = {}) {
+    return this.followable(f).filter((l) => !!l.nextFollowUp && l.nextFollowUp < this.today)
+  }
+
   /** Current stage distribution (snapshot). */
   stageDistribution(type: LeadType, f: LeadFilter = {}) {
     const counts = new Map<number, number>()

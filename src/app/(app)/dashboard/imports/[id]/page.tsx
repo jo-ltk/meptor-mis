@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
-import { formatDate } from "@/lib/dates"
+import { formatDate, today as todayFn } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 import { FIELDS } from "@/lib/imports/fields"
 import { can } from "@/lib/permissions"
@@ -53,8 +53,23 @@ async function Content({ params }: Props) {
     ["Data type", DATA_TYPE_LABEL[dt] ?? b.dataType],
     ["Status", <BatchStatusBadge key="s" status={b.status} />],
     ["Data as of", formatDate(b.reportingDate)],
-    ["Uploaded", `${b.uploadedAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} by ${row.by ?? "unknown"}`],
-    ["Saved", b.committedAt ? b.committedAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"],
+    [
+      "Uploaded",
+      `${b.uploadedAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })} by ${row.by ?? "unknown"}`,
+    ],
+    [
+      "Saved",
+      b.committedAt
+        ? b.committedAt.toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          })
+        : "—",
+    ],
     ["Worksheet", b.sheetName ?? "—"],
     ["File size", `${(b.fileSize / 1024).toFixed(1)} KB`],
     [
@@ -76,7 +91,7 @@ async function Content({ params }: Props) {
   return (
     <PageContainer>
       <PageHero
-        eyebrow={`${DATA_TYPE_LABEL[dt] ?? b.dataType} · uploaded ${formatDate(b.uploadedAt.toISOString().slice(0, 10))}`}
+        eyebrow={`${DATA_TYPE_LABEL[dt] ?? b.dataType} · uploaded ${formatDate(todayFn("Asia/Kolkata", b.uploadedAt))}`}
         title={b.originalFilename}
         chips={
           <>

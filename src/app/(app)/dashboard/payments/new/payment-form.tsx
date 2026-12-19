@@ -57,7 +57,14 @@ export function PaymentForm({
             placeholder="0.00"
           />
           <SelectField name="currency" label="Currency" options={currencyOptions} defaultValue={baseCurrency} />
-          <TextField name="method" label="Method" placeholder="Bank transfer, UPI, cheque" maxLength={80} />
+          <TextField
+            name="method"
+            label="Payment method"
+            required
+            requiredMessage="Enter the payment method, for example bank transfer, UPI or cheque."
+            placeholder="Bank transfer, UPI, cheque"
+            maxLength={80}
+          />
           <TextField name="reference" label="Reference" placeholder="Unique per company" maxLength={120} />
         </FormSection>
         <FormSection

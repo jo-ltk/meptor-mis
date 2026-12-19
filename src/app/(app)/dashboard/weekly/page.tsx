@@ -91,7 +91,7 @@ async function Content({ searchParams }: Props) {
       <PageHero
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
-        subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Google and Meta leads this week"}
+        subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Leads by source this week"}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
         action={
@@ -110,7 +110,7 @@ async function Content({ searchParams }: Props) {
               <section aria-labelledby="weekly-headline" className="flex flex-col gap-3">
                 <SectionHeading
                   id="weekly-headline"
-                  title="Google vs Meta this week"
+                  title="Leads by source this week"
                   description="New lead enquiries and conversions by source, compared with last week"
                 >
                   <MethodologyDialog

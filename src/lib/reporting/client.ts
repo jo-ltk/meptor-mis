@@ -134,7 +134,9 @@ export function hrServiceStatus(m: MisEngine, r: Range) {
     }
     return [...map].map(([label, n]) => ({ label, count: n })).sort((a, b) => b.count - a.count)
   }
-  const ref = m.refDate(r)
+  // Overdue is a latest-data snapshot (date passed as of today), matching the Follow-ups page and lead lists;
+  // using the selected period's end made the same lead overdue on one screen and not another.
+  const ref = m.today
   const followable = new Set(m.followable({ type: "hr_service" }).map((l) => l.id))
   const followUps: HrFollowUpRow[] = m
     .followable({ type: "hr_service" })
@@ -159,7 +161,7 @@ export function hrServiceStatus(m: MisEngine, r: Range) {
     followUpStatus: count((l) => l.followUpStatus),
     conversion: count((l) => l.conversionStatus),
     followUpsDue: m.followUpsDue(r, { type: "hr_service" }).length,
-    followUpsOverdue: m.followUpsOverdue(r, { type: "hr_service" }).length,
+    followUpsOverdue: m.followUpsOverdueNow({ type: "hr_service" }).length,
     followUpsCompleted: leads.filter((l) => l.followUpStatus === "Completed").length,
     followUps: followUps.slice(0, 15),
     activeFollowUps: followable.size,
@@ -377,7 +379,7 @@ export function clientDashboard(m: MisEngine, r: Range) {
   return {
     range: r,
     previous: prev,
-    kpis: { ...c, previous: p, followUps: { due: m.followUpsDue(r).length, overdue: m.followUpsOverdue(r).length } },
+    kpis: { ...c, previous: p, followUps: { due: m.followUpsDue(r).length, overdue: m.followUpsOverdueNow().length } },
     funnels: { candidate: funnel(m, r, "candidate"), employer: funnel(m, r, "employer"), hr_service: funnel(m, r, "hr_service") },
     employers: employerPerformance(m, r),
     hr: hrServiceStatus(m, r),

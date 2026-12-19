@@ -23,7 +23,7 @@ export type ArchivedRow = {
   archivedBy: string | null
 }
 
-function RestoreButton({ row }: { row: ArchivedRow }) {
+function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id: string) => void }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   return (
@@ -43,9 +43,10 @@ function RestoreButton({ row }: { row: ArchivedRow }) {
         const r = await restoreLead({ id: row.id })
         setBusy(false)
         if (r.ok) {
-          toast.success("Record restored.", { description: "It is back in its usual list." })
-          router.refresh() // QA: restored row stayed in the archived list until reload.
-        } else toast.error(r.error)
+          onRestored(row.id) // leave the list at once; the refresh confirms it
+          toast.success("Record restored.", { id: "lead-record", description: "It is back in its usual list." })
+          router.refresh()
+        } else toast.error(r.error, { id: "lead-record" })
       }}
     >
       Restore
@@ -53,7 +54,7 @@ function RestoreButton({ row }: { row: ArchivedRow }) {
   )
 }
 
-const columns: ColumnDef<ArchivedRow, unknown>[] = [
+const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedRow, unknown>[] => [
   {
     accessorKey: "name",
     header: "Record",
@@ -80,14 +81,21 @@ const columns: ColumnDef<ArchivedRow, unknown>[] = [
     cell: ({ row }) => <span className="break-words">{row.original.archiveReason ?? "—"}</span>,
     meta: { label: "Reason" },
   },
-  { id: "restore", header: "", cell: ({ row }) => <RestoreButton row={row.original} />, enableSorting: false, meta: { label: "Restore" } },
+  {
+    id: "restore",
+    header: "",
+    cell: ({ row }) => <RestoreButton row={row.original} onRestored={onRestored} />,
+    enableSorting: false,
+    meta: { label: "Restore" },
+  },
 ]
 
 export function ArchivedTable({ data }: { data: ArchivedRow[] }) {
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   return (
     <DataTable
-      columns={columns}
-      data={data}
+      columns={makeColumns((id) => setHiddenIds((h) => new Set(h).add(id)))}
+      data={data.filter((r) => !hiddenIds.has(r.id))}
       searchPlaceholder="Search archived records…"
       initialSorting={[{ id: "archivedAt", desc: true }]}
     />

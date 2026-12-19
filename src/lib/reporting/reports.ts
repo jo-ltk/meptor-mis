@@ -58,27 +58,47 @@ export type FunnelRow = {
   pctOfPrevious: number | null
 }
 
+/**
+ * Cohort funnel: of the enquiries dated in the period, how many had reached each stage by the period end.
+ * (Weekly/Monthly stage rows keep the reached-in-period rule; a funnel must be one cohort, otherwise a later
+ * stage can exceed an earlier one and percentages pass 100%.) A lead counts for a prefix of the stages only:
+ * it stops at the first stage it had not reached by the period end, so rows are monotonic and every
+ * percentage is at most 100. Baseline history (reached, date unknown) counts as reached — those leads were
+ * already at that stage when first imported, and excluding them zeroed imported funnels.
+ */
 export function funnel(m: MisEngine, r: Range, type: LeadType, opts: { platform?: Platform | null; allStages?: boolean } = {}) {
   const f = { type, platform: opts.platform ?? null }
   const enquiries = m.enquiries(r, f)
   const byP = (p: Platform) => m.enquiries(r, { type, platform: p }).length
-  const stages = (opts.allStages ? m.stagesOf(type, { pipelineOnly: true }) : m.reportStages(type)).filter((s) => (s.rank ?? 0) > 1)
+  const stages = (opts.allStages ? m.stagesOf(type, { pipelineOnly: true }) : m.reportStages(type))
+    .filter((s) => (s.rank ?? 0) > 1)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+  const counts = stages.map(() => ({ total: 0, google: 0, meta: 0, other: 0 }))
+  for (const lead of enquiries) {
+    const reach = m.firstReach.get(lead.id)
+    for (let i = 0; i < stages.length; i++) {
+      const date = reach?.get(stages[i].rank!)
+      if (date === undefined || (date !== null && date > r.to)) break
+      counts[i].total++
+      counts[i][lead.platform]++
+    }
+  }
   let prev = enquiries.length
-  const rows: FunnelRow[] = stages.map((s) => {
-    const total = m.reached(r, s, f).length
+  const rows: FunnelRow[] = stages.map((s, i) => {
+    const c = counts[i]
     const row: FunnelRow = {
       stageId: s.id,
       key: s.key,
       label: s.reportLabel ?? s.label,
       rank: s.rank!,
-      total,
-      google: opts.platform && opts.platform !== "google" ? 0 : m.reached(r, s, { platform: "google" }).length,
-      meta: opts.platform && opts.platform !== "meta" ? 0 : m.reached(r, s, { platform: "meta" }).length,
-      other: opts.platform && opts.platform !== "other" ? 0 : m.reached(r, s, { platform: "other" }).length,
-      pctOfEnquiries: pct(total, enquiries.length),
-      pctOfPrevious: pct(total, prev),
+      total: c.total,
+      google: opts.platform && opts.platform !== "google" ? 0 : c.google,
+      meta: opts.platform && opts.platform !== "meta" ? 0 : c.meta,
+      other: opts.platform && opts.platform !== "other" ? 0 : c.other,
+      pctOfEnquiries: pct(c.total, enquiries.length),
+      pctOfPrevious: pct(c.total, prev),
     }
-    prev = total
+    prev = c.total
     return row
   })
   const lost = m.entered(r, ["lost"], f).length

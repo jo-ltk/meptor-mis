@@ -1,6 +1,6 @@
-import { LottieAnimation } from "@/components/fun/lottie"
-
 // Shown for URLs that match no route. The app has two root layouts, so there is no single layout to build this from.
+// Everything here is static and inline (no client JS, no fetched animation or image), so the picture cannot come up
+// blank on an unmatched URL.
 export const metadata = { title: "Not found · Meptor MIS", robots: { index: false, follow: false } }
 
 export default function GlobalNotFound() {
@@ -24,9 +24,20 @@ export default function GlobalNotFound() {
                 background: "radial-gradient(circle at 30% 25%, #fffaf0, #f5ead3 62%, #ecdfc3)",
               }}
             >
-              <div style={{ width: "100%", transform: "scale(2.6)" }}>
-                <LottieAnimation name="curious-ghost" />
-              </div>
+              <svg width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="A little ghost looking around">
+                <path
+                  d="M48 10c-15 0-26 11.6-26 27v39l9-7 8.5 7 8.5-7 8.5 7 8.5-7 9 7V37c0-15.4-11-27-26-27z"
+                  fill="#ffffff"
+                  stroke="#26565d"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                />
+                <circle cx="38" cy="40" r="4.5" fill="#0d1411" />
+                <circle cx="58" cy="40" r="4.5" fill="#0d1411" />
+                <ellipse cx="48" cy="54" rx="5" ry="6.5" fill="none" stroke="#0d1411" strokeWidth="3" />
+                <circle cx="30" cy="50" r="4" fill="#f3c6c6" />
+                <circle cx="66" cy="50" r="4" fill="#f3c6c6" />
+              </svg>
             </div>
             <h1 style={{ fontSize: 28, margin: "0 0 8px" }}>Boo! This page doesn&apos;t exist.</h1>
             <p style={{ margin: "0 0 20px", color: "#4a524e" }}>
@@ -36,8 +47,11 @@ export default function GlobalNotFound() {
             <a href="/" style={{ color: "#26565d", marginRight: 16 }}>
               Home
             </a>
+            <a href="/login" style={{ color: "#26565d", marginRight: 16 }}>
+              Login
+            </a>
             <a href="/dashboard" style={{ color: "#26565d" }}>
-              Dashboard
+              Open dashboard
             </a>
           </div>
         </main>

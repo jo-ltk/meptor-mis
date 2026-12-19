@@ -63,11 +63,34 @@ export type InvoiceDocumentInput = {
   allocatedMinor: number
   outstandingMinor: number
   status: string
-  issuer?: Partial<InvoiceIssuer> | null
+  issuer?: Partial<InvoiceIssuer> | string | null
 }
 
 export function formatQuantity(quantityMilli: number) {
   return (quantityMilli / 1000).toLocaleString("en-IN", { maximumFractionDigits: 3 })
+}
+
+/** Stored issuer settings may be partial, double-encoded JSON, or hold non-string values from older saves. */
+export function normaliseInvoiceIssuer(raw: unknown): InvoiceIssuer {
+  let value: unknown = raw
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      value = null
+    }
+  }
+  const src = value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+  const out = { ...DEFAULT_INVOICE_ISSUER }
+  for (const key of Object.keys(out) as (keyof InvoiceIssuer)[]) {
+    const v = src[key]
+    if (key === "logoWidth") {
+      if (typeof v === "number" && Number.isFinite(v)) out.logoWidth = v
+    } else if (typeof v === "string") {
+      out[key] = v
+    }
+  }
+  return out
 }
 
 export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
@@ -114,7 +137,7 @@ export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
     dueDate: invoice.dueDate,
     status: d.status,
     currency: invoice.currency,
-    issuer: { ...DEFAULT_INVOICE_ISSUER, ...(d.issuer ?? {}) },
+    issuer: normaliseInvoiceIssuer(d.issuer),
     billTo: { name: company.name, contact: company.contact, address: company.address, phone: company.phone, email: company.email },
     references: { workOrder: work.orderNumber, quotation: quote?.quoteNumber ?? null },
     lines,

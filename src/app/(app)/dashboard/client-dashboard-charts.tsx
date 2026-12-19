@@ -16,7 +16,7 @@ export function ClientFunnels({ funnels, periodName }: { funnels: Funnels; perio
     <FunnelChart
       key={key}
       title={title}
-      description={`Leads that first reached each stage in the period · ${funnels[key].enquiries.total} enquiries`}
+      description={`Of the ${funnels[key].enquiries.total} enquiries in the period, how many reached each stage`}
       rows={funnels[key].rows}
       periodName={periodName}
     />

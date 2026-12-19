@@ -62,7 +62,15 @@ import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/
 import { buttonVariants } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
-import { actionsForRole, locationForPath, MODULE_LABEL, searchHref, searchTargetsForRole, type NavAction, type NavModule } from "@/lib/nav"
+import {
+  actionsForRole,
+  locationForPath,
+  MODULE_LABEL,
+  searchHref,
+  searchTargetsForRole,
+  type BreadcrumbArea,
+  type NavAction,
+} from "@/lib/nav"
 import { MODULE_IDS, type ModuleId, type PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -72,9 +80,17 @@ import { NotificationBell } from "@/components/notifications/notification-bell"
 
 export type NavbarUser = { name: string; email: string; role: Role }
 
-type Area = NavModule | "admin" | "account" | "finance"
+type Area = BreadcrumbArea
 
-const AREA_LABEL: Record<Area, string> = { ...MODULE_LABEL, admin: "Administration", account: "Account", finance: "Finance" }
+const AREA_LABEL: Record<Area, string> = {
+  ...MODULE_LABEL,
+  admin: "Administration",
+  account: "Account",
+  finance: "Finance",
+  overview: "Overview",
+  data: "Data",
+  ads: "Ads",
+}
 const AREA_ICON: Record<Area, LucideIcon> = {
   recruitment: UsersIcon,
   "hr-services": HandshakeIcon,
@@ -82,6 +98,9 @@ const AREA_ICON: Record<Area, LucideIcon> = {
   admin: ShieldIcon,
   account: CircleUserRoundIcon,
   finance: WalletIcon,
+  overview: LayoutDashboardIcon,
+  data: HistoryIcon,
+  ads: BriefcaseBusinessIcon,
 }
 
 const TOOLTIP = cn("z-[80] m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
@@ -166,7 +185,7 @@ function useRecentPages(key: string) {
     if (!loc) return
     const timer = window.setTimeout(() => {
       const heading = document.getElementById("page-hero-title")?.firstChild?.textContent?.trim()
-      const entry: RecentPage = { href: pathname, title: heading || loc.section, section: loc.section, area: loc.module, at: Date.now() }
+      const entry: RecentPage = { href: pathname, title: loc.nested ? heading || loc.section : loc.section, section: loc.section, area: loc.module, at: Date.now() }
       writeRecent(key, [entry, ...readRecent(key).filter((r) => r.href !== pathname)].slice(0, RECENT_MAX))
     }, 900)
     return () => window.clearTimeout(timer)
@@ -283,7 +302,17 @@ function Breadcrumb() {
   const loc = locationForPath(pathname)
   if (!loc) return null
   const Icon = AREA_ICON[loc.module]
-  const leaf = pathname.endsWith("/new") ? "New" : "Details"
+  const LEAF: Record<string, string> = {
+    new: "New",
+    balance: "Balance",
+    history: "History",
+    branding: "Branding",
+    modules: "Modules",
+    licence: "Licence",
+    settings: "Settings",
+    security: "Security",
+  }
+  const leaf = LEAF[pathname.split("/").filter(Boolean).at(-1) ?? ""] ?? "Details"
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block">
       <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm">

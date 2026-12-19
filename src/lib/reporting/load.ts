@@ -145,12 +145,17 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     : sql`${baseLeads}${dateFilter}`
   // Stage events: a full load keeps every event (the untyped data-quality note counts them all, as before). A scoped load
   // only needs the selected leads' events, plus the baseline count over the same set the original code counted.
-  const eventsWhere = scope || types || opts.dateRange ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})` : sql``
+  // Archived (and other-mode) leads' history never counts, even in a full load: their events used to leak
+  // into the untyped data-quality note. A scoped load restricts further to the selected leads.
+  const eventsWhere =
+    scope || types || opts.dateRange
+      ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})`
+      : sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${baseLeads})`
   // Baseline count uses baseLeads (no lead_type filter, matching the original behaviour for scoped loads) plus the date filter when dateRange is set.
   const baselineLeads = opts.dateRange
     ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}`
     : baseLeads
-  const baselineWhere = scope || opts.dateRange ? sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})` : sql``
+  const baselineWhere = sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})`
   const variant = opts.cacheScope
     ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}`
     : null
@@ -192,12 +197,16 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
                income_date AS "incomeDate", invoice_date AS "invoiceDate", related_lead_id AS "relatedLeadId", consultant_id AS "consultantId"
         FROM income_entries
         WHERE is_demo = ${demoFlag} AND ${loadMoney}
+          AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM leads WHERE archived_at IS NULL))
         ORDER BY created_at, id
       ) t) AS income,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT income_entry_id AS "incomeEntryId", payment_date AS "paymentDate", amount, currency
         FROM income_payments
-        WHERE ${loadMoney} AND income_entry_id IN (SELECT id FROM income_entries WHERE is_demo = ${demoFlag})
+        WHERE ${loadMoney} AND income_entry_id IN (
+          SELECT id FROM income_entries WHERE is_demo = ${demoFlag}
+            AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM leads WHERE archived_at IS NULL))
+        )
         ORDER BY created_at, id
       ) t) AS payments,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (

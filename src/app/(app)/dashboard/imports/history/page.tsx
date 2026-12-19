@@ -34,7 +34,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
         chips={
           <>
             <HeroChip label="Imports" value={total.toLocaleString("en-IN")} />
-            {rows[0] && <HeroChip label="Last upload" value={formatDate(rows[0].b.uploadedAt.toISOString().slice(0, 10))} />}
+            {rows[0] && <HeroChip label="Last upload" value={formatDate(todayFn(settings.timeZone, rows[0].b.uploadedAt))} />}
           </>
         }
         action={
@@ -58,6 +58,14 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
             status: b.status,
             reportingDate: b.reportingDate,
             uploadedAt: b.uploadedAt.toISOString(),
+            uploadedLabel: b.uploadedAt.toLocaleString("en-IN", {
+              timeZone: settings.timeZone,
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            }),
             uploadedBy: by,
             total: b.totalRows,
             new: b.newRows,

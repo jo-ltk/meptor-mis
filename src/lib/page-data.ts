@@ -6,7 +6,7 @@ import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 
 export const IMPORT_HISTORY_PAGE_SIZE = 100
-export const AUDIT_PAGE_SIZE = 200
+export const AUDIT_PAGE_SIZE = 50
 
 export async function loadImportHistoryData(userId: string, cursor: string | null | undefined, activeOrganisationId?: string | null) {
   return withActiveOrganisationContext(userId, activeOrganisationId, async (tx) => {

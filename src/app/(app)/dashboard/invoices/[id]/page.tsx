@@ -44,7 +44,7 @@ async function Content({ params, searchParams }: Props) {
       <BdError message={str(sp.error) || undefined} />
       <div className="flex flex-wrap items-center gap-3">
         <BdLink href="/dashboard/invoices">← Invoices</BdLink>
-        <BdLink href={`/dashboard/work/${d.work.id}`}>Work order {d.work.orderNumber}</BdLink>
+        <BdLink href={`/dashboard/work/${d.work.id}`}>{`Work order ${d.work.orderNumber}`}</BdLink>
         <BdLink href={`/dashboard/companies/${d.company.id}/balance`}>Company balance</BdLink>
         <a
           className={`${secondaryButtonClass} gap-2`}
@@ -157,6 +157,32 @@ async function Content({ params, searchParams }: Props) {
               agreedAmount={money(d.work.agreedAmountMinor, d.work.currency)}
             />
           </details>
+        </BdCard>
+      )}
+      {[doc.issuer.bankName, doc.issuer.accountName, doc.issuer.accountNumber, doc.issuer.ifsc, doc.issuer.branch, doc.issuer.upiId].some(
+        (v) => v?.trim(),
+      ) && (
+        <BdCard title="Payment information (bank details)">
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            {(
+              [
+                ["Bank", doc.issuer.bankName],
+                ["Account name", doc.issuer.accountName],
+                ["Account number", doc.issuer.accountNumber],
+                ["IFSC", doc.issuer.ifsc],
+                ["Branch", doc.issuer.branch],
+                ["UPI", doc.issuer.upiId],
+              ] as const
+            )
+              .filter(([, v]) => v?.trim())
+              .map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="font-medium">{v.trim()}</dd>
+                </div>
+              ))}
+          </dl>
+          <p className="mt-3 text-xs text-muted-foreground">These details are printed on the invoice PDF for the client to pay into.</p>
         </BdCard>
       )}
       <BdCard title="Invoice preview">

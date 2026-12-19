@@ -28,12 +28,12 @@ export function LeadModuleCharts({
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
       <FunnelChart
         title={`${title} stage performance`}
-        description={`Leads that first reached each stage (or a later one) in the period · ${enquiries} enquiries`}
+        description={`Of the ${enquiries} enquiries in the period, how many reached each stage`}
         rows={funnelRows}
         periodName={periodName}
       />
       <DonutChart
-        title={adsLabel ? `${adsLabel} sources` : "Google versus Meta"}
+        title={adsLabel ? `${adsLabel} sources` : "Enquiries by source"}
         description={adsLabel ? "Enquiries in the period by lead source" : "Enquiries in the period by source"}
         centerLabel="enquiries"
         data={platforms}

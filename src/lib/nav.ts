@@ -338,7 +338,13 @@ export function searchTargetsForRole(
   )
 }
 
-const MODULE_OF_GROUP: Record<string, NavModule | "admin" | "finance"> = {
+export type BreadcrumbArea = NavModule | "admin" | "account" | "finance" | "overview" | "data" | "ads"
+
+const MODULE_OF_GROUP: Record<string, BreadcrumbArea> = {
+  Overview: "overview",
+  Recruitment: "recruitment",
+  Ads: "ads",
+  Data: "data",
   "Business Development": "business-development",
   "HR Services": "hr-services",
   Administration: "admin",
@@ -349,9 +355,18 @@ const MODULE_OF_GROUP: Record<string, NavModule | "admin" | "finance"> = {
 /** Breadcrumb for the navbar: which module the page belongs to, the section, and whether this is a page inside it. */
 export function locationForPath(
   pathname: string,
-): { module: NavModule | "admin" | "account" | "finance"; section: string; sectionHref: string; nested: boolean } | null {
+): { module: BreadcrumbArea; section: string; sectionHref: string; nested: boolean } | null {
   if (pathname.startsWith("/dashboard/account"))
     return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
+  // Pages that are not menu entries but belong to a section (previously no breadcrumb at all).
+  if (pathname === "/dashboard/leads/new")
+    return { module: "recruitment", section: "Employer / HR service leads", sectionHref: "/dashboard/employers", nested: true }
+  if (pathname.startsWith("/dashboard/business-development/settings"))
+    return { module: "business-development", section: "BD dashboard", sectionHref: "/dashboard/business-development", nested: true }
+  if (pathname.startsWith("/dashboard/admin/platform"))
+    return { module: "admin", section: "Administration", sectionHref: "/dashboard/admin/users", nested: true }
+  if (pathname.startsWith("/dashboard/admin/settings/"))
+    return { module: "admin", section: "Settings", sectionHref: "/dashboard/admin/settings", nested: true }
   let best: { group: string; item: NavItem } | null = null
   for (const g of NAV)
     for (const i of g.items)

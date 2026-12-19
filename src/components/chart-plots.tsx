@@ -126,6 +126,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         {series.map((s) => (
           <Line
             isAnimationActive={animate}
+            animationDuration={600}
             key={s.key}
             dataKey={s.key}
             type="monotone"
@@ -143,6 +144,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         {series.map((s) => (
           <Area
             isAnimationActive={animate}
+            animationDuration={600}
             key={s.key}
             dataKey={s.key}
             type="monotone"
@@ -211,6 +213,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         {series.map((s, i) => (
           <Bar
             isAnimationActive={animate}
+            animationDuration={600}
             key={s.key}
             dataKey={s.key}
             stackId={stacked ? "a" : undefined}
@@ -260,7 +263,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             />
           }
         />
-        <Bar isAnimationActive={animate} dataKey="total" fill="var(--chart-1)" radius={PILL} maxBarSize={18}>
+        <Bar isAnimationActive={animate} animationDuration={600} dataKey="total" fill="var(--chart-1)" radius={PILL} maxBarSize={18}>
           <LabelList
             dataKey="total"
             position="right"
@@ -291,6 +294,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         />
         <Pie
           isAnimationActive={animate}
+          animationDuration={600}
           data={data}
           dataKey="value"
           nameKey="key"
@@ -321,10 +325,10 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         </Pie>
         {donut && centerLabel && (
           <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle">
-            <tspan x="50%" dy="-0.2em" className="fill-foreground text-2xl font-semibold tabular-nums">
+            <tspan x="50%" dy="-0.35em" className="fill-foreground text-2xl font-semibold tabular-nums">
               {formatInt(total)}
             </tspan>
-            <tspan x="50%" dy="1.4em" className="fill-muted-foreground text-xs">
+            <tspan x="50%" dy="1.9em" className="fill-muted-foreground text-xs">
               {centerLabel}
             </tspan>
           </text>
@@ -356,9 +360,10 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
             />
           }
         />
-        <Bar isAnimationActive={animate} dataKey={ck} stackId="m" fill={`var(--color-${ck})`} maxBarSize={28} />
+        <Bar isAnimationActive={animate} animationDuration={600} dataKey={ck} stackId="m" fill={`var(--color-${ck})`} maxBarSize={28} />
         <Bar
           isAnimationActive={animate}
+          animationDuration={600}
           dataKey={rk}
           stackId="m"
           fill={`url(#${hatchId})`}
@@ -369,6 +374,7 @@ export default function ChartPlot({ className, style, config, ...plot }: PlotPro
         />
         <Line
           isAnimationActive={animate}
+          animationDuration={600}
           dataKey={tk}
           type="stepAfter"
           stroke={`var(--color-${tk})`}

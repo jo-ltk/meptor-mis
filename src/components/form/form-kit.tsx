@@ -292,12 +292,12 @@ export function ValidatedForm({
         {formError && (
           <div
             role="alert"
-            className="col-span-full flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+            className="col-span-full flex scroll-mt-20 items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
           >
             <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div className="grid flex-1 gap-0.5">
               <p className="font-medium text-destructive">{errorTitle}</p>
-              <p className="text-foreground/90">{formError}</p>
+              <p className="break-words text-foreground/90">{formError}</p>
             </div>
             <button
               type="button"

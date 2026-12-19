@@ -135,7 +135,7 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
               <h2>
                 One platform. <span className="lt">Complete business control.</span>
               </h2>
-              <p>Your company&apos;s own Meptor installation, on your own server. Figures shown are samples.</p>
+              <p>Your company&apos;s private Meptor workspace, hosted for your team. Figures shown are samples.</p>
             </div>
           </>
         ) : (

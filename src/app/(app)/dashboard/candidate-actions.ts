@@ -1,6 +1,6 @@
 "use server"
 
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import * as s from "@/db/schema"
@@ -66,7 +66,7 @@ async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourc
 }
 
 /** The existing record with the same phone/e-mail in this organisation, if any (see duplicateContactCondition). */
-async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: string | null, email: string | null) {
+async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: string | null, email: string | null, isDemo: boolean) {
   if (!phone && !email) return null
   const [dup] = await tx
     .select({ id: s.leads.id, name: s.leads.name, archivedAt: s.leads.archivedAt })
@@ -75,6 +75,10 @@ async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: str
       and(
         eq(s.leads.organisationId, orgId),
         eq(s.leads.leadType, leadType),
+        // Archived records and records from the other data mode (demo vs live) are not visible
+        // duplicates; warning about them looks like a false warning (edit already excludes archived).
+        isNull(s.leads.archivedAt),
+        eq(s.leads.isDemo, isDemo),
         duplicateContactCondition({ phone: s.leads.phone, email: s.leads.email }, phone, email),
       ),
     )
@@ -130,12 +134,12 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       const email = emailKey(parsed.data.email)
       await lockContacts(tx, contactLockKeys("candidate", phone, email))
       if (formValue(form, "confirmDuplicate") !== "yes") {
-        const dup = await findDuplicate(tx, orgId, "candidate", phone, email)
-        if (dup)
-          return {
-            error: `A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}${dup.archivedAt ? ", archived" : ""}). Tick the confirmation box to save anyway.`,
-            fields: { confirmDuplicate: "duplicate" },
-          }
+        const dup = await findDuplicate(tx, orgId, "candidate", phone, email, isDemo)
+        if (dup) {
+          const message = `A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}). Tick the confirmation box below to save anyway.`
+          // Full message on the field too: focus moves to the checkbox, so the top alert alone can be off-screen.
+          return { error: message, fields: { confirmDuplicate: message } }
+        }
       }
 
       const [lead] = await tx
@@ -278,12 +282,11 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       const email = emailKey(p.data.email)
       await lockContacts(tx, contactLockKeys(p.data.leadType, phone, email))
       if (!p.data.confirmDuplicate) {
-        const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email)
-        if (duplicate)
-          return {
-            error: `A matching record already exists (${duplicate.name}). Confirm only if this is a separate record.`,
-            fields: { confirmDuplicate: "duplicate" },
-          }
+        const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email, isDemo)
+        if (duplicate) {
+          const message = `A matching record already exists (${duplicate.name}). Tick the confirmation box below only if this is a separate record.`
+          return { error: message, fields: { confirmDuplicate: message } }
+        }
       }
       const [lead] = await tx
         .insert(s.leads)

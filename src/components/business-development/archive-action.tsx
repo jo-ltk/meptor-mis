@@ -33,7 +33,7 @@ export function BdArchiveAction({
   if (archivedAt)
     return (
       <div role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
-        Archived on {archivedAt.slice(0, 10)}
+        {`Archived on ${archivedAt.slice(0, 10)}`}
         {archiveReason ? ` — ${archiveReason}` : ""}. This record is hidden from lists, totals and reports; its history is kept and it
         cannot be changed.
       </div>

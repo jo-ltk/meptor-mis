@@ -1,4 +1,4 @@
-import { and, between, desc, eq, ne, sql } from "drizzle-orm"
+import { and, between, desc, eq, isNull, ne, sql } from "drizzle-orm"
 import { WalletMinimalIcon } from "lucide-react"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import * as s from "@/db/schema"
@@ -50,6 +50,8 @@ export async function AdSpendPanel({ platform, searchParams }: { platform: AdsPl
       .where(
         and(
           eq(s.leads.platform, platform),
+          eq(s.leads.isDemo, demo),
+          isNull(s.leads.archivedAt),
           ne(s.incomeEntries.status, "cancelled"),
           eq(s.incomeEntries.isDemo, demo),
           eq(s.incomePayments.currency, currency),

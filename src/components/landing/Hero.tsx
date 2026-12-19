@@ -1,5 +1,6 @@
 import { Photo } from "@/components/site-ui/Photo"
 import { getStartedHref, siteConfig } from "@/config/site"
+import { AccountCta, SignedOutOnly } from "./AccountCtas"
 import { HeroTitle3D } from "./HeroTitle3D"
 
 /**
@@ -12,7 +13,7 @@ export function Hero() {
       <div className="hero-stage" data-m="hero">
         <div className="hero-copy wrap" data-m="herotype">
           <p className="label hero-label" data-in="">
-            ( Self-hosted business management )
+            ( Business management, hosted for your company )
           </p>
           <h1 id="hero-title">
             <span className="sr">One Platform.</span>
@@ -28,8 +29,12 @@ export function Hero() {
             </p>
           </div>
           <div className="hero-cta">
-            <a className="mp-btn mp-btn--primary" href={getStartedHref}>Get Started</a>
-            <a className="mp-btn mp-btn--ghost mp-btn--plain" href={siteConfig.routes.login}>Login</a>
+            <AccountCta className="mp-btn mp-btn--primary" signedOutHref={getStartedHref} signedOutLabel="Get Started" />
+            <SignedOutOnly>
+              <a className="mp-btn mp-btn--ghost mp-btn--plain" href={siteConfig.routes.login}>
+                Login
+              </a>
+            </SignedOutOnly>
           </div>
         </div>
         <div className="hero-photo wrap" data-m="photo">

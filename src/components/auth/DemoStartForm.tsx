@@ -134,7 +134,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           Get Started
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time self-hosted licence.
+          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time licence for your company workspace.
         </p>
       </div>
       {!signupEnabled && (

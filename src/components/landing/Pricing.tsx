@@ -1,6 +1,7 @@
 import { CurtainLink } from "@/components/site-ui/CurtainLink"
 import { formatInr, getStartedHref, siteConfig } from "@/config/site"
 const routes = siteConfig.routes
+import { AccountCta } from "./AccountCtas"
 
 export function Pricing() {
   return (
@@ -17,7 +18,8 @@ export function Pricing() {
             </span>
           </h2>
           <p className="lead">
-            One licence, one payment. Recruitment, HR services and business development, installed on infrastructure you control.
+            One licence, one payment. Recruitment, HR services and business development, hosted for your company — no server of your own to
+            run.
           </p>
           <div className="mp-stats">
             <div className="mp-stat">
@@ -46,7 +48,7 @@ export function Pricing() {
                   {formatInr(siteConfig.licencePrice)}
                 </span>
               </div>
-              <p className="mp-price-sub">One-time licence. Your own installation, database and hosting environment.</p>
+              <p className="mp-price-sub">One-time licence. Your own private workspace, hosted on Vercel with your data in Supabase.</p>
             </div>
             <div className="mp-licence-cut" aria-hidden="true"></div>
             <ul>
@@ -60,8 +62,7 @@ export function Pricing() {
               <li>Company branding</li>
             </ul>
             <div className="lic-actions">
-              <CurtainLink className="mp-btn mp-btn--primary mag" href={getStartedHref}>
-                Get Started
+              <AccountCta className="mp-btn mp-btn--primary mag" signedOutHref={getStartedHref} signedOutLabel="Get Started">
                 <span className="mp-disc">
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path
@@ -74,7 +75,7 @@ export function Pricing() {
                     ></path>
                   </svg>
                 </span>
-              </CurtainLink>
+              </AccountCta>
               {siteConfig.leadForms && (
                 <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={routes.requestDemo}>
                   Request a Demo
@@ -84,7 +85,7 @@ export function Pricing() {
             <span className="lic-sheen" aria-hidden="true" data-m="sheen"></span>
             <div className="lic-serial">
               <span>Licence holder: your company</span>
-              <span>Installed on: your server</span>
+              <span>Hosted on: Vercel · Data: Supabase</span>
             </div>
           </article>
         </div>

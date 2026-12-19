@@ -407,6 +407,9 @@ export async function updateRecruitmentLead(form: FormData) {
       revalidatePath("/dashboard/weekly")
       revalidatePath("/dashboard/monthly")
       revalidatePath("/dashboard/income")
+      revalidatePath("/dashboard/meta-ads")
+      revalidatePath("/dashboard/google-ads")
+      revalidatePath("/dashboard/follow-ups")
       revalidatePath("/dashboard/admin/archived")
       timer.done("saved")
       return true
@@ -562,6 +565,10 @@ function revalidateLeadPages() {
     "/dashboard/weekly",
     "/dashboard/monthly",
     "/dashboard/income",
+    "/dashboard/meta-ads",
+    "/dashboard/google-ads",
+    "/dashboard/follow-ups",
+    "/dashboard/reports",
     "/dashboard/admin/archived",
   ])
     revalidatePath(p)

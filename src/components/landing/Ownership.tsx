@@ -3,7 +3,7 @@ export function Ownership() {
     <section className="own sheet" id="ownership" data-nav="light" aria-labelledby="own-title">
       <div className="own-stage wrap" data-m="ownstage">
         <div className="own-copy">
-          <p className="label">( 08 ) Self-hosted</p>
+          <p className="label">( 08 ) Your workspace</p>
           <h2 className="own-h" id="own-title">
             <span className="drum">
               <span className="dl" data-k="2">
@@ -17,23 +17,26 @@ export function Ownership() {
             </span>
             <span className="drum">
               <span className="dl" data-k="0">
-                Your infrastructure.
+                Your workspace.
               </span>
             </span>
           </h2>
-          <p className="lead">Each customer gets an independent installation, their own database and their own hosting environment.</p>
+          <p className="lead">
+            Each customer gets a private workspace of their own. The app is hosted on Vercel and your data is stored in Supabase — there is
+            no server of your own to install or maintain.
+          </p>
           <ul className="own-list">
             <li data-k="0">
-              <b>Independent deployment</b>
-              <span>Your own installation, separate from every other customer.</span>
+              <b>Private workspace</b>
+              <span>Your own workspace, separate from every other customer.</span>
             </li>
             <li data-k="0">
-              <b>Customer-controlled infrastructure</b>
-              <span>Host it where you choose and decide who has access.</span>
+              <b>Hosted for you</b>
+              <span>Hosted on Vercel, and you decide who on your team has access.</span>
             </li>
             <li data-k="1">
-              <b>Customer-owned database</b>
-              <span>Your records live in your own database.</span>
+              <b>Your data in Supabase</b>
+              <span>Your records are stored in Supabase, private to your company.</span>
             </li>
             <li data-k="2">
               <b>Company branding</b>
@@ -48,12 +51,12 @@ export function Ownership() {
         <div className="own-viz" aria-hidden="true">
           <div className="iso" data-m="iso">
             <div className="plate pl0" data-k="0">
-              <b>Your server</b>
-              <span>Hosting you control</span>
+              <b>Hosted app</b>
+              <span>Running on Vercel</span>
             </div>
             <div className="plate pl1" data-k="1">
-              <b>Your database</b>
-              <span>Your records, your copy</span>
+              <b>Your data</b>
+              <span>Stored in Supabase</span>
             </div>
             <div className="plate pl2" data-k="2">
               <b>Meptor MIS</b>

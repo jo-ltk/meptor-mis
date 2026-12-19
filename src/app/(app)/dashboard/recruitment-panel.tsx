@@ -243,7 +243,9 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                   {data.employers.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
-                      {v.location ? ` (${v.location})` : ""}
+                      {[v.contactPerson, v.location].filter(Boolean).length
+                        ? ` (${[v.contactPerson, v.location].filter(Boolean).join(" · ")})`
+                        : ""}
                     </option>
                   ))}
                 </select>

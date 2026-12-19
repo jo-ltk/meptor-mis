@@ -13,7 +13,17 @@
 import { isNull, and, desc, ilike, inArray, or, type SQL } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
-import { formatDate, formatRangeShort, inRange, monthStart, weekRange, type ISODate, type Range } from "@/lib/dates"
+import {
+  formatDate,
+  formatRangeShort,
+  inRange,
+  monthStart,
+  previousMonth,
+  previousWeek,
+  weekRange,
+  type ISODate,
+  type Range,
+} from "@/lib/dates"
 import {
   INCOME_STATUS_LABEL,
   INCOME_TYPE_LABEL,
@@ -26,7 +36,7 @@ import {
 } from "@/lib/domain"
 import { formatInt, formatMoney, formatPct } from "@/lib/format"
 import { presetRange, PRESETS, type Preset } from "@/lib/period"
-import { resolveMonth, resolveWeek } from "@/lib/report-periods"
+import { resolveWeek } from "@/lib/report-periods"
 import type { MisEngine, RLead, RStage } from "@/lib/reporting/engine"
 import {
   dashboard,
@@ -380,7 +390,7 @@ function pipeline(m: MisEngine, plan: Plan): Retrieval {
       source: plan.platform ? PLATFORM_LABEL[plan.platform] : "all sources",
       requestedStage: highlight.length ? highlight : undefined,
       funnels,
-      rule: "A stage counts in the period in which the lead first reached it (or a later stage). Enquiries are counted by enquiry date.",
+      rule: "Funnel rows are one cohort: of the enquiries dated in the period, how many had reached each stage by the period end. A requested stage total counts leads that first reached it in the period.",
     },
     records: [],
     links: [
@@ -401,8 +411,8 @@ function allTime(m: MisEngine): Period {
 function income(m: MisEngine, plan: Plan): Retrieval {
   const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
   const r = period.range
-  const sum = incomeSummary(m, r)
   const types = plan.leadType ? [plan.leadType] : null
+  const sum = incomeSummary(m, r, types ?? undefined)
   const byCurrency = sum.byCurrency
     .filter((c) => c.collected || c.invoiced || c.target || c.expected || c.proposed || c.outstanding)
     .map((c) => ({
@@ -427,13 +437,15 @@ function income(m: MisEngine, plan: Plan): Retrieval {
   const entries = m.income
     .filter(
       (i) =>
+        i.status !== "cancelled" &&
         (!types || types.includes(i.type)) &&
         (inRange(i.incomeDate, r) || inRange(i.invoiceDate, r) || m.paymentsOf(i.id).some((p) => inRange(p.date, r))),
     )
     .sort((a, b) => (a.incomeDate < b.incomeDate ? 1 : -1))
   const lp = { preset: period.preset, range: period.range }
   const records: RecordCard[] = entries.slice(0, 5).map((i) => {
-    const pays = m.paymentsOf(i.id)
+    // Collected means payments received in the asked period (by payment date), not all-time payments.
+    const pays = m.paymentsOf(i.id).filter((p) => inRange(p.date, r))
     const paid = pays.reduce((a, p) => a + p.amount, 0)
     const lead = i.relatedLeadId ? m.leadById.get(i.relatedLeadId) : undefined
     return {
@@ -450,11 +462,11 @@ function income(m: MisEngine, plan: Plan): Retrieval {
         { label: "Amount", value: formatMoney(i.amount, i.currency) },
         { label: "Income date", value: formatDate(i.incomeDate) },
         ...(i.invoiceDate ? [{ label: "Invoice date", value: formatDate(i.invoiceDate) }] : []),
-        { label: "Collected", value: formatMoney(paid, i.currency) },
+        { label: "Collected in period", value: formatMoney(paid, i.currency) },
         ...(pays.length
           ? [
               {
-                label: "Last payment",
+                label: "Last payment in period",
                 value: formatDate(
                   pays
                     .map((p) => p.date)
@@ -489,9 +501,9 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
   const ws = m.settings.weekStartDay
   const w = plan.from
     ? resolveWeek(plan.from, m.today, ws)
-    : plan.period === "this_week"
-      ? { range: weekRange(m.today, ws) }
-      : resolveWeek(undefined, m.today, ws)
+    : plan.period === "last_week"
+      ? { range: previousWeek(m.today, ws) }
+      : { range: weekRange(m.today, ws) }
   const rep = weekly(m, w.range)
   return {
     facts: {
@@ -519,9 +531,9 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
 function monthlyReport(m: MisEngine, plan: Plan): Retrieval {
   const month: ISODate = plan.from
     ? monthStart(plan.from)
-    : plan.period === "this_month"
-      ? monthStart(m.today)
-      : resolveMonth(undefined, m.today).month
+    : plan.period === "last_month"
+      ? previousMonth(m.today).from
+      : monthStart(m.today)
   const rep = monthly(m, month)
   const rows = rep.rows.slice(0, 90).map((r) =>
     r.header
@@ -573,7 +585,7 @@ function hrServices(m: MisEngine, plan: Plan): Retrieval {
       })),
       nonConversionReasons: nonConversion(m, r, "hr_service").slice(0, 8),
       followUpsDue: m.followUpsDue(r, { type: "hr_service" }).length,
-      followUpsOverdue: m.followUpsOverdue(r, { type: "hr_service" }).length,
+      followUpsOverdue: m.followUpsOverdueNow({ type: "hr_service" }).length,
     },
     records: [],
     links: [{ label: "Open Other HR services", href: links.leadModule("hr_service", lp) }],

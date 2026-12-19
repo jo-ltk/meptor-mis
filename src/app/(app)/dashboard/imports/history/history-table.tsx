@@ -15,6 +15,7 @@ export type HistoryRow = {
   status: string
   reportingDate: string
   uploadedAt: string
+  uploadedLabel: string
   uploadedBy: string | null
   total: number
   new: number
@@ -49,11 +50,7 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
   {
     accessorKey: "uploadedAt",
     header: ({ column }) => <SortHeader column={column} title="Uploaded" />,
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">
-        {new Date(row.original.uploadedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
-      </span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{row.original.uploadedLabel}</span>,
     meta: { label: "Uploaded" },
   },
   {

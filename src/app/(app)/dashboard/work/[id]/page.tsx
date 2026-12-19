@@ -44,7 +44,7 @@ async function Content({ params, searchParams }: Props) {
           Enquiry timeline
         </Link>
         <Link className="text-primary hover:underline" href={`/dashboard/quotations/${w.quotationId}`}>
-          Quotation {item.quote.quoteNumber}
+          {`Quotation ${item.quote.quoteNumber}`}
         </Link>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
