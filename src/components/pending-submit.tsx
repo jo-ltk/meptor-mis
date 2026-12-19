@@ -17,7 +17,12 @@ export function usePendingStall(pending: boolean, ms: number = SAVE_TIMEOUT_MS) 
   const [wasPending, setWasPending] = useState(pending)
   if (pending !== wasPending) {
     setWasPending(pending)
-    if (!pending) setStalled(false)
+    if (!pending) {
+      setStalled(false)
+      // The save settled after all (often successfully): the "may still have been saved" toast is now
+      // false, so take it down instead of leaving an error over a saved record.
+      if (stalled) toast.dismiss("save-timeout")
+    }
   }
   useEffect(() => {
     if (!pending) return

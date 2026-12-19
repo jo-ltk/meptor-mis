@@ -17,7 +17,7 @@ import { BdArchiveAction } from "@/components/business-development/archive-actio
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { companyDetailPageData } from "@/lib/business-development/service"
-import { formatDate, today } from "@/lib/dates"
+import { formatDate, formatDateTime, today } from "@/lib/dates"
 import { CompanyForms } from "./company-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -124,7 +124,7 @@ async function Content({ params, searchParams }: Props) {
                 <tbody>
                   {history.rows.map(({ h, actor }) => (
                     <tr key={h.id}>
-                      <td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T", " ").slice(0, 16)} UTC</td>
+                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
                       <td>{actor ?? "—"}</td>
                       <td>
                         <ChangeList changes={h.changes} />

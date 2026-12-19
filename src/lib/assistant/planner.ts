@@ -71,7 +71,7 @@ const PERIOD_WORDS: [RegExp, Plan["period"]][] = [
 // survive; "bd"/"business development" is stripped only next to an entity word (see bdSearch),
 // so a company actually named "Acme BD Ltd" keeps its name.
 const BD_FILLER =
-  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|bill|bills|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|paid|pay|pays|received|receive|collected|due|balance|number|no|does|did|has|have|had|owe|owes|owed|owing|us|we|our|any|money|client|clients|new|open|still|yet|against|towards|toward)(?![\w-])/gi
+  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|bill|bills|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|awaiting|paid|pay|pays|received|receive|collected|due|balance|number|no|does|did|has|have|had|owe|owes|owed|owing|us|we|our|any|money|client|clients|new|open|still|yet|against|towards|toward)(?![\w-])/gi
 
 /** Search text left after removing entity/filler words; undefined for a plain list/total question. */
 function bdSearch(raw: string): string | undefined {
@@ -95,11 +95,13 @@ export function bdHeuristicPlan(raw: string): Plan | null {
   const q = raw.toLowerCase()
   const explicit = /\b(bd|business development)\b/.test(q)
   const search = bdSearch(raw)
+  // "Awaiting payment" is unpaid; "awaiting approval/response" on a quote/enquiry is pending.
+  const awaitingPayment = /\bawaiting\b[^?]*\b(payment|pay|invoice|bill|money)\b/.test(q) || /\b(payment|invoice|bill)s?\b[^?]*\bawaiting\b/.test(q)
   const bdFilter: Plan["bdFilter"] = /\boverdue\b/.test(q)
     ? "overdue"
-    : /\b(unpaid|outstanding|owes?|owed|owing|still due|balance due|money due)\b/.test(q)
+    : /\b(unpaid|outstanding|owes?|owed|owing|still due|balance due|money due)\b/.test(q) || awaitingPayment
       ? "unpaid"
-      : /\b(pending|open)\b/.test(q)
+      : /\b(pending|open|awaiting)\b/.test(q)
         ? "pending"
         : undefined
   // Natural money wording without an entity noun: "how much does Acme owe us", "who owes us
@@ -113,7 +115,7 @@ export function bdHeuristicPlan(raw: string): Plan | null {
     ? "quotation"
     : /\bwork orders?\b/.test(q)
       ? "work_order"
-      : /\b(invoice|bill)s?\b/.test(q) || owes
+      : /\b(invoice|bill)s?\b/.test(q) || owes || awaitingPayment
         ? "invoice"
         : /\bpayments?\b/.test(q) || paidUs
           ? "payment"
@@ -131,7 +133,7 @@ export function bdHeuristicPlan(raw: string): Plan | null {
   // otherwise they are the generic recruitment-income / lead questions handled below. A bare
   // money total ("total outstanding", "how much collected") stays "income".
   if (kind === "quotation" || kind === "work_order") return plan
-  if (explicit || owes || paidUs) return plan
+  if (explicit || owes || paidUs || awaitingPayment) return plan
   if (kind === "invoice" || kind === "payment") {
     if (search || bdFilter) return plan
     if (/\b(list|show|all|recent|latest|any)\b/.test(q) && !/\b(total|how much|collected|income|revenue)\b/.test(q)) return plan
@@ -144,6 +146,17 @@ export function bdHeuristicPlan(raw: string): Plan | null {
     return null
   }
   return plan
+}
+
+/**
+ * Money totals must be answered from the retrieved figures verbatim, never re-phrased by the model
+ * (it mixed the recruitment and BD ledgers and rounded/invented totals). True for BD invoice
+ * outstanding/awaiting/overdue lists and for generic outstanding/awaiting income questions.
+ */
+export function isDeterministicMoneyQuestion(raw: string, plan: Plan): boolean {
+  if (plan.intent === "bd") return plan.bdKind === "invoice" && Boolean(plan.bdFilter)
+  if (plan.intent === "income") return /\b(outstanding|unpaid|overdue|awaiting|owes?|owed|owing|still due|balance due)\b/i.test(raw)
+  return false
 }
 
 /** Keyword fallback planner. Only uses the latest question. */
@@ -181,7 +194,7 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
 
   if (/\bweekly\b/.test(q)) return { intent: "weekly", ...base }
   if (/\bmonthly (mis|report)\b/.test(q)) return { intent: "monthly", ...base }
-  if (/\bincome|collected|invoice|revenue|target|payment|outstanding/.test(q)) return { intent: "income", ...base }
+  if (/\bincome|collected|invoice|revenue|target|payment|outstanding|awaiting/.test(q)) return { intent: "income", ...base }
   if (/\bsource performance|by source|google vs|meta vs/.test(q)) return { intent: "sources", ...base }
   if (leadType === "hr_service" && /\bperformance|service-wise|non-conversion|reason/.test(q)) return { intent: "hr_services", ...base }
   if (/\bhow many|count|number of|performance|funnel|conversion/.test(q)) return { intent: "pipeline", ...base, stage }

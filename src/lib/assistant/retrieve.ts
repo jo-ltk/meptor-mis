@@ -596,6 +596,24 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     LIMIT ${MAX_RECORDS}`)
   const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as BdRow[]
   const total = rows.length ? Number(rows[0].total_count) : 0
+  // Exact outstanding total across ALL matching invoices (not just the page shown), per currency —
+  // the deterministic answer must state the real total, never a sum of the first few rows.
+  let outstandingTotals: { currency: string; outstanding: string; invoices: number }[] = []
+  if (kind === "invoice" && bdFilter) {
+    const agg = await db.execute(sql`
+      SELECT x.currency AS currency, coalesce(sum(${outstanding}), 0)::bigint AS outstanding_minor, count(*)::int AS invoices
+      FROM ${from} WHERE ${where} GROUP BY x.currency ORDER BY x.currency`)
+    const aggRows = (Array.isArray(agg) ? agg : ((agg as { rows?: unknown[] }).rows ?? [])) as {
+      currency: string
+      outstanding_minor: string | number
+      invoices: number
+    }[]
+    outstandingTotals = aggRows.map((r) => ({
+      currency: r.currency,
+      outstanding: formatMoney(Number(r.outstanding_minor) / 100, r.currency),
+      invoices: Number(r.invoices),
+    }))
+  }
 
   const money = (minor: string | number | null, cur: string | null) =>
     minor === null || !cur ? null : formatMoney(Number(minor) / 100, cur)
@@ -636,14 +654,22 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
       period: period?.label,
       total,
       records: facts,
+      ...(outstandingTotals.length ? { outstandingTotals, asOf: formatDate(m.today) } : {}),
       note: `These are ${entity.plural} from Business Development only. Do not present them as recruitment leads or recruitment income, and do not substitute another BD entity for the one asked for.`,
     },
     records,
     links: [{ label: `Open ${entity.plural}`, href: entity.href }],
     total,
     summary: rows.length
-      ? `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${search ? ` for "${search}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
-      : `I couldn't find a matching ${entity.label}${search ? ` for "${search}"` : ""} in the available Business Development data.`,
+      ? (outstandingTotals.length
+          ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}: ${outstandingTotals
+              .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
+              .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.\n`
+          : "") +
+        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${search ? ` for "${search}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
+      : outstandingTotals.length
+        ? `No Business Development invoices are awaiting payment (as of ${formatDate(m.today)}).`
+        : `I couldn't find a matching ${entity.label}${search ? ` for "${search}"` : ""} in the available Business Development data.`,
   }
 }
 

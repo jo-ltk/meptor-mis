@@ -55,7 +55,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
-import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
+import { hasIdempotentSaveKey, SaveTimeoutError, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -258,8 +258,12 @@ export function ValidatedForm({
       let result
       try {
         if (beforeSubmit && !(await beforeSubmit(data))) return
-        // Never stuck on "Saving...": an action that does not answer in time ends the pending state with a message.
-        result = await withSaveTimeout(action(data))
+        // Never stuck on "Saving...", and never a false failure: on timeout an idempotent save (BD create /
+        // payment forms carry a dedupe key) is re-sent once to verify whether it landed before any error shows.
+        result = await withVerifiedSaveTimeout(
+          () => action(data),
+          hasIdempotentSaveKey(data) ? () => action(data) : null,
+        )
       } catch (e) {
         // Next.js redirect/notFound control flow must pass through.
         const digest = (e as { digest?: string } | null)?.digest

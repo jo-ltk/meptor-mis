@@ -62,19 +62,58 @@ function acquireLock(dir: string) {
   process.once("exit", release)
 }
 
-/** Pool size per serverless instance. Session-pooler connections are pinned per client socket, so keep these small. */
+export type PoolerMode = "transaction" | "session" | "direct"
+
+/**
+ * Which Supabase pooler mode a connection URL points at, from its port/host alone (no I/O, never logs the URL):
+ * port 6543 is Supavisor transaction mode, a *.pooler.supabase.com host on 5432 is session mode, anything else
+ * (db.<ref>.supabase.co, localhost, a self-hosted Postgres) is a direct connection. Unparseable / PGlite URLs
+ * are "direct" so local development keeps the conservative defaults below.
+ */
+export function poolerMode(url: string | undefined): PoolerMode {
+  if (!url) return "direct"
+  try {
+    const u = new URL(url)
+    if (u.port === "6543") return "transaction"
+    if (u.hostname.endsWith(".pooler.supabase.com")) return "session"
+    return "direct"
+  } catch {
+    return "direct"
+  }
+}
+
+/** The connection URL a pool kind will actually open, so its pooler mode can be detected before connecting. */
+export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+  return kind === "auth" ? env.AUTH_DATABASE_URL : kind === "webhook" ? env.WEBHOOK_DATABASE_URL : env.DATABASE_URL
+}
+
+/**
+ * Pool size per serverless instance, aware of the pooler mode the URL points at:
+ * - transaction (6543): backends are only pinned for one transaction, so up to 5 client sockets per instance is
+ *   the usual serverless setting. NOTE: this runtime must still not be pointed at 6543 in production —
+ *   Postgres.js pipelines queries inside Drizzle transactions, which Supavisor transaction mode can hang or
+ *   mismatch (docs/audits/TRANSACTION_POOLING_COMPATIBILITY.md); auditProductionEnv errors on 6543. The sizing
+ *   here only makes a staging/dev experiment behave sanely instead of silently inheriting session-mode limits.
+ * - session (5432 pooler): a client socket pins a backend until it closes, so 1 per role on Vercel (the pool is
+ *   shared across warm instances; pool_size is per user+db+mode, so app/auth/webhook roles have separate
+ *   ceilings but still sum toward Postgres max_connections), at most 2 elsewhere.
+ * - direct/local: at most 3 (local PG test suites raise DATABASE_POOL_MAX and rely on a few sockets).
+ */
 export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
   const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : kind === "webhook" ? env.WEBHOOK_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
-  // Supavisor's session pool is shared across all Vercel instances. Keep each
-  // process to one socket per role; project-level instance limits still matter.
-  const fallback = 1
+  const mode = poolerMode(databaseUrlFor(kind, env))
+  const fallback = mode === "transaction" ? 5 : 1
   const n = Math.floor(Number(raw))
   const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
-  // Default stays 1. On Vercel serverless, cap at 1 to bound backend sockets: (app+auth+webhook)*warm instances + other clients.
-  // Supavisor session mode: pool_size is per user+db+mode (separate app/auth/webhook roles => separate pools when URLs differ),
-  // max client connections is a separate pooler limit, and backend connections also count toward Postgres max_connections.
-  // Transaction mode (port 6543) is NOT supported by this Postgres.js/Drizzle runtime (pipelining). See docs/audits.
-  return env.VERCEL === "1" ? 1 : Math.min(requested, 3)
+  if (mode === "transaction") return Math.min(requested, 5)
+  if (env.VERCEL === "1") return 1
+  return Math.min(requested, mode === "session" ? 2 : 3)
+}
+
+/** Statement timeout (ms): DATABASE_STATEMENT_TIMEOUT_MS overrides within 1s–60s; default 25s as before. */
+export function statementTimeoutMs(env: Record<string, string | undefined> = process.env) {
+  const n = Math.floor(Number(env.DATABASE_STATEMENT_TIMEOUT_MS))
+  return Number.isFinite(n) && n >= 1_000 && n <= 60_000 ? n : 25_000
 }
 
 /**
@@ -92,16 +131,18 @@ export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, st
  */
 export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
   const vercel = env.VERCEL === "1"
+  const mode = poolerMode(databaseUrlFor(kind, env))
   return {
     max: poolMax(kind, env),
-    // Supabase transaction pooler (port 6543) does not support prepared statements.
-    prepare: env.DATABASE_PREPARE === "true",
+    // Supabase transaction pooler (port 6543) does not support prepared statements: force them off there even
+    // if DATABASE_PREPARE=true was left over from a session-mode deployment. Everywhere else they stay opt-in.
+    prepare: mode !== "transaction" && env.DATABASE_PREPARE === "true",
     idle_timeout: vercel ? 5 : 60,
     max_lifetime: vercel ? 60 : 120,
     connect_timeout: 8,
     connection: {
       application_name: `meptor-${kind}`,
-      statement_timeout: 25_000,
+      statement_timeout: statementTimeoutMs(env),
       lock_timeout: 10_000,
       idle_in_transaction_session_timeout: 30_000,
     },
@@ -140,7 +181,9 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
   const postgres = require("postgres") as typeof import("postgres")
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
-  const sql = postgres(url, postgresPoolOptions(kind))
+  // Detect the pooler mode from the URL actually being opened, not from whichever env var happens to be set.
+  const urlKey = kind === "auth" ? "AUTH_DATABASE_URL" : kind === "webhook" ? "WEBHOOK_DATABASE_URL" : "DATABASE_URL"
+  const sql = postgres(url, postgresPoolOptions(kind, { ...process.env, [urlKey]: url }))
   const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db
   return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
 }

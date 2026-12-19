@@ -72,3 +72,51 @@ describe("postgres pool timeouts (outage hardening)", () => {
     expect(opts.connect_timeout).toBe(8)
   })
 })
+
+describe("pooler-mode detection from the connection URL", () => {
+  const session = "postgresql://meptor_app.ref:pw@aws-1-ap-southeast-2.pooler.supabase.com:5432/postgres"
+  const transaction = "postgresql://meptor_app.ref:pw@aws-1-ap-southeast-2.pooler.supabase.com:6543/postgres"
+  const direct = "postgresql://meptor_app:pw@db.ref.supabase.co:5432/postgres"
+
+  it("classifies transaction / session / direct by port and host", async () => {
+    const { poolerMode } = await import("@/db")
+    expect(poolerMode(transaction)).toBe("transaction")
+    expect(poolerMode(session)).toBe("session")
+    expect(poolerMode(direct)).toBe("direct")
+    expect(poolerMode("postgresql://u:p@localhost:5432/mis")).toBe("direct")
+    expect(poolerMode("pglite:./.data/pglite")).toBe("direct")
+    expect(poolerMode(undefined)).toBe("direct")
+    expect(poolerMode("not a url")).toBe("direct")
+  })
+
+  it("transaction mode: max 5 by default, capped at 5, prepare forced off", () => {
+    const env = { VERCEL: "1", DATABASE_URL: transaction, DATABASE_PREPARE: "true" }
+    expect(poolMax("app", env)).toBe(5)
+    expect(poolMax("app", { ...env, DATABASE_POOL_MAX: "9" })).toBe(5)
+    expect(poolMax("app", { ...env, DATABASE_POOL_MAX: "2" })).toBe(2)
+    const opts = postgresPoolOptions("app", env)
+    expect(opts.max).toBe(5)
+    expect(opts.prepare).toBe(false)
+  })
+
+  it("session mode: max 1 on Vercel, at most 2 elsewhere, prepare stays opt-in", () => {
+    expect(poolMax("app", { VERCEL: "1", DATABASE_URL: session, DATABASE_POOL_MAX: "9" })).toBe(1)
+    expect(poolMax("app", { DATABASE_URL: session, DATABASE_POOL_MAX: "9" })).toBe(2)
+    expect(postgresPoolOptions("app", { DATABASE_URL: session, DATABASE_PREPARE: "true" }).prepare).toBe(true)
+    expect(postgresPoolOptions("app", { DATABASE_URL: session }).prepare).toBe(false)
+  })
+
+  it("each pool detects the mode from its own URL", () => {
+    const env = { VERCEL: "1", DATABASE_URL: session, AUTH_DATABASE_URL: transaction }
+    expect(poolMax("app", env)).toBe(1)
+    expect(poolMax("auth", env)).toBe(5)
+    expect(postgresPoolOptions("auth", { ...env, DATABASE_PREPARE: "true" }).prepare).toBe(false)
+  })
+
+  it("statement timeout override is bounded to 1s-60s", () => {
+    expect(postgresPoolOptions("app", {}).connection.statement_timeout).toBe(25_000)
+    expect(postgresPoolOptions("app", { DATABASE_STATEMENT_TIMEOUT_MS: "10000" }).connection.statement_timeout).toBe(10_000)
+    for (const bad of ["0", "999", "60001", "abc"])
+      expect(postgresPoolOptions("app", { DATABASE_STATEMENT_TIMEOUT_MS: bad }).connection.statement_timeout).toBe(25_000)
+  })
+})

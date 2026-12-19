@@ -42,7 +42,7 @@ import {
   type KnowledgeEntry,
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
-import { bdHeuristicPlan, heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
+import { bdHeuristicPlan, heuristicPlan, isDeterministicMoneyQuestion, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
@@ -325,11 +325,14 @@ export async function POST(req: Request) {
           total: result.total,
         })
 
-        // ── answer (skipped when the planning request already failed – no repeated failing calls)
-        const wrote = !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
+        // ── answer (skipped when the planning request already failed – no repeated failing calls).
+        // Outstanding/awaiting money answers are deterministic: the retrieved summary is sent verbatim,
+        // the model never re-phrases (and cannot mix) the recruitment and BD ledgers.
+        const deterministic = isDeterministicMoneyQuestion(question, plan)
+        const wrote = !deterministic && !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
-          const notice = aiNotice()
+          const notice = deterministic ? null : aiNotice()
           if (notice) send({ t: "notice", message: `${notice} The figures above come straight from the MIS data.` })
         }
         send({ t: "done" })

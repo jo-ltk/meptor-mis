@@ -147,11 +147,11 @@ export function formatDate(d: ISODate | Date | null | undefined, timeZone: strin
 export function hourInTimeZone(timeZone: string, now: Date): number {
   try {
     return (
-      Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: timeZone || DEFAULT_TIME_ZONE }).format(now)) %
+      Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: timeZone || DEFAULT_TIME_ZONE }).format(now)) %
       24
     )
   } catch {
-    return Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: DEFAULT_TIME_ZONE }).format(now)) % 24
+    return Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: DEFAULT_TIME_ZONE }).format(now)) % 24
   }
 }
 

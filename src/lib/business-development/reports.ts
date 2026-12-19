@@ -1,7 +1,7 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
 import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
-import { getUserDb } from "@/db/rls"
+import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { ENQUIRY_STATUSES, outstandingAsOf } from "./rules"
@@ -9,9 +9,64 @@ import { isoToday, bd, bdRead, requirePermission, lastMonths, localDate, notArch
 import { bdMoneyExtras } from "./money-summary"
 import { bdLookupRows } from "./settings"
 
+/*
+ * BD dashboard aggregate cache, same pattern as the reporting engine history cache (src/lib/reporting/load.ts):
+ * the computed dashboard (counts, finance, chart series) is kept per caller scope and reused only while a cheap
+ * fingerprint of every BD table it reads is unchanged. The fingerprint (visible row count + sum of row versions
+ * per table) is taken inside the caller's RLS transaction and BEFORE the data, so any insert/update/delete —
+ * including archiving — changes it and the next request recomputes; a write racing a read can only make the
+ * stored copy newer than its fingerprint, never stale. This replaces 7 statements serialised on the single
+ * pooled socket with 1 on a hit, without the stale-KPI risk of a time-only cache. Bounded (8 scopes, 60s TTL);
+ * MIS_ENGINE_CACHE=off disables it together with the engine cache. Callers get a clone, never the stored object.
+ */
+const BD_DASHBOARD_TABLES = [
+  "bd_enquiries",
+  "bd_work_orders",
+  "bd_followup_tasks",
+  "bd_quotations",
+  "bd_invoices",
+  "bd_payment_allocations",
+  "bd_payments",
+  "bd_service_types",
+  "bd_lead_sources",
+] as const
+const BD_DASHBOARD_TTL_MS = 60_000
+const BD_DASHBOARD_MAX = 8
+type BdDashboard = Awaited<ReturnType<typeof computeDashboardData>>
+const bdDashboardCache = new Map<string, { fingerprint: string; data: BdDashboard; expires: number }>()
+
+async function bdDashboardFingerprint(db: ReturnType<typeof getUserDb>): Promise<string> {
+  const parts = BD_DASHBOARD_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`)
+  const res = await db.execute(sql`SELECT concat_ws('|', ${sql.join(parts, sql`, `)}) AS fp`)
+  const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
+  return String(row.fp)
+}
+
 async function _dashboardData() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
+  if (process.env.MIS_ENGINE_CACHE === "off") return computeDashboardData(me, db)
+  // Scope: employee dashboards are filtered to their own rows, and "due today / collected today" depend on the date.
+  const scope = [me.id, me.role, me.orgRole ?? "", getCurrentOrgId() ?? me.activeOrganisationId ?? "", isoToday()].join("|")
+  const fingerprint = await bdDashboardFingerprint(db)
+  const now = Date.now()
+  const hit = bdDashboardCache.get(scope)
+  if (hit) {
+    bdDashboardCache.delete(scope)
+    if (hit.fingerprint === fingerprint && hit.expires > now) {
+      bdDashboardCache.set(scope, hit) // most recently used last
+      if (process.env.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] hit")
+      return structuredClone(hit.data)
+    }
+  }
+  if (process.env.MIS_QUERY_LOG === "1") console.log("[bd-dashboard-cache] miss")
+  const data = await computeDashboardData(me, db)
+  bdDashboardCache.set(scope, { fingerprint, data: structuredClone(data), expires: now + BD_DASHBOARD_TTL_MS })
+  while (bdDashboardCache.size > BD_DASHBOARD_MAX) bdDashboardCache.delete(bdDashboardCache.keys().next().value!)
+  return data
+}
+
+async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermission>>, db: ReturnType<typeof getUserDb>) {
   const mineEnquiry = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
   const mineWork = me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined
   // Slim, SQL-scoped reads. This used to load EVERY row of 8 tables with every column (descriptions,

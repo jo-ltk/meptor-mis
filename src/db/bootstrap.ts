@@ -7,7 +7,7 @@ import path from "node:path"
 import { and, eq, sql } from "drizzle-orm"
 import { DEFAULT_LOOKUPS, DEFAULT_SETTINGS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey } from "@/lib/domain"
-import { databaseKind, getDb, type Db } from "./index"
+import { databaseKind, getDb, poolerMode, type Db } from "./index"
 import { assertRuntimeDbRole, isTransientConnectionError, isUnsafeDbRoleError } from "./runtime-role"
 import * as s from "./schema"
 
@@ -37,7 +37,9 @@ export async function withOwnerDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   const postgres = require("postgres") as typeof import("postgres")
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
-  const client = postgres(url, { max: 1, prepare: process.env.DATABASE_PREPARE === "true" })
+  // Owner/migration work belongs on a direct or session connection; if it is ever pointed at the transaction
+  // pooler (6543), prepared statements must stay off or every migration statement fails.
+  const client = postgres(url, { max: 1, prepare: poolerMode(url) !== "transaction" && process.env.DATABASE_PREPARE === "true" })
   try {
     return await fn(drizzle({ client, schema: s }) as unknown as Db)
   } finally {

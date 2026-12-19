@@ -6,15 +6,12 @@ import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { daysBetween, formatDate, type ISODate } from "@/lib/dates"
+import { daysBetween, formatDate, formatDateTime as formatIstDateTime, type ISODate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 
+// en-IN in IST (Asia/Kolkata), like every other timestamp; an unset/UTC org zone must not show US/UTC times.
 function formatDateTime(v: Date | string, timeZone: string) {
-  const d = typeof v === "string" ? new Date(v) : v
-  if (Number.isNaN(d.getTime())) return "—"
-  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(d)
-  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(d)
-  return `${date}, ${time}`
+  return formatIstDateTime(v, !timeZone || timeZone === "UTC" ? "Asia/Kolkata" : timeZone)
 }
 
 /** The latest successful import per data type (what the reports on this page are built from). */

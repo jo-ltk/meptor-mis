@@ -241,6 +241,70 @@ async function Content({ searchParams }: Props) {
         notes: extra.incomeNotes?.[i.id] ?? null,
       }
     })
+  // BD paid payments are a separate ledger from recruitment income, so they never entered the KPI above
+  // and staff read "Collected" as all money in. Show them here, per currency, with the combined total.
+  type BdPaid = { currency: string; paidMinor: number; payments: number }
+  const bdPaid: BdPaid[] = can(user.role, "bd:view")
+    ? await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+        const query = (archivedFilter: boolean) =>
+          getDb().execute(sql`
+            SELECT currency,
+                   coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor END), 0)::bigint AS "paidMinor",
+                   count(*) FILTER (WHERE reverses_payment_id IS NULL)::int AS payments
+            FROM bd_payments
+            WHERE payment_date BETWEEN ${ctx.range.from} AND ${ctx.range.to}
+            ${archivedFilter ? sql`AND archived_at IS NULL` : sql``}
+            GROUP BY currency ORDER BY currency`)
+        // archived_at arrives with migration 0056; before it nothing can be archived, so retry unfiltered.
+        const res = await query(true).catch(() => query(false)).catch(() => [])
+        const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+          currency: string
+          paidMinor: string | number
+          payments: number
+        }[]
+        return rows
+          .map((r) => ({ currency: r.currency, paidMinor: Number(r.paidMinor), payments: Number(r.payments) }))
+          .filter((r) => r.paidMinor !== 0 || r.payments > 0)
+      }).catch(() => [])
+    : []
+  const bdPaidCard = bdPaid.length ? (
+    <Card>
+      <CardHeader>
+        <CardTitle>Business Development payments received</CardTitle>
+        <CardDescription>
+          Paid BD invoice payments by payment date in this period. These are not in the collected-income KPI above
+          (recruitment/HR ledger only) — the combined collected total per currency is shown on the right.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Currency</TableHead>
+              <TableHead className="text-right">BD paid</TableHead>
+              <TableHead className="text-right">Payments</TableHead>
+              <TableHead className="text-right">Combined collected (income + BD)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {bdPaid.map((b) => {
+              const incomeCollected = sum.byCurrency.find((c) => c.currency === b.currency)?.collected ?? 0
+              return (
+                <TableRow key={b.currency}>
+                  <TableCell className="font-medium">{b.currency}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatMoney(b.paidMinor / 100, b.currency)}</TableCell>
+                  <TableCell className="text-right">{b.payments.toLocaleString("en-IN")}</TableCell>
+                  <TableCell className="text-right font-semibold">
+                    {formatMoney(incomeCollected + b.paidMinor / 100, b.currency)}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  ) : null
   const hasData = m.income.length > 0 || targetRows.length > 0
 
   const periodName = formatRangeShort(ctx.range)
@@ -272,6 +336,7 @@ async function Content({ searchParams }: Props) {
       />
       {!hasData ? (
         <>
+          {bdPaidCard}
           <NoDataEmpty canImport={ctx.canImport} what="income records" />
           {ctx.canImport && (
             <IncomeTable
@@ -324,9 +389,9 @@ async function Content({ searchParams }: Props) {
           {sum.byCurrency.map((c) => (
             <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
               <KpiCard
-                label={`Collected income (${c.currency})`}
+                label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
                 icon={WalletIcon}
-                meta="By payment date"
+                meta="By payment date · excludes BD payments (below)"
                 value={formatMoney(c.collected, c.currency)}
                 comparison={
                   c.target ? (
@@ -390,6 +455,7 @@ async function Content({ searchParams }: Props) {
               </Card>
             </section>
           ))}
+          {bdPaidCard}
           <IncomeCharts monthly={sum.monthly} weekly={sum.weekly} currencies={sum.currencies} base={ctx.settings.baseCurrency} />
           <Card>
             <CardHeader>

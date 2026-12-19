@@ -18,7 +18,23 @@ UI direction: @ui-sdk / src/components/sdk is kept; shadcn is being phased out g
 
 To restore one: move it back to its original path and import it.
 
-Also moved (zero imports anywhere):
+### Status 2026-12-20 (re-checked against main)
+
+Archive copies of the 8 files above live in
+`docs/archive/dead-code/src/components/ui/`; on 2026-12-20 the stale
+`alert-dialog.tsx` and `combobox.tsx` copies were refreshed so all 8 are
+byte-identical to the originals in `src/components/ui/`.
+The originals are still in `src/components/ui/` because the snapshot push
+cannot delete files — **Joel: delete those 8 originals** when convenient.
+Re-verified 2026-12-20: still zero imports in src/tests/e2e/scripts, so
+deleting them changes nothing at runtime. Note `combobox.tsx` is the only
+file importing the whole `@base-ui/react` barrel; it is unreferenced, so it
+is not bundled today, but deleting it removes that footgun.
+
+Also listed (zero imports anywhere, copies not yet archived):
 - src/components/lead-form-fields.tsx
-- src/components/pending-submit.tsx
 - src/components/site-ui/ArrowButton.tsx
+
+Correction: `src/components/pending-submit.tsx` is **live** again
+(`usePendingStall` is imported by
+`src/components/business-development/form-controls.tsx`) — do not delete it.

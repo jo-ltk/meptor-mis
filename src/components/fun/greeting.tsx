@@ -1,8 +1,9 @@
 import { hourInTimeZone } from "@/lib/dates"
 
-/** "Good morning" / "Good afternoon" / "Good evening" in the organisation's time zone (IST by default, never server UTC). */
+/** "Good morning" / "Good afternoon" / "Good evening" in IST (en-IN / Asia/Kolkata). An unset or UTC zone
+ *  means the org never chose one, so IST wins over server UTC; a real chosen zone is honoured. */
 export function greeting(timeZone: string, now: Date) {
-  const hour = hourInTimeZone(timeZone, now)
+  const hour = hourInTimeZone(!timeZone || timeZone === "UTC" ? "Asia/Kolkata" : timeZone, now)
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 }
 

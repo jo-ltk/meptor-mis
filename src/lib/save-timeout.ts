@@ -16,6 +16,37 @@ export class SaveTimeoutError extends Error {
   }
 }
 
+/** True when the form carries a server dedupe key, so re-sending the same save cannot create a second record. */
+export function hasIdempotentSaveKey(data: { get(name: string): unknown }): boolean {
+  return Boolean(data.get("submissionKey") || data.get("idempotencyKey"))
+}
+
+/**
+ * Save with timeout, but verify before reporting failure: a slow save often DID land (the response was just
+ * late), and telling staff it failed made them re-enter records that already existed. When the first attempt
+ * times out and the save is idempotent, `retry` re-sends it once — the server returns the already-saved
+ * record (submission-retry / payment idempotency key) instead of duplicating, so a verified success shows
+ * no error at all. Only a retry that also times out (or no retry) surfaces the timeout message.
+ */
+export async function withVerifiedSaveTimeout<T>(
+  start: () => Promise<T>,
+  retry: (() => Promise<T>) | null,
+  ms: number = SAVE_TIMEOUT_MS,
+): Promise<T> {
+  try {
+    return await withSaveTimeout(start(), ms)
+  } catch (e) {
+    if (!(e instanceof SaveTimeoutError) || !retry) throw e
+    try {
+      return await withSaveTimeout(retry(), ms)
+    } catch (retryError) {
+      // A redirect / validation result from the retry is the verified status; a second timeout is not.
+      if (retryError instanceof SaveTimeoutError) throw e
+      throw retryError
+    }
+  }
+}
+
 /** Resolves or rejects like `work`, or rejects with SaveTimeoutError once `ms` pass first. The timer is always cleared. */
 export async function withSaveTimeout<T>(work: Promise<T>, ms: number = SAVE_TIMEOUT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
