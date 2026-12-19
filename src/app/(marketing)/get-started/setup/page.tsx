@@ -3,7 +3,7 @@ import { signUpPath } from "@/config/site"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { DemoSetupFlow } from "@/components/auth/DemoSetupFlow"
-import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { ensureOrganisationSeeded, ensureUserOrganisation, resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { readModules } from "@/lib/modules/service"
 import { readBranding } from "@/lib/branding/service"
 import { onboardingStateFor } from "@/lib/onboarding/access"
@@ -32,8 +32,12 @@ export default function DemoSetupPage() {
 async function Content() {
   const user = await getCurrentUser()
   if (!user) redirect(signUpPath)
-  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  const active =
+    (await resolveActiveOrganisation(user.id, user.activeOrganisationId)) ??
+    (await ensureUserOrganisation(user).catch(() => null))
   if (!active) return <DemoSetupFlow data={null} />
+  if (active.role === "owner" || active.role === "admin")
+    await ensureOrganisationSeeded(user.id, active.organisationId).catch(() => {})
   const state = await onboardingStateFor(user)
   // A finished setup shows its "ready" screen (finishing re-renders this page, so a redirect here skipped that screen).
   const done = state.status === "completed"

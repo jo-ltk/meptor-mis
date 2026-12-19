@@ -17,7 +17,7 @@ import { QueryScope } from "@/lib/query/scope"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
-import { listUserOrganisationsForRender, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { ensureUserOrganisation, listUserOrganisationsForRender, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -53,6 +53,10 @@ async function TwoFactorEnrolmentGate() {
 async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
+  // Repair half-failed signups (no organisation / unseeded org) instead of permission failures.
+  await ensureUserOrganisation(user).catch((e) =>
+    console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"),
+  )
   const [active, enabledModules, disabledParts] = await Promise.all([
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
     enabledModulesFor(user),

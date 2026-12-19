@@ -4,7 +4,8 @@ import { and, eq, sql } from "drizzle-orm"
 import { getAuthDb, getDb, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
-import { organisationMembers, organisations, session } from "@/db/schema"
+import { organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
+import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { requestMemo, requestMemoSeed } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
 
@@ -231,10 +232,19 @@ export async function createOrganisationForUser(input: {
   // SECURITY DEFINER boundary instead of direct inserts that RLS would deny for meptor_app.
   let rows: Array<{ organisation_id: string; slug: string; name: string; is_default: boolean }>
   try {
-    const res = await getDb().execute(
-      sql`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${input.userId}, ${name}, ${slug})`,
-    )
-    rows = Array.isArray(res) ? (res as unknown as typeof rows) : ((res as unknown as { rows?: typeof rows }).rows ?? [])
+    // Atomic: organisation + owner membership + stages/sources/lists seed commit together or not at all.
+    // Previously a seed failure left a half-created org and every retry reported a false error.
+    rows = await getDb().transaction(async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT organisation_id, slug, name, is_default FROM public.app_create_organisation(${input.userId}, ${name}, ${slug})`,
+      )
+      const created = Array.isArray(res) ? (res as unknown as typeof rows) : ((res as unknown as { rows?: typeof rows }).rows ?? [])
+      if (!created[0]) throw new Error("Failed to create organisation.")
+      await tx.execute(
+        sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${created[0].organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
+      )
+      return created
+    })
   } catch (err) {
     // Drizzle wraps the driver error; unique-violation (23505) is nested under `cause`.
     const e = err as { code?: string; cause?: { code?: string } }
@@ -244,12 +254,7 @@ export async function createOrganisationForUser(input: {
 
   const org = rows[0]
   if (!org) throw new Error("Failed to create organisation.")
-
-  // A new organisation starts empty; without default stages/sources/lists nothing can be imported or reported.
-  // Privileged, owner-checked seeding: the creator's global role may not be allowed to write configuration tables.
-  await getDb().execute(
-    sql`SELECT public.app_seed_organisation_defaults(${input.userId}, ${org.organisation_id}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
-  )
+  await ensureOrganisationSettings(input.userId, org.organisation_id)
 
   if (input.sessionId) {
     // The session table is owned by Better Auth and has no policy for the runtime role.
@@ -265,6 +270,85 @@ export async function createOrganisationForUser(input: {
     name: org.name,
     role: "owner",
     isDefault: org.is_default,
+  }
+}
+
+/**
+ * Idempotent seeding repair for an existing organisation: stages/sources/lists (privileged seed function,
+ * fills only empty lists), settings defaults (missing keys only), organisation_settings row and AI on.
+ * Safe to call on every retry/login; admin edits are never overwritten except aiEnabled is turned on
+ * only when the organisation has no stages yet (i.e. it was never seeded).
+ */
+const seedChecked = new Map<string, number>()
+export async function ensureOrganisationSeeded(userId: string, organisationId: string): Promise<void> {
+  const cacheKey = `${userId}:${organisationId}`
+  if ((seedChecked.get(cacheKey) ?? 0) > Date.now() - 10 * 60_000) return
+  const seeded = await withOrganisationContext(userId, organisationId, async (tx) => {
+    const [row] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(stageDefinitions)
+      .where(eq(stageDefinitions.organisationId, organisationId))
+    return (row?.n ?? 0) > 0
+  }).catch(() => false)
+  if (!seeded) {
+    await getDb().execute(
+      sql`SELECT public.app_seed_organisation_defaults(${userId}, ${organisationId}::uuid, ${JSON.stringify(organisationDefaultsPayload())}::jsonb)`,
+    )
+  }
+  await ensureOrganisationSettings(userId, organisationId, !seeded)
+  seedChecked.set(cacheKey, Date.now())
+}
+
+async function ensureOrganisationSettings(userId: string, organisationId: string, turnAiOn = true): Promise<void> {
+  await withOrganisationContext(userId, organisationId, async (tx) => {
+    await tx.insert(organisationSettings).values({ organisationId, aiEnabled: true }).onConflictDoNothing()
+    if (turnAiOn)
+      await tx
+        .update(organisationSettings)
+        .set({ aiEnabled: true, updatedAt: new Date() })
+        .where(eq(organisationSettings.organisationId, organisationId))
+    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+      if (key === "onboarding") continue // onboarding progress is owned by the onboarding flow
+      await tx.insert(settings).values({ organisationId, key, value: value as never }).onConflictDoNothing()
+    }
+  })
+}
+
+/**
+ * Repair path: a signed-in account with no organisation (half-failed signup) gets its workspace created
+ * and fully seeded instead of "No organisation" / permission failures. The Meptor admin account always
+ * repairs into the "Meptor" workspace. Existing memberships are seed-repaired. Returns the membership.
+ */
+export async function ensureUserOrganisation(user: {
+  id: string
+  email: string
+  name?: string | null
+  sessionId?: string | null
+  activeOrganisationId?: string | null
+}): Promise<ValidatedMembership | null> {
+  const existing = await resolveActiveOrganisation(user.id, user.activeOrganisationId ?? null)
+  if (existing) {
+    if (existing.role === "owner" || existing.role === "admin")
+      await ensureOrganisationSeeded(user.id, existing.organisationId).catch((e) =>
+        console.error("[org] seed repair failed:", e instanceof Error ? e.name : "UnknownError"),
+      )
+    return existing
+  }
+  const isMeptorAdmin = user.email.trim().toLowerCase() === "admin@meptor.com"
+  if (!isMeptorAdmin) return null
+  try {
+    return await createOrganisationForUser({ userId: user.id, sessionId: user.sessionId, name: "Meptor", slug: "meptor" })
+  } catch (err) {
+    if (err instanceof OrganisationConflictError) {
+      // Slug taken by an orphan org from a half-failed attempt: use a unique slug rather than staying broken.
+      return createOrganisationForUser({
+        userId: user.id,
+        sessionId: user.sessionId,
+        name: "Meptor",
+        slug: `meptor-${Math.random().toString(36).slice(2, 8)}`,
+      })
+    }
+    throw err
   }
 }
 

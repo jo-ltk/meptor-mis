@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache"
 import { audit } from "@/lib/audit"
 import {
   createOrganisationForUser,
+  ensureOrganisationSeeded,
   listUserOrganisations,
   OrganisationConflictError,
   resolveActiveOrganisation,
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
     if (demo) {
       const existing = await demoWorkspaceOf(user.id)
       if (existing) {
+        await ensureOrganisationSeeded(user.id, existing.organisationId)
         await ensureDemoLicence(user.id, existing.organisationId, existing.name)
         await withOrganisationContext(user.id, existing.organisationId, (tx) =>
           startOnboarding(tx, { organisationId: existing.organisationId, userId: user.id }),
