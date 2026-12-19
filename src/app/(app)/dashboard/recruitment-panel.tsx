@@ -285,9 +285,28 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
     refetchOnWindowFocus: false,
   })
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
-  if (query.isPending) return <p className="text-muted-foreground">Loading vacancies…</p>
+  // The link to this employer's vacancies stays available while the summary loads or if it cannot be loaded.
+  const vacanciesLink = (
+    <Button
+      nativeButton={false}
+      size="sm"
+      variant="outline"
+      render={<Link href={`/dashboard/vacancies?employer=${encodeURIComponent(employerId)}`} />}
+    >
+      {canEdit ? "Add / edit vacancies" : "Open vacancies"}
+    </Button>
+  )
+  if (query.isPending || !query.data)
+    return (
+      <section aria-label="Vacancies" className="space-y-2">
+        <h3 className="text-label font-semibold">Vacancies</h3>
+        <p className="text-muted-foreground" role="status">
+          {query.isPending ? "Loading vacancies…" : "This employer's vacancies could not be loaded here."}
+        </p>
+        {vacanciesLink}
+      </section>
+    )
   const data = query.data
-  if (!data) return null
   return (
     <div className="space-y-5">
       <section aria-label="Vacancies" className="space-y-2">
@@ -319,9 +338,7 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
         ) : (
           <p className="text-muted-foreground">No vacancies recorded for this employer yet.</p>
         )}
-        <Button nativeButton={false} size="sm" variant="outline" render={<Link href={`/dashboard/vacancies?employer=${employerId}`} />}>
-          {canEdit ? "Add / edit vacancies" : "Open vacancies"}
-        </Button>
+        {vacanciesLink}
       </section>
       <section aria-label="CVs received" className="space-y-2">
         <h3 className="text-label font-semibold">CVs received</h3>

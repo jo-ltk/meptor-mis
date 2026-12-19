@@ -14,6 +14,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
+import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import { BusinessRuleError, computeQuoteTotals, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate } from "./rules"
 import {
   isoToday,
@@ -72,8 +73,9 @@ async function _createQuotation(input: {
   amount?: string
   items?: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[]
   currency: string
-}) {
+} & SubmissionInput) {
   const me = await manage()
+  const submission = submissionInfo(input)
   input = quoteInput.parse(input)
   if (input.validUntil && input.validUntil < input.quoteDate)
     throw new BusinessRuleError("Valid-until date cannot be before the quotation date.")
@@ -108,6 +110,34 @@ async function _createQuotation(input: {
       throw new BusinessRuleError("This enquiry cannot receive a quotation.")
     await assertActive("enquiry", enquiry.id)
     await assertActive("company", enquiry.companyId)
+    const serviceTypeId = input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
+      description = clean(input.description),
+      validUntil = input.validUntil || null
+    if (submission.retry) {
+      // Same form pressed Save again (usually after the save timeout): return the quotation the first attempt saved
+      // instead of numbering a second one. The enquiry row lock above makes an overlapping retry wait for that save.
+      const [saved] = await tx
+        .select(quotationCols)
+        .from(s.bdQuotations)
+        .where(
+          and(
+            eq(s.bdQuotations.enquiryId, enquiry.id),
+            eq(s.bdQuotations.quoteDate, input.quoteDate),
+            same(s.bdQuotations.validUntil, validUntil),
+            same(s.bdQuotations.serviceTypeId, serviceTypeId),
+            same(s.bdQuotations.description, description),
+            eq(s.bdQuotations.amountMinor, amountMinor),
+            eq(s.bdQuotations.subtotalMinor, totals.subtotalMinor),
+            eq(s.bdQuotations.discountMinor, totals.discountMinor),
+            eq(s.bdQuotations.taxMinor, totals.taxMinor),
+            eq(s.bdQuotations.currency, currency),
+            createdRecentlyBy(s.bdQuotations, me.id),
+          ),
+        )
+        .orderBy(desc(s.bdQuotations.createdAt))
+        .limit(1)
+      if (saved) return saved
+    }
     const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
     const quote = await insertBdRow(tx, s.bdQuotations, quotationCols, {
@@ -115,10 +145,10 @@ async function _createQuotation(input: {
       quoteNumber,
       companyId: enquiry.companyId,
       enquiryId: enquiry.id,
-      serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
+      serviceTypeId,
       quoteDate: input.quoteDate,
-      validUntil: input.validUntil || null,
-      description: clean(input.description),
+      validUntil,
+      description,
       amountMinor,
       subtotalMinor: totals.subtotalMinor,
       discountMinor: totals.discountMinor,
@@ -161,6 +191,7 @@ async function _createQuotation(input: {
       taxMinor: totals.taxMinor,
       items: totals.lines.length,
       currency,
+      ...(submission.key ? { submissionKey: submission.key } : {}),
     })
     return quote
   })

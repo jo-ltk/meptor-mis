@@ -46,3 +46,30 @@ describe("AUTH_DATABASE_URL fail-closed", () => {
     expect(() => assertAuthDatabaseUrl({ NODE_ENV: "production", DATABASE_URL: PG, NEXT_PHASE: "phase-production-build" })).not.toThrow()
   })
 })
+
+describe("runtime DB role check: transient connection errors", () => {
+  it("classifies pooler saturation and socket failures as transient, role findings as not", async () => {
+    const { isTransientConnectionError } = await import("@/db/runtime-role")
+    const pooler = Object.assign(new Error("Failed query"), {
+      cause: Object.assign(new Error("(EMAXCONNSESSION) max clients reached in session mode"), { code: "XX000" }),
+    })
+    expect(isTransientConnectionError(pooler)).toBe(true)
+    expect(isTransientConnectionError(Object.assign(new Error("x"), { code: "ECONNRESET" }))).toBe(true)
+    expect(isTransientConnectionError(new Error("Refusing to start: it has BYPASSRLS"))).toBe(false)
+    expect(isTransientConnectionError(Object.assign(new Error("permission denied"), { code: "42501" }))).toBe(false)
+  })
+
+  it("retries transient failures, then succeeds; gives up after the last delay", async () => {
+    const { withTransientRetry } = await import("@/db/runtime-role")
+    const transient = Object.assign(new Error("too many clients already"), { code: "53300" })
+    let calls = 0
+    await expect(withTransientRetry(async () => (++calls < 3 ? Promise.reject(transient) : "ok"), [0, 0, 0])).resolves.toBe("ok")
+    expect(calls).toBe(3)
+    calls = 0
+    await expect(withTransientRetry(async () => { calls++; throw transient }, [0, 0])).rejects.toBe(transient)
+    expect(calls).toBe(3)
+    calls = 0
+    await expect(withTransientRetry(async () => { calls++; throw new Error("role") }, [0, 0])).rejects.toThrow("role")
+    expect(calls).toBe(1)
+  })
+})

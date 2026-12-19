@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { PortalContainerContext } from "@/components/ui/portal-container"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatMonth } from "@/lib/dates"
@@ -207,6 +208,8 @@ export function IncomeTable({
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const [record, setRecord] = useState<IncomeRow | null>(null)
   const [creating, setCreating] = useState(false)
+  // The open dialog element: Base UI popups (select, popover, menu) opened inside it render inside it, above its top layer.
+  const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
   const columns: ColumnDef<IncomeRow, unknown>[] = [
     ...incomeColumns,
     ...(canManage
@@ -304,7 +307,10 @@ export function IncomeTable({
         // dialog a pick in those popups counted as a press outside the dialog, so a changed status could be lost.
         <SdkDialog open={creating || !!record} onOpenChange={(open) => !open && close()}>
           <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-          <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[calc(100dvh-1rem)] w-[min(640px,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none sm:max-h-[min(820px,calc(100dvh-2rem))]">
+          <SdkDialogContent
+            ref={setDialogEl}
+            className="fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[calc(100dvh-1rem)] w-[min(640px,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none sm:max-h-[min(820px,calc(100dvh-2rem))]"
+          >
             <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
               <div className="min-w-0 flex-1">
                 <SdkDialogTitle className="truncate text-section-title">
@@ -321,77 +327,79 @@ export function IncomeTable({
                 <XIcon aria-hidden className="size-4" />
               </SdkDialogClose>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
-              <ValidatedForm
-                key={record?.id ?? "new"}
-                action={submit}
-                errorTitle="Income record not saved"
-                className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
-              >
-                <TextField
-                  name="externalId"
-                  label="Record ID"
-                  required
-                  maxLength={180}
-                  defaultValue={record?.externalId ?? ""}
-                  className="sm:col-span-2"
-                />
-                <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? ""} />
-                <SelectField
-                  name="incomeType"
-                  label="Type"
-                  options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
-                  defaultValue={record?.type ?? typeOptions[0]}
-                />
-                <SelectField
-                  name="status"
-                  label="Status"
-                  options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-                  defaultValue={record?.status ?? "proposed"}
-                />
-                <TextField
-                  name="amount"
-                  label="Total amount"
-                  inputMode="decimal"
-                  allow={MONEY_TYPING}
-                  validate={(v) =>
-                    moneyNumber(v) > 1e12
-                      ? "That amount is too large. Check for an extra digit."
-                      : moneyNumber(v) > 0
-                        ? null
-                        : "Enter an amount above 0."
-                  }
-                  required
-                  defaultValue={String(record?.amount ?? "")}
-                />
-                <SelectField
-                  name="currency"
-                  label="Currency"
-                  options={currencies.map((value) => ({ value, label: value }))}
-                  defaultValue={record?.currency ?? currencies[0]}
-                />
-                <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
-                <TextField
-                  name="relatedExternalId"
-                  label="Related candidate/employer ID"
-                  maxLength={180}
-                  defaultValue={record?.related ?? ""}
-                  className="sm:col-span-2"
-                />
-                <SelectField
-                  name="consultantId"
-                  label="Consultant (HR service income only)"
-                  options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
-                  defaultValue={record?.consultantId ?? ""}
-                  className="sm:col-span-2"
-                />
-                <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={record?.notes ?? ""} className="sm:col-span-2" />
-                <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
-                  <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
-                  <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
-                </div>
-              </ValidatedForm>
-            </div>
+            <PortalContainerContext.Provider value={dialogEl}>
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+                <ValidatedForm
+                  key={record?.id ?? "new"}
+                  action={submit}
+                  errorTitle="Income record not saved"
+                  className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
+                >
+                  <TextField
+                    name="externalId"
+                    label="Record ID"
+                    required
+                    maxLength={180}
+                    defaultValue={record?.externalId ?? ""}
+                    className="sm:col-span-2"
+                  />
+                  <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? ""} />
+                  <SelectField
+                    name="incomeType"
+                    label="Type"
+                    options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
+                    defaultValue={record?.type ?? typeOptions[0]}
+                  />
+                  <SelectField
+                    name="status"
+                    label="Status"
+                    options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+                    defaultValue={record?.status ?? "proposed"}
+                  />
+                  <TextField
+                    name="amount"
+                    label="Total amount"
+                    inputMode="decimal"
+                    allow={MONEY_TYPING}
+                    validate={(v) =>
+                      moneyNumber(v) > 1e12
+                        ? "That amount is too large. Check for an extra digit."
+                        : moneyNumber(v) > 0
+                          ? null
+                          : "Enter an amount above 0."
+                    }
+                    required
+                    defaultValue={String(record?.amount ?? "")}
+                  />
+                  <SelectField
+                    name="currency"
+                    label="Currency"
+                    options={currencies.map((value) => ({ value, label: value }))}
+                    defaultValue={record?.currency ?? currencies[0]}
+                  />
+                  <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
+                  <TextField
+                    name="relatedExternalId"
+                    label="Related candidate/employer ID"
+                    maxLength={180}
+                    defaultValue={record?.related ?? ""}
+                    className="sm:col-span-2"
+                  />
+                  <SelectField
+                    name="consultantId"
+                    label="Consultant (HR service income only)"
+                    options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
+                    defaultValue={record?.consultantId ?? ""}
+                    className="sm:col-span-2"
+                  />
+                  <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={record?.notes ?? ""} className="sm:col-span-2" />
+                  <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
+                    <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
+                    <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
+                  </div>
+                </ValidatedForm>
+              </div>
+            </PortalContainerContext.Provider>
           </SdkDialogContent>
         </SdkDialog>
       )}

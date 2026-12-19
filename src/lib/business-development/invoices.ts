@@ -18,6 +18,7 @@ import {
   splitCursorPage,
 } from "@/lib/pagination"
 import { BusinessRuleError, parseMinorAmount, validateInvoiceTotal } from "./rules"
+import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import {
   isoToday,
   isoDate,
@@ -63,8 +64,9 @@ async function _createInvoice(input: {
   invoiceDate: string
   dueDate?: string
   amount?: string
-}) {
+} & SubmissionInput) {
   const me = await finance()
+  const submission = submissionInfo(input)
   input = invoiceInput.parse(input)
   const db = getUserDb()
   return db.transaction(async (tx) => {
@@ -72,6 +74,27 @@ async function _createInvoice(input: {
     if (!order || ["Cancelled", "Not Started"].includes(order.status)) throw new BusinessRuleError("Invoice requires started work.")
     await assertActive("workOrder", order.id)
     await assertActive("company", order.companyId)
+    if (submission.retry) {
+      // Same form pressed Save again (usually after the save timeout): return the invoice the first attempt saved. The
+      // work-order row lock above makes an overlapping retry wait for that save. Checked before the remaining-amount
+      // rule, which would otherwise refuse the retry of a "blank amount = everything still due" invoice.
+      const [saved] = await tx
+        .select(invoiceCols)
+        .from(s.bdInvoices)
+        .where(
+          and(
+            eq(s.bdInvoices.workOrderId, order.id),
+            eq(s.bdInvoices.invoiceNumber, input.invoiceNumber.trim().slice(0, 80)),
+            eq(s.bdInvoices.invoiceDate, input.invoiceDate),
+            same(s.bdInvoices.dueDate, input.dueDate || null),
+            input.amount ? eq(s.bdInvoices.amountMinor, parseMinorAmount(input.amount)) : undefined,
+            createdRecentlyBy(s.bdInvoices, me.id),
+          ),
+        )
+        .orderBy(desc(s.bdInvoices.createdAt))
+        .limit(1)
+      if (saved) return saved
+    }
     const existingInvoices = await tx
       .select({ amountMinor: s.bdInvoices.amountMinor })
       .from(s.bdInvoices)
@@ -101,6 +124,7 @@ async function _createInvoice(input: {
       amountMinor,
       currency: order.currency,
       status: "Issued",
+      ...(submission.key ? { submissionKey: submission.key } : {}),
     })
     return invoice
   })

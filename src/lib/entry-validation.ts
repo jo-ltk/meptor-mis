@@ -186,6 +186,8 @@ export const paymentSchema = z.object({
   paymentDate: z.string().trim().refine(isISODate, "Choose the payment date."),
   amount: moneyAmount("Enter the amount received."),
   reference: z.string().trim().refine(noNul, NUL_MESSAGE).max(180, "Keep it under 180 characters.").optional().nullable(),
+  /** Random per-dialog key: a retried save (after a slow first attempt) returns the payment already recorded. */
+  submissionKey: z.uuid().optional(),
 })
 
 /** Postgres SQLSTATE of an error (Drizzle nests the driver error under `cause`), or undefined. */

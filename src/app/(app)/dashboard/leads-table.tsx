@@ -27,6 +27,7 @@ import {
 } from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
+import { isContactSearch } from "@/lib/contact-search"
 import {
   DateField,
   FormSection,
@@ -110,11 +111,16 @@ export function LeadsTable({
   const [rowOverrides, setRowOverrides] = useState<Record<string, Partial<LeadRow>>>({})
   // Typed but not yet answered by the server: narrow the rows on screen by the same text fields at once.
   const typed = (useLeadSearchTyped() ?? search).trim().toLowerCase()
-  const pendingSearch = typed !== search ? typed : ""
+  const searching = typed !== search
+  const pendingSearch = searching ? typed : ""
+  // Rows on screen cannot be narrowed honestly when the new query is an exact phone / e-mail (the list does not carry
+  // contact details) or when the search was cleared (they belong to the old query): show "Searching…" instead of
+  // stale rows until the server answers.
+  const hideStale = searching && (!typed || isContactSearch(typed))
   const visibleData = useMemo(
     () =>
       data
-        .filter((r) => !hiddenIds.has(r.id))
+        .filter((r) => !hideStale && !hiddenIds.has(r.id))
         .filter(
           (r) =>
             !pendingSearch ||
@@ -125,7 +131,7 @@ export function LeadsTable({
             ),
         )
         .map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
-    [data, hiddenIds, rowOverrides, pendingSearch],
+    [data, hiddenIds, rowOverrides, pendingSearch, hideStale],
   )
   // Fresh server rows supersede the optimistic hide/override: without this, a record archived here
   // stayed hidden for the whole session even after an admin restored it and the page refreshed.
@@ -301,7 +307,7 @@ export function LeadsTable({
         searchPlaceholder={null}
         pageSize={pageSize}
         showCount={false}
-        emptyMessage={pendingSearch ? "Searching all records…" : search ? "No records match this search." : "No records."}
+        emptyMessage={searching ? "Searching all records…" : search ? "No records match this search." : "No records."}
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
         facets={[
@@ -312,7 +318,7 @@ export function LeadsTable({
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
     ),
-    [columns, visibleData, pageSize, pendingSearch, search],
+    [columns, visibleData, pageSize, searching, search],
   )
 
   return (

@@ -32,7 +32,8 @@ import { LeadSearchBox, LeadSearchScope } from "./lead-search"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import * as s from "@/db/schema"
-import { emailKey, emailKeySql, phoneKey, phoneKeySql } from "@/lib/contact-keys"
+import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
+import { contactSearchKeys } from "@/lib/contact-search"
 import { withActiveOrganisationContextForRender } from "@/lib/organisation-context"
 import { requireCurrentOrgId } from "@/db/rls"
 
@@ -48,8 +49,7 @@ async function contactMatches(
   type: LeadType,
   search: string,
 ): Promise<Set<string>> {
-  const email = search.includes("@") ? emailKey(search) : null
-  const phone = !email && /^\+?[0-9\s().\-/]+$/.test(search) ? phoneKey(search) : null
+  const { email, phone } = contactSearchKeys(search)
   if (!email && !phone) return new Set()
   const rows = await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
     tx

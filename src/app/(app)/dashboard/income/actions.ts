@@ -296,6 +296,19 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
       .where(and(eq(s.incomeEntries.id, p.incomeEntryId), eq(s.incomeEntries.organisationId, organisationId)))
       .for("update")
     if (!entry) throw new BusinessRuleError("Income record not found.")
+    // Retry of a save that already went through (slow first attempt, Save pressed again): the entry row lock above
+    // serialises both attempts, so the second one sees the first payment and records nothing new.
+    const dedupeKey = `manual|${p.submissionKey ?? crypto.randomUUID()}`
+    if (p.submissionKey) {
+      const [already] = await tx
+        .select({ id: s.incomePayments.id })
+        .from(s.incomePayments)
+        .where(and(eq(s.incomePayments.incomeEntryId, entry.id), eq(s.incomePayments.dedupeKey, dedupeKey)))
+      if (already) {
+        timer.done("retry")
+        return true
+      }
+    }
     if (p.paymentDate < entry.incomeDate)
       throw new EntryFieldError(`The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`, {
         paymentDate: `The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`,
@@ -322,8 +335,8 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
       amount: p.amount,
       currency: entry.currency,
       reference,
-      // Manual entries get their own key: two real payments of the same amount on one day are both kept.
-      dedupeKey: `manual|${crypto.randomUUID()}`,
+      // Manual entries get their own key per dialog: two real payments of the same amount on one day are both kept.
+      dedupeKey,
     })
     await tx.update(s.incomeEntries).set({ status, updatedAt: new Date() }).where(eq(s.incomeEntries.id, entry.id))
     await audit(

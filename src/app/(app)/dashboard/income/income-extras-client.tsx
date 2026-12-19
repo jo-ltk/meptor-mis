@@ -36,11 +36,15 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [entryId, setEntryId] = useState("")
+  // Same key for every Save press in this dialog, new one after a payment is recorded (see recordIncomePayment).
+  const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID())
   const picked = entries.find((e) => e.id === entryId)
   const due = picked ? Math.max(Math.round((picked.amount - picked.paid) * 100) / 100, 0) : null
   async function submit(form: FormData) {
+    if (busy) return
     setBusy(true)
     const res = await recordIncomePayment({
+      submissionKey,
       incomeEntryId: entryId,
       paymentDate: String(form.get("paymentDate") ?? ""),
       amount: Number(form.get("amount")),
@@ -52,6 +56,7 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
       setOpen(false)
       router.refresh()
       setEntryId("")
+      setSubmissionKey(crypto.randomUUID())
     } else toast.error(res.error)
   }
   return (

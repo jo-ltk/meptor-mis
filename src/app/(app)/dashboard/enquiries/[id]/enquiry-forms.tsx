@@ -7,6 +7,7 @@ import { MailIcon, PhoneIcon } from "lucide-react"
 import { QuotationItemsEditor } from "@/components/business-development/quotation-items"
 import { addFollowUpAction, createQuotationAction, reopenEnquiryAction, updateEnquiryAction } from "../../business-development/actions"
 import { buttonClass } from "@/components/business-development/shared"
+import { useSubmissionKey } from "@/components/form/submission-key"
 
 type Item = { id: string | number; name: string }
 type Enquiry = {
@@ -64,8 +65,9 @@ export function CreateQuotationForm({
   currencies: string[]
   description: string
 }) {
+  const createQuotation = useSubmissionKey(createQuotationAction)
   return (
-    <ValidatedForm action={createQuotationAction} errorTitle="Quotation not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+    <ValidatedForm action={createQuotation} errorTitle="Quotation not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="enquiryId" value={enquiryId} />
       <DateField name="quoteDate" label="Quote date" required defaultValue={today} />
       <DateField name="validUntil" label="Valid until" min={today} />

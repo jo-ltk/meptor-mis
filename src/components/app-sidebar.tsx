@@ -157,8 +157,13 @@ export function SidebarNav({
 }) {
   // Same filtered list as the navbar search and the dashboard "Go to" menu (pagesForRole in src/lib/nav.ts).
   const groups = pagesForRole(role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
-  const rawPathname = usePathname()
-  const pathname = navPathFor(rawPathname, useSearchParams().get("type"))
+  const routePathname = usePathname()
+  const searchParams = useSearchParams()
+  const pathname = navPathFor(routePathname, searchParams.get("type"))
+  // Full location (path + query): some menu links differ only by query (?type=employer / ?type=hr_service),
+  // so the drawer must also close when only the query changes.
+  const search = searchParams.toString()
+  const rawPathname = search ? `${routePathname}?${search}` : routePathname
   const { isMobile, setOpenMobile } = useSidebar()
   // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the
   // drawer) in the link's onClick could swallow that first click, so navigation needed a second tap.
@@ -202,7 +207,7 @@ export function SidebarNav({
                           aria-current={item.href === activeHref ? "page" : undefined}
                           onClick={() => {
                             // Tapping the page you are already on: no navigation follows, so close now.
-                            if (isMobile && item.href === pathname) setOpenMobile(false)
+                            if (isMobile && item.href === rawPathname) setOpenMobile(false)
                           }}
                         />
                       }

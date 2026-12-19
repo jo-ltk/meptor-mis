@@ -61,7 +61,15 @@ import {
   updateLicenceTermsAction,
 } from "@/app/(app)/dashboard/admin/platform/licences/actions"
 import { LicenceError } from "@/lib/errors"
-import { accessFromRecord, assertSeatAvailable, explainAccess, hasFeature, licensedModules } from "@/lib/licence/enforcement"
+import {
+  accessFromRecord,
+  assertSeatAvailable,
+  countSeats,
+  explainAccess,
+  hasFeature,
+  licensedModules,
+  seatUsage,
+} from "@/lib/licence/enforcement"
 import { signLicenceToken, type TokenPayload } from "@/lib/licence/token"
 import {
   activateLicenceToken,
@@ -425,6 +433,45 @@ describe("entitlements and restricted access", () => {
       deniedBy: "permission",
     })
     expect(explainAccess({ licenceIncludes: true, moduleEnabled: true, permitted: true })).toEqual({ allowed: true, deniedBy: null })
+  })
+
+  it("counts seats from the organisation's own membership only: active + valid pending invitations, per organisation", async () => {
+    const extra = ["l-a-banned", "l-a-preview"]
+    await seed("l-a-banned", ORG_A, "viewer")
+    await db.update(s.user).set({ banned: true }).where(eq(s.user.id, "l-a-banned"))
+    await db
+      .insert(s.user)
+      .values({ id: "l-a-preview", name: "Preview", email: "preview-viewer@example.com", emailVerified: true, role: "viewer" })
+    await db.insert(s.organisationMembers).values({ organisationId: ORG_A, userId: "l-a-preview", role: "viewer", isDefault: true })
+    const invite = (email: string, over: Partial<typeof s.organisationInvitations.$inferInsert> = {}) => ({
+      organisationId: ORG_A,
+      email,
+      tokenHash: `t-${email}`,
+      invitedByUserId: U.aOwner,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      ...over,
+    })
+    await db
+      .insert(s.organisationInvitations)
+      .values([
+        invite("seat-pending@example.com"),
+        invite("seat-expired@example.com", { expiresAt: new Date(Date.now() - 1000) }),
+        invite("seat-accepted@example.com", { status: "accepted" }),
+      ])
+    try {
+      // Org A: owner + manager active, one deactivated (no seat), role preview excluded, one valid pending invitation.
+      expect(await countSeats(db, ORG_A)).toEqual({ active: 2, deactivated: 1, invited: 1, used: 3 })
+      // Org B is counted on its own: none of Org A's people or invitations leak in.
+      expect(await countSeats(db, ORG_B)).toEqual({ active: 1, deactivated: 0, invited: 0, used: 1 })
+      // seatUsage (setup Team step) reports the same number; no enforced limit while enforcement is off.
+      expect(await seatUsage(db, { id: U.aOwner, activeOrganisationId: ORG_A }, ORG_A)).toEqual({ used: 3, max: null })
+    } finally {
+      await db.delete(s.organisationInvitations).where(eq(s.organisationInvitations.organisationId, ORG_A))
+      for (const id of extra) {
+        await db.delete(s.organisationMembers).where(eq(s.organisationMembers.userId, id))
+        await db.delete(s.user).where(eq(s.user.id, id))
+      }
+    }
   })
 
   describe("with enforcement on", () => {

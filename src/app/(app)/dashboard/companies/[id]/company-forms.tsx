@@ -4,6 +4,7 @@ import { DateField, SelectField, SubmitButton, TextareaField, TextField, Validat
 import { BD_PHONE_TYPING, bdPhoneProblem } from "@/lib/phone"
 import { MailIcon, PhoneIcon } from "lucide-react"
 import { createEnquiryAction, updateCompanyAction } from "../../business-development/actions"
+import { useSubmissionKey } from "@/components/form/submission-key"
 
 type Item = { id: string | number; name: string }
 type Company = {
@@ -30,9 +31,10 @@ export function CompanyForms({
   employees: Item[]
   today: string
 }) {
+  const createEnquiry = useSubmissionKey(createEnquiryAction)
   return (
     <>
-      <ValidatedForm action={createEnquiryAction} errorTitle="Enquiry not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+      <ValidatedForm action={createEnquiry} errorTitle="Enquiry not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         <input type="hidden" name="companyId" value={company.id} />
         <DateField name="enquiryDate" label="Enquiry date" required defaultValue={today} />
         <TextField name="contact" label="Contact" defaultValue={company.contact ?? ""} />

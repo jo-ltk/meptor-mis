@@ -15,6 +15,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
+import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import { BusinessRuleError, ENQUIRY_STATUSES, statusAfterFollowUp, validateFollowUp, type FollowUpOutcome } from "./rules"
 import {
   isoToday,
@@ -134,8 +135,9 @@ async function _createEnquiry(input: {
   assigneeId?: string
   priority?: string
   notes?: string
-}) {
+} & SubmissionInput) {
   const me = await manage()
+  const submission = submissionInfo(input)
   input = enquiryInput.parse(input)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.enquiryDate)) throw new BusinessRuleError("Choose a valid enquiry date.")
   if (!input.description?.trim()) throw new BusinessRuleError("Enquiry description is required.")
@@ -144,6 +146,33 @@ async function _createEnquiry(input: {
     const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, input.companyId)).for("update")
     if (!company) throw new BusinessRuleError("Company not found.")
     await assertActive("company", company.id)
+    const contact = clean(input.contact, 180),
+      phone = clean(input.phone, 80),
+      email = clean(input.email, 180)?.toLowerCase() ?? null,
+      description = clean(input.description),
+      notes = clean(input.notes)
+    if (submission.retry) {
+      // Same form pressed Save again (usually after the save timeout): return what the first attempt saved. The company
+      // row lock above makes a retry that overlaps a still-running first save wait for it, then see its row.
+      const [saved] = await tx
+        .select(enquiryCols)
+        .from(s.bdEnquiries)
+        .where(
+          and(
+            eq(s.bdEnquiries.companyId, company.id),
+            eq(s.bdEnquiries.enquiryDate, input.enquiryDate),
+            same(s.bdEnquiries.contact, contact),
+            same(s.bdEnquiries.phone, phone),
+            same(s.bdEnquiries.email, email),
+            same(s.bdEnquiries.description, description),
+            same(s.bdEnquiries.notes, notes),
+            createdRecentlyBy(s.bdEnquiries, me.id),
+          ),
+        )
+        .orderBy(desc(s.bdEnquiries.createdAt))
+        .limit(1)
+      if (saved) return saved
+    }
     if (input.assigneeId) {
       const [assignee] = await tx
         .select({ id: s.user.id, banned: s.user.banned })
@@ -155,19 +184,23 @@ async function _createEnquiry(input: {
       organisationId: getCurrentOrgId()!,
       companyId: company.id,
       enquiryDate: input.enquiryDate,
-      contact: clean(input.contact, 180),
-      phone: clean(input.phone, 80),
-      email: clean(input.email, 180)?.toLowerCase() ?? null,
+      contact,
+      phone,
+      email,
       leadSourceId: input.leadSourceId ? Number(input.leadSourceId) : null,
       serviceTypeId: input.serviceTypeId ? Number(input.serviceTypeId) : null,
-      description: clean(input.description),
+      description,
       assigneeId: clean(input.assigneeId, 64),
       priority: ["low", "normal", "high"].includes(input.priority ?? "") ? input.priority! : "normal",
       status: "New",
-      notes: clean(input.notes),
+      notes,
       createdBy: me.id,
     })
-    await audit(tx, me, "enquiry.create", "bd_enquiry", row.id, { companyId: company.id, status: "New" })
+    await audit(tx, me, "enquiry.create", "bd_enquiry", row.id, {
+      companyId: company.id,
+      status: "New",
+      ...(submission.key ? { submissionKey: submission.key } : {}),
+    })
     return row
   })
 }

@@ -49,10 +49,15 @@ export function chatMessages(history: ChatMessage[], question: string, guide: { 
   ]
 }
 
+/** Upper bound on the database facts sent to the model in one answer step. */
+export const MAX_FACTS_CHARS = 24_000
+
 /** Build the answer-step messages: system rules, short history, then the question with its data. */
 export function answerMessages(history: ChatMessage[], question: string, facts: unknown, today: string): LlmMessage[] {
   const prior = history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }) as LlmMessage)
-  const data = JSON.stringify(facts).replace(/<\/?mis_data>/gi, "")
+  const all = JSON.stringify(facts).replace(/<\/?mis_data>/gi, "")
+  // Keeps the prompt well inside free models' context windows (records are already capped upstream; this is the backstop).
+  const data = all.length > MAX_FACTS_CHARS ? `${all.slice(0, MAX_FACTS_CHARS)}\n[data truncated]` : all
   return [
     { role: "system", content: ANSWER_SYSTEM_PROMPT },
     ...prior,

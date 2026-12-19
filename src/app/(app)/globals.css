@@ -998,4 +998,16 @@ html {
   [data-slot="sidebar-inset"] [role="tablist"]:not([aria-orientation="vertical"]) > [role="tab"] {
     flex-shrink: 0;
   }
+  /* Long unbroken values (emails, URLs, ids) wrap inside their card instead of pushing the page sideways.
+     break-word (not anywhere) leaves min-content alone, so table cells still scroll in their own container. */
+  [data-slot="sidebar-inset"] {
+    overflow-wrap: break-word;
+  }
+}
+@media (max-width: 639px) {
+  /* Phone navbar: an uploaded logo already identifies the organisation; its name beside it was cut to "Ac…"
+     between the hamburger and the icons. The drawer (portaled, outside the navbar) still shows logo + name. */
+  [data-slot="app-navbar"] a:has(img) [data-brand-name] {
+    display: none;
+  }
 }

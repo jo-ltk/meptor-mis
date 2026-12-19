@@ -35,6 +35,8 @@ export class OpenRouterError extends Error {
     readonly status?: number,
     /** Seconds the provider asked us to wait (Retry-After on 429), when it said. */
     readonly retryAfter?: number,
+    /** Refused for its size: max_tokens above what the credit allows (402) or over the context length (400/413). */
+    readonly tokenLimit = false,
   ) {
     super(`OpenRouter request failed (${kind}${status ? ` ${status}` : ""})`)
     this.name = "OpenRouterError"
@@ -57,6 +59,8 @@ export const ALL_BUSY_MESSAGE = "All AI models are currently busy. Please try ag
 
 /** Plain-English message for the chat window (never names environment variables or echoes provider text). */
 export function aiErrorMessage(e: unknown): string {
+  if (e instanceof OpenRouterError && e.tokenLimit)
+    return "The request was too large for the AI service's current limit (length or account credit). Please try again with less text, or ask an administrator to check the AI credit."
   const kind = e instanceof OpenRouterError ? e.kind : "unavailable"
   switch (kind) {
     case "config":
@@ -164,6 +168,27 @@ function retryAfterSeconds(res: Response): number | undefined {
   return Number.isFinite(at) ? Math.max(0, (at - Date.now()) / 1000) : undefined
 }
 
+/**
+ * Provider wording for "this request is too big": a 402 "can only afford N tokens" (max_tokens above the remaining credit)
+ * or a 400/413 context-length refusal. The body is only matched here, never logged or shown.
+ */
+const TOKEN_LIMIT_HINT =
+  /max_tokens|context[ _-]?(length|window)|maximum context|too many tokens|can only afford|fewer max_tokens|requested up to|prompt is too long|too large/i
+
+export function isTokenLimitResponse(status: number, body: string) {
+  if (status === 413) return true
+  return (status === 400 || status === 402) && TOKEN_LIMIT_HINT.test(body)
+}
+
+/** Smallest answer budget worth retrying with. */
+export const MIN_RETRY_MAX_TOKENS = 256
+
+/** max_tokens for the single retry after a size refusal (half, not below the minimum), or null when it cannot shrink. */
+export function reducedMaxTokens(current: unknown): number | null {
+  if (typeof current !== "number" || !Number.isFinite(current) || current <= MIN_RETRY_MAX_TOKENS) return null
+  return Math.max(MIN_RETRY_MAX_TOKENS, Math.floor(current / 2))
+}
+
 /** OpenRouter's own free router: used once when the configured model ids are rejected (delisted / renamed free models). */
 export const FREE_ROUTER = "openrouter/free"
 
@@ -235,12 +260,22 @@ async function post(body: Record<string, unknown>, opts: CallOptions, defaultTim
   }
 }
 
-/** Configured model ids rejected (400/404/422): try OpenRouter's free router once before reporting a setup problem. */
+/**
+ * Refused for its size (credit-affordable tokens / context length): retry once with half the max_tokens.
+ * Configured model ids rejected (400/404/422): try OpenRouter's free router once before reporting a setup problem.
+ */
 async function postWithModelFallback(body: Record<string, unknown>, opts: CallOptions, defaultTimeout: number) {
   try {
     return await postOnce(body, opts, defaultTimeout)
   } catch (e) {
-    if (opts.signal?.aborted || !(e instanceof OpenRouterError) || e.kind !== "model") throw e
+    if (opts.signal?.aborted || !(e instanceof OpenRouterError)) throw e
+    if (e.tokenLimit) {
+      const fewer = reducedMaxTokens(body.max_tokens)
+      if (fewer === null) throw e
+      console.warn(`[assistant] OpenRouter refused the request size (${e.status}); retrying once with max_tokens ${fewer}`)
+      return await postOnce({ ...body, max_tokens: fewer }, opts, defaultTimeout)
+    }
+    if (e.kind !== "model") throw e
     const used = opts.models?.length ? opts.models : (openRouterConfig()?.models ?? [])
     if (used.length === 1 && used[0] === FREE_ROUTER) throw e
     console.warn("[assistant] configured OpenRouter models were rejected; retrying once with the free router")
@@ -276,11 +311,17 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
     throw new OpenRouterError(timeout.aborted ? "timeout" : "unavailable")
   }
   if (!res.ok) {
-    // The body is discarded: it can echo request details. Only the status is recorded.
-    await res.body?.cancel().catch(() => {})
+    // The body can echo request details: it is never logged. For 400/402/413 a short prefix is only matched for size
+    // wording (isTokenLimitResponse); otherwise it is discarded. Only the status is recorded.
+    let hint = ""
+    if ([400, 402, 413].includes(res.status)) hint = await res.text().then((t) => t.slice(0, 2000), () => "")
+    else await res.body?.cancel().catch(() => {})
+    const tokenLimit = isTokenLimitResponse(res.status, hint)
     const models = opts.models?.length ? opts.models : cfg.models
-    console.warn(`[assistant] OpenRouter responded ${res.status} (models: ${models.join(" → ")})`)
-    throw new OpenRouterError(classify(res.status), res.status, res.status === 429 ? retryAfterSeconds(res) : undefined)
+    console.warn(`[assistant] OpenRouter responded ${res.status}${tokenLimit ? " (request size)" : ""} (models: ${models.join(" → ")})`)
+    // 413 is a size refusal, not "busy": classed as "model" so it is not retried again as a busy error.
+    const kind = res.status === 413 ? "model" : classify(res.status)
+    throw new OpenRouterError(kind, res.status, res.status === 429 ? retryAfterSeconds(res) : undefined, tokenLimit)
   }
   return { res, cfg, timeout }
 }

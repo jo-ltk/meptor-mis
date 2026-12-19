@@ -51,9 +51,16 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     vacanciesPageData(tx, requireCurrentOrgId()),
   )
   const canEdit = can(user.role, "imports:manage")
-  const employerFilter = presetEmployer && data.vacancies.some((v) => v.employerLeadId === presetEmployer) ? presetEmployer : ""
+  // A known employer filters the list even when it has no vacancies yet (it used to fall back to every employer's
+  // vacancies, so "Add / edit vacancies" from a new employer showed other companies' requirements).
+  const employerFilter =
+    presetEmployer &&
+    (data.employers.some((e) => e.id === presetEmployer) || data.vacancies.some((v) => v.employerLeadId === presetEmployer))
+      ? presetEmployer
+      : ""
   const employerFilterName =
-    data.employers.find((e) => e.id === presetEmployer)?.name ?? data.vacancies.find((v) => v.employerLeadId === presetEmployer)?.employerName
+    data.employers.find((e) => e.id === presetEmployer)?.name ??
+    data.vacancies.find((v) => v.employerLeadId === presetEmployer)?.employerName
   const shown = data.vacancies.filter(
     (v) =>
       (status === "all" || v.status === status) &&
@@ -148,9 +155,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           <CardContent className="py-10 text-center text-muted-foreground">
             {data.schemaMissing
               ? "No vacancies to show until the database update is applied."
-              : data.vacancies.length
-                ? "No vacancies match this filter."
-                : "No vacancies yet. Add the first employer requirement above."}
+              : employerFilter && !data.vacancies.some((v) => v.employerLeadId === employerFilter)
+                ? `No vacancies recorded for ${employerFilterName ?? "this employer"} yet.${canEdit ? " Add the first one above." : ""}`
+                : data.vacancies.length
+                  ? "No vacancies match this filter."
+                  : "No vacancies yet. Add the first employer requirement above."}
           </CardContent>
         </Card>
       ) : (

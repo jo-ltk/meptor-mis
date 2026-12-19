@@ -410,6 +410,20 @@ describe("income and target entry", () => {
     expect(after.status).toBe("paid")
   })
 
+  it("payment: a retried save with the same submission key records the payment once", async () => {
+    actAs(admin)
+    const input = income({ amount: 100 })
+    expect((await saveIncomeRecord(input)).ok).toBe(true)
+    const [row] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, input.externalId))
+    const submissionKey = crypto.randomUUID()
+    const pay = { incomeEntryId: row.id, paymentDate: today, amount: 100, reference: "UTR-R", submissionKey }
+    expect((await recordIncomePayment(pay)).ok).toBe(true)
+    // The first save already paid the full balance; the retry must not be refused as an overpayment nor add a row.
+    expect((await recordIncomePayment(pay)).ok).toBe(true)
+    const rows = await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, row.id))
+    expect(rows).toHaveLength(1)
+  })
+
   it("target: valid saves; negative amount and bad date are field errors", async () => {
     actAs(admin)
     const ok = await saveTarget({

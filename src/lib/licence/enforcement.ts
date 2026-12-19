@@ -118,24 +118,32 @@ export async function requireFeature(user: UserRef, feature: Feature): Promise<v
   if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
 }
 
+export type SeatCounts = {
+  /** Distinct active members of the organisation (role previews and deactivated sign-ins excluded). */
+  active: number
+  /** Distinct deactivated (banned) members: listed, but they hold no seat. */
+  deactivated: number
+  /** Still-valid pending invitations, each reserving a seat. */
+  invited: number
+  /** Seats in use = active + invited. */
+  used: number
+}
+
 /**
- * Seats in use = active members (not role-preview accounts, not deactivated sign-ins) + still-valid pending invitations.
- * A deactivated person cannot sign in, so they do not hold a seat; activating them again re-checks the limit.
- * `max` is null when there is no user limit.
+ * The ONE seat count used by the licence page, the setup Team step and enforcement (invite, add member, reactivate).
+ * Counted through organisation membership only (the `user` table is platform-wide and is never counted on its own):
+ * each person once, role-preview accounts excluded, deactivated people counted separately (they cannot sign in, so hold no seat),
+ * and still-valid pending invitations reserve a seat.
  */
-export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: string): Promise<{ used: number; max: number | null }> {
-  const a = await licenceAccessFor(user)
+export async function countSeats(db: DbOrTx, organisationId: string): Promise<SeatCounts> {
   const [m] = await db
-    .select({ n: count() })
+    .select({
+      active: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = false)`,
+      deactivated: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = true)`,
+    })
     .from(s.organisationMembers)
     .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
-    .where(
-      and(
-        eq(s.organisationMembers.organisationId, organisationId),
-        notLike(s.user.email, PREVIEW_EMAIL_LIKE),
-        sql`coalesce(${s.user.banned}, false) = false`,
-      ),
-    )
+    .where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
   const [i] = await db
     .select({ n: count() })
     .from(s.organisationInvitations)
@@ -146,7 +154,19 @@ export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: strin
         gt(s.organisationInvitations.expiresAt, new Date()),
       ),
     )
-  return { used: Number(m?.n ?? 0) + Number(i?.n ?? 0), max: a.enforced ? a.maxUsers : null }
+  const active = Number(m?.active ?? 0)
+  const invited = Number(i?.n ?? 0)
+  return { active, deactivated: Number(m?.deactivated ?? 0), invited, used: active + invited }
+}
+
+/**
+ * Seats in use (countSeats) against the enforced user limit of the organisation's licence.
+ * `max` is null when no user limit is enforced.
+ */
+export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: string): Promise<{ used: number; max: number | null }> {
+  const a = await licenceAccessFor(user)
+  const { used } = await countSeats(db, organisationId)
+  return { used, max: a.enforced ? a.maxUsers : null }
 }
 
 /** Refuses growth past the licensed user limit. */

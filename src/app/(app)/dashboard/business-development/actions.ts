@@ -9,6 +9,11 @@ import { FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMet
 function value(form: FormData, key: string) {
   return String(form.get(key) ?? "").trim()
 }
+/** Create forms send a per-mount key and attempt counter so a retried save returns the first record (submission-retry.ts). */
+const submission = (form: FormData) => ({
+  submissionKey: value(form, "submissionKey"),
+  submissionAttempt: value(form, "submissionAttempt"),
+})
 function fail(path: string, error: string): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}`)
 }
@@ -66,6 +71,7 @@ export async function createEnquiryAction(form: FormData): Promise<{ error?: str
       assigneeId: value(form, "assigneeId"),
       priority: value(form, "priority"),
       notes: value(form, "notes"),
+      ...submission(form),
     }),
   )
   if (!result.ok) return { error: result.error }
@@ -160,6 +166,7 @@ export async function createQuotationAction(form: FormData): Promise<{ error?: s
       items,
       amount: value(form, "amount") || undefined,
       currency: value(form, "currency"),
+      ...submission(form),
     }),
   )
   if (!result.ok) return { error: result.error }
@@ -258,6 +265,7 @@ export async function createInvoiceAction(form: FormData): Promise<{ error?: str
       invoiceDate: value(form, "invoiceDate"),
       dueDate: value(form, "dueDate"),
       amount: value(form, "amount"),
+      ...submission(form),
     }),
   )
   if (!result.ok) return { error: result.error }

@@ -28,8 +28,16 @@ import * as s from "@/db/schema"
 import { ChatMarkdown } from "@/components/assistant/chat-markdown"
 import { isApprovedHref, links } from "@/lib/assistant/links"
 import { heuristicPlan, parsePlan } from "@/lib/assistant/planner"
-import { aiErrorMessage, isFreeModelId, OpenRouterError, resolveModels } from "@/lib/assistant/openrouter"
-import { answerMessages } from "@/lib/assistant/prompts"
+import {
+  aiErrorMessage,
+  isFreeModelId,
+  isTokenLimitResponse,
+  MIN_RETRY_MAX_TOKENS,
+  OpenRouterError,
+  reducedMaxTokens,
+  resolveModels,
+} from "@/lib/assistant/openrouter"
+import { answerMessages, MAX_FACTS_CHARS } from "@/lib/assistant/prompts"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
 import { rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
@@ -362,6 +370,25 @@ describe("model list (free-only)", () => {
     expect(resolveModels({ OPENROUTER_MODEL: "openai/gpt-4o" }).models).toEqual([])
     expect(resolveModels({ OPENROUTER_MODEL: "openai/gpt-4o", OPENROUTER_ALLOW_PAID_MODELS: "true" }).models).toEqual(["openai/gpt-4o"])
   })
+  it("size refusals: detected from the status / provider wording, and max_tokens is halved down to a floor", () => {
+    expect(isTokenLimitResponse(413, "")).toBe(true)
+    expect(isTokenLimitResponse(402, '{"error":{"message":"This request requires more credits, or fewer max_tokens. You requested up to 4000 tokens, but can only afford 1200."}}')).toBe(true)
+    expect(isTokenLimitResponse(400, '{"error":{"message":"This endpoint\'s maximum context length is 8192 tokens"}}')).toBe(true)
+    expect(isTokenLimitResponse(402, "{}")).toBe(false) // plain negative balance: a billing problem, not retried
+    expect(isTokenLimitResponse(400, '{"error":{"message":"x is not a valid model ID"}}')).toBe(false)
+    expect(isTokenLimitResponse(429, "max_tokens")).toBe(false)
+    expect(reducedMaxTokens(4000)).toBe(2000)
+    expect(reducedMaxTokens(400)).toBe(MIN_RETRY_MAX_TOKENS)
+    expect(reducedMaxTokens(MIN_RETRY_MAX_TOKENS)).toBeNull()
+    expect(reducedMaxTokens(undefined)).toBeNull()
+    expect(aiErrorMessage(new OpenRouterError("billing", 402, undefined, true))).toMatch(/too large/)
+  })
+  it("answer-step data is capped so the prompt stays inside the model's context", () => {
+    const msgs = answerMessages([], "q", { rows: "x".repeat(MAX_FACTS_CHARS * 2) }, "2026-01-01")
+    const last = msgs.at(-1)!.content
+    expect(last.length).toBeLessThan(MAX_FACTS_CHARS + 500)
+    expect(last).toMatch(/\[data truncated\]/)
+  })
 })
 
 describe("small talk detection", () => {
@@ -620,6 +647,23 @@ describe("POST /api/assistant", () => {
     const { events, answer } = await ask("Find ABC Technologies")
     expect(seen[0]).toEqual(FREE_LIST)
     expect(seen[1]).toEqual(["openrouter/free"])
+    expect(answer).toBe("Found ABC.")
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
+  })
+
+  it("402 'can only afford N tokens': retried once with half the max_tokens, then answers", async () => {
+    configure()
+    const tokens: number[] = []
+    const fetchMock = vi.fn(async (_u: string, init: RequestInit) => {
+      const body = bodyOf(init)
+      tokens.push(body.max_tokens as number)
+      if (tokens.length === 1)
+        return new Response('{"error":{"message":"requires more credits, or fewer max_tokens. You requested up to 1324 tokens, but can only afford 900"}}', { status: 402 })
+      return body.stream ? sse(["Found ABC."]) : planReply({ intent: "find", search: "ABC Technologies" })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const { events, answer } = await ask("Find ABC Technologies")
+    expect(tokens[1]).toBe(Math.floor(tokens[0] / 2))
     expect(answer).toBe("Found ABC.")
     expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })

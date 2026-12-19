@@ -41,7 +41,7 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
         ))}
       {showName &&
         (customName ? (
-          <span className="truncate font-semibold">{name}</span>
+          <span data-brand-name className="truncate font-semibold">{name}</span>
         ) : (
           <span>
             <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
