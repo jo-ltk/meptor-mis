@@ -4,7 +4,7 @@ import { CurtainLink } from "@/components/site-ui/CurtainLink"
 import { Icon } from "@/components/site-ui/Icon"
 import { Wordmark } from "@/components/site-ui/Wordmark"
 import { getStartedHref, siteConfig } from "@/config/site"
-import { useSignedIn } from "@/lib/use-signed-in"
+import { useSignedInState } from "@/lib/use-signed-in"
 import { cx } from "@/lib/cx"
 
 const routes = siteConfig.routes
@@ -26,7 +26,9 @@ interface NavProps {
 
 /** The floating header: wordmark, section pill, account links and the phone menu button. */
 export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
-  const signedIn = useSignedIn()
+  const session = useSignedInState()
+  const signedIn = session === "in"
+  const signedOut = session === "out"
   return (
     <header className={cx("nav", (dark || menuOpen) && "tone-dark")} data-m="nav">
       <span className="nav-prog" aria-hidden="true" data-m="navprog" />
@@ -40,12 +42,14 @@ export function Nav({ dark, menuOpen, onToggleMenu }: NavProps) {
         ))}
       </nav>
       <div className="nav-actions">
-        {!signedIn && (
+        {signedOut && (
           <CurtainLink className="nav-link" href={routes.login}>
             Login
           </CurtainLink>
         )}
-        {signedIn ? (
+        {session === "pending" ? (
+          <span className="mp-btn mp-btn--primary" aria-hidden="true" style={{ visibility: "hidden" }} />
+        ) : signedIn ? (
           <CurtainLink className="mp-btn mp-btn--primary mag" href={routes.dashboard}>
             Open dashboard
             <span className="mp-disc">

@@ -78,7 +78,7 @@ async function Content({ searchParams }: Props) {
         subtitle={`Compared with ${prevName}`}
         chips={
           <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} />
+            <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
             <HeroChip label="Financial year" value={fy} />
           </>
         }

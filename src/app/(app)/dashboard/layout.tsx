@@ -93,6 +93,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
+  const [enabledModules, disabledParts] = await Promise.all([enabledModulesFor(user), disabledPartsFor(user)])
   return (
     <>
       {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
@@ -101,8 +102,8 @@ async function TopNavbar() {
         user={{ name: user.name, email: user.email, role: user.role }}
         demoRole={demoRole}
         profile={clientProfile()}
-        enabledModules={await enabledModulesFor(user)}
-        disabledParts={await disabledPartsFor(user)}
+        enabledModules={enabledModules}
+        disabledParts={disabledParts}
         brand={<SidebarBrand />}
       />
     </>

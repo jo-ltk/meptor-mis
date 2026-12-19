@@ -1,12 +1,12 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { PublicPage } from "@/components/landing/PublicPage"
 
 export const metadata: Metadata = { title: "Privacy" }
 
 export default function Page() {
   return (
-    <main className="wrap" style={{ padding: "140px 24px 80px", maxWidth: 760, margin: "0 auto" }}>
-      <h1>Privacy</h1>
+    <PublicPage title="Privacy">
       <p style={{ marginTop: 16, lineHeight: 1.7 }}>
         Meptor MIS is a hosted service, not software you install on your own server. The app runs on Vercel and company data is stored in a
         Supabase (Postgres) database, so Vercel and Supabase process that data as our hosting providers. Your workspace is private to your
@@ -17,9 +17,6 @@ export default function Page() {
         and licence enquiries and to create a demo workspace when you ask for one. We do not sell personal data. For access or deletion
         requests, contact us through the <Link href="/contact">Contact</Link> page.
       </p>
-      <p style={{ marginTop: 24 }}>
-        <Link href="/">Back to home</Link> · <Link href="/login">Login</Link> · <Link href="/get-started">Get Started</Link>
-      </p>
-    </main>
+    </PublicPage>
   )
 }

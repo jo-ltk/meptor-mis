@@ -21,6 +21,35 @@ export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Complete
 
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
 
+/** The one payment-method list every payment form offers (stored as this exact text). */
+export const PAYMENT_METHODS = ["Cash", "UPI", "Bank transfer", "Card", "Cheque", "Other"] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+
+const PAYMENT_METHOD_ALIASES: Record<string, PaymentMethod> = {
+  cash: "Cash",
+  upi: "UPI",
+  "bank transfer": "Bank transfer",
+  banktransfer: "Bank transfer",
+  neft: "Bank transfer",
+  rtgs: "Bank transfer",
+  imps: "Bank transfer",
+  card: "Card",
+  "credit card": "Card",
+  "debit card": "Card",
+  cheque: "Cheque",
+  check: "Cheque",
+  other: "Other",
+}
+
+/** Canonical payment method for a submitted/legacy value ("Bank Transfer", "NEFT"), or null when blank/unknown. */
+export function normalisePaymentMethod(value: string | null | undefined): PaymentMethod | null {
+  const key = (value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, " ")
+  return PAYMENT_METHOD_ALIASES[key] ?? PAYMENT_METHOD_ALIASES[key.replace(/ /g, "")] ?? null
+}
+
 export function validateFollowUp(outcome: FollowUpOutcome, nextAction: string | null | undefined, currentStatus: string) {
   if (currentStatus === "Closed - No Response" || currentStatus === "Not Interested")
     throw new BusinessRuleError("Reopen this enquiry before adding a follow-up.")

@@ -466,7 +466,11 @@ export function weekly(m: MisEngine, r: Range) {
     people,
     services: hrServicePerformance(m, r),
     lastImportDate: m.lastImportDate,
-    stale: !!m.lastImportDate && m.lastImportDate < r.to && r.to <= m.today,
+    dataAsOf: m.dataAsOf(),
+    // Stale when the newest data (import or manual activity) predates the elapsed part of the week.
+    // Manual activity today, which the figures already include, must not leave an "upload a newer
+    // export" banner claiming the data is old; an old import with nothing newer still warns.
+    stale: !!m.dataAsOf() && m.dataAsOf()! < (r.to < m.today ? r.to : m.today),
   }
 }
 export type WeeklyReport = ReturnType<typeof weekly>

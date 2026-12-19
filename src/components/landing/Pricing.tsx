@@ -1,5 +1,5 @@
 import { CurtainLink } from "@/components/site-ui/CurtainLink"
-import { formatInr, getStartedHref, siteConfig } from "@/config/site"
+import { formatInr, siteConfig } from "@/config/site"
 const routes = siteConfig.routes
 import { AccountCta } from "./AccountCtas"
 
@@ -62,7 +62,7 @@ export function Pricing() {
               <li>Company branding</li>
             </ul>
             <div className="lic-actions">
-              <AccountCta className="mp-btn mp-btn--primary mag" signedOutHref={getStartedHref} signedOutLabel="Get Started">
+              <AccountCta className="mp-btn mp-btn--primary mag" variant="start">
                 <span className="mp-disc">
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path

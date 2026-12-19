@@ -4,7 +4,6 @@ import { useState } from "react"
 import { apiRequest } from "@/lib/api-client"
 import { useRouter } from "next/navigation"
 import { Building2, Check, ChevronsUpDown, Loader2, Settings } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,14 +65,9 @@ export function OrganisationSwitcher({
             )}
             <span className="truncate font-medium">{active ? active.name : "No organisation"}</span>
           </span>
-          <span className="flex shrink-0 items-center gap-1">
-            {active && (
-              <Badge variant="secondary" className="text-[10px] capitalize">
-                {active.role}
-              </Badge>
-            )}
-            <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
-          </span>
+          {/* No role chip here: the same role is shown under the user's name directly below, and in
+              the dropdown list. Two chips for one fact only crowded the footer. */}
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Organisations</div>

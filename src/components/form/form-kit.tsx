@@ -395,7 +395,17 @@ function useValidatedField(
 
   // `extra` (a rejected character, an incomplete date) shows at once: the user just did the thing it describes.
   const visible = form.serverErrors[name] ?? (error && (extra || form.submitted || touched || (dirty && settled)) ? error : null)
-  return { value, change, blur: () => setTouched(true), error: visible, ok: !error && dirty && settled && !!value.trim() }
+  return {
+    value,
+    change,
+    // Blurring an untouched empty field (for example closing a dialog) must not flash a required
+    // error; submit still validates everything.
+    blur: () => {
+      if (dirty || value.trim()) setTouched(true)
+    },
+    error: visible,
+    ok: !error && dirty && settled && !!value.trim(),
+  }
 }
 
 type ShellProps = {
@@ -480,7 +490,7 @@ export function TextField({
   allow?: RegExp
   /** Shown when `allow` rejects typed/pasted characters (defaults to the field validator's message). */
   allowMessage?: string
-  type?: "text" | "email" | "tel" | "url"
+  type?: "text" | "email" | "tel" | "url" | "password"
   placeholder?: string
   maxLength?: number
   autoComplete?: string
@@ -753,12 +763,15 @@ export function CheckboxField({
   children,
   highlight,
   className,
+  suppressServerError,
 }: {
   name: string
   value?: string
   children: ReactNode
   highlight?: boolean
   className?: string
+  /** The caller already shows the server message (see DuplicateConfirmField); don't repeat it inside the label. */
+  suppressServerError?: boolean
 }) {
   const id = useId()
   const serverError = useServerError(name)
@@ -784,9 +797,36 @@ export function CheckboxField({
       </Checkbox>
       <span>
         {children}
-        {serverError && serverError !== "duplicate" && <span className="mt-1 block text-caption text-destructive">{serverError}</span>}
+        {serverError && !suppressServerError && serverError !== "duplicate" && (
+          <span className="mt-1 block text-caption text-destructive">{serverError}</span>
+        )}
       </span>
     </label>
+  )
+}
+
+/**
+ * Duplicate override, shown ONLY after the server flags a possible duplicate: the warning sits directly
+ * above the confirmation checkbox (next to Save), so "tick the box below" is literally true and staff are
+ * not shown an override card before any check has run. Nothing renders until then.
+ */
+export function DuplicateConfirmField({ children, className }: { children: ReactNode; className?: string }) {
+  const flagged = useServerError("confirmDuplicate")
+  if (!flagged) return null
+  const message =
+    flagged === "duplicate"
+      ? "Not saved yet — a record with the same phone or email already exists. Check that record first; tick the box below only if this is a separate record, then save again."
+      : flagged
+  return (
+    <div className={cn("grid gap-2", className)}>
+      <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm">
+        <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <p className="break-words text-foreground/90">{message}</p>
+      </div>
+      <CheckboxField name="confirmDuplicate" highlight suppressServerError>
+        {children}
+      </CheckboxField>
+    </div>
   )
 }
 
@@ -826,15 +866,18 @@ export function SubmitButton({
   pendingText = "Saving…",
   className,
   variant,
+  disabled,
 }: {
   children: ReactNode
   pendingText?: string
   className?: string
   variant?: "default" | "outline" | "destructive"
+  /** Extra disable condition, e.g. required fields still empty/invalid. */
+  disabled?: boolean
 }) {
   const { pending } = useFormCtx()
   return (
-    <Button type="submit" size="lg" variant={variant} disabled={pending} aria-busy={pending} className={className}>
+    <Button type="submit" size="lg" variant={variant} disabled={pending || disabled} aria-busy={pending} className={className}>
       {pending && <Loader2Icon aria-hidden className="animate-spin" />}
       {pending ? pendingText : children}
     </Button>

@@ -92,7 +92,7 @@ describe("database behind migrations 0052/0053", () => {
     expect(candidate).toMatchObject({ schemaMissing: true, submissions: [], openVacancies: [], suggestions: [] })
     expect(candidate.employers.map((e) => e.name)).toContain("Behind Hospital")
     const employer = await db.transaction((tx) => employerRecruitment(tx, TEST_ORG_ID, employerId))
-    expect(employer).toEqual({ vacancies: [], submissions: [], schemaMissing: true })
+    expect(employer).toEqual({ vacancies: [], submissions: [], schemaMissing: true, schemaStatus: "missing" })
   })
 
   it("team list falls back to a direct org-scoped member query", async () => {

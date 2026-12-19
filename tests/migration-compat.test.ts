@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { compareApplied, readJournal } from "@/lib/release/migration-compat"
+import { compareApplied, featureMigrationStatus, readJournal } from "@/lib/release/migration-compat"
 
 function fixture(entries: { tag: string; when: number }[], sql: Record<string, string> = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "mig-"))
@@ -42,6 +42,23 @@ describe("migration compatibility gate", () => {
     } finally {
       rmSync(dir2, { recursive: true, force: true })
     }
+  })
+
+  it("journal 0052-0055 applied, 0056 absent: vacancies+team ready, only BD archive pending", () => {
+    const { entries } = readJournal(path.resolve(__dirname, "../drizzle"))
+    const appliedThrough0055 = entries.filter((e) => e.idx <= 55).map((e) => ({ hash: e.hash, created_at: e.when }))
+    expect(entries.filter((e) => e.idx >= 52 && e.idx <= 55)).toHaveLength(4)
+    expect(featureMigrationStatus(entries, appliedThrough0055)).toEqual({
+      vacancies: "ready",
+      team: "ready",
+      bdArchive: "pending",
+    })
+    const appliedThrough0051 = entries.filter((e) => e.idx <= 51).map((e) => ({ hash: e.hash, created_at: e.when }))
+    expect(featureMigrationStatus(entries, appliedThrough0051)).toEqual({
+      vacancies: "pending",
+      team: "pending",
+      bdArchive: "pending",
+    })
   })
 
   it("reports migrations missing from the database (the 0018 incident)", () => {

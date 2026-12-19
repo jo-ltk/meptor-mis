@@ -100,7 +100,14 @@ export function ChartCard({
       </CardHeader>
       <CardContent className={cn("flex min-h-0 min-w-0 flex-1 flex-col", contentClassName)}>
         {state === "loading" ? (
-          <Skeleton className={cn("w-full rounded-lg", plotClass)} style={hStyle ?? undefined} aria-label="Loading chart" />
+          <Skeleton
+            className={cn("flex w-full items-center justify-center rounded-lg", plotClass)}
+            style={hStyle ?? undefined}
+            role="status"
+            aria-label="Loading chart"
+          >
+            <span className="text-caption text-muted-foreground">Loading chart…</span>
+          </Skeleton>
         ) : state === "error" ? (
           <Alert variant="destructive">
             <CircleAlertIcon />

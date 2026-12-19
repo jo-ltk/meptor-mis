@@ -56,7 +56,7 @@ describe("top navbar shortcuts", () => {
       nested: true,
     })
     expect(locationForPath("/dashboard/imports/history")).toMatchObject({ module: "data", section: "Import history", nested: false })
-    expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "recruitment", nested: true })
+    expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "hr-services", nested: true })
     expect(locationForPath("/dashboard/meta-ads")).toMatchObject({ module: "ads" })
     expect(locationForPath("/dashboard/admin/settings/branding")).toMatchObject({ module: "admin", section: "Settings", nested: true })
     expect(locationForPath("/dashboard/income")).toEqual({

@@ -138,13 +138,22 @@ const hasActiveOrganisation = async (user: CurrentUser) =>
 export async function requirePage(permission: Permission = "reports:view"): Promise<CurrentUser> {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
+  // The three gates are independent lookups (each a database round trip on a cold request), so they
+  // run in parallel; the decisions below still apply in the original order. Sequential gates were a
+  // visible slice of the multi-second skeleton on every navigation.
+  const owner = moduleForPermission(permission)
+  const [hasOrganisation, enrolmentRequired, moduleEnabled] = await Promise.all([
+    hasActiveOrganisation(user),
+    twoFactorEnrolmentRequired(user),
+    owner ? isModuleEnabledFor(user, owner) : Promise.resolve(true),
+  ])
   // A signed-in user without an organisation has no tenant data to show: send them to onboarding, never to a crashing page.
-  if (!(await hasActiveOrganisation(user))) redirect("/dashboard/onboarding")
+  if (!hasOrganisation) redirect("/dashboard/onboarding")
   // Organisation owners/admins must enrol in two-step verification before using the dashboard
   // (src/lib/two-factor-enrolment.ts). The enrolment, onboarding and invitation-accept pages do
   // not call requirePage, so this redirect cannot loop; the dashboard layout applies the same
   // gate to pages that load their data without requirePage.
-  if (await twoFactorEnrolmentRequired(user)) redirect(TWO_FACTOR_ENROLMENT_PATH)
+  if (enrolmentRequired) redirect(TWO_FACTOR_ENROLMENT_PATH)
   if (!can(user.role, permission)) {
     // Send the user to a page their role CAN open. Roles without report access (Employee) have no dashboard, and
     // redirecting them to "/dashboard?denied=1" - the dashboard itself - would loop forever.
@@ -157,8 +166,7 @@ export async function requirePage(permission: Permission = "reports:view"): Prom
     )
   }
   // Module availability is a second, separate check: a switched-off module is not found, whatever the role may do.
-  const owner = moduleForPermission(permission)
-  if (owner && !(await isModuleEnabledFor(user, owner))) notFound()
+  if (owner && !moduleEnabled) notFound()
   return user
 }
 
@@ -170,8 +178,11 @@ export async function requireModulePage(id: ModuleId): Promise<void> {
 
 /** requirePage for a page that belongs to one part of a module: signed in, allowed by role, and that part switched on (404 otherwise). */
 export async function requireAreaPage(part: PartId, permission: Permission = "reports:view"): Promise<CurrentUser> {
+  // Start the part lookup alongside requirePage, but let requirePage's redirect win if both fail.
+  const partCheck = requirePartPage(part)
+  partCheck.catch(() => {})
   const user = await requirePage(permission)
-  if (!(await isPartEnabledFor(user, part))) notFound()
+  await partCheck
   return user
 }
 

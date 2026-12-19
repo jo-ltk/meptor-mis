@@ -184,12 +184,17 @@ export const likePat = (q: string) => `%${q.trim().replace(/[\%_]/g, "\\$&")}%`
 const archiveSchema = new AsyncLocalStorage<boolean>()
 
 async function probeArchiveSchema(): Promise<boolean> {
+  // pg_catalog, not information_schema: the latter only shows columns the runtime role already
+  // has a privilege on, so applied-but-ungranted 0056 columns would look unapplied.
   try {
     const rows = executeRows<{ n: number }>(
       await getUserDb().execute(sql`
-        SELECT count(*)::int AS n FROM information_schema.columns
-        WHERE table_schema = 'public' AND column_name = 'archived_at'
-          AND table_name IN ('bd_companies','bd_enquiries','bd_quotations','bd_work_orders','bd_invoices','bd_payments')`),
+        SELECT count(*)::int AS n
+        FROM pg_class c
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'archived_at' AND NOT a.attisdropped
+        WHERE ns.nspname = 'public'
+          AND c.relname IN ('bd_companies','bd_enquiries','bd_quotations','bd_work_orders','bd_invoices','bd_payments')`),
     )
     return Number(rows[0]?.n ?? 0) === 6
   } catch {

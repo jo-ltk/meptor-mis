@@ -31,21 +31,23 @@ export type ConfirmDialogOptions = {
 }
 
 type ReasonField = { label: string; minLength?: number; maxLength?: number }
-type Payload = ConfirmDialogOptions & { reason?: ReasonField }
+/** `nonce` identifies one opening of the popup, so its body (reason text, scroll) always starts fresh. */
+type Payload = ConfirmDialogOptions & { reason?: ReasonField; nonce: number }
 
 const confirm = createConfirm<Payload>()
 // The text typed into the optional reason box of the popup that is open now.
 let reasonText = ""
+let nonce = 0
 
 /** Opens the shared popup and resolves `true` only when the user presses the confirm button. */
 export function confirmDialog(options: ConfirmDialogOptions | string): Promise<boolean> {
-  return confirm(typeof options === "string" ? { title: options } : options)
+  return confirm({ ...(typeof options === "string" ? { title: options } : options), nonce: ++nonce })
 }
 
 /** Same popup with a required text box; resolves the trimmed text, or `null` when cancelled. */
 export async function confirmWithReason(options: ConfirmDialogOptions & { reason: ReasonField }): Promise<string | null> {
   reasonText = ""
-  const ok = await confirm(options)
+  const ok = await confirm({ ...options, nonce: ++nonce })
   return ok ? reasonText.trim() : null
 }
 
@@ -111,7 +113,7 @@ export function ConfirmDialogHost() {
           "transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
-        {(state) => (state.payload ? <ConfirmBody o={state.payload} /> : null)}
+        {(state) => (state.payload ? <ConfirmBody key={state.payload.nonce} o={state.payload} /> : null)}
       </AlertDialogContent>
     </AlertDialog>
   )

@@ -35,6 +35,6 @@ describe("breadcrumb areas", () => {
       section: "Companies",
       nested: true,
     })
-    expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "recruitment", nested: true })
+    expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "hr-services", nested: true })
   })
 })

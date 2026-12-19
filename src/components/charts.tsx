@@ -43,6 +43,10 @@ function Plot({ className, style, ...plot }: PlotProps) {
   React.useEffect(() => {
     const el = ref.current
     if (!el || near) return
+    if (typeof IntersectionObserver === "undefined") {
+      const raf = requestAnimationFrame(() => setNear(true))
+      return () => cancelAnimationFrame(raf)
+    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -55,7 +59,18 @@ function Plot({ className, style, ...plot }: PlotProps) {
     io.observe(el)
     return () => io.disconnect()
   }, [near])
-  const skeleton = <Skeleton ref={ref} className={cn("w-full rounded-lg", className)} style={style} aria-label="Loading chart" />
+  // A labelled placeholder, never a blank box: staff (and screenshots) can see the chart is loading.
+  const skeleton = (
+    <Skeleton
+      ref={ref}
+      className={cn("flex w-full items-center justify-center rounded-lg", className)}
+      style={style}
+      role="status"
+      aria-label="Loading chart"
+    >
+      <span className="text-caption text-muted-foreground">Loading chart…</span>
+    </Skeleton>
+  )
   if (!near) return skeleton
   return (
     <React.Suspense fallback={skeleton}>

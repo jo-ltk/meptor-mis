@@ -26,11 +26,19 @@ describe("Health endpoints", () => {
   })
 
   it("GET /api/health/ready returns 200 when database responds and the schema is current", async () => {
-    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce([{ ok: true }])
+    mockExecute
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
     const res = await getReady()
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toMatchObject({ status: "ready", database: "ok" })
+    // 0056 (bdArchive) pending is reported per-feature but never blocks readiness.
+    expect(body).toMatchObject({
+      status: "ready",
+      database: "ok",
+      schema: "ok",
+      features: { vacancies: "ready", team: "ready", bdArchive: "missing" },
+    })
   })
 
   it("GET /api/health/ready returns 503 without leaking internal errors when database fails", async () => {
@@ -44,14 +52,36 @@ describe("Health endpoints", () => {
   })
 
   it("GET /api/health/ready returns 503 schema behind when a required table is missing (code deployed before its migrations)", async () => {
-    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce({ rows: [{ ok: false }] })
+    mockExecute
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce({ rows: [{ core: "ready", vacancies: "missing", team: "ready", bdArchive: "missing" }] })
     const res = await getReady()
     expect(res.status).toBe(503)
-    expect(await res.json()).toMatchObject({ status: "not_ready", database: "ok", schema: "behind" })
+    expect(await res.json()).toMatchObject({
+      status: "not_ready",
+      database: "ok",
+      schema: "behind",
+      features: { vacancies: "missing", team: "ready" },
+    })
+  })
+
+  it("GET /api/health/ready distinguishes applied-but-ungranted (no_access) from missing", async () => {
+    mockExecute
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "no_access", team: "no_access", bdArchive: "missing" }])
+    const res = await getReady()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({
+      status: "not_ready",
+      schema: "no_access",
+      features: { vacancies: "no_access", team: "no_access" },
+    })
   })
 
   it("GET /api/health delegates to readiness check", async () => {
-    mockExecute.mockResolvedValueOnce([{ "?column?": 1 }]).mockResolvedValueOnce([{ ok: true }])
+    mockExecute
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
     const res = await getHealth()
     expect(res.status).toBe(200)
     const body = await res.json()

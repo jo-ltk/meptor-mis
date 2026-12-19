@@ -8,7 +8,7 @@
 import "server-only"
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
-import { hasRelation } from "@/db/schema-requirements"
+import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
@@ -281,21 +281,26 @@ async function candidatePool(db: DbOrTx, organisationId: string): Promise<MatchC
   return rows.map(matchCandidate)
 }
 
-/** True once migration 0052 has created both tables; false on a database still behind it. */
-async function vacanciesSchemaReady(db: DbOrTx): Promise<boolean> {
-  return (await hasRelation(db, "public.vacancies")) && (await hasRelation(db, "public.candidate_submissions"))
+/**
+ * Vacancies depend on migration 0052 only (never 0056): "ready" once both tables exist AND the
+ * runtime role can read them, "missing" before 0052, "no_access" when 0052 is applied but the
+ * grants were not (querying then would raise 42501 and poison the transaction).
+ */
+async function vacanciesSchemaStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
+  return (await featureSchemaStatus(db)).vacancies
 }
 
 /** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
 export async function candidateRecruitment(db: DbOrTx, organisationId: string, candidateLeadId: string) {
   const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
-  if (!(await vacanciesSchemaReady(db))) {
+  const schemaStatus = await vacanciesSchemaStatus(db)
+  if (schemaStatus !== "ready") {
     const employers = await db
       .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
-    return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true }
+    return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus }
   }
   const [submissions, employers, vacancies] = await Promise.all([
     submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)),
@@ -328,13 +333,15 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
       reasons: x.reasons,
     })),
     schemaMissing: false,
+    schemaStatus,
   }
 }
 
 /** Everything the employer detail sheet shows: its vacancies and the CVs received. */
 export async function employerRecruitment(db: DbOrTx, organisationId: string, employerLeadId: string) {
   await requireLead(db, organisationId, employerLeadId, "employer")
-  if (!(await vacanciesSchemaReady(db))) return { vacancies: [], submissions: [], schemaMissing: true }
+  const schemaStatus = await vacanciesSchemaStatus(db)
+  if (schemaStatus !== "ready") return { vacancies: [], submissions: [], schemaMissing: true, schemaStatus }
   const [vacancies, submissions] = await Promise.all([
     db
       .select(vacancyRow)
@@ -360,6 +367,7 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
       updatedAt: x.updatedAt.toISOString(),
     })),
     schemaMissing: false,
+    schemaStatus,
   }
 }
 
@@ -367,7 +375,8 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
 export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
   // Migration 0052 not applied yet (code deployed ahead of the database): employers still load
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
-  if (!(await vacanciesSchemaReady(db))) {
+  const schemaStatus = await vacanciesSchemaStatus(db)
+  if (schemaStatus !== "ready") {
     const employers = await db
       .select({
         id: s.leads.id,
@@ -379,7 +388,7 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
-    return { employers, vacancies: [], schemaMissing: true }
+    return { employers, vacancies: [], schemaMissing: true, schemaStatus }
   }
   const [vacancies, employers, candidates, submissions] = await Promise.all([
     listVacancies(db, organisationId),
@@ -422,5 +431,6 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       }
     }),
     schemaMissing: false,
+    schemaStatus,
   }
 }

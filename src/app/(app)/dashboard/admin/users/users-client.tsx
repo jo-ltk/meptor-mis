@@ -32,24 +32,36 @@ function randomPassword() {
   return Array.from(a, (b) => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"[b % 56]).join("") + "-7"
 }
 
-export function AddUserDialog() {
+export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [added, setAdded] = useState<{ email: string; password: string } | null>(null)
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [passwordVersion, setPasswordVersion] = useState(0)
+  const reset = () => {
+    setAdded(null)
+    setName("")
+    setEmail("")
+    setPassword("")
+  }
+  const canCreate = name.trim().length >= 2 && !validators.email(email, {}) && password.length >= 12
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o)
-        if (!o) {
-          setAdded(null)
-          setPassword("")
-          setPasswordVersion((v) => v + 1)
-        }
+        if (!o) reset()
       }}
     >
-      <DialogTrigger render={<Button size="lg" />}>
+      <DialogTrigger
+        render={
+          <Button
+            size="lg"
+            disabled={disabled}
+            title={disabled ? "Team changes are paused until the database setup is finished." : undefined}
+          />
+        }
+      >
         <UserPlusIcon />
         Add user
       </DialogTrigger>
@@ -88,7 +100,6 @@ export function AddUserDialog() {
               toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
               setAdded({ email: input.email, password: input.password })
               setPassword("")
-              setPasswordVersion((v) => v + 1)
             }}
             errorTitle="User not created"
             className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
@@ -98,9 +109,19 @@ export function AddUserDialog() {
               label="Full name"
               required
               validate={(v) => (v.trim().length >= 2 ? null : "Enter a name.")}
-              defaultValue=""
+              value={name}
+              onTextChange={setName}
             />
-            <TextField name="email" label="Email" required type="email" inputMode="email" validate={validators.email} defaultValue="" />
+            <TextField
+              name="email"
+              label="Email"
+              required
+              type="email"
+              inputMode="email"
+              validate={validators.email}
+              value={email}
+              onTextChange={setEmail}
+            />
             <SelectField
               name="role"
               label="Role"
@@ -109,28 +130,24 @@ export function AddUserDialog() {
               defaultValue="viewer"
               hint={<RoleHint />}
             />
-            <TextField
-              key={passwordVersion}
-              name="password"
-              label="Temporary password"
-              required
-              type={"password" as "text"}
-              autoComplete="new-password"
-              validate={(v) => (v.length >= 12 ? null : "Use at least 12 characters.")}
-              defaultValue={password}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setPassword(randomPassword())
-                setPasswordVersion((v) => v + 1)
-              }}
-            >
-              Generate
-            </Button>
+            <div className="flex items-end gap-2">
+              <TextField
+                name="password"
+                label="Temporary password"
+                required
+                type="password"
+                autoComplete="new-password"
+                validate={(v) => (v.length >= 12 ? null : "Use at least 12 characters.")}
+                value={password}
+                onTextChange={setPassword}
+                className="min-w-0 flex-1"
+              />
+              <Button type="button" variant="outline" size="lg" className="shrink-0" onClick={() => setPassword(randomPassword())}>
+                Generate
+              </Button>
+            </div>
             <DialogFooter className="sm:col-span-2">
-              <SubmitButton>Create user</SubmitButton>
+              <SubmitButton disabled={!canCreate}>Create user</SubmitButton>
             </DialogFooter>
           </ValidatedForm>
         )}
@@ -140,9 +157,7 @@ export function AddUserDialog() {
               type="button"
               onClick={() => {
                 setOpen(false)
-                setAdded(null)
-                setPassword("")
-                setPasswordVersion((v) => v + 1)
+                reset()
               }}
             >
               Done
@@ -536,7 +551,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       >
         <Field>
           <FieldLabel htmlFor="newpw">New password</FieldLabel>
-          <Input id="newpw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
+          <Input id="newpw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
           <FieldDescription>At least 12 characters.</FieldDescription>
         </Field>
       </Confirm>

@@ -6,7 +6,7 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
-import { executeRows, hasProcedure } from "@/db/schema-requirements"
+import { executeRows, featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
 import { organisationInvitations, organisationMembers, user } from "@/db/schema"
 import { INVITATION_TTL_MS, invitationDisplayStatus, type OrgRole } from "@/lib/organisation-invitations"
 import type { RuleViolation, TeamStatus } from "./rules"
@@ -32,8 +32,15 @@ type MemberQueryRow = {
  * is pinned to that organisation id, and RLS on organisation_members/"user" still applies to the
  * runtime role (so at worst it shows fewer rows, never another organisation's).
  */
-async function listMembers(tx: Tx, organisationId: string, excludedEmailPattern: string | null): Promise<MemberQueryRow[]> {
-  if (await hasProcedure(tx, "public.app_list_organisation_members(uuid, text)")) {
+async function listMembers(
+  tx: Tx,
+  organisationId: string,
+  excludedEmailPattern: string | null,
+  teamStatus?: FeatureSchemaStatus,
+): Promise<MemberQueryRow[]> {
+  // Team depends on 0053 only (never 0056). Both functions must exist with EXECUTE for the runtime
+  // role; otherwise fall back to the direct join instead of raising 42883/42501 inside the transaction.
+  if ((teamStatus ?? (await featureSchemaStatus(tx)).team) === "ready") {
     return executeRows<MemberQueryRow>(
       await tx.execute(sql`SELECT * FROM public.app_list_organisation_members(${organisationId}::uuid, ${excludedEmailPattern})`),
     )
@@ -62,9 +69,10 @@ async function listMembers(tx: Tx, organisationId: string, excludedEmailPattern:
 export async function listTeam(
   tx: Tx,
   organisationId: string,
-): Promise<{ members: MemberRow[]; invitations: InvitationRow[]; schemaMissing: boolean }> {
-  const schemaMissing = !(await hasProcedure(tx, "public.app_list_organisation_members(uuid, text)"))
-  const members = await listMembers(tx, organisationId, PREVIEW_EMAIL_LIKE)
+): Promise<{ members: MemberRow[]; invitations: InvitationRow[]; schemaMissing: boolean; schemaStatus: FeatureSchemaStatus }> {
+  const schemaStatus = (await featureSchemaStatus(tx)).team
+  const schemaMissing = schemaStatus !== "ready"
+  const members = await listMembers(tx, organisationId, PREVIEW_EMAIL_LIKE, schemaStatus)
   const invitations = await tx
     .select({
       id: organisationInvitations.id,
@@ -101,6 +109,7 @@ export async function listTeam(
       createdAt: (i.createdAt instanceof Date ? i.createdAt : new Date(i.createdAt)).toISOString(),
     })),
     schemaMissing,
+    schemaStatus,
   }
 }
 
@@ -127,13 +136,17 @@ async function runMemberOperation(
   action: "change_role" | "remove" | "deactivate" | "activate",
   newRole: OrgRole | null = null,
 ): Promise<MemberOperationResult> {
-  // Database behind 0053: report a friendly refusal instead of crashing on a missing function.
-  if (!(await hasProcedure(tx, "public.app_manage_organisation_member(uuid, text, text)"))) {
+  // Database behind 0053, or 0053 applied without EXECUTE grants for the runtime role: report a
+  // friendly, accurate refusal instead of crashing on a missing/inaccessible function.
+  const teamStatus = (await featureSchemaStatus(tx)).team
+  if (teamStatus !== "ready") {
     return {
       ok: false,
       status: 409,
       error:
-        "A database update is still pending, so team changes are paused. Tell an administrator to apply the pending migration, then try again.",
+        teamStatus === "no_access"
+          ? "The team database functions exist but this app's database role cannot run them, so team changes are paused. Tell an administrator to apply the runtime grants (docs/production/APPLY-0052-0055.sql), then try again."
+          : "A database update is still pending, so team changes are paused. Tell an administrator to apply the pending migration, then try again.",
     }
   }
   const result = await tx.execute(

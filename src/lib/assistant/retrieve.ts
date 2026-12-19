@@ -10,7 +10,7 @@
  *   - links:   report / page links built from known routes
  *   - summary: a plain answer used when the AI service is unavailable
  */
-import { isNull, and, desc, ilike, inArray, or, type SQL } from "drizzle-orm"
+import { isNull, and, desc, ilike, inArray, or, sql, type SQL } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import {
@@ -48,6 +48,7 @@ import {
   sourcePerformance,
   weekly,
 } from "@/lib/reporting/reports"
+import { can, type Role } from "@/lib/permissions"
 import { links } from "./links"
 import type { AssistantLink, Plan, RecordCard } from "./schema"
 
@@ -408,7 +409,46 @@ function allTime(m: MisEngine): Period {
   return { preset: "last_12_months", range, label: `Last 12 months (${formatRangeShort(range)})` }
 }
 
-function income(m: MisEngine, plan: Plan): Retrieval {
+export type AssistantViewer = { id: string; role: Role }
+
+/**
+ * Business Development invoice outstanding, with exactly the Invoices register definition (non-archived
+ * invoice/company/work order, allocations from non-archived payments dated up to today, per-invoice floor
+ * at zero; employees only their own work). This is a DIFFERENT ledger from recruitment-income outstanding:
+ * the two figures legitimately differ and must never be presented as one number.
+ */
+async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: AssistantViewer) {
+  if (!viewer || !can(viewer.role, "bd:view")) return null
+  const employeeScope = viewer.role === "employee" ? sql`AND w.assignee_id = ${viewer.id}` : sql``
+  const res = await db.execute(sql`
+    SELECT i.currency AS currency,
+           coalesce(sum(greatest(i.amount_minor - coalesce(net.allocated, 0), 0)), 0)::bigint AS outstanding_minor,
+           count(*) FILTER (WHERE i.amount_minor - coalesce(net.allocated, 0) > 0)::int AS unpaid_invoices
+    FROM bd_invoices i
+    JOIN bd_companies c ON c.id = i.company_id AND c.archived_at IS NULL
+    JOIN bd_work_orders w ON w.id = i.work_order_id AND w.archived_at IS NULL
+    LEFT JOIN (
+      SELECT a.invoice_id, sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount_minor ELSE -a.amount_minor END) AS allocated
+      FROM bd_payment_allocations a
+      JOIN bd_payments p ON p.id = a.payment_id AND p.archived_at IS NULL AND p.payment_date <= ${m.today}
+      GROUP BY a.invoice_id
+    ) net ON net.invoice_id = i.id
+    WHERE i.archived_at IS NULL ${employeeScope}
+    GROUP BY i.currency
+    ORDER BY i.currency`)
+  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+    currency: string
+    outstanding_minor: string | number
+    unpaid_invoices: number
+  }[]
+  return rows.map((r) => ({
+    currency: r.currency,
+    outstanding: formatMoney(Number(r.outstanding_minor) / 100, r.currency),
+    unpaidInvoices: Number(r.unpaid_invoices),
+  }))
+}
+
+async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
   const r = period.range
   const types = plan.leadType ? [plan.leadType] : null
@@ -481,19 +521,35 @@ function income(m: MisEngine, plan: Plan): Retrieval {
       link: { label: "Open in Income and targets", href: links.income(lp) },
     }
   })
+  const bdOutstanding = await bdInvoiceOutstanding(db, m, viewer).catch(() => null)
+  const outstandingAsOf = formatDate(m.refDate(r))
   return {
     facts: {
       period: period.label,
       byCurrency,
       incomeEntriesInPeriod: entries.length,
+      outstanding: {
+        asOf: outstandingAsOf,
+        recruitmentIncome: byCurrency.map((c) => ({ currency: c.currency, outstanding: c.outstanding })),
+        businessDevelopmentInvoices: bdOutstanding,
+        note: "Recruitment-income outstanding (Income and targets) and Business Development invoice outstanding (Invoices register) are separate ledgers. Report each under its own name; do not add them together or treat a difference between them as an error. Cancelled and archived records are excluded from both.",
+      },
+      dataAsOf: m.dataAsOf() ? formatDate(m.dataAsOf()) : null,
       rules: "Collected income = payments received, by payment date. Currencies are reported separately and never added together.",
     },
     records,
-    links: [{ label: "Open Income and targets", href: links.income(lp) }],
+    links: [
+      { label: "Open Income and targets", href: links.income(lp) },
+      ...(bdOutstanding ? [{ label: "Open BD invoices", href: "/dashboard/invoices" }] : []),
+    ],
     total: entries.length,
-    summary: byCurrency.length
-      ? `Collected income for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}.`
-      : `No income was recorded for ${period.label}.`,
+    summary:
+      (byCurrency.length
+        ? `Collected income for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${byCurrency.map((c) => c.outstanding).join(", ")}.`
+        : `No income was recorded for ${period.label}.`) +
+      (bdOutstanding?.length
+        ? ` Business Development invoice outstanding (separate ledger): ${bdOutstanding.map((c) => c.outstanding).join(", ")}.`
+        : ""),
   }
 }
 
@@ -520,6 +576,8 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
       })),
       hrServices: rep.services,
       nonConversion: rep.nonConversion.slice(0, 8),
+      dataAsOf: rep.dataAsOf ? formatDate(rep.dataAsOf) : null,
+      lastImportDate: rep.lastImportDate ? formatDate(rep.lastImportDate) : null,
       dataMayBeStale: rep.stale || undefined,
     },
     records: [],
@@ -636,7 +694,7 @@ function help(): Retrieval {
 }
 
 /** Run the plan. Read-only. */
-export async function retrieve(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
+export async function retrieve(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   switch (plan.intent) {
     case "find":
       return find(db, m, plan)
@@ -645,7 +703,7 @@ export async function retrieve(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Re
     case "pipeline":
       return pipeline(m, plan)
     case "income":
-      return income(m, plan)
+      return income(db, m, plan, viewer)
     case "weekly":
       return weeklyReport(m, plan)
     case "monthly":

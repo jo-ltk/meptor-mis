@@ -160,6 +160,33 @@ export class MisEngine {
     for (const [leadId, evs] of byLead) this.computeFirstReach(leadId, evs)
   }
 
+  /**
+   * Latest dated activity in the loaded data (enquiry, stage event, income or payment date), never after today.
+   * Manual entries made today count here even when the last Excel import is old, so freshness must not be
+   * judged from imports alone.
+   */
+  latestActivityDate(): ISODate | null {
+    let latest: ISODate | null = null
+    const see = (d: ISODate | null | undefined) => {
+      if (d && d <= this.today && (!latest || d > latest)) latest = d
+    }
+    for (const l of this.leads) see(l.enquiryDate)
+    for (const e of this.allEvents) see(e.date)
+    for (const i of this.income) {
+      see(i.incomeDate)
+      see(i.invoiceDate)
+    }
+    for (const list of this.payments.values()) for (const pay of list) see(pay.date)
+    return latest
+  }
+
+  /** "Data as of": the newer of the last import and the latest activity (manual entries included). */
+  dataAsOf(): ISODate | null {
+    const activity = this.latestActivityDate()
+    if (!this.lastImportDate) return activity
+    return activity && activity > this.lastImportDate ? activity : this.lastImportDate
+  }
+
   /** First-reach rule (see file header). Exposed for tests. */
   private computeFirstReach(leadId: string, evs: REvent[]) {
     const dated: (REvent & { stage: RStage })[] = []

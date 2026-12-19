@@ -1,7 +1,7 @@
 "use client"
 
 /** shadcn Data Table pattern (TanStack Table v8): sorting, search, facets, column visibility, pagination. */
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   flexRender,
   getCoreRowModel,
@@ -13,6 +13,7 @@ import {
   type ColumnDef,
   type ColumnFiltersState,
   type FilterFn,
+  type PaginationState,
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table"
@@ -110,6 +111,11 @@ export function DataTable<T>({
   const [globalFilter, setGlobalFilter] = useState(initialSearch)
   const [visibility, setVisibility] = useState<VisibilityState>(initialHidden)
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
+  // Controlled pagination: a data refresh (archiving/restoring a row) keeps the page the user is on
+  // instead of bouncing to page 1, and the clamp below steps back one page when the last row of the
+  // last page leaves, instead of showing an empty page with "41-40 of 40".
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize })
+  const resetPage = () => setPagination((p) => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }))
   const isMobile = useIsMobile()
 
   const facetIds = facets.map((f) => f.columnId).join("|")
@@ -131,16 +137,16 @@ export function DataTable<T>({
   const table = useReactTable({
     data,
     columns: cols,
-    state: { sorting, globalFilter, columnVisibility: effectiveVisibility, columnFilters },
+    state: { sorting, globalFilter, columnVisibility: effectiveVisibility, columnFilters, pagination },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setVisibility,
     onColumnFiltersChange: setColumnFilters,
+    onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    initialState: { pagination: { pageSize } },
   })
 
   const facetOptions = useMemo(() => {
@@ -164,11 +170,16 @@ export function DataTable<T>({
   const rows = table.getRowModel().rows
   const filtered = table.getFilteredRowModel().rows.length
   const { pageIndex, pageSize: size } = table.getState().pagination
+  const lastPage = Math.max(0, Math.ceil(filtered / size) - 1)
+  useEffect(() => {
+    if (pageIndex > lastPage) setPagination((p) => ({ ...p, pageIndex: lastPage }))
+  }, [pageIndex, lastPage])
   const activeFacets = columnFilters.filter((f) => Array.isArray(f.value) && f.value.length).length
   const filtering = activeFacets > 0 || globalFilter !== ""
   const resetFilters = () => {
     setColumnFilters([])
     setGlobalFilter("")
+    resetPage()
   }
   const hideable = table.getAllColumns().filter((c) => c.getCanHide())
   const from = filtered ? pageIndex * size + 1 : 0
@@ -179,7 +190,14 @@ export function DataTable<T>({
       <FilterToolbar
         search={
           searchPlaceholder !== null ? (
-            <ToolbarSearch value={globalFilter} onChange={setGlobalFilter} placeholder={searchPlaceholder} />
+            <ToolbarSearch
+              value={globalFilter}
+              onChange={(v) => {
+                setGlobalFilter(v)
+                resetPage()
+              }}
+              placeholder={searchPlaceholder}
+            />
           ) : undefined
         }
         activeCount={activeFacets}
@@ -214,7 +232,10 @@ export function DataTable<T>({
                 title={f.title}
                 options={facetOptions[f.columnId] ?? []}
                 selected={(table.getColumn(f.columnId)?.getFilterValue() as string[] | undefined) ?? []}
-                onChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v.length ? v : undefined)}
+                onChange={(v) => {
+                  table.getColumn(f.columnId)?.setFilterValue(v.length ? v : undefined)
+                  resetPage()
+                }}
               />
             ))}
             {toolbar}

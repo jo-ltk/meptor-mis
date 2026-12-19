@@ -92,6 +92,12 @@ const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedRow, u
 
 export function ArchivedTable({ data }: { data: ArchivedRow[] }) {
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
+  // Fresh server rows supersede the optimistic hide (a record re-archived later must show again).
+  const [seenData, setSeenData] = useState(data)
+  if (data !== seenData) {
+    setSeenData(data)
+    if (hiddenIds.size) setHiddenIds(new Set())
+  }
   return (
     <DataTable
       columns={makeColumns((id) => setHiddenIds((h) => new Set(h).add(id)))}

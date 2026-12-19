@@ -1,5 +1,5 @@
 import { Photo } from "@/components/site-ui/Photo"
-import { getStartedHref, siteConfig } from "@/config/site"
+import { siteConfig } from "@/config/site"
 import { AccountCta, SignedOutOnly } from "./AccountCtas"
 import { HeroTitle3D } from "./HeroTitle3D"
 
@@ -29,7 +29,7 @@ export function Hero() {
             </p>
           </div>
           <div className="hero-cta">
-            <AccountCta className="mp-btn mp-btn--primary" signedOutHref={getStartedHref} signedOutLabel="Get Started" />
+            <AccountCta className="mp-btn mp-btn--primary" variant="start" />
             <SignedOutOnly>
               <a className="mp-btn mp-btn--ghost mp-btn--plain" href={siteConfig.routes.login}>
                 Login

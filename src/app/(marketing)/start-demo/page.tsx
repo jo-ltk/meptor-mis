@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 import { AuthShell } from "@/components/auth/AuthShell"
 import { DemoStartForm, DemoStartSide } from "@/components/auth/DemoStartForm"
 import { isGoogleSignInConfigured } from "@/lib/auth"
@@ -12,8 +11,8 @@ export const metadata: Metadata = {
 }
 
 export default function StartDemoPage() {
-  // Sign-up switched off: a disabled form is a dead end, so send people to the working contact/demo route instead.
-  if (!demoSignupEnabled()) redirect("/contact")
+  // Sign-up switched off: show the disabled form with its contact/login notice. Redirecting to /contact
+  // looped signed-in visitors (contact -> get-started -> contact); the form sends them to the dashboard.
   return (
     <AuthShell variant="demo" side={<DemoStartSide />}>
       <DemoStartForm signupEnabled={demoSignupEnabled()} googleEnabled={isGoogleSignInConfigured()} />

@@ -1,7 +1,6 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Mascot } from "@/components/fun/mascot"
 
 type Variant = "dashboard" | "table" | "detail" | "form"
 
@@ -30,10 +29,10 @@ export function PageSkeleton({
       aria-label="Loading"
     >
       <HeroSkeleton />
-      <div className="flex items-center justify-center gap-3 text-body-sm text-muted-foreground">
-        <Mascot name="loafing-cat" size={64} plain />
-        <span className="loading-line">Loading… the cat is on it.</span>
-      </div>
+      {/* No animated mascot here: fetching/running a Lottie while the page loads only competes with it. */}
+      <p className="loading-line text-center text-body-sm text-muted-foreground" role="status">
+        Loading…
+      </p>
       {variant === "table" && <TableSkeleton rows={rows} />}
       {variant === "detail" && <DetailSkeleton />}
       {variant === "form" && <FormSkeleton />}
@@ -55,7 +54,14 @@ export function PageSkeleton({
                     <Skeleton className="h-3.5 w-56" />
                   </CardHeader>
                   <CardContent>
+                    {/* Same box as ChartCard's default plot (h-[180px] md:h-[220px]) plus its legend
+                        row, so the card height does not change when the chart arrives. */}
                     <Skeleton className="h-[180px] w-full rounded-lg md:h-[220px]" />
+                    <div className="mt-3 flex gap-4" aria-hidden>
+                      <Skeleton className="h-3.5 w-20" />
+                      <Skeleton className="h-3.5 w-20" />
+                      <Skeleton className="h-3.5 w-20" />
+                    </div>
                   </CardContent>
                 </Card>
               ))}

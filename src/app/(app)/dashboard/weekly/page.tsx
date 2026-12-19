@@ -92,7 +92,7 @@ async function Content({ searchParams }: Props) {
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
         subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Leads by source this week"}
-        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
         action={
           <ExportButtons
@@ -172,8 +172,11 @@ async function Content({ searchParams }: Props) {
                   <div className="grid gap-2">
                     {rep.stale && (
                       <Notice tone="warning">
-                        <strong>The latest import is from {formatDate(rep.lastImportDate)},</strong> before the end of this week. Upload a
-                        newer export so stage changes for the whole week are included.
+                        <strong>Data is current only as of {formatDate(rep.dataAsOf)}</strong>
+                        {rep.lastImportDate && rep.lastImportDate !== rep.dataAsOf
+                          ? ` (latest import ${formatDate(rep.lastImportDate)})`
+                          : ""}
+                        , before the end of this week. Upload a newer export so stage changes for the whole week are included.
                       </Notice>
                     )}
                     {overdue.length > 0 && (

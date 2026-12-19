@@ -108,3 +108,27 @@ export function compareApplied(
     schemaProblems,
   }
 }
+
+/** Features gated on a single migration each; a later pending migration never blocks an earlier feature. */
+export const FEATURE_MIGRATIONS = {
+  vacancies: "0052", // vacancies + candidate_submissions tables
+  team: "0053", // app_list/app_manage organisation member functions
+  bdArchive: "0056", // BD archive columns (optional: only archiving waits for it)
+} as const
+
+export type FeatureMigrationStatus = Record<keyof typeof FEATURE_MIGRATIONS, "ready" | "pending">
+
+/**
+ * Per-feature readiness from the applied journal. With 0052-0055 applied (journal count 4 for
+ * that range) and 0056 absent: vacancies and team are ready, only bdArchive is pending.
+ */
+export function featureMigrationStatus(entries: JournalEntry[], applied: AppliedMigration[]): FeatureMigrationStatus {
+  const appliedHashes = new Set(applied.map((a) => a.hash))
+  const isApplied = (prefix: string) =>
+    entries.some((e) => e.tag.startsWith(`${prefix}_`) && [e.hash, ...(e.altHashes ?? [])].some((h) => appliedHashes.has(h)))
+  return {
+    vacancies: isApplied(FEATURE_MIGRATIONS.vacancies) ? "ready" : "pending",
+    team: isApplied(FEATURE_MIGRATIONS.team) ? "ready" : "pending",
+    bdArchive: isApplied(FEATURE_MIGRATIONS.bdArchive) ? "ready" : "pending",
+  }
+}

@@ -39,8 +39,7 @@ export default function Page({ searchParams }: { searchParams: Promise<SearchPar
 }
 
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const user = await requirePage("reports:view")
-  await requireModulePage("recruitment")
+  const [user] = await Promise.all([requirePage("reports:view"), requireModulePage("recruitment")])
   const sp = await searchParams
   const status = first(sp.status) === "closed" ? "closed" : first(sp.status) === "all" ? "all" : "open"
   const q = (first(sp.q) ?? "").trim().toLowerCase()
@@ -95,7 +94,14 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       </div>
 
       {data.schemaMissing && (
-        <SetupPendingCard what="Vacancies cannot be added or shown yet, because the vacancies tables are not in the database." />
+        <SetupPendingCard
+          variant={data.schemaStatus === "no_access" ? "no_access" : "missing"}
+          what={
+            data.schemaStatus === "no_access"
+              ? "Vacancies cannot be added or shown yet, because the vacancies tables exist but this app's database role cannot read them."
+              : "Vacancies cannot be added or shown yet, because the vacancies tables are not in the database."
+          }
+        />
       )}
 
       {canEdit && !data.schemaMissing && (

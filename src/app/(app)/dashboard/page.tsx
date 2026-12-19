@@ -411,7 +411,7 @@ async function Dashboard({ searchParams }: Props) {
               periodName
             )
           }
-          chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+          chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
           filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
           action={
             <div className="grid grid-cols-2 items-center gap-2 [&>*]:w-full [&_button]:w-full md:flex md:flex-wrap md:[&>*]:w-auto md:[&_button]:w-auto">

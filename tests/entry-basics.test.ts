@@ -273,12 +273,12 @@ describe("candidate entry", () => {
     const tail = String(10000 + seq)
     await redirectOf(createCandidateAction(candidateForm({ phone: `+91 98111 ${tail}`, email: `dup-${uniq()}@example.com` })))
     const dupPhone = await createCandidateAction(candidateForm({ phone: `98111${tail}` }))
-    expect(dupPhone?.fields?.confirmDuplicate).toBe("duplicate")
-    expect(dupPhone?.error).toMatch(/already exists/)
+    expect(dupPhone?.fields?.confirmDuplicate).toMatch(/Not saved yet — possible duplicate/)
+    expect(dupPhone?.error).toMatch(/already has the same phone number/)
     const email = `dupmail-${uniq()}@example.com`
     await redirectOf(createCandidateAction(candidateForm({ email })))
     const dupEmail = await createCandidateAction(candidateForm({ email: ` ${email.toUpperCase()} ` }))
-    expect(dupEmail?.fields?.confirmDuplicate).toBe("duplicate")
+    expect(dupEmail?.fields?.confirmDuplicate).toMatch(/same email address/)
     const confirmed = await redirectOf(createCandidateAction(candidateForm({ email, confirmDuplicate: "yes" })))
     expect(confirmed).toContain("/dashboard/candidates")
   })
@@ -292,7 +292,7 @@ describe("candidate entry", () => {
       createCandidateAction(candidateForm({ name, phone })),
     ])
     const saved = settled.filter((r) => r.status === "rejected" && /^REDIRECT:/.test(String((r.reason as Error).message)))
-    const warned = settled.filter((r) => r.status === "fulfilled" && r.value?.fields?.confirmDuplicate === "duplicate")
+    const warned = settled.filter((r) => r.status === "fulfilled" && /possible duplicate/.test(r.value?.fields?.confirmDuplicate ?? ""))
     expect(saved).toHaveLength(1)
     expect(warned).toHaveLength(1)
     expect(await leadsNamed(name)).toHaveLength(1)
@@ -342,7 +342,7 @@ describe("employer entry", () => {
     const email = `emp-${uniq()}@example.com`
     await redirectOf(createRecruitmentLeadAction(employerForm({ email })))
     const dup = await createRecruitmentLeadAction(employerForm({ email }))
-    expect(dup?.fields?.confirmDuplicate).toBe("duplicate")
+    expect(dup?.fields?.confirmDuplicate).toMatch(/Not saved yet — possible duplicate/)
   })
 })
 

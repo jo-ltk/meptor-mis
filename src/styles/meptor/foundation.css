@@ -775,7 +775,7 @@ html.lenis body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-top: calc(var(--navh) + 34px + env(safe-area-inset-top, 0px));
+  padding-top: calc(var(--navh) + 16px + env(safe-area-inset-top, 0px));
   background: var(--mist-200);
 }
 .hero-copy {
@@ -901,8 +901,8 @@ html.lenis body {
   z-index: 1;
   flex: 1;
   min-height: 220px;
-  padding-top: clamp(20px, 3vh, 34px);
-  padding-bottom: clamp(18px, 2.6vh, 28px);
+  padding-top: clamp(12px, 2vh, 20px);
+  padding-bottom: clamp(12px, 2vh, 20px);
 }
 /* The frame keeps the photo's own 21:9 shape (centred, as wide as the height allows), so the whole picture shows before it grows */
 .hero-frame {
@@ -1029,7 +1029,7 @@ html.lenis body {
     }
   }
   .hero-stage {
-    padding-top: calc(var(--navh) + 26px + env(safe-area-inset-top, 0px));
+    padding-top: calc(var(--navh) + 14px + env(safe-area-inset-top, 0px));
   }
   .hero-copy h1 {
     perspective: 700px;
@@ -1072,8 +1072,8 @@ html.lenis body {
   }
   .hero-photo {
     min-height: 180px;
-    padding-top: 24px;
-    padding-bottom: 18px;
+    padding-top: 14px;
+    padding-bottom: 14px;
   }
   .hero-frame {
     aspect-ratio: auto;
@@ -1804,7 +1804,24 @@ html.lenis body {
 }
 
 /* QA 2026-12-19 fixes */
-.mp-page section[id] { scroll-margin-top: calc(var(--navh) + 28px); }
-.hero-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: clamp(14px, 2.4vh, 24px); position: relative; z-index: 4; }
-.h3d { padding-inline: 0.08em; }
-@media (max-width: 767px) { .live .h3d, .h3d { font-size: min(15vw, 19vh, 230px); } }
+.mp-page section[id] {
+  scroll-margin-top: calc(var(--navh) + 28px);
+}
+.hero-cta {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: clamp(10px, 1.8vh, 18px);
+  position: relative;
+  z-index: 4;
+}
+.h3d {
+  padding-inline: 0.08em;
+}
+@media (max-width: 767px) {
+  .live .h3d,
+  .h3d {
+    font-size: min(15vw, 19vh, 230px);
+  }
+}

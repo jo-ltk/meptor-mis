@@ -75,11 +75,18 @@ async function Content() {
             <HeroChip label={active.name} />
           </>
         }
-        action={<AddUserDialog />}
+        action={<AddUserDialog disabled={team.schemaMissing} />}
       />
       <SettingsNav current="users" />
       {team.schemaMissing && (
-        <SetupPendingCard what="This team list may be incomplete and team changes are paused, because the team database functions are not installed yet." />
+        <SetupPendingCard
+          variant={team.schemaStatus === "no_access" ? "no_access" : "missing"}
+          what={
+            team.schemaStatus === "no_access"
+              ? "This team list may be incomplete and team changes are paused, because the team database functions exist but this app's database role cannot run them."
+              : "This team list may be incomplete and team changes are paused, because the team database functions are not installed yet."
+          }
+        />
       )}
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
         People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to

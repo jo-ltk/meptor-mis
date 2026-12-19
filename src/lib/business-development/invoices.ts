@@ -304,8 +304,9 @@ async function _invoicePage(opts: { status?: string; companyId?: string; page?: 
   const [{ total }] = await db
     .select({ total: count() })
     .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
     .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-    .where(where)
+    .where(and(where, notArchived(s.bdCompanies.archivedAt)))
   const rows = await db
     .select({ invoice: invoiceCols, company: companyCols, work: workOrderCols, allocatedMinor: net, status: statusSql })
     .from(s.bdInvoices)

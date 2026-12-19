@@ -105,6 +105,14 @@ export function LeadsTable({
     () => data.filter((r) => !hiddenIds.has(r.id)).map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
     [data, hiddenIds, rowOverrides],
   )
+  // Fresh server rows supersede the optimistic hide/override: without this, a record archived here
+  // stayed hidden for the whole session even after an admin restored it and the page refreshed.
+  const [seenData, setSeenData] = useState(data)
+  if (data !== seenData) {
+    setSeenData(data)
+    if (hiddenIds.size) setHiddenIds(new Set())
+    if (Object.keys(rowOverrides).length) setRowOverrides({})
+  }
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
   if (focusLeadId !== seenFocus) {
@@ -146,15 +154,21 @@ export function LeadsTable({
       staleTime: LEAD_DETAIL_FRESH_MS,
     })
 
-  // Closing always drops ?lead= so a refresh or back-navigation cannot reopen the dialog. Exactly one
-  // navigation: replace (which re-renders with fresh server data) when ?lead= is present, else refresh.
-  // Firing both raced, and the refresh could win with ?lead= still in the URL.
+  // Closing always drops ?lead= so a refresh or back-navigation cannot reopen the dialog, and a
+  // save/archive refreshes the server data (KPIs, counts, pagination) in place. Dropping the param
+  // with history.replaceState + router.refresh() keeps the scroll position and always reads fresh
+  // data; the old router.replace() to the param-less URL could serve that URL's cached payload
+  // (stale KPIs/rows) and reset the scroll.
   function closeSheet(refresh = false) {
     setOpen(null)
     const url = new URL(window.location.href)
     if (url.searchParams.has("lead")) {
       url.searchParams.delete("lead")
-      router.replace(`${url.pathname}${url.search}`, { scroll: false })
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`)
+      // Always refresh after dropping ?lead=: the server props then arrive without the focus id,
+      // which resets seenFocus so a later ?lead= link for the same record opens it again. Until
+      // that lands, seenFocus still equals the old id, so the sheet cannot reopen by itself.
+      router.refresh()
     } else if (refresh) router.refresh()
   }
 
@@ -307,7 +321,8 @@ export function LeadsTable({
               <XIcon aria-hidden className="size-4" />
             </DialogClose>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 text-sm sm:px-6">
+          {/* Keyed by record: each lead opens scrolled to the top, not where the last one was left. */}
+          <div key={openId ?? "none"} className="min-h-0 flex-1 overflow-y-auto px-5 py-5 text-sm sm:px-6">
             {detailQuery.isError ? (
               <div className="space-y-3">
                 <p className="text-muted-foreground">This record could not be loaded. Check your connection and try again.</p>
@@ -433,7 +448,7 @@ export function LeadsTable({
                         copy re-checked in the background remounts the form with the newer values instead of pairing old values with the
                         new token (which would let a save overwrite someone else's change). A refused save marks the cached copy stale. */}
                     <ValidatedForm
-                      key={detail.lead.version}
+                      key={`${detail.lead.id}:${detail.lead.version}`}
                       action={async (form) => {
                         const result = await updateRecruitmentLead(form)
                         if (!result.ok) {

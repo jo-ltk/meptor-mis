@@ -19,7 +19,7 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     '- "find": look up specific people or companies by name or CRM ID. Put the name/ID in "search" (without words like show/find/details).',
     '- "list": list leads matching filters (type, source platform, stage, period). E.g. "candidates in interview stage", "employer leads from Google", "candidates who joined last month".',
     '- "pipeline": counts / funnel / recruitment performance / conversion for a period. E.g. "how many candidates joined this month".',
-    '- "income": collected, invoiced, expected income, targets, outstanding.',
+    '- "income": collected, invoiced, expected income, targets, outstanding (recruitment income and BD invoice outstanding are reported separately).',
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
     '- "overview": general dashboard summary.',

@@ -1812,6 +1812,7 @@
         { "service": "Payroll", "enquiries": 0, "converted": 0, "lost": 0, "open": 33, "conversionRate": null }
       ],
       "lastImportDate": null,
+      "dataAsOf": "2026-11-20",
       "stale": false
     },
     "monthly": {

@@ -352,32 +352,143 @@ const MODULE_OF_GROUP: Record<string, BreadcrumbArea> = {
   Finance: "finance",
 }
 
-/** Breadcrumb for the navbar: which module the page belongs to, the section, and whether this is a page inside it. */
-export function locationForPath(
-  pathname: string,
-): { module: BreadcrumbArea; section: string; sectionHref: string; nested: boolean } | null {
+export type BreadcrumbLocation = {
+  module: BreadcrumbArea
+  section: string
+  sectionHref: string
+  nested: boolean
+  /** Label of the nested page itself ("New enquiry", "Balance"…); undefined on the section page. */
+  leaf?: string
+}
+
+/** "+ New" intent flows land on a list page (?intent=…): the breadcrumb names the intent, not just the list. */
+const INTENT_LEAF: Record<string, Record<string, string>> = {
+  "/dashboard/companies": { enquiry: "New enquiry" },
+  "/dashboard/enquiries": { quotation: "New quotation" },
+  "/dashboard/quotations": { work: "New work order" },
+  "/dashboard/work": { invoice: "New invoice" },
+}
+
+const LEAF_LABEL: Record<string, string> = {
+  new: "New",
+  balance: "Balance",
+  history: "History",
+  branding: "Branding",
+  modules: "Modules",
+  licence: "Licence",
+  licences: "Licences",
+  settings: "Settings",
+  security: "Security",
+  billing: "Billing",
+  invoices: "Invoices",
+  plans: "Plans",
+  subscriptions: "Subscriptions",
+  "demo-requests": "Demo requests",
+  platform: "Platform",
+  accept: "Accept invitation",
+}
+
+/**
+ * Breadcrumb for the navbar: which module the page belongs to, the section, and the nested page label.
+ * `params` carries the query values that change what the page is (lead type, "+ New" intent).
+ */
+export function locationForPath(pathname: string, params?: { type?: string | null; intent?: string | null }): BreadcrumbLocation | null {
   if (pathname.startsWith("/dashboard/account"))
     return { module: "account", section: "Account settings", sectionHref: "/dashboard/account/security", nested: false }
-  // Pages that are not menu entries but belong to a section (previously no breadcrumb at all).
+  if (pathname === "/dashboard/onboarding")
+    return { module: "account", section: "Set up your workspace", sectionHref: "/dashboard/onboarding", nested: false }
+  if (pathname.startsWith("/dashboard/invitations"))
+    return { module: "account", section: "Invitation", sectionHref: "/dashboard", nested: true, leaf: "Accept invitation" }
+  // The shared add-lead page: employer and HR-service intents belong to different modules/sections.
+  // (No ?type= means HR service, matching the page itself.)
   if (pathname === "/dashboard/leads/new")
-    return { module: "recruitment", section: "Employer / HR service leads", sectionHref: "/dashboard/employers", nested: true }
+    return params?.type === "employer"
+      ? { module: "recruitment", section: "Employer leads", sectionHref: "/dashboard/employers", nested: true, leaf: "Add an employer" }
+      : {
+          module: "hr-services",
+          section: "Other HR services",
+          sectionHref: "/dashboard/hr-services",
+          nested: true,
+          leaf: "Add an HR service enquiry",
+        }
+  if (pathname === "/dashboard/candidates/new")
+    return {
+      module: "recruitment",
+      section: "Candidate leads",
+      sectionHref: "/dashboard/candidates",
+      nested: true,
+      leaf: "Add a candidate",
+    }
+  if (pathname === "/dashboard/payments/new")
+    return {
+      module: "business-development",
+      section: "Payments",
+      sectionHref: "/dashboard/payments",
+      nested: true,
+      leaf: "Record payment",
+    }
   if (pathname.startsWith("/dashboard/business-development/settings"))
-    return { module: "business-development", section: "BD dashboard", sectionHref: "/dashboard/business-development", nested: true }
-  if (pathname.startsWith("/dashboard/admin/platform"))
-    return { module: "admin", section: "Administration", sectionHref: "/dashboard/admin/users", nested: true }
+    return {
+      module: "business-development",
+      section: "BD dashboard",
+      sectionHref: "/dashboard/business-development",
+      nested: true,
+      leaf: "BD settings",
+    }
+  if (pathname === "/dashboard/admin/billing")
+    return { module: "admin", section: "Billing", sectionHref: "/dashboard/admin/billing", nested: false }
+  if (pathname.startsWith("/dashboard/admin/platform")) {
+    const leaf = LEAF_LABEL[pathname.split("/").filter(Boolean).at(-1) ?? ""] ?? "Platform"
+    return {
+      module: "admin",
+      section: "Platform",
+      sectionHref: "/dashboard/admin/platform",
+      nested: pathname !== "/dashboard/admin/platform",
+      leaf: pathname === "/dashboard/admin/platform" ? undefined : leaf,
+    }
+  }
   if (pathname.startsWith("/dashboard/admin/settings/"))
-    return { module: "admin", section: "Settings", sectionHref: "/dashboard/admin/settings", nested: true }
+    return {
+      module: "admin",
+      section: "Settings",
+      sectionHref: "/dashboard/admin/settings",
+      nested: true,
+      leaf: LEAF_LABEL[pathname.split("/").filter(Boolean).at(-1) ?? ""] ?? "Settings",
+    }
+  // Import review page: "Excel imports › Import details", not a generic "Details".
+  if (/^\/dashboard\/imports\/[^/]+$/.test(pathname) && pathname !== "/dashboard/imports/history")
+    return { module: "data", section: "Excel imports", sectionHref: "/dashboard/imports", nested: true, leaf: "Import details" }
   let best: { group: string; item: NavItem } | null = null
   for (const g of NAV)
     for (const i of g.items)
       if (pathname === i.href || (i.href !== "/dashboard" && pathname.startsWith(i.href + "/")))
         if (!best || i.href.length > best.item.href.length) best = { group: g.label, item: i }
   if (!best) return null
+  const intentLeaf = params?.intent ? INTENT_LEAF[pathname]?.[params.intent] : undefined
+  if (intentLeaf)
+    return {
+      module: MODULE_OF_GROUP[best.group] ?? "recruitment",
+      section: best.item.title,
+      sectionHref: best.item.href,
+      nested: true,
+      leaf: intentLeaf,
+    }
+  const nested = pathname !== best.item.href
+  const last = pathname.split("/").filter(Boolean).at(-1) ?? ""
+  // Record pages name the record kind ("Company details"), not a bare "Details".
+  const recordLeaf: Record<string, string> = {
+    "/dashboard/companies": "Company details",
+    "/dashboard/enquiries": "Enquiry details",
+    "/dashboard/quotations": "Quotation details",
+    "/dashboard/work": "Work order details",
+    "/dashboard/invoices": "Invoice details",
+  }
   return {
     module: MODULE_OF_GROUP[best.group] ?? "recruitment",
     section: best.item.title,
     sectionHref: best.item.href,
-    nested: pathname !== best.item.href,
+    nested,
+    leaf: nested ? (LEAF_LABEL[last] ?? recordLeaf[best.item.href] ?? "Details") : undefined,
   }
 }
 

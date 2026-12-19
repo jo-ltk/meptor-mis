@@ -154,8 +154,8 @@ export function recruitmentSuite() {
       act("admin")
       const name = `PG Duplicate ${run}`
       const result = await candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com` }))
-      expect(result?.error).toMatch(/same phone or email already exists/)
-      expect(result?.fields).toEqual({ confirmDuplicate: "duplicate" })
+      expect(result?.error).toMatch(/possible duplicate.*same email address/)
+      expect(result?.fields?.confirmDuplicate).toMatch(/Not saved yet — possible duplicate/)
       expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(0)
       await redirectOf(candidates.createCandidateAction(candidate(name, { email: `admin-${run}@example.com`, confirmDuplicate: "yes" })))
       expect(await owner`select 1 from leads where name = ${name}`).toHaveLength(1)

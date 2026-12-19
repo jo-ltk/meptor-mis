@@ -119,7 +119,11 @@ export async function LeadModule({
   const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
   const matching = search
     ? allRows.filter((x) =>
-        [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location, x.extra1].some((v) => String(v ?? "").toLowerCase().includes(search)),
+        [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location, x.extra1].some((v) =>
+          String(v ?? "")
+            .toLowerCase()
+            .includes(search),
+        ),
       )
     : allRows
   const leadPage = pageInMemory(
@@ -172,7 +176,7 @@ export async function LeadModule({
         title={adsLabel ? `${adsLabel} · ${meta.title}` : meta.title}
         chips={
           <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} />
+            <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
             <HeroChip label="Period" value={periodLabel} />
           </>
         }
@@ -349,8 +353,12 @@ export async function LeadModule({
                         </>
                       )}
                       <TableCell className="text-right font-semibold">{formatInt(row.total)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatPct(row.pctOfEnquiries === null ? null : Math.min(100, row.pctOfEnquiries))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatPct(row.pctOfPrevious === null || row.pctOfPrevious > 100 ? null : row.pctOfPrevious)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatPct(row.pctOfEnquiries === null ? null : Math.min(100, row.pctOfEnquiries))}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatPct(row.pctOfPrevious === null || row.pctOfPrevious > 100 ? null : row.pctOfPrevious)}
+                      </TableCell>
                     </TableRow>
                   ))}
                   <TableRow>

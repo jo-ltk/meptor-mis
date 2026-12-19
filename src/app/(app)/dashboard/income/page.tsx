@@ -245,7 +245,7 @@ async function Content({ searchParams }: Props) {
         title={TITLE()}
         chips={
           <>
-            <DataFreshness imports={ctx.imports} today={ctx.today} />
+            <DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />
             <HeroChip label="Period" value={periodLabel} />
             {sum.currencies.length > 0 && (
               <HeroChip label={sum.currencies.length > 1 ? "Currencies" : "Currency"} value={sum.currencies.join(" · ")} />

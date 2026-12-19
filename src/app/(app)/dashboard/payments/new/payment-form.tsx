@@ -17,6 +17,7 @@ import { CreditCardIcon, FileTextIcon, NotebookPenIcon } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { createPaymentAction } from "../../business-development/actions"
+import { PAYMENT_METHODS } from "@/lib/business-development/rules"
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
 
@@ -57,13 +58,13 @@ export function PaymentForm({
             placeholder="0.00"
           />
           <SelectField name="currency" label="Currency" options={currencyOptions} defaultValue={baseCurrency} />
-          <TextField
+          <SelectField
             name="method"
             label="Payment method"
             required
-            requiredMessage="Enter the payment method, for example bank transfer, UPI or cheque."
-            placeholder="Bank transfer, UPI, cheque"
-            maxLength={80}
+            requiredMessage="Choose how this payment was received."
+            placeholder="Choose a payment method"
+            options={PAYMENT_METHODS.map((value) => ({ value, label: value }))}
           />
           <TextField name="reference" label="Reference" placeholder="Unique per company" maxLength={120} />
         </FormSection>

@@ -11,9 +11,10 @@ function subscribeClock(onChange: () => void) {
 }
 const minuteNow = () => Math.floor(Date.now() / 60_000)
 
-const LENS_W = 124
-const LENS_H = 64
-// The pane is a little shorter on phones, and not shown at all on a short (landscape) screen where the menu needs the room.
+const LENS_W = 112
+const LENS_H = 52
+// Not shown at all unless the screen is tall: the footer pane shrinks the nav's scroll area, and on
+// ordinary laptop heights it hid the last menu items behind a scroll nobody noticed.
 
 /**
  * The "glass pebble": a slow Meptor-teal aurora drifts inside a small pane at the foot of the sidebar,
@@ -46,8 +47,8 @@ export function SidebarGlassWidget() {
   }
 
   return (
-    <div className="px-1 pb-1 group-data-[collapsible=icon]:hidden [@media(max-height:900px)]:hidden print:hidden">
-      <div ref={pane} className="glass-aurora relative h-28 overflow-hidden rounded-2xl border border-border/60 max-lg:hidden">
+    <div className="px-1 pb-1 group-data-[collapsible=icon]:hidden [@media(max-height:1024px)]:hidden print:hidden">
+      <div ref={pane} className="glass-aurora relative h-20 overflow-hidden rounded-2xl border border-border/60 max-lg:hidden">
         {/* Ribbons for the glass to bend: plain gradients, so the glass snapshot can read them. */}
         <span aria-hidden className="glass-aurora-ribbon pointer-events-none absolute inset-x-0 top-1/2 h-6 -translate-y-1/2" />
         {/* The coffee horse peeks in from the corner; its line follows the time of day. */}
@@ -57,7 +58,7 @@ export function SidebarGlassWidget() {
             now ? (now.getHours() < 12 ? "Coffee time ☕" : now.getHours() < 17 ? "Keep going 💪" : "Almost done for today 🌙") : undefined
           }
         >
-          <Mascot name="coffee-horse" size={50} plain />
+          <Mascot name="coffee-horse" size={40} plain />
         </div>
         <FrostedCard
           tint={0.12}
@@ -76,7 +77,7 @@ export function SidebarGlassWidget() {
             top: pos ? pos.y : `calc(50% - ${LENS_H / 2}px)`,
           }}
         >
-          <span className="text-lg leading-none font-semibold tracking-tight tabular-nums" suppressHydrationWarning>
+          <span className="text-base leading-none font-semibold tracking-tight tabular-nums" suppressHydrationWarning>
             {time}
           </span>
           <span className="mt-1 text-[11px] leading-none opacity-75" suppressHydrationWarning>

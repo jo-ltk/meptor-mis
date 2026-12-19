@@ -3,14 +3,16 @@
 import { CurtainLink } from "@/components/site-ui/CurtainLink"
 import { Icon } from "@/components/site-ui/Icon"
 import { getStartedHref, siteConfig } from "@/config/site"
-import { useSignedIn } from "@/lib/use-signed-in"
+import { useSignedInState } from "@/lib/use-signed-in"
 import { sectionNav } from "./Nav"
 
 const routes = siteConfig.routes
 
 /** The full-screen phone menu. */
 export function MobileMenu({ onClose }: { onClose: () => void }) {
-  const signedIn = useSignedIn()
+  const session = useSignedInState()
+  const signedIn = session === "in"
+  const signedOut = session === "out"
   return (
     <div className="menu on-dark" role="dialog" aria-label="Menu">
       <nav className="menu-links" aria-label="Sections">
@@ -21,7 +23,9 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
         ))}
       </nav>
       <div className="menu-actions">
-        {signedIn ? (
+        {session === "pending" ? (
+          <span className="mp-btn mp-btn--primary" aria-hidden="true" style={{ visibility: "hidden" }} />
+        ) : signedIn ? (
           <CurtainLink className="mp-btn mp-btn--signal" href={routes.dashboard} onNavigate={onClose}>
             Open dashboard
             <span className="mp-disc">
@@ -51,7 +55,7 @@ export function MobileMenu({ onClose }: { onClose: () => void }) {
             </span>
           </CurtainLink>
         )}
-        {!signedIn && (
+        {signedOut && (
           <CurtainLink className="mp-btn mp-btn--ghost mp-btn--plain" href={routes.login} onNavigate={onClose}>
             Login
           </CurtainLink>

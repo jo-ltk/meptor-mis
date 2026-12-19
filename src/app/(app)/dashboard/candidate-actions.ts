@@ -69,7 +69,7 @@ async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourc
 async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: string | null, email: string | null, isDemo: boolean) {
   if (!phone && !email) return null
   const [dup] = await tx
-    .select({ id: s.leads.id, name: s.leads.name, archivedAt: s.leads.archivedAt })
+    .select({ id: s.leads.id, name: s.leads.name, phone: s.leads.phone, email: s.leads.email, archivedAt: s.leads.archivedAt })
     .from(s.leads)
     .where(
       and(
@@ -84,6 +84,15 @@ async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: str
     )
     .limit(1)
   return dup ?? null
+}
+
+/** Which contact detail matched, in plain words, so the warning says why it appeared. */
+function duplicateMatch(dup: { phone: string | null; email: string | null }, phone: string | null, email: string | null) {
+  const parts = [
+    phone && phoneKey(dup.phone) === phone ? "the same phone number" : null,
+    email && emailKey(dup.email) === email ? "the same email address" : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(" and ") : "the same phone number or email address"
 }
 
 /** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
@@ -136,7 +145,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       if (formValue(form, "confirmDuplicate") !== "yes") {
         const dup = await findDuplicate(tx, orgId, "candidate", phone, email, isDemo)
         if (dup) {
-          const message = `A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}). Tick the confirmation box below to save anyway.`
+          const message = `Not saved yet — possible duplicate: “${dup.name ?? "unnamed"}” already has ${duplicateMatch(dup, phone, email)}. Check that candidate first. If this is a different candidate, tick the box below and save again.`
           // Full message on the field too: focus moves to the checkbox, so the top alert alone can be off-screen.
           return { error: message, fields: { confirmDuplicate: message } }
         }
@@ -284,7 +293,8 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       if (!p.data.confirmDuplicate) {
         const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email, isDemo)
         if (duplicate) {
-          const message = `A matching record already exists (${duplicate.name}). Tick the confirmation box below only if this is a separate record.`
+          const kind = p.data.leadType === "employer" ? "employer" : "HR service enquiry"
+          const message = `Not saved yet — possible duplicate: “${duplicate.name}” already has ${duplicateMatch(duplicate, phone, email)}. Check that ${kind} first. If this is a different ${kind}, tick the box below and save again.`
           return { error: message, fields: { confirmDuplicate: message } }
         }
       }

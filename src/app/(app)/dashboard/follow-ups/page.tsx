@@ -208,7 +208,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         eyebrow="Needs attention"
         title="Follow-ups"
         subtitle="Open leads whose next follow-up date has passed or is coming up"
-        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
       />
       {!overdue.length && !upcoming.length ? (
         <EmptyState

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -155,9 +156,14 @@ export function SidebarNav({
   unavailable?: readonly string[]
 }) {
   const NAV = navFor(profile, enabledModules, disabledParts, unavailable)
-  const pathname = navPathFor(usePathname(), useSearchParams().get("type"))
+  const rawPathname = usePathname()
+  const pathname = navPathFor(rawPathname, useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
-  const router = useRouter()
+  // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the
+  // drawer) in the link's onClick could swallow that first click, so navigation needed a second tap.
+  useEffect(() => {
+    if (isMobile) setOpenMobile(false)
+  }, [rawPathname, isMobile, setOpenMobile])
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
   const activeHref = [...NAV, ACCOUNT_NAV]
@@ -187,14 +193,18 @@ export function SidebarNav({
                       isActive={item.href === activeHref}
                       tooltip={item.title}
                       render={
+                        // Default Link prefetch (the loading shell for dynamic pages): sidebar links are
+                        // the app's main navigation, so they must be warm before the click. The old
+                        // disabled prefetch + hover prefetch raced the click itself, which made
+                        // the first click feel swallowed while the route fetched cold (4-15s skeleton).
                         <Link
                           href={item.href}
-                          prefetch={false}
-                          onMouseEnter={() => router.prefetch(item.href)}
-                          onFocus={() => router.prefetch(item.href)}
                           aria-label={item.title}
                           aria-current={item.href === activeHref ? "page" : undefined}
-                          onClick={() => isMobile && setOpenMobile(false)}
+                          onClick={() => {
+                            // Tapping the page you are already on: no navigation follows, so close now.
+                            if (isMobile && item.href === pathname) setOpenMobile(false)
+                          }}
                         />
                       }
                     >

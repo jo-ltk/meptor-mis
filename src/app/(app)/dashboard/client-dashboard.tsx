@@ -105,7 +105,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
         eyebrow={formatLongDate(ctx.today)}
         title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
         subtitle={periodName}
-        chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
+        chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
       />
       {denied && (

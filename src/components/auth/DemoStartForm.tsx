@@ -14,6 +14,7 @@ import { siteConfig } from "@/config/site"
 import { googleErrorMessage, signIn, signUpWithGoogle } from "@/lib/auth-adapter"
 import { useCurtainLink } from "@/lib/motion/curtain"
 import { EMAIL_HINT, isEmail } from "@/lib/validation"
+import { useRedirectSignedInToDashboard } from "@/lib/use-signed-in"
 
 const noSubscribe = () => () => {}
 
@@ -37,6 +38,8 @@ export function DemoStartSide() {
 
 /** Creates a demo account, signs in through the normal Better Auth sign-in, and continues to workspace set-up. */
 export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: { signupEnabled?: boolean; googleEnabled?: boolean }) {
+  // Already signed in: the dashboard, not a second sign-up (and never the contact <-> get-started loop).
+  useRedirectSignedInToDashboard()
   const [f, setF] = useState({ name: "", email: "", password: "", confirm: "" })
   const [errs, setErrs] = useState({ name: "", email: "", password: "", confirm: "" })
   const [busy, setBusy] = useState(false)
@@ -140,7 +143,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
       {!signupEnabled && (
         <p className="status info" role="alert" id="demo-signup-disabled">
           Sign-up is not available right now, so this form is switched off. If your administrator invited you, use{" "}
-          <Link href={siteConfig.routes.login}>Login</Link> instead. For a demo or licence, contact Meptor.
+          <Link href={siteConfig.routes.login}>Login</Link> instead. For a demo or licence, <Link href="/contact">contact Meptor</Link>.
         </p>
       )}
       {signupEnabled && googleEnabled && siteConfig.googleSignIn && (

@@ -261,7 +261,9 @@ export async function POST(req: Request) {
         }
 
         // ── retrieve (read-only)
-        const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => retrieve(getDb(), engine, plan!))
+        const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+          retrieve(getDb(), engine, plan!, { id: user.id, role: user.role }),
+        )
 
         // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
         if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {

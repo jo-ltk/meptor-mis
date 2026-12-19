@@ -4,7 +4,7 @@ import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { runAction } from "@/lib/api"
 import * as bd from "@/lib/business-development/service"
-import { FOLLOW_UP_OUTCOMES, WORK_STATUSES } from "@/lib/business-development/rules"
+import { FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMethod } from "@/lib/business-development/rules"
 
 function value(form: FormData, key: string) {
   return String(form.get(key) ?? "").trim()
@@ -25,7 +25,7 @@ export async function createCompanyAction(form: FormData): Promise<{ error?: str
     const dupes = await runAction(() => bd.findCompanyDuplicates({ name: input.name, phone: input.phone, email: input.email }))
     if (!dupes.ok) return { error: dupes.error }
     if (dupes.data.length) {
-      const message = `Possible duplicate company: ${dupes.data.map((d) => d.name).join(", ")}. Tick the confirmation box below if this is a different company.`
+      const message = `Not saved yet — possible duplicate company: ${dupes.data.map((d) => `“${d.name}”`).join(", ")} (same name, phone or email). Check that company first. If this is a different company, tick the box below and create again.`
       return { error: message, fields: { confirmDuplicate: message } }
     }
   }
@@ -287,8 +287,9 @@ export async function updateInvoiceAction(form: FormData): Promise<{ error?: str
 }
 
 export async function createPaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
-  if (!value(form, "method")) {
-    const message = "Enter the payment method, for example bank transfer, UPI or cheque."
+  const method = normalisePaymentMethod(value(form, "method"))
+  if (!method) {
+    const message = `Choose a payment method: ${PAYMENT_METHODS.join(", ")}.`
     return { error: message, fields: { method: message } }
   }
   const companyId = value(form, "companyId")
@@ -300,7 +301,7 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
       paymentDate: value(form, "paymentDate"),
       amount: value(form, "amount"),
       currency: value(form, "currency"),
-      method: value(form, "method"),
+      method,
       reference: value(form, "reference"),
       notes: value(form, "notes"),
       idempotencyKey: value(form, "idempotencyKey"),

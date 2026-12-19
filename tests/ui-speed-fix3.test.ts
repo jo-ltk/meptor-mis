@@ -25,7 +25,7 @@ describe("UI misc + speed fix round 3", () => {
     expect(src).toContain("overflow-y-auto overscroll-contain")
     expect(src).toContain("[scrollbar-width:thin]")
     expect(src).not.toContain('"no-scrollbar flex min-h-0 flex-1')
-    expect(read("src/components/sidebar-glass-widget.tsx")).toContain("[@media(max-height:900px)]:hidden")
+    expect(read("src/components/sidebar-glass-widget.tsx")).toContain("[@media(max-height:1024px)]:hidden")
   })
 
   it("toasts sit below menus but above dialogs, and below the navbar", () => {
@@ -45,8 +45,10 @@ describe("UI misc + speed fix round 3", () => {
     expect(read("src/app/(app)/dashboard/lead-module.tsx")).toContain("<LiveSearchInput")
     // Palette prefetches the first target once the query settles.
     expect(read("src/components/app-navbar.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
-    // Sidebar prefetches on hover/focus intent, not for all 25 links at once.
-    expect(read("src/components/app-sidebar.tsx")).toContain("onMouseEnter={() => router.prefetch(item.href)}")
+    // Sidebar links use default Link prefetch (loading shell): hover router.prefetch raced the click.
+    const sidebar = read("src/components/app-sidebar.tsx")
+    expect(sidebar).not.toContain("prefetch={false}")
+    expect(sidebar).not.toContain("router.prefetch(item.href)")
   })
 
   it("candidate add: parallel gates, stages+sources only, hero not blocked by the form load", () => {
@@ -68,7 +70,8 @@ describe("UI misc + speed fix round 3", () => {
     const card = read("src/components/setup-pending-card.tsx")
     expect(card).toContain("https://github.com/jo-ltk/meptor-mis/blob/main/docs/production/APPLY-0052-0055.sql")
     expect(card).toContain("Copy admin steps")
-    expect(card).toContain("journal_rows_0052_0056 = 5")
+    expect(card).toContain("journal_rows_0052_0055 = 4")
+    expect(card).not.toContain("journal_rows_0052_0056")
     expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain("<SetupPendingCard")
     expect(read("src/app/(app)/dashboard/admin/users/page.tsx")).toContain("<SetupPendingCard")
   })

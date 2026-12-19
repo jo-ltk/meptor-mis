@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   BriefcaseBusinessIcon,
   HandshakeIcon,
@@ -179,17 +179,26 @@ function useRecentPages(key: string) {
     () => NO_RECENT,
   )
   const pathname = usePathname()
+  const search = useSearchParams()
+  const type = search.get("type")
+  const intent = search.get("intent")
   // Remember the page once its heading has streamed in (falls back to the section name).
   useEffect(() => {
-    const loc = locationForPath(pathname)
+    const loc = locationForPath(pathname, { type, intent })
     if (!loc) return
     const timer = window.setTimeout(() => {
       const heading = document.getElementById("page-hero-title")?.firstChild?.textContent?.trim()
-      const entry: RecentPage = { href: pathname, title: loc.nested ? heading || loc.section : loc.section, section: loc.section, area: loc.module, at: Date.now() }
+      const entry: RecentPage = {
+        href: pathname,
+        title: loc.nested ? heading || loc.section : loc.section,
+        section: loc.section,
+        area: loc.module,
+        at: Date.now(),
+      }
       writeRecent(key, [entry, ...readRecent(key).filter((r) => r.href !== pathname)].slice(0, RECENT_MAX))
     }, 900)
     return () => window.clearTimeout(timer)
-  }, [pathname, key])
+  }, [pathname, type, intent, key])
   return { list, clear: () => writeRecent(key, []) }
 }
 
@@ -299,20 +308,11 @@ function Logo() {
 /** "Recruitment › Weekly MIS" – which module this page belongs to (desktop only; the page title says the rest). */
 function Breadcrumb() {
   const pathname = usePathname()
-  const loc = locationForPath(pathname)
+  const search = useSearchParams()
+  const loc = locationForPath(pathname, { type: search.get("type"), intent: search.get("intent") })
   if (!loc) return null
   const Icon = AREA_ICON[loc.module]
-  const LEAF: Record<string, string> = {
-    new: "New",
-    balance: "Balance",
-    history: "History",
-    branding: "Branding",
-    modules: "Modules",
-    licence: "Licence",
-    settings: "Settings",
-    security: "Security",
-  }
-  const leaf = LEAF[pathname.split("/").filter(Boolean).at(-1) ?? ""] ?? "Details"
+  const leaf = loc.leaf ?? "Details"
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block">
       <ol className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-sm">

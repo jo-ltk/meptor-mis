@@ -28,7 +28,7 @@ export function Closing() {
             </span>
             {siteConfig.leadForms ? (
               <>
-                <AccountCta className="mp-btn mp-btn--signal cta-btn" signedOutHref={routes.requestDemo} signedOutLabel="Request a Demo">
+                <AccountCta className="mp-btn mp-btn--signal cta-btn" variant="demo">
                   <span className="mp-disc">
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path
@@ -49,7 +49,7 @@ export function Closing() {
                 </SignedOutOnly>
               </>
             ) : (
-              <AccountCta className="mp-btn mp-btn--signal cta-btn" signedOutHref={getStartedHref} signedOutLabel="Get Started">
+              <AccountCta className="mp-btn mp-btn--signal cta-btn" variant="start">
                 <span className="mp-disc">
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path
@@ -106,7 +106,7 @@ export function Closing() {
         <div>
           <h3 className="label">Account</h3>
           <nav aria-label="Account">
-            <AccountCta signedOutHref={routes.login} signedOutLabel="Login" />
+            <AccountCta variant="login" />
             <SignedOutOnly>
               {siteConfig.leadForms && <CurtainLink href={routes.requestDemo}>Request a Demo</CurtainLink>}
               <CurtainLink href={getStartedHref}>Get Started</CurtainLink>

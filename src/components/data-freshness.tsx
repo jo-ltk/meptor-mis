@@ -6,15 +6,31 @@ import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 export type Freshness = { dataType: string; reportingDate: string; committedAt: Date | string }[]
 
 /**
- * Hero chip with the date of the latest successful import; turns to a warning when the data is
- * older than 8 days. The tooltip lists the last import per data type.
+ * Hero chip with the date the data is current as of: the newer of the latest successful import and the
+ * latest dated activity (manual entries made today count, even when the last import is old). Turns to a
+ * warning only when that date is older than 8 days. The tooltip lists the last import per data type.
  */
-export function DataFreshness({ imports, today }: { imports: Freshness; today: ISODate }) {
-  if (!imports.length) return <HeroChip label="Data" value="No imports yet" tone="warning" />
-  const latest = imports
-    .map((i) => i.reportingDate)
+export function DataFreshness({
+  imports,
+  today,
+  activityDate,
+}: {
+  imports: Freshness
+  today: ISODate
+  /** Latest enquiry / stage / income / payment date in the loaded data (engine.latestActivityDate()). */
+  activityDate?: ISODate | null
+}) {
+  const latestImport = imports.length
+    ? imports
+        .map((i) => i.reportingDate)
+        .sort()
+        .at(-1)!
+    : null
+  const latest = [latestImport, activityDate && activityDate <= today ? activityDate : null]
+    .filter((d): d is string => !!d)
     .sort()
-    .at(-1)!
+    .at(-1)
+  if (!latest) return <HeroChip label="Data" value="No imports yet" tone="warning" />
   const age = daysBetween(latest, today)
   const stale = age > 8
   return (
@@ -22,7 +38,13 @@ export function DataFreshness({ imports, today }: { imports: Freshness; today: I
       className="focus-visible:ring-hero-foreground focus-visible:ring-offset-hero"
       content={
         <div className="grid gap-1 text-xs">
-          <span className="font-medium">Last successful import per data type</span>
+          <span className="font-medium">Data as of {formatDate(latest)}</span>
+          {activityDate && latestImport && activityDate > latestImport && (
+            <span>
+              Latest activity {formatDate(activityDate)} is newer than the latest import {formatDate(latestImport)}.
+            </span>
+          )}
+          {imports.length > 0 && <span className="font-medium">Last successful import per data type</span>}
           {imports.map((i) => (
             <span key={i.dataType}>
               {DATA_TYPE_LABEL[i.dataType as DataType] ?? i.dataType}: as of {formatDate(i.reportingDate)}

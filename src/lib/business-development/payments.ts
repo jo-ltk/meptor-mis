@@ -6,7 +6,7 @@ import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
-import { BusinessRuleError, parseMinorAmount, validateAllocation } from "./rules"
+import { BusinessRuleError, PAYMENT_METHODS, normalisePaymentMethod, parseMinorAmount, validateAllocation } from "./rules"
 import {
   isoToday,
   currencyCode,
@@ -79,6 +79,8 @@ async function _recordPayment(input: {
   if (!idempotencyKey) throw new BusinessRuleError("Payment submission key is required.")
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paymentDate)) throw new BusinessRuleError("Choose a valid payment date.")
   if (input.paymentDate > isoToday()) throw new BusinessRuleError("The payment received date cannot be in the future.")
+  const method = input.method?.trim() ? normalisePaymentMethod(input.method) : null
+  if (input.method?.trim() && !method) throw new BusinessRuleError(`Choose a payment method: ${PAYMENT_METHODS.join(", ")}.`)
   const allocations = input.allocations
     .filter((a) => a.invoiceId)
     .map((a) => ({ invoiceId: a.invoiceId, amountMinor: parseMinorAmount(a.amount) }))
@@ -107,7 +109,7 @@ async function _recordPayment(input: {
         old.paymentDate === input.paymentDate &&
         old.amountMinor === amountMinor &&
         old.currency === currency &&
-        old.method === (clean(input.method, 80) ?? null) &&
+        (normalisePaymentMethod(old.method) ?? old.method) === method &&
         old.reference === (clean(input.reference, 120) ?? null) &&
         old.notes === (clean(input.notes) ?? null) &&
         sameAllocations
@@ -123,7 +125,7 @@ async function _recordPayment(input: {
       paymentDate: input.paymentDate,
       amountMinor,
       currency,
-      method: clean(input.method, 80),
+      method,
       reference: clean(input.reference, 120),
       notes: clean(input.notes),
       idempotencyKey,

@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  CheckboxField,
+  DuplicateConfirmField,
   DateField,
   FormSection,
   SelectField,
@@ -167,7 +167,7 @@ export function CandidateForm({
         </FormSection>
 
         <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-          <CheckboxField name="confirmDuplicate">Save even if a candidate with the same phone or email already exists</CheckboxField>
+          <DuplicateConfirmField>This is a different candidate — save anyway</DuplicateConfirmField>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <SubmitButton className="w-full">Save candidate</SubmitButton>
             <Button nativeButton={false} variant="outline" size="lg" className="w-full" render={<Link href="/dashboard/candidates" />}>
