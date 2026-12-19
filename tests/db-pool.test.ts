@@ -45,3 +45,11 @@ describe("database pool sizing for the session pooler", () => {
     expect(findings.some((f) => f.message.includes("7 instances fit"))).toBe(false)
   })
 })
+
+describe("session idle timeout (deploy rollover slot release)", () => {
+  it("is 45s on Vercel and off elsewhere", async () => {
+    const { sessionIdleTimeout } = await import("@/db/rls")
+    expect(sessionIdleTimeout({ VERCEL: "1" })).toBe("45s")
+    expect(sessionIdleTimeout({})).toBe("0")
+  })
+})

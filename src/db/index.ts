@@ -116,8 +116,10 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
     // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
     // pooler and the next query on one waits until the platform timeout. Keep idle_timeout short but long enough
     // to reuse sockets across back-to-back requests within a warm instance.
-    idle_timeout: process.env.VERCEL === "1" ? 20 : 60,
-    max_lifetime: 120,
+    // Short on Vercel so a warm-but-idle instance hands its session-pooler slot back quickly (deploy rollovers overlap old
+    // and new instances against the 15-slot pool); see also sessionIdleTimeout in src/db/rls.ts.
+    idle_timeout: process.env.VERCEL === "1" ? 10 : 60,
+    max_lifetime: process.env.VERCEL === "1" ? 60 : 120,
     connect_timeout: 15,
   })
   const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db

@@ -17,6 +17,15 @@ import { getDb, withScopedTransaction, type Tx } from "./index"
 type Store = { tx: Tx; userId: string; orgId: string | null }
 const TX_STATEMENT_TIMEOUT = "25s"
 const TX_IDLE_TIMEOUT = "30s"
+/**
+ * Session-level (not transaction-local) idle limit for the pooled connection, Vercel only. A suspended serverless instance
+ * cannot run its client idle timer, so its socket keeps a Supavisor session slot (pool_size 15) until the platform reaps
+ * it; during a deploy rollover old and new instances then fill the pool (EMAXCONNSESSION). PostgreSQL ends such a session
+ * after this long idle, freeing the slot. "0" (off) elsewhere; longer than the client idle_timeout in src/db/index.ts.
+ */
+export function sessionIdleTimeout(env: Record<string, string | undefined> = process.env) {
+  return env.VERCEL === "1" ? "45s" : "0"
+}
 const als = new AsyncLocalStorage<Store>()
 
 /** Same throw-away key as the demo/e2e/pg profiles in scripts/with-env.mjs. Never valid for a real PostgreSQL database. */
@@ -74,7 +83,7 @@ export async function withUserContext<T>(
     // runs away mid-transaction, PostgreSQL ends it instead of holding row locks (invoices/payments FOR UPDATE) and the
     // pinned pooler connection indefinitely. Works with any pooler mode and needs no role-level setting.
     await tx.execute(
-      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true)`,
+      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, false)`,
     )
     return withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
   })

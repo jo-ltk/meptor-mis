@@ -9,7 +9,14 @@ import { DataTable, SortHeader } from "@/components/data-table"
 import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog as SdkDialog,
+  DialogBackdrop as SdkDialogBackdrop,
+  DialogContent as SdkDialogContent,
+  DialogDescription as SdkDialogDescription,
+  DialogTitle as SdkDialogTitle,
+} from "@ui-sdk/react/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,127 +53,129 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
     setPassword("")
   }
   const canCreate = name.trim().length >= 2 && !validators.email(email, {}) && password.length >= 12
+  // ui-sdk dialog (as the income record editor): the form's ui-sdk role select opens inside it as a nested popup. In a
+  // Base UI dialog a pick in that popup counted as a press outside the dialog, so the chosen role could be lost.
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        if (!o) reset()
-      }}
-    >
-      <DialogTrigger
-        render={
-          <Button
-            size="lg"
-            disabled={disabled}
-            title={disabled ? "Team changes are paused until the database setup is finished." : undefined}
-          />
-        }
+    <>
+      <Button
+        size="lg"
+        disabled={disabled}
+        title={disabled ? "Team changes are paused until the database setup is finished." : undefined}
+        onClick={() => setOpen(true)}
       >
         <UserPlusIcon />
         Add user
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{added ? "User added" : "Add a user"}</DialogTitle>
-          <DialogDescription>
-            {added
-              ? "They can sign in now. Share the email and temporary password with them securely."
-              : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}
-          </DialogDescription>
-        </DialogHeader>
-        {added ? (
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="u-done-email">Email</FieldLabel>
-              <Input id="u-done-email" readOnly value={added.email} onFocus={(e) => e.currentTarget.select()} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="u-done-pw">Temporary password</FieldLabel>
-              <Input id="u-done-pw" readOnly value={added.password} onFocus={(e) => e.currentTarget.select()} />
-            </Field>
-          </FieldGroup>
-        ) : null}
-        {!added && (
-          <ValidatedForm
-            action={async (formData) => {
-              const input = {
-                name: String(formData.get("name") ?? ""),
-                email: String(formData.get("email") ?? ""),
-                role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number],
-                password: String(formData.get("password") ?? ""),
-              }
-              const r = await createUser(input)
-              if (!r.ok) return { error: r.error }
-              toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
-              setAdded({ email: input.email, password: input.password })
-              setPassword("")
-            }}
-            errorTitle="User not created"
-            className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
-          >
-            <TextField
-              name="name"
-              label="Full name"
-              required
-              validate={(v) => (v.trim().length >= 2 ? null : "Enter a name.")}
-              value={name}
-              onTextChange={setName}
-            />
-            <TextField
-              name="email"
-              label="Email"
-              required
-              type="email"
-              inputMode="email"
-              validate={validators.email}
-              value={email}
-              onTextChange={setEmail}
-            />
-            <SelectField
-              name="role"
-              label="Role"
-              required
-              options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
-              defaultValue="viewer"
-              hint={<RoleHint />}
-            />
-            <div className="flex items-end gap-2">
-              <TextField
-                name="password"
-                label="Temporary password"
-                required
-                type="password"
-                autoComplete="new-password"
-                validate={(v) => (v.length >= 12 ? null : "Use at least 12 characters.")}
-                value={password}
-                onTextChange={setPassword}
-                className="min-w-0 flex-1"
-              />
-              <Button type="button" variant="outline" size="lg" className="shrink-0" onClick={() => setPassword(randomPassword())}>
-                Generate
-              </Button>
-            </div>
-            <DialogFooter className="sm:col-span-2">
-              <SubmitButton disabled={!canCreate}>Create user</SubmitButton>
-            </DialogFooter>
-          </ValidatedForm>
-        )}
-        {added && (
-          <DialogFooter>
-            <Button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                reset()
+      </Button>
+      <SdkDialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (!o) reset()
+        }}
+      >
+        <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+        <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm text-card-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
+          <DialogHeader>
+            <SdkDialogTitle className="text-base leading-none font-medium">{added ? "User added" : "Add a user"}</SdkDialogTitle>
+            <SdkDialogDescription className="text-sm text-muted-foreground">
+              {added
+                ? "They can sign in now. Share the email and temporary password with them securely."
+                : "Creates a sign-in and adds the person to your organisation with this role. They can sign in straight away."}
+            </SdkDialogDescription>
+          </DialogHeader>
+          {added ? (
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="u-done-email">Email</FieldLabel>
+                <Input id="u-done-email" readOnly value={added.email} onFocus={(e) => e.currentTarget.select()} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="u-done-pw">Temporary password</FieldLabel>
+                <Input id="u-done-pw" readOnly value={added.password} onFocus={(e) => e.currentTarget.select()} />
+              </Field>
+            </FieldGroup>
+          ) : null}
+          {!added && (
+            <ValidatedForm
+              action={async (formData) => {
+                const input = {
+                  name: String(formData.get("name") ?? ""),
+                  email: String(formData.get("email") ?? ""),
+                  role: String(formData.get("role") ?? "viewer") as (typeof ROLES)[number],
+                  password: String(formData.get("password") ?? ""),
+                }
+                const r = await createUser(input)
+                if (!r.ok) return { error: r.error }
+                toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
+                setAdded({ email: input.email, password: input.password })
+                setPassword("")
               }}
+              errorTitle="User not created"
+              className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
             >
-              Done
-            </Button>
-          </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
+              <TextField
+                name="name"
+                label="Full name"
+                required
+                validate={(v) => (v.trim().length >= 2 ? null : "Enter a name.")}
+                value={name}
+                onTextChange={setName}
+              />
+              <TextField
+                name="email"
+                label="Email"
+                required
+                type="email"
+                inputMode="email"
+                validate={validators.email}
+                value={email}
+                onTextChange={setEmail}
+              />
+              <SelectField
+                name="role"
+                label="Role"
+                required
+                options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
+                defaultValue="viewer"
+                hint={<RoleHint />}
+              />
+              <div className="flex items-end gap-2">
+                <TextField
+                  name="password"
+                  label="Temporary password"
+                  required
+                  type="password"
+                  autoComplete="new-password"
+                  validate={(v) => (v.length >= 12 ? null : "Use at least 12 characters.")}
+                  value={password}
+                  onTextChange={setPassword}
+                  className="min-w-0 flex-1"
+                />
+                <Button type="button" variant="outline" size="lg" className="shrink-0" onClick={() => setPassword(randomPassword())}>
+                  Generate
+                </Button>
+              </div>
+              <DialogFooter className="sm:col-span-2">
+                <SubmitButton disabled={!canCreate}>Create user</SubmitButton>
+              </DialogFooter>
+            </ValidatedForm>
+          )}
+          {added && (
+            <DialogFooter>
+              <Button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  reset()
+                }}
+              >
+                Done
+              </Button>
+            </DialogFooter>
+          )}
+        </SdkDialogContent>
+      </SdkDialog>
+    </>
   )
 }
 
@@ -338,7 +347,8 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     setLink(null)
   }
   const open = (d: Dialog_) => {
-    if (d?.type === "role") setNewRole(isOrgRole(roleOverride[d.row.id] ?? d.row.role) ? ((roleOverride[d.row.id] ?? d.row.role) as OrgRole) : null)
+    if (d?.type === "role")
+      setNewRole(isOrgRole(roleOverride[d.row.id] ?? d.row.role) ? ((roleOverride[d.row.id] ?? d.row.role) as OrgRole) : null)
     if (d?.type === "password") setPw(randomPassword())
     setDialog(d)
   }
@@ -574,7 +584,10 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(call(`/api/organisations/current/invitations/${row.id}`, "DELETE"), "Invitation revoked.", undefined, { viaRoute: true })}
+        onConfirm={() =>
+          row &&
+          run(call(`/api/organisations/current/invitations/${row.id}`, "DELETE"), "Invitation revoked.", undefined, { viaRoute: true })
+        }
       />
       <Confirm
         open={dialog?.type === "resend"}
