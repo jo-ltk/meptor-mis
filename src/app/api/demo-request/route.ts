@@ -120,10 +120,18 @@ export async function POST(req: Request) {
   }
 
   if (saved.duplicate) {
-    return NextResponse.json(
-      { ok: true, received: true, duplicate: true, requestId: saved.id, emailStatus: saved.emailDeliveryStatus },
-      { status: 200 },
-    )
+    // A repeat submission must not strand an unsent notification: if the first attempt was left
+    // pending/failed (e.g. email env fixed since), retry delivery now. The claim in
+    // deliverDemoRequestEmail + the provider idempotency key prevent a double send.
+    let emailStatus = saved.emailDeliveryStatus
+    if (emailStatus !== "sent") {
+      try {
+        emailStatus = await deliverDemoRequestEmail(saved.id)
+      } catch {
+        console.error("Demo request was saved, but email notification could not be completed.")
+      }
+    }
+    return NextResponse.json({ ok: true, received: true, duplicate: true, requestId: saved.id, emailStatus }, { status: 200 })
   }
 
   let emailStatus = saved.emailDeliveryStatus

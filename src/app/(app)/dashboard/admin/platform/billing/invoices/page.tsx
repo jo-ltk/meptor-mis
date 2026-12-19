@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
+import { formatDate } from "@/lib/dates"
 
 type Invoice = {
   id: string
@@ -138,7 +139,7 @@ export default function PlatformBillingInvoicesPage() {
                     ₹{(invoice.totalMinor / 100).toLocaleString()} {invoice.currency}
                   </p>
                   {invoice.dueDate && (
-                    <p className="text-xs text-muted-foreground">Due: {new Date(invoice.dueDate).toLocaleDateString()}</p>
+                    <p className="text-xs text-muted-foreground">Due: {formatDate(invoice.dueDate)}</p>
                   )}
                 </div>
                 {/* No dead download action: no SaaS-invoice PDF route is implemented. */}

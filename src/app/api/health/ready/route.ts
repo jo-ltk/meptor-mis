@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
 import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
+import { emailHealth, type EmailConfigProblem, type EmailHealth } from "@/lib/email"
 
 // The app pool is max 1 socket per instance on Vercel, so an unauthenticated health poller must never be
 // able to queue probe queries ahead of real traffic: results are cached (30s ready / 10s not-ready, so
@@ -11,7 +12,16 @@ import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
 const READY_CACHE_MS = 30_000
 const NOT_READY_CACHE_MS = 10_000
 
-type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; ai?: AiHealth; timestamp: string }
+type ReadyBody = {
+  status: string
+  database: string
+  schema?: string
+  features?: FeatureSchema
+  ai?: AiHealth
+  email?: EmailHealth
+  emailProblems?: EmailConfigProblem[]
+  timestamp: string
+}
 type ProbeResult = { status: number; body: ReadyBody }
 let cached: { at: number; result: ProbeResult } | null = null
 let inFlight: Promise<ProbeResult> | null = null
@@ -75,6 +85,19 @@ export async function GET() {
   } catch {
     ai = undefined
   }
+  // Email likewise never blocks readiness and is never probed (no provider call): "unconfigured" /
+  // "misconfigured" (emailProblems names the Vercel variables to fix — names only, never values),
+  // "configured_unverified", "ok", or "failing" from the last real send. Broken email used to be
+  // invisible here while demo/reset mail silently never arrived.
+  let email: EmailHealth | undefined
+  let emailProblems: EmailConfigProblem[] | undefined
+  try {
+    ;({ status: email, problems: emailProblems } = emailHealth())
+    if (!emailProblems.length) emailProblems = undefined
+  } catch {
+    email = undefined
+    emailProblems = undefined
+  }
   try {
     const ttl = cached?.result.status === 200 ? READY_CACHE_MS : NOT_READY_CACHE_MS
     if (!cached || Date.now() - cached.at >= ttl) {
@@ -89,10 +112,13 @@ export async function GET() {
       await inFlight
     }
     const { status, body } = cached!.result
-    return NextResponse.json({ ...body, ai, timestamp: new Date().toISOString() }, { status, headers: { "cache-control": "no-store" } })
+    return NextResponse.json(
+      { ...body, ai, email, emailProblems, timestamp: new Date().toISOString() },
+      { status, headers: { "cache-control": "no-store" } },
+    )
   } catch {
     return NextResponse.json(
-      { status: "not_ready", database: "unavailable", ai, timestamp: new Date().toISOString() },
+      { status: "not_ready", database: "unavailable", ai, email, emailProblems, timestamp: new Date().toISOString() },
       { status: 503, headers: { "cache-control": "no-store" } },
     )
   }

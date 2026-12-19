@@ -6,6 +6,7 @@
 import type { ChatMessage, Plan } from "./schema"
 import { PlanSchema } from "./schema"
 import { questionKind } from "./knowledge"
+import { hasPlaceholderLeak } from "./placeholder"
 import { isSmallTalk } from "./smalltalk"
 
 export function plannerPrompt(today: string, stageLabels: Record<string, string[]>): string {
@@ -13,14 +14,14 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     "You route questions for Meptor MIS, a read-only HR recruitment reporting system.",
     "Reply with ONE JSON object and nothing else. Never answer the question itself.",
     "",
-    'Shape: {"intent": ..., "search"?: string, "leadType"?: "candidate"|"employer"|"hr_service", "platform"?: "google"|"meta"|"other", "stage"?: string, "period"?: string, "from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "contact"?: boolean, "bdKind"?: "company"|"enquiry"|"quotation"|"work_order"|"invoice"|"payment"}',
+    'Shape: {"intent": ..., "search"?: string, "leadType"?: "candidate"|"employer"|"hr_service", "platform"?: "google"|"meta"|"other", "stage"?: string, "period"?: string, "from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "contact"?: boolean, "bdKind"?: "company"|"enquiry"|"quotation"|"work_order"|"invoice"|"payment", "bdFilter"?: "unpaid"|"overdue"|"pending"}',
     "",
     "intent values:",
     '- "find": look up specific people or companies by name or CRM ID. Put the name/ID in "search" (without words like show/find/details).',
     '- "list": list leads matching filters (type, source platform, stage, period). E.g. "candidates in interview stage", "employer leads from Google", "candidates who joined last month".',
     '- "pipeline": counts / funnel / recruitment performance / conversion for a period. E.g. "how many candidates joined this month".',
     '- "income": collected, invoiced, expected income, targets, outstanding totals (recruitment income and BD invoice outstanding are reported separately).',
-    '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries).',
+    '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries). Natural wording counts too: "how much does Acme owe us / who owes us money / unpaid or pending bills" = bd invoice with "bdFilter":"unpaid" (search = the company if named); "did Acme pay us / money received from Acme" = bd payment; "pending invoices/quotations/enquiries" = that kind with "bdFilter":"pending". Never put a placeholder such as {{company}} or [insert name] in "search" — omit it when no name/number was given.',
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
     '- "overview": general dashboard summary.',
@@ -45,7 +46,10 @@ export function parsePlan(text: string): Plan | null {
   if (start < 0 || end <= start) return null
   try {
     const parsed = PlanSchema.safeParse(JSON.parse(text.slice(start, end + 1)))
-    return parsed.success ? parsed.data : null
+    if (!parsed.success) return null
+    // A placeholder search ("{{company}}") would look up nothing real: drop it, keep the routing.
+    if (parsed.data.search && hasPlaceholderLeak(parsed.data.search)) delete parsed.data.search
+    return parsed.data
   } catch {
     return null
   }
@@ -67,12 +71,13 @@ const PERIOD_WORDS: [RegExp, Plan["period"]][] = [
 // survive; "bd"/"business development" is stripped only next to an entity word (see bdSearch),
 // so a company actually named "Acme BD Ltd" keeps its name.
 const BD_FILLER =
-  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|paid|received|collected|due|balance|number|no)(?![\w-])/gi
+  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|bill|bills|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|paid|pay|pays|received|receive|collected|due|balance|number|no|does|did|has|have|had|owe|owes|owed|owing|us|we|our|any|money|client|clients|new|open|still|yet|against|towards|toward)(?![\w-])/gi
 
 /** Search text left after removing entity/filler words; undefined for a plain list/total question. */
 function bdSearch(raw: string): string | undefined {
   const s = raw
     .replace(/[?.!]/g, " ")
+    .replace(/(\w)['’]s(?![\w-])/g, "$1") // "Acme's invoice" searches Acme, not "Acme's"
     .replace(/\b(bd|business development)\s+(?=(company|companies|enquir|inquir|quotation|quote|work|invoice|payment))/gi, " ")
     .replace(BD_FILLER, " ")
     .replace(/\s+/g, " ")
@@ -90,29 +95,55 @@ export function bdHeuristicPlan(raw: string): Plan | null {
   const q = raw.toLowerCase()
   const explicit = /\b(bd|business development)\b/.test(q)
   const search = bdSearch(raw)
+  const bdFilter: Plan["bdFilter"] = /\boverdue\b/.test(q)
+    ? "overdue"
+    : /\b(unpaid|outstanding|owes?|owed|owing|still due|balance due|money due)\b/.test(q)
+      ? "unpaid"
+      : /\b(pending|open)\b/.test(q)
+        ? "pending"
+        : undefined
+  // Natural money wording without an entity noun: "how much does Acme owe us", "who owes us
+  // money", "did Acme pay us", "money received from Acme" are BD invoice/payment questions.
+  const owes = /\b(owes?|owed|owing)\b/.test(q) || /\b(who|which compan\w*)\b[^?]*\b(due|outstanding|unpaid)\b/.test(q)
+  const paidUs =
+    /\b(did|has|have)\b[^?]*\b(pay|paid)\b/.test(q) ||
+    /\b(money|payment|amount|paid|received)\b[^?]*\bfrom\b/.test(q) ||
+    /\breceived from\b/.test(q)
   const kind: Plan["bdKind"] = /\b(quotation|quote)s?\b/.test(q)
     ? "quotation"
     : /\bwork orders?\b/.test(q)
       ? "work_order"
-      : /\binvoices?\b/.test(q)
+      : /\b(invoice|bill)s?\b/.test(q) || owes
         ? "invoice"
-        : /\bpayments?\b/.test(q)
+        : /\bpayments?\b/.test(q) || paidUs
           ? "payment"
-          : /\b(enquiry|enquiries|inquiry|inquiries)\b/.test(q) && (explicit || /\bcompan/.test(q) || !!search)
+          : /\b(enquiry|enquiries|inquiry|inquiries)\b/.test(q) && (explicit || /\bcompan/.test(q) || !!search || !!bdFilter || /\b(new|recent|latest|all|list|show)\b/.test(q))
             ? "enquiry"
-            : /\bcompan/.test(q) && explicit
+            : /\bcompan/.test(q) && (explicit || /\b(client|bd|business)\b/.test(q))
               ? "company"
               : explicit
                 ? "company"
                 : undefined
   if (!kind) return null
-  // Quotation/work order are BD-only words; the rest need BD context or a specific record to look up,
-  // otherwise they are the generic recruitment-income / lead questions handled below.
-  if (kind === "quotation" || kind === "work_order") return { intent: "bd", bdKind: kind, search }
-  if (explicit) return { intent: "bd", bdKind: kind, search }
-  if ((kind === "invoice" || kind === "payment") && search) return { intent: "bd", bdKind: kind, search }
-  if (kind === "enquiry" && /\bcompan/.test(q)) return { intent: "bd", bdKind: kind, search }
-  return null
+  const plan: Plan = { intent: "bd", bdKind: kind, search, ...(bdFilter ? { bdFilter } : {}) }
+  // Quotation/work order are BD-only words; the rest need BD context, a specific record, or a
+  // list/filter word ("pending invoices", "unpaid bills", "recent payments", "new enquiries"),
+  // otherwise they are the generic recruitment-income / lead questions handled below. A bare
+  // money total ("total outstanding", "how much collected") stays "income".
+  if (kind === "quotation" || kind === "work_order") return plan
+  if (explicit || owes || paidUs) return plan
+  if (kind === "invoice" || kind === "payment") {
+    if (search || bdFilter) return plan
+    if (/\b(list|show|all|recent|latest|any)\b/.test(q) && !/\b(total|how much|collected|income|revenue)\b/.test(q)) return plan
+    return null
+  }
+  if (kind === "enquiry") {
+    // Candidate/employer enquiries are recruitment leads, not BD company enquiries.
+    if (/\b(candidate|employer|hr service|job seeker|applicant)s?\b/.test(q) && !explicit && !/\bcompan/.test(q)) return null
+    if (/\bcompan/.test(q) || bdFilter || /\b(new|recent|latest|all|list|show)\b/.test(q)) return plan
+    return null
+  }
+  return plan
 }
 
 /** Keyword fallback planner. Only uses the latest question. */
@@ -139,6 +170,14 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
   const base = { leadType, platform, period, contact }
   const bd = bdHeuristicPlan(raw)
   if (bd) return { ...bd, period, contact }
+  // Follow-up to a BD question ("Show BD invoice INV-1" → "what about Acme?"): keep the same
+  // BD entity, search the new name. Only for short follow-up wording, never a fresh topic.
+  const previous = [...messages.slice(0, -1)].reverse().find((m) => m.role === "user")?.content
+  const previousBd = previous ? bdHeuristicPlan(previous) : null
+  if (previousBd && /^\s*(and|what about|how about|same for|also)\b/i.test(raw)) {
+    const followSearch = bdSearch(raw.replace(/^\s*(and|what about|how about|same for|also)\b/i, " "))
+    if (followSearch) return { ...previousBd, search: followSearch, period, contact }
+  }
 
   if (/\bweekly\b/.test(q)) return { intent: "weekly", ...base }
   if (/\bmonthly (mis|report)\b/.test(q)) return { intent: "monthly", ...base }

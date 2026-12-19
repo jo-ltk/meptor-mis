@@ -54,13 +54,13 @@ export function TrialBanner({
     >
       <Badge variant="outline" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />
-        TRIAL
+        TEST DEMO
       </Badge>
       <span>{children}</span>
       <button
         type="button"
         onClick={dismiss}
-        aria-label="Dismiss trial reminder"
+        aria-label="Dismiss test demo reminder"
         className="absolute top-1.5 right-2 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <XIcon className="size-4" aria-hidden />

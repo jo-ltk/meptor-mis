@@ -11,13 +11,14 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatMoney } from "@/lib/format"
+import { today } from "@/lib/dates"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 
 type Row = { id: string; periodStart: string; amount: number; notes: string | null }
 
 const monthLabel = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+const thisMonth = () => today().slice(0, 7) // IST month, not UTC
 
 /** Enter or correct the monthly spend of one ad platform. Entering a month again replaces its amount. */
 export function AdSpendEditor({

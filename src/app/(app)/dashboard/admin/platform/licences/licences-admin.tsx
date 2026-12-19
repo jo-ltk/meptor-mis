@@ -20,6 +20,7 @@ import {
   type LicenceStatus,
 } from "@/lib/licence/model"
 import { createLicenceAction, setLicenceStatusAction, updateLicenceTermsAction } from "./actions"
+import { formatDate } from "@/lib/dates"
 
 export type PlatformLicenceView = {
   organisationId: string
@@ -36,7 +37,7 @@ export type PlatformLicenceView = {
 type Terms = { customerName: string; edition: Edition; features: Feature[] | null; maxUsers: number | null; expiresAt: string | null }
 
 const FIELD = controlClass
-const day = (iso: string | null) => (iso ? iso.slice(0, 10) : null)
+const day = (iso: string | null) => (iso ? formatDate(iso) : null)
 
 export function LicencesAdmin({ rows, unlicensed }: { rows: PlatformLicenceView[]; unlicensed: { id: string; name: string }[] }) {
   const [creating, setCreating] = useState(false)

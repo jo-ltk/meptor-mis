@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
 import { FrostedCard } from "@/components/frosted-card"
 import { Mascot } from "@/components/fun/mascot"
+import { DEFAULT_TIME_ZONE, hourInTimeZone } from "@/lib/dates"
 
 /* A live clock: re-renders every 15 s; the server renders placeholders (the time is only known in the browser). */
 function subscribeClock(onChange: () => void) {
@@ -23,8 +24,11 @@ const LENS_H = 52
 export function SidebarGlassWidget() {
   const minute = useSyncExternalStore(subscribeClock, minuteNow, () => null)
   const now = minute === null ? null : new Date(minute * 60_000)
-  const time = now ? now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "--:--"
-  const date = now ? now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : " "
+  // IST, like every other date/time in the app — the browser zone made this clock disagree with the greeting.
+  const time = now ? now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: DEFAULT_TIME_ZONE }) : "--:--"
+  const date = now
+    ? now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: DEFAULT_TIME_ZONE })
+    : "\u00a0"
 
   const pane = useRef<HTMLDivElement>(null)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
@@ -55,7 +59,13 @@ export function SidebarGlassWidget() {
         <div
           className="absolute bottom-0 left-0.5 z-0 flex flex-col items-center"
           title={
-            now ? (now.getHours() < 12 ? "Coffee time ☕" : now.getHours() < 17 ? "Keep going 💪" : "Almost done for today 🌙") : undefined
+            now
+              ? hourInTimeZone(DEFAULT_TIME_ZONE, now) < 12
+                ? "Coffee time ☕"
+                : hourInTimeZone(DEFAULT_TIME_ZONE, now) < 17
+                  ? "Keep going 💪"
+                  : "Almost done for today 🌙"
+              : undefined
           }
         >
           <Mascot name="coffee-horse" size={40} plain />

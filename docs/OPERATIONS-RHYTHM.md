@@ -13,7 +13,11 @@ Owner: Joel. Time needed: about 30 minutes a month, plus release checks.
 - [ ] `AUTH_DATABASE_URL` set to the `meptor_auth` role and `DATABASE_URL`
       to the restricted `meptor_app` role — the app now refuses to start
       in production otherwise (RLS protection)
-- [ ] `DEMO_SIGNUP` off; `AI_ASSISTANT_ENABLED` unset (normal) or `off` only as a
+- [ ] Public demo sign-up state is deliberate: it is ON by default during the
+      current testing period (each sign-up gets its own isolated demo org);
+      after testing set `DEMO_SIGNUP=off` in Vercel env and redeploy, then
+      confirm /get-started shows sign-up closed. `AI_ASSISTANT_ENABLED` unset
+      (normal) or `off` only as a
       deliberate deployment-wide kill switch — the per-organisation opt-in is
       Settings → AI assistant (owner/admin), off by default
 - [ ] Deploy, then smoke test: login, dashboard, add + edit a lead,

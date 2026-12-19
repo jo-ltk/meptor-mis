@@ -15,7 +15,7 @@ import {
   tableClass,
 } from "@/components/business-development/shared"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
-import { assignableEmployees, enquiryDetail, enquiryHistory } from "@/lib/business-development/service"
+import { enquiryDetailPageData } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -37,11 +37,13 @@ export default function EnquiryPage({ params, searchParams }: Props) {
 async function Content({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireAreaPage("bd-enquiries", "bd:view")])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const detail = await enquiryDetail(id)
-  if (!detail) notFound()
-  const [settings, employees, history] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
-    Promise.all([getSettings(), assignableEmployees(), enquiryHistory(id, str(sp.hcursor) || undefined)]),
-  )
+  // One BD context for detail + assignees + history; settings keep their own org context beside it.
+  const [pageData, settings] = await Promise.all([
+    enquiryDetailPageData(id, str(sp.hcursor) || undefined),
+    withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getSettings()),
+  ])
+  if (!pageData) notFound()
+  const { detail, employees, history } = pageData
   const e = detail.enquiry
   const closed = ["Closed - No Response", "Not Interested"].includes(e.status)
   const today = dateInKochi()

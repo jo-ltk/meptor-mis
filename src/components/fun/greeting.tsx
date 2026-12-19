@@ -1,11 +1,8 @@
-/** "Good morning" / "Good afternoon" / "Good evening" in the organisation's time zone. */
+import { hourInTimeZone } from "@/lib/dates"
+
+/** "Good morning" / "Good afternoon" / "Good evening" in the organisation's time zone (IST by default, never server UTC). */
 export function greeting(timeZone: string, now: Date) {
-  let hour = now.getHours()
-  try {
-    hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).format(now))
-  } catch {
-    /* unknown time zone: server time */
-  }
+  const hour = hourInTimeZone(timeZone, now)
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
 }
 

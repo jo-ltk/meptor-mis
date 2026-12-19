@@ -39,6 +39,12 @@ BEGIN
     EXECUTE format('REVOKE UPDATE ON %I FROM meptor_app', t);
   END LOOP;
 END $$;
+-- 0057: permanent delete of ARCHIVED BD records (admin-only DELETE policies + archived-only guard trigger
+-- in the migration). Re-grant DELETE on exactly the chain tables after the broad bd_* revoke above; RLS
+-- still refuses non-admins and the trigger refuses rows that are not archived.
+GRANT DELETE ON bd_companies, bd_enquiries, bd_quotations, bd_work_orders, bd_invoices, bd_payments,
+  bd_follow_ups, bd_followup_tasks, bd_quotation_items, bd_company_history, bd_enquiry_history,
+  bd_quotation_history, bd_work_history, bd_payment_allocations TO meptor_app;
 -- Money code locks invoice/payment rows with SELECT ... FOR UPDATE, which needs an UPDATE privilege. Grant it on the
 -- single column "id" only (row-level policies make real updates impossible).
 GRANT UPDATE (id) ON bd_invoices, bd_payments TO meptor_app;

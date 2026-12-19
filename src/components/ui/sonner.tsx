@@ -56,7 +56,16 @@ function useRouteScopedToasts() {
       for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
     }
     document.addEventListener("click", dismissOnNavigate, true)
-    return () => document.removeEventListener("click", dismissOnNavigate, true)
+    // Back/forward has no link click to catch: dismiss as soon as the history entry changes, instead of
+    // waiting for the new route to render (the toast visibly lingered on the previous page's name).
+    const dismissOnPopState = () => {
+      for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+    }
+    window.addEventListener("popstate", dismissOnPopState)
+    return () => {
+      document.removeEventListener("click", dismissOnNavigate, true)
+      window.removeEventListener("popstate", dismissOnPopState)
+    }
   }, [])
 
   useEffect(() => {

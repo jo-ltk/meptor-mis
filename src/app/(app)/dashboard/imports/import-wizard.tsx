@@ -408,7 +408,7 @@ export function ImportWizard({
                 <InfoIcon />
                 <AlertTitle>This exact file was imported before</AlertTitle>
                 <AlertDescription>
-                  {analysis.previousImport.filename} was saved on {formatDate(String(analysis.previousImport.committedAt).slice(0, 10))}.
+                  {analysis.previousImport.filename} was saved on {formatDate(String(analysis.previousImport.committedAt))}.
                   Importing it again will usually change nothing.
                 </AlertDescription>
               </Alert>

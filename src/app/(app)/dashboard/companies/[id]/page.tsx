@@ -16,8 +16,8 @@ import {
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
-import { assignableEmployees, bdLookups, companyDetail, companyHistory } from "@/lib/business-development/service"
-import { today } from "@/lib/dates"
+import { companyDetailPageData } from "@/lib/business-development/service"
+import { formatDate, today } from "@/lib/dates"
 import { CompanyForms } from "./company-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -33,17 +33,13 @@ export default function CompanyPage({ params, searchParams }: Props) {
 async function Content({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requireAreaPage("bd-companies", "bd:view")])
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
-  const detail = await companyDetail(id)
-  if (!detail) notFound()
-  const [{ services, sources }, employees, history] = await Promise.all([
-    bdLookups(),
-    assignableEmployees(),
-    companyHistory(id, str(sp.hcursor) || undefined),
-  ])
+  const pageData = await companyDetailPageData(id, str(sp.hcursor) || undefined)
+  if (!pageData) notFound()
+  const { detail, services, sources, employees, history } = pageData
   const manageable = can(user.role, "bd:manage"),
     c = detail.company
   return (
-    <BdPage title={c.name} subtitle={`${c.industry ?? "Company"} · created ${c.createdAt.toISOString().slice(0, 10)}`}>
+    <BdPage title={c.name} subtitle={`${c.industry ?? "Company"} · created ${formatDate(c.createdAt)}`}>
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
       {str(sp.duplicateOf) && (

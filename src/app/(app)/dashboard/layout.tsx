@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { formatDate } from "@/lib/dates"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
@@ -172,7 +173,7 @@ async function DemoWorkspaceBanner() {
   if (!user) return null
   const a = await licenceAccessFor(user)
   if (!a.demo) return null
-  const ends = a.expiresAt ? a.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null
+  const ends = a.expiresAt ? formatDate(a.expiresAt) : null
   const over = !a.writable
   const bannerKey = a.expiresAt ? a.expiresAt.toISOString() : "open"
   const message = over

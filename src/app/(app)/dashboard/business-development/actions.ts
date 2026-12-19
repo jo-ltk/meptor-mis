@@ -204,6 +204,31 @@ async function decideQuotation(
   redirect(result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}`)
 }
 
+/**
+ * Mark-as-sent for the optimistic client button (quotations/mark-sent-button.tsx): returns a result
+ * instead of redirecting, so the client can time out at 12 s and verify status rather than showing
+ * the generic 45 s save-timeout false negative. Idempotent server-side (decideQuotation): a retry
+ * after a late-committing first attempt returns success without a duplicate history/audit row.
+ */
+export async function markQuotationSentAction(quotationId: string): Promise<{ ok: true; status: string } | { ok: false; error: string }> {
+  const id = String(quotationId ?? "")
+  const result = await runAction(() => bd.decideQuotation({ quotationId: id, status: "Sent" }))
+  if (!result.ok) return { ok: false, error: result.error }
+  revalidatePath("/dashboard/quotations")
+  revalidatePath(`/dashboard/quotations/${id}`)
+  revalidatePath("/dashboard/business-development")
+  return { ok: true, status: "Sent" }
+}
+
+/** Status verification after a mark-as-sent timeout: one lightweight read, no redirect. */
+export async function quotationStatusAction(
+  quotationId: string,
+): Promise<{ ok: true; status: string | null } | { ok: false; error: string }> {
+  const result = await runAction(() => bd.quotationStatus(String(quotationId ?? "")))
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, status: result.data?.status ?? null }
+}
+
 export async function decideQuotationAction(form: FormData): Promise<void> {
   await decideQuotation(form, false)
 }
@@ -410,14 +435,17 @@ export async function archiveBdAction(form: FormData): Promise<{ error?: string;
  * organisation transaction on a fresh connection, and runAction would swallow that error into a result first.
  * Restore is safe to retry: it is one transaction, and a retry after a committed restore reports "not archived".
  */
-export async function restoreBdAction(input: { kind: string; id: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function restoreBdAction(input: {
+  kind: string
+  id: string
+}): Promise<{ ok: true; restoredIds: string[] } | { ok: false; error: string }> {
   const kind = String(input?.kind ?? ""),
     id = String(input?.id ?? "")
   if (!ARCHIVE_LIST_PATH[kind]) return { ok: false, error: "Choose a valid record to restore." }
   try {
     const user = await getCurrentUser()
     if (!user) return { ok: false, error: "Your session has ended. Please sign in again, then restore the record." }
-    await withStaleConnectionRetry(
+    const result = await withStaleConnectionRetry(
       () =>
         withRequestUser(user, () =>
           withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
@@ -426,9 +454,41 @@ export async function restoreBdAction(input: { kind: string; id: string }): Prom
         ),
       "BD restore",
     )
+    revalidateBdLists()
+    return { ok: true, restoredIds: result.restoredIds }
   } catch (e) {
     return { ok: false, error: friendlyError(e) }
   }
-  revalidateBdLists()
-  return { ok: true }
+}
+
+/**
+ * Admin only (records:archive, checked again in the service): PERMANENTLY delete an archived BD record and
+ * its archived chain. The Archived tab confirms first (destructive popup); the service refuses active
+ * records/descendants and writes the audit snapshot. Same stale-connection retry as restore: one
+ * transaction, and a retry after a committed delete reports "not found" instead of deleting twice.
+ */
+export async function deleteArchivedBdAction(input: {
+  kind: string
+  id: string
+}): Promise<{ ok: true; deletedIds: string[] } | { ok: false; error: string }> {
+  const kind = String(input?.kind ?? ""),
+    id = String(input?.id ?? "")
+  if (!ARCHIVE_LIST_PATH[kind]) return { ok: false, error: "Choose a valid record to delete." }
+  try {
+    const user = await getCurrentUser()
+    if (!user) return { ok: false, error: "Your session has ended. Please sign in again, then delete the record." }
+    const result = await withStaleConnectionRetry(
+      () =>
+        withRequestUser(user, () =>
+          withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+            bd.deleteArchivedBdRecord({ kind: kind as Parameters<typeof bd.deleteArchivedBdRecord>[0]["kind"], id }),
+          ),
+        ),
+      "BD archived delete",
+    )
+    revalidateBdLists()
+    return { ok: true, deletedIds: result.deletedIds }
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) }
+  }
 }

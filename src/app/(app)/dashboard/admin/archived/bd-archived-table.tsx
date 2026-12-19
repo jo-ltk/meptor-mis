@@ -9,7 +9,7 @@ import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { formatDate } from "@/lib/dates"
-import { restoreBdAction } from "../../business-development/actions"
+import { deleteArchivedBdAction, restoreBdAction } from "../../business-development/actions"
 import type { ArchivedBdRow } from "@/lib/business-development/archive"
 
 const KIND_LABEL: Record<ArchivedBdRow["kind"], string> = {
@@ -44,7 +44,7 @@ const detailHref = (r: ArchivedBdRow) =>
 const BUTTON =
   "inline-flex min-h-9 items-center justify-center rounded-md border border-input bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
 
-function RestoreButton({ row, onRestored }: { row: ArchivedBdRow; onRestored: (id: string) => void }) {
+function RestoreButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const label = KIND_LABEL[row.kind].toLowerCase()
@@ -70,7 +70,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedBdRow; onRestored: (i
           }))
           .finally(() => setBusy(false))
         if (r.ok) {
-          onRestored(row.id)
+          onRemoved(r.restoredIds.length ? r.restoredIds : [row.id]) // whole cascade leaves the list + count at once
           toast.success("Record restored.", { id: "bd-record", description: "It is back in its usual list, totals and reports." })
           router.refresh()
         } else toast.error(r.error, { id: "bd-record" })
@@ -81,7 +81,59 @@ function RestoreButton({ row, onRestored }: { row: ArchivedBdRow; onRestored: (i
   )
 }
 
-const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedBdRow, unknown>[] => [
+/** What else is permanently deleted with a record (its archived chain; active descendants block the delete). */
+const DELETE_NOTE: Record<ArchivedBdRow["kind"], string> = {
+  company:
+    "The company and its archived enquiries, quotations, work orders, invoices and payments are deleted for good. This cannot be undone.",
+  enquiry: "The enquiry and its archived quotations, work orders and invoices are deleted for good. This cannot be undone.",
+  quotation: "The quotation and its archived work order and invoices are deleted for good. This cannot be undone.",
+  workOrder: "The work order and its archived invoices are deleted for good. This cannot be undone.",
+  invoice: "The invoice is deleted for good. This cannot be undone.",
+  payment: "The payment (and its reversal, if any) is deleted for good. This cannot be undone.",
+}
+
+function DeleteButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const label = KIND_LABEL[row.kind].toLowerCase()
+  return (
+    <Button
+      type="button"
+      className={`${BUTTON} text-destructive hover:bg-destructive/10`}
+      aria-label={`Permanently delete ${label} ${row.title}`}
+      aria-busy={busy}
+      disabled={busy}
+      onClick={async () => {
+        const ok = await confirmDialog({
+          title: `Permanently delete ${label} ${row.title}?`,
+          description: `${DELETE_NOTE[row.kind]} The audit log keeps a record of this deletion.`,
+          confirmLabel: "Delete permanently",
+          destructive: true,
+        })
+        if (!ok) return
+        setBusy(true)
+        const r = await deleteArchivedBdAction({ kind: row.kind, id: row.id })
+          .catch(() => ({
+            ok: false as const,
+            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
+          }))
+          .finally(() => setBusy(false))
+        if (r.ok) {
+          onRemoved(r.deletedIds.length ? r.deletedIds : [row.id])
+          toast.success("Record permanently deleted.", {
+            id: "bd-record",
+            description: "It is gone for good; the audit log keeps the deletion record.",
+          })
+          router.refresh()
+        } else toast.error(r.error, { id: "bd-record" })
+      }}
+    >
+      {busy ? "Deleting…" : "Delete"}
+    </Button>
+  )
+}
+
+const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRow, unknown>[] => [
   {
     accessorKey: "title",
     header: "Record",
@@ -111,7 +163,7 @@ const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedBdRow,
   {
     accessorKey: "archivedAt",
     header: "Archived",
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt.slice(0, 10))}</span>,
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt)}</span>,
     meta: { label: "Archived" },
   },
   { accessorKey: "archivedBy", header: "By", cell: ({ row }) => row.original.archivedBy ?? "—", meta: { label: "By" } },
@@ -124,14 +176,19 @@ const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedBdRow,
   {
     id: "restore",
     header: "",
-    cell: ({ row }) => <RestoreButton row={row.original} onRestored={onRestored} />,
+    cell: ({ row }) => (
+      <div className="flex flex-wrap gap-2">
+        <RestoreButton row={row.original} onRemoved={onRemoved} />
+        <DeleteButton row={row.original} onRemoved={onRemoved} />
+      </div>
+    ),
     enableSorting: false,
-    meta: { label: "Restore" },
+    meta: { label: "Restore or delete" },
   },
 ]
 
-/** Archived Business Development records (companies, enquiries, quotations, work orders, invoices, payments) with Restore. */
-export function BdArchivedTable({ data }: { data: ArchivedBdRow[] }) {
+/** Archived Business Development records with Restore and admin-only permanent Delete (confirmed, audited). */
+export function BdArchivedTable({ data, onRemoved }: { data: ArchivedBdRow[]; onRemoved?: (ids: string[]) => void }) {
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   // Fresh server rows supersede the optimistic hide (a record re-archived later must show again).
   const [seenData, setSeenData] = useState(data)
@@ -141,7 +198,10 @@ export function BdArchivedTable({ data }: { data: ArchivedBdRow[] }) {
   }
   return (
     <DataTable
-      columns={makeColumns((id) => setHiddenIds((h) => new Set(h).add(id)))}
+      columns={makeColumns((ids) => {
+        setHiddenIds((h) => new Set([...h, ...ids]))
+        onRemoved?.(ids)
+      })}
       data={data.filter((r) => !hiddenIds.has(r.id))}
       searchPlaceholder="Search archived business records…"
       emptyMessage="No archived business development records."

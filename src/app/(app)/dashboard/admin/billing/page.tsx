@@ -6,6 +6,7 @@ import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { formatDate, formatDateTime } from "@/lib/dates"
 
 type Subscription = {
   id: string
@@ -155,19 +156,19 @@ export default function BillingPage() {
                   {subscription.trialEndsAt && (
                     <div>
                       <p className="text-sm text-muted-foreground">Trial Ends</p>
-                      <p className="font-medium">{new Date(subscription.trialEndsAt).toLocaleDateString()}</p>
+                      <p className="font-medium">{formatDate(subscription.trialEndsAt)}</p>
                     </div>
                   )}
                   {subscription.currentPeriodEnd && (
                     <div>
                       <p className="text-sm text-muted-foreground">Period End</p>
-                      <p className="font-medium">{new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
+                      <p className="font-medium">{formatDate(subscription.currentPeriodEnd)}</p>
                     </div>
                   )}
                   {subscription.cancelledAt && (
                     <div>
                       <p className="text-sm text-muted-foreground">Cancelled On</p>
-                      <p className="font-medium">{new Date(subscription.cancelledAt).toLocaleDateString()}</p>
+                      <p className="font-medium">{formatDate(subscription.cancelledAt)}</p>
                     </div>
                   )}
                 </div>
@@ -246,7 +247,7 @@ export default function BillingPage() {
                       <div key={payment.id} className="flex items-center justify-between py-3">
                         <div>
                           <p className="font-medium">{formatMoney(payment.amountMinor, payment.currency)}</p>
-                          <p className="text-sm text-muted-foreground">{new Date(payment.createdAt).toLocaleString()}</p>
+                          <p className="text-sm text-muted-foreground">{formatDateTime(payment.createdAt)}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge variant={payment.status === "succeeded" ? "secondary" : "destructive"} className="capitalize">

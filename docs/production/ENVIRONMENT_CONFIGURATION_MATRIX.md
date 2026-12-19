@@ -23,9 +23,10 @@
 | **Razorpay (if billing):** `RAZORPAY_KEY_ID`/`PAYMENT_PROVIDER` | when enabled | key id public-ish / `razorpay` | test vs live! `RAZORPAY_MODE` | not print secrets | rotate |
 | `RAZORPAY_KEY_SECRET` | when enabled | **server-only secret** | API secret; never to client; `PAYMENT_PROVIDER` | secret | rotate; no logs |
 | `RAZORPAY_WEBHOOK_SECRET` | when enabled | **server-only secret** | webhook HMAC-SHA256 raw body; `RZP_WEBHOOK_SECRET`/`RAZORPAY_WEBHOOK_SECRET`; `meptor_webhook`; **no live in this task** | secret | rotate; no logs |
-| `RESEND_API_KEY` | optional (email) | server-only secret | password reset and demo-request notification via Resend SDK | secret | rotate; no logs |
-| `DEMO_REQUEST_TO_EMAIL` | optional (demo requests) | server-only | business inbox for persisted demo/licence request notifications; `sendEmail` recipient | email | n/a |
-| `DEMO_REQUEST_FROM_EMAIL` | optional (demo requests) | server-only | verified Resend sender; `onboarding@resend.dev` is for development only | email or `Name <email>` | n/a |
+| `RESEND_API_KEY` | required for email | server-only secret | password reset, invitations and demo-request notification via Resend SDK; missing/invalid email config is reported by variable name on `/api/health/ready` (`email`/`emailProblems`) and the demo-requests admin page | secret | rotate; no logs |
+| `MAIL_FROM` | required for email | server-only | password-reset + invitation sender on a Resend-verified domain (`onboarding@resend.dev` rejected in production); falls back to `DEMO_REQUEST_FROM_EMAIL` | email or `Name <email>` | n/a |
+| `DEMO_REQUEST_TO_EMAIL` | required for demo notifications | server-only | business inbox for persisted demo/licence request notifications; `sendEmail` recipient | email | n/a |
+| `DEMO_REQUEST_FROM_EMAIL` | required for demo notifications | server-only | verified Resend sender; `onboarding@resend.dev` is for development only; falls back to `MAIL_FROM` | email or `Name <email>` | n/a |
 | `OPENROUTER_API_KEY` | optional (assistant) | server-only secret | no AI mode allowed; `OPENROUTER_BASE_URL` https; `OPENROUTER_ALLOW_PAID_MODELS`; not `NEXT_PUBLIC_*`; `beforeSend` scrubs | secret | rotate; no logs |
 
 ## `auditProductionEnv` checks

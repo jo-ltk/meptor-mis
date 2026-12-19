@@ -10,6 +10,7 @@ import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { decideQuotationAction } from "../../business-development/actions"
 import { QuotationDecisionForm } from "./quotation-decision-form"
+import { MarkSentButton } from "../mark-sent-button"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Quotation" }
@@ -151,14 +152,9 @@ async function Content({ params, searchParams }: Props) {
             <BdCard title="Decision">
               <div className="grid gap-4">
                 {q.status === "Draft" && (
-                  <form action={decideQuotationAction}>
-                    <input type="hidden" name="quotationId" value={q.id} />
-                    <input type="hidden" name="back" value="detail" />
-                    <input type="hidden" name="status" value="Sent" />
-                    <SubmitButton className={buttonClass} confirm="Mark this quotation as sent?">
-                      Mark as sent
-                    </SubmitButton>
-                  </form>
+                  <MarkSentButton quotationId={q.id} quoteNumber={q.quoteNumber} className={buttonClass}>
+                    Mark as sent
+                  </MarkSentButton>
                 )}
                 {q.status === "Sent" && (
                   <form action={decideQuotationAction}>

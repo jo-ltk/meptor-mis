@@ -3,6 +3,7 @@ import { desc } from "drizzle-orm"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { getDb, schema } from "@/db"
+import { emailHealth } from "@/lib/email"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { DemoRequestsAdmin } from "./requests-admin"
 
@@ -16,6 +17,7 @@ export default async function DemoRequestsPage() {
     <PageContainer>
       <PageHero eyebrow="Platform" title="Demo requests" chips={<HeroChip label={`${rows.length} recent requests`} />} />
       <DemoRequestsAdmin
+        emailProblems={emailHealth().problems}
         rows={rows.map((r) => ({
           id: r.id,
           name: r.name,

@@ -55,6 +55,9 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
       toast.success("Payment recorded.", { description: "The amount still due is updated." })
       setOpen(false)
       router.refresh()
+      // The collected KPI is server-rendered; if the first refresh serves the pre-payment
+      // payload, this second one (after the save has settled) brings the KPI up to date.
+      setTimeout(() => router.refresh(), 3_000)
       setEntryId("")
       setSubmissionKey(crypto.randomUUID())
     } else toast.error(res.error)

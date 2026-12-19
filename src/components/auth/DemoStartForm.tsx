@@ -137,8 +137,8 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           Get Started
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time licence for your company
-          workspace.
+          Public testing is open. Create your own separate 14-day demo workspace (up to 3 users, no card) — it cannot see Meptor&apos;s data
+          or any other company&apos;s. Please don&apos;t enter real client data while testing.
         </p>
       </div>
       {!signupEnabled && (
@@ -254,7 +254,7 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
         Already have an account? <Link href={siteConfig.routes.login}>Login</Link>
       </p>
       <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
-        A demo workspace is a 14-day trial for up to 3 users. It is not a licence.
+        Test/demo only: a 14-day trial workspace for up to 3 users, separate from Meptor&apos;s own data. It is not a licence.
       </p>
     </form>
   )

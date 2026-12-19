@@ -17,6 +17,7 @@ import {
   type LicenceStatus,
 } from "@/lib/licence/model"
 import { activateLicenceAction, deactivateLicenceAction } from "./actions"
+import { formatDate, formatDateTime } from "@/lib/dates"
 
 export type LicenceView = {
   ref: string
@@ -49,7 +50,7 @@ const STATUS_HELP: Record<LicenceStatus, string> = {
   deactivated: "Your licence is deactivated. Records stay visible but cannot be changed. Enter your licence key to activate it again.",
 }
 const fmt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null
+  iso ? formatDate(iso) : null
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ")
 
 export function LicenceManager({
@@ -269,7 +270,7 @@ export function LicenceManager({
                     ) : null}
                   </span>
                   <span className="text-muted-foreground">
-                    {e.actor === "platform" ? "Meptor administrator" : "Your organisation"} · {new Date(e.at).toLocaleString()}
+                    {e.actor === "platform" ? "Meptor administrator" : "Your organisation"} · {formatDateTime(e.at)}
                   </span>
                 </li>
               ))}

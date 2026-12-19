@@ -186,12 +186,17 @@ function useRecentPages(key: string) {
   const search = useSearchParams()
   const type = search.get("type")
   const intent = search.get("intent")
-  // Remember the page once its heading has streamed in (falls back to the section name).
+  // Remember the page at once (the old fixed 900 ms wait made the recent-pages name lag, and still missed
+  // headings that streamed in later, keeping the section name). Write immediately with whatever heading is
+  // there, then watch for the hero title to arrive/change and update the entry's name in place.
   useEffect(() => {
     const loc = locationForPath(pathname, { type, intent })
     if (!loc) return
-    const timer = window.setTimeout(() => {
+    let lastHeading: string | undefined
+    const write = () => {
       const heading = document.getElementById("page-hero-title")?.firstChild?.textContent?.trim()
+      if (heading === lastHeading) return
+      lastHeading = heading
       const entry: RecentPage = {
         href: pathname,
         title: loc.nested ? heading || loc.section : loc.section,
@@ -199,9 +204,21 @@ function useRecentPages(key: string) {
         area: loc.module,
         at: Date.now(),
       }
-      writeRecent(key, [entry, ...readRecent(key).filter((r) => r.href !== pathname)].slice(0, RECENT_MAX))
-    }, 900)
-    return () => window.clearTimeout(timer)
+      const rest = readRecent(key).filter((r) => r.href !== pathname)
+      const existing = readRecent(key).find((r) => r.href === pathname)
+      if (existing?.title === entry.title && existing?.section === entry.section) return
+      writeRecent(key, [entry, ...rest].slice(0, RECENT_MAX))
+    }
+    write()
+    if (!loc.nested) return
+    const observer = new MutationObserver(write)
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    // Stop watching once the heading has had a fair chance to stream in; the entry is already written.
+    const timer = window.setTimeout(() => observer.disconnect(), 10_000)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
   }, [pathname, type, intent, key])
   return { list, clear: () => writeRecent(key, []) }
 }

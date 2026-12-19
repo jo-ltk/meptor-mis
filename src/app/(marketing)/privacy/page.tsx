@@ -1,16 +1,20 @@
 import type { Metadata } from "next"
+import { connection } from "next/server"
 import Link from "next/link"
 import { PublicPage } from "@/components/landing/PublicPage"
 import { getStartedHref, siteConfig } from "@/config/site"
 import { demoSignupEnabled } from "@/lib/demo/model"
+
+export const instant = false
 
 export const metadata: Metadata = { title: "Privacy" }
 
 const h2 = { marginTop: 12, fontSize: 22, fontWeight: 650 } as const
 const p = { lineHeight: 1.7 } as const
 
-export default function Page() {
-  // Only describe the demo sign-up when it is actually open on this deployment.
+export default async function Page() {
+  await connection()
+  // Only describe the demo sign-up when it is actually open on this deployment (read at request time, like the sign-up pages).
   const signup = !siteConfig.leadForms && demoSignupEnabled()
   return (
     <PublicPage title="Privacy">

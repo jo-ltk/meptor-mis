@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -194,6 +194,32 @@ const STATUS_TONE: Record<string, StatusTone> = {
 /** How long a just-saved row is shown from the client's copy while the refreshed page data catches up. */
 const SAVED_ROW_MS = 15_000
 
+/**
+ * KPI headers/totals are server-rendered in the same payload as the table rows, but a single
+ * router.refresh() after a save/delete can serve the pre-edit payload (slow pool / router
+ * cache), leaving the KPI stale while the row already shows its new values. While the server
+ * data has not yet confirmed the optimistic change, refresh again every few seconds (bounded
+ * by SAVED_ROW_MS) until it does — the KPI then updates with the confirming payload.
+ */
+function useRefreshUntilConfirmed(router: ReturnType<typeof useRouter>, unconfirmed: boolean) {
+  const startedAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (!unconfirmed) {
+      startedAt.current = null
+      return
+    }
+    startedAt.current ??= Date.now()
+    const timer = setInterval(() => {
+      if (startedAt.current && Date.now() - startedAt.current > SAVED_ROW_MS) {
+        clearInterval(timer)
+        return
+      }
+      router.refresh()
+    }, 3_000)
+    return () => clearInterval(timer)
+  }, [router, unconfirmed])
+}
+
 const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
   a.externalId === b.externalId &&
   a.incomeDate === b.incomeDate &&
@@ -253,6 +279,12 @@ export function IncomeTable({
       )
     if (hiddenIds.size && [...hiddenIds].every((id) => !data.some((r) => r.id === id))) setHiddenIds(new Set())
   }
+  const unconfirmed =
+    Object.entries(savedRows).some(([id, row]) => {
+      const fresh = data.find((r) => r.id === id)
+      return !fresh || !sameIncomeRow(fresh, row)
+    }) || [...hiddenIds].some((id) => data.some((r) => r.id === id))
+  useRefreshUntilConfirmed(router, unconfirmed)
   const rememberSaved = (row: IncomeRow) => {
     setSavedRows((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(
@@ -586,6 +618,12 @@ export function TargetsCard({
       )
     if (deletedIds.size && [...deletedIds].every((id) => !data.some((t) => t.id === id))) setDeletedIds(new Set())
   }
+  const unconfirmedTarget =
+    Object.entries(savedTargets).some(([id, row]) => {
+      const fresh = data.find((x) => x.id === id)
+      return !fresh || fresh.amount !== row.amount || fresh.periodStart !== row.periodStart || fresh.incomeType !== row.incomeType
+    }) || [...deletedIds].some((id) => data.some((x) => x.id === id))
+  useRefreshUntilConfirmed(router, unconfirmedTarget)
   const rememberTarget = (row: TargetRow) => {
     setSavedTargets((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(

@@ -38,8 +38,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ invita
         html: `<p>You have been invited to join <strong>${escapeHtml(membership.name)}</strong> as <strong>${escapeHtml(result.role)}</strong>.</p><p><a href="${acceptUrl}">Accept invitation</a> (valid for 7 days; earlier links no longer work).</p>`,
       })
       emailSent = true
-    } catch {
-      // Not fatal: the administrator still receives the link below.
+    } catch (err) {
+      // Not fatal: the administrator still receives the link below — but never silent.
+      console.error(`[email] invitation resend email NOT SENT: ${err instanceof Error ? err.message : "unexpected error"}`)
     }
 
     await audit({

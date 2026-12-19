@@ -21,6 +21,7 @@ import { InvoicePreview } from "@/lib/business-development/invoice-pdf"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { InvoiceEditForm } from "./invoice-edit-form"
+import { formatDate, formatDateTime } from "@/lib/dates"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Invoice" }
@@ -119,8 +120,8 @@ async function Content({ params, searchParams }: Props) {
               <tbody>
                 {d.allocations.map(({ allocation: a, payment: p }) => (
                   <tr key={a.id}>
-                    <td className="whitespace-nowrap">{a.createdAt.toISOString().replace("T", " ").slice(0, 16)} UTC</td>
-                    <td>{p.paymentDate}</td>
+                    <td className="whitespace-nowrap">{formatDateTime(a.createdAt)}</td>
+                    <td>{formatDate(p.paymentDate)}</td>
                     <td>{p.reference ?? "—"}</td>
                     <td>{a.reversesAllocationId ? "Reversal" : "Allocation"}</td>
                     <td className={`text-right ${a.reversesAllocationId ? "text-destructive" : ""}`}>

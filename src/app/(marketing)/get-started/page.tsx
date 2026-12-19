@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { connection } from "next/server"
 import Link from "next/link"
 import { AuthShell } from "@/components/auth/AuthShell"
 import { DemoScreen } from "@/components/auth/DemoScreen"
@@ -6,6 +7,8 @@ import { DemoStartForm, DemoStartSide } from "@/components/auth/DemoStartForm"
 import { siteConfig } from "@/config/site"
 import { isGoogleSignInConfigured } from "@/lib/auth"
 import { demoSignupEnabled } from "@/lib/demo/model"
+
+export const instant = false
 
 export const metadata: Metadata = {
   title: "Get Started",
@@ -21,7 +24,9 @@ const invitationNotice = (
   </>
 )
 
-export default function GetStartedPage() {
+export default async function GetStartedPage() {
+  // Read DEMO_SIGNUP at request time (not baked in at build), so DEMO_SIGNUP=off closes sign-up on redeploy/restart.
+  await connection()
   // Lead forms hidden (siteConfig.leadForms): Get Started is the self-serve sign-up. On: the licence-request form, as before.
   if (siteConfig.leadForms) return <DemoScreen initialIntent="buy" />
   // Sign-up switched off: a disabled sign-up form was a dead end (it only pointed at /contact). Show the working demo/licence

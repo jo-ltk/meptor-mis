@@ -713,7 +713,7 @@ function MappingsTab({ mappings }: { mappings: Mapping[] }) {
                 </TableCell>
                 <TableCell data-label="Data">{DATA_TYPE_LABEL[m.dataType as DataType] ?? m.dataType}</TableCell>
                 <TableCell data-label="Columns">{m.columns}</TableCell>
-                <TableCell data-label="Updated">{new Date(m.updatedAt).toLocaleDateString("en-IN")}</TableCell>
+                <TableCell data-label="Updated">{formatDate(m.updatedAt)}</TableCell>
                 <TableCell>
                   <Button size="icon-sm" variant="ghost" aria-label="Delete mapping" onClick={() => run(deleteMapping(m.id), "Deleted.")}>
                     <XIcon />

@@ -23,7 +23,7 @@ export type ArchivedRow = {
   archivedBy: string | null
 }
 
-function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id: string) => void }) {
+function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (ids: string[]) => void }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   return (
@@ -44,7 +44,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id:
         const r = await restoreLead({ id: row.id })
         setBusy(false)
         if (r.ok) {
-          onRestored(row.id) // leave the list at once; the refresh confirms it
+          onRestored([row.id]) // leave the list (and the page count) at once; the refresh confirms it
           toast.success("Record restored.", { id: "lead-record", description: "It is back in its usual list." })
           router.refresh()
         } else toast.error(r.error, { id: "lead-record" })
@@ -55,7 +55,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id:
   )
 }
 
-const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedRow, unknown>[] => [
+const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow, unknown>[] => [
   {
     accessorKey: "name",
     header: "Record",
@@ -72,7 +72,7 @@ const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedRow, u
   {
     accessorKey: "archivedAt",
     header: "Archived",
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt?.slice(0, 10))}</span>,
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.archivedAt)}</span>,
     meta: { label: "Archived" },
   },
   { accessorKey: "archivedBy", header: "By", cell: ({ row }) => row.original.archivedBy ?? "—", meta: { label: "By" } },
@@ -91,7 +91,7 @@ const makeColumns = (onRestored: (id: string) => void): ColumnDef<ArchivedRow, u
   },
 ]
 
-export function ArchivedTable({ data }: { data: ArchivedRow[] }) {
+export function ArchivedTable({ data, onRemoved }: { data: ArchivedRow[]; onRemoved?: (ids: string[]) => void }) {
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   // Fresh server rows supersede the optimistic hide (a record re-archived later must show again).
   const [seenData, setSeenData] = useState(data)
@@ -101,7 +101,10 @@ export function ArchivedTable({ data }: { data: ArchivedRow[] }) {
   }
   return (
     <DataTable
-      columns={makeColumns((id) => setHiddenIds((h) => new Set(h).add(id)))}
+      columns={makeColumns((ids) => {
+        setHiddenIds((h) => new Set([...h, ...ids]))
+        onRemoved?.(ids)
+      })}
       data={data.filter((r) => !hiddenIds.has(r.id))}
       searchPlaceholder="Search archived records…"
       initialSorting={[{ id: "archivedAt", desc: true }]}

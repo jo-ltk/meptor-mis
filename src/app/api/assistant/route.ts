@@ -43,6 +43,7 @@ import {
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
 import { bdHeuristicPlan, heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
+import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
@@ -185,23 +186,27 @@ export async function POST(req: Request) {
         const stopAi = () => !!aiError && (isBusyError(aiError) || isSetupError(aiError))
         const aiNotice = () => (gateBlock ? aiGateMessage(gateBlock, { canManage }) : aiError ? aiErrorMessage(aiError) : null)
 
-        /** Stream an AI answer; returns false (nothing written) if no model could answer. */
+        /**
+         * AI answer; returns false (nothing written) if no model could answer. The text is
+         * collected before sending so an unfilled template placeholder ("{{company}} owes
+         * [insert amount]") can be rejected whole — placeholders split across stream chunks
+         * cannot be unsent — and the caller falls back to the deterministic summary/guide.
+         */
         const answer = async (llm: LlmMessage[], maxTokens: number, timeoutMs = ANSWER_TIMEOUT_MS) => {
           let model: string | undefined
-          let wrote = false
+          let text = ""
           if (!(await aiOn())) return false // gateBlock says why; aiNotice() words it
           try {
-            for await (const text of stream(llm, { signal, maxTokens, timeoutMs, onModel: (m) => (model = m) })) {
-              send({ t: "delta", text })
-              wrote = true
-            }
+            for await (const chunk of stream(llm, { signal, maxTokens, timeoutMs, onModel: (m) => (model = m) })) text += chunk
           } catch (e) {
             if (signal.aborted) throw e
             aiError = e
-            if (wrote) send({ t: "notice", message: aiErrorMessage(e) })
+            return false
           }
-          if (wrote && model) send({ t: "model", model })
-          return wrote
+          if (!text.trim() || hasPlaceholderLeak(text)) return false
+          send({ t: "delta", text })
+          if (model) send({ t: "model", model })
+          return true
         }
 
         const history = messages.slice(0, -1)
@@ -290,7 +295,8 @@ export async function POST(req: Request) {
         // A specific BD entity (invoice/payment/quotation/work order/company enquiry) must be
         // answered from that BD entity, even if the model planner routed it to leads/income.
         const bdPlan = bdHeuristicPlan(question)
-        if (bdPlan && plan.intent !== "bd") plan = { ...bdPlan, period: plan.period }
+        if (bdPlan && plan.intent !== "bd")
+          plan = { ...bdPlan, search: bdPlan.search ?? plan.search, bdFilter: bdPlan.bdFilter ?? plan.bdFilter, period: plan.period }
 
         if (plan.intent === "help") {
           await converse()

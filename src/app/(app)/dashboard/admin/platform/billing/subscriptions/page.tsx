@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
+import { formatDate } from "@/lib/dates"
 
 type Subscription = {
   id: string
@@ -128,10 +129,10 @@ export default function PlatformBillingSubscriptionsPage() {
                     <code>{sub.organisationSlug}</code> · {sub.planName} ({sub.planCode})
                   </p>
                   {sub.trialEndsAt && (
-                    <p className="text-xs text-muted-foreground">Trial ends: {new Date(sub.trialEndsAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-muted-foreground">Trial ends: {formatDate(sub.trialEndsAt)}</p>
                   )}
                   {sub.currentPeriodEnd && (
-                    <p className="text-xs text-muted-foreground">Period ends: {new Date(sub.currentPeriodEnd).toLocaleDateString()}</p>
+                    <p className="text-xs text-muted-foreground">Period ends: {formatDate(sub.currentPeriodEnd)}</p>
                   )}
                 </div>
               </div>

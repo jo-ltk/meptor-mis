@@ -46,7 +46,9 @@ falling back to Excel.
 - [ ] AI assistant is OFF unless an owner/admin deliberately enabled it in
       Settings → AI assistant (organisation switch; `AI_ASSISTANT_ENABLED=off`
       in the deployment env overrides it as a kill switch)
-- [ ] Public demo sign-up is OFF (`DEMO_SIGNUP` unset/off) on production
+- [ ] Public demo sign-up state is as intended: ON by default during testing
+      (own isolated demo org per sign-up, TEST DEMO banner, no Meptor data);
+      after testing, `DEMO_SIGNUP=off` in Vercel env + redeploy closes it
 - [ ] Yesterday's backup exists and a restore was tested (see
       OPERATIONS-RHYTHM.md)
 

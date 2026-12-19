@@ -4,7 +4,7 @@ import { and, desc, eq, sql } from "drizzle-orm"
 import { organisationInvitations } from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { assertSeatAvailable } from "@/lib/licence/enforcement"
-import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
+import { sendEmail } from "@/lib/email"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { createOrganisationInvitation, normaliseInvitationEmail, parseInvitationRole } from "@/lib/organisation-invitations"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
@@ -160,9 +160,8 @@ export async function POST(req: NextRequest) {
       })
       emailSent = true
     } catch (err) {
-      if (!(err instanceof EmailNotConfiguredError)) {
-        // Non-fatal: invitation is created, admin can share link or retry.
-      }
+      // Non-fatal: invitation is created, admin can share link or retry — but never silent.
+      console.error(`[email] invitation email NOT SENT: ${err instanceof Error ? err.message : "unexpected error"}`)
     }
 
     await audit({

@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/dates"
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -434,7 +435,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     {
       accessorKey: "at",
       header: ({ column }) => <SortHeader column={column} title="Joined / invited" />,
-      cell: ({ row: r }) => new Date(r.original.at).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+      cell: ({ row: r }) => formatDate(r.original.at),
       meta: { label: "Joined / invited" },
     },
     {

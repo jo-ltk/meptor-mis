@@ -419,7 +419,7 @@ export function LeadsTable({
                   </dl>
                   {detail.lead.archived && (
                     <p role="status" className="rounded-md border border-destructive/40 p-3 text-destructive">
-                      Archived on {formatDate(detail.lead.archivedAt?.slice(0, 10))}
+                      Archived on {formatDate(detail.lead.archivedAt)}
                       {detail.lead.archiveReason ? ` — ${detail.lead.archiveReason}` : ""}. Restore it from Administration → Archived
                       records.
                     </p>

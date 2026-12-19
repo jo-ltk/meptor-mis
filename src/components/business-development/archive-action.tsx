@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { archiveBdAction } from "@/app/(app)/dashboard/business-development/actions"
 import type { BdArchiveKind } from "@/lib/business-development/archive"
+import { formatDate } from "@/lib/dates"
 
 /**
  * Admin-only archive (soft delete) for a Business Development record, with the shared confirmation
@@ -35,7 +36,7 @@ export function BdArchiveAction({
   if (archivedAt)
     return (
       <div role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
-        {`Archived on ${archivedAt.slice(0, 10)}`}
+        {`Archived on ${formatDate(archivedAt)}`}
         {archiveReason ? ` — ${archiveReason}` : ""}. This record is hidden from lists, totals and reports; its history is kept and it
         cannot be changed.
       </div>

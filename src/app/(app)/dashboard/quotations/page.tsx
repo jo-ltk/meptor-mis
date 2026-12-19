@@ -19,6 +19,7 @@ import { SubmitButton } from "@/components/business-development/form-controls"
 import { QUOTATION_STATUSES } from "@/lib/business-development/rules"
 import { quotePage } from "@/lib/business-development/service"
 import { decideQuotationAction } from "../business-development/actions"
+import { MarkSentButton } from "./mark-sent-button"
 import { requireAreaPage } from "@/lib/session"
 import { can } from "@/lib/permissions"
 import { isPartEnabledFor } from "@/lib/modules/access"
@@ -42,13 +43,7 @@ async function Content({ searchParams }: Props) {
     can(user.role, "bd:manage") && (quote.status === "Draft" || quote.status === "Sent") ? (
       <div className="flex flex-wrap gap-2">
         {quote.status === "Draft" ? (
-          <form action={decideQuotationAction}>
-            <input type="hidden" name="quotationId" value={quote.id} />
-            <input type="hidden" name="status" value="Sent" />
-            <SubmitButton className={buttonClass} confirm={`Mark quotation ${quote.quoteNumber} as sent?`}>
-              Sent
-            </SubmitButton>
-          </form>
+          <MarkSentButton quotationId={quote.id} quoteNumber={quote.quoteNumber} className={buttonClass} />
         ) : (
           <form action={decideQuotationAction}>
             <input type="hidden" name="quotationId" value={quote.id} />

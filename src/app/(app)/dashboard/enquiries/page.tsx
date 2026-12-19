@@ -16,7 +16,7 @@ import {
   BdIntentHint,
 } from "@/components/business-development/shared"
 import { ENQUIRY_STATUSES } from "@/lib/business-development/rules"
-import { assignableEmployees, enquiryPage, followUpQueue } from "@/lib/business-development/service"
+import { enquiriesPageData } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { isPartEnabledFor } from "@/lib/modules/access"
 import { requireAreaPage } from "@/lib/session"
@@ -39,15 +39,17 @@ async function Content({ searchParams }: Props) {
     assignee = str(sp.assignee),
     queueKey = str(sp.queue) as keyof typeof QUEUES
   const queue = queueKey in QUEUES ? queueKey : undefined
-  const [result, employees, tasks, partEnabled] = await Promise.all([
-    enquiryPage({
+  // One BD context for list + assignees + queue (enquiriesPageData): three top-level BD calls here
+  // serialised three org resolves/transactions/module checks on the single pooled socket.
+  const [{ result, employees, tasks }, partEnabled] = await Promise.all([
+    enquiriesPageData({
       search: str(sp.q),
       status: (ENQUIRY_STATUSES as readonly string[]).includes(status) ? status : undefined,
       assigneeId: user.role === "employee" ? undefined : assignee || undefined,
       cursor: str(sp.cursor) || undefined,
+      queue,
+      queueCursor: str(sp.qcursor) || undefined,
     }),
-    assignableEmployees(),
-    queue ? followUpQueue(queue, str(sp.qcursor) || undefined) : Promise.resolve(null),
     can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-companies") : Promise.resolve(false),
   ])
   const canAdd = can(user.role, "bd:manage") && partEnabled

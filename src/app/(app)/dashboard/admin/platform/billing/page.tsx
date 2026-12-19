@@ -6,6 +6,7 @@ import { CreditCard, DollarSign, Loader2, ShieldAlert, ShieldCheck, TrendingUp, 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import Link from "next/link"
+import { formatDateTime } from "@/lib/dates"
 
 type BillingOverview = {
   totalOrganisations: number
@@ -233,7 +234,7 @@ export default function PlatformBillingPage() {
                         <p className="text-xs text-muted-foreground">{event.entityId}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-muted-foreground">{new Date(event.createdAt).toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">{formatDateTime(event.createdAt)}</p>
                       </div>
                     </div>
                   ))
@@ -260,7 +261,7 @@ export default function PlatformBillingPage() {
                         <p className="text-xs text-muted-foreground">{payment.failureReason || "Unknown error"}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-muted-foreground">{new Date(payment.createdAt).toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">{formatDateTime(payment.createdAt)}</p>
                       </div>
                     </div>
                   ))}

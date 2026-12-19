@@ -5,8 +5,11 @@ import { clientIp, rateLimitedResponse } from "@/lib/rate-limit"
 
 /**
  * Start a free demo: creates the account only. The caller then signs in through the normal sign-in (Better Auth) and creates the
- * demo workspace on the organisation page, where the server grants the demo licence. Off unless DEMO_SIGNUP=on. Never creates an
- * administrator, never links an external account, and never touches an existing account.
+ * demo workspace on the organisation page, where the server grants the demo licence. Open by default for the current testing
+ * period; DEMO_SIGNUP=off closes it (404 here, disabled form on the sign-up pages). Abuse basics: honeypot field, strict schema
+ * (no role/organisation can be supplied), 5 sign-ups/hour per IP and 3/hour per email (database-backed counters), 12+ character
+ * password, and no email is sent, so broken outbound email cannot block sign-up or sign-in. Never creates an administrator,
+ * never links an external account, and never touches an existing account.
  */
 export async function POST(req: Request) {
   await connection()

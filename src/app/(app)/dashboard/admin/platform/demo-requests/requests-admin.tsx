@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
+import { formatDateTime } from "@/lib/dates"
 
 type RequestRow = {
   id: string
@@ -25,7 +26,14 @@ type RequestRow = {
   createdAt: string
 }
 
-export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
+export function DemoRequestsAdmin({
+  rows,
+  emailProblems = [],
+}: {
+  rows: RequestRow[]
+  /** Vercel variables to fix before notification/reset email can send (names only, never values). */
+  emailProblems?: { variable: string; problem: string }[]
+}) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState("")
@@ -40,7 +48,7 @@ export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
       const result = (await response.json()) as { emailStatus?: string; error?: string }
       if (!response.ok) setError(result.error ?? "Email retry failed.")
       else {
-        setNotice(result.emailStatus === "sent" ? "Notification email sent." : "Request retained; email notification is still pending.")
+        setNotice(result.emailStatus === "sent" ? "Notification email sent." : "Request retained; email notification still not sent — see the email warning / last error below.")
         router.refresh()
       }
     } catch {
@@ -55,6 +63,13 @@ export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
       {error && (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
           {error}
+        </p>
+      )}
+      {emailProblems.length > 0 && (
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+          Email is not configured — demo notifications and password-reset mail will NOT be sent. Fix in Vercel
+          (Production), then redeploy: {emailProblems.map((p) => `${p.variable} (${p.problem.replaceAll("_", " ")})`).join(", ")}.
+          The sender domain must also be verified in Resend.
         </p>
       )}
       {notice && (
@@ -79,7 +94,7 @@ export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
                   {row.phone ? ` · ${row.phone}` : ""} · {row.teamSize || "Team size not provided"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {DEMO_REQUEST_KIND_LABEL[demoRequestKind(row.intent, row.message)]} · {new Date(row.createdAt).toLocaleString()}
+                  {DEMO_REQUEST_KIND_LABEL[demoRequestKind(row.intent, row.message)]} · {formatDateTime(row.createdAt)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -97,10 +112,10 @@ export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
               <p className="flex items-center gap-2 text-muted-foreground">
                 <Mail className="h-4 w-4" />
                 {row.emailAttempts} email attempt{row.emailAttempts === 1 ? "" : "s"}
-                {row.emailLastError === "configuration_missing"
-                  ? " · Resend settings are incomplete"
-                  : row.emailLastError === "delivery_failed"
-                    ? " · Last send failed"
+                {row.emailLastError?.startsWith("configuration_missing")
+                  ? ` · Email not configured: ${row.emailLastError.slice("configuration_missing:".length) || "check Vercel env"}`
+                  : row.emailLastError?.startsWith("delivery_failed")
+                    ? ` · Last send failed (${row.emailLastError.slice("delivery_failed:".length) || "provider error"}) — fix the cause, then Retry email`
                     : ""}
               </p>
               <p>
