@@ -177,7 +177,7 @@ function Sidebar({
           data-mobile="true"
           aria-label="Main menu"
           // Never wider than the phone (leaves a strip of the page to tap), as tall as the visible screen, clear of the notch / home bar.
-          className="flex h-dvh w-[min(20rem,calc(100vw-3rem))] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-2xl outline-none"
+          className="flex h-dvh w-[min(20rem,calc(100vw-2.5rem))] flex-col overflow-x-hidden bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-sidebar-foreground shadow-2xl outline-none"
           style={{ "--sidebar-width": "min(20rem, calc(100vw - 3rem))" } as React.CSSProperties}
         >
           <DrawerTitle className="sr-only">Main menu</DrawerTitle>
@@ -415,7 +415,7 @@ const sidebarMenuButtonVariants = cva(
           "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
       },
       size: {
-        default: "h-9",
+        default: "h-11 lg:h-9",
         sm: "h-7 text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
       },

@@ -136,7 +136,12 @@ export async function POST(req: Request) {
         // External AI is opt-in at TWO levels: deployment (AI_ASSISTANT_ENABLED=on) and organisation (aiEnabled).
         // Default is OFF so candidate/staff data never leaves the system to a free external model by accident.
         // The built-in help guide and keyword search keep working with AI off.
-        const aiConfigured = process.env.AI_ASSISTANT_ENABLED?.trim().toLowerCase() === "on" && !!openRouterConfig()
+        const deploymentOn = process.env.AI_ASSISTANT_ENABLED?.trim().toLowerCase() === "on"
+        const aiConfigured = deploymentOn && !!openRouterConfig()
+        if (!aiConfigured)
+          console.warn(
+            `[assistant] AI off: deployment switch ${deploymentOn ? "on" : "off"}, OpenRouter ${openRouterConfig() ? "configured" : "not configured"}`,
+          )
         // The organisation's AI switch is enforced before every provider call (nothing leaves the system when it is off). It is read
         // only when a call is about to be made, so greetings and guide answers still touch no organisation data. Fails closed.
         let aiAllowedMemo: boolean | undefined

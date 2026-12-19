@@ -232,7 +232,7 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </SectionHeading>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {recruitmentOn && (
             <KpiCard
               label="Candidate enquiries"
@@ -301,7 +301,7 @@ async function Dashboard({ searchParams }: Props) {
             ) : undefined
           }
         />
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {recruitmentOn && (
             <KpiCard
               label="Candidates joined"
@@ -411,7 +411,7 @@ async function Dashboard({ searchParams }: Props) {
           chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
           filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
           action={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 items-center gap-2 [&>*]:w-full [&_button]:w-full md:flex md:flex-wrap md:[&>*]:w-auto md:[&_button]:w-auto">
               {customizeLicensed && (
                 <CustomizeDashboard
                   widgets={available.map((w) => ({

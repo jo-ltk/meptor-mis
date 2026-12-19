@@ -61,7 +61,7 @@ export function KpiCard({
     // Narrow cards (< 200px, i.e. the two-up grid on phones) render as a compact stat tile via the @kpi container query:
     // label + small icon chip (or the actions) on top, a large value, the context line, and any footer stats in an inset
     // panel pinned to the bottom so the tiles in one row end together. Wider cards (tablet / desktop) are unchanged.
-    <SurfaceCard className={cn("@container/kpi gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
+    <SurfaceCard className={cn("@container/kpi h-full gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
       <div className="relative flex flex-1 flex-col px-3.5 @[200px]/kpi:px-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">

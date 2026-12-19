@@ -84,7 +84,7 @@ const AREA_ICON: Record<Area, LucideIcon> = {
 
 const TOOLTIP = cn("z-50 m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
-const ICON_BUTTON = buttonVariants({ variant: "ghost", size: "icon-sm", className: "text-muted-foreground hover:text-foreground" })
+const ICON_BUTTON = buttonVariants({ variant: "ghost", size: "icon-sm", className: "size-11 text-muted-foreground hover:text-foreground sm:size-8" })
 
 function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
@@ -226,11 +226,11 @@ export function AppNavbar({
         tint={0.2}
         blur={4}
         rim={{ alpha: 0 }}
-        className="flex h-14 items-center gap-2 rounded-none px-4 sm:gap-3 md:px-6 lg:px-3"
+        className="flex h-14 items-center gap-1 rounded-none px-3 sm:gap-3 sm:px-4 md:px-6 lg:px-3"
       >
-        <div className="flex min-w-0 items-center gap-3 lg:flex-1 lg:basis-0">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
-          {brand ? <div className="flex min-w-0 max-w-[55vw] shrink items-center lg:hidden">{brand}</div> : <Logo />}
+          {brand ? <div className="flex min-w-0 max-w-[34vw] shrink items-center overflow-hidden sm:max-w-[55vw] lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
@@ -243,7 +243,7 @@ export function AppNavbar({
             recent={others}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-1 lg:flex-1 lg:basis-0">
+        <div className="flex shrink-0 items-center justify-end gap-0 sm:gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
           <NotificationBell email={user.email} />
@@ -371,7 +371,7 @@ function SearchPalette({
         aria-label="Search and quick actions"
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
-          "w-9 justify-center hover:bg-accent hover:text-foreground",
+          "size-11 justify-center hover:bg-accent hover:text-foreground sm:h-9 sm:w-9",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS,
         )}
@@ -492,7 +492,7 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
   )
   return (
     <Menu>
-      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "w-8 px-0 sm:w-auto sm:px-3" })}>
+      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "size-11 px-0 sm:h-8 sm:w-auto sm:px-3" })}>
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>
       </MenuTrigger>

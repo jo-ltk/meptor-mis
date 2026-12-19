@@ -42,8 +42,8 @@ export const ALL_BUSY_MESSAGE = "All AI models are currently busy. Please try ag
 export function aiErrorMessage(e: unknown): string {
   const kind = e instanceof OpenRouterError ? e.kind : "unavailable"
   if (kind === "config")
-    return "The AI service is not configured yet. An administrator needs to set OPENROUTER_API_KEY and OPENROUTER_MODEL."
-  if (kind === "auth") return "The AI service rejected the configured API key. Please ask an administrator to check the OpenRouter key."
+    return "The AI assistant is not switched on yet. Please ask an administrator to enable it."
+  if (kind === "auth") return "The AI service could not sign in. Please ask an administrator to check the AI setup."
   return ALL_BUSY_MESSAGE
 }
 
@@ -58,7 +58,11 @@ export function isFreeModelId(id: string) {
 /** Parse OPENROUTER_MODEL + OPENROUTER_FALLBACK_MODELS into the ordered list that may be used. */
 export function resolveModels(env: Record<string, string | undefined> = process.env) {
   const allowPaid = env.OPENROUTER_ALLOW_PAID_MODELS === "true"
-  const requested = [env.OPENROUTER_MODEL, ...(env.OPENROUTER_FALLBACK_MODELS ?? "").split(",")].map((m) => m?.trim() ?? "").filter(Boolean)
+  // Same working configuration as CV auto-fill: if no chat model is set, reuse the CV model list,
+  // so a deployment where CV extraction works does not leave the chat assistant unconfigured.
+  const primary = env.OPENROUTER_MODEL?.trim() ? env.OPENROUTER_MODEL : env.OPENROUTER_CV_MODEL
+  const fallbacks = env.OPENROUTER_MODEL?.trim() ? env.OPENROUTER_FALLBACK_MODELS : env.OPENROUTER_CV_FALLBACK_MODELS
+  const requested = [primary, ...(fallbacks ?? "").split(",")].map((m) => m?.trim() ?? "").filter(Boolean)
   const models: string[] = []
   const rejected: string[] = []
   for (const m of requested) {
@@ -80,9 +84,12 @@ export function openRouterConfig() {
     warned = true
     console.warn(`[assistant] ignoring OpenRouter models (not free, invalid or over the ${MAX_MODELS}-model limit): ${rejected.join(", ")}`)
   }
-  if (!apiKey || !models.length) return null
+  if (!apiKey) return null
+  // Key set but no model configured anywhere: use OpenRouter's free router (still $0-capped below),
+  // matching the vision default-model behaviour instead of reporting "not configured".
+  const effectiveModels = models.length ? models : ["openrouter/free"]
   if (!/^https:\/\//.test(baseUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(baseUrl + "/")) return null
-  return { apiKey, models, baseUrl, allowPaid }
+  return { apiKey, models: effectiveModels, baseUrl, allowPaid }
 }
 
 function classify(status: number): OpenRouterErrorKind {
