@@ -363,8 +363,23 @@ const ARCHIVE_LIST_PATH: Record<string, string> = {
   payment: "/dashboard/payments",
 }
 
-/** Admin only (records:archive, checked again in the service): archive a BD record and its chain. */
-export async function archiveBdAction(form: FormData): Promise<{ error?: string } | undefined> {
+const revalidateBdLists = () => {
+  for (const path of [
+    ...Object.values(ARCHIVE_LIST_PATH),
+    "/dashboard/business-development",
+    "/dashboard/follow-ups",
+    "/dashboard/admin/archived",
+  ])
+    revalidatePath(path)
+}
+
+/**
+ * Admin only (records:archive, checked again in the service): archive a BD record and its chain.
+ * Returns where to go instead of calling redirect(): this action is called from a click handler, where a
+ * server-side redirect rejects the client promise with a NEXT_REDIRECT control-flow error. The old handler
+ * caught that as a failure, so a successful archive showed "Archiving failed" and stayed on the page.
+ */
+export async function archiveBdAction(form: FormData): Promise<{ error?: string; redirectTo?: string }> {
   const kind = value(form, "kind"),
     id = value(form, "id")
   if (!ARCHIVE_LIST_PATH[kind]) return { error: "Choose a valid record to archive." }
@@ -372,6 +387,17 @@ export async function archiveBdAction(form: FormData): Promise<{ error?: string 
     bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
   )
   if (!result.ok) return { error: result.error }
-  for (const path of [...Object.values(ARCHIVE_LIST_PATH), "/dashboard/business-development", "/dashboard/follow-ups"]) revalidatePath(path)
-  redirect(`${ARCHIVE_LIST_PATH[kind]}?saved=archived`)
+  revalidateBdLists()
+  return { redirectTo: `${ARCHIVE_LIST_PATH[kind]}?saved=archived` }
+}
+
+/** Admin only (records:archive, checked again in the service): restore an archived BD record and what was archived with it. */
+export async function restoreBdAction(input: { kind: string; id: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const kind = String(input?.kind ?? ""),
+    id = String(input?.id ?? "")
+  if (!ARCHIVE_LIST_PATH[kind]) return { ok: false, error: "Choose a valid record to restore." }
+  const result = await runAction(() => bd.restoreBdRecord({ kind: kind as Parameters<typeof bd.restoreBdRecord>[0]["kind"], id }))
+  if (!result.ok) return { ok: false, error: result.error }
+  revalidateBdLists()
+  return { ok: true }
 }

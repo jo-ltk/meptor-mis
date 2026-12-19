@@ -3,6 +3,7 @@ import { asc } from "drizzle-orm"
 import Link from "next/link"
 import { ArrowLeftIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import * as s from "@/db/schema"
@@ -29,10 +30,48 @@ export default function NewCandidatePage() {
           </Button>
         }
       />
-      <Suspense fallback={<div className="min-h-72" aria-hidden />}>
+      <Suspense fallback={<CandidateFormSkeleton />}>
         <NewCandidateForm />
       </Suspense>
     </PageContainer>
+  )
+}
+
+/**
+ * Shown while the stages and sources load. It used to be an empty box, so on a cold first visit the page looked blank
+ * (no form) for seconds; this keeps the form's shape on screen and announces that it is loading.
+ */
+function CandidateFormSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading the candidate form"
+      className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
+    >
+      <div className="grid min-w-0 gap-4">
+        {[4, 5, 1].map((fields, i) => (
+          <div key={i} className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
+            <Skeleton className="h-5 w-40" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: fields }, (_, j) => (
+                <div key={j} className="grid gap-1.5">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <Skeleton className="h-5 w-32" />
+        {Array.from({ length: 4 }, (_, j) => (
+          <Skeleton key={j} className="h-10 w-full" />
+        ))}
+        <Skeleton className="h-11 w-full" />
+      </div>
+      <span className="sr-only">Loading the form…</span>
+    </div>
   )
 }
 

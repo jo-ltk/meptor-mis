@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { AuthShell } from "@/components/auth/AuthShell"
 import { DemoScreen } from "@/components/auth/DemoScreen"
 import { DemoStartForm, DemoStartSide } from "@/components/auth/DemoStartForm"
@@ -9,17 +10,26 @@ import { demoSignupEnabled } from "@/lib/demo/model"
 export const metadata: Metadata = {
   title: "Get Started",
   description:
-    "Start a 14-day demo workspace of Meptor MIS (up to 3 users), or sign in if your administrator invited you. Full use is a one-time licence, hosted for your company.",
+    "Get started with Meptor MIS: request a demo or a licence for your company. Accounts are created by invitation from your workspace administrator.",
 }
+
+/** Why there is no sign-up form: accounts come by invitation, so the request form is the way in. */
+const invitationNotice = (
+  <>
+    Self-service sign-up is closed: Meptor accounts are created by invitation. Tell us about your company and we will set up your workspace.
+    Already invited? <Link href={siteConfig.routes.login}>Login</Link> with the email your administrator used.
+  </>
+)
 
 export default function GetStartedPage() {
   // Lead forms hidden (siteConfig.leadForms): Get Started is the self-serve sign-up. On: the licence-request form, as before.
   if (siteConfig.leadForms) return <DemoScreen initialIntent="buy" />
-  // Sign-up switched off: show the disabled form with its contact/login notice. Redirecting to /contact
-  // looped signed-in visitors (contact -> get-started -> contact); the form sends them to the dashboard.
+  // Sign-up switched off: a disabled sign-up form was a dead end (it only pointed at /contact). Show the working demo/licence
+  // request form instead, with the invitation notice. Signed-in visitors are still sent to the dashboard by DemoScreen.
+  if (!demoSignupEnabled()) return <DemoScreen initialIntent="demo" notice={invitationNotice} />
   return (
     <AuthShell variant="demo" side={<DemoStartSide />}>
-      <DemoStartForm signupEnabled={demoSignupEnabled()} googleEnabled={isGoogleSignInConfigured()} />
+      <DemoStartForm signupEnabled googleEnabled={isGoogleSignInConfigured()} />
     </AuthShell>
   )
 }

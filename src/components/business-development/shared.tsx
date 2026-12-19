@@ -172,9 +172,12 @@ export function BdCursorPager({
   params,
   path,
   cursorParam = "cursor",
+  start,
 }: {
   total?: number
   shown: number
+  /** 0-based position of the first row shown, when known: the label then reads "Showing 51–100 of 163". */
+  start?: number
   prevCursor: string | null
   nextCursor: string | null
   params: Record<string, string | string[] | undefined>
@@ -189,10 +192,19 @@ export function BdCursorPager({
     const s = q.toString()
     return s ? `${path}?${s}` : path
   }
+  // Nothing on this page and no other page: the list's own empty message says so; "Showing 0" next to it read as a fault
+  // (e.g. a change-history panel whose edits live in the timeline above).
+  if (shown === 0 && !prevCursor && !nextCursor) return null
   const off = `${secondaryButtonClass} pointer-events-none opacity-50`
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-      <span>{total === undefined ? `Showing ${shown}` : `Showing ${shown} of ${total}`}</span>
+      <span className="tabular-nums">
+        {total === undefined
+          ? `Showing ${shown}`
+          : start !== undefined && shown > 0
+            ? `Showing ${start + 1}–${start + shown} of ${total}`
+            : `Showing ${shown} of ${total}`}
+      </span>
       <span className="flex gap-2">
         {prevCursor ? (
           <Link className={secondaryButtonClass} href={href(prevCursor)}>

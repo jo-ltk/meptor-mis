@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
 import { formatDate } from "@/lib/dates"
+import { BUSINESS_TYPES, COUNTRIES, companyInputSchema, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
 import {
   DATA_TYPE_LABEL,
   LEAD_TYPE_LABEL,
@@ -44,6 +45,7 @@ import {
   moveStage,
   saveAiAssistantEnabled,
   saveInvoiceIssuer,
+  saveOrganisationProfile,
   saveReportingSettings,
   saveSource,
   toggleLookup,
@@ -951,6 +953,8 @@ function AiAssistantTab({ aiAssistant }: { aiAssistant: AiAssistantState }) {
 }
 
 export function SettingsTabs(props: {
+  /** Organisation profile (null only when no active organisation); read-only unless `canEdit` (owner/admin). */
+  profile: OrganisationProfileState | null
   stages: Stage[]
   stageAliases: Alias[]
   sources: Source[]
@@ -963,11 +967,12 @@ export function SettingsTabs(props: {
   aiAssistant: AiAssistantState | null
 }) {
   return (
-    <Tabs defaultValue="stages" className="gap-4">
+    <Tabs defaultValue={props.profile ? "organisation" : "stages"} className="gap-4">
       <TabsList
         className="flex h-auto w-full justify-start overflow-x-auto rounded-2xl [scrollbar-width:none] max-sm:flex-nowrap max-sm:*:shrink-0 sm:w-fit sm:flex-wrap"
         aria-label="Settings sections"
       >
+        {props.profile && <TabsTrigger value="organisation">Organisation</TabsTrigger>}
         <TabsTrigger value="stages">Stages</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="lists">Lists</TabsTrigger>
@@ -977,6 +982,11 @@ export function SettingsTabs(props: {
         <TabsTrigger value="invoice">Invoice details</TabsTrigger>
         {props.aiAssistant && <TabsTrigger value="ai-assistant">AI assistant</TabsTrigger>}
       </TabsList>
+      {props.profile && (
+        <TabsContent value="organisation">
+          <OrganisationProfileTab profile={props.profile} />
+        </TabsContent>
+      )}
       <TabsContent value="stages">
         <StagesTab stages={props.stages} aliases={props.stageAliases} />
       </TabsContent>
@@ -1004,5 +1014,159 @@ export function SettingsTabs(props: {
         </TabsContent>
       )}
     </Tabs>
+  )
+}
+
+export type OrganisationProfileState = CompanyInput & { canEdit: boolean }
+
+type ProfileKey = Exclude<keyof CompanyInput, "businessType" | "country" | "timeZone">
+const PROFILE_FIELDS: { key: ProfileKey; label: string; placeholder: string; type?: string; wide?: boolean; multiline?: boolean }[] = [
+  { key: "companyName", label: "Organisation name", placeholder: "e.g. Meptor Consultants Pvt Ltd", wide: true },
+  { key: "contactEmail", label: "Contact email", placeholder: "e.g. hello@yourcompany.com", type: "email" },
+  { key: "phone", label: "Phone", placeholder: "e.g. +91 98765 43210", type: "tel" },
+  { key: "website", label: "Website", placeholder: "e.g. https://yourcompany.com", type: "url" },
+  { key: "industry", label: "Industry", placeholder: "e.g. Healthcare recruitment" },
+  { key: "address", label: "Address", placeholder: "Street, city, state, PIN code", wide: true, multiline: true },
+]
+
+/**
+ * Organisation profile: the same details the setup wizard collects, editable later. Owner/administrator only; everyone else sees
+ * them read-only. The name is also the organisation name shown in the header.
+ */
+function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState }) {
+  const { canEdit, ...initial } = profile
+  const [v, setV] = useState<CompanyInput>(initial)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const zones = useState(() => timeZoneList())[0]
+  const dirty = JSON.stringify(v) !== JSON.stringify(initial)
+  const set = <K extends keyof CompanyInput>(k: K, value: CompanyInput[K]) => {
+    setError(null)
+    setV((prev) => ({ ...prev, [k]: value }))
+  }
+  async function save() {
+    const parsed = companyInputSchema.safeParse(v)
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Check the highlighted details.")
+      return
+    }
+    setSaving(true)
+    try {
+      const r = await saveOrganisationProfile(parsed.data)
+      if (!r.ok) {
+        setError(r.error)
+        toast.error(r.error)
+        return
+      }
+      setV(r.data)
+      toast.success("Organisation profile saved.")
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Organisation profile</CardTitle>
+        <CardDescription>
+          Your organisation&apos;s name and contact details. The name appears in the header and organisation switcher. Invoice sender
+          details are set separately under Invoice details.
+          {!canEdit && " Only an owner or administrator can change these."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="grid gap-4 *:min-w-0 md:grid-cols-2">
+          {PROFILE_FIELDS.map((f) => (
+            <Field key={f.key} className={f.wide ? "md:col-span-2" : undefined}>
+              <FieldLabel htmlFor={`org-${f.key}`}>{f.label}</FieldLabel>
+              {f.multiline ? (
+                <Textarea
+                  id={`org-${f.key}`}
+                  rows={3}
+                  placeholder={f.placeholder}
+                  value={v[f.key]}
+                  disabled={!canEdit}
+                  onChange={(e) => set(f.key, e.target.value)}
+                />
+              ) : (
+                <Input
+                  id={`org-${f.key}`}
+                  type={f.type ?? "text"}
+                  placeholder={f.placeholder}
+                  value={v[f.key]}
+                  disabled={!canEdit}
+                  onChange={(e) => set(f.key, e.target.value)}
+                />
+              )}
+            </Field>
+          ))}
+          <Field>
+            <FieldLabel htmlFor="org-businessType">Type of business</FieldLabel>
+            <Select value={v.businessType} disabled={!canEdit} onValueChange={(x) => x && set("businessType", x as CompanyInput["businessType"])}>
+              <SelectTrigger id="org-businessType" className="w-full">
+                <SelectValue>{v.businessType}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {BUSINESS_TYPES.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {b}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="org-country">Country</FieldLabel>
+            <Select value={v.country} disabled={!canEdit} onValueChange={(x) => x && set("country", String(x))}>
+              <SelectTrigger id="org-country" className="w-full">
+                <SelectValue>{COUNTRIES.find((c) => c.code === v.country)?.name ?? v.country}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {COUNTRIES.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="org-timeZone">Time zone</FieldLabel>
+            <Input
+              id="org-timeZone"
+              list="org-timezones"
+              placeholder="e.g. Asia/Kolkata"
+              value={v.timeZone}
+              disabled={!canEdit}
+              onChange={(e) => set("timeZone", e.target.value)}
+            />
+            <datalist id="org-timezones">
+              {zones.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+            <FieldDescription>Used for dates, weeks and reports.</FieldDescription>
+          </Field>
+        </FieldGroup>
+        {error && (
+          <p role="alert" className="mt-4 text-body-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </CardContent>
+      {canEdit && (
+        <CardFooter className="gap-2">
+          <Button disabled={!dirty || saving} onClick={() => void save()}>
+            {saving && <LoaderCircleIcon className="animate-spin" aria-hidden />}
+            {saving ? "Saving…" : "Save organisation profile"}
+          </Button>
+          {dirty && !saving && (
+            <Button variant="ghost" onClick={() => setV(initial)}>
+              Discard changes
+            </Button>
+          )}
+        </CardFooter>
+      )}
+    </Card>
   )
 }

@@ -2,10 +2,11 @@ import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
+import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
 
 const DB_TIMEOUT_MS = 3000
 // Cache the probe briefly so unauthenticated polling cannot hammer the DB.
-type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; timestamp: string }
+type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; ai?: AiHealth; timestamp: string }
 let cached: { at: number; status: number; body: ReadyBody } | null = null
 
 function withTimeout<T>(p: Promise<T>): Promise<T> {
@@ -22,10 +23,14 @@ function withTimeout<T>(p: Promise<T>): Promise<T> {
  * applied but the runtime role lacks the grant. Never exposes internal details beyond those statuses.
  */
 export async function GET() {
-  if (cached && Date.now() - cached.at < 10_000) return NextResponse.json(cached.body, { status: cached.status })
+  // AI status never affects readiness and is never probed here (no provider call per health request): "unconfigured" (no key),
+  // "configured_unverified" (key set, no real call yet on this instance), or the outcome of the last real assistant call
+  // ("ok" / "busy" / "misconfigured"). A key alone is never reported as working.
+  const ai = aiHealth().status
+  if (cached && Date.now() - cached.at < 10_000) return NextResponse.json({ ...cached.body, ai }, { status: cached.status })
   const respond = (body: ReadyBody, status: number) => {
     if (status === 200) cached = { at: Date.now(), status, body } // never cache failures: recovery must show immediately
-    return NextResponse.json(body, { status })
+    return NextResponse.json({ ...body, ai }, { status })
   }
   const timestamp = new Date().toISOString()
   const db = getDb()

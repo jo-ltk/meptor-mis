@@ -47,6 +47,20 @@ export function presetRange(preset: Preset, today: ISODate, weekStartDay = 1, fy
 
 export type SearchParams = Record<string, string | string[] | undefined>
 
+/**
+ * The URL query that selects this period on another report page (`period=…`, or `from`/`to` for custom dates), so a KPI that
+ * links to a list opens it on the SAME period and the list total matches the figure that was clicked.
+ */
+export function periodQuery(preset: Preset, range: Range): string {
+  const q = new URLSearchParams()
+  if (preset === "custom") {
+    q.set("period", "custom")
+    q.set("from", range.from)
+    q.set("to", range.to)
+  } else q.set("period", preset)
+  return q.toString()
+}
+
 export function first(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v
 }

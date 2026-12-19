@@ -120,6 +120,14 @@ describe("pageInMemory (recruitment record lists)", () => {
     expect(p0().rows[0].d >= p0().rows[4].d).toBe(true)
   })
   const p0 = () => get(null)
+  it("reports each page's position so the pager can say 'Showing 6–10 of 23'", () => {
+    const first = get(null)
+    const second = get(first.nextCursor)
+    expect(first.offset).toBe(0)
+    expect(second.offset).toBe(5)
+    expect(get(second.prevCursor).offset).toBe(0)
+    expect(first.total).toBe(23)
+  })
   it("Previous returns exactly the page you came from", () => {
     const first = get(null)
     const second = get(first.nextCursor)

@@ -16,6 +16,7 @@ import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-mile
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey } from "@/lib/contact-keys"
 import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, pgErrorCode, type FieldErrors } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
+import { withStaleConnectionRetry } from "@/lib/db-retry"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
@@ -126,7 +127,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
     return { error: dateProblem.message, fields: { [dateProblem.field]: dateProblem.message } }
   }
   timer.mark("validate")
-  const outcome = await withActiveOrganisationContext(
+  const outcome = await withStaleConnectionRetry(() => withActiveOrganisationContext(
     user.id,
     user.activeOrganisationId,
     async (tx): Promise<{ id: string } | CandidateFormResult> => {
@@ -206,7 +207,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       )
       return { id: lead.id }
     },
-  )
+  ))
   timer.mark("tx")
   if (!("id" in outcome)) {
     timer.done("rejected")
@@ -278,7 +279,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
     return { error: dateProblem.message, fields: { [dateProblem.field]: dateProblem.message } }
   }
   timer.mark("validate")
-  const outcome = await withActiveOrganisationContext(
+  const outcome = await withStaleConnectionRetry(() => withActiveOrganisationContext(
     user.id,
     user.activeOrganisationId,
     async (tx): Promise<{ id: string } | CandidateFormResult> => {
@@ -367,7 +368,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       )
       return { id: lead.id }
     },
-  )
+  ))
   timer.mark("tx")
   if (!("id" in outcome)) {
     timer.done("rejected")

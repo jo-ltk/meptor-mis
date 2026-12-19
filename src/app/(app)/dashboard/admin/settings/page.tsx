@@ -15,6 +15,7 @@ import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/
 import { canOrg } from "@/lib/organisation-permissions"
 import { isDeploymentKillSwitch } from "@/lib/assistant/gate"
 import { openRouterConfig } from "@/lib/assistant/openrouter"
+import { readCompany } from "@/lib/onboarding/service"
 
 export const metadata: Metadata = { title: "Settings" }
 
@@ -31,7 +32,7 @@ async function Content() {
   // The AI assistant switch is owner/admin only (org:settings:manage); anyone else never sees the tab.
   const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
   const canManageAi = !!active && canOrg(active.role, "org:settings:manage")
-  const [cfg, settings, fx, mappings, aiRow] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+  const [cfg, settings, fx, mappings, aiRow, profile] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const db = getDb()
     return Promise.all([
       getConfig(db),
@@ -46,6 +47,7 @@ async function Content() {
             .limit(1)
             .then((rows) => rows[0] ?? null)
         : Promise.resolve(null),
+      active ? readCompany(tx, active.organisationId, active.name) : Promise.resolve(null),
     ])
   })
   return (
@@ -62,11 +64,12 @@ async function Content() {
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies, reporting rules and
+        Edit your organisation profile, change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies, reporting rules and
         the AI assistant switch.
       </p>
       <SettingsNav current="general" />
       <SettingsTabs
+        profile={profile ? { ...profile, canEdit: canManageAi } : null}
         stages={cfg.stageRows}
         stageAliases={cfg.stageAliasRows.map((a) => ({ id: a.id, alias: a.alias, stageId: a.stageId }))}
         sources={cfg.sourceRows}

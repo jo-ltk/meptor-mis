@@ -75,7 +75,7 @@ import { readBranding } from "@/lib/branding/service"
 import { readModules } from "@/lib/modules/service"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { companyInputSchema, LAST_STEP, normaliseCompany, normaliseOnboarding } from "@/lib/onboarding/model"
-import { readCompany, readOnboarding, startOnboarding } from "@/lib/onboarding/service"
+import { readCompany, readOnboarding, saveCompanyProfile, startOnboarding } from "@/lib/onboarding/service"
 import { getSettings } from "@/lib/settings"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
@@ -382,5 +382,17 @@ describe("organisation isolation", () => {
     expect((await readBranding(db, TEST_ORG_ID)).identity.companyName).toBe("Acme Staffing")
     const rows = await db.select().from(s.settings).where(eq(s.settings.key, "onboarding"))
     expect(rows.filter((r) => r.organisationId === ORG_B)).toHaveLength(1)
+  })
+})
+
+describe("organisation profile (Settings > General)", () => {
+  it("edits the company details after setup without touching onboarding progress, and rejects invalid input", async () => {
+    expect((await readOnboarding(db, TEST_ORG_ID)).status).toBe("completed")
+    const who = { organisationId: TEST_ORG_ID, userId: "ob-admin" }
+    await saveCompanyProfile(db, { ...who, input: { ...COMPANY, address: "1 New Street, Kochi", industry: "IT staffing" } })
+    expect(await readCompany(db, TEST_ORG_ID)).toEqual({ ...COMPANY, address: "1 New Street, Kochi", industry: "IT staffing" })
+    expect(await readOnboarding(db, TEST_ORG_ID)).toEqual(normaliseOnboarding(undefined))
+    await expect(saveCompanyProfile(db, { ...who, input: { ...COMPANY, contactEmail: "nope" } })).rejects.toThrow()
+    expect((await readCompany(db, TEST_ORG_ID)).address).toBe("1 New Street, Kochi")
   })
 })

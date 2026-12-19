@@ -1825,3 +1825,21 @@ html.lenis body {
     font-size: min(15vw, 19vh, 230px);
   }
 }
+
+/* Hero headline on phones and with reduced motion: plain flat words. The stacked depth layers drifted apart on some
+   mobile browsers and read as scattered letters; the face layer keeps the exact same box, so nothing shifts. */
+@media (max-width: 767px) {
+  .h3d .ch .d {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .h3d .ch .d {
+    display: none;
+  }
+  .h-tilt,
+  .h3d .cw,
+  .h3d .ch {
+    transform: none !important;
+  }
+}

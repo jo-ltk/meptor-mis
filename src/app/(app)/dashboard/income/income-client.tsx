@@ -4,8 +4,16 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
+import {
+  Dialog as SdkDialog,
+  DialogBackdrop as SdkDialogBackdrop,
+  DialogClose as SdkDialogClose,
+  DialogContent as SdkDialogContent,
+  DialogDescription as SdkDialogDescription,
+  DialogTitle as SdkDialogTitle,
+} from "@ui-sdk/react/dialog"
 import { toast } from "sonner"
 import { z } from "zod"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
@@ -14,7 +22,7 @@ import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -49,6 +57,7 @@ export type IncomeRow = {
   related: string | null
   consultantId?: string | null
   consultant?: string | null
+  notes?: string | null
 }
 export type TargetRow = {
   id: string
@@ -220,27 +229,46 @@ export function IncomeTable({
         ]
       : []),
   ]
+  const close = () => {
+    setCreating(false)
+    setRecord(null)
+  }
   async function submit(form: FormData) {
-    const res = await saveIncomeRecord({
-      id: record?.id,
-      externalId: String(form.get("externalId") ?? ""),
-      incomeDate: String(form.get("incomeDate") ?? ""),
-      incomeType: String(form.get("incomeType") ?? "candidate") as IncomeType,
-      status: String(form.get("status") ?? "proposed") as IncomeStatus,
-      amount: moneyNumber(String(form.get("amount") ?? "")),
-      currency: String(form.get("currency") ?? "INR"),
-      invoiceDate: String(form.get("invoiceDate") ?? ""),
-      relatedExternalId: String(form.get("relatedExternalId") ?? ""),
-      consultantId: String(form.get("consultantId") ?? ""),
-      notes: String(form.get("notes") ?? ""),
-    })
+    // Text is sent exactly as typed (inner spaces kept); the server trims only the ends, once, on save.
+    const value = (name: string) => {
+      const v = form.get(name)
+      return typeof v === "string" ? v : ""
+    }
+    let res: Awaited<ReturnType<typeof saveIncomeRecord>>
+    try {
+      res = await saveIncomeRecord({
+        id: record?.id,
+        externalId: value("externalId"),
+        incomeDate: value("incomeDate"),
+        incomeType: (value("incomeType") || "candidate") as IncomeType,
+        status: (value("status") || "proposed") as IncomeStatus,
+        amount: moneyNumber(value("amount")),
+        currency: value("currency") || "INR",
+        invoiceDate: value("invoiceDate"),
+        relatedExternalId: value("relatedExternalId"),
+        consultantId: value("consultantId"),
+        notes: value("notes"),
+      })
+    } catch (e) {
+      // The form shows the message inline as well (ValidatedForm); the toast makes sure it is never silent.
+      toast.error("Income record not saved.", { id: "income-record", description: "Check your connection and try again." })
+      throw e
+    }
     if (res.ok) {
-      toast.success(record ? "Income record updated." : "Income record created.", { description: "It is shown in the income list." })
-      setRecord(null)
-      setCreating(false)
+      toast.success(record ? "Income record updated." : "Income record created.", {
+        id: "income-record",
+        description: "It is shown in the income list.",
+      })
+      close()
       router.refresh()
       return
     }
+    toast.error("Income record not saved.", { id: "income-record", description: res.error })
     return { error: res.error, fields: res.fields }
   }
   return (
@@ -272,89 +300,100 @@ export function IncomeTable({
         mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
       />
       {canManage && (
-        <Dialog
-          open={creating || !!record}
-          onOpenChange={(open) => {
-            if (!open) {
-              setCreating(false)
-              setRecord(null)
-            }
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{record ? "Edit income record" : "Add income record"}</DialogTitle>
-              <DialogDescription>Received payments are preserved and cannot be edited here.</DialogDescription>
-            </DialogHeader>
-            <ValidatedForm
-              action={submit}
-              errorTitle="Income record not saved"
-              className="grid max-h-[70vh] gap-x-4 gap-y-3 overflow-y-auto sm:grid-cols-2"
-            >
-              <TextField
-                name="externalId"
-                label="Record ID"
-                required
-                maxLength={180}
-                defaultValue={record?.externalId ?? ""}
-                className="sm:col-span-2"
-              />
-              <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? ""} />
-              <SelectField
-                name="incomeType"
-                label="Type"
-                options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
-                defaultValue={record?.type ?? typeOptions[0]}
-              />
-              <SelectField
-                name="status"
-                label="Status"
-                options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-                defaultValue={record?.status ?? "proposed"}
-              />
-              <TextField
-                name="amount"
-                label="Total amount"
-                inputMode="decimal"
-                allow={MONEY_TYPING}
-                validate={(v) =>
-                  moneyNumber(v) > 1e12
-                    ? "That amount is too large. Check for an extra digit."
-                    : moneyNumber(v) > 0
-                      ? null
-                      : "Enter an amount above 0."
-                }
-                required
-                defaultValue={String(record?.amount ?? "")}
-              />
-              <SelectField
-                name="currency"
-                label="Currency"
-                options={currencies.map((value) => ({ value, label: value }))}
-                defaultValue={record?.currency ?? currencies[0]}
-              />
-              <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
-              <TextField
-                name="relatedExternalId"
-                label="Related candidate/employer ID"
-                maxLength={180}
-                defaultValue={record?.related ?? ""}
-                className="sm:col-span-2"
-              />
-              <SelectField
-                name="consultantId"
-                label="Consultant (HR service income only)"
-                options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
-                defaultValue={record?.consultantId ?? ""}
-                className="sm:col-span-2"
-              />
-              <TextareaField name="notes" label="Notes" maxLength={4000} className="sm:col-span-2" />
-              <DialogFooter className="sm:col-span-2">
-                <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
-              </DialogFooter>
-            </ValidatedForm>
-          </DialogContent>
-        </Dialog>
+        // ui-sdk dialog: the form's ui-sdk selects and date pickers open inside it as nested popups. In the old Base UI
+        // dialog a pick in those popups counted as a press outside the dialog, so a changed status could be lost.
+        <SdkDialog open={creating || !!record} onOpenChange={(open) => !open && close()}>
+          <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+          <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[calc(100dvh-1rem)] w-[min(640px,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none sm:max-h-[min(820px,calc(100dvh-2rem))]">
+            <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
+              <div className="min-w-0 flex-1">
+                <SdkDialogTitle className="truncate text-section-title">
+                  {record ? "Edit income record" : "Add income record"}
+                </SdkDialogTitle>
+                <SdkDialogDescription className="mt-0.5 text-body-sm text-muted-foreground">
+                  Received payments are preserved and cannot be edited here.
+                </SdkDialogDescription>
+              </div>
+              <SdkDialogClose
+                aria-label="Close"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <XIcon aria-hidden className="size-4" />
+              </SdkDialogClose>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+              <ValidatedForm
+                key={record?.id ?? "new"}
+                action={submit}
+                errorTitle="Income record not saved"
+                className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
+              >
+                <TextField
+                  name="externalId"
+                  label="Record ID"
+                  required
+                  maxLength={180}
+                  defaultValue={record?.externalId ?? ""}
+                  className="sm:col-span-2"
+                />
+                <DateField name="incomeDate" label="Income date" required defaultValue={record?.incomeDate ?? ""} />
+                <SelectField
+                  name="incomeType"
+                  label="Type"
+                  options={typeOptions.map((t) => ({ value: t, label: INCOME_TYPE_LABEL[t] }))}
+                  defaultValue={record?.type ?? typeOptions[0]}
+                />
+                <SelectField
+                  name="status"
+                  label="Status"
+                  options={Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+                  defaultValue={record?.status ?? "proposed"}
+                />
+                <TextField
+                  name="amount"
+                  label="Total amount"
+                  inputMode="decimal"
+                  allow={MONEY_TYPING}
+                  validate={(v) =>
+                    moneyNumber(v) > 1e12
+                      ? "That amount is too large. Check for an extra digit."
+                      : moneyNumber(v) > 0
+                        ? null
+                        : "Enter an amount above 0."
+                  }
+                  required
+                  defaultValue={String(record?.amount ?? "")}
+                />
+                <SelectField
+                  name="currency"
+                  label="Currency"
+                  options={currencies.map((value) => ({ value, label: value }))}
+                  defaultValue={record?.currency ?? currencies[0]}
+                />
+                <DateField name="invoiceDate" label="Invoice date" defaultValue={record?.invoiceDate ?? ""} />
+                <TextField
+                  name="relatedExternalId"
+                  label="Related candidate/employer ID"
+                  maxLength={180}
+                  defaultValue={record?.related ?? ""}
+                  className="sm:col-span-2"
+                />
+                <SelectField
+                  name="consultantId"
+                  label="Consultant (HR service income only)"
+                  options={[{ value: "", label: "No consultant assigned" }, ...consultants.map((c) => ({ value: c.id, label: c.name }))]}
+                  defaultValue={record?.consultantId ?? ""}
+                  className="sm:col-span-2"
+                />
+                <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={record?.notes ?? ""} className="sm:col-span-2" />
+                <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
+                  <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
+                  <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
+                </div>
+              </ValidatedForm>
+            </div>
+          </SdkDialogContent>
+        </SdkDialog>
       )}
     </div>
   )
@@ -375,36 +414,62 @@ export function TargetsCard({
   currencies,
   canManage,
   allowedTypes,
+  today,
 }: {
   data: TargetRow[]
   currencies: string[]
   canManage: boolean
   allowedTypes?: readonly IncomeType[]
+  /** Reporting "today" (ISO); targets starting after the current month are marked as upcoming. */
+  today?: string
 }) {
   const router = useRouter()
   const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter(
     (t) => t === "all" || !allowedTypes || allowedTypes.includes(t),
   )
   const [open, setOpen] = useState(false)
-  const form = useForm<TargetForm>({
-    resolver: zodResolver(targetForm),
-    defaultValues: {
-      periodType: "month",
-      periodStart: "",
-      incomeType: targetTypes[0] === "all" ? "employer" : targetTypes[0],
-      currency: currencies[0] ?? "INR",
-      targetAmount: "",
-      notes: "",
-    },
-  })
+  const [editing, setEditing] = useState<TargetRow | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const blank: TargetForm = {
+    periodType: "month",
+    periodStart: "",
+    incomeType: targetTypes[0] === "all" ? "employer" : targetTypes[0],
+    currency: currencies[0] ?? "INR",
+    targetAmount: "",
+    notes: "",
+  }
+  const form = useForm<TargetForm>({ resolver: zodResolver(targetForm), defaultValues: blank })
+  const openEditor = (row: TargetRow | null) => {
+    setEditing(row)
+    form.reset(
+      row
+        ? {
+            periodType: (["month", "quarter", "year"] as const).find((p) => p === row.periodType) ?? "month",
+            periodStart: row.periodStart,
+            incomeType: (["candidate", "employer", "hr_service", "all"] as const).find((t) => t === row.incomeType) ?? blank.incomeType,
+            currency: row.currency,
+            targetAmount: String(row.amount),
+            notes: row.notes ?? "",
+          }
+        : blank,
+    )
+    setOpen(true)
+  }
+  const currentMonth = (today ?? "").slice(0, 7)
   const columns: ColumnDef<TargetRow, unknown>[] = [
     {
       accessorKey: "periodStart",
       header: ({ column }) => <SortHeader column={column} title="Period" />,
-      cell: ({ row }) =>
-        row.original.periodType === "month"
-          ? formatMonth(row.original.periodStart)
-          : `${row.original.periodType} from ${formatDate(row.original.periodStart)}`,
+      cell: ({ row }) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="whitespace-nowrap">
+            {row.original.periodType === "month"
+              ? formatMonth(row.original.periodStart)
+              : `${row.original.periodType === "quarter" ? "Quarter" : "Financial year"} from ${formatDate(row.original.periodStart)}`}
+          </span>
+          {currentMonth && row.original.periodStart.slice(0, 7) > currentMonth && <StatusBadge tone="neutral">Upcoming</StatusBadge>}
+        </span>
+      ),
       meta: { label: "Period" },
     },
     {
@@ -432,28 +497,40 @@ export function TargetsCard({
             header: "",
             enableHiding: false,
             cell: ({ row }: { row: { original: TargetRow } }) => (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Delete target"
-                className="ml-auto flex"
-                onClick={async () => {
-                  const ok = await confirmDialog({
-                    title: "Delete this target?",
-                    description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no target until you set a new one.`,
-                    confirmLabel: "Delete target",
-                    destructive: true,
-                  })
-                  if (!ok) return
-                  const r = await deleteTarget(row.original.id)
-                  if (r.ok) {
-                    toast.success("Target deleted.", { description: "Progress is no longer measured against it." })
-                    router.refresh()
-                  } else toast.error(r.error)
-                }}
-              >
-                <Trash2Icon />
-              </Button>
+              <div className="flex justify-end gap-1">
+                <Button variant="ghost" size="icon-sm" aria-label="Edit target" onClick={() => openEditor(row.original)}>
+                  <PencilIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Delete target"
+                  disabled={deleting === row.original.id}
+                  onClick={async () => {
+                    const ok = await confirmDialog({
+                      title: "Delete this target?",
+                      description: `${INCOME_TYPE_LABEL[row.original.incomeType as IncomeType | "all"]} · ${formatMoney(row.original.amount, row.original.currency)}. Reports for this period will show no target until you set a new one.`,
+                      confirmLabel: "Delete target",
+                      destructive: true,
+                    })
+                    if (!ok) return
+                    setDeleting(row.original.id)
+                    try {
+                      const r = await deleteTarget(row.original.id)
+                      if (r.ok) {
+                        toast.success("Target deleted.", { id: "target", description: "Progress is no longer measured against it." })
+                        router.refresh()
+                      } else toast.error(r.error, { id: "target" })
+                    } catch {
+                      toast.error("The target was not deleted. Check your connection and try again.", { id: "target" })
+                    } finally {
+                      setDeleting(null)
+                    }
+                  }}
+                >
+                  {deleting === row.original.id ? <Spinner /> : <Trash2Icon />}
+                </Button>
+              </div>
             ),
           } as ColumnDef<TargetRow, unknown>,
         ]
@@ -464,32 +541,74 @@ export function TargetsCard({
       <CardHeader>
         <CardTitle>Targets</CardTitle>
         <CardDescription>
-          Basis: achievement is collected income (by payment date) against the target for its own period — expected or invoiced amounts
-          do not count. Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
+          Basis: achievement is collected income (by payment date) against the target for its own period — expected or invoiced amounts do
+          not count. Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
         </CardDescription>
         {canManage && (
           <CardAction>
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger render={<Button size="sm" />}>
-                <PlusIcon />
-                Set target
-              </DialogTrigger>
+            <Button size="sm" onClick={() => openEditor(null)}>
+              <PlusIcon />
+              Set target
+            </Button>
+            <Dialog
+              open={open}
+              onOpenChange={(o) => {
+                setOpen(o)
+                if (!o) setEditing(null)
+              }}
+            >
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Set an income target</DialogTitle>
-                  <DialogDescription>An existing target for the same period, income type and currency is replaced.</DialogDescription>
+                  <DialogTitle>{editing ? "Edit income target" : "Set an income target"}</DialogTitle>
+                  <DialogDescription>
+                    {editing
+                      ? "Change the period, income type, currency, amount or notes of this target."
+                      : "Any month, including future ones. An existing target for the same period, income type and currency is replaced."}
+                  </DialogDescription>
                 </DialogHeader>
                 <form
                   id="target-form"
+                  noValidate
                   onSubmit={form.handleSubmit(async (v) => {
-                    const r = await saveTarget({ ...v, targetAmount: Number(v.targetAmount), notes: v.notes || null })
-                    if (!r.ok) return toast.error(r.error)
-                    toast.success("Target saved.", { description: "Progress is now measured against it." })
+                    let r: Awaited<ReturnType<typeof saveTarget>>
+                    try {
+                      r = await saveTarget({
+                        ...v,
+                        id: editing?.id,
+                        targetAmount: Number(v.targetAmount),
+                        notes: v.notes || null,
+                      })
+                    } catch {
+                      // handleSubmit always clears isSubmitting; the error is never silent.
+                      form.setError("root", { message: "The target was not saved. Check your connection and try again." })
+                      toast.error("Target not saved.", { id: "target", description: "Check your connection and try again." })
+                      return
+                    }
+                    if (!r.ok) {
+                      for (const [name, message] of Object.entries(r.fields ?? {}))
+                        if (name in blank) form.setError(name as keyof TargetForm, { message })
+                      form.setError("root", { message: r.error })
+                      toast.error("Target not saved.", { id: "target", description: r.error })
+                      return
+                    }
+                    toast.success(editing ? "Target updated." : "Target saved.", {
+                      id: "target",
+                      description: "Progress is now measured against it.",
+                    })
                     setOpen(false)
+                    setEditing(null)
+                    form.reset(blank)
                     router.refresh()
-                    form.reset()
                   })}
                 >
+                  {form.formState.errors.root?.message && (
+                    <p
+                      role="alert"
+                      className="mb-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                    >
+                      {form.formState.errors.root.message}
+                    </p>
+                  )}
                   <FieldGroup>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Controller
@@ -591,7 +710,7 @@ export function TargetsCard({
                 <DialogFooter>
                   <Button type="submit" form="target-form" disabled={form.formState.isSubmitting}>
                     {form.formState.isSubmitting && <Spinner />}
-                    Save target
+                    {form.formState.isSubmitting ? "Saving…" : editing ? "Save changes" : "Save target"}
                   </Button>
                 </DialogFooter>
               </DialogContent>

@@ -27,6 +27,7 @@ import * as schema from "@/db/schema"
 import { setDbForTests, type Db } from "@/db"
 import { runMigrations } from "@/db/bootstrap"
 import { POST } from "@/app/api/demo-request/route"
+import { demoRequestKind } from "@/lib/demo-request-kind"
 import { POST as retryEmail } from "@/app/api/platform/demo-requests/[id]/retry/route"
 
 let client: PGlite
@@ -150,6 +151,29 @@ describe("demo request storage and email delivery", () => {
     expect(response.status).toBe(422)
     expect(await db.select().from(schema.demoRequests)).toHaveLength(0)
     expect(sendEmail).not.toHaveBeenCalled()
+  })
+
+  it("stores a Contact page message without a company and emails it as a contact message", async () => {
+    const response = await POST(
+      request({ submissionId: crypto.randomUUID(), intent: "contact", name: "Sam", email: "sam@example.com", msg: "Please call me back." }),
+    )
+    expect(response.status).toBe(201)
+    const [saved] = await db.select().from(schema.demoRequests)
+    // intent stays within the 0046 CHECK ('demo' | 'buy'); the marker in the message tells the kinds apart.
+    expect(saved).toMatchObject({ intent: "demo", company: "Not given", message: "[Contact form] Please call me back." })
+    expect(demoRequestKind(saved.intent, saved.message)).toBe("contact")
+    const mail = sendEmail.mock.calls[0][0]
+    expect(mail.subject).toBe("New Meptor MIS contact message")
+    expect(mail.text).toContain("Message: Please call me back.")
+    expect(mail.text).not.toContain("[Contact form]")
+  })
+
+  it("requires a message for contact and a company for demo requests", async () => {
+    const contact = await POST(request({ submissionId: crypto.randomUUID(), intent: "contact", name: "Sam", email: "sam@example.com" }))
+    expect(contact.status).toBe(422)
+    const demo = await POST(request({ ...payload, submissionId: crypto.randomUUID(), company: "" }))
+    expect(demo.status).toBe(422)
+    expect(await db.select().from(schema.demoRequests)).toHaveLength(0)
   })
 
   it("denies unauthorised access to stored requests through the email retry endpoint", async () => {

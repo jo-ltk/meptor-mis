@@ -1,0 +1,52 @@
+// Archived 2026-12-19 from src/components/charts.tsx: the React.lazy + Suspense chart loader. Replaced by a loader that
+// downloads Recharts on mount, never waits on a Suspense boundary, and shows a slow/error state with Retry instead of
+// "Loading chart…" forever. Kept for reference only (not compiled).
+const loadChartPlots = () => import("@/components/chart-plots")
+const ChartPlot = React.lazy(loadChartPlots)
+/** Warm the Recharts chunk before the first chart tab click (hover/focus), so it does not wait on the download. */
+export function preloadChartPlots() {
+  void loadChartPlots()
+}
+
+function Plot({ className, style, ...plot }: PlotProps) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [near, setNear] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el || near) return
+    if (typeof IntersectionObserver === "undefined") {
+      const raf = requestAnimationFrame(() => setNear(true))
+      return () => cancelAnimationFrame(raf)
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: "400px" },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  // A labelled placeholder, never a blank box: staff (and screenshots) can see the chart is loading.
+  const skeleton = (
+    <Skeleton
+      ref={ref}
+      className={cn("flex w-full items-center justify-center rounded-lg", className)}
+      style={style}
+      role="status"
+      aria-label="Loading chart"
+    >
+      <span className="text-caption text-muted-foreground">Loading chart…</span>
+    </Skeleton>
+  )
+  if (!near) return skeleton
+  return (
+    <React.Suspense fallback={skeleton}>
+      <ChartPlot {...(plot as PlotProps)} className={className} style={style} />
+    </React.Suspense>
+  )
+}
+

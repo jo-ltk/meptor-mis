@@ -69,7 +69,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
-import { recordIncomePayment, saveIncomeRecord, saveTarget } from "@/app/(app)/dashboard/income/actions"
+import { deleteTarget, recordIncomePayment, saveIncomeRecord, saveTarget } from "@/app/(app)/dashboard/income/actions"
 import { duplicateContactCondition, lockContacts } from "@/lib/contact-keys"
 import { candidateInput, emailProblem, entryDbErrorMessage, incomeRecordSchema, saveFailureMessage } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
@@ -434,6 +434,51 @@ describe("income and target entry", () => {
       expect(bad.fields?.periodStart).toBeTruthy()
       expect(bad.fields?.targetAmount).toBeTruthy()
     }
+  })
+
+  it("edit: proposed -> cancelled saves, keeps inner spaces in notes, and is audited", async () => {
+    actAs(admin)
+    const input = income({ status: "proposed", notes: "" })
+    expect((await saveIncomeRecord(input)).ok).toBe(true)
+    const [row] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, input.externalId))
+    const res = await saveIncomeRecord({ ...input, id: row.id, status: "cancelled", notes: "  Client  withdrew the  offer  " })
+    expect(res.ok).toBe(true)
+    const [after] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.id, row.id))
+    expect(after.status).toBe("cancelled")
+    expect(after.notes).toBe("Client  withdrew the  offer")
+    const logs = await db
+      .select()
+      .from(s.auditLogs)
+      .where(and(eq(s.auditLogs.entityId, row.id), eq(s.auditLogs.action, "income.update.manual")))
+    expect(logs).toHaveLength(1)
+  })
+
+  it("targets: a future (next-year) target saves, can be edited in place and deleted, all audited", async () => {
+    actAs(admin)
+    const year = new Date().getUTCFullYear() + 1
+    const base = { periodType: "month" as const, incomeType: "employer" as const, currency: "INR", notes: null }
+    const created = await saveTarget({ ...base, periodStart: `${year}-01-15`, targetAmount: 1000 })
+    expect(created.ok).toBe(true)
+    const [t] = await db
+      .select()
+      .from(s.targets)
+      .where(and(eq(s.targets.periodStart, `${year}-01-01`), eq(s.targets.incomeType, "employer")))
+    expect(t).toBeTruthy()
+    const edited = await saveTarget({ ...base, id: t.id, periodStart: `${year}-02-10`, targetAmount: 2500, notes: "Q4  push" })
+    expect(edited.ok).toBe(true)
+    const [after] = await db.select().from(s.targets).where(eq(s.targets.id, t.id))
+    expect(after).toMatchObject({ periodStart: `${year}-02-01`, targetAmount: 2500, notes: "Q4  push" })
+    // Moving onto a period another target already holds is a field error, not a silent overwrite.
+    expect((await saveTarget({ ...base, periodStart: `${year}-03-01`, targetAmount: 10 })).ok).toBe(true)
+    const clash = await saveTarget({ ...base, id: t.id, periodStart: `${year}-03-05`, targetAmount: 10 })
+    expect(clash.ok).toBe(false)
+    if (!clash.ok) expect(clash.fields?.periodStart).toMatch(/already covers/)
+    expect((await deleteTarget(t.id)).ok).toBe(true)
+    expect(await db.select().from(s.targets).where(eq(s.targets.id, t.id))).toHaveLength(0)
+    const again = await deleteTarget(t.id)
+    expect(again.ok).toBe(false)
+    const actions = (await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, t.id))).map((l) => l.action).sort()
+    expect(actions).toEqual(["target.delete", "target.save", "target.update"])
   })
 
   it("unauthenticated and no-permission income saves are refused clearly", async () => {

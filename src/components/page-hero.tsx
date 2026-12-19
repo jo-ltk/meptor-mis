@@ -62,8 +62,10 @@ export function PageHero({
         className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-hero-foreground/35 to-transparent md:hidden"
       />
 
-      <div className="relative z-10 flex items-start gap-3">
-        <div className="min-w-0 flex-1">
+      {/* The title keeps at least ~14rem: with several tools beside it on a phone it used to shrink to a sliver and
+          break into scattered letters. Tools now wrap below the title instead. */}
+      <div className="relative z-10 flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-[1_1_14rem]">
           {eyebrow && (
             <p className="flex items-center gap-2 text-overline text-hero-muted uppercase md:text-body-sm md:font-normal md:tracking-normal md:normal-case">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-aqua shadow-[0_0_8px_var(--aqua)] md:hidden" />
@@ -72,14 +74,14 @@ export function PageHero({
           )}
           <h1
             id="page-hero-title"
-            className="mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title"
+            className="mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight break-words hyphens-auto text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title"
           >
             {title}
           </h1>
           {subtitle && <p className="mt-1 text-base leading-6 font-normal text-hero-muted">{subtitle}</p>}
         </div>
         {tools && (
-          <div data-print="hide" className="flex shrink-0 items-center gap-2">
+          <div data-print="hide" className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
             {tools}
           </div>
         )}

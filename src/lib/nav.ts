@@ -202,6 +202,14 @@ export const NAV_ACTIONS: NavAction[] = [
     permission: "imports:manage",
   },
   {
+    module: "recruitment",
+    title: "Vacancy",
+    hint: "An employer's open requirement",
+    href: "/dashboard/vacancies#add-vacancy",
+    icon: "clipboard-check",
+    permission: "imports:manage",
+  },
+  {
     module: "hr-services",
     title: "HR service enquiry",
     hint: "Payroll, compliance and other HR work",
@@ -511,4 +519,79 @@ export function navPathFor(pathname: string, leadType?: string | null): string {
 export const ACCOUNT_NAV: NavGroup = {
   label: "Account",
   items: [{ title: "Account security", href: "/dashboard/account/security", icon: "shield-check", permission: "reports:view" }],
+}
+
+/** What a user may see in the menu: the role, plus the organisation/module/environment filters the sidebar applies. */
+export type PageFilter = {
+  profile?: ClientProfile
+  enabled?: EnabledModules
+  disabledParts?: readonly PartId[]
+  unavailable?: readonly string[]
+  /** Organisation-level "org:view" (the Organisation page is gated by the membership role, not the app role). */
+  canViewOrganisation?: boolean
+}
+
+/**
+ * Every page a user can open, grouped as in the sidebar (Account last). The sidebar, the navbar search ("Go to") and the
+ * dashboard's "Go to" menu all read this, so no page reachable from the sidebar is ever missing from the others
+ * (phones have no sidebar on screen). Hiding is convenience only – pages still check permissions on the server.
+ */
+export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
+  const base = navFor(filter.profile ?? "full", filter.enabled, filter.disabledParts ?? [], filter.unavailable ?? [])
+  return [...base, ACCOUNT_NAV]
+    .map((g) =>
+      g === ACCOUNT_NAV
+        ? g
+        : {
+            ...g,
+            items: g.items.filter(
+              (i) => (i.organisationPermission ? !!filter.canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role),
+            ),
+          },
+    )
+    .filter((g) => g.items.length > 0)
+}
+
+/** Other words people type for a page ("users", "roles", "restore"…), matched by the navbar search. */
+export const PAGE_KEYWORDS: Record<string, string[]> = {
+  "/dashboard": ["home", "overview", "kpi"],
+  "/dashboard/weekly": ["week", "report"],
+  "/dashboard/monthly": ["month", "report"],
+  "/dashboard/candidates": ["candidates", "applicants", "jobseekers"],
+  "/dashboard/employers": ["employers", "clients", "hiring"],
+  "/dashboard/vacancies": ["vacancy", "jobs", "openings", "positions"],
+  "/dashboard/follow-ups": ["follow up", "reminders", "tasks"],
+  "/dashboard/hr-services": ["hr", "payroll", "compliance"],
+  "/dashboard/income": ["income", "targets", "revenue", "finance"],
+  "/dashboard/imports": ["upload", "excel", "csv", "import"],
+  "/dashboard/reports": ["export", "download", "pdf"],
+  "/dashboard/admin/users": ["users", "team", "staff", "roles", "members", "invite"],
+  "/dashboard/admin/settings": ["settings", "preferences", "configuration", "organisation profile"],
+  "/dashboard/admin/audit": ["audit", "log", "activity", "history", "changes"],
+  "/dashboard/admin/archived": ["archive", "archived", "restore", "deleted"],
+  "/dashboard/admin/backups": ["backup", "restore"],
+  "/dashboard/account/security": ["password", "two-factor", "2fa", "profile", "account"],
+}
+
+/**
+ * Score for the navbar search (ui-sdk Command `filter`): pages and actions whose name matches rank above the
+ * "Search for … in" rows, which always stay listed (value `search:*`). 0 hides an item.
+ */
+export function paletteScore(item: { value: string; label: string; keywords?: string[] }, query: string): number {
+  const q = query.trim().toLowerCase()
+  if (item.value.startsWith("search:")) return q ? 1 : 0
+  if (!q) return 1
+  const label = item.label.toLowerCase()
+  if (label === q) return 100
+  if (label.startsWith(q)) return 90
+  if (label.split(/[\s/-]+/).some((w) => w.startsWith(q))) return 80
+  if (label.includes(q)) return 60
+  const keywords = (item.keywords ?? []).map((k) => k.toLowerCase())
+  if (keywords.some((k) => k.startsWith(q))) return 50
+  if (keywords.some((k) => k.includes(q))) return 40
+  // Every typed word starts a word of the name ("user man" -> User management). No letters-in-order fuzzy match:
+  // it listed unrelated pages for a person's name, next to the "Search for … in" rows people actually wanted.
+  const words = label.split(/[\s/-]+/)
+  const parts = q.split(/\s+/).filter(Boolean)
+  return parts.length > 1 && parts.every((p) => words.some((w) => w.startsWith(p))) ? 30 : 0
 }

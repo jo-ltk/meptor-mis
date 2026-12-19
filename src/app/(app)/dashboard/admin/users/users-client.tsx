@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { KeyRoundIcon, MoreHorizontalIcon, SendIcon, UserPlusIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner"
 import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
-import { assignableOrgRoles, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
+import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive } from "./actions"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 
@@ -277,6 +278,7 @@ function Confirm({
   onConfirm,
   onClose,
   children,
+  confirmDisabled = false,
 }: {
   open: boolean
   title: string
@@ -287,6 +289,8 @@ function Confirm({
   onConfirm: () => void
   onClose: () => void
   children?: React.ReactNode
+  /** Keeps the confirm button off until the dialog has a valid, explicit choice. */
+  confirmDisabled?: boolean
 }) {
   return (
     <Dialog
@@ -305,7 +309,7 @@ function Confirm({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={busy}>
+          <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm} disabled={busy || confirmDisabled}>
             {busy && <Spinner />}
             {confirmLabel}
           </Button>
@@ -316,9 +320,14 @@ function Confirm({
 }
 
 export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer }) {
+  const router = useRouter()
   const [dialog, setDialog] = useState<Dialog_>(null)
   const [busy, setBusy] = useState(false)
-  const [newRole, setNewRole] = useState<OrgRole>("viewer")
+  // Starts at the member's CURRENT role: the admin must pick a different one explicitly (never pre-selects a higher role).
+  const [newRole, setNewRole] = useState<OrgRole | null>(null)
+  // Rows removed/revoked or re-roled in this session, applied over the server data until the refreshed page arrives.
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
+  const [roleOverride, setRoleOverride] = useState<Record<string, string>>({})
   const [pw, setPw] = useState("")
   const [link, setLink] = useState<string | null>(null)
   const assignable = assignableOrgRoles(viewer.role)
@@ -329,7 +338,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     setLink(null)
   }
   const open = (d: Dialog_) => {
-    if (d?.type === "role") setNewRole(assignable.find((r) => r !== d.row.role) ?? "viewer")
+    if (d?.type === "role") setNewRole(isOrgRole(roleOverride[d.row.id] ?? d.row.role) ? ((roleOverride[d.row.id] ?? d.row.role) as OrgRole) : null)
     if (d?.type === "password") setPw(randomPassword())
     setDialog(d)
   }
@@ -337,16 +346,35 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     p: Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }>,
     success: string,
     keepOpen?: (d: Record<string, unknown>) => void,
+    opts: { viaRoute?: boolean; onSuccess?: () => void } = {},
   ) {
     setBusy(true)
     const r = await p
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
     toast.success(success)
-    // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
+    opts.onSuccess?.()
+    // Server actions send fresh page content back via revalidatePath. Route handlers (fetch) do not, so refresh once for those;
+    // the optimistic state above already shows the change.
+    if (opts.viaRoute) router.refresh()
     if (keepOpen && r.data) keepOpen(r.data)
     else close()
   }
+
+  const rows = useMemo(() => {
+    const seen = new Set<string>()
+    const out: TeamRow[] = []
+    for (const r of data) {
+      if (hidden.has(r.id)) continue
+      // One row per person: never list the same account twice.
+      const key = r.kind === "member" ? `u:${r.userId ?? r.id}` : `i:${r.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(roleOverride[r.id] ? { ...r, role: roleOverride[r.id] } : r)
+    }
+    return out
+  }, [data, hidden, roleOverride])
+  const hide = (id: string) => setHidden((prev) => new Set(prev).add(id))
 
   const columns: ColumnDef<TeamRow, unknown>[] = [
     {
@@ -356,6 +384,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         <div className="min-w-0">
           <div className="truncate font-medium">
             {r.original.name} {r.original.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
+            {r.original.kind === "member" && isLikelyTestAccount(r.original.email) && <TestAccountBadge />}
           </div>
           <div className="truncate text-xs text-muted-foreground">{r.original.email}</div>
         </div>
@@ -365,11 +394,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     {
       accessorKey: "role",
       header: "Role",
-      cell: ({ row: r }) => (
-        <Badge variant={r.original.role === "owner" || r.original.role === "admin" ? "default" : "secondary"}>
-          {isOrgRole(r.original.role) ? ORG_ROLE_LABEL[r.original.role] : r.original.role}
-        </Badge>
-      ),
+      cell: ({ row: r }) => <RoleBadge role={r.original.role} />,
       meta: { label: "Role" },
     },
     {
@@ -397,11 +422,12 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
   ]
 
   const who = row ? `${row.name} (${row.email})` : ""
+  const currentRole = row ? (roleOverride[row.id] ?? row.role) : null
   return (
     <>
       <DataTable
         columns={columns}
-        data={data}
+        data={rows}
         searchPlaceholder="Search by name or email…"
         emptyMessage="No team members match."
         facets={[
@@ -414,7 +440,23 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
               .map((s) => ({ value: s, label: TEAM_STATUS_LABEL[s] })),
           },
         ]}
-        mobileHidden={["at", "role"]}
+        mobileHidden={["at"]}
+        mobileRow={(r) => (
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="truncate font-medium">
+                {r.name} {r.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
+                {r.kind === "member" && isLikelyTestAccount(r.email) && <TestAccountBadge />}
+              </div>
+              <div className="truncate text-xs text-muted-foreground">{r.email}</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <RoleBadge role={r.role} />
+                <StatusBadge tone={STATUS_TONE[r.status]}>{TEAM_STATUS_LABEL[r.status]}</StatusBadge>
+              </div>
+            </div>
+            <RowActions row={r} viewer={viewer} onOpen={open} />
+          </div>
+        )}
       />
 
       <Confirm
@@ -424,29 +466,50 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         confirmLabel="Change role"
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(call(`/api/organisations/current/members/${row.id}`, "PATCH", { role: newRole }), "Role updated.")}
+        confirmDisabled={!row || !newRole || newRole === currentRole || !assignable.includes(newRole)}
+        onConfirm={() => {
+          if (!row || !newRole || newRole === currentRole) return
+          const target = row.id
+          const role = newRole
+          run(call(`/api/organisations/current/members/${target}`, "PATCH", { role }), "Role updated.", undefined, {
+            viaRoute: true,
+            onSuccess: () => setRoleOverride((prev) => ({ ...prev, [target]: role })),
+          })
+        }}
       >
         <Field>
-          <FieldLabel>New role</FieldLabel>
-          <Select value={newRole} onValueChange={(v) => setNewRole(v as OrgRole)}>
-            <SelectTrigger className="w-full" aria-label="New role">
-              <SelectValue>{ORG_ROLE_LABEL[newRole]}</SelectValue>
+          <FieldLabel>Role</FieldLabel>
+          <Select value={newRole ?? ""} onValueChange={(v) => setNewRole(isOrgRole(v) ? v : null)}>
+            <SelectTrigger className="w-full" aria-label="Role">
+              <SelectValue>
+                {newRole ? `${ORG_ROLE_LABEL[newRole]}${newRole === currentRole ? " (current)" : ""}` : "Choose a role"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {assignable
-                .filter((r) => r !== row?.role)
-                .map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {ORG_ROLE_LABEL[r]}
-                  </SelectItem>
-                ))}
+              {currentRole && isOrgRole(currentRole) && !assignable.includes(currentRole) && (
+                <SelectItem value={currentRole} disabled>
+                  {ORG_ROLE_LABEL[currentRole]} (current)
+                </SelectItem>
+              )}
+              {assignable.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ORG_ROLE_LABEL[r]}
+                  {r === currentRole ? " (current)" : ""}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <FieldDescription>
-            {newRole === "owner" ? "Owner: everything an Administrator can do, plus deleting the organisation." : ROLE_DESCRIPTION[newRole]}
+            {!newRole
+              ? "Pick the role they should have."
+              : newRole === currentRole
+                ? "This is their current role. Choose a different role to change it."
+                : newRole === "owner"
+                  ? "Owner: everything an Administrator can do, plus deleting the organisation."
+                  : ROLE_DESCRIPTION[newRole]}
           </FieldDescription>
         </Field>
-        {row && (isPrivilegedOrgRole(row.role) || isPrivilegedOrgRole(newRole)) && (
+        {row && newRole && newRole !== currentRole && (isPrivilegedOrgRole(currentRole ?? "") || isPrivilegedOrgRole(newRole)) && (
           <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-body-sm">
             {isPrivilegedOrgRole(newRole)
               ? "This gives full control of the organisation's team, settings and data."
@@ -494,7 +557,14 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(call(`/api/organisations/current/members/${row.id}`, "DELETE"), "Member removed.")}
+        onConfirm={() => {
+          if (!row) return
+          const target = row.id
+          run(call(`/api/organisations/current/members/${target}`, "DELETE"), "Member removed.", undefined, {
+            viaRoute: true,
+            onSuccess: () => hide(target),
+          })
+        }}
       />
       <Confirm
         open={dialog?.type === "revoke"}
@@ -504,7 +574,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() => row && run(call(`/api/organisations/current/invitations/${row.id}`, "DELETE"), "Invitation revoked.")}
+        onConfirm={() => row && run(call(`/api/organisations/current/invitations/${row.id}`, "DELETE"), "Invitation revoked.", undefined, { viaRoute: true })}
       />
       <Confirm
         open={dialog?.type === "resend"}
@@ -521,8 +591,11 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
           link
             ? close()
             : row &&
-              run(call(`/api/organisations/current/invitations/${row.id}/resend`, "POST"), "Invitation resent.", (d) =>
-                setLink(typeof d.acceptUrl === "string" ? d.acceptUrl : null),
+              run(
+                call(`/api/organisations/current/invitations/${row.id}/resend`, "POST"),
+                "Invitation resent.",
+                (d) => setLink(typeof d.acceptUrl === "string" ? d.acceptUrl : null),
+                { viaRoute: true },
               )
         }
       >
@@ -563,4 +636,22 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
 function RoleHint() {
   const role = useFormValue("role") as (typeof ROLES)[number] | undefined
   return <>{ROLE_DESCRIPTION[role && role in ROLE_DESCRIPTION ? role : "viewer"]}</>
+}
+
+function RoleBadge({ role }: { role: string }) {
+  return (
+    <Badge variant={role === "owner" || role === "admin" ? "default" : "secondary"}>{isOrgRole(role) ? ORG_ROLE_LABEL[role] : role}</Badge>
+  )
+}
+
+/** Flags accounts that look like QA/test sign-ins so an administrator can find and remove them. Nothing is changed automatically. */
+function TestAccountBadge() {
+  return (
+    <span
+      className="ml-1.5 rounded border border-warning/40 bg-warning/10 px-1 py-px align-middle text-[0.6875rem] font-normal text-foreground"
+      title="Looks like a test account. Remove it from the organisation if it is not a real person."
+    >
+      Test account
+    </span>
+  )
 }

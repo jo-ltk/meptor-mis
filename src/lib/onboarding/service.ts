@@ -82,6 +82,21 @@ async function raiseStep(db: DbOrTx, p: Who, state: Extract<OnboardingState, { s
 export async function saveCompanyStep(db: DbOrTx, p: Who & { input: unknown }) {
   const input = companyInputSchema.parse(p.input)
   const state = await requireInProgress(db, p.organisationId)
+  const out = await writeCompany(db, p, input)
+  await raiseStep(db, p, state, 2)
+  return out
+}
+
+/**
+ * Settings > General > Organisation profile: the same company details as the onboarding company step, editable at any time
+ * after setup. Same validation and the same storage (branding identity + `company` + `timeZone` rows); onboarding progress is
+ * never touched.
+ */
+export async function saveCompanyProfile(db: DbOrTx, p: Who & { input: unknown }) {
+  return writeCompany(db, p, companyInputSchema.parse(p.input))
+}
+
+async function writeCompany(db: DbOrTx, p: Who, input: CompanyInput) {
   const before = await readBranding(db, p.organisationId)
   const { after: branding } = await saveBranding(db, {
     organisationId: p.organisationId,
@@ -100,7 +115,6 @@ export async function saveCompanyStep(db: DbOrTx, p: Who & { input: unknown }) {
   }
   await setSetting("company", profile, p.userId, db, p.organisationId)
   await setSetting("timeZone", input.timeZone, p.userId, db, p.organisationId)
-  await raiseStep(db, p, state, 2)
   return { company: input, branding }
 }
 

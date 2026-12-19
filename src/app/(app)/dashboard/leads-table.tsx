@@ -40,6 +40,7 @@ import {
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
+import { useLeadSearchTyped } from "./lead-search"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 
@@ -83,6 +84,8 @@ export function LeadsTable({
   canEdit = false,
   canArchive = false,
   cvAutofill,
+  search = "",
+  pageSize = 20,
 }: {
   data: LeadRow[]
   type: LeadType
@@ -91,6 +94,10 @@ export function LeadsTable({
   canArchive?: boolean
   /** Candidates only: whether "Auto-fill from CV" is offered in the edit form (undefined hides it). */
   cvAutofill?: CvAutofillAvailability
+  /** The search the server already applied to `data` (lower-case `?q=`). */
+  search?: string
+  /** Rows per table page: the server page size, so the table and the server pager never disagree. */
+  pageSize?: number
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -101,9 +108,24 @@ export function LeadsTable({
   // (before, the archived row / old stage stayed listed until the refresh landed).
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   const [rowOverrides, setRowOverrides] = useState<Record<string, Partial<LeadRow>>>({})
+  // Typed but not yet answered by the server: narrow the rows on screen by the same text fields at once.
+  const typed = (useLeadSearchTyped() ?? search).trim().toLowerCase()
+  const pendingSearch = typed !== search ? typed : ""
   const visibleData = useMemo(
-    () => data.filter((r) => !hiddenIds.has(r.id)).map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
-    [data, hiddenIds, rowOverrides],
+    () =>
+      data
+        .filter((r) => !hiddenIds.has(r.id))
+        .filter(
+          (r) =>
+            !pendingSearch ||
+            [r.name, r.externalId, r.stage, r.source, r.assignedTo, r.location, r.extra1].some((v) =>
+              String(v ?? "")
+                .toLowerCase()
+                .includes(pendingSearch),
+            ),
+        )
+        .map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
+    [data, hiddenIds, rowOverrides, pendingSearch],
   )
   // Fresh server rows supersede the optimistic hide/override: without this, a record archived here
   // stayed hidden for the whole session even after an admin restored it and the page refreshed.
@@ -277,6 +299,9 @@ export function LeadsTable({
         columns={columns}
         data={visibleData}
         searchPlaceholder={null}
+        pageSize={pageSize}
+        showCount={false}
+        emptyMessage={pendingSearch ? "Searching all records…" : search ? "No records match this search." : "No records."}
         initialSorting={[{ id: "enquiryDate", desc: true }]}
         initialHidden={{ location: false, externalId: false }}
         facets={[
@@ -287,7 +312,7 @@ export function LeadsTable({
         mobileHidden={["extra1", "extra2", "assignedTo", "location", "nextFollowUp", "platform"]}
       />
     ),
-    [columns, visibleData],
+    [columns, visibleData, pageSize, pendingSearch, search],
   )
 
   return (
@@ -524,7 +549,8 @@ export function LeadsTable({
                           type="tel"
                           inputMode="tel"
                           allow={PHONE_TYPING}
-                          validate={(v) => phoneProblem(v)}
+                          // An unchanged stored number (older import) never blocks saving other changes; a new one is checked.
+                          validate={(v) => (v.trim() === (detail.lead.phone ?? "").trim() ? null : phoneProblem(v))}
                           icon={PhoneIcon}
                           defaultValue={detail.lead.phone ?? ""}
                           maxLength={80}

@@ -77,10 +77,12 @@ export function DemoSide({ intent }: { intent: Intent }) {
 interface DemoFormProps {
   intent: Intent
   onIntent: (i: Intent) => void
+  /** Shown under the heading, e.g. why self-serve sign-up is closed and accounts come by invitation. */
+  notice?: React.ReactNode
 }
 
 /** The Request a Demo / Get Started form with its two intents, validation and thank-you state. */
-export function DemoForm({ intent, onIntent }: DemoFormProps) {
+export function DemoForm({ intent, onIntent, notice }: DemoFormProps) {
   const buy = intent === "buy"
   const leave = useCurtainLink()
   const [f, setF] = useState({ name: "", email: "", phone: "", company: "", size: "", msg: "" })
@@ -209,6 +211,11 @@ export function DemoForm({ intent, onIntent }: DemoFormProps) {
             : "Tell us about your company to arrange a walkthrough of Meptor."}
         </p>
       </div>
+      {notice && (
+        <p className="status info" data-in="" id="demo-form-notice">
+          {notice}
+        </p>
+      )}
       <div className="grid2" data-in="">
         {text("name", "Full name", { type: "text", autoComplete: "name" })}
         {text("email", "Work email", { type: "text", autoComplete: "email", placeholder: "name@yourcompany.com" })}

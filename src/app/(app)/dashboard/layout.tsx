@@ -93,7 +93,11 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  const [enabledModules, disabledParts] = await Promise.all([enabledModulesFor(user), disabledPartsFor(user)])
+  const [enabledModules, disabledParts, active] = await Promise.all([
+    enabledModulesFor(user),
+    disabledPartsFor(user),
+    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
+  ])
   return (
     <>
       {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
@@ -104,6 +108,8 @@ async function TopNavbar() {
         profile={clientProfile()}
         enabledModules={enabledModules}
         disabledParts={disabledParts}
+        unavailable={unavailableNavHrefs()}
+        canViewOrganisation={canOrg(active?.role, "org:view")}
         brand={<SidebarBrand />}
       />
     </>

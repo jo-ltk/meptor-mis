@@ -462,6 +462,10 @@ describe("entitlements and restricted access", () => {
       await seed("l-b-extra", ORG_B, "viewer")
       as(U.bOwner, ORG_B) // 2 members now
       await expect(assertSeatAvailable(db, { id: U.bOwner, activeOrganisationId: ORG_B }, ORG_B)).rejects.toBeInstanceOf(LicenceError)
+      // A deactivated (banned) member cannot sign in and does not hold a seat.
+      await db.update(s.user).set({ banned: true }).where(eq(s.user.id, "l-b-extra"))
+      await expect(assertSeatAvailable(db, { id: U.bOwner, activeOrganisationId: ORG_B }, ORG_B)).resolves.toBeUndefined()
+      await db.update(s.user).set({ banned: false }).where(eq(s.user.id, "l-b-extra"))
       // Organisation A has no licence: not writable, so growth is refused too, but for the licence reason rather than a count.
       as(U.aOwner, ORG_A)
       await expect(assertSeatAvailable(db, { id: U.aOwner, activeOrganisationId: ORG_A }, ORG_A)).rejects.toBeInstanceOf(LicenceError)

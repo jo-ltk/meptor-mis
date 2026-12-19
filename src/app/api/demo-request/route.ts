@@ -2,17 +2,19 @@ import { eq } from "drizzle-orm"
 import { connection, NextResponse } from "next/server"
 import { z } from "zod"
 import { getDb, schema } from "@/db"
+import { CONTACT_MESSAGE_PREFIX } from "@/lib/demo-request-kind"
 import { deliverDemoRequestEmail } from "@/lib/demo-requests"
 import { clientIp, rateLimitedResponse } from "@/lib/rate-limit"
 import { EMAIL_HINT } from "@/lib/validation"
 
 const payloadSchema = z.object({
   submissionId: z.uuid(),
-  intent: z.enum(["demo", "buy"]),
+  /** "contact" is the Contact page form; it is stored as a "demo" row whose message carries CONTACT_MESSAGE_PREFIX (no migration). */
+  intent: z.enum(["demo", "buy", "contact"]),
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().pipe(z.email().max(200)),
   phone: z.string().trim().max(40).optional().default(""),
-  company: z.string().trim().min(1).max(160),
+  company: z.string().trim().max(160).optional().default(""),
   size: z.enum(["", "1-10", "11-50", "51-200", "200+"]).optional().default(""),
   msg: z.string().trim().max(2000).optional().default(""),
   website: z.string().max(300).optional().default(""),
@@ -39,6 +41,10 @@ export async function POST(req: Request) {
     )
   }
   const body = parsed.data
+  const contact = body.intent === "contact"
+  // Demo/licence requests need the company; a contact message needs the message itself.
+  if (contact ? !body.msg : !body.company)
+    return NextResponse.json({ ok: false, error: "Please check your details and try again." }, { status: 422 })
   if (body.website) return NextResponse.json({ ok: false, error: "That request could not be accepted." }, { status: 422 })
 
   const limited = await rateLimitedResponse(`demo-request:ip:${clientIp(req.headers)}`, 5, 15 * 60)
@@ -72,10 +78,10 @@ export async function POST(req: Request) {
           name: body.name,
           email: body.email,
           phone: body.phone || null,
-          company: body.company,
+          company: body.company || "Not given",
           teamSize: body.size || null,
-          message: body.msg || null,
-          intent: body.intent,
+          message: contact ? CONTACT_MESSAGE_PREFIX + body.msg : body.msg || null,
+          intent: contact ? "demo" : body.intent,
           modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
           idempotencyKey: body.submissionId,
         })

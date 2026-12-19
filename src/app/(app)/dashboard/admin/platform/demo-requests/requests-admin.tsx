@@ -6,6 +6,7 @@ import { Mail, RefreshCw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
 
 type RequestRow = {
   id: string
@@ -78,7 +79,7 @@ export function DemoRequestsAdmin({ rows }: { rows: RequestRow[] }) {
                   {row.phone ? ` · ${row.phone}` : ""} · {row.teamSize || "Team size not provided"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {row.intent === "buy" ? "Licence request" : "Demo request"} · {new Date(row.createdAt).toLocaleString()}
+                  {DEMO_REQUEST_KIND_LABEL[demoRequestKind(row.intent, row.message)]} · {new Date(row.createdAt).toLocaleString()}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

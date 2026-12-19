@@ -15,14 +15,14 @@ export function LinkTabs({ value, items, label, className }: { value: string; it
     <Tabs value={value} className={cn("min-w-0", className)}>
       <TabsList
         aria-label={label}
-        className="inline-flex max-w-full flex-wrap gap-1 rounded-full border border-border bg-card p-1 shadow-card"
+        className="inline-flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-full border border-border bg-card p-1 shadow-card [scrollbar-width:none]"
       >
         {items.map((item) => (
           <TabsTab
             key={item.value}
             value={item.value}
             render={<Link href={item.href} scroll={false} />}
-            className="inline-flex h-9 min-w-0 cursor-default items-center justify-center rounded-full px-4 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary"
+            className="inline-flex h-9 shrink-0 cursor-default items-center justify-center rounded-full px-4 text-label whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-selected:hover:bg-primary"
           >
             {item.label}
           </TabsTab>

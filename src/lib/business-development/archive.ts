@@ -1,10 +1,11 @@
 /** Business Development: archiving (soft delete, migration 0056). Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm"
 import { getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
-import { BusinessRuleError } from "./rules"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
+import { BusinessRuleError, formatMinorAmount } from "./rules"
 import { archiveSchemaReady, audit, bd, bdRead, requirePermission, BD_ARCHIVE_LABEL, type BdArchiveKind } from "./shared"
 
 export type { BdArchiveKind }
@@ -140,5 +141,298 @@ async function _bdArchiveSchemaReady() {
   return archiveSchemaReady()
 }
 
+const restoreInput = z.object({
+  kind: z.enum(["company", "enquiry", "quotation", "workOrder", "invoice", "payment"]),
+  id: z.uuid(),
+})
+
+export type BdRestoreResult = BdArchiveResult & { restored: BdArchiveResult["archived"] }
+
+/**
+ * Restores an archived BD record (Admin only: records:archive, same as archiving). Records that were archived
+ * together with it in the same action (its cascade: identical archived_at) are restored with it; children
+ * archived separately, earlier or later, stay archived. A record whose parent is still archived cannot be
+ * restored on its own (it would reappear under a hidden parent): restore the parent first. Nothing else changes,
+ * and the audit log records the restore with its cascade counts.
+ */
+async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Promise<BdRestoreResult> {
+  const me = await requirePermission("records:archive")
+  const { kind, id } = restoreInput.parse(input)
+  if (!archiveSchemaReady())
+    throw new BusinessRuleError("Restoring is not available yet: a database update (migration 0056) is still pending. Nothing was changed.")
+  const db = getUserDb()
+  const now = new Date()
+  const clear = { archivedAt: null, archivedBy: null, archiveReason: null }
+  const counts: BdArchiveResult["archived"] = { companies: 0, enquiries: 0, quotations: 0, workOrders: 0, invoices: 0, payments: 0 }
+  return db.transaction(async (tx) => {
+    const primary = {
+      company: s.bdCompanies,
+      enquiry: s.bdEnquiries,
+      quotation: s.bdQuotations,
+      workOrder: s.bdWorkOrders,
+      invoice: s.bdInvoices,
+      payment: s.bdPayments,
+    }[kind]
+    const [row] = await tx.select({ id: primary.id, archivedAt: primary.archivedAt }).from(primary).where(eq(primary.id, id)).for("update")
+    if (!row) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} was not found.`)
+    if (!row.archivedAt) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} is not archived.`)
+    const at = row.archivedAt
+
+    // Parents that are still archived block the restore (checked top-down so the message names the first one to restore).
+    const parents: { label: string; table: typeof s.bdCompanies | typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders; id: string | null }[] = []
+    if (kind === "enquiry") {
+      const [r] = await tx.select({ companyId: s.bdEnquiries.companyId }).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, id))
+      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
+    } else if (kind === "quotation") {
+      const [r] = await tx
+        .select({ companyId: s.bdQuotations.companyId, enquiryId: s.bdQuotations.enquiryId })
+        .from(s.bdQuotations)
+        .where(eq(s.bdQuotations.id, id))
+      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null }, { label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null })
+    } else if (kind === "workOrder") {
+      const [r] = await tx
+        .select({ companyId: s.bdWorkOrders.companyId, enquiryId: s.bdWorkOrders.enquiryId, quotationId: s.bdWorkOrders.quotationId })
+        .from(s.bdWorkOrders)
+        .where(eq(s.bdWorkOrders.id, id))
+      parents.push(
+        { label: "company", table: s.bdCompanies, id: r?.companyId ?? null },
+        { label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null },
+        { label: "quotation", table: s.bdQuotations, id: r?.quotationId ?? null },
+      )
+    } else if (kind === "invoice") {
+      const [r] = await tx
+        .select({ companyId: s.bdInvoices.companyId, workOrderId: s.bdInvoices.workOrderId })
+        .from(s.bdInvoices)
+        .where(eq(s.bdInvoices.id, id))
+      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null }, { label: "work order", table: s.bdWorkOrders, id: r?.workOrderId ?? null })
+    } else if (kind === "payment") {
+      const [r] = await tx
+        .select({ companyId: s.bdPayments.companyId, reversesPaymentId: s.bdPayments.reversesPaymentId })
+        .from(s.bdPayments)
+        .where(eq(s.bdPayments.id, id))
+      if (r?.reversesPaymentId)
+        throw new BusinessRuleError("This row is a payment reversal. Restore the original payment instead; its reversal is restored with it.")
+      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
+    }
+    for (const p of parents) {
+      if (!p.id) continue
+      const [parent] = await tx.select({ archivedAt: p.table.archivedAt }).from(p.table).where(eq(p.table.id, p.id))
+      if (parent?.archivedAt)
+        throw new BusinessRuleError(
+          `This ${BD_ARCHIVE_LABEL[kind]} belongs to an archived ${p.label}. Restore the ${p.label} first; records archived with it come back too.`,
+        )
+    }
+
+    const restoreWhere = async (
+      table:
+        | typeof s.bdCompanies
+        | typeof s.bdEnquiries
+        | typeof s.bdQuotations
+        | typeof s.bdWorkOrders
+        | typeof s.bdInvoices
+        | typeof s.bdPayments,
+      where: ReturnType<typeof and>,
+      withUpdatedAt: boolean,
+    ) => {
+      const rows = await tx
+        // Cast only for typing (see archive): only rows archived in the same action as the primary come back.
+        .update(table as typeof s.bdCompanies)
+        .set(withUpdatedAt ? { ...clear, updatedAt: now } : clear)
+        .where(and(where, eq(table.archivedAt, at)))
+        .returning({ id: table.id })
+      return rows.length
+    }
+    const idsOf = async (table: typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders, where: ReturnType<typeof and>) =>
+      (await tx.select({ id: table.id }).from(table).where(where)).map((r) => r.id)
+
+    // Same chain resolution as archiving.
+    let enquiryIds: string[] = []
+    let quotationIds: string[] = []
+    let workOrderIds: string[] = []
+    if (kind === "company") {
+      enquiryIds = await idsOf(s.bdEnquiries, eq(s.bdEnquiries.companyId, id))
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.companyId, id))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, id))
+    } else if (kind === "enquiry") {
+      enquiryIds = [id]
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.enquiryId, id))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.enquiryId, id))
+    } else if (kind === "quotation") {
+      quotationIds = [id]
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, id))
+    } else if (kind === "workOrder") {
+      workOrderIds = [id]
+    }
+
+    if (kind === "company") counts.companies = await restoreWhere(s.bdCompanies, eq(s.bdCompanies.id, id), true)
+    if (enquiryIds.length) counts.enquiries = await restoreWhere(s.bdEnquiries, inArray(s.bdEnquiries.id, enquiryIds), true)
+    if (quotationIds.length) counts.quotations = await restoreWhere(s.bdQuotations, inArray(s.bdQuotations.id, quotationIds), true)
+    if (workOrderIds.length) counts.workOrders = await restoreWhere(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds), true)
+    if (kind === "invoice") counts.invoices = await restoreWhere(s.bdInvoices, eq(s.bdInvoices.id, id), false)
+    else if (workOrderIds.length) counts.invoices = await restoreWhere(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds), false)
+    if (kind === "company") counts.payments = await restoreWhere(s.bdPayments, eq(s.bdPayments.companyId, id), false)
+    else if (kind === "payment")
+      counts.payments =
+        (await restoreWhere(s.bdPayments, eq(s.bdPayments.id, id), false)) +
+        (await restoreWhere(s.bdPayments, eq(s.bdPayments.reversesPaymentId, id), false))
+
+    await audit(tx, me, `${kind}.restore`, `bd_${kind === "workOrder" ? "work_order" : kind}`, id, { cascade: counts })
+    return { kind, id, archived: counts, restored: counts }
+  })
+}
+
+export type ArchivedBdRow = {
+  kind: BdArchiveKind
+  id: string
+  /** Company name, or the document number for quotations / work orders / invoices. */
+  title: string
+  /** Secondary line: company name, enquiry date, payment amount… */
+  detail: string | null
+  archivedAt: string
+  archiveReason: string | null
+  archivedBy: string | null
+}
+
+export const ARCHIVED_BD_PAGE_SIZE = 50
+
+/**
+ * Archived BD records, newest archive first, keyset-paged (cursor format of src/lib/pagination.ts). Each of the six
+ * tables returns at most one page (+1) past the cursor; merging those sorted runs gives the exact next page.
+ * Payment reversal rows are not listed: they are archived and restored with their original payment.
+ */
+async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPage<ArchivedBdRow> & { schemaReady: boolean }> {
+  await requirePermission("records:archive")
+  const size = ARCHIVED_BD_PAGE_SIZE
+  if (!archiveSchemaReady())
+    return { rows: [], nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false, pageSize: size, schemaReady: false }
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const back = queryDescending(true, dir)
+  const db = getUserDb()
+  const keyed = (t: { archivedAt: AnyColumn; id: AnyColumn }) => ({
+    where: and(isNotNull(t.archivedAt), keysetPredicate(t.archivedAt, t.id, cur, dir, true, "timestamptz")),
+    order: back ? [desc(t.archivedAt), desc(t.id)] : [asc(t.archivedAt), asc(t.id)],
+  })
+  const common = <T extends { archivedAt: AnyColumn; archiveReason: AnyColumn; id: AnyColumn }>(t: T) => ({
+    id: sql<string>`${t.id}::text`,
+    archivedAt: sql<string>`${t.archivedAt}`.mapWith((v: unknown) => new Date(v as string)),
+    ck: sql<string>`${t.archivedAt}::text`,
+    archiveReason: sql<string | null>`${t.archiveReason}`,
+    archivedBy: s.user.name,
+  })
+  type Raw = { kind: BdArchiveKind; id: string; title: string; detail: string | null; archivedAt: Date; ck: string; archiveReason: string | null; archivedBy: string | null }
+  const out: Raw[] = []
+
+  {
+    const k = keyed(s.bdCompanies)
+    const rows = await db
+      .select({ ...common(s.bdCompanies), title: s.bdCompanies.name })
+      .from(s.bdCompanies)
+      .leftJoin(s.user, eq(s.user.id, s.bdCompanies.archivedBy))
+      .where(k.where)
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(...rows.map((r) => ({ ...r, kind: "company" as const, detail: null })))
+  }
+  {
+    const k = keyed(s.bdEnquiries)
+    const rows = await db
+      .select({ ...common(s.bdEnquiries), company: s.bdCompanies.name, enquiryDate: s.bdEnquiries.enquiryDate })
+      .from(s.bdEnquiries)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdEnquiries.archivedBy))
+      .where(k.where)
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(...rows.map((r) => ({ ...r, kind: "enquiry" as const, title: r.company, detail: `Enquiry of ${r.enquiryDate}` })))
+  }
+  {
+    const k = keyed(s.bdQuotations)
+    const rows = await db
+      .select({ ...common(s.bdQuotations), title: s.bdQuotations.quoteNumber, company: s.bdCompanies.name })
+      .from(s.bdQuotations)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdQuotations.archivedBy))
+      .where(k.where)
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(...rows.map((r) => ({ ...r, kind: "quotation" as const, detail: r.company })))
+  }
+  {
+    const k = keyed(s.bdWorkOrders)
+    const rows = await db
+      .select({ ...common(s.bdWorkOrders), title: s.bdWorkOrders.orderNumber, company: s.bdCompanies.name })
+      .from(s.bdWorkOrders)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdWorkOrders.archivedBy))
+      .where(k.where)
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(...rows.map((r) => ({ ...r, kind: "workOrder" as const, detail: r.company })))
+  }
+  {
+    const k = keyed(s.bdInvoices)
+    const rows = await db
+      .select({ ...common(s.bdInvoices), title: s.bdInvoices.invoiceNumber, company: s.bdCompanies.name })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdInvoices.archivedBy))
+      .where(k.where)
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(...rows.map((r) => ({ ...r, kind: "invoice" as const, detail: r.company })))
+  }
+  {
+    const k = keyed(s.bdPayments)
+    const rows = await db
+      .select({
+        ...common(s.bdPayments),
+        company: s.bdCompanies.name,
+        paymentDate: s.bdPayments.paymentDate,
+        amountMinor: s.bdPayments.amountMinor,
+        currency: s.bdPayments.currency,
+      })
+      .from(s.bdPayments)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+      .leftJoin(s.user, eq(s.user.id, s.bdPayments.archivedBy))
+      .where(and(k.where, isNull(s.bdPayments.reversesPaymentId)))
+      .orderBy(...k.order)
+      .limit(size + 1)
+    out.push(
+      ...rows.map((r) => ({
+        ...r,
+        kind: "payment" as const,
+        title: r.company,
+        detail: `Payment of ${formatMinorAmount(r.amountMinor, r.currency)} on ${r.paymentDate}`,
+      })),
+    )
+  }
+
+  const sign = back ? -1 : 1
+  out.sort((a, b) => sign * (a.archivedAt.getTime() - b.archivedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)))
+  const page = finishKeysetPage(
+    out.slice(0, size + 1),
+    size,
+    dir,
+    !!cur,
+    (r) => r.ck,
+    (r) => r.id,
+  )
+  return {
+    ...page,
+    rows: page.rows.map((r) => ({
+      kind: r.kind,
+      id: r.id,
+      title: r.title,
+      detail: r.detail,
+      archivedAt: r.archivedAt.toISOString(),
+      archiveReason: r.archiveReason,
+      archivedBy: r.archivedBy,
+    })),
+    schemaReady: true,
+  }
+}
+
 export const archiveBdRecord = bd(_archiveBdRecord)
+export const restoreBdRecord = bd(_restoreBdRecord)
+export const listArchivedBdRecords = bd(_listArchivedBdRecords)
 export const bdArchiveSchemaReady = bdRead("bdArchiveSchemaReady", _bdArchiveSchemaReady)

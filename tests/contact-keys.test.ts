@@ -21,6 +21,12 @@ describe("contact keys (one duplicate rule for forms and imports)", () => {
     for (const bad of ["call me maybe", "12345", "+44 7700 900123 ext 5", "1234567890123456", "98111x22233"])
       expect(phoneProblem(bad)).toMatch(/valid phone number/)
   })
+  it("a phone number must be complete: 10-digit mobile (+91 / 0 allowed) or + country code", () => {
+    for (const ok of ["9876543210", "+91 98765 43210", "+919876543210", "919876543210", "09876543210", "0091 98765 43210", "+1 555 0100 000", "+971 50 123 4567"])
+      expect(phoneProblem(ok)).toBeNull()
+    for (const bad of ["987654321", "98765 4321", "+91 98765 4321", "+91 98765 432100", "+1234567", "0987654321", "98765432101"])
+      expect(phoneProblem(bad)).toMatch(/valid phone number/)
+  })
   it("lock keys are scoped by record type and sorted (no lock-order deadlock)", () => {
     expect(contactLockKeys("candidate", "7700900123", "a@b.com")).toEqual(["lead:candidate:e:a@b.com", "lead:candidate:p:7700900123"])
     expect(contactLockKeys("employer", null, null)).toEqual([])

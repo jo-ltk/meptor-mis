@@ -25,7 +25,7 @@ import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { apiError } from "@/lib/api"
 import {
   aiErrorMessage,
-  ALL_BUSY_MESSAGE,
+  isSetupError,
   complete,
   isBusyError,
   openRouterConfig,
@@ -164,6 +164,9 @@ export async function POST(req: Request) {
         }
         // Provider failures (busy/auth/…) are kept apart from gate blocks so the message can say which it is.
         let aiError: unknown = null
+        // After a busy or setup failure, later steps skip the provider (no repeated failing calls). An empty answer
+        // (bad_response, e.g. a model that spent its budget "thinking") does not stop the next step from trying.
+        const stopAi = () => !!aiError && (isBusyError(aiError) || isSetupError(aiError))
         const aiNotice = () => (gateBlock ? aiGateMessage(gateBlock, { canManage }) : aiError ? aiErrorMessage(aiError) : null)
 
         /** Stream an AI answer; returns false (nothing written) if no model could answer. */
@@ -202,7 +205,7 @@ export async function POST(req: Request) {
         }
 
         if (isSmallTalk(question)) {
-          if (!aiError && (await answer(chatMessages(history, question), 200))) return send({ t: "done" })
+          if (!stopAi() && (await answer(chatMessages(history, question), 200))) return send({ t: "done" })
           send({ t: "delta", text: smallTalkReply(question) })
           send({ t: "done" })
           return
@@ -220,7 +223,7 @@ export async function POST(req: Request) {
         const converse = async () => {
           const context = knowledgeContext(question, previousQuestion)
           if (context.length) send({ t: "meta", records: [], links: guideLinks(context[0]) })
-          if (!aiError && (await answer(chatMessages(history, question, context), 700))) return
+          if (!stopAi() && (await answer(chatMessages(history, question, context), 700))) return
           if (context.length) {
             fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
           } else {
@@ -267,7 +270,7 @@ export async function POST(req: Request) {
 
         // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
         if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {
-          send({ t: "error", message: ALL_BUSY_MESSAGE, retryable: true })
+          send({ t: "error", message: aiErrorMessage(aiError), retryable: true })
           return
         }
 
@@ -279,7 +282,7 @@ export async function POST(req: Request) {
         })
 
         // ── answer (skipped when the planning request already failed – no repeated failing calls)
-        const wrote = !aiError && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
+        const wrote = !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
           const notice = aiNotice()

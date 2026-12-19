@@ -77,3 +77,17 @@ export const TEAM_STATUS_LABEL: Record<TeamStatus, string> = {
   revoked: "Invitation revoked",
   accepted: "Accepted",
 }
+
+/**
+ * Heuristic used only to label accounts in the team list so an administrator can spot QA/test sign-ins and remove them.
+ * Reserved test domains (RFC 2606/6761) and obvious qa/test local parts. Never used for permissions or to change data.
+ */
+export function isLikelyTestAccount(email: string): boolean {
+  const e = email.trim().toLowerCase()
+  const at = e.lastIndexOf("@")
+  if (at < 1) return false
+  const local = e.slice(0, at)
+  const domain = e.slice(at + 1)
+  if (/(^|\.)(example\.(com|org|net)|test|invalid|localhost|mailinator\.com)$/.test(domain)) return true
+  return /^(qa|test|tester|e2e|dummy)([._+-]?\d*|[._+-].*)$/.test(local) || /\+(test|qa|e2e)\d*$/.test(local)
+}

@@ -15,7 +15,7 @@ import {
   type StageCategory,
 } from "@/lib/domain"
 import { FIELDS, NAME_FIELD, type FieldDef } from "./fields"
-import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS } from "@/lib/contact-keys"
+import { PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, phoneProblem } from "@/lib/contact-keys"
 
 /** Same limit as the manual candidate / lead forms. */
 const NAME_MAX_LENGTH = 180
@@ -239,6 +239,9 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         } else {
           out[f.key] = p
           if (digits < PHONE_MIN_DIGITS) add(f, "warning", "invalid_phone", `Phone "${typed}" looks too short.`, v)
+          // Kept (it is the customer's data), but flagged: e.g. a 9-digit mobile with a digit missing.
+          else if (phoneProblem(p))
+            add(f, "warning", "invalid_phone", `Phone "${typed}" does not look like a complete phone number (10-digit mobile, or + and country code).`, v)
         }
         break
       }

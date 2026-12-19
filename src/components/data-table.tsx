@@ -84,6 +84,7 @@ export function DataTable<T>({
   action,
   initialSearch = "",
   rowAccent,
+  showCount = true,
 }: {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -106,6 +107,11 @@ export function DataTable<T>({
   action?: React.ReactNode
   /** Starting text for the search box (e.g. from a `?q=` link). */
   initialSearch?: string
+  /**
+   * false when the rows are one server page with its own pager ("Showing 1–50 of 163"): the table then shows no second,
+   * contradicting count unless a facet filter narrows the page.
+   */
+  showCount?: boolean
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
   const [globalFilter, setGlobalFilter] = useState(initialSearch)
@@ -289,13 +295,17 @@ export function DataTable<T>({
         <EmptyState title={emptyMessage.replace(/\.$/, "")} bordered className="py-10" />
       )}
 
-      {filtered > 0 && (
+      {filtered > 0 && (showCount || filtered !== data.length || table.getPageCount() > 1) && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm text-muted-foreground">
           <span className="tabular-nums">
-            {from === 1 && to === filtered
-              ? `${formatInt(filtered)} ${filtered === 1 ? "record" : "records"}`
-              : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} records`}
-            {filtered !== data.length && ` (filtered from ${formatInt(data.length)})`}
+            {!showCount
+              ? filtered !== data.length
+                ? `${formatInt(filtered)} of ${formatInt(data.length)} on this page match the filters`
+                : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} on this page`
+              : from === 1 && to === filtered
+                ? `${formatInt(filtered)} ${filtered === 1 ? "record" : "records"}`
+                : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} records`}
+            {showCount && filtered !== data.length && ` (filtered from ${formatInt(data.length)})`}
           </span>
           {table.getPageCount() > 1 && (
             <div className="flex items-center gap-2">

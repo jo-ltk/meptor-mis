@@ -19,6 +19,7 @@ import { BusinessRuleError } from "@/lib/business-development/rules"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
+import { closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -136,14 +137,8 @@ const editLeadSchema = z.object({
   sourceId: z.coerce.number().int().positive(),
   stageId: z.coerce.number().int().positive(),
   contactPerson: z.string().trim().max(180),
-  phone: z
-    .string()
-    .trim()
-    .max(80)
-    .superRefine((v, ctx) => {
-      const m = phoneProblem(v)
-      if (m) ctx.addIssue({ code: "custom", message: m })
-    }),
+  // Checked against the stored number below: a legacy/imported number that is unchanged stays editable.
+  phone: z.string().trim().max(80),
   email: optionalEmail,
   location: z.string().trim().max(180),
   notes: z.string().trim().max(4000),
@@ -220,6 +215,10 @@ export async function updateRecruitmentLead(form: FormData) {
           "Someone else changed this record after you opened it. Close it, open it again to see their changes, then make your edit again.",
         )
       if (lead.archivedAt) throw new BusinessRuleError("This record is archived. An administrator must restore it before it can be edited.")
+      // Phone rules apply to a number being entered or changed; an unchanged stored number (for example from an older import)
+      // must not block editing the rest of the record.
+      const phoneMessage = p.phone !== (lead.phone ?? "").trim() ? phoneProblem(p.phone) : null
+      if (phoneMessage) throw new EntryFieldError("Some fields need attention.", { phone: phoneMessage })
       // Independent validation reads in parallel (was 3 sequential round trips on every save).
       const [[stage], [source], [hrBefore], [oldStage]] = await Promise.all([
         db
@@ -411,6 +410,7 @@ export async function updateRecruitmentLead(form: FormData) {
       revalidatePath("/dashboard/google-ads")
       revalidatePath("/dashboard/follow-ups")
       revalidatePath("/dashboard/admin/archived")
+      if (p.leadType !== "hr_service") revalidatePath("/dashboard/vacancies")
       timer.done("saved")
       return true
     })
@@ -448,6 +448,12 @@ export async function archiveLead(input: { id: string; reason: string }) {
       .update(s.leads)
       .set({ archivedAt: new Date(), archivedBy: user.id, archiveReason: parsed.data.reason, updatedAt: new Date() })
       .where(eq(s.leads.id, lead.id))
+    // Cascade in the same transaction: an archived employer's open vacancies are closed (audited), so none is left
+    // orphaned as "open" on the Vacancies page, in suggestions or in the open-positions count.
+    const closedVacancyIds =
+      lead.leadType === "employer"
+        ? await closeVacanciesOfEmployer(db, getCurrentOrgId()!, user, lead.id, parsed.data.reason)
+        : []
     await audit(
       {
         userId: user.id,
@@ -455,7 +461,12 @@ export async function archiveLead(input: { id: string; reason: string }) {
         action: "lead.archive",
         entity: "lead",
         entityId: lead.id,
-        details: { leadType: lead.leadType, name: lead.name, reason: parsed.data.reason },
+        details: {
+          leadType: lead.leadType,
+          name: lead.name,
+          reason: parsed.data.reason,
+          ...(lead.leadType === "employer" ? { closedVacancyIds } : {}),
+        },
       },
       db,
     )
@@ -489,6 +500,26 @@ export async function restoreLead(input: { id: string }) {
       .update(s.leads)
       .set({ archivedAt: null, archivedBy: null, archiveReason: null, updatedAt: new Date() })
       .where(eq(s.leads.id, lead.id))
+    // Coherent restore: reopen exactly the vacancies this employer's archive closed (recorded on its archive audit row);
+    // vacancies staff had closed before the archive stay closed.
+    let reopenedVacancyIds: string[] = []
+    if (lead.leadType === "employer") {
+      const [archived] = await db
+        .select({ details: s.auditLogs.details })
+        .from(s.auditLogs)
+        .where(and(eq(s.auditLogs.action, "lead.archive"), eq(s.auditLogs.entity, "lead"), eq(s.auditLogs.entityId, lead.id)))
+        .orderBy(desc(s.auditLogs.createdAt), desc(s.auditLogs.id))
+        .limit(1)
+      const ids = archived?.details?.closedVacancyIds
+      if (Array.isArray(ids))
+        reopenedVacancyIds = await reopenVacanciesOfEmployer(
+          db,
+          getCurrentOrgId()!,
+          user,
+          lead.id,
+          ids.filter((x): x is string => typeof x === "string"),
+        )
+    }
     await audit(
       {
         userId: user.id,
@@ -501,6 +532,7 @@ export async function restoreLead(input: { id: string }) {
           name: lead.name,
           archivedAt: lead.archivedAt.toISOString(),
           previousReason: lead.archiveReason,
+          ...(lead.leadType === "employer" ? { reopenedVacancyIds } : {}),
         },
       },
       db,
@@ -570,6 +602,7 @@ function revalidateLeadPages() {
     "/dashboard/follow-ups",
     "/dashboard/reports",
     "/dashboard/admin/archived",
+    "/dashboard/vacancies",
   ])
     revalidatePath(p)
   // No layout-wide invalidation: archiving a record does not change nav/branding, and

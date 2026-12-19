@@ -19,32 +19,86 @@ export type LlmMessage = { role: "system" | "user" | "assistant"; content: strin
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
 export type VisionMessage = { role: "system" | "user"; content: string | ContentPart[] }
 
-export type OpenRouterErrorKind = "config" | "auth" | "rate_limit" | "unavailable" | "timeout" | "bad_response"
+/**
+ * - config: no key / unusable base URL. auth: 401/403 (key rejected).
+ * - model: 400/404/422 – the configured model id is unknown/delisted, or no endpoint matches the account's data policy
+ *   (free models need "allow free model training/logging" in OpenRouter privacy settings). A setup problem, never "busy".
+ * - billing: 402 – the OpenRouter account has a negative balance / spending limit. Also a setup problem.
+ * - rate_limit / unavailable / timeout: genuinely busy – retrying later can help.
+ * - bad_response: a model answered but sent no usable text (e.g. spent its whole token budget "thinking").
+ */
+export type OpenRouterErrorKind = "config" | "auth" | "model" | "billing" | "rate_limit" | "unavailable" | "timeout" | "bad_response"
 
 export class OpenRouterError extends Error {
   constructor(
     readonly kind: OpenRouterErrorKind,
     readonly status?: number,
+    /** Seconds the provider asked us to wait (Retry-After on 429), when it said. */
+    readonly retryAfter?: number,
   ) {
     super(`OpenRouter request failed (${kind}${status ? ` ${status}` : ""})`)
     this.name = "OpenRouterError"
   }
 }
 
-/** Errors where every configured model was busy / unavailable (as opposed to a configuration problem). */
+const BUSY_KINDS: OpenRouterErrorKind[] = ["rate_limit", "unavailable", "timeout"]
+
+/** Errors where every configured model was busy / unavailable (as opposed to a configuration problem or an empty answer). */
 export function isBusyError(e: unknown) {
-  return !(e instanceof OpenRouterError) || !["config", "auth"].includes(e.kind)
+  return !(e instanceof OpenRouterError) || BUSY_KINDS.includes(e.kind)
+}
+
+/** Setup problems: further calls in the same request would fail the same way, so they are not attempted. */
+export function isSetupError(e: unknown) {
+  return e instanceof OpenRouterError && ["config", "auth", "model", "billing"].includes(e.kind)
 }
 
 export const ALL_BUSY_MESSAGE = "All AI models are currently busy. Please try again shortly."
 
-/** Plain-English message for the chat window. */
+/** Plain-English message for the chat window (never names environment variables or echoes provider text). */
 export function aiErrorMessage(e: unknown): string {
   const kind = e instanceof OpenRouterError ? e.kind : "unavailable"
-  if (kind === "config")
-    return "The AI assistant is not switched on yet. Please ask an administrator to enable it."
-  if (kind === "auth") return "The AI service could not sign in. Please ask an administrator to check the AI setup."
+  switch (kind) {
+    case "config":
+      return "The AI assistant is not switched on yet. Please ask an administrator to enable it."
+    case "auth":
+      return "The AI service could not sign in. Please ask an administrator to check the AI setup."
+    case "model":
+      return "The AI assistant is not configured correctly: the AI model it is set to use is not available. Please ask an administrator to check the AI model and privacy settings."
+    case "billing":
+      return "The AI service account needs attention (credit or spending limit). Please ask an administrator to check the AI setup."
+    case "bad_response":
+      return "The AI model did not send a usable answer this time. Please try again."
+  }
+  const wait = e instanceof OpenRouterError ? e.retryAfter : undefined
+  if (wait && wait > 0)
+    return `All AI models are currently busy. Please try again in about ${wait < 90 ? `${Math.ceil(wait)} seconds` : `${Math.ceil(wait / 60)} minutes`}.`
   return ALL_BUSY_MESSAGE
+}
+
+/**
+ * Last-known outcome of a real provider call on this server instance (no key, prompt or answer is kept). Used by the health
+ * endpoint so it never claims the AI is working just because a key exists, and never makes a paid/rate-limited call itself.
+ */
+type AiOutcome = { ok: boolean; kind?: OpenRouterErrorKind; at: number }
+const outcomeStore = globalThis as { __misAiOutcome?: AiOutcome }
+
+export function recordAiOutcome(ok: boolean, kind?: OpenRouterErrorKind) {
+  outcomeStore.__misAiOutcome = { ok, kind, at: Date.now() }
+}
+
+export type AiHealth = "unconfigured" | "configured_unverified" | "ok" | "busy" | "misconfigured"
+
+/** Health of the AI assistant without calling the provider: configuration plus the last real call's outcome. */
+export function aiHealth(): { status: AiHealth; checkedAt?: string } {
+  if (!openRouterConfig()) return { status: "unconfigured" }
+  const last = outcomeStore.__misAiOutcome
+  if (!last) return { status: "configured_unverified" }
+  const checkedAt = new Date(last.at).toISOString()
+  if (last.ok) return { status: "ok", checkedAt }
+  if (last.kind && ["config", "auth", "model", "billing"].includes(last.kind)) return { status: "misconfigured", checkedAt }
+  if (last.kind === "bad_response") return { status: "configured_unverified", checkedAt }
+  return { status: "busy", checkedAt }
 }
 
 /** Most models sent in one request (primary + 2 fallbacks). */
@@ -92,11 +146,36 @@ export function openRouterConfig() {
   return { apiKey, models: effectiveModels, baseUrl, allowPaid }
 }
 
-function classify(status: number): OpenRouterErrorKind {
+export function classify(status: number): OpenRouterErrorKind {
   if (status === 401 || status === 403) return "auth"
+  if (status === 402) return "billing"
+  if (status === 400 || status === 404 || status === 422) return "model"
   if (status === 429) return "rate_limit"
   if (status === 408 || status === 504) return "timeout"
-  return "unavailable" // 402, 502, 503 and anything else: no configured model could answer
+  return "unavailable" // 500, 502, 503 and anything else: no configured model could answer
+}
+
+function retryAfterSeconds(res: Response): number | undefined {
+  const raw = res.headers.get("retry-after")
+  if (!raw) return undefined
+  const n = Number(raw)
+  if (Number.isFinite(n)) return Math.max(0, n)
+  const at = Date.parse(raw)
+  return Number.isFinite(at) ? Math.max(0, (at - Date.now()) / 1000) : undefined
+}
+
+/** OpenRouter's own free router: used once when the configured model ids are rejected (delisted / renamed free models). */
+export const FREE_ROUTER = "openrouter/free"
+
+/**
+ * Free models "think" before answering and the thinking counts against max_tokens: without a cap a 300-token planning
+ * request often comes back with no answer text at all. Reasoning is kept short and hidden (same as CV auto-fill), and
+ * extra room is reserved for it, unless the caller sets its own reasoning options.
+ */
+const REASONING_HEADROOM = 1024
+function withReasoning(extra: Record<string, unknown> | undefined, maxTokens: number) {
+  if (extra && "reasoning" in extra) return { extra, maxTokens }
+  return { extra: { ...extra, reasoning: { effort: "low", exclude: true } }, maxTokens: maxTokens + REASONING_HEADROOM }
 }
 
 /**
@@ -127,18 +206,45 @@ export function visionModels(env: Record<string, string | undefined> = process.e
 
 /** Free models are often briefly rate-limited: retry a busy / unavailable request ONCE after a short pause. */
 const RETRYABLE: OpenRouterErrorKind[] = ["rate_limit", "unavailable", "timeout"]
+/** A Retry-After longer than this is not waited for: the user gets the busy message with the wait instead. */
+const MAX_RETRY_WAIT_S = 10
 
 async function post(body: Record<string, unknown>, opts: CallOptions, defaultTimeout: number) {
   try {
-    return await postOnce(body, opts, defaultTimeout)
+    const out = await postWithModelFallback(body, opts, defaultTimeout)
+    return out
   } catch (e) {
-    if (opts.signal?.aborted || !(e instanceof OpenRouterError) || !RETRYABLE.includes(e.kind)) throw e
+    if (opts.signal?.aborted || !(e instanceof OpenRouterError) || !RETRYABLE.includes(e.kind)) {
+      if (e instanceof OpenRouterError && e.kind !== "config") recordAiOutcome(false, e.kind)
+      throw e
+    }
     // Our own deadline fired (no HTTP status): the full time budget is spent, and a retry would hold the function open as long again.
-    if (e.kind === "timeout" && e.status === undefined) throw e
-    const delay = Number(process.env.OPENROUTER_RETRY_DELAY_MS ?? 2000)
+    if ((e.kind === "timeout" && e.status === undefined) || (e.retryAfter ?? 0) > MAX_RETRY_WAIT_S) {
+      recordAiOutcome(false, e.kind)
+      throw e
+    }
+    const delay = e.retryAfter ? e.retryAfter * 1000 : Number(process.env.OPENROUTER_RETRY_DELAY_MS ?? 2000)
     await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5))
     if (opts.signal?.aborted) throw e
+    try {
+      return await postWithModelFallback(body, opts, defaultTimeout)
+    } catch (e2) {
+      if (e2 instanceof OpenRouterError && e2.kind !== "config") recordAiOutcome(false, e2.kind)
+      throw e2
+    }
+  }
+}
+
+/** Configured model ids rejected (400/404/422): try OpenRouter's free router once before reporting a setup problem. */
+async function postWithModelFallback(body: Record<string, unknown>, opts: CallOptions, defaultTimeout: number) {
+  try {
     return await postOnce(body, opts, defaultTimeout)
+  } catch (e) {
+    if (opts.signal?.aborted || !(e instanceof OpenRouterError) || e.kind !== "model") throw e
+    const used = opts.models?.length ? opts.models : (openRouterConfig()?.models ?? [])
+    if (used.length === 1 && used[0] === FREE_ROUTER) throw e
+    console.warn("[assistant] configured OpenRouter models were rejected; retrying once with the free router")
+    return await postOnce(body, { ...opts, models: [FREE_ROUTER] }, defaultTimeout)
   }
 }
 
@@ -172,8 +278,9 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
   if (!res.ok) {
     // The body is discarded: it can echo request details. Only the status is recorded.
     await res.body?.cancel().catch(() => {})
-    console.warn(`[assistant] OpenRouter responded ${res.status} (models: ${cfg.models.join(" → ")})`)
-    throw new OpenRouterError(classify(res.status), res.status)
+    const models = opts.models?.length ? opts.models : cfg.models
+    console.warn(`[assistant] OpenRouter responded ${res.status} (models: ${models.join(" → ")})`)
+    throw new OpenRouterError(classify(res.status), res.status, res.status === 429 ? retryAfterSeconds(res) : undefined)
   }
   return { res, cfg, timeout }
 }
@@ -188,8 +295,9 @@ function recordServedModel(model: string | undefined, cfg: { models: string[]; a
 
 /** One non-streamed completion. Returns the text and the model that actually answered. */
 export async function complete(messages: (LlmMessage | VisionMessage)[], opts: CallOptions = {}) {
+  const r = withReasoning(opts.extra, opts.maxTokens ?? 400)
   const { res, cfg } = await post(
-    { ...opts.extra, messages, stream: false, max_tokens: opts.maxTokens ?? 400, temperature: opts.temperature ?? 0 },
+    { ...r.extra, messages, stream: false, max_tokens: r.maxTokens, temperature: opts.temperature ?? 0 },
     opts,
     25_000,
   )
@@ -198,22 +306,31 @@ export async function complete(messages: (LlmMessage | VisionMessage)[], opts: C
     choices?: { message?: { content?: unknown } }[]
     error?: { code?: number }
   } | null
-  if (json?.error) throw new OpenRouterError(classify(Number(json.error.code) || 502), Number(json.error.code) || undefined)
+  if (json?.error) {
+    const err = new OpenRouterError(classify(Number(json.error.code) || 502), Number(json.error.code) || undefined)
+    recordAiOutcome(false, err.kind)
+    throw err
+  }
   // Some providers send the reply as content parts instead of one string.
   const raw = json?.choices?.[0]?.message?.content
   const content = Array.isArray(raw)
     ? raw.map((p: { type?: unknown; text?: unknown }) => (p?.type === "text" && typeof p.text === "string" ? p.text : "")).join("")
     : raw
-  if (typeof content !== "string" || !content.trim()) throw new OpenRouterError("bad_response")
+  if (typeof content !== "string" || !content.trim()) {
+    recordAiOutcome(false, "bad_response")
+    throw new OpenRouterError("bad_response")
+  }
   const model = typeof json?.model === "string" ? json.model : undefined
+  recordAiOutcome(true)
   recordServedModel(model, cfg)
   return { text: content, model }
 }
 
 /** Streamed completion: yields text chunks as they arrive; `onModel` receives the model that answered. */
 export async function* stream(messages: LlmMessage[], opts: CallOptions & { onModel?: (model: string) => void } = {}) {
+  const r = withReasoning(opts.extra, opts.maxTokens ?? 900)
   const { res, cfg, timeout } = await post(
-    { messages, stream: true, max_tokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 },
+    { ...r.extra, messages, stream: true, max_tokens: r.maxTokens, temperature: opts.temperature ?? 0.2 },
     opts,
     60_000,
   )
@@ -221,6 +338,7 @@ export async function* stream(messages: LlmMessage[], opts: CallOptions & { onMo
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ""
   let model: string | undefined
+  let answered = false
   try {
     while (true) {
       let chunkText: ReadableStreamReadResult<string>
@@ -246,14 +364,24 @@ export async function* stream(messages: LlmMessage[], opts: CallOptions & { onMo
         } catch {
           continue
         }
-        if (chunk.error) throw new OpenRouterError(classify(Number(chunk.error.code) || 502), Number(chunk.error.code) || undefined)
+        if (chunk.error) {
+          const err = new OpenRouterError(classify(Number(chunk.error.code) || 502), Number(chunk.error.code) || undefined)
+          recordAiOutcome(false, err.kind)
+          throw err
+        }
         if (!model && typeof chunk.model === "string") {
           model = chunk.model
           recordServedModel(model, cfg)
           opts.onModel?.(model)
         }
         const text = chunk.choices?.[0]?.delta?.content
-        if (typeof text === "string" && text) yield text
+        if (typeof text === "string" && text) {
+          if (!answered) {
+            answered = true
+            recordAiOutcome(true)
+          }
+          yield text
+        }
       }
     }
   } finally {

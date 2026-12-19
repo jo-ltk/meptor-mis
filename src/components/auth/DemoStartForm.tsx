@@ -137,13 +137,15 @@ export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: {
           Get Started
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time licence for your company workspace.
+          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time licence for your company
+          workspace.
         </p>
       </div>
       {!signupEnabled && (
         <p className="status info" role="alert" id="demo-signup-disabled">
-          Sign-up is not available right now, so this form is switched off. If your administrator invited you, use{" "}
-          <Link href={siteConfig.routes.login}>Login</Link> instead. For a demo or licence, <Link href="/contact">contact Meptor</Link>.
+          Self-service sign-up is closed: Meptor accounts are created by invitation. If your administrator invited you, use{" "}
+          <Link href={siteConfig.routes.login}>Login</Link> instead. For a demo or licence,{" "}
+          <Link href={siteConfig.routes.requestDemo}>send a request</Link> or <Link href="/contact">contact Meptor</Link>.
         </p>
       )}
       {signupEnabled && googleEnabled && siteConfig.googleSignIn && (

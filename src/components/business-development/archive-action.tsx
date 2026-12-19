@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { archiveBdAction } from "@/app/(app)/dashboard/business-development/actions"
 import type { BdArchiveKind } from "@/lib/business-development/archive"
@@ -28,6 +29,7 @@ export function BdArchiveAction({
   archivedAt: string | null
   archiveReason: string | null
 }) {
+  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   if (archivedAt)
@@ -71,11 +73,17 @@ export function BdArchiveAction({
             form.set("kind", kind)
             form.set("id", id)
             form.set("reason", reason)
+            setError(null)
             startTransition(async () => {
-              const result = await archiveBdAction(form).catch(() => ({
-                error: "Archiving failed. Check your connection and try again.",
+              // The action returns where to go (it never redirects), so a rejected promise here is a real failure.
+              const result: { error?: string; redirectTo?: string } = await archiveBdAction(form).catch(() => ({
+                error: "Archiving could not be confirmed. Check your connection, then reload the page to see whether it was archived.",
               }))
-              if (result?.error) setError(result.error)
+              if (result.error) {
+                setError(result.error)
+                return
+              }
+              router.push(result.redirectTo ?? "/dashboard/business-development?saved=archived")
             })
           }}
         >

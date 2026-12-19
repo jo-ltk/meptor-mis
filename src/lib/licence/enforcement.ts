@@ -14,7 +14,7 @@
  */
 import "server-only"
 import { cache } from "react"
-import { and, count, eq, gt, notLike } from "drizzle-orm"
+import { and, count, eq, gt, notLike, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import { getCurrentOrgId, withUserContext } from "@/db/rls"
 import type { DbOrTx } from "@/db"
@@ -118,14 +118,24 @@ export async function requireFeature(user: UserRef, feature: Feature): Promise<v
   if (!a.writable) throw new LicenceError(LICENCE_INACTIVE_MESSAGE)
 }
 
-/** Seats in use = members (not role-preview accounts) + still-valid pending invitations. `max` is null when there is no user limit. */
+/**
+ * Seats in use = active members (not role-preview accounts, not deactivated sign-ins) + still-valid pending invitations.
+ * A deactivated person cannot sign in, so they do not hold a seat; activating them again re-checks the limit.
+ * `max` is null when there is no user limit.
+ */
 export async function seatUsage(db: DbOrTx, user: UserRef, organisationId: string): Promise<{ used: number; max: number | null }> {
   const a = await licenceAccessFor(user)
   const [m] = await db
     .select({ n: count() })
     .from(s.organisationMembers)
     .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
-    .where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
+    .where(
+      and(
+        eq(s.organisationMembers.organisationId, organisationId),
+        notLike(s.user.email, PREVIEW_EMAIL_LIKE),
+        sql`coalesce(${s.user.banned}, false) = false`,
+      ),
+    )
   const [i] = await db
     .select({ n: count() })
     .from(s.organisationInvitations)

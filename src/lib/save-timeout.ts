@@ -1,0 +1,30 @@
+/**
+ * Safety net for save buttons. A server action that never answers (dropped connection, a request stuck behind a busy
+ * server) used to leave a dialog on "Saving..." for good, with no way out but a reload. After SAVE_TIMEOUT_MS the
+ * form stops waiting, says so, and lets staff try again. The server still guards against duplicates (idempotency keys,
+ * contact locks, version tokens), so a retry after a late success is refused rather than saved twice.
+ */
+export const SAVE_TIMEOUT_MS = 45_000
+
+export const SAVE_TIMEOUT_MESSAGE =
+  "Saving is taking much longer than usual, so this screen stopped waiting. The change may still have been saved: refresh the page to check before trying again."
+
+export class SaveTimeoutError extends Error {
+  constructor() {
+    super(SAVE_TIMEOUT_MESSAGE)
+    this.name = "SaveTimeoutError"
+  }
+}
+
+/** Resolves or rejects like `work`, or rejects with SaveTimeoutError once `ms` pass first. The timer is always cleared. */
+export async function withSaveTimeout<T>(work: Promise<T>, ms: number = SAVE_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SaveTimeoutError()), ms)
+  })
+  try {
+    return await Promise.race([work, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}

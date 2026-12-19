@@ -8,6 +8,7 @@ import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
 import { loadAuditPageData, AUDIT_PAGE_SIZE } from "@/lib/page-data"
+import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails } from "@/lib/audit-format"
 
 export const metadata: Metadata = { title: "Audit logs" }
 
@@ -22,7 +23,7 @@ export default function AuditPage({ searchParams }: { searchParams: Promise<{ cu
 async function Content({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const user = await requirePage("audit:view")
   const { cursor } = await searchParams
-  const { settings, rows, nextCursor, prevCursor } = await loadAuditPageData(user.id, cursor)
+  const { settings, rows, names, nextCursor, prevCursor } = await loadAuditPageData(user.id, cursor)
   return (
     <PageContainer>
       <PageHero
@@ -36,7 +37,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Who imported, exported or changed what, and when. Newest first, a page at a time.
+        Who imported, exported or changed what, and when. Newest first, a page at a time. Changes show the old value and the new one; hover a record to see its full ID.
       </p>
       <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
         <AuditTable
@@ -52,9 +53,14 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
               minute: "2-digit",
             }),
             user: r.userEmail,
-            action: r.action,
-            entity: r.entity ? `${r.entity}${r.entityId ? ` ${r.entityId.slice(0, 8)}` : ""}` : null,
-            details: r.details ? JSON.stringify(r.details).slice(0, 400) : "",
+            action: auditActionLabel(r.action),
+            actionCode: r.action,
+            entity: auditEntityLabel(r.entity),
+            record: r.entityId
+              ? (names[r.entityId] ?? auditNameFromDetails(r.details) ?? `#${r.entityId.slice(0, 8)}`)
+              : auditNameFromDetails(r.details),
+            recordId: r.entityId,
+            lines: auditDetailLines(r.details, names),
           }))}
         />
       </div>

@@ -7,6 +7,7 @@ import { z } from "zod"
 import { getAuthDb } from "@/db"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { addMemberWithSignIn } from "@/lib/team/add-member"
+import { assertSeatAvailable } from "@/lib/licence/enforcement"
 import { prepareActivation } from "@/lib/team/service"
 import * as s from "@/db/schema"
 import { friendlyError, runAction, type ActionResult } from "@/lib/api"
@@ -59,9 +60,11 @@ export async function setMemberActive(input: { memberId: string; active: boolean
   try {
     const { user: me, membership } = await requireOrganisationPermission("org:members:manage")
     const v = activationSchema.parse(input)
-    const outcome = await withActiveOrganisationContext(me.id, membership.organisationId, (tx) =>
-      prepareActivation(tx, v.memberId, v.active),
-    )
+    const outcome = await withActiveOrganisationContext(me.id, membership.organisationId, async (tx) => {
+      // Deactivated people do not hold a licence seat, so bringing one back must fit the user limit.
+      if (v.active) await assertSeatAvailable(tx, me, membership.organisationId)
+      return prepareActivation(tx, v.memberId, v.active)
+    })
     if (!outcome.ok) throw new PermissionError(outcome.error)
     if (v.active)
       await getAuthDb()

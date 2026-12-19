@@ -32,7 +32,7 @@ export async function AdsModule({
   const tab = TABS.find((t) => t.value === first(sp.tab)) ?? TABS[0]
   // Tabs keep the chosen period but start a fresh list (no stale search, scope or lead selection).
   const keep = new URLSearchParams()
-  for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && !["tab", "scope", "lead", "q"].includes(k)) keep.set(k, v)
+  for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && !["tab", "scope", "lead", "q", "lcursor"].includes(k)) keep.set(k, v)
   void reportContext(searchParams, { platform }).catch(() => {})
   void reportContext(searchParams, { platform, leadTypes: [tab.type], money: false }).catch(() => {})
   const href = (value: string) => {

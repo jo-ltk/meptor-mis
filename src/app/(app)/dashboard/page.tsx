@@ -30,10 +30,12 @@ import { enabledModulesFor } from "@/lib/modules/access"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
 import type { ModuleId } from "@/lib/modules/registry"
-import { navFor } from "@/lib/nav"
+import { pagesForRole } from "@/lib/nav"
+import { unavailableNavHrefs } from "@/lib/feature-availability"
+import { canOrg } from "@/lib/organisation-permissions"
 import { reportContext } from "@/lib/page-context"
 import { requestMemo } from "@/lib/request-memo"
-import type { SearchParams } from "@/lib/period"
+import { periodQuery, type SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboardCharts, dashboardSummary } from "@/lib/reporting/reports"
 import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
@@ -71,29 +73,16 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
   )
 }
 
-const QUICK_LINKS = new Set([
-  "/dashboard/weekly",
-  "/dashboard/monthly",
-  "/dashboard/candidates",
-  "/dashboard/employers",
-  "/dashboard/hr-services",
-  "/dashboard/income",
-  "/dashboard/meta-ads",
-  "/dashboard/google-ads",
-  "/dashboard/imports",
-  "/dashboard/imports/history",
-  "/dashboard/reports",
-  "/dashboard/business-development",
-])
-
-/** Shortcuts for the hero menu, filtered exactly like the sidebar (pages still check permissions on the server). */
-function quickActions(role: Role, enabled: readonly ModuleId[]): QuickActionGroup[] {
-  return navFor(clientProfile(), enabled)
+/**
+ * Shortcuts for the hero "Go to" menu: every page of the sidebar the user may open (same filters: role, organisation
+ * role, modules, environment), except this dashboard itself. Pages still check permissions on the server.
+ * (The old curated subset left out Vacancies, Users, Settings, Archived records and Audit logs: docs/archive/dead-code.)
+ */
+function quickActions(role: Role, enabled: readonly ModuleId[], canViewOrganisation: boolean): QuickActionGroup[] {
+  return pagesForRole(role, { profile: clientProfile(), enabled, unavailable: unavailableNavHrefs(), canViewOrganisation })
     .map((g) => ({
       label: g.label,
-      items: g.items
-        .filter((i) => QUICK_LINKS.has(i.href) && can(role, i.permission) && !i.hideFor?.includes(role))
-        .map((i) => ({ href: i.href, title: i.title, icon: i.icon })),
+      items: g.items.filter((i) => i.href !== "/dashboard").map((i) => ({ href: i.href, title: i.title, icon: i.icon })),
     }))
     .filter((g) => g.items.length > 0)
 }
@@ -240,7 +229,7 @@ async function Dashboard({ searchParams }: Props) {
             <KpiCard
               label="Candidate enquiries"
               icon={UsersIcon}
-              href="/dashboard/candidates"
+              href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="Candidate enquiries">Candidate leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.candidateEnquiries.value)}
               delta={pctChange(k.candidateEnquiries.value, k.candidateEnquiries.previous)}
@@ -251,7 +240,7 @@ async function Dashboard({ searchParams }: Props) {
             <KpiCard
               label="Employer enquiries"
               icon={BriefcaseBusinessIcon}
-              href="/dashboard/employers"
+              href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="Employer enquiries">Employer leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.employerEnquiries.value)}
               delta={pctChange(k.employerEnquiries.value, k.employerEnquiries.previous)}
@@ -262,7 +251,7 @@ async function Dashboard({ searchParams }: Props) {
             <KpiCard
               label="HR service enquiries"
               icon={HandshakeIcon}
-              href="/dashboard/hr-services"
+              href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               meta={<Info label="HR service enquiries">Other HR service leads whose enquiry date falls in the period.</Info>}
               value={formatInt(k.hrEnquiries.value)}
               delta={pctChange(k.hrEnquiries.value, k.hrEnquiries.previous)}
@@ -429,7 +418,7 @@ async function Dashboard({ searchParams }: Props) {
                   followsOrganisation={!myPrefs}
                 />
               )}
-              <QuickActionsMenu groups={quickActions(ctx.user.role, enabled)} />
+              <QuickActionsMenu groups={quickActions(ctx.user.role, enabled, canOrg(orgMembership?.role, "org:view"))} />
             </div>
           }
         />

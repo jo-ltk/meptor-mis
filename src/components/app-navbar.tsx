@@ -66,10 +66,14 @@ import {
   actionsForRole,
   locationForPath,
   MODULE_LABEL,
+  PAGE_KEYWORDS,
+  pagesForRole,
+  paletteScore,
   searchHref,
   searchTargetsForRole,
   type BreadcrumbArea,
   type NavAction,
+  type NavGroup,
 } from "@/lib/nav"
 import { MODULE_IDS, type ModuleId, type PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
@@ -229,6 +233,8 @@ export function AppNavbar({
   profile = "full",
   enabledModules,
   disabledParts,
+  unavailable,
+  canViewOrganisation = false,
   brand,
 }: {
   user: NavbarUser
@@ -236,6 +242,10 @@ export function AppNavbar({
   profile?: ClientProfile
   enabledModules?: readonly ModuleId[]
   disabledParts?: readonly PartId[]
+  /** Menu entries this environment does not offer (unavailableNavHrefs, computed on the server). */
+  unavailable?: readonly string[]
+  /** Organisation-level "org:view" for the Organisation page (same flag as the sidebar). */
+  canViewOrganisation?: boolean
   /** The organisation's own logo and name (same as the sidebar); the Meptor mark when absent. */ brand?: ReactNode
 }) {
   // true once React has hydrated the bar (menus and the ⌘K shortcut work from then on); exposed as data-hydrated.
@@ -249,6 +259,8 @@ export function AppNavbar({
   // The page you are on is not "recent" – show the others.
   const others = recent.list.filter((r) => r.href !== pathname)
   const actions = actionsForRole(user.role, profile, enabledModules, disabledParts)
+  // Every page of the sidebar, same filters: phones have no sidebar on screen, so search is the other way to reach them.
+  const pages = pagesForRole(user.role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
   return (
     <header
       data-slot="app-navbar"
@@ -264,11 +276,7 @@ export function AppNavbar({
       >
         <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
-          {brand ? (
-            <div className="flex min-w-0 max-w-[26vw] shrink items-center overflow-hidden sm:max-w-[55vw] lg:hidden">{brand}</div>
-          ) : (
-            <Logo />
-          )}
+          {brand ? <div className="flex min-w-0 shrink items-center overflow-hidden sm:max-w-[55vw] lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex shrink-0 justify-end sm:min-w-0 sm:flex-1 sm:justify-center">
@@ -278,6 +286,7 @@ export function AppNavbar({
             enabledModules={enabledModules}
             disabledParts={disabledParts}
             actions={actions}
+            pages={pages}
             recent={others}
           />
         </div>
@@ -364,6 +373,7 @@ function SearchPalette({
   enabledModules,
   disabledParts,
   actions,
+  pages,
   recent,
 }: {
   role: Role
@@ -371,11 +381,17 @@ function SearchPalette({
   enabledModules?: readonly ModuleId[]
   disabledParts?: readonly PartId[]
   actions: NavAction[]
+  pages: NavGroup[]
   recent: RecentPage[]
 }) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
   const [query, setQuery] = useState("")
+  // Closing always starts the next search empty (a kept query re-filtered the list and hid the pages on reopen).
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    if (!next) setQuery("")
+  }
   const targets = searchTargetsForRole(role, profile, enabledModules, disabledParts)
   const q = query.trim()
   const firstTarget = targets[0]
@@ -394,23 +410,19 @@ function SearchPalette({
           : undefined
         : kind === "new"
           ? actions[Number(id)]?.href
-          : kind === "recent"
-            ? recent[Number(id)]?.href
-            : undefined
+          : kind === "page"
+            ? id
+            : kind === "recent"
+              ? recent[Number(id)]?.href
+              : undefined
     if (!href) return
     setOpen(false)
-    setQuery("")
     router.push(href)
   }
+  const pageMatch = !!q && pages.some((g) => g.items.some((i) => paletteScore(pageItem(i), q) >= 40))
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        // Keep the query on close (Escape): reopening shows it again instead of losing typed text.
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         shortcut="mod+k"
         aria-label="Search and quick actions"
@@ -422,25 +434,36 @@ function SearchPalette({
         )}
       >
         <SearchIcon aria-hidden className="size-4 shrink-0" />
-        <span className="hidden truncate sm:inline">Search leads, companies, enquiries…</span>
+        <span className="hidden truncate sm:inline">Search pages, leads, companies…</span>
         <kbd className="ml-auto hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground md:inline-block">
           <DialogShortcut />
         </kbd>
       </DialogTrigger>
-      <DialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <DialogBackdrop className="fixed inset-0 z-[60] bg-foreground/30 transition-opacity duration-150 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
       <DialogContent
         className={cn(
+          "data-ending-style:pointer-events-none",
           "fixed top-[10vh] left-1/2 z-[60] m-0 flex w-[min(40rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 text-popover-foreground shadow-pop",
           "transition-[opacity,scale] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <DialogTitle className="sr-only">Search and quick actions</DialogTitle>
-        <Command query={query} onQueryChange={setQuery} onAction={run} loop>
-          <div className="flex items-center gap-3 border-b border-border px-4">
+        <Command query={query} onQueryChange={setQuery} onAction={run} filter={paletteScore} loop>
+          <div
+            className="flex items-center gap-3 border-b border-border px-4"
+            // Escape closes the palette in one press. Command's own Escape only clears the text first (and stops the
+            // dialog from seeing it), so with text typed it took two presses and looked stuck.
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Escape" || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              event.stopPropagation()
+              setOpen(false)
+            }}
+          >
             <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <CommandInput
               aria-label="Search"
-              placeholder="Type a name, phone, email or company…"
+              placeholder="Type a page, name, phone, email or company…"
               className="h-13 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
             />
             <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground sm:inline-block">
@@ -448,14 +471,15 @@ function SearchPalette({
             </kbd>
           </div>
           <CommandList className="max-h-[min(60vh,28rem)] overflow-y-auto overscroll-contain p-2">
+            {pageMatch && <PageGroups pages={pages} />}
             {q && targets.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className={PALETTE_LABEL}>Search for “{q}” in</CommandGroupLabel>
                 {targets.map((t) => {
                   const Icon = iconFor(t.icon)
                   return (
-                    // The query itself is a keyword, so every place to search always stays in the list.
-                    <CommandItem key={t.id} value={`search:${t.id}`} label={t.title} keywords={[q]} className={PALETTE_ITEM}>
+                    // paletteScore keeps every "search:" row listed for any text (below matching pages and actions).
+                    <CommandItem key={t.id} value={`search:${t.id}`} label={t.title} className={PALETTE_ITEM}>
                       <CommandItemIcon className="text-primary">
                         <Icon />
                       </CommandItemIcon>
@@ -491,6 +515,7 @@ function SearchPalette({
                 })}
               </CommandGroup>
             )}
+            {!pageMatch && q && <PageGroups pages={pages} />}
             {recent.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className={PALETTE_LABEL}>Recently viewed</CommandGroupLabel>
@@ -512,6 +537,7 @@ function SearchPalette({
                 ))}
               </CommandGroup>
             )}
+            {!q && <PageGroups pages={pages} />}
           </CommandList>
           <CommandEmpty className="px-4 pt-2 pb-8 text-center text-sm text-muted-foreground">
             {targets.length ? "Nothing matches yet – keep typing to search records." : "No matching actions."}
@@ -524,10 +550,41 @@ function SearchPalette({
           <span className="inline-flex items-center gap-1">
             <CornerDownLeftIcon aria-hidden className="size-3" /> open
           </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="font-sans">Esc</kbd> close
+          </span>
           <span className="ml-auto hidden sm:inline">Searches open the matching list, already filtered.</span>
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function pageItem(i: NavGroup["items"][number]) {
+  return { value: `page:${i.href}`, label: i.title, keywords: PAGE_KEYWORDS[i.href] ?? [] }
+}
+
+/** "Go to": every page of the sidebar (already filtered by role, modules and environment), grouped as there. */
+function PageGroups({ pages }: { pages: NavGroup[] }) {
+  return (
+    <CommandGroup>
+      <CommandGroupLabel className={PALETTE_LABEL}>Go to</CommandGroupLabel>
+      {pages.flatMap((g) =>
+        g.items.map((i) => {
+          const Icon = iconFor(i.icon)
+          const item = pageItem(i)
+          return (
+            <CommandItem key={i.href} value={item.value} label={item.label} keywords={[...item.keywords, g.label]} className={PALETTE_ITEM}>
+              <CommandItemIcon className="text-muted-foreground">
+                <Icon />
+              </CommandItemIcon>
+              <span className="truncate">{i.title}</span>
+              <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{g.label}</span>
+            </CommandItem>
+          )
+        }),
+      )}
+    </CommandGroup>
   )
 }
 

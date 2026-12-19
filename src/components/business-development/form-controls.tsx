@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { usePendingStall } from "@/components/pending-submit"
 import { Spinner } from "@/components/ui/spinner"
 
 /**
@@ -26,7 +27,10 @@ export function SubmitButton({
   name?: string
   value?: string
 }) {
-  const { pending } = useFormStatus()
+  const { pending: formPending } = useFormStatus()
+  // Never stuck on "Saving...": after the save timeout the button is usable again (see usePendingStall).
+  const stalled = usePendingStall(formPending)
+  const pending = formPending && !stalled
   return (
     <button
       type="submit"

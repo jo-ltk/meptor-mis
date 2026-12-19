@@ -14,6 +14,7 @@ import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey, PLATFORMS, STAGE_CATEGORIES } f
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
 import { getSettings, setSetting } from "@/lib/settings"
+import { readCompany, saveCompanyProfile } from "@/lib/onboarding/service"
 
 async function admin(action: string, details: Record<string, unknown>) {
   const me = await requirePermission("settings:manage")
@@ -444,5 +445,41 @@ export async function saveInvoiceIssuer(input: z.input<typeof invoiceIssuerSchem
     })
     revalidatePath("/dashboard", "layout")
     return true
+  })
+}
+
+// ───────────────────────────── organisation profile
+/**
+ * Settings > General > Organisation: name, contact details, address, business type and time zone. Owner/admin only
+ * (org:settings:manage). Reuses the onboarding company storage (branding identity + `company` + `timeZone` settings rows), and
+ * keeps the organisation's own name (shown in the header and organisation switcher) in step with the company name.
+ */
+export async function saveOrganisationProfile(input: unknown) {
+  return runAction(async (tx) => {
+    const me = await requirePermission("settings:manage")
+    const { membership } = await requireOrganisationPermission("org:settings:manage")
+    const organisationId = membership.organisationId
+    const before = await readCompany(tx, organisationId)
+    const { company } = await saveCompanyProfile(tx, { organisationId, userId: me.id, input })
+    const renamed = await tx
+      .update(s.organisations)
+      .set({ name: company.companyName, updatedAt: new Date() })
+      .where(eq(s.organisations.id, organisationId))
+      .returning({ id: s.organisations.id })
+    if (!renamed.length) throw new PermissionError("The organisation name could not be saved. Please try again.")
+    await audit(
+      {
+        userId: me.id,
+        userEmail: me.email,
+        organisationId,
+        action: "settings.organisation_profile",
+        entity: "organisation",
+        entityId: organisationId,
+        details: { before, after: company },
+      },
+      tx,
+    )
+    revalidatePath("/dashboard", "layout")
+    return company
   })
 }

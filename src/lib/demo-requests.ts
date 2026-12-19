@@ -2,6 +2,7 @@ import "server-only"
 import { and, eq, lt, or, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { demoRequests } from "@/db/schema"
+import { CONTACT_MESSAGE_PREFIX, DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
 import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
 import { isEmail } from "@/lib/validation"
 
@@ -65,9 +66,11 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
 
   try {
     const settings = getMailSettings()
+    const kind = demoRequestKind(record.intent, record.message)
+    const message = kind === "contact" ? (record.message ?? "").slice(CONTACT_MESSAGE_PREFIX.length) : record.message
     const modules = record.modules as { recruitment?: boolean; hrServices?: boolean; businessDevelopment?: boolean }
     const lines = [
-      ["Request type", record.intent === "buy" ? "Licence request" : "Demo request"],
+      ["Request type", DEMO_REQUEST_KIND_LABEL[kind]],
       ["Name", record.name],
       ["Email", record.email],
       ["Phone", text(record.phone)],
@@ -79,7 +82,7 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
           .filter(Boolean)
           .join(", ") || "—",
       ],
-      ["Message", text(record.message)],
+      ["Message", text(message)],
       ["Submitted", record.createdAt.toISOString()],
       ["Request ID", record.id],
     ] as const
@@ -89,12 +92,12 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
           `<tr><th align="left" style="padding:10px 14px;color:#52615a;font-size:13px;font-weight:600;vertical-align:top">${escapeHtml(label)}</th><td style="padding:10px 14px;color:#10221a;font-size:14px;white-space:pre-wrap">${escapeHtml(String(value))}</td></tr>`,
       )
       .join("")
-    const html = `<div style="margin:0;background:#f3f5f2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#10221a"><div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #dce4de;border-radius:16px;overflow:hidden"><div style="background:#12241d;padding:24px 28px;color:#f1f0ea"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#ddee6b">Meptor MIS</div><h1 style="margin:8px 0 0;font-size:24px;line-height:1.2">New ${record.intent === "buy" ? "licence" : "demo"} request</h1></div><table role="presentation" style="width:100%;border-collapse:collapse">${htmlRows}</table></div></div>`
+    const html = `<div style="margin:0;background:#f3f5f2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#10221a"><div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #dce4de;border-radius:16px;overflow:hidden"><div style="background:#12241d;padding:24px 28px;color:#f1f0ea"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#ddee6b">Meptor MIS</div><h1 style="margin:8px 0 0;font-size:24px;line-height:1.2">New ${DEMO_REQUEST_KIND_LABEL[kind].toLowerCase()}</h1></div><table role="presentation" style="width:100%;border-collapse:collapse">${htmlRows}</table></div></div>`
     const plain = lines.map(([label, value]) => `${label}: ${String(value)}`).join("\n")
     const emailId = await sendEmail({
       ...settings,
       replyTo: record.email,
-      subject: record.intent === "buy" ? "New Meptor MIS licence request" : "New Meptor MIS demo request",
+      subject: `New Meptor MIS ${DEMO_REQUEST_KIND_LABEL[kind].toLowerCase()}`,
       html,
       text: plain,
       idempotencyKey: `demo-request/${record.id}`,

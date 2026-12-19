@@ -2,6 +2,7 @@ import "server-only"
 import { and, asc, count, desc, eq, sql } from "drizzle-orm"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { getSettings } from "@/lib/settings"
+import { resolveAuditNames } from "@/lib/audit-labels"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 
@@ -55,6 +56,9 @@ export async function loadAuditPageData(userId: string, cursor: string | null | 
       (r) => r.ck,
       (r) => String(r.a.id),
     )
-    return { settings, rows: page.rows.map((r) => r.a), nextCursor: page.nextCursor, prevCursor: page.prevCursor }
+    const rows = page.rows.map((r) => r.a)
+    // Readable record names for this page only (one query per record type shown).
+    const names = await resolveAuditNames(tx, rows)
+    return { settings, rows, names, nextCursor: page.nextCursor, prevCursor: page.prevCursor }
   })
 }

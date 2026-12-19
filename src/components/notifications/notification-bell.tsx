@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { BellIcon, CheckCheckIcon } from "lucide-react"
 import { toast } from "sonner"
+import { PERSISTENT_TOAST_PREFIX } from "@/components/ui/sonner"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { Mascot } from "@/components/fun/mascot"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
@@ -74,6 +75,8 @@ export function NotificationBell({ email }: { email: string }) {
           icon: <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative className="toast-mascot" />,
           action: { label: "Open", onClick: () => router.push(n.href) },
           duration: 7000,
+          // Session-wide news, not a reply to something on this page: route-scoped toast dismissal must not drop it.
+          id: `${PERSISTENT_TOAST_PREFIX}notification:${n.id}`,
         })
       }
     },
@@ -111,6 +114,7 @@ export function NotificationBell({ email }: { email: string }) {
 
   return (
     <Menu
+      modal={false}
       onOpenChange={(open) => {
         // Opening the bell reads everything; the dots stay on this time's new items until it closes.
         if (open) {

@@ -44,13 +44,13 @@ export function PeriodStepper({
   }
   const unit = kind === "month" ? "month" : "week"
   return (
-    <div className="flex items-center gap-1.5" role="group" aria-label={`Choose ${unit}`}>
+    <div className="flex max-w-full min-w-0 items-center gap-1.5" role="group" aria-label={`Choose ${unit}`}>
       <Button type="button" variant="outline" size="icon" aria-label={`Previous ${unit}`} onClick={() => go(prev)}>
         <ChevronLeftIcon />
       </Button>
       <input
         type={kind}
-        className={cn(INPUT, "w-[10.5rem] rounded-full px-4 tabular-nums")}
+        className={cn(INPUT, "w-[10.5rem] min-w-0 rounded-full px-4 tabular-nums max-md:flex-1")}
         value={value}
         onChange={(e) => e.target.value && go(e.target.value)}
         aria-label={kind === "month" ? "Month" : "Any date in the week"}
@@ -73,7 +73,7 @@ export function ExportButtons({ base, canExport }: { base: string; canExport: bo
       </Button>
     )
   return (
-    <Menu onAction={(value) => value === "print" && window.print()}>
+    <Menu modal={false} onAction={(value) => value === "print" && window.print()}>
       <MenuTrigger className={buttonVariants({ size: "lg" })}>
         <DownloadIcon aria-hidden />
         Export

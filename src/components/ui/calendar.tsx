@@ -21,9 +21,14 @@ function Calendar({
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
   const defaultClassNames = getDefaultClassNames()
+  // With a year dropdown, react-day-picker ends navigation at December of the CURRENT year unless told otherwise,
+  // which made future periods (next year's targets and plans) unreachable. Allow five years ahead by default.
+  const hasYearDropdown = captionLayout === "dropdown" || captionLayout === "dropdown-years"
+  const endMonth = props.endMonth ?? (hasYearDropdown ? new Date(new Date().getFullYear() + 5, 11, 1) : undefined)
 
   return (
     <DayPicker
+      endMonth={endMonth}
       showOutsideDays={showOutsideDays}
       className={cn(
         "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(9)] sm:[--cell-size:--spacing(8)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",

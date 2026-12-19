@@ -25,8 +25,10 @@ describe("TEST5 section B", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
     expect(sidebar).not.toContain("prefetch={false}")
     expect(sidebar).not.toContain("router.prefetch")
-    // Drawer closes when navigation lands (pathname effect), not inside the link onClick.
-    expect(sidebar).toContain("useEffect(() => {\n    if (isMobile) setOpenMobile(false)")
+    // Drawer closes when navigation lands (pathname effect), not inside the link onClick – and only on a path
+    // *change*: the list mounts with the drawer, so a mount-time close made the hamburger dead (TEST6).
+    expect(sidebar).toContain("if (shownPath.current === rawPathname) return")
+    expect(sidebar).toContain("if (isMobile) setOpenMobile(false)")
     // Tooltip trigger wraps the link only when collapsed on desktop, where the tooltip can show.
     const ui = read("src/components/ui/sidebar.tsx")
     expect(ui).toContain('const showTooltip = !!tooltip && state === "collapsed" && !isMobile')
@@ -36,7 +38,7 @@ describe("TEST5 section B", () => {
   it("speed: parallel gates, light loading shell, chart placeholders sized like ChartCard", () => {
     const session = read("src/lib/session.ts")
     expect(session).toContain("const [hasOrganisation, enrolmentRequired, moduleEnabled] = await Promise.all([")
-    expect(read("src/app/(app)/dashboard/layout.tsx")).toContain("await Promise.all([enabledModulesFor(user), disabledPartsFor(user)])")
+    expect(read("src/app/(app)/dashboard/layout.tsx")).toMatch(/await Promise\.all\(\[\s*enabledModulesFor\(user\),\s*disabledPartsFor\(user\)/)
     expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain(
       'Promise.all([requirePage("reports:view"), requireModulePage("recruitment")])',
     )
@@ -74,7 +76,8 @@ describe("TEST5 section B", () => {
   it("stale toast does not follow the user across pages", () => {
     const sonner = read("src/components/ui/sonner.tsx")
     expect(sonner).toContain("usePathname()")
-    expect(sonner).toContain("toast.dismiss()")
+    // TEST6: dismissal is per toast, so `persist:` toasts survive navigation (see tests/test6-shared-ui.test.ts).
+    expect(sonner).toContain("toast.dismiss(t.id)")
   })
 
   it("sidebar clock stays out of the nav's way and the role chip is not duplicated", () => {

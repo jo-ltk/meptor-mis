@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -66,9 +66,9 @@ import {
 import { SidebarGlassWidget } from "@/components/sidebar-glass-widget"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
-import { ACCOUNT_NAV, navFor, navPathFor } from "@/lib/nav"
+import { navPathFor, pagesForRole } from "@/lib/nav"
 import type { ModuleId, PartId } from "@/lib/modules/registry"
-import { can, ROLE_LABEL, type Role } from "@/lib/permissions"
+import { ROLE_LABEL, type Role } from "@/lib/permissions"
 
 /** Icon names used in `src/lib/nav.ts` (shared with the top navbar). */
 export const ICONS: Record<string, LucideIcon> = {
@@ -155,32 +155,31 @@ export function SidebarNav({
   disabledParts?: readonly PartId[]
   unavailable?: readonly string[]
 }) {
-  const NAV = navFor(profile, enabledModules, disabledParts, unavailable)
+  // Same filtered list as the navbar search and the dashboard "Go to" menu (pagesForRole in src/lib/nav.ts).
+  const groups = pagesForRole(role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
   const rawPathname = usePathname()
   const pathname = navPathFor(rawPathname, useSearchParams().get("type"))
   const { isMobile, setOpenMobile } = useSidebar()
   // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the
   // drawer) in the link's onClick could swallow that first click, so navigation needed a second tap.
+  // Only on a *change* of path: this list lives inside the drawer, which mounts it each time it opens, so an
+  // effect that also ran on mount closed the drawer the moment the hamburger opened it (the dead hamburger).
+  const shownPath = useRef(rawPathname)
   useEffect(() => {
+    if (shownPath.current === rawPathname) return
+    shownPath.current = rawPathname
     if (isMobile) setOpenMobile(false)
   }, [rawPathname, isMobile, setOpenMobile])
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
-  const activeHref = [...NAV, ACCOUNT_NAV]
+  const activeHref = groups
     .flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
   return (
     <>
-      {[...NAV, ACCOUNT_NAV].map((group) => {
-        // The Account group is for everyone; other entries follow the role (and organisation) permission.
-        const items =
-          group === ACCOUNT_NAV
-            ? group.items
-            : group.items.filter(
-                (i) => (i.organisationPermission ? canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role as Role),
-              )
-        if (!items.length) return null
+      {groups.map((group) => {
+        const items = group.items
         return (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>

@@ -24,6 +24,7 @@ import { INCOME_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { reportContext } from "@/lib/page-context"
 import { clientDashboard } from "@/lib/reporting/client"
+import { periodQuery } from "@/lib/period"
 import { HeroGreeting } from "@/components/fun/greeting"
 import { ClientEnquiryTrends, ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
 
@@ -121,7 +122,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             <KpiCard
               label="Candidate enquiries"
               icon={UsersIcon}
-              href="/dashboard/candidates"
+              href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               value={formatInt(k.cand)}
               delta={pctChange(k.cand, k.previous.cand)}
               comparison={vs(k.cand, k.previous.cand)}
@@ -129,7 +130,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             <KpiCard
               label="Employer enquiries"
               icon={BriefcaseBusinessIcon}
-              href="/dashboard/employers"
+              href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               value={formatInt(k.emp)}
               delta={pctChange(k.emp, k.previous.emp)}
               comparison={vs(k.emp, k.previous.emp)}
@@ -137,7 +138,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             <KpiCard
               label="HR service enquiries"
               icon={HandshakeIcon}
-              href="/dashboard/hr-services"
+              href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
               value={formatInt(k.hr)}
               delta={pctChange(k.hr, k.previous.hr)}
               comparison={vs(k.hr, k.previous.hr)}

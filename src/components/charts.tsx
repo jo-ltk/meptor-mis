@@ -6,8 +6,8 @@
  * Colours come only from --chart-1 … --chart-5 with FIXED meanings (see components/dashboard/chart-colors):
  * Google/Income 1 · Meta/comparison 2 · Target 3 (gold) · other/neutral 4 · emphasis 5.
  *
- * The card, legend and empty state render with the page; the plot itself (Recharts, ./chart-plots) loads when the
- * card nears the viewport and shows the chart skeleton at the plot's exact size until then.
+ * The card, legend and empty state render with the page; the plot itself (Recharts, ./chart-plots) is downloaded as soon as a
+ * chart mounts and drawn when the card nears the viewport, with the chart skeleton at the plot's exact size until then.
  */
 import * as React from "react"
 import { ChartCard } from "@/components/dashboard/chart-card"
@@ -30,16 +30,81 @@ export type ChartCardProps = {
   emptyMessage?: string
 }
 
-const loadChartPlots = () => import("@/components/chart-plots")
-const ChartPlot = React.lazy(loadChartPlots)
+type PlotsModule = typeof import("@/components/chart-plots")
+/** The Recharts chunk, once loaded (module scope: every chart after the first renders it synchronously). */
+let plotsModule: PlotsModule | null = null
+let plotsPromise: Promise<PlotsModule> | null = null
+function loadChartPlots(): Promise<PlotsModule> {
+  plotsPromise ??= import("@/components/chart-plots").then(
+    (m) => (plotsModule = m),
+    (error: unknown) => {
+      // A failed download is not cached: Retry (or the next chart) asks for the chunk again.
+      plotsPromise = null
+      throw error
+    },
+  )
+  return plotsPromise
+}
 /** Warm the Recharts chunk before the first chart tab click (hover/focus), so it does not wait on the download. */
 export function preloadChartPlots() {
-  void loadChartPlots()
+  loadChartPlots().catch(() => {})
 }
 
+/** After this long without the chart code, the placeholder says so and offers Retry instead of "Loading chart…" forever. */
+export const CHART_SLOW_MS = 8_000
+
+const RETRY_BUTTON =
+  "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-caption font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+
+/** Catches a plot that throws while drawing, so one broken chart never blanks the page. */
+class PlotBoundary extends React.Component<
+  { fallback: (retry: () => void) => React.ReactNode; children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback(() => this.setState({ failed: false })) : this.props.children
+  }
+}
+
+/**
+ * The plot of one chart card. The data is already on the page (server-rendered), so only the Recharts code is fetched: it
+ * starts downloading as soon as a chart mounts (not when it scrolls into view), the plot draws once the card is near the
+ * viewport and the code is there, and no Suspense boundary is involved, so nothing can keep it on "Loading chart…".
+ * A slow or failed download shows a message with Retry.
+ */
 function Plot({ className, style, ...plot }: PlotProps) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [near, setNear] = React.useState(false)
+  const [mod, setMod] = React.useState<PlotsModule | null>(() => plotsModule)
+  const [problem, setProblem] = React.useState<null | "slow" | "error">(null)
+  const [attempt, setAttempt] = React.useState(0)
+
+  React.useEffect(() => {
+    if (mod) return
+    let live = true
+    const slow = window.setTimeout(() => {
+      if (live) setProblem((p) => p ?? "slow")
+    }, CHART_SLOW_MS)
+    loadChartPlots().then(
+      (m) => {
+        if (!live) return
+        setProblem(null)
+        setMod(m)
+      },
+      () => {
+        if (live) setProblem("error")
+      },
+    )
+    return () => {
+      live = false
+      window.clearTimeout(slow)
+    }
+  }, [mod, attempt])
+
   React.useEffect(() => {
     const el = ref.current
     if (!el || near) return
@@ -59,23 +124,44 @@ function Plot({ className, style, ...plot }: PlotProps) {
     io.observe(el)
     return () => io.disconnect()
   }, [near])
-  // A labelled placeholder, never a blank box: staff (and screenshots) can see the chart is loading.
-  const skeleton = (
+
+  const retry = () => {
+    setProblem(null)
+    setAttempt((n) => n + 1)
+  }
+  // A labelled placeholder, never a blank box: staff (and screenshots) can see the chart is loading, or why it is not.
+  const placeholder = (state: null | "slow" | "error", onRetry: () => void = retry) => (
     <Skeleton
       ref={ref}
-      className={cn("flex w-full items-center justify-center rounded-lg", className)}
+      className={cn(
+        "flex w-full flex-col items-center justify-center gap-2 rounded-lg px-4 text-center",
+        state && "animate-none",
+        className,
+      )}
       style={style}
       role="status"
-      aria-label="Loading chart"
+      aria-label={state === "error" ? "Chart could not load" : state === "slow" ? "Chart is loading slowly" : "Loading chart"}
     >
-      <span className="text-caption text-muted-foreground">Loading chart…</span>
+      <span className="text-caption text-muted-foreground">
+        {state === "error"
+          ? "The chart could not load. Check your connection and try again."
+          : state === "slow"
+            ? "The chart is taking longer than usual to load."
+            : "Loading chart…"}
+      </span>
+      {state && (
+        <button type="button" className={RETRY_BUTTON} onClick={onRetry}>
+          Retry
+        </button>
+      )}
     </Skeleton>
   )
-  if (!near) return skeleton
+  if (!near || !mod) return placeholder(problem)
+  const ChartPlot = mod.default
   return (
-    <React.Suspense fallback={skeleton}>
+    <PlotBoundary fallback={(reset) => placeholder("error", reset)}>
       <ChartPlot {...(plot as PlotProps)} className={className} style={style} />
-    </React.Suspense>
+    </PlotBoundary>
   )
 }
 

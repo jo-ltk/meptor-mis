@@ -168,7 +168,8 @@ function Sidebar({
   if (isMobile) {
     return (
       <Drawer open={openMobile} onOpenChange={setOpenMobile} side={side === "right" ? "right" : "left"} preventEdgeSwipe>
-        <DrawerBackdrop className="fixed inset-0 z-50 bg-foreground/40 supports-backdrop-filter:backdrop-blur-xs" />
+        {/* While the drawer slides out its backdrop must not catch taps (the first tap after closing was swallowed). */}
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-foreground/40 supports-backdrop-filter:backdrop-blur-xs data-ending-style:pointer-events-none" />
         <DrawerContent
           ref={setDrawerEl}
           dir={dir}

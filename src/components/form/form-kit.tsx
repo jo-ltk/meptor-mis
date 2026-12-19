@@ -53,7 +53,9 @@ import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText,
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
+import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -256,14 +258,15 @@ export function ValidatedForm({
       let result
       try {
         if (beforeSubmit && !(await beforeSubmit(data))) return
-        result = await action(data)
+        // Never stuck on "Saving...": an action that does not answer in time ends the pending state with a message.
+        result = await withSaveTimeout(action(data))
       } catch (e) {
         // Next.js redirect/notFound control flow must pass through.
         const digest = (e as { digest?: string } | null)?.digest
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
         // A failure must not lose everything staff typed, and must not blame the connection for a server
         // refusal (see saveFailureMessage).
-        setFormError(saveFailureMessage(e))
+        setFormError(e instanceof SaveTimeoutError ? e.message : saveFailureMessage(e))
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
@@ -617,12 +620,16 @@ export function SelectField({
   const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
   // An optional select must be able to go back to empty once something is chosen.
   const list = !required && f.value && !known.some((o) => o.value === NONE) ? [{ value: NONE, label: emptyLabel }, ...known] : known
+  // Desktop: non-modal, so pressing the next field while the list is open closes it AND focuses that field (the
+  // default swallowed that first click). Phones keep the default: the list is a modal bottom sheet there.
+  const isMobile = useIsMobile()
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <Select
         name={name}
         required={required}
         presentation="auto"
+        modal={isMobile ? undefined : false}
         placeholder={placeholder}
         items={list}
         value={f.value || null}
@@ -645,7 +652,9 @@ export function SelectField({
           collisionPadding={12}
           className={cn(
             POPUP,
-            "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) max-w-[calc(100vw-1rem)] overflow-y-auto p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] data-[presentation=sheet]:max-h-[min(70dvh,var(--available-height))]",
+            "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) max-w-[calc(100vw-1rem)] overflow-y-auto p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]",
+            // Phone bottom sheet: as tall as its options (up to 70% of the screen), full width, no anchor-sized gap.
+            "data-[presentation=sheet]:h-auto data-[presentation=sheet]:max-h-[70dvh] data-[presentation=sheet]:w-full data-[presentation=sheet]:max-w-none data-[presentation=sheet]:min-w-0 data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:rounded-t-2xl data-[presentation=sheet]:p-2",
           )}
         >
           {options.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing to choose yet.</p>}

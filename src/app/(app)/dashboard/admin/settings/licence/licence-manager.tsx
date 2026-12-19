@@ -62,7 +62,8 @@ export function LicenceManager({
 }: {
   licence: LicenceView | null
   organisation: { id: string; name: string }
-  members: number
+  /** Active (can sign in) members, deactivated members and pending invitations; previews excluded, each person once. */
+  members: { active: number; deactivated: number; invited: number }
   enforced: boolean
   supportEmail: string | null
   events: EventView[]
@@ -71,6 +72,17 @@ export function LicenceManager({
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const canEnter = !licence || ["pending", "expired", "deactivated", "active"].includes(licence.status)
+  const seatsUsed = members.active + members.invited
+  const seatDetail = [
+    `${members.active} active ${members.active === 1 ? "member" : "members"}`,
+    members.invited ? `${members.invited} pending ${members.invited === 1 ? "invitation" : "invitations"}` : null,
+    members.deactivated ? `${members.deactivated} deactivated (no seat)` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  // No licence on an installation that does not enforce licences: the organisation runs normally with everything included, so say so
+  // instead of a bare "Not licensed".
+  const unrestricted = !licence && !enforced
 
   function activate() {
     setError(null)
@@ -99,7 +111,7 @@ export function LicenceManager({
 
   return (
     <div className="max-w-4xl space-y-4">
-      {!enforced && (
+      {!enforced && licence && (
         <p className="rounded-lg border border-dashed px-3 py-2 text-body-sm text-muted-foreground">
           Licence limits are not being enforced on this installation, so every feature stays available. The details below still describe
           your licence.
@@ -109,15 +121,31 @@ export function LicenceManager({
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{licence ? `${cap(licence.edition)} edition` : "No licence yet"}</CardTitle>
-            <Badge variant="outline" className={licence ? STATUS_TONE[licence.status] : ""} data-testid="licence-status">
-              {licence ? LICENCE_STATUS_LABEL[licence.status] : "Not licensed"}
+            <CardTitle>{licence ? `${cap(licence.edition)} edition` : unrestricted ? "Full access (no licence required)" : "No licence yet"}</CardTitle>
+            <Badge
+              variant="outline"
+              className={licence ? STATUS_TONE[licence.status] : unrestricted ? STATUS_TONE.active : ""}
+              data-testid="licence-status"
+            >
+              {licence ? LICENCE_STATUS_LABEL[licence.status] : unrestricted ? "Unrestricted" : "Not licensed"}
             </Badge>
           </div>
           <CardDescription>
-            {licence ? STATUS_HELP[licence.status] : "Enter the licence key issued for this organisation to activate it."}
+            {licence
+              ? STATUS_HELP[licence.status]
+              : unrestricted
+                ? "This installation does not require a licence key, so your organisation has every feature and no user limit. If you have been issued a licence key you can still enter it below."
+                : "Enter the licence key issued for this organisation to activate it."}
           </CardDescription>
         </CardHeader>
+        {!licence && (
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              <Item label="Users" value={unrestricted ? `${seatsUsed} in use · no limit` : `${seatsUsed} in use`} />
+              <Item label="Seat details" value={seatDetail} />
+            </dl>
+          </CardContent>
+        )}
         {licence && (
           <CardContent className="space-y-4">
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -127,8 +155,13 @@ export function LicenceManager({
               <Item label="Valid until" value={fmt(licence.expiresAt) ?? "No expiry (one-time licence)"} />
               <Item
                 label="Users"
-                value={licence.maxUsers === null ? `${members} in use · unlimited` : `${members} of ${licence.maxUsers} in use`}
+                value={
+                  licence.maxUsers === null
+                    ? `${seatsUsed} in use · unlimited`
+                    : `${seatsUsed} of ${licence.maxUsers} seats in use${seatsUsed >= licence.maxUsers ? " (limit reached)" : ""}`
+                }
               />
+              <Item label="Seat details" value={seatDetail} />
               <Item label="Issued by" value={licence.source === "platform" ? "Meptor administrator" : "Signed licence key"} />
             </dl>
             {licence.revokedReason && <p className="text-body-sm text-muted-foreground">Reason given: {licence.revokedReason}</p>}

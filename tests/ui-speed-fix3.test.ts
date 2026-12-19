@@ -42,7 +42,9 @@ describe("UI misc + speed fix round 3", () => {
     expect(input).toContain("delay = 300")
     expect(input).toContain("value={value}")
     expect(input).toContain("setPushed(query)")
-    expect(read("src/app/(app)/dashboard/lead-module.tsx")).toContain("<LiveSearchInput")
+    // The lead list wraps it so rows on screen narrow at once while the server search runs.
+    expect(read("src/app/(app)/dashboard/lead-module.tsx")).toContain("<LeadSearchBox")
+    expect(read("src/app/(app)/dashboard/lead-search.tsx")).toContain("<LiveSearchInput")
     // Palette prefetches the first target once the query settles.
     expect(read("src/components/app-navbar.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
     // Sidebar links use default Link prefetch (loading shell): hover router.prefetch raced the click.

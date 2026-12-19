@@ -6,12 +6,14 @@
  * record to another tenant's lead. Writes are audited in the same transaction.
  */
 import "server-only"
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { z } from "zod"
 import type { DbOrTx } from "@/db"
 import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
+import { today } from "@/lib/dates"
 import {
   skillsTextFromExtra,
   submissionInputSchema,
@@ -48,15 +50,160 @@ const vacancyRow = {
   openedDate: s.vacancies.openedDate,
   closedDate: s.vacancies.closedDate,
   updatedAt: s.vacancies.updatedAt,
+  employerArchived: sql<boolean>`${s.leads.archivedAt} IS NOT NULL`,
+}
+
+/**
+ * A vacancy of an archived employer is never "open", whatever its stored status: archiving an employer closes its open
+ * vacancies (closeVacanciesOfEmployer), and vacancies left open by an archive made before that cascade existed are shown
+ * as closed too, so they cannot be suggested, counted or shared against.
+ */
+function effectiveStatus<T extends { status: string; employerArchived: boolean }>(v: T): T {
+  return v.employerArchived && v.status === "open" ? { ...v, status: "closed" } : v
 }
 
 export async function listVacancies(db: DbOrTx, organisationId: string) {
-  return db
+  const rows = await db
     .select(vacancyRow)
     .from(s.vacancies)
     .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
     .where(eq(s.vacancies.organisationId, organisationId))
     .orderBy(desc(s.vacancies.openedDate), asc(s.vacancies.title))
+  return rows.map(effectiveStatus)
+}
+
+const vacancyStatusSchema = z.object({
+  id: z.uuid("This vacancy could not be found."),
+  status: z.enum(["open", "closed"]),
+})
+
+/** Close (or reopen) one vacancy without opening the full editor. Closing stamps today (never before the opened date). */
+export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
+  const p = vacancyStatusSchema.parse(input)
+  const [before] = await db
+    .select({
+      id: s.vacancies.id,
+      title: s.vacancies.title,
+      status: s.vacancies.status,
+      openedDate: s.vacancies.openedDate,
+      employerLeadId: s.vacancies.employerLeadId,
+    })
+    .from(s.vacancies)
+    .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
+    .for("update")
+  if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+  // Reopening needs a live employer (an archived employer's vacancies stay closed until it is restored).
+  if (p.status === "open") await requireLead(db, organisationId, before.employerLeadId, "employer")
+  if (before.status === p.status) return { id: before.id }
+  const day = today()
+  const [row] = await db
+    .update(s.vacancies)
+    .set({
+      status: p.status,
+      closedDate: p.status === "closed" ? (day < before.openedDate ? before.openedDate : day) : null,
+      updatedBy: actor.id,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(s.vacancies.id, p.id), eq(s.vacancies.organisationId, organisationId)))
+    .returning({ id: s.vacancies.id })
+  if (!row) throw new BusinessRuleError("The record could not be saved.")
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: p.status === "closed" ? "vacancy.close" : "vacancy.reopen",
+      entity: "vacancy",
+      entityId: row.id,
+      details: { title: before.title, from: before.status, to: p.status, employerLeadId: before.employerLeadId },
+    },
+    db,
+  )
+  return row
+}
+
+/**
+ * Employer archive cascade: closes every open vacancy of the employer in the caller's transaction (one audit row per
+ * vacancy) and returns the closed ids, which the archive audit keeps so a restore can reopen exactly those vacancies.
+ * Without the vacancies tables (migration 0052 not applied / not granted) there is nothing to close.
+ */
+export async function closeVacanciesOfEmployer(
+  db: DbOrTx,
+  organisationId: string,
+  actor: Actor,
+  employerLeadId: string,
+  reason: string,
+): Promise<string[]> {
+  if ((await vacanciesSchemaStatus(db)) !== "ready") return []
+  const day = today()
+  const rows = await db
+    .update(s.vacancies)
+    .set({
+      status: "closed",
+      closedDate: sql`greatest(${day}::date, ${s.vacancies.openedDate})`,
+      updatedBy: actor.id,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(s.vacancies.organisationId, organisationId),
+        eq(s.vacancies.employerLeadId, employerLeadId),
+        eq(s.vacancies.status, "open"),
+      ),
+    )
+    .returning({ id: s.vacancies.id, title: s.vacancies.title })
+  for (const v of rows)
+    await audit(
+      {
+        organisationId,
+        userId: actor.id,
+        userEmail: actor.email,
+        action: "vacancy.close",
+        entity: "vacancy",
+        entityId: v.id,
+        details: { title: v.title, from: "open", to: "closed", employerLeadId, cause: "employer_archived", reason },
+      },
+      db,
+    )
+  return rows.map((v) => v.id)
+}
+
+/** Restore cascade: reopens the vacancies the employer's archive closed (ids from its archive audit) that are still closed. */
+export async function reopenVacanciesOfEmployer(
+  db: DbOrTx,
+  organisationId: string,
+  actor: Actor,
+  employerLeadId: string,
+  vacancyIds: readonly string[],
+): Promise<string[]> {
+  const ids = vacancyIds.filter((x) => z.uuid().safeParse(x).success)
+  if (!ids.length || (await vacanciesSchemaStatus(db)) !== "ready") return []
+  const rows = await db
+    .update(s.vacancies)
+    .set({ status: "open", closedDate: null, updatedBy: actor.id, updatedAt: new Date() })
+    .where(
+      and(
+        eq(s.vacancies.organisationId, organisationId),
+        eq(s.vacancies.employerLeadId, employerLeadId),
+        eq(s.vacancies.status, "closed"),
+        inArray(s.vacancies.id, ids),
+      ),
+    )
+    .returning({ id: s.vacancies.id, title: s.vacancies.title })
+  for (const v of rows)
+    await audit(
+      {
+        organisationId,
+        userId: actor.id,
+        userEmail: actor.email,
+        action: "vacancy.reopen",
+        entity: "vacancy",
+        entityId: v.id,
+        details: { title: v.title, from: "closed", to: "open", employerLeadId, cause: "employer_restored" },
+      },
+      db,
+    )
+  return rows.map((v) => v.id)
 }
 
 export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
@@ -360,7 +507,7 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
     : []
   const candidateName = new Map(candidates.map((c) => [c.id, c.name]))
   return {
-    vacancies: vacancies.map((v) => ({ ...v, updatedAt: v.updatedAt.toISOString() })),
+    vacancies: vacancies.map((v) => ({ ...effectiveStatus(v), updatedAt: v.updatedAt.toISOString() })),
     submissions: submissions.map((x) => ({
       ...x,
       candidateName: candidateName.get(x.candidateLeadId) ?? "Candidate",

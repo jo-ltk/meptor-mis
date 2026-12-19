@@ -6,7 +6,7 @@ export const siteConfig = {
   name: "Meptor MIS",
   title: "Meptor MIS · One Platform. Complete Business Control.",
   description:
-    "Self-hosted business management for recruitment, HR services and business development. Your own installation, database and hosting, on a ₹59,000 one-time licence.",
+    "Business management for recruitment, HR services and business development, hosted for your company: your own private workspace and database, on a ₹59,000 one-time licence.",
 
   routes: {
     home: "/",

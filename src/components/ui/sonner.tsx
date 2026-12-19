@@ -3,21 +3,67 @@
 import { useEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
-import { toast, Toaster as Sonner, type ToasterProps } from "sonner"
+import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+
+/** Toast ids with this prefix survive navigation (messages about the whole session, not one page). */
+export const PERSISTENT_TOAST_PREFIX = "persist:"
+
+export const isPersistentToast = (id: string | number | undefined) => typeof id === "string" && id.startsWith(PERSISTENT_TOAST_PREFIX)
+
+/**
+ * Toasts belong to the page that raised them. The toaster lives in the root layout, so without this a stale
+ * "Record archived" (or an error) followed the user across pages until it timed out, covering the next page's
+ * controls. Two cases:
+ * - toasts showing when the pathname changes are dismissed;
+ * - a toast that arrives after a navigation but before the user has pressed, typed or submitted anything on the new
+ *   page is a late answer to something done on the previous page (a slow save that finished after the user moved
+ *   on), so it is dropped too.
+ * Same-page refreshes keep their toast; ids starting with `persist:` are never dismissed here.
+ */
+function useRouteScopedToasts() {
+  const pathname = usePathname()
+  const { toasts } = useSonner()
+  const currentPath = useRef(pathname)
+  const interactionPath = useRef(pathname)
+  const seen = useRef(new Set<string | number>())
+
+  useEffect(() => {
+    const mark = () => {
+      interactionPath.current = window.location.pathname
+    }
+    const options = { capture: true, passive: true }
+    window.addEventListener("pointerdown", mark, options)
+    window.addEventListener("keydown", mark, options)
+    window.addEventListener("submit", mark, options)
+    return () => {
+      window.removeEventListener("pointerdown", mark, options)
+      window.removeEventListener("keydown", mark, options)
+      window.removeEventListener("submit", mark, options)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (currentPath.current === pathname) return
+    currentPath.current = pathname
+    for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+  }, [pathname])
+
+  useEffect(() => {
+    for (const t of toasts) {
+      if (seen.current.has(t.id)) continue
+      seen.current.add(t.id)
+      if (!isPersistentToast(t.id) && interactionPath.current !== currentPath.current) toast.dismiss(t.id)
+    }
+    // Forget ids that are gone, so a reused id (for example "vacancy-validation") is judged afresh next time.
+    const live = new Set(toasts.map((t) => t.id))
+    for (const id of seen.current) if (!live.has(id)) seen.current.delete(id)
+  }, [toasts])
+}
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
-  // Toasts belong to the page that raised them: the toaster lives in the root layout, so without
-  // this a stale "Record archived" (or an error) followed the user across pages until it timed
-  // out, covering the next page's controls. Same-page refreshes keep their toast.
-  const pathname = usePathname()
-  const firstPath = useRef(pathname)
-  useEffect(() => {
-    if (firstPath.current === pathname) return
-    firstPath.current = pathname
-    toast.dismiss()
-  }, [pathname])
+  useRouteScopedToasts()
 
   return (
     <Sonner

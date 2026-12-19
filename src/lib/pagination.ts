@@ -172,7 +172,7 @@ export function pageInMemory<T>(
   getKey: (r: T) => string,
   getId: (r: T) => string,
   sortDesc = true,
-): KeysetPage<T> & { total: number } {
+): KeysetPage<T> & { total: number; offset: number } {
   const cmp = (a: { k: string; id: string }, b: { k: string; id: string }) => {
     const c = a.k < b.k ? -1 : a.k > b.k ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
     return sortDesc ? -c : c
@@ -196,5 +196,8 @@ export function pageInMemory<T>(
       getKey,
       getId,
     )
-  return { ...page, total: sorted.length }
+  // Position of the page's first row in the full ordered list, so the pager can say "Showing 51–100 of 163".
+  const head = page.rows[0]
+  const offset = head ? Math.max(0, sorted.findIndex((r) => getId(r) === getId(head) && getKey(r) === getKey(head))) : 0
+  return { ...page, total: sorted.length, offset }
 }

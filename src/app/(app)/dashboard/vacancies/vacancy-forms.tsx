@@ -6,21 +6,65 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
-import { saveVacancyAction } from "../recruitment-actions"
+import { saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
 import type { VacancyFormValues } from "./vacancy-form-values"
+
+/**
+ * Quick close / reopen for one vacancy (no editor needed). The action revalidates the page, so the card, the open count and
+ * the employer's record update with its response.
+ */
+export function VacancyStatusButton({
+  id,
+  status,
+  title,
+  onDone,
+}: {
+  id: string
+  status: string
+  title: string
+  onDone?: () => void
+}) {
+  const [pending, run] = useTransition()
+  const next = status === "open" ? "closed" : "open"
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      aria-label={`${next === "closed" ? "Close" : "Reopen"} vacancy ${title}`}
+      onClick={() =>
+        run(async () => {
+          const r = await setVacancyStatusAction({ id, status: next })
+          if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
+          toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
+          onDone?.()
+        })
+      }
+    >
+      {pending ? "Saving…" : next === "closed" ? "Close vacancy" : "Reopen vacancy"}
+    </Button>
+  )
+}
 
 export function VacancyForm({
   employers,
   initial,
   submitLabel,
+  currentEmployerName,
 }: {
   employers: { id: string; name: string; contactPerson?: string | null; location?: string | null }[]
   initial: VacancyFormValues
   submitLabel: string
+  /** Edit form: the vacancy's own employer name, shown even when that employer is no longer in the active list. */
+  currentEmployerName?: string
 }) {
   const [v, setV] = useState(initial)
+  // An edited vacancy whose employer is not among the active employers (e.g. archived) still shows its employer instead
+  // of a blank "Choose employer".
+  const missingEmployer = !!v.employerLeadId && !employers.some((x) => x.id === v.employerLeadId)
   const [pending, run] = useTransition()
   const set = (patch: Partial<VacancyFormValues>) => setV((x) => ({ ...x, ...patch }))
   return (
@@ -48,6 +92,7 @@ export function VacancyForm({
           required
         >
           <option value="">Choose employer</option>
+          {missingEmployer && <option value={v.employerLeadId}>{currentEmployerName ?? "Current employer"} (archived)</option>}
           {employers.map((x) => (
             <option key={x.id} value={x.id}>
               {x.name}

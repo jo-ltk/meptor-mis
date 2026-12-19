@@ -32,12 +32,16 @@ export async function reportContext(
     key,
     () =>
       withActiveOrganisationContextForRender(user.id, user.activeOrganisationId, async (tx) => {
-        const [settings, dataMode] = await Promise.all([getSettings(tx), getDataMode(tx)])
+        // Independent lookups in one round trip (the membership used to wait for settings first).
+        const [settings, dataMode, membership] = await Promise.all([
+          getSettings(tx),
+          getDataMode(tx),
+          resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
+        ])
         const today = todayFn(settings.timeZone)
         const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
         const db = getDb()
         // The history is reused across requests only while its data fingerprint is unchanged (see loadEngine's cacheScope).
-        const membership = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
         const cacheScope = membership ? engineCacheScope(user.id, membership.organisationId, membership.role, user.role) : undefined
         const [engine, imports] = await Promise.all([
           loadEngine(db, { today, settings, dataMode, platform: opts.platform, leadTypes: opts.leadTypes, money: opts.money, cacheScope }),

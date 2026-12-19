@@ -24,6 +24,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, 
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
+import { ICONS as NAV_ICONS } from "@/components/app-sidebar"
 import { cn } from "@/lib/utils"
 
 const POPUP_MOTION =
@@ -69,7 +70,7 @@ export function CurrencySelect({
 }) {
   if (options.length < 2) return null
   return (
-    <Select value={value} onValueChange={(v) => v && onChange(v)}>
+    <Select modal={false} value={value} onValueChange={(v) => v && onChange(v)}>
       <SelectTrigger
         aria-label={label}
         className={cn(
@@ -122,7 +123,8 @@ export type QuickActionGroup = { label: string; items: QuickAction[] }
 export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
   if (!groups.length) return null
   return (
-    <Menu>
+    // Non-modal: an outside press closes the menu AND reaches what it was aimed at (no swallowed first click).
+    <Menu modal={false}>
       <MenuTrigger
         className={cn(
           "inline-flex h-9 items-center gap-1.5 rounded-full bg-hero-foreground px-4 text-label text-hero transition-opacity hover:opacity-90 data-open:opacity-90",
@@ -135,8 +137,9 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
       <MenuContent
         align="end"
         sideOffset={6}
+        collisionPadding={12}
         className={cn(
-          "z-50 m-0 max-h-(--available-height) w-64 overflow-y-auto rounded-xl border border-hero-line bg-hero p-1.5 text-hero-foreground shadow-pop",
+          "z-50 m-0 max-h-(--available-height) w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-hero-line bg-hero p-1.5 text-hero-foreground shadow-pop",
           POPUP_MOTION,
         )}
       >
@@ -145,7 +148,7 @@ export function QuickActionsMenu({ groups }: { groups: QuickActionGroup[] }) {
             {gi > 0 && <MenuSeparator className="mx-1 my-1.5 h-px bg-hero-line" />}
             <MenuGroupLabel className="px-2.5 pt-1.5 pb-1 text-overline text-hero-muted uppercase">{g.label}</MenuGroupLabel>
             {g.items.map((item) => {
-              const Icon = ICONS[item.icon]
+              const Icon = ICONS[item.icon] ?? NAV_ICONS[item.icon]
               return (
                 <MenuItem
                   key={item.href}

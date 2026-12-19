@@ -237,7 +237,15 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
       })
       intro
         .fromTo(curtain, { scaleY: 1 }, { scaleY: 0, duration: 1.4, ease: "power4.inOut" }, 0.15)
-        .from(chars, { rotationX: -88, yPercent: 35, z: -240, scale: 0.001, transformOrigin: "50% 100%", duration: 1.2, stagger: 0.035 }, 0)
+        /* Phones/tablets: the headline rises as whole words. The per-letter 3D entrance, the scroll scatter and the sway
+           below read as scattered letters on small screens, so only desktop gets them. */
+        .from(
+          desk ? chars : (tilt ?? h3d),
+          desk
+            ? { rotationX: -88, yPercent: 35, z: -240, scale: 0.001, transformOrigin: "50% 100%", duration: 1.2, stagger: 0.035 }
+            : { y: 18, opacity: 0, duration: 0.9, clearProps: "opacity,transform" },
+          0,
+        )
         .from(hsub, { yPercent: 115, duration: 0.95 }, 0.35)
         .from(ins, { y: 22, opacity: 0, duration: 0.8, stagger: 0.045 }, 0.4)
         .add(() => {
@@ -259,10 +267,10 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           .to(cw, { rotationY: "+=360", duration: 0.95, ease: "power3.inOut" }, 0)
           .fromTo(ch, { scale: 1 }, { scale: 1.16, duration: 0.3, ease: "power2.out", yoyo: true, repeat: 1 }, 0.1)
       }
-      on(h3d, "click", (e) => spin((e.target as El).closest<El>(".cw")))
+      if (desk) on(h3d, "click", (e) => spin((e.target as El).closest<El>(".cw")))
 
-      /* Touch screens have no pointer to tilt with, so the word sways on its own to show its depth */
-      if (!fine && tilt)
+      /* Large touch screens have no pointer to tilt with, so the word sways on its own to show its depth */
+      if (desk && !fine && tilt)
         gsap.fromTo(
           tilt,
           { rotationY: -10, rotationX: 5 },
@@ -294,21 +302,23 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           },
         },
       })
-      tl.to(
-        cws,
-        {
-          z: (i: number) => 480 + ((i * 47) % 260),
-          x: (i: number) => cxs[i] * VW() * 1.2,
-          y: (i: number) => (((i * 53) % 9) - 4) * 28,
-          rotationY: (i: number) => cxs[i] * -60,
-          rotationX: (i: number) => (((i * 29) % 7) - 3) * 9,
-          duration: 0.36,
-          ease: "power2.in",
-          stagger: { each: 0.008, from: "center" },
-        },
-        0,
-      )
-        .set(h3d, { visibility: "hidden" }, 0.42)
+      if (!desk) tl.to(h3d, { y: -60, opacity: 0, duration: 0.3, ease: "power1.in" }, 0)
+      else
+        tl.to(
+          cws,
+          {
+            z: (i: number) => 480 + ((i * 47) % 260),
+            x: (i: number) => cxs[i] * VW() * 1.2,
+            y: (i: number) => (((i * 53) % 9) - 4) * 28,
+            rotationY: (i: number) => cxs[i] * -60,
+            rotationX: (i: number) => (((i * 29) % 7) - 3) * 9,
+            duration: 0.36,
+            ease: "power2.in",
+            stagger: { each: 0.008, from: "center" },
+          },
+          0,
+        )
+      tl.set(h3d, { visibility: "hidden" }, 0.42)
         .to(qa(".hero-label, .h-sub", heroStage), { y: -70, opacity: 0, duration: 0.16, ease: "power1.in" }, 0)
         .fromTo(
           pic,

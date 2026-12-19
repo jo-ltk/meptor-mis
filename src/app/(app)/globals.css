@@ -330,6 +330,8 @@
     @apply font-sans;
     /* Anchor/focus scrolling stops above the floating assistant button instead of under it. */
     scroll-padding-bottom: 6rem;
+    /* scroll-padding-top (below the sticky navbar) is set with --app-header-h further down. Next's route-change
+       scroll reads it too, so a page top (trial/demo banner) hidden behind the bar counts as off-screen and is scrolled to. */
   }
 }
 
@@ -935,5 +937,65 @@ html [data-sonner-toaster] {
 @media (prefers-reduced-motion: reduce) {
   .bell-ring svg {
     animation: none;
+  }
+}
+
+/* ── TEST6 shared layout fixes (mobile overflow, sticky offsets) ─────────────────────────────────────────────
+   --app-header-h: height of the sticky top navbar (h-14). Sticky page parts sit below it instead of under it. */
+:root {
+  --app-header-h: 3.5rem;
+}
+html {
+  /* Anchor jumps and focus() scrolling stop below the sticky navbar, not under it. */
+  scroll-padding-top: calc(var(--app-header-h) + 0.75rem);
+}
+@layer base {
+  /* Grid items default to min-width:auto, so one wide table or long word inside a 1fr column pushed the whole page
+     wider than the phone (and body overflow-x:clip then cut it off). Base layer: any min-w-* utility still wins. */
+  [data-slot="sidebar-inset"] .grid > * {
+    min-width: 0;
+  }
+  /* Native date/month/week/time boxes have a large intrinsic width on phones and spilled out of their column. */
+  input:is([type="date"], [type="month"], [type="week"], [type="time"], [type="datetime-local"]) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  input::-webkit-date-and-time-value {
+    text-align: start;
+  }
+}
+/* iOS Safari gives date inputs a fixed minimum logical width that ignores width:100%. */
+@supports (-webkit-touch-callout: none) {
+  input:is([type="date"], [type="month"], [type="week"], [type="time"], [type="datetime-local"]) {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+/* Sticky side panels (form summaries: lg:sticky lg:top-4) slid under the sticky navbar. */
+@media (min-width: 64rem) {
+  [data-slot="sidebar-inset"] .lg\:sticky.lg\:top-4 {
+    top: calc(var(--app-header-h) + 1rem);
+  }
+}
+/* A table inside its own vertical scroll box (import previews): let that box scroll both ways, so the sticky
+   header sticks to it instead of to the inner horizontal-only container. */
+.overflow-auto > [data-slot="table-container"] {
+  overflow: visible;
+}
+@media (max-width: 767px) {
+  /* Tab strips scroll sideways on phones instead of wrapping into a tall block or running off the screen. */
+  [data-slot="sidebar-inset"] [role="tablist"]:not([aria-orientation="vertical"]) {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  [data-slot="sidebar-inset"] [role="tablist"]:not([aria-orientation="vertical"])::-webkit-scrollbar {
+    display: none;
+  }
+  [data-slot="sidebar-inset"] [role="tablist"]:not([aria-orientation="vertical"]) > [role="tab"] {
+    flex-shrink: 0;
   }
 }

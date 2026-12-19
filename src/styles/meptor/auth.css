@@ -1660,3 +1660,33 @@ html.dark .done-confirmed .form-sub {
     transition: none;
   }
 }
+
+/* Phones: Get Started / Request a Demo open with the form above the fold. The side panel shrinks to the wordmark bar
+   (plus a short photo strip on the sign-up screen) and the form intro tightens. */
+@media (max-width: 599.98px) {
+  .app-shell[data-mroot="demo"] .side:not(:has(.side-photo)) h2 {
+    display: none;
+  }
+  .app-shell[data-mroot="demo"] .side:not(:has(.side-photo)) {
+    gap: 0;
+    padding-bottom: 14px;
+  }
+  .app-shell[data-mroot="demo"] .side:has(.side-photo) {
+    min-height: 132px;
+  }
+  .app-shell[data-mroot="demo"] .side-title {
+    font-size: 22px;
+  }
+  .app-shell[data-mroot="demo"] .main-col {
+    padding-top: 16px;
+  }
+  .app-shell[data-mroot="demo"] .form {
+    gap: 14px;
+  }
+  .app-shell[data-mroot="demo"] .form-h {
+    font-size: 28px;
+  }
+  .app-shell[data-mroot="demo"] .form-sub {
+    font-size: 14px;
+  }
+}

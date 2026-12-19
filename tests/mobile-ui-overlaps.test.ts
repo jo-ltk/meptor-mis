@@ -48,7 +48,7 @@ describe("mobile UI overlap fixes (2026-12-19)", () => {
     const css = read("src/app/(app)/globals.css")
     expect(css).toContain("@media (max-width: 767px)")
     expect(css).toContain("scroll-padding-bottom: 6rem")
-    expect(read("src/components/page-hero.tsx")).toContain("relative z-10 flex items-start")
+    expect(read("src/components/page-hero.tsx")).toContain("relative z-10 flex flex-wrap items-start")
   })
 
   it("validation toasts are replaced/dismissed, not left stale", () => {

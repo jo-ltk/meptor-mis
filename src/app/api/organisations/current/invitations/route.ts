@@ -35,7 +35,7 @@ function handleError(err: unknown) {
 export async function GET(request: NextRequest) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:invitations:manage")
-    const q = request.nextUrl.searchParams ?? new URLSearchParams()
+    const q = request?.nextUrl?.searchParams ?? new URLSearchParams()
     const pageSize = clampPageSize(q.get("limit"), 50, 100)
     const rawCursor = q.get("cursor")
     const cursor = rawCursor ? decodeCursor(rawCursor) : null

@@ -41,21 +41,86 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
       incomeType: t.incomeType,
       currency: t.currency,
       targetAmount: t.targetAmount,
-      notes: t.notes ?? null,
+      notes: t.notes || null,
       updatedBy: user.id,
       isDemo: settings.dataMode === "demo",
       organisationId,
     }
-    await tx
-      .insert(s.targets)
-      .values(values)
-      .onConflictDoUpdate({
-        target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
-        set: { targetAmount: t.targetAmount, notes: t.notes ?? null, updatedBy: user.id, updatedAt: new Date() },
-      })
-    // Audit inside the save transaction (without tx it re-resolves the organisation: an extra round trip,
-    // and a second chance to fail after the record itself was written).
-    await audit({ userId: user.id, userEmail: user.email, action: "target.save", entity: "target", details: values }, tx)
+    if (t.id) {
+      // Edit in place: the period, income type or currency may change, so this cannot be the upsert below.
+      const [old] = await tx
+        .select()
+        .from(s.targets)
+        .where(and(eq(s.targets.id, t.id), eq(s.targets.organisationId, organisationId)))
+      if (!old) throw new BusinessRuleError("This target no longer exists. Refresh the page and try again.")
+      const [clash] = await tx
+        .select({ id: s.targets.id })
+        .from(s.targets)
+        .where(
+          and(
+            eq(s.targets.organisationId, organisationId),
+            eq(s.targets.periodType, values.periodType),
+            eq(s.targets.periodStart, values.periodStart),
+            eq(s.targets.incomeType, values.incomeType),
+            eq(s.targets.currency, values.currency),
+            ne(s.targets.id, t.id),
+          ),
+        )
+        .limit(1)
+      if (clash) {
+        const message = "Another target already covers this period, income type and currency. Edit or delete that one instead."
+        throw new EntryFieldError(message, { periodStart: message })
+      }
+      await tx
+        .update(s.targets)
+        .set({
+          periodType: values.periodType,
+          periodStart: values.periodStart,
+          incomeType: values.incomeType,
+          currency: values.currency,
+          targetAmount: values.targetAmount,
+          notes: values.notes,
+          updatedBy: user.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(s.targets.id, t.id), eq(s.targets.organisationId, organisationId)))
+      await audit(
+        {
+          userId: user.id,
+          userEmail: user.email,
+          action: "target.update",
+          entity: "target",
+          entityId: t.id,
+          details: {
+            before: {
+              periodType: old.periodType,
+              periodStart: old.periodStart,
+              incomeType: old.incomeType,
+              currency: old.currency,
+              targetAmount: old.targetAmount,
+              notes: old.notes,
+            },
+            after: values,
+          },
+        },
+        tx,
+      )
+    } else {
+      const [saved] = await tx
+        .insert(s.targets)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
+          set: { targetAmount: t.targetAmount, notes: values.notes, updatedBy: user.id, updatedAt: new Date() },
+        })
+        .returning({ id: s.targets.id })
+      // Audit inside the save transaction (without tx it re-resolves the organisation: an extra round trip,
+      // and a second chance to fail after the record itself was written).
+      await audit(
+        { userId: user.id, userEmail: user.email, action: "target.save", entity: "target", entityId: saved?.id, details: values },
+        tx,
+      )
+    }
     revalidateIncomePages()
     timer.done("saved")
     return true
@@ -71,10 +136,9 @@ export async function deleteTarget(id: string) {
       .delete(s.targets)
       .where(and(eq(s.targets.id, tid), eq(s.targets.organisationId, organisationId)))
       .returning()
-    await audit(
-      { userId: user.id, userEmail: user.email, action: "target.delete", entity: "target", entityId: tid, details: old ?? {} },
-      tx,
-    )
+    // Nothing deleted (already gone, or not this organisation's): say so instead of a false "deleted".
+    if (!old) throw new BusinessRuleError("This target was already deleted or no longer exists. Refresh the page.")
+    await audit({ userId: user.id, userEmail: user.email, action: "target.delete", entity: "target", entityId: tid, details: old }, tx)
     revalidateIncomePages()
     return true
   })

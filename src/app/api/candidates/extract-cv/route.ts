@@ -13,7 +13,7 @@
  * form and save it normally. CV text and extracted values are never logged (error kinds and names only).
  */
 import { apiError, safeErrorFacts } from "@/lib/api"
-import { aiErrorMessage, OpenRouterError } from "@/lib/assistant/openrouter"
+import { aiErrorMessage, isSetupError, OpenRouterError } from "@/lib/assistant/openrouter"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { CV_MAX_BYTES, type CvExtraction } from "@/lib/cv-autofill/fields"
 import { CvFileError, detectCvKind, extractCvText } from "@/lib/cv-autofill/extract-text"
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
     }
     if (e instanceof OpenRouterError) {
       console.warn(`[cv-autofill] AI request failed (${e.kind}${e.status ? ` ${e.status}` : ""})`)
-      return json(e.kind === "config" || e.kind === "auth" ? 503 : 502, `${aiErrorMessage(e)} ${BY_HAND}`)
+      return json(isSetupError(e) ? 503 : 502, `${aiErrorMessage(e)} ${BY_HAND}`)
     }
     console.error("[cv-autofill] request failed", safeErrorFacts(e))
     return json(500, `Something went wrong while reading the CV. ${BY_HAND}`)

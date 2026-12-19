@@ -26,12 +26,46 @@ import { pct } from "@/lib/reporting/engine"
 import { employerPerformance, hrServiceStatus } from "@/lib/reporting/client"
 import { basisNote, bucketRanges, funnel, hrServicePerformance, nonConversion } from "@/lib/reporting/reports"
 import { LeadModuleCharts } from "./lead-module-charts"
-import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { LeadsTable, type LeadRow } from "./leads-table"
+import { LeadSearchBox, LeadSearchScope } from "./lead-search"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
+import { and, eq, isNull, sql } from "drizzle-orm"
+import * as s from "@/db/schema"
+import { emailKey, emailKeySql, phoneKey, phoneKeySql } from "@/lib/contact-keys"
+import { withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import { requireCurrentOrgId } from "@/db/rls"
 
-const LEAD_PAGE_SIZE = 100
+/** One page of the lead list: the server pages and the table shows the same 50 rows, so there is one truthful pager. */
+const LEAD_PAGE_SIZE = 50
+
+/**
+ * Leads whose phone or e-mail equals the searched contact (same keys as the duplicate check, so the 0054 expression indexes
+ * are used). The reporting history does not carry contact details, so this is the only way a phone/e-mail search can match.
+ */
+async function contactMatches(
+  user: { id: string; activeOrganisationId?: string | null },
+  type: LeadType,
+  search: string,
+): Promise<Set<string>> {
+  const email = search.includes("@") ? emailKey(search) : null
+  const phone = !email && /^\+?[0-9\s().\-/]+$/.test(search) ? phoneKey(search) : null
+  if (!email && !phone) return new Set()
+  const rows = await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
+    tx
+      .select({ id: s.leads.id })
+      .from(s.leads)
+      .where(
+        and(
+          eq(s.leads.organisationId, requireCurrentOrgId()),
+          eq(s.leads.leadType, type),
+          isNull(s.leads.archivedAt),
+          email ? sql`${emailKeySql(s.leads.email)} = ${email}` : sql`${phoneKeySql(s.leads.phone)} = ${phone}`,
+        ),
+      ),
+  )
+  return new Set(rows.map((r) => r.id))
+}
 
 const META: Record<LeadType, { title: string; description: string; plural: string }> = {
   candidate: {
@@ -116,14 +150,18 @@ export async function LeadModule({
   })
 
   // The table is keyset-paged (newest first, id tiebreaker) and searched on the server, so the page payload stays bounded.
+  // Text fields match as "contains" (case-insensitive); a phone number or e-mail matches the stored contact exactly.
   const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
+  const byContact = search ? await contactMatches(ctx.user, type, search) : new Set<string>()
   const matching = search
-    ? allRows.filter((x) =>
-        [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location, x.extra1].some((v) =>
-          String(v ?? "")
-            .toLowerCase()
-            .includes(search),
-        ),
+    ? allRows.filter(
+        (x) =>
+          byContact.has(x.id) ||
+          [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location, x.extra1].some((v) =>
+            String(v ?? "")
+              .toLowerCase()
+              .includes(search),
+          ),
       )
     : allRows
   const leadPage = pageInMemory(
@@ -392,25 +430,30 @@ export async function LeadModule({
             </CardHeader>
             <CardContent>
               {/* `?q=` (navbar search) pre-fills the table search; the key resets it when a new search arrives. */}
-              <div className="mb-3">
-                <LiveSearchInput
-                  className="h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm"
-                  aria-label="Search records"
-                  placeholder="Search name, ID, stage, source…"
-                  defaultValue={first(ctx.sp.q) ?? ""}
+              <LeadSearchScope initial={first(ctx.sp.q) ?? ""}>
+                <div className="mb-3">
+                  <LeadSearchBox
+                    className="h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm"
+                    aria-label="Search records"
+                    placeholder="Search name, ID, phone, email, stage…"
+                    defaultValue={first(ctx.sp.q) ?? ""}
+                  />
+                </div>
+                <LeadsTable
+                  key={`${first(ctx.sp.q) ?? ""}|${first(ctx.sp.lcursor) ?? ""}`}
+                  data={rows}
+                  type={type}
+                  focusLeadId={first(ctx.sp.lead)}
+                  canEdit={ctx.canImport}
+                  canArchive={ctx.canArchive}
+                  cvAutofill={cvAutofill}
+                  search={search}
+                  pageSize={LEAD_PAGE_SIZE}
                 />
-              </div>
-              <LeadsTable
-                key={`${first(ctx.sp.q) ?? ""}|${first(ctx.sp.lcursor) ?? ""}`}
-                data={rows}
-                type={type}
-                focusLeadId={first(ctx.sp.lead)}
-                canEdit={ctx.canImport}
-                canArchive={ctx.canArchive}
-                cvAutofill={cvAutofill}
-              />
+              </LeadSearchScope>
               <BdCursorPager
                 total={leadPage.total}
+                start={leadPage.offset}
                 shown={rows.length}
                 prevCursor={leadPage.prevCursor}
                 nextCursor={leadPage.nextCursor}

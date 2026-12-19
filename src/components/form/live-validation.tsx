@@ -214,6 +214,17 @@ export function LiveValidation() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Enter" && e.target instanceof HTMLInputElement) beforeSubmit(e.target.form)
     }
+    // A submit that passed validation: clear any message the live check left on a field whose value was then
+    // changed without an input event (React state, auto-fill), so no red border outlives a corrected value.
+    const onSubmit = (e: Event) => {
+      const form = e.target
+      if (!(form instanceof HTMLFormElement)) return
+      form.querySelectorAll<Control>("[data-live-invalid]").forEach((el) => {
+        if (!controlOf(el)) return
+        applyAppRules(el)
+        render(el, { ignoreMissing: true })
+      })
+    }
     const onReset = (e: Event) => {
       const form = e.target as HTMLFormElement
       form.querySelectorAll("[data-live-error]").forEach((n) => n.remove())
@@ -234,7 +245,9 @@ export function LiveValidation() {
     document.addEventListener("click", onClick, options)
     document.addEventListener("keydown", onKeyDown, options)
     document.addEventListener("reset", onReset, options)
+    document.addEventListener("submit", onSubmit, options)
     return () => {
+      document.removeEventListener("submit", onSubmit, options)
       document.removeEventListener("beforeinput", onBeforeInput, options)
       document.removeEventListener("input", onInput, options)
       document.removeEventListener("change", onCommit, options)

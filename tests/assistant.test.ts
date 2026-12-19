@@ -556,24 +556,120 @@ describe("POST /api/assistant", () => {
     expect(text).not.toMatch(/couldn't find/)
   })
 
-  it("all models busy (429 / 502 / 503 / 504 / invalid response): records found in the database are still shown", async () => {
+  it("all models busy (429 / 502 / 503 / 504): records found in the database are still shown", async () => {
     configure()
     for (const reply of [
       () => new Response("{}", { status: 429 }),
       () => new Response("{}", { status: 502 }),
       () => new Response("{}", { status: 503 }),
       () => new Response("{}", { status: 504 }),
-      () => Response.json({ choices: [] }),
     ]) {
       const fetchMock = vi.fn(async () => reply())
       vi.stubGlobal("fetch", fetchMock)
       const { events, model } = await ask("Find ABC Technologies")
-      expect(fetchMock).toHaveBeenCalledTimes(reply().status === 200 ? 1 : 2)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
       const meta = events.find((e) => e.t === "meta")
       expect(meta && meta.t === "meta" && meta.records[0].title).toBe("ABC Technologies")
       expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
       expect(model).toBeUndefined()
     }
+  })
+
+  it("an empty model answer is not reported as busy, and does not stop the answer step from trying", async () => {
+    configure()
+    const fetchMock = vi.fn(async () => Response.json({ choices: [] }))
+    vi.stubGlobal("fetch", fetchMock)
+    const { events, model } = await ask("Find ABC Technologies")
+    expect(fetchMock).toHaveBeenCalledTimes(2) // planner (empty) + answer step, no retries
+    const meta = events.find((e) => e.t === "meta")
+    expect(meta && meta.t === "meta" && meta.records[0].title).toBe("ABC Technologies")
+    const notice = events.find((e) => e.t === "notice")
+    expect(notice).toMatchObject({ message: expect.stringMatching(/did not send a usable answer/) })
+    expect(model).toBeUndefined()
+  })
+
+  it("free 'thinking' models get capped, hidden reasoning and room for it on every chat request", async () => {
+    configure()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: RequestInit) => {
+        const body = bodyOf(init)
+        bodies.push(body)
+        return body.stream ? sse(["Found it."]) : planReply({ intent: "find", search: "ABC Technologies" })
+      }),
+    )
+    await ask("Find ABC Technologies")
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) {
+      expect(body.reasoning).toEqual({ effort: "low", exclude: true })
+      expect(body.max_tokens as number).toBeGreaterThan(1000)
+    }
+  })
+
+  it("rejected model ids (404/400): retries once with the free router, then answers", async () => {
+    configure()
+    const seen: unknown[] = []
+    const fetchMock = vi.fn(async (_u: string, init: RequestInit) => {
+      const body = bodyOf(init)
+      seen.push(body.models)
+      if (JSON.stringify(body.models) !== JSON.stringify(["openrouter/free"])) return new Response("{}", { status: 404 })
+      return body.stream ? sse(["Found ABC."], "some/free-model:free") : planReply({ intent: "find", search: "ABC Technologies" })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const { events, answer } = await ask("Find ABC Technologies")
+    expect(seen[0]).toEqual(FREE_LIST)
+    expect(seen[1]).toEqual(["openrouter/free"])
+    expect(answer).toBe("Found ABC.")
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
+  })
+
+  it("model / billing setup problems are reported as configuration, never as busy, and are not retried", async () => {
+    configure()
+    for (const [status, pattern] of [
+      [404, /not configured correctly/],
+      [400, /not configured correctly/],
+      [402, /account needs attention/],
+    ] as const) {
+      const fetchMock = vi.fn(async () => new Response("{}", { status }))
+      vi.stubGlobal("fetch", fetchMock)
+      const { events } = await ask("Find Zzyzx Nobody")
+      // 404/400: configured list + one free-router attempt; 402: one call. The answer step is skipped either way.
+      expect(fetchMock).toHaveBeenCalledTimes(status === 402 ? 1 : 2)
+      const text = JSON.stringify(events)
+      expect(text).toMatch(pattern)
+      expect(text).not.toMatch(/busy/)
+      expect(text).not.toMatch(/OPENROUTER|API_KEY/)
+    }
+  })
+
+  it("busy with a long Retry-After: not waited for, and the wait is told to the user", async () => {
+    configure()
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 429, headers: { "Retry-After": "120" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    const { events } = await ask("Find Zzyzx Nobody")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(events).toEqual([
+      { t: "error", message: "All AI models are currently busy. Please try again in about 2 minutes.", retryable: true },
+    ])
+  })
+
+  it("AI health comes from configuration and the last real call, never from a key alone", async () => {
+    const { aiHealth, recordAiOutcome } = await import("@/lib/assistant/openrouter")
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    expect(aiHealth().status).toBe("unconfigured")
+    configure()
+    delete (globalThis as { __misAiOutcome?: unknown }).__misAiOutcome
+    expect(aiHealth().status).toBe("configured_unverified")
+    recordAiOutcome(false, "auth")
+    expect(aiHealth().status).toBe("misconfigured")
+    recordAiOutcome(false, "rate_limit")
+    expect(aiHealth().status).toBe("busy")
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: RequestInit) =>
+      bodyOf(init).stream ? sse(["Found it."]) : planReply({ intent: "find", search: "ABC Technologies" }),
+    ))
+    await ask("Find ABC Technologies")
+    expect(aiHealth().status).toBe("ok")
   })
 
   it("all models busy on a report question: figures from the MIS are still given", async () => {

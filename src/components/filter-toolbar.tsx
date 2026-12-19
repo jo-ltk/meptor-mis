@@ -39,11 +39,11 @@ export function FilterToolbar({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <div data-print="hide" className={cn("flex flex-wrap items-center gap-2 md:gap-3", className)}>
+    <div data-print="hide" className={cn("flex max-w-full min-w-0 flex-wrap items-center gap-2 md:gap-3", className)}>
       {search}
       {children && (
         <>
-          <div className="hidden flex-wrap items-center gap-2 md:flex">{children}</div>
+          <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">{children}</div>
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger render={<Button variant="outline" size="sm" className="md:hidden" />}>
               <SlidersHorizontalIcon />
@@ -54,7 +54,8 @@ export function FilterToolbar({
                 </Badge>
               )}
             </SheetTrigger>
-            <SheetContent side="bottom" className="rounded-t-2xl">
+            {/* Sized to its filters (up to 85% of the screen, then it scrolls): no tall empty sheet on phones. */}
+            <SheetContent side="bottom" className="max-h-[85dvh] gap-2 overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
               <SheetHeader>
                 <SheetTitle>Filters</SheetTitle>
                 <SheetDescription>Narrow the rows shown in this table.</SheetDescription>
@@ -77,7 +78,8 @@ export function FilterToolbar({
           <XIcon />
         </Button>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      {/* Phones: view options and the action wrap onto their own line instead of running off the screen. */}
+      <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
         {view}
         {action}
       </div>

@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest"
+import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails, humanizeKey } from "@/lib/audit-format"
+
+describe("audit log formatting", () => {
+  it("maps action codes to readable labels, with a sensible fallback", () => {
+    expect(auditActionLabel("organisation.member_role_changed")).toBe("Changed a member's role")
+    expect(auditActionLabel("bd.invoice.create")).toBe("Created an invoice")
+    expect(auditActionLabel("employer.update.manual")).toBe("Edited an employer")
+    expect(auditActionLabel("bd.service_type_setting.add")).toBe("Added a BD service type option")
+    expect(auditActionLabel("widget.create")).toBe("Added widget")
+    expect(auditActionLabel("weird_code")).toBe("Weird code")
+  })
+
+  it("labels record types and keys", () => {
+    expect(auditEntityLabel("bd_work_order")).toBe("Work order")
+    expect(auditEntityLabel(null)).toBeNull()
+    expect(humanizeKey("previousRole")).toBe("Previous role")
+    expect(humanizeKey("invoice_number")).toBe("Invoice number")
+  })
+
+  it("renders before/after as changed fields only", () => {
+    const lines = auditDetailLines({ before: { status: "Proposed", notes: "a", version: "x" }, after: { status: "Cancelled", notes: "a", version: "y" } })
+    expect(lines).toEqual([{ kind: "change", label: "Status", from: "Proposed", to: "Cancelled" }])
+  })
+
+  it("renders BD change sets and role changes", () => {
+    expect(auditDetailLines({ changes: { phone: { from: null, to: "98765" } } })).toEqual([
+      { kind: "change", label: "Phone", from: "(empty)", to: "98765" },
+    ])
+    expect(auditDetailLines({ targetUserId: "u1", previousRole: "viewer", newRole: "manager" }, { u1: "Asha" })).toEqual([
+      { kind: "change", label: "Role", from: "Viewer", to: "MIS Manager" },
+      { kind: "value", label: "Target user", value: "Asha", fullId: "u1" },
+    ])
+  })
+
+  it("shows names for ids, short ids otherwise, and readable values", () => {
+    const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    const [company] = auditDetailLines({ companyId: id }, { [id]: "ACME Ltd" })
+    expect(company).toEqual({ kind: "value", label: "Company", value: "ACME Ltd", fullId: id })
+    const [unknown] = auditDetailLines({ companyId: id })
+    expect(unknown).toMatchObject({ value: "#0f8fad5b", fullId: id })
+    expect(auditDetailLines({ aiEnabled: true, enabled: ["bd", "recruitment"] })).toEqual([
+      { kind: "value", label: "AI enabled", value: "Yes" },
+      { kind: "value", label: "Enabled", value: "bd, recruitment" },
+    ])
+    expect(auditDetailLines(null)).toEqual([])
+  })
+
+  it("finds a record name in the details", () => {
+    expect(auditNameFromDetails({ invoiceNumber: "INV-7" })).toBe("INV-7")
+    expect(auditNameFromDetails({ amount: 1 })).toBeNull()
+  })
+})

@@ -139,20 +139,21 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       <div className="space-y-4">
         <Section
           title="Company identity"
-          description="Shown in the sidebar and on the dashboard. Leave the name blank to keep the default."
+          description="Shown in the sidebar and on the dashboard. Leave the name blank to use your organisation name. Name, contact email and website are shared with Settings > General > Organisation."
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               label="Company name"
               value={draft.identity.companyName}
               onChange={(v) => set("identity", { companyName: v })}
-              placeholder={organisationName}
+              placeholder={organisationName || "e.g. Meptor Consultants"}
               error={errors["identity.companyName"]}
             />
             <TextField
               label="Tagline"
               value={draft.identity.tagline}
               onChange={(v) => set("identity", { tagline: v })}
+              placeholder="e.g. Recruitment and HR services"
               error={errors["identity.tagline"]}
             />
             <TextField
@@ -160,13 +161,14 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
               type="email"
               value={draft.identity.contactEmail}
               onChange={(v) => set("identity", { contactEmail: v })}
+              placeholder="e.g. hello@yourcompany.com"
               error={errors["identity.contactEmail"]}
             />
             <TextField
               label="Website"
               value={draft.identity.website}
               onChange={(v) => set("identity", { website: v })}
-              placeholder="https://"
+              placeholder="e.g. https://yourcompany.com"
               error={errors["identity.website"]}
             />
           </div>

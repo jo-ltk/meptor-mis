@@ -11,6 +11,8 @@ type Props = {
   /** URL search parameter to update (default "q"). */
   param?: string
   delay?: number
+  /** Every keystroke, before the debounced URL update (e.g. to narrow rows already on screen at once). */
+  onTyping?: (value: string) => void
 }
 
 /**
@@ -23,7 +25,7 @@ type Props = {
  * else. The echo of our own debounced update is ignored, so typing never loses focus or characters while
  * the page re-renders behind it.
  */
-export function LiveSearchInput({ param = "q", delay = 300, defaultValue = "", ...props }: Props) {
+export function LiveSearchInput({ param = "q", delay = 300, defaultValue = "", onTyping, ...props }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const [pending, startTransition] = useTransition()
@@ -49,6 +51,7 @@ export function LiveSearchInput({ param = "q", delay = 300, defaultValue = "", .
 
   function onChange(next: string) {
     setValue(next)
+    onTyping?.(next)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {
       const params = new URLSearchParams(window.location.search)

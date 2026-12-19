@@ -171,6 +171,8 @@ export const incomeRecordSchema = z.object({
 })
 
 export const targetSchema = z.object({
+  /** Present when an existing target is edited (its period, type or currency may change); absent = create or replace. */
+  id: z.uuid().optional(),
   periodType: z.enum(["month", "quarter", "year"], { error: "Choose the period." }),
   periodStart: z.string().trim().refine(isISODate, "Choose a date."),
   incomeType: z.enum(["candidate", "employer", "hr_service", "all"], { error: "Choose the income type." }),

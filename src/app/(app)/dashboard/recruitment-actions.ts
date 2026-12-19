@@ -9,11 +9,25 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
 import { runAction } from "@/lib/api"
-import { candidateRecruitment, createSubmission, employerRecruitment, saveVacancy, updateSubmission } from "@/lib/recruitment/service"
+import {
+  candidateRecruitment,
+  createSubmission,
+  employerRecruitment,
+  saveVacancy,
+  setVacancyStatus,
+  updateSubmission,
+} from "@/lib/recruitment/service"
 import { requireModule, requirePermission } from "@/lib/session"
 
 function revalidateRecruitment() {
-  for (const p of ["/dashboard/vacancies", "/dashboard/candidates", "/dashboard/employers", "/dashboard/weekly", "/dashboard/monthly"])
+  for (const p of [
+    "/dashboard",
+    "/dashboard/vacancies",
+    "/dashboard/candidates",
+    "/dashboard/employers",
+    "/dashboard/weekly",
+    "/dashboard/monthly",
+  ])
     revalidatePath(p)
 }
 
@@ -38,6 +52,17 @@ export async function saveVacancyAction(input: unknown) {
     const user = await requirePermission("imports:manage")
     await requireModule("recruitment")
     const row = await saveVacancy(tx, requireCurrentOrgId(), user, input)
+    revalidateRecruitment()
+    return { id: row.id }
+  })
+}
+
+/** Close or reopen one vacancy (the quick action on the vacancy card and the employer record). */
+export async function setVacancyStatusAction(input: unknown) {
+  return runAction(async (tx) => {
+    const user = await requirePermission("imports:manage")
+    await requireModule("recruitment")
+    const row = await setVacancyStatus(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id }
   })

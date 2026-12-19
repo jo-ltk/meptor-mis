@@ -25,6 +25,7 @@ import {
   type VacancyStatus,
 } from "@/lib/domain"
 import { createSubmissionAction, getCandidateRecruitment, getEmployerRecruitment, updateSubmissionAction } from "./recruitment-actions"
+import { VacancyStatusButton } from "./vacancies/vacancy-forms"
 
 type CandidateData = Extract<Awaited<ReturnType<typeof getCandidateRecruitment>>, { ok: true }>["data"]
 type EmployerData = Extract<Awaited<ReturnType<typeof getEmployerRecruitment>>, { ok: true }>["data"]
@@ -303,9 +304,15 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
                   <span className="text-xs text-muted-foreground">
                     {v.positions} position{v.positions === 1 ? "" : "s"}
                     {v.location ? ` · ${v.location}` : ""} · opened {formatDate(v.openedDate)}
+                    {v.closedDate ? ` · closed ${formatDate(v.closedDate)}` : ""}
                   </span>
                 </div>
                 {v.requirements && <p className="mt-1 text-xs text-muted-foreground">{v.requirements}</p>}
+                {canEdit && (
+                  <div className="mt-2">
+                    <VacancyStatusButton id={v.id} status={v.status} title={v.title} onDone={refresh} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

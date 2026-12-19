@@ -90,10 +90,15 @@ async function Content({ searchParams }: Props) {
         SELECT
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
             SELECT id, period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
-                   target_amount AS "targetAmount", currency, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
+                   target_amount AS "targetAmount", currency, notes, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
             FROM targets
+            WHERE is_demo = ${demoFlag}
             ORDER BY period_start DESC
           ) t) AS targets,
+          (SELECT coalesce(json_object_agg(id, notes), '{}'::json)
+            FROM income_entries
+            WHERE is_demo = ${demoFlag} AND notes IS NOT NULL AND notes <> ''
+          ) AS "incomeNotes",
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
             SELECT id, name, banned FROM "user" ORDER BY name ASC
           ) t) AS users,
@@ -108,6 +113,8 @@ async function Content({ searchParams }: Props) {
         ])
         type ExtraRow = {
           targets: (typeof s.targets.$inferSelect)[]
+          /** Income record id -> notes. The reporting engine does not carry notes; the edit dialog needs them. */
+          incomeNotes: Record<string, string> | null
           users: { id: string; name: string; banned: boolean | null }[]
           budgets: (typeof s.consultantBudgets.$inferSelect)[]
         }
@@ -231,6 +238,7 @@ async function Content({ searchParams }: Props) {
         related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
         consultantId: consultantOf.get(i.id) ?? null,
         consultant: consultantOf.get(i.id) ? (userName.get(consultantOf.get(i.id)!) ?? null) : null,
+        notes: extra.incomeNotes?.[i.id] ?? null,
       }
     })
   const hasData = m.income.length > 0 || targetRows.length > 0
@@ -267,6 +275,10 @@ async function Content({ searchParams }: Props) {
           <NoDataEmpty canImport={ctx.canImport} what="income records" />
           {ctx.canImport && (
             <IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types} />
+          )}
+          {/* Targets can be set before any income exists (for example next year's plan). */}
+          {can(ctx.user.role, "targets:manage") && (
+            <TargetsCard allowedTypes={types} canManage currencies={ctx.settings.currencies} today={ctx.today} data={[]} />
           )}
         </>
       ) : (
@@ -411,6 +423,7 @@ async function Content({ searchParams }: Props) {
             allowedTypes={types}
             canManage={can(ctx.user.role, "targets:manage")}
             currencies={ctx.settings.currencies}
+            today={ctx.today}
             data={targetRows.map((t) => ({
               id: t.id,
               periodType: t.periodType,

@@ -23,9 +23,16 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Lead forms hidden (siteConfig.leadForms): their pages send visitors to the self-serve sign-up. Temporary, so it can be switched back.
   async redirects() {
-    if (siteConfig.leadForms) return []
+    // /demo is a common guess for the demo page (it 404'd): send it to whichever demo/request screen is live.
+    const demo = {
+      source: "/demo",
+      destination: siteConfig.leadForms ? siteConfig.routes.requestDemo : siteConfig.routes.getStarted,
+      permanent: false,
+    }
+    if (siteConfig.leadForms) return [demo]
     const to: string = siteConfig.routes.getStarted
     return [
+      demo,
       ...[siteConfig.routes.requestDemo, siteConfig.routes.startDemo].map((source) => ({ source, destination: to, permanent: false })),
       { source: "/start-demo/setup", destination: siteConfig.routes.setup, permanent: false },
     ]

@@ -43,6 +43,27 @@ describe("Health endpoints", () => {
     })
   })
 
+  it("GET /api/health/ready reports AI status without probing the provider, and never as working from a key alone", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    mockExecute
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    try {
+      const body = await (await getReady()).json()
+      expect(body.ai).toBe("unconfigured")
+      vi.stubEnv("OPENROUTER_API_KEY", "test-key")
+      delete (globalThis as { __misAiOutcome?: unknown }).__misAiOutcome
+      const cached = await (await getReady()).json() // served from the 10 s cache, AI status still fresh
+      expect(cached.ai).toBe("configured_unverified")
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("GET /api/health/ready returns 503 without leaking internal errors when database fails", async () => {
     mockExecute.mockRejectedValueOnce(new Error("password authentication failed for user meptor_app"))
     const res = await getReady()
@@ -57,6 +78,8 @@ describe("Health endpoints", () => {
     mockExecute
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce({ rows: [{ core: "ready", vacancies: "missing", team: "ready", bdArchive: "missing" }] })
+      // Direct-probe fallback (5e6c146): the table itself is queried and really is absent.
+      .mockRejectedValue(Object.assign(new Error("relation does not exist"), { code: "42P01" }))
     const res = await getReady()
     expect(res.status).toBe(503)
     expect(await res.json()).toMatchObject({
@@ -71,6 +94,8 @@ describe("Health endpoints", () => {
     mockExecute
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "no_access", team: "no_access", bdArchive: "missing" }])
+      // Direct probes confirm: the objects exist but the runtime role is not granted them.
+      .mockRejectedValue(Object.assign(new Error("permission denied"), { code: "42501" }))
     const res = await getReady()
     expect(res.status).toBe(503)
     expect(await res.json()).toMatchObject({

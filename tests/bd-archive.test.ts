@@ -35,6 +35,8 @@ import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 import {
   archiveBdRecord,
   bdArchiveSchemaReady,
+  listArchivedBdRecords,
+  restoreBdRecord,
   bdReport,
   companyDetail,
   companyPage,
@@ -214,6 +216,66 @@ describe("BD archive", () => {
     expect(row?.unallocatedMinor).toBe(1_000_000)
   })
 
+  it("archived BD records are listed for admins (not reversal rows) and paged by keyset", async () => {
+    const chain = await makeChain("ListCo")
+    actAs("admin")
+    await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA list" })
+    const page = await listArchivedBdRecords()
+    expect(page.schemaReady).toBe(true)
+    const mine = page.rows.filter((r) => r.title === "ListCo" || r.detail?.includes("ListCo") || r.title === chain.quote.quoteNumber)
+    expect(mine.map((r) => r.kind).sort()).toEqual(["company", "enquiry", "enquiry", "invoice", "payment", "quotation", "workOrder"])
+    expect(page.rows.every((r) => r.archivedAt && r.id)).toBe(true)
+    // Newest archive first.
+    const times = page.rows.map((r) => Date.parse(r.archivedAt))
+    expect([...times].sort((a, b) => b - a)).toEqual(times)
+    actAs("manager")
+    await expect(listArchivedBdRecords()).rejects.toBeInstanceOf(PermissionError)
+  })
+
+  it("restoring a company brings back the chain archived with it, with audit; managers are refused", async () => {
+    const chain = await makeChain("RestoreCo")
+    actAs("admin")
+    // Archived separately first: stays archived when the company comes back.
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "wrong invoice" })
+    await new Promise((r) => setTimeout(r, 5))
+    await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA restore" })
+    expect(await listCompanies("RestoreCo")).toHaveLength(0)
+
+    actAs("manager")
+    await expect(restoreBdRecord({ kind: "company", id: chain.company.id })).rejects.toBeInstanceOf(PermissionError)
+    actAs("admin")
+    // A child cannot come back while its company is archived.
+    await expect(restoreBdRecord({ kind: "quotation", id: chain.quote.id })).rejects.toThrow(/Restore the company first/)
+
+    const result = await restoreBdRecord({ kind: "company", id: chain.company.id })
+    expect(result.restored).toEqual({ companies: 1, enquiries: 2, quotations: 1, workOrders: 1, invoices: 0, payments: 1 })
+    expect(await listCompanies("RestoreCo")).toHaveLength(1)
+    expect((await listQuotes()).some((r) => r.quote.id === chain.quote.id)).toBe(true)
+    expect((await listWork()).some((r) => r.work.id === chain.order.id)).toBe(true)
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(false)
+    expect((await companyDetail(chain.company.id))?.archive.archivedAt).toBeNull()
+    await updateCompany({ companyId: chain.company.id, name: "RestoreCo" }) // editable again
+
+    // The separately archived invoice can now be restored on its own.
+    await restoreBdRecord({ kind: "invoice", id: chain.invoice.id })
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(true)
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/not archived/)
+
+    const logs = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, chain.company.id))
+    const entry = logs.find((l) => l.action === "bd.company.restore")
+    expect((entry!.details as { cascade: unknown }).cascade).toEqual(result.restored)
+  })
+
+  it("restoring a payment brings back its reversal; a reversal row cannot be restored alone", async () => {
+    const chain = await makeChain("RestorePayCo")
+    actAs("admin")
+    const reversal = await reversePayment(chain.payment.id, "entered twice")
+    await archiveBdRecord({ kind: "payment", id: chain.payment.id, reason: "QA payment" })
+    await expect(restoreBdRecord({ kind: "payment", id: reversal.id })).rejects.toThrow(/payment reversal/)
+    const result = await restoreBdRecord({ kind: "payment", id: chain.payment.id })
+    expect(result.restored.payments).toBe(2)
+  })
+
   it("code deployed before migration 0056 still lists records and refuses archiving clearly", async () => {
     await client.exec(`
       ALTER TABLE bd_companies DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
@@ -233,5 +295,7 @@ describe("BD archive", () => {
     const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: "2026-12-01", description: "Behind enquiry" })
     expect(enquiry.id).toBeTruthy()
     await expect(archiveBdRecord({ kind: "company", id: company.id, reason: "QA cleanup" })).rejects.toThrow(/migration 0056/)
+    await expect(restoreBdRecord({ kind: "company", id: company.id })).rejects.toThrow(/migration 0056/)
+    expect((await listArchivedBdRecords()).schemaReady).toBe(false)
   })
 })

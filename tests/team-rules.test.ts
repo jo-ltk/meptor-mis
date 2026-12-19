@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { appRoleForOrgRole } from "@/lib/organisation-invitations"
-import { assignableOrgRoles, checkDeactivation, checkRemoval, checkRoleChange, type MemberFacts } from "@/lib/team/rules"
+import { assignableOrgRoles, checkDeactivation, checkRemoval, checkRoleChange, isLikelyTestAccount, type MemberFacts } from "@/lib/team/rules"
 import { roleMatrix } from "@/lib/team/permission-catalog"
 import { can, ROLES } from "@/lib/permissions"
 
@@ -73,5 +73,22 @@ describe("one role model", () => {
     const employee = roleMatrix().find((m) => m.role === "employee")!
     expect(employee.groups.flatMap((g) => g.granted)).not.toContain("Manage team members and roles")
     expect(can("employee", "users:manage")).toBe(false)
+  })
+})
+
+describe("role change never escalates by default", () => {
+  it("refuses an admin granting owner and a member re-granting the role they already have", () => {
+    expect(checkRoleChange(facts({ actorRole: "admin", targetRole: "viewer" }), "owner")?.status).toBe(403)
+    expect(checkRoleChange(facts({ targetRole: "viewer" }), "viewer")?.status).toBe(400)
+    expect(checkRoleChange(facts({ actorRole: "manager" }), "viewer")?.status).toBe(403)
+  })
+})
+
+describe("test-account labelling", () => {
+  it("flags reserved test domains and qa/test local parts only", () => {
+    for (const e of ["qa1@meptor.in", "test.user@acme.com", "joel+test@gmail.com", "someone@example.com", "x@demo.test"])
+      expect(isLikelyTestAccount(e), e).toBe(true)
+    for (const e of ["joel@meptor.in", "testimony@acme.com", "quality@acme.com", "anna.qa@acme.com", "bad-email"])
+      expect(isLikelyTestAccount(e), e).toBe(false)
   })
 })

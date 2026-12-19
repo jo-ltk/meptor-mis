@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
-import { and, count, eq, notLike } from "drizzle-orm"
+import { and, count, eq, gt, notLike, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import * as s from "@/db/schema"
 import { licenceEnforced } from "@/lib/licence/enforcement"
@@ -31,12 +31,31 @@ async function Content() {
   const { licence, events, members } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const licence = await readLicence(tx, active.organisationId)
     const events = licence ? await readLicenceEvents(tx, active.organisationId) : []
+    // Same rule as seatUsage (src/lib/licence/enforcement.ts): each person once, role previews excluded, deactivated people
+    // listed separately (they hold no seat), and still-valid pending invitations reserve a seat.
     const [m] = await tx
-      .select({ n: count() })
+      .select({
+        active: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = false)`,
+        deactivated: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = true)`,
+      })
       .from(s.organisationMembers)
       .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
       .where(and(eq(s.organisationMembers.organisationId, active.organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
-    return { licence, events, members: Number(m?.n ?? 0) }
+    const [i] = await tx
+      .select({ n: count() })
+      .from(s.organisationInvitations)
+      .where(
+        and(
+          eq(s.organisationInvitations.organisationId, active.organisationId),
+          eq(s.organisationInvitations.status, "pending"),
+          gt(s.organisationInvitations.expiresAt, new Date()),
+        ),
+      )
+    return {
+      licence,
+      events,
+      members: { active: Number(m?.active ?? 0), deactivated: Number(m?.deactivated ?? 0), invited: Number(i?.n ?? 0) },
+    }
   })
   const view: LicenceView | null = licence
     ? {
@@ -55,7 +74,16 @@ async function Content() {
     : null
   return (
     <PageContainer>
-      <PageHero eyebrow="Settings" title="Licence" chips={<HeroChip label="One-time licence for your organisation" />} />
+      <PageHero
+        eyebrow="Settings"
+        title="Licence"
+        chips={
+          <>
+            <HeroChip label="Active members" value={members.active.toLocaleString("en-IN")} />
+            <HeroChip label={licence ? "One-time licence for your organisation" : licenceEnforced() ? "No licence yet" : "Unrestricted installation"} />
+          </>
+        }
+      />
       <SettingsNav current="licence" />
       <LicenceManager
         licence={view}
