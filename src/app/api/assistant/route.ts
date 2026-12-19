@@ -56,10 +56,19 @@ import {
   type Plan,
   type StreamEvent,
 } from "@/lib/assistant/schema"
-import { loadEngine } from "@/lib/reporting/load"
+import { clientProfile } from "@/lib/client-profile"
+import { isModuleEnabledFor } from "@/lib/modules/access"
+import { can } from "@/lib/permissions"
+import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
 import { requirePermission } from "@/lib/session"
 
 const MAX_BODY_BYTES = 32 * 1024
+
+/** Planner + answer provider calls are time-boxed below, so the whole request fits this budget. */
+export const maxDuration = 60
+const PLANNER_TIMEOUT_MS = 10_000
+const ANSWER_TIMEOUT_MS = 25_000
+const CHAT_TIMEOUT_MS = 15_000
 
 function json(status: number, error: string, headers: Record<string, string> = {}) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })
@@ -118,7 +127,14 @@ export async function POST(req: Request) {
   // The reporting engine (a full read of the organisation's MIS data) is loaded only when a branch needs it: greetings and
   // help-guide answers never touch the database. The transaction closes before any model call, so no connection is held open.
   let enginePromise: ReturnType<typeof loadEngine> | null = null
-  const getEngine = () => (enginePromise ??= withActiveOrganisationContext(user.id, user.activeOrganisationId, () => loadEngine(getDb())))
+  // Fingerprint-validated history cache, scoped to this user + organisation + roles: repeat questions
+  // must not re-read the organisation's whole MIS history on the single pooled connection every time.
+  const getEngine = () =>
+    (enginePromise ??= withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+      loadEngine(getDb(), {
+        cacheScope: engineCacheScope(user.id, getCurrentOrgId() ?? user.activeOrganisationId ?? "", user.orgRole ?? "", user.platformRole ?? user.role),
+      }),
+    ))
 
   const body$ = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -170,12 +186,12 @@ export async function POST(req: Request) {
         const aiNotice = () => (gateBlock ? aiGateMessage(gateBlock, { canManage }) : aiError ? aiErrorMessage(aiError) : null)
 
         /** Stream an AI answer; returns false (nothing written) if no model could answer. */
-        const answer = async (llm: LlmMessage[], maxTokens: number) => {
+        const answer = async (llm: LlmMessage[], maxTokens: number, timeoutMs = ANSWER_TIMEOUT_MS) => {
           let model: string | undefined
           let wrote = false
           if (!(await aiOn())) return false // gateBlock says why; aiNotice() words it
           try {
-            for await (const text of stream(llm, { signal, maxTokens, onModel: (m) => (model = m) })) {
+            for await (const text of stream(llm, { signal, maxTokens, timeoutMs, onModel: (m) => (model = m) })) {
               send({ t: "delta", text })
               wrote = true
             }
@@ -189,6 +205,14 @@ export async function POST(req: Request) {
         }
 
         const history = messages.slice(0, -1)
+        // Scope the model is told about: this organisation only, this role, and whether Business
+        // Development exists here at all (recruitment profile / module off must not be suggested).
+        const bdInScope = clientProfile() !== "recruitment" && can(user.role, "bd:view")
+        const scope =
+          `Scope: answer only for the signed-in user's active organisation in Meptor MIS. Their role is ${user.role}. ` +
+          (bdInScope
+            ? "Business Development figures, when given, are a separate ledger from recruitment income."
+            : "Business Development, quotations, work orders, invoices and BD payments are not available to this user: never mention or suggest them.")
         const previousQuestion = history.findLast((m) => m.role === "user")?.content
 
         /** Links from the help guide that this user's role may open. */
@@ -205,7 +229,7 @@ export async function POST(req: Request) {
         }
 
         if (isSmallTalk(question)) {
-          if (!stopAi() && (await answer(chatMessages(history, question), 200))) return send({ t: "done" })
+          if (!stopAi() && (await answer(chatMessages(history, question, [], scope), 200, CHAT_TIMEOUT_MS))) return send({ t: "done" })
           send({ t: "delta", text: smallTalkReply(question) })
           send({ t: "done" })
           return
@@ -223,7 +247,7 @@ export async function POST(req: Request) {
         const converse = async () => {
           const context = knowledgeContext(question, previousQuestion)
           if (context.length) send({ t: "meta", records: [], links: guideLinks(context[0]) })
-          if (!stopAi() && (await answer(chatMessages(history, question, context), 700))) return
+          if (!stopAi() && (await answer(chatMessages(history, question, context, scope), 700, CHAT_TIMEOUT_MS))) return
           if (context.length) {
             fromGuide({ entry: context[0], score: 0, related: context.slice(1) }, "This is the closest guide I have:\n\n")
           } else {
@@ -239,6 +263,14 @@ export async function POST(req: Request) {
           if (notice) send({ t: "notice", message: notice })
         }
 
+        // How-to / concept / chat questions the keyword planner already recognises never load the
+        // reporting engine: a slow or busy database must not make basic help unreachable.
+        if (heuristicPlan(messages, {}).intent === "help") {
+          await converse()
+          send({ t: "done" })
+          return
+        }
+
         const engine = await getEngine()
         const labels = stageLabels(engine)
 
@@ -247,7 +279,7 @@ export async function POST(req: Request) {
         if (await aiOn()) {
           try {
             plan = parsePlan(
-              (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal })).text,
+              (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal, timeoutMs: PLANNER_TIMEOUT_MS })).text,
             )
           } catch (e) {
             if (signal.aborted) return
@@ -264,8 +296,12 @@ export async function POST(req: Request) {
         }
 
         // ── retrieve (read-only)
+        // BD invoice outstanding only when BD is actually in scope for this user/organisation
+        // (role + profile + module switch); otherwise the income answer must not mention it.
+        const bdAllowed =
+          plan.intent === "income" && bdInScope && (await isModuleEnabledFor(user, "business-development").catch(() => false))
         const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
-          retrieve(getDb(), engine, plan!, { id: user.id, role: user.role }),
+          retrieve(getDb(), engine, plan!, { id: user.id, role: user.role, bdAllowed }),
         )
 
         // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
@@ -282,7 +318,7 @@ export async function POST(req: Request) {
         })
 
         // ── answer (skipped when the planning request already failed – no repeated failing calls)
-        const wrote = !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
+        const wrote = !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
           const notice = aiNotice()

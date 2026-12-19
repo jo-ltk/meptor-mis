@@ -8,6 +8,8 @@ const mockExecute = vi.fn()
 vi.mock("@/db", () => ({
   getDb: () => ({
     execute: mockExecute,
+    // The probe runs sequentially in one transaction: set_config, SELECT 1, schema catalog query.
+    transaction: async (fn: (tx: { execute: typeof mockExecute }) => Promise<unknown>) => fn({ execute: mockExecute }),
   }),
 }))
 
@@ -29,6 +31,7 @@ describe("Health endpoints", () => {
 
   it("GET /api/health/ready returns 200 when database responds and the schema is current", async () => {
     mockExecute
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
     const res = await getReady()
@@ -46,6 +49,7 @@ describe("Health endpoints", () => {
   it("GET /api/health/ready reports AI status without probing the provider, and never as working from a key alone", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "")
     mockExecute
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
     const fetchMock = vi.fn()
@@ -55,7 +59,7 @@ describe("Health endpoints", () => {
       expect(body.ai).toBe("unconfigured")
       vi.stubEnv("OPENROUTER_API_KEY", "test-key")
       delete (globalThis as { __misAiOutcome?: unknown }).__misAiOutcome
-      const cached = await (await getReady()).json() // served from the 10 s cache, AI status still fresh
+      const cached = await (await getReady()).json() // served from the 30 s cache, AI status still fresh
       expect(cached.ai).toBe("configured_unverified")
       expect(fetchMock).not.toHaveBeenCalled()
     } finally {
@@ -76,6 +80,7 @@ describe("Health endpoints", () => {
 
   it("GET /api/health/ready returns 503 schema behind when a required table is missing (code deployed before its migrations)", async () => {
     mockExecute
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce({ rows: [{ core: "ready", vacancies: "missing", team: "ready", bdArchive: "missing" }] })
       // Direct-probe fallback (5e6c146): the table itself is queried and really is absent.
@@ -92,6 +97,7 @@ describe("Health endpoints", () => {
 
   it("GET /api/health/ready distinguishes applied-but-ungranted (no_access) from missing", async () => {
     mockExecute
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "no_access", team: "no_access", bdArchive: "missing" }])
       // Direct probes confirm: the objects exist but the runtime role is not granted them.
@@ -107,11 +113,51 @@ describe("Health endpoints", () => {
 
   it("GET /api/health delegates to readiness check", async () => {
     mockExecute
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
     const res = await getHealth()
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.status).toBe("ready")
+  })
+})
+
+describe("Health ready: outage behaviour", () => {
+  let getReady: () => Promise<Response>
+  beforeEach(async () => {
+    mockExecute.mockReset()
+    vi.resetModules()
+    ;({ GET: getReady } = await import("@/app/api/health/ready/route"))
+  })
+
+  it("caches the ready result and shares one probe across concurrent polls (single-flight)", async () => {
+    let calls = 0
+    mockExecute.mockImplementation(async () => {
+      calls++
+      await new Promise((r) => setTimeout(r, 20))
+      return calls < 3 ? [] : [{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }]
+    })
+    const responses = await Promise.all([getReady(), getReady(), getReady()])
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200])
+    expect(mockExecute).toHaveBeenCalledTimes(3) // one sequential probe, not three
+    const again = await getReady() // within the 30 s cache window: no new probe on the max-1 pool
+    expect(again.status).toBe(200)
+    expect(mockExecute).toHaveBeenCalledTimes(3)
+  })
+
+  it("answers 503 JSON (not a hang or 500) when the probe times out", async () => {
+    vi.stubEnv("HEALTH_DB_TIMEOUT_MS", "50")
+    vi.resetModules()
+    try {
+      const { GET } = await import("@/app/api/health/ready/route")
+      mockExecute.mockImplementation(() => new Promise(() => {})) // socket wedged behind a saturated pooler
+      const res = await GET()
+      expect(res.status).toBe(503)
+      expect(res.headers.get("content-type")).toContain("application/json")
+      expect(await res.json()).toMatchObject({ status: "not_ready", database: "unavailable" })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

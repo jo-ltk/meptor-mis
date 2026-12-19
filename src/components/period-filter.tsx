@@ -32,6 +32,9 @@ export function PeriodFilter({ preset, range, weekStartsOn = 1 }: { preset: Pres
 
   function go(next: Record<string, string | null>) {
     const q = new URLSearchParams(params.toString())
+    // A new period is a new filtered list: a paging cursor from the old period points into rows that may
+    // no longer match, which showed an empty page with a wrong "Showing …" label. Start at page one.
+    for (const k of [...q.keys()]) if (k === "page" || /cursor$/i.test(k)) q.delete(k)
     for (const [k, v] of Object.entries(next)) {
       if (v === null) q.delete(k)
       else q.set(k, v)

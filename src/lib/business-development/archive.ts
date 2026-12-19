@@ -151,8 +151,11 @@ export type BdRestoreResult = BdArchiveResult & { restored: BdArchiveResult["arc
 /**
  * Restores an archived BD record (Admin only: records:archive, same as archiving). Records that were archived
  * together with it in the same action (its cascade: identical archived_at) are restored with it; children
- * archived separately, earlier or later, stay archived. A record whose parent is still archived cannot be
- * restored on its own (it would reappear under a hidden parent): restore the parent first. Nothing else changes,
+ * archived separately, earlier or later, stay archived. The Archived tab lists every cascade row, so
+ * restoring a child whose ancestors were archived in that same action restores from the highest such
+ * ancestor (it must not fail with "restore the parent first" for a record the tab itself offers).
+ * A parent archived in a separate action still blocks the restore: resurrecting it silently would undo
+ * a deliberate archive, and the child must not reappear under a hidden parent. Nothing else changes,
  * and the audit log records the restore with its cascade counts.
  */
 async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Promise<BdRestoreResult> {
@@ -178,33 +181,48 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
     if (!row.archivedAt) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} is not archived.`)
     const at = row.archivedAt
 
-    // Parents that are still archived block the restore (checked top-down so the message names the first one to restore).
-    const parents: { label: string; table: typeof s.bdCompanies | typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders; id: string | null }[] = []
+    // Full ancestor chain, top-down (company first). Invoice ancestors come through its work order.
+    type Ancestor = { kind: BdArchiveKind; label: string; table: typeof s.bdCompanies | typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders; id: string | null }
+    const parents: Ancestor[] = []
     if (kind === "enquiry") {
       const [r] = await tx.select({ companyId: s.bdEnquiries.companyId }).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, id))
-      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
+      parents.push({ kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
     } else if (kind === "quotation") {
       const [r] = await tx
         .select({ companyId: s.bdQuotations.companyId, enquiryId: s.bdQuotations.enquiryId })
         .from(s.bdQuotations)
         .where(eq(s.bdQuotations.id, id))
-      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null }, { label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null })
+      parents.push(
+        { kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null },
+        { kind: "enquiry", label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null },
+      )
     } else if (kind === "workOrder") {
       const [r] = await tx
         .select({ companyId: s.bdWorkOrders.companyId, enquiryId: s.bdWorkOrders.enquiryId, quotationId: s.bdWorkOrders.quotationId })
         .from(s.bdWorkOrders)
         .where(eq(s.bdWorkOrders.id, id))
       parents.push(
-        { label: "company", table: s.bdCompanies, id: r?.companyId ?? null },
-        { label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null },
-        { label: "quotation", table: s.bdQuotations, id: r?.quotationId ?? null },
+        { kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null },
+        { kind: "enquiry", label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null },
+        { kind: "quotation", label: "quotation", table: s.bdQuotations, id: r?.quotationId ?? null },
       )
     } else if (kind === "invoice") {
       const [r] = await tx
-        .select({ companyId: s.bdInvoices.companyId, workOrderId: s.bdInvoices.workOrderId })
+        .select({
+          companyId: s.bdInvoices.companyId,
+          workOrderId: s.bdInvoices.workOrderId,
+          enquiryId: s.bdWorkOrders.enquiryId,
+          quotationId: s.bdWorkOrders.quotationId,
+        })
         .from(s.bdInvoices)
+        .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
         .where(eq(s.bdInvoices.id, id))
-      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null }, { label: "work order", table: s.bdWorkOrders, id: r?.workOrderId ?? null })
+      parents.push(
+        { kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null },
+        { kind: "enquiry", label: "enquiry", table: s.bdEnquiries, id: r?.enquiryId ?? null },
+        { kind: "quotation", label: "quotation", table: s.bdQuotations, id: r?.quotationId ?? null },
+        { kind: "workOrder", label: "work order", table: s.bdWorkOrders, id: r?.workOrderId ?? null },
+      )
     } else if (kind === "payment") {
       const [r] = await tx
         .select({ companyId: s.bdPayments.companyId, reversesPaymentId: s.bdPayments.reversesPaymentId })
@@ -212,15 +230,25 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
         .where(eq(s.bdPayments.id, id))
       if (r?.reversesPaymentId)
         throw new BusinessRuleError("This row is a payment reversal. Restore the original payment instead; its reversal is restored with it.")
-      parents.push({ label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
+      parents.push({ kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
     }
+    // Sequential ancestor checks (one pooled connection). Same archived_at = same archive action:
+    // restore from the highest such ancestor so any row offered in the Archived tab can be restored.
+    // A separately archived ancestor blocks, naming the first one to restore.
+    let rootKind: BdArchiveKind = kind
+    let rootId = id
     for (const p of parents) {
       if (!p.id) continue
-      const [parent] = await tx.select({ archivedAt: p.table.archivedAt }).from(p.table).where(eq(p.table.id, p.id))
-      if (parent?.archivedAt)
+      const [parent] = await tx.select({ archivedAt: p.table.archivedAt }).from(p.table).where(eq(p.table.id, p.id)).for("update")
+      if (!parent?.archivedAt) continue
+      if (parent.archivedAt.getTime() !== at.getTime())
         throw new BusinessRuleError(
-          `This ${BD_ARCHIVE_LABEL[kind]} belongs to an archived ${p.label}. Restore the ${p.label} first; records archived with it come back too.`,
+          `This ${BD_ARCHIVE_LABEL[kind]} belongs to an archived ${p.label} that was archived separately. Restore the ${p.label} first; records archived with it come back too.`,
         )
+      if (rootKind === kind) {
+        rootKind = p.kind
+        rootId = p.id
+      }
     }
 
     const restoreWhere = async (
@@ -245,39 +273,42 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
     const idsOf = async (table: typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders, where: ReturnType<typeof and>) =>
       (await tx.select({ id: table.id }).from(table).where(where)).map((r) => r.id)
 
-    // Same chain resolution as archiving.
+    // Same chain resolution as archiving, from the restore root.
     let enquiryIds: string[] = []
     let quotationIds: string[] = []
     let workOrderIds: string[] = []
-    if (kind === "company") {
-      enquiryIds = await idsOf(s.bdEnquiries, eq(s.bdEnquiries.companyId, id))
-      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.companyId, id))
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, id))
-    } else if (kind === "enquiry") {
-      enquiryIds = [id]
-      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.enquiryId, id))
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.enquiryId, id))
-    } else if (kind === "quotation") {
-      quotationIds = [id]
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, id))
-    } else if (kind === "workOrder") {
-      workOrderIds = [id]
+    if (rootKind === "company") {
+      enquiryIds = await idsOf(s.bdEnquiries, eq(s.bdEnquiries.companyId, rootId))
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.companyId, rootId))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, rootId))
+    } else if (rootKind === "enquiry") {
+      enquiryIds = [rootId]
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.enquiryId, rootId))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.enquiryId, rootId))
+    } else if (rootKind === "quotation") {
+      quotationIds = [rootId]
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, rootId))
+    } else if (rootKind === "workOrder") {
+      workOrderIds = [rootId]
     }
 
-    if (kind === "company") counts.companies = await restoreWhere(s.bdCompanies, eq(s.bdCompanies.id, id), true)
+    if (rootKind === "company") counts.companies = await restoreWhere(s.bdCompanies, eq(s.bdCompanies.id, rootId), true)
     if (enquiryIds.length) counts.enquiries = await restoreWhere(s.bdEnquiries, inArray(s.bdEnquiries.id, enquiryIds), true)
     if (quotationIds.length) counts.quotations = await restoreWhere(s.bdQuotations, inArray(s.bdQuotations.id, quotationIds), true)
     if (workOrderIds.length) counts.workOrders = await restoreWhere(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds), true)
-    if (kind === "invoice") counts.invoices = await restoreWhere(s.bdInvoices, eq(s.bdInvoices.id, id), false)
+    if (rootKind === "invoice") counts.invoices = await restoreWhere(s.bdInvoices, eq(s.bdInvoices.id, rootId), false)
     else if (workOrderIds.length) counts.invoices = await restoreWhere(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds), false)
-    if (kind === "company") counts.payments = await restoreWhere(s.bdPayments, eq(s.bdPayments.companyId, id), false)
-    else if (kind === "payment")
+    if (rootKind === "company") counts.payments = await restoreWhere(s.bdPayments, eq(s.bdPayments.companyId, rootId), false)
+    else if (rootKind === "payment")
       counts.payments =
-        (await restoreWhere(s.bdPayments, eq(s.bdPayments.id, id), false)) +
-        (await restoreWhere(s.bdPayments, eq(s.bdPayments.reversesPaymentId, id), false))
+        (await restoreWhere(s.bdPayments, eq(s.bdPayments.id, rootId), false)) +
+        (await restoreWhere(s.bdPayments, eq(s.bdPayments.reversesPaymentId, rootId), false))
 
-    await audit(tx, me, `${kind}.restore`, `bd_${kind === "workOrder" ? "work_order" : kind}`, id, { cascade: counts })
-    return { kind, id, archived: counts, restored: counts }
+    await audit(tx, me, `${rootKind}.restore`, `bd_${rootKind === "workOrder" ? "work_order" : rootKind}`, rootId, {
+      cascade: counts,
+      ...(rootId !== id ? { requestedKind: kind, requestedId: id } : {}),
+    })
+    return { kind: rootKind, id: rootId, archived: counts, restored: counts }
   })
 }
 

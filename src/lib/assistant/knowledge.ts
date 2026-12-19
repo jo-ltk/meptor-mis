@@ -394,7 +394,8 @@ export function linksForRole(
             permission = i.permission
           }
     }
-    return !!permission && (!role || can(role, permission))
+    // Fail closed: an unknown role (e.g. widget rendered without one) gets no page links.
+    return !!permission && !!role && can(role, permission)
   })
 }
 

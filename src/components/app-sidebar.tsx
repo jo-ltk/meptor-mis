@@ -205,6 +205,14 @@ export function SidebarNav({
                           href={item.href}
                           aria-label={item.title}
                           aria-current={item.href === activeHref ? "page" : undefined}
+                          onMouseDown={(e) => {
+                            // A partly visible item (bottom of the scrollable list) used to spend the first
+                            // click on focus-scrolling itself fully into view: the list moved between
+                            // mousedown and mouseup, so the click landed elsewhere and only the second
+                            // click navigated. Suppressing focus on pointer press keeps the item still;
+                            // keyboard focus (Tab) still scrolls and shows the ring as before.
+                            if (e.button === 0) e.preventDefault()
+                          }}
                           onClick={() => {
                             // Tapping the page you are already on: no navigation follows, so close now.
                             if (isMobile && item.href === rawPathname) setOpenMobile(false)

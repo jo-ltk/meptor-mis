@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -191,6 +191,20 @@ const STATUS_TONE: Record<string, StatusTone> = {
   expected: "neutral",
 }
 
+/** How long a just-saved row is shown from the client's copy while the refreshed page data catches up. */
+const SAVED_ROW_MS = 15_000
+
+const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
+  a.externalId === b.externalId &&
+  a.incomeDate === b.incomeDate &&
+  a.type === b.type &&
+  a.status === b.status &&
+  a.amount === b.amount &&
+  a.currency === b.currency &&
+  (a.invoiceDate ?? "") === (b.invoiceDate ?? "") &&
+  (a.consultantId ?? "") === (b.consultantId ?? "") &&
+  (a.notes ?? "") === (b.notes ?? "")
+
 export function IncomeTable({
   data,
   canManage = false,
@@ -208,6 +222,46 @@ export function IncomeTable({
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const [record, setRecord] = useState<IncomeRow | null>(null)
   const [creating, setCreating] = useState(false)
+  // A saved record shows its new values at once, from the values just submitted. The page refresh that
+  // follows can be slow (or serve the pre-edit payload), which left the old amount/status on screen after
+  // a successful edit until a manual reload. The client's copy wins until the refreshed data matches it,
+  // and for at most SAVED_ROW_MS, after which the server's row is the truth again (e.g. the edit moved
+  // the record out of this period).
+  const [savedRows, setSavedRows] = useState<Record<string, IncomeRow>>({})
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
+  const shownData = useMemo(() => {
+    const inData = new Set(data.map((r) => r.id))
+    const created = Object.values(savedRows).filter((r) => !inData.has(r.id) && !hiddenIds.has(r.id))
+    return [...created, ...data.filter((r) => !hiddenIds.has(r.id)).map((r) => savedRows[r.id] ?? r)]
+  }, [data, savedRows, hiddenIds])
+  // Refreshed data that matches a saved row confirms it; drop the client's copy (and any hide) then.
+  const [seenData, setSeenData] = useState(data)
+  if (data !== seenData) {
+    setSeenData(data)
+    if (Object.keys(savedRows).length)
+      setSavedRows(
+        Object.fromEntries(
+          Object.entries(savedRows).filter(([id, row]) => {
+            const fresh = data.find((r) => r.id === id)
+            return !fresh || !sameIncomeRow(fresh, row)
+          }),
+        ),
+      )
+    if (hiddenIds.size && [...hiddenIds].every((id) => !data.some((r) => r.id === id))) setHiddenIds(new Set())
+  }
+  const rememberSaved = (row: IncomeRow) => {
+    setSavedRows((prev) => ({ ...prev, [row.id]: row }))
+    setTimeout(
+      () =>
+        setSavedRows((prev) => {
+          if (prev[row.id] !== row) return prev
+          const next = { ...prev }
+          delete next[row.id]
+          return next
+        }),
+      SAVED_ROW_MS,
+    )
+  }
   // The open dialog element: Base UI popups (select, popover, menu) opened inside it render inside it, above its top layer.
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
   const columns: ColumnDef<IncomeRow, unknown>[] = [
@@ -267,6 +321,31 @@ export function IncomeTable({
         id: "income-record",
         description: "It is shown in the income list.",
       })
+      const savedId = res.data.id ?? record?.id
+      if (savedId) {
+        const type = (value("incomeType") || "candidate") as IncomeType
+        if (allowedTypes && !allowedTypes.includes(type)) {
+          // Edited into the other income section: it leaves this list now, not after the refresh.
+          setHiddenIds((prev) => new Set(prev).add(savedId))
+        } else {
+          rememberSaved({
+            id: savedId,
+            externalId: value("externalId").trim(),
+            incomeDate: value("incomeDate"),
+            type,
+            status: (value("status") || "proposed") as IncomeStatus,
+            amount: moneyNumber(value("amount")),
+            currency: value("currency") || "INR",
+            invoiceDate: value("invoiceDate") || null,
+            paid: record?.paid ?? 0,
+            lastPayment: record?.lastPayment ?? null,
+            related: value("relatedExternalId").trim() || null,
+            consultantId: value("consultantId") || null,
+            consultant: consultants.find((c) => c.id === value("consultantId"))?.name ?? null,
+            notes: value("notes").trim() || null,
+          })
+        }
+      }
       close()
       router.refresh()
       return
@@ -286,7 +365,7 @@ export function IncomeTable({
       )}
       <DataTable
         columns={columns}
-        data={data}
+        data={shownData}
         searchPlaceholder="Search ID, type, status…"
         initialSorting={[{ id: "incomeDate", desc: true }]}
         emptyMessage="No income records in this period."
@@ -438,6 +517,42 @@ export function TargetsCard({
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<TargetRow | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
+  // Same stale-refresh guard as the income table: a saved/deleted target shows its new state at once and
+  // reconciles when the refreshed data matches (at most SAVED_ROW_MS, then the server row wins).
+  const [savedTargets, setSavedTargets] = useState<Record<string, TargetRow>>({})
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
+  const shownTargets = useMemo(() => {
+    const inData = new Set(data.map((t) => t.id))
+    const created = Object.values(savedTargets).filter((t) => !inData.has(t.id) && !deletedIds.has(t.id))
+    return [...created, ...data.filter((t) => !deletedIds.has(t.id)).map((t) => savedTargets[t.id] ?? t)]
+  }, [data, savedTargets, deletedIds])
+  const [seenTargets, setSeenTargets] = useState(data)
+  if (data !== seenTargets) {
+    setSeenTargets(data)
+    if (Object.keys(savedTargets).length)
+      setSavedTargets(
+        Object.fromEntries(
+          Object.entries(savedTargets).filter(([id, row]) => {
+            const fresh = data.find((t) => t.id === id)
+            return !fresh || fresh.amount !== row.amount || fresh.periodStart !== row.periodStart || fresh.incomeType !== row.incomeType
+          }),
+        ),
+      )
+    if (deletedIds.size && [...deletedIds].every((id) => !data.some((t) => t.id === id))) setDeletedIds(new Set())
+  }
+  const rememberTarget = (row: TargetRow) => {
+    setSavedTargets((prev) => ({ ...prev, [row.id]: row }))
+    setTimeout(
+      () =>
+        setSavedTargets((prev) => {
+          if (prev[row.id] !== row) return prev
+          const next = { ...prev }
+          delete next[row.id]
+          return next
+        }),
+      SAVED_ROW_MS,
+    )
+  }
   const blank: TargetForm = {
     periodType: "month",
     periodStart: "",
@@ -527,6 +642,7 @@ export function TargetsCard({
                       const r = await deleteTarget(row.original.id)
                       if (r.ok) {
                         toast.success("Target deleted.", { id: "target", description: "Progress is no longer measured against it." })
+                        setDeletedIds((prev) => new Set(prev).add(row.original.id))
                         router.refresh()
                       } else toast.error(r.error, { id: "target" })
                     } catch {
@@ -603,6 +719,16 @@ export function TargetsCard({
                       id: "target",
                       description: "Progress is now measured against it.",
                     })
+                    if (r.data.id)
+                      rememberTarget({
+                        id: r.data.id,
+                        periodType: v.periodType,
+                        periodStart: r.data.periodStart,
+                        incomeType: v.incomeType,
+                        currency: v.currency,
+                        amount: Number(v.targetAmount),
+                        notes: v.notes || null,
+                      })
                     setOpen(false)
                     setEditing(null)
                     form.reset(blank)
@@ -729,7 +855,7 @@ export function TargetsCard({
       <CardContent>
         <DataTable
           columns={columns}
-          data={data}
+          data={shownTargets}
           searchPlaceholder={null}
           pageSize={12}
           initialSorting={[{ id: "periodStart", desc: true }]}

@@ -100,6 +100,13 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
     setBusy(true)
     const ctrl = new AbortController()
     abortRef.current = ctrl
+    // Never spin forever on a hung request: the server time-boxes its provider calls well inside
+    // this, so hitting it means the connection/server is stuck and the user should get a retry.
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      ctrl.abort()
+    }, 55_000)
     try {
       const res = await fetch("/api/assistant", {
         method: "POST",
@@ -160,15 +167,18 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
           : m,
       )
     } catch {
-      if (ctrl.signal.aborted) return
+      if (ctrl.signal.aborted && !timedOut) return
       if (answerOffline(reply.id, question, history)) return
       patch(reply.id, (m) => ({
         ...m,
         status: "error",
-        error: "Couldn't reach the assistant. Check your connection and try again.",
+        error: timedOut
+          ? "The assistant took too long to answer. Please try again."
+          : "Couldn't reach the assistant. Check your connection and try again.",
         retryable: true,
       }))
     } finally {
+      clearTimeout(timer)
       if (abortRef.current === ctrl) {
         abortRef.current = null
         setBusy(false)

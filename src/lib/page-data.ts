@@ -1,5 +1,6 @@
 import "server-only"
 import { and, asc, count, desc, eq, sql } from "drizzle-orm"
+import { getCurrentOrgId } from "@/db/rls"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { getSettings } from "@/lib/settings"
 import { resolveAuditNames } from "@/lib/audit-labels"
@@ -7,7 +8,10 @@ import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 
 export const IMPORT_HISTORY_PAGE_SIZE = 100
-export const AUDIT_PAGE_SIZE = 50
+/** Bounded page: 25 rows, each with details capped in SQL below, so one page can never pull megabytes of JSON. */
+export const AUDIT_PAGE_SIZE = 25
+/** Details larger than this are replaced in SQL by a short note (the full JSON stays in the database). */
+export const AUDIT_DETAILS_MAX_BYTES = 8192
 
 export async function loadImportHistoryData(userId: string, cursor: string | null | undefined, activeOrganisationId?: string | null) {
   return withActiveOrganisationContext(userId, activeOrganisationId, async (tx) => {
@@ -42,10 +46,39 @@ export async function loadAuditPageData(userId: string, cursor: string | null | 
     const settings = await getSettings(tx)
     const { dir, cursor: cur } = parseDirCursor(cursor)
     const back = queryDescending(true, dir)
+    // Explicit organisation filter (not RLS alone): it lets Postgres use the
+    // (organisation_id, created_at DESC, id DESC) index instead of scanning/filtering every
+    // tenant's rows through the RLS functions, and it scopes the page even where RLS is
+    // bypassed (local PGlite superuser). Sequential queries only: pool max is 1 in production.
+    const organisationId = getCurrentOrgId()
     const fetched = await tx
-      .select({ a: s.auditLogs, ck: sql<string>`${s.auditLogs.createdAt}::text` })
+      .select({
+        a: {
+          organisationId: s.auditLogs.organisationId,
+          id: s.auditLogs.id,
+          userId: s.auditLogs.userId,
+          userEmail: s.auditLogs.userEmail,
+          action: s.auditLogs.action,
+          entity: s.auditLogs.entity,
+          entityId: s.auditLogs.entityId,
+          // Cap the JSON in the database: a few huge details blobs (imports, cascades) must not
+          // make the whole page wait on transferring/rendering them.
+          details: sql<Record<string, unknown> | null>`case
+            when ${s.auditLogs.details} is null or pg_column_size(${s.auditLogs.details}) <= ${AUDIT_DETAILS_MAX_BYTES}
+              then ${s.auditLogs.details}
+            else jsonb_build_object('note', 'Large change details are stored in the audit record and are not shown here.')
+          end`,
+          createdAt: s.auditLogs.createdAt,
+        },
+        ck: sql<string>`${s.auditLogs.createdAt}::text`,
+      })
       .from(s.auditLogs)
-      .where(and(keysetPredicate(s.auditLogs.createdAt, s.auditLogs.id, cur, dir, true, "timestamptz", "bigint")))
+      .where(
+        and(
+          organisationId ? eq(s.auditLogs.organisationId, organisationId) : undefined,
+          keysetPredicate(s.auditLogs.createdAt, s.auditLogs.id, cur, dir, true, "timestamptz", "bigint"),
+        ),
+      )
       .orderBy(back ? desc(s.auditLogs.createdAt) : asc(s.auditLogs.createdAt), back ? desc(s.auditLogs.id) : asc(s.auditLogs.id))
       .limit(AUDIT_PAGE_SIZE + 1)
     const page = finishKeysetPage(

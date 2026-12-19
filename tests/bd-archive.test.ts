@@ -244,10 +244,12 @@ describe("BD archive", () => {
     actAs("manager")
     await expect(restoreBdRecord({ kind: "company", id: chain.company.id })).rejects.toBeInstanceOf(PermissionError)
     actAs("admin")
-    // A child cannot come back while its company is archived.
-    await expect(restoreBdRecord({ kind: "quotation", id: chain.quote.id })).rejects.toThrow(/Restore the company first/)
-
-    const result = await restoreBdRecord({ kind: "company", id: chain.company.id })
+    // The separately archived invoice cannot come back while its company is archived separately.
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/archived separately.*Restore the company first/)
+    // But a cascade child offered in the Archived tab restores from the highest same-action ancestor.
+    const result = await restoreBdRecord({ kind: "quotation", id: chain.quote.id })
+    expect(result.kind).toBe("company")
+    expect(result.id).toBe(chain.company.id)
     expect(result.restored).toEqual({ companies: 1, enquiries: 2, quotations: 1, workOrders: 1, invoices: 0, payments: 1 })
     expect(await listCompanies("RestoreCo")).toHaveLength(1)
     expect((await listQuotes()).some((r) => r.quote.id === chain.quote.id)).toBe(true)

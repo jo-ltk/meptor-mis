@@ -203,7 +203,10 @@ export function BdCursorPager({
           ? `Showing ${shown}`
           : start !== undefined && shown > 0
             ? `Showing ${start + 1}–${start + shown} of ${total}`
-            : `Showing ${shown} of ${total}`}
+            : prevCursor
+              ? // Later page, offset unknown (SQL keyset): "Showing 50 of 163" read as rows 1–50 on every page.
+                `${shown} records on this page · ${total} total`
+              : `Showing ${shown} of ${total}`}
       </span>
       <span className="flex gap-2">
         {prevCursor ? (

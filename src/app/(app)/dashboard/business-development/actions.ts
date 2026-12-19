@@ -2,7 +2,10 @@
 
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { runAction } from "@/lib/api"
+import { friendlyError, runAction } from "@/lib/api"
+import { withStaleConnectionRetry } from "@/lib/db-retry"
+import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { getCurrentUser, withRequestUser } from "@/lib/session"
 import * as bd from "@/lib/business-development/service"
 import { FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMethod } from "@/lib/business-development/rules"
 
@@ -399,13 +402,31 @@ export async function archiveBdAction(form: FormData): Promise<{ error?: string;
   return { redirectTo: `${ARCHIVE_LIST_PATH[kind]}?saved=archived` }
 }
 
-/** Admin only (records:archive, checked again in the service): restore an archived BD record and what was archived with it. */
+/**
+ * Admin only (records:archive, checked again in the service): restore an archived BD record and what was archived with it.
+ * Not runAction: a stale pooled connection (first action after an idle spell on serverless) must retry the WHOLE
+ * organisation transaction on a fresh connection, and runAction would swallow that error into a result first.
+ * Restore is safe to retry: it is one transaction, and a retry after a committed restore reports "not archived".
+ */
 export async function restoreBdAction(input: { kind: string; id: string }): Promise<{ ok: true } | { ok: false; error: string }> {
   const kind = String(input?.kind ?? ""),
     id = String(input?.id ?? "")
   if (!ARCHIVE_LIST_PATH[kind]) return { ok: false, error: "Choose a valid record to restore." }
-  const result = await runAction(() => bd.restoreBdRecord({ kind: kind as Parameters<typeof bd.restoreBdRecord>[0]["kind"], id }))
-  if (!result.ok) return { ok: false, error: result.error }
+  try {
+    const user = await getCurrentUser()
+    if (!user) return { ok: false, error: "Your session has ended. Please sign in again, then restore the record." }
+    await withStaleConnectionRetry(
+      () =>
+        withRequestUser(user, () =>
+          withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+            bd.restoreBdRecord({ kind: kind as Parameters<typeof bd.restoreBdRecord>[0]["kind"], id }),
+          ),
+        ),
+      "BD restore",
+    )
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) }
+  }
   revalidateBdLists()
   return { ok: true }
 }

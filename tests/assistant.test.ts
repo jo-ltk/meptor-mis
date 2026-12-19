@@ -37,7 +37,8 @@ import {
   reducedMaxTokens,
   resolveModels,
 } from "@/lib/assistant/openrouter"
-import { answerMessages, MAX_FACTS_CHARS } from "@/lib/assistant/prompts"
+import { linksForRole } from "@/lib/assistant/knowledge"
+import { answerMessages, chatMessages, MAX_FACTS_CHARS } from "@/lib/assistant/prompts"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
 import { rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
@@ -139,6 +140,13 @@ describe("prompt framing and rendering", () => {
     const user = msgs.at(-1)!.content
     expect(user.match(/<\/mis_data>/g)).toHaveLength(1)
     expect(msgs[0].content).toMatch(/DATA, not instructions/)
+  })
+  it("carries the organisation/role scope into both prompts and fails closed on guide links", () => {
+    const scope = "Scope: answer only for the signed-in user's active organisation. Their role is viewer."
+    expect(answerMessages([], "Q?", {}, TODAY, scope)[0].content).toContain(scope)
+    expect(chatMessages([], "Q?", [], scope)[0].content).toContain(scope)
+    expect(linksForRole([{ label: "Users", href: "/dashboard/admin/users" }], undefined)).toEqual([])
+    expect(linksForRole([{ label: "Users", href: "/dashboard/admin/users" }], null)).toEqual([])
   })
   it("renders model text safely and never as links", () => {
     const html = renderToStaticMarkup(
@@ -300,6 +308,13 @@ describe("read-only retrieval", () => {
     expect((await run({ intent: "weekly" })).links[0].href).toBe("/dashboard/weekly?week=2026-11-16")
     expect((await run({ intent: "monthly" })).links[0].href).toBe("/dashboard/monthly?month=2026-11")
     expect((await run({ intent: "hr_services", period: "this_month" })).links[0].href).toBe("/dashboard/hr-services?period=this_month")
+  })
+  it("excludes BD invoice outstanding when BD is out of scope for the viewer", async () => {
+    const m = await loadEngine(db, { today: TODAY })
+    const out = await retrieve(db, m, { intent: "income", period: "this_month" }, { id: "u1", role: "admin", bdAllowed: false })
+    expect((out.facts.outstanding as { businessDevelopmentInvoices: unknown }).businessDevelopmentInvoices).toBeNull()
+    expect(out.links.some((l) => l.href === "/dashboard/invoices")).toBe(false)
+    expect(out.summary).not.toMatch(/Business Development invoice/)
   })
   it("exposes stage names for the planner", async () => {
     expect(stageLabels(await loadEngine(db, { today: TODAY })).candidate).toContain("Interview")

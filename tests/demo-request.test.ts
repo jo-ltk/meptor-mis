@@ -140,6 +140,16 @@ describe("demo request storage and email delivery", () => {
     transaction.mockRestore()
   })
 
+  it("retries a transient database failure once and still saves exactly one request", async () => {
+    const transient = Object.assign(new Error("(EMAXCONNSESSION) max clients reached in session mode"), { code: "XX000" })
+    const transaction = vi.spyOn(db, "transaction").mockRejectedValueOnce(transient)
+    const response = await POST(request())
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ ok: true, received: true })
+    expect(await db.select().from(schema.demoRequests)).toHaveLength(1)
+    transaction.mockRestore()
+  })
+
   it("rate limits public requests by client IP", async () => {
     for (let i = 0; i < 5; i++) await POST(request({ ...payload, submissionId: crypto.randomUUID() }))
     const limited = await POST(request({ ...payload, submissionId: crypto.randomUUID() }))

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
@@ -12,10 +12,24 @@ export const PERSISTENT_TOAST_PREFIX = "persist:"
 export const isPersistentToast = (id: string | number | undefined) => typeof id === "string" && id.startsWith(PERSISTENT_TOAST_PREFIX)
 
 /**
+ * Query parameters that make a URL a different page, not just a different view of it: lead type
+ * (?type=employer), income section (?section=hr) and tabbed pages (?tab=…). View parameters (period,
+ * search, cursor, the open record) are deliberately excluded: changing a filter, or closing a record
+ * sheet that drops ?lead=, must not kill the "Saved" toast that action just raised.
+ */
+const PAGE_IDENTITY_PARAMS = ["type", "section", "tab"] as const
+
+function pageIdentity(pathname: string, params: URLSearchParams) {
+  const identity = PAGE_IDENTITY_PARAMS.map((k) => params.get(k) ?? "").join("|")
+  return identity === "||" ? pathname : `${pathname}?${identity}`
+}
+
+/**
  * Toasts belong to the page that raised them. The toaster lives in the root layout, so without this a stale
  * "Record archived" (or an error) followed the user across pages until it timed out, covering the next page's
  * controls. Two cases:
- * - toasts showing when the pathname changes are dismissed;
+ * - toasts showing when the page changes (pathname, or an identity parameter above — the pathname alone
+ *   missed tab/section switches, which are different pages to the user) are dismissed;
  * - a toast that arrives after a navigation but before the user has pressed, typed or submitted anything on the new
  *   page is a late answer to something done on the previous page (a slow save that finished after the user moved
  *   on), so it is dropped too.
@@ -23,14 +37,16 @@ export const isPersistentToast = (id: string | number | undefined) => typeof id 
  */
 function useRouteScopedToasts() {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const page = pageIdentity(pathname, new URLSearchParams(searchParams.toString()))
   const { toasts } = useSonner()
-  const currentPath = useRef(pathname)
-  const interactionPath = useRef(pathname)
+  const currentPath = useRef(page)
+  const interactionPath = useRef(page)
   const seen = useRef(new Set<string | number>())
 
   useEffect(() => {
     const mark = () => {
-      interactionPath.current = window.location.pathname
+      interactionPath.current = pageIdentity(window.location.pathname, new URLSearchParams(window.location.search))
     }
     const options = { capture: true, passive: true }
     window.addEventListener("pointerdown", mark, options)
@@ -44,10 +60,13 @@ function useRouteScopedToasts() {
   }, [])
 
   useEffect(() => {
-    if (currentPath.current === pathname) return
-    currentPath.current = pathname
+    if (currentPath.current === page) return
+    currentPath.current = page
+    // Ids are judged afresh on the new page: a toast reusing an id from the previous page (for example
+    // "income-record") must not inherit the old toast's "already seen" pass.
+    seen.current.clear()
     for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
-  }, [pathname])
+  }, [page])
 
   useEffect(() => {
     for (const t of toasts) {

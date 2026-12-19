@@ -187,6 +187,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </div>
         <BdCursorPager
           total={page.total}
+          start={page.offset}
           shown={shown.length}
           prevCursor={page.prevCursor}
           nextCursor={page.nextCursor}

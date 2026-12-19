@@ -4,17 +4,60 @@ import { getDb } from "@/db"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
 import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
 
-const DB_TIMEOUT_MS = 3000
-// Cache the probe briefly so unauthenticated polling cannot hammer the DB.
-type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; ai?: AiHealth; timestamp: string }
-let cached: { at: number; status: number; body: ReadyBody } | null = null
+// The app pool is max 1 socket per instance on Vercel, so an unauthenticated health poller must never be
+// able to queue probe queries ahead of real traffic: results are cached (30s ready / 10s not-ready, so
+// recovery still shows quickly), concurrent polls share one in-flight probe (single-flight), the probes run
+// sequentially inside one transaction, and a hard timeout answers 503 JSON instead of hanging or 500 HTML.
+const READY_CACHE_MS = 30_000
+const NOT_READY_CACHE_MS = 10_000
 
-function withTimeout<T>(p: Promise<T>): Promise<T> {
+type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; ai?: AiHealth; timestamp: string }
+type ProbeResult = { status: number; body: ReadyBody }
+let cached: { at: number; result: ProbeResult } | null = null
+let inFlight: Promise<ProbeResult> | null = null
+
+function timeoutMs(): number {
+  const n = Number(process.env.HEALTH_DB_TIMEOUT_MS)
+  return Number.isFinite(n) && n >= 50 && n <= 30_000 ? n : 4_000
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Database health check timed out")), DB_TIMEOUT_MS)
+    timer = setTimeout(() => reject(new Error("Database health check timed out")), ms)
   })
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
+}
+
+async function probe(): Promise<ProbeResult> {
+  const timestamp = new Date().toISOString()
+  let phase: "database" | "schema" = "database"
+  try {
+    const features = await withTimeout(
+      getDb().transaction(async (tx) => {
+        // Bound the probe server-side too: if the overall timeout abandons it while it waits for the single
+        // pooled socket, the statements still die quickly once they run instead of holding the socket.
+        await tx.execute(sql`SELECT set_config('statement_timeout', '3000', true)`)
+        await tx.execute(sql`SELECT 1`)
+        phase = "schema"
+        return featureSchemaStatus(tx)
+      }),
+      timeoutMs(),
+    )
+    // Per-feature: vacancies needs 0052, team needs 0053, BD archive needs 0056 only. A pending
+    // 0056 (bdArchive missing/no_access) is reported but never blocks readiness or the other features.
+    const blocking = [features.core, features.vacancies, features.team]
+    if (blocking.includes("missing"))
+      return { status: 503, body: { status: "not_ready", database: "ok", schema: "behind", features, timestamp } }
+    if (blocking.includes("no_access"))
+      return { status: 503, body: { status: "not_ready", database: "ok", schema: "no_access", features, timestamp } }
+    return { status: 200, body: { status: "ready", database: "ok", schema: "ok", features, timestamp } }
+  } catch {
+    // Never leak internal details (host, role, password errors) and never throw: a failed probe is a 503.
+    return phase === "database"
+      ? { status: 503, body: { status: "not_ready", database: "unavailable", timestamp } }
+      : { status: 503, body: { status: "not_ready", database: "ok", schema: "unknown", timestamp } }
+  }
 }
 
 /**
@@ -26,29 +69,31 @@ export async function GET() {
   // AI status never affects readiness and is never probed here (no provider call per health request): "unconfigured" (no key),
   // "configured_unverified" (key set, no real call yet on this instance), or the outcome of the last real assistant call
   // ("ok" / "busy" / "misconfigured"). A key alone is never reported as working.
-  const ai = aiHealth().status
-  if (cached && Date.now() - cached.at < 10_000) return NextResponse.json({ ...cached.body, ai }, { status: cached.status })
-  const respond = (body: ReadyBody, status: number) => {
-    if (status === 200) cached = { at: Date.now(), status, body } // never cache failures: recovery must show immediately
-    return NextResponse.json({ ...body, ai }, { status })
-  }
-  const timestamp = new Date().toISOString()
-  const db = getDb()
+  let ai: AiHealth | undefined
   try {
-    await withTimeout(db.execute(sql`SELECT 1`))
+    ai = aiHealth().status
   } catch {
-    return respond({ status: "not_ready", database: "unavailable", timestamp }, 503)
+    ai = undefined
   }
-  let features: FeatureSchema
   try {
-    features = await withTimeout(featureSchemaStatus(db))
+    const ttl = cached?.result.status === 200 ? READY_CACHE_MS : NOT_READY_CACHE_MS
+    if (!cached || Date.now() - cached.at >= ttl) {
+      inFlight ??= probe()
+        .then((result) => {
+          cached = { at: Date.now(), result }
+          return result
+        })
+        .finally(() => {
+          inFlight = null
+        })
+      await inFlight
+    }
+    const { status, body } = cached!.result
+    return NextResponse.json({ ...body, ai, timestamp: new Date().toISOString() }, { status, headers: { "cache-control": "no-store" } })
   } catch {
-    return respond({ status: "not_ready", database: "ok", schema: "unknown", timestamp }, 503)
+    return NextResponse.json(
+      { status: "not_ready", database: "unavailable", ai, timestamp: new Date().toISOString() },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    )
   }
-  // Per-feature: vacancies needs 0052, team needs 0053, BD archive needs 0056 only. A pending
-  // 0056 (bdArchive missing/no_access) is reported but never blocks readiness or the other features.
-  const blocking = [features.core, features.vacancies, features.team]
-  if (blocking.includes("missing")) return respond({ status: "not_ready", database: "ok", schema: "behind", features, timestamp }, 503)
-  if (blocking.includes("no_access")) return respond({ status: "not_ready", database: "ok", schema: "no_access", features, timestamp }, 503)
-  return respond({ status: "ready", database: "ok", schema: "ok", features, timestamp }, 200)
 }

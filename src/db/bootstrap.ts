@@ -8,7 +8,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { DEFAULT_LOOKUPS, DEFAULT_SETTINGS, DEFAULT_SOURCES, DEFAULT_STAGES } from "@/lib/config/defaults"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey } from "@/lib/domain"
 import { databaseKind, getDb, type Db } from "./index"
-import { assertRuntimeDbRole } from "./runtime-role"
+import { assertRuntimeDbRole, isTransientConnectionError, isUnsafeDbRoleError } from "./runtime-role"
 import * as s from "./schema"
 
 export function migrationsFolder() {
@@ -191,12 +191,26 @@ export function runtimeBootstrapEnabled(kind: "pglite" | "postgres", env: Record
   return kind === "pglite" || env.AUTO_MIGRATE === "true" || !!env.DATABASE_MIGRATION_URL
 }
 
-const g = globalThis as unknown as { __misBootstrap?: Promise<void> }
+type BootstrapState = { promise?: Promise<void>; unsafeError?: Error; backgroundStarted?: boolean }
+const g = globalThis as unknown as { __misBootstrapState?: BootstrapState }
+function state(): BootstrapState {
+  g.__misBootstrapState ??= {}
+  return g.__misBootstrapState
+}
 
-/** Run once per process: migrations (PGlite / AUTO_MIGRATE=true) + default configuration. */
+/**
+ * Run once per process: migrations (PGlite / AUTO_MIGRATE=true) + default configuration.
+ *
+ * Fail-closed, but never instance-poisoning on a transient failure: the cached promise is dropped when an
+ * attempt fails, so the NEXT request retries lazily (that one request fails, the instance stays usable and
+ * static/marketing routes keep serving). The one exception is a verified unsafe runtime role: that finding
+ * is remembered and every later call keeps refusing until the process is replaced with a fixed DATABASE_URL.
+ */
 export function ensureDatabase(): Promise<void> {
-  if (!g.__misBootstrap) {
-    g.__misBootstrap = (async () => {
+  const st = state()
+  if (st.unsafeError) return Promise.reject(st.unsafeError)
+  if (!st.promise) {
+    const attempt = (async () => {
       const kind = databaseKind()
       // Fail closed before serving anything: a DATABASE_URL role that can bypass RLS (owner/postgres/BYPASSRLS)
       // would silently expose every organisation's data. No-op outside production PostgreSQL. See runtime-role.ts.
@@ -209,10 +223,114 @@ export function ensureDatabase(): Promise<void> {
         if (kind === "pglite" || process.env.AUTO_MIGRATE === "true") await runMigrations(db)
         await ensureDefaults(db)
       })
-    })().catch((e) => {
-      g.__misBootstrap = undefined
-      throw e
+    })()
+    st.promise = attempt
+    // Registered before any caller awaits, so a failed attempt is already evicted when the caller sees the
+    // rejection and the next call starts a fresh attempt. Also marks the rejection handled for the
+    // background-retry path, where nobody may be awaiting this exact promise.
+    attempt.catch((e: unknown) => {
+      if (st.promise === attempt) st.promise = undefined
+      if (isUnsafeDbRoleError(e)) st.unsafeError = e as Error
     })
   }
-  return g.__misBootstrap
+  return st.promise
+}
+
+export type StartBootstrapOptions = {
+  /** Injectable for tests; defaults to ensureDatabase. */
+  run?: () => Promise<void>
+  /** How long register() waits for the first attempt before handing it to the background loop. */
+  initialWaitMs?: number
+  /** Background retry delays (backoff). After the last one, lazy per-request retry in ensureDatabase remains. */
+  delaysMs?: number[]
+  sleep?: (ms: number) => Promise<void>
+  /** Called when a background attempt verifies an unsafe role (defaults to latching the refusal in ensureDatabase). */
+  onUnsafe?: (error: Error) => void
+}
+
+const defaultSleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    // A pending bootstrap retry must never keep a serverless instance (or a script) alive on its own.
+    timer.unref?.()
+  })
+
+/**
+ * Instrumentation entry point. A transient connection failure here must NOT throw: Next.js treats a throwing
+ * register() as a broken instance and then fails every dynamic route on it (login included) until the
+ * platform replaces it, long after the pooler has recovered. So: wait briefly for the first attempt, throw
+ * only on a real finding (unsafe role / configuration error, where refusing to serve is the point), and on a
+ * transient failure log it and keep retrying in the background with backoff. Requests that need the database
+ * still gate on ensureDatabase(), which retries lazily and fails closed until the role is verified.
+ */
+export async function startDatabaseBootstrap(options: StartBootstrapOptions = {}): Promise<void> {
+  const run = options.run ?? ensureDatabase
+  const sleep = options.sleep ?? defaultSleep
+  const delaysMs = options.delaysMs ?? [2_000, 5_000, 15_000, 30_000, 60_000, 60_000, 60_000]
+  const onUnsafe =
+    options.onUnsafe ??
+    (options.run
+      ? () => {}
+      : (error: Error) => {
+          state().unsafeError = error
+        })
+
+  const first = Promise.resolve().then(run)
+  first.catch(() => {}) // handled below / in the background loop; never an unhandled rejection
+  const outcome = await Promise.race([
+    first.then(
+      () => ({ kind: "ok" as const }),
+      (error: unknown) => ({ kind: "error" as const, error }),
+    ),
+    sleep(options.initialWaitMs ?? 4_000).then(() => ({ kind: "pending" as const })),
+  ])
+  if (outcome.kind === "ok") return
+  if (outcome.kind === "error" && !isTransientConnectionError(outcome.error)) throw outcome.error
+
+  console.warn(
+    outcome.kind === "pending"
+      ? "[db] bootstrap still running after the initial wait (database slow or pool saturated); continuing in the background"
+      : "[db] bootstrap hit a transient database error; instance stays up, retrying in the background",
+  )
+  const st = state()
+  if (!options.run && st.backgroundStarted) return
+  st.backgroundStarted = true
+  void (async () => {
+    try {
+      // A still-pending first attempt may yet succeed (or find an unsafe role) on its own.
+      if (outcome.kind === "pending") {
+        try {
+          await first
+          return
+        } catch (error) {
+          if (isUnsafeDbRoleError(error)) return onUnsafe(error as Error)
+          if (!isTransientConnectionError(error)) {
+            console.error("[db] bootstrap failed in the background; requests will retry lazily", error)
+            return
+          }
+        }
+      }
+      for (const delay of delaysMs) {
+        await sleep(delay)
+        try {
+          await run()
+          console.info("[db] bootstrap succeeded after background retry")
+          return
+        } catch (error) {
+          if (isUnsafeDbRoleError(error)) {
+            console.error("[db] bootstrap verified an unsafe runtime role; refusing database-backed requests", error)
+            return onUnsafe(error as Error)
+          }
+          if (!isTransientConnectionError(error)) {
+            console.error("[db] bootstrap failed in the background; requests will retry lazily", error)
+            return
+          }
+          console.warn(`[db] bootstrap retry still failing transiently; next retry after backoff`)
+        }
+      }
+      console.warn("[db] bootstrap background retries exhausted; requests will keep retrying lazily")
+    } finally {
+      st.backgroundStarted = false
+    }
+  })()
 }

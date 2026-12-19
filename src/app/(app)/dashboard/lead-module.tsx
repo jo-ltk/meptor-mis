@@ -128,7 +128,34 @@ export async function LeadModule({
   const overdue = new Set(m.followUpsOverdue(r, { type }).map((l) => l.id))
 
   const leads = m.leadsOf({ type }).filter((l) => scope === "all" || inRange(l.enquiryDate, r))
-  const allRows: LeadRow[] = leads.map((l) => {
+  const extra1Of = (l: (typeof leads)[number]) =>
+    type === "candidate" ? (l.jobRole ?? null) : type === "employer" ? l.positionsRequired : l.serviceType
+
+  // The table is keyset-paged (newest first, id tiebreaker) and searched on the server, so the page payload stays bounded.
+  // Text fields match as "contains" (case-insensitive); a phone number or e-mail matches the stored contact exactly.
+  // Search and paging run over the leads themselves; only the 50 shown rows are mapped to table rows (mapping
+  // every candidate first was part of why this list felt slow with thousands of records).
+  const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
+  const byContact = search ? await contactMatches(ctx.user, type, search) : new Set<string>()
+  const matching = search
+    ? leads.filter(
+        (l) =>
+          byContact.has(l.id) ||
+          [l.name, l.externalId, m.currentStage(l)?.label, l.sourceName, l.assignedTo, l.location, extra1Of(l)].some((v) =>
+            String(v ?? "")
+              .toLowerCase()
+              .includes(search),
+          ),
+      )
+    : leads
+  const leadPage = pageInMemory(
+    matching,
+    first(ctx.sp.lcursor),
+    LEAD_PAGE_SIZE,
+    (x) => x.enquiryDate,
+    (x) => x.id,
+  )
+  const rows: LeadRow[] = leadPage.rows.map((l) => {
     const st = m.currentStage(l)
     return {
       id: l.id,
@@ -144,45 +171,34 @@ export async function LeadModule({
       nextFollowUp: l.nextFollowUp,
       overdue: overdue.has(l.id),
       overdueDays: overdue.has(l.id) && l.nextFollowUp ? daysBetween(l.nextFollowUp, m.today) : null,
-      extra1: type === "candidate" ? (l.jobRole ?? null) : type === "employer" ? l.positionsRequired : l.serviceType,
+      extra1: extra1Of(l),
       extra2: type === "hr_service" ? l.conversionStatus : null,
     }
   })
 
-  // The table is keyset-paged (newest first, id tiebreaker) and searched on the server, so the page payload stays bounded.
-  // Text fields match as "contains" (case-insensitive); a phone number or e-mail matches the stored contact exactly.
-  const search = (first(ctx.sp.q) ?? "").trim().toLowerCase()
-  const byContact = search ? await contactMatches(ctx.user, type, search) : new Set<string>()
-  const matching = search
-    ? allRows.filter(
-        (x) =>
-          byContact.has(x.id) ||
-          [x.name, x.externalId, x.stage, x.source, x.assignedTo, x.location, x.extra1].some((v) =>
-            String(v ?? "")
-              .toLowerCase()
-              .includes(search),
-          ),
-      )
-    : allRows
-  const leadPage = pageInMemory(
-    matching,
-    first(ctx.sp.lcursor),
-    LEAD_PAGE_SIZE,
-    (x) => x.enquiryDate,
-    (x) => x.id,
-  )
-  const rows = leadPage.rows
-
-  const trend: Record<string, string | number>[] = bucketRanges(r, ctx.settings.weekStartDay).map(
-    (b): Record<string, string | number> =>
+  // One pass over the period's enquiries, bucketed by date. The old shape re-scanned every lead for each
+  // bucket × platform (52 weeks × 3 platforms × all candidates on a year view).
+  const buckets = bucketRanges(r, ctx.settings.weekStartDay)
+  const trendCounts = buckets.map(() => ({ count: 0, google: 0, meta: 0, other: 0 }))
+  for (const l of m.enquiries(r, { type, platform })) {
+    let lo = 0
+    let hi = buckets.length - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      if (l.enquiryDate < buckets[mid].range.from) hi = mid - 1
+      else if (l.enquiryDate > buckets[mid].range.to) lo = mid + 1
+      else {
+        trendCounts[mid].count++
+        trendCounts[mid][l.platform]++
+        break
+      }
+    }
+  }
+  const trend: Record<string, string | number>[] = buckets.map(
+    (b, i): Record<string, string | number> =>
       platform
-        ? { label: b.label, count: m.enquiries(b.range, { type, platform }).length }
-        : {
-            label: b.label,
-            google: m.enquiries(b.range, { type, platform: "google" }).length,
-            meta: m.enquiries(b.range, { type, platform: "meta" }).length,
-            other: m.enquiries(b.range, { type, platform: "other" }).length,
-          },
+        ? { label: b.label, count: trendCounts[i].count }
+        : { label: b.label, google: trendCounts[i].google, meta: trendCounts[i].meta, other: trendCounts[i].other },
   )
   // Within one ad platform the split that matters is the lead source (e.g. Facebook, Instagram).
   const sourceCounts = new Map<string, number>()
@@ -198,7 +214,9 @@ export async function LeadModule({
   const hasAny = m.leadsOf({ type }).length > 0
   const q = (extra: Record<string, string>) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string") p.set(k, v)
+    // Scope tabs change the filtered list, so the old list's paging cursor must not carry over (it landed
+    // on an empty/wrong page of the new scope with a mismatched "Showing …" label).
+    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string" && k !== "lcursor") p.set(k, v)
     for (const [k, v] of Object.entries(extra)) p.set(k, v)
     return `${path}?${p}`
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { poolMax } from "@/db"
+import { poolMax, postgresPoolOptions } from "@/db"
 import { auditProductionEnv } from "@/lib/release/production-env"
 
 describe("database pool sizing for the session pooler", () => {
@@ -51,5 +51,24 @@ describe("session idle timeout (deploy rollover slot release)", () => {
     const { sessionIdleTimeout } = await import("@/db/rls")
     expect(sessionIdleTimeout({ VERCEL: "1" })).toBe("45s")
     expect(sessionIdleTimeout({})).toBe("0")
+  })
+})
+
+describe("postgres pool timeouts (outage hardening)", () => {
+  it("on Vercel: idle 5s, lifetime 60s, connect 8s, bounded statements/locks", () => {
+    const opts = postgresPoolOptions("app", { VERCEL: "1", DATABASE_POOL_MAX: "9" })
+    expect(opts.max).toBe(1)
+    expect(opts.idle_timeout).toBe(5)
+    expect(opts.max_lifetime).toBe(60)
+    expect(opts.connect_timeout).toBe(8)
+    expect(opts.connection).toMatchObject({ statement_timeout: 25_000, lock_timeout: 10_000, idle_in_transaction_session_timeout: 30_000 })
+    expect(postgresPoolOptions("auth", { VERCEL: "1" }).connection.application_name).toBe("meptor-auth")
+  })
+
+  it("off Vercel keeps the longer local idle/lifetime", () => {
+    const opts = postgresPoolOptions("app", {})
+    expect(opts.idle_timeout).toBe(60)
+    expect(opts.max_lifetime).toBe(120)
+    expect(opts.connect_timeout).toBe(8)
   })
 })

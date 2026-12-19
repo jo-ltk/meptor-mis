@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm"
 import { connection, NextResponse } from "next/server"
 import { z } from "zod"
 import { getDb, schema } from "@/db"
+import { withTransientRetry } from "@/db/runtime-role"
 import { CONTACT_MESSAGE_PREFIX } from "@/lib/demo-request-kind"
 import { deliverDemoRequestEmail } from "@/lib/demo-requests"
 import { clientIp, rateLimitedResponse } from "@/lib/rate-limit"
@@ -47,54 +48,75 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Please check your details and try again." }, { status: 422 })
   if (body.website) return NextResponse.json({ ok: false, error: "That request could not be accepted." }, { status: 422 })
 
-  const limited = await rateLimitedResponse(`demo-request:ip:${clientIp(req.headers)}`, 5, 15 * 60)
+  // The rate-limit counter is a database write: during a pooler outage it used to throw out of the handler
+  // as a 500 HTML page. Retry a transient failure once, then answer friendly 503 JSON (fail closed: never
+  // accept an un-rate-limited public submission).
+  let limited: Response | null
+  try {
+    limited = await withTransientRetry(() => rateLimitedResponse(`demo-request:ip:${clientIp(req.headers)}`, 5, 15 * 60), [400])
+  } catch {
+    console.error("Demo request rate-limit check could not reach the database.")
+    return NextResponse.json(
+      { ok: false, error: "We are having a temporary problem saving requests. Please try again in a minute." },
+      { status: 503 },
+    )
+  }
   if (limited) return limited
 
   const db = getDb()
   const { demoRequestSubmissions, demoRequests } = schema
   let saved: { id: string; emailDeliveryStatus: string; duplicate: boolean }
   try {
-    saved = await db.transaction(async (tx) => {
-      const [reservation] = await tx
-        .insert(demoRequestSubmissions)
-        .values({ idempotencyKey: body.submissionId, status: "processing" })
-        .onConflictDoNothing()
-        .returning({ id: demoRequestSubmissions.idempotencyKey })
+    // Retry a transient failure once: submissionId is an idempotency key, so if the first attempt actually
+    // committed but its acknowledgement was lost, the retry returns the saved row instead of duplicating it.
+    saved = await withTransientRetry(
+      () =>
+        db.transaction(async (tx) => {
+          const [reservation] = await tx
+            .insert(demoRequestSubmissions)
+            .values({ idempotencyKey: body.submissionId, status: "processing" })
+            .onConflictDoNothing()
+            .returning({ id: demoRequestSubmissions.idempotencyKey })
 
-      if (!reservation) {
-        const [existing] = await tx
-          .select({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
-          .from(demoRequests)
-          .where(eq(demoRequests.idempotencyKey, body.submissionId))
-          .limit(1)
-        if (!existing) throw new Error("Idempotency reservation has no request row.")
-        return { ...existing, duplicate: true }
-      }
+          if (!reservation) {
+            const [existing] = await tx
+              .select({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+              .from(demoRequests)
+              .where(eq(demoRequests.idempotencyKey, body.submissionId))
+              .limit(1)
+            if (!existing) throw new Error("Idempotency reservation has no request row.")
+            return { ...existing, duplicate: true }
+          }
 
-      const [request] = await tx
-        .insert(demoRequests)
-        .values({
-          id: crypto.randomUUID(),
-          name: body.name,
-          email: body.email,
-          phone: body.phone || null,
-          company: body.company || "Not given",
-          teamSize: body.size || null,
-          message: contact ? CONTACT_MESSAGE_PREFIX + body.msg : body.msg || null,
-          intent: contact ? "demo" : body.intent,
-          modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
-          idempotencyKey: body.submissionId,
-        })
-        .returning({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
-      await tx
-        .update(demoRequestSubmissions)
-        .set({ status: "received" })
-        .where(eq(demoRequestSubmissions.idempotencyKey, body.submissionId))
-      return { ...request, duplicate: false }
-    })
+          const [request] = await tx
+            .insert(demoRequests)
+            .values({
+              id: crypto.randomUUID(),
+              name: body.name,
+              email: body.email,
+              phone: body.phone || null,
+              company: body.company || "Not given",
+              teamSize: body.size || null,
+              message: contact ? CONTACT_MESSAGE_PREFIX + body.msg : body.msg || null,
+              intent: contact ? "demo" : body.intent,
+              modules: { recruitment: body.modules.rec, hrServices: body.modules.hr, businessDevelopment: body.modules.bd },
+              idempotencyKey: body.submissionId,
+            })
+            .returning({ id: demoRequests.id, emailDeliveryStatus: demoRequests.emailDeliveryStatus })
+          await tx
+            .update(demoRequestSubmissions)
+            .set({ status: "received" })
+            .where(eq(demoRequestSubmissions.idempotencyKey, body.submissionId))
+          return { ...request, duplicate: false }
+        }),
+      [400],
+    )
   } catch {
     console.error("Demo request could not be saved.")
-    return NextResponse.json({ ok: false, error: "We could not save your request. Please try again shortly." }, { status: 503 })
+    return NextResponse.json(
+      { ok: false, error: "We are having a temporary problem saving requests. Please try again in a minute." },
+      { status: 503 },
+    )
   }
 
   if (saved.duplicate) {

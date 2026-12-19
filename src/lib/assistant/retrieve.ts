@@ -409,7 +409,7 @@ function allTime(m: MisEngine): Period {
   return { preset: "last_12_months", range, label: `Last 12 months (${formatRangeShort(range)})` }
 }
 
-export type AssistantViewer = { id: string; role: Role }
+export type AssistantViewer = { id: string; role: Role; /** BD module/profile in scope for this viewer (route checks); undefined = role check only. */ bdAllowed?: boolean }
 
 /**
  * Business Development invoice outstanding, with exactly the Invoices register definition (non-archived
@@ -418,7 +418,7 @@ export type AssistantViewer = { id: string; role: Role }
  * the two figures legitimately differ and must never be presented as one number.
  */
 async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: AssistantViewer) {
-  if (!viewer || !can(viewer.role, "bd:view")) return null
+  if (!viewer || !can(viewer.role, "bd:view") || viewer.bdAllowed === false) return null
   const employeeScope = viewer.role === "employee" ? sql`AND w.assignee_id = ${viewer.id}` : sql``
   const res = await db.execute(sql`
     SELECT i.currency AS currency,

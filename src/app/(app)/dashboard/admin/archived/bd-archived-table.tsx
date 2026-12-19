@@ -62,11 +62,12 @@ function RestoreButton({ row, onRestored }: { row: ArchivedBdRow; onRestored: (i
         })
         if (!ok) return
         setBusy(true)
-        const r = await restoreBdAction({ kind: row.kind, id: row.id }).catch(() => ({
-          ok: false as const,
-          error: "Restoring could not be confirmed. Check your connection, then reload the page.",
-        }))
-        setBusy(false)
+        const r = await restoreBdAction({ kind: row.kind, id: row.id })
+          .catch(() => ({
+            ok: false as const,
+            error: "Restoring could not be confirmed. Check your connection, then reload the page and try again.",
+          }))
+          .finally(() => setBusy(false))
         if (r.ok) {
           onRestored(row.id)
           toast.success("Record restored.", { id: "bd-record", description: "It is back in its usual list, totals and reports." })

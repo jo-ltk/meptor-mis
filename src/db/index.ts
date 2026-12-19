@@ -78,6 +78,37 @@ export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, st
 }
 
 /**
+ * Postgres.js options per pool, pure and unit-tested. The Supabase session pool is small (pool_size 15 per
+ * role) and a session socket pins a backend until it closes, so on Vercel every value here is about giving
+ * sockets back fast and failing fast instead of queueing behind a dead one:
+ * - idle_timeout 5s: a frozen function cannot run the idle timer, but as soon as it thaws the stale socket is
+ *   dropped instead of being reused (and warm instances stop pinning backends between bursts).
+ * - max_lifetime 60s: rotate sockets regularly so a half-dead pooler connection cannot wedge an instance.
+ * - connect_timeout 8s: a saturated pooler fails the request in seconds (retryable) instead of hanging it.
+ * - connection timeouts are startup parameters: Supavisor accepts them (session mode forwards them;
+ *   transaction mode ignores them), so they are safe either way and bound runaway statements / lock waits
+ *   server-side where forwarded. 25s statement timeout matches the role-level setting already in production;
+ *   it only kills statements that are already far beyond any interactive page budget.
+ */
+export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
+  const vercel = env.VERCEL === "1"
+  return {
+    max: poolMax(kind, env),
+    // Supabase transaction pooler (port 6543) does not support prepared statements.
+    prepare: env.DATABASE_PREPARE === "true",
+    idle_timeout: vercel ? 5 : 60,
+    max_lifetime: vercel ? 60 : 120,
+    connect_timeout: 8,
+    connection: {
+      application_name: `meptor-${kind}`,
+      statement_timeout: 25_000,
+      lock_timeout: 10_000,
+      idle_in_transaction_session_timeout: 30_000,
+    },
+  }
+}
+
+/**
  * Opt-in SQL trace for performance work (MIS_QUERY_LOG=1): one "[sql]" line per statement, so the queries a page runs can be
  * counted. Off by default; statement text only, never parameter values.
  */
@@ -109,19 +140,7 @@ function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Ho
   const postgres = require("postgres") as typeof import("postgres")
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
-  const sql = postgres(url, {
-    max: poolMax(kind),
-    // Supabase transaction pooler (port 6543) does not support prepared statements.
-    prepare: process.env.DATABASE_PREPARE === "true",
-    // Serverless (Vercel): a function is frozen between requests, so pooled sockets silently die behind the Supabase
-    // pooler and the next query on one waits until the platform timeout. Keep idle_timeout short but long enough
-    // to reuse sockets across back-to-back requests within a warm instance.
-    // Short on Vercel so a warm-but-idle instance hands its session-pooler slot back quickly (deploy rollovers overlap old
-    // and new instances against the 15-slot pool); see also sessionIdleTimeout in src/db/rls.ts.
-    idle_timeout: process.env.VERCEL === "1" ? 10 : 60,
-    max_lifetime: process.env.VERCEL === "1" ? 60 : 120,
-    connect_timeout: 15,
-  })
+  const sql = postgres(url, postgresPoolOptions(kind))
   const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db
   return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
 }

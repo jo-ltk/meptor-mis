@@ -1,7 +1,7 @@
 "use client"
 
 /** shadcn Data Table pattern (TanStack Table v8): sorting, search, facets, column visibility, pagination. */
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import {
   flexRender,
   getCoreRowModel,
@@ -173,13 +173,14 @@ export function DataTable<T>({
     return out
   }, [facets, data])
 
-  const rows = table.getRowModel().rows
   const filtered = table.getFilteredRowModel().rows.length
   const { pageIndex, pageSize: size } = table.getState().pagination
   const lastPage = Math.max(0, Math.ceil(filtered / size) - 1)
-  useEffect(() => {
-    if (pageIndex > lastPage) setPagination((p) => ({ ...p, pageIndex: lastPage }))
-  }, [pageIndex, lastPage])
+  // Clamp during render, not in an effect: when a filter outside the table (or a refresh) shrinks the data
+  // below the current page, an effect left one painted frame of an empty table labelled e.g. "101–50 of 50"
+  // before stepping back. Adjusting state while rendering re-renders before paint with the clamped page.
+  if (pageIndex > lastPage) setPagination((p) => (p.pageIndex === lastPage ? p : { ...p, pageIndex: lastPage }))
+  const rows = pageIndex > lastPage ? [] : table.getRowModel().rows
   const activeFacets = columnFilters.filter((f) => Array.isArray(f.value) && f.value.length).length
   const filtering = activeFacets > 0 || globalFilter !== ""
   const resetFilters = () => {

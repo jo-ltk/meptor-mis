@@ -46,6 +46,7 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
       isDemo: settings.dataMode === "demo",
       organisationId,
     }
+    let savedId = t.id
     if (t.id) {
       // Edit in place: the period, income type or currency may change, so this cannot be the upsert below.
       const [old] = await tx
@@ -116,6 +117,7 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
         .returning({ id: s.targets.id })
       // Audit inside the save transaction (without tx it re-resolves the organisation: an extra round trip,
       // and a second chance to fail after the record itself was written).
+      savedId = saved?.id
       await audit(
         { userId: user.id, userEmail: user.email, action: "target.save", entity: "target", entityId: saved?.id, details: values },
         tx,
@@ -123,7 +125,8 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
     }
     revalidateIncomePages()
     timer.done("saved")
-    return true
+    // The client shows the saved row at once and reconciles when the refreshed page data matches it.
+    return { id: savedId, periodStart: start }
   })
 }
 
@@ -218,6 +221,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
       notes: p.notes || null,
       consultantId,
     }
+    let savedId = p.id
     if (p.id) {
       const [old] = await db
         .select()
@@ -255,6 +259,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
         .insert(s.incomeEntries)
         .values({ ...values, organisationId, isDemo: settings.dataMode === "demo", extra: {} })
         .returning({ id: s.incomeEntries.id })
+      savedId = created.id
       await audit(
         {
           userId: user.id,
@@ -269,7 +274,8 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
     }
     revalidateIncomePages()
     timer.done("saved")
-    return true
+    // The client shows the saved row at once and reconciles when the refreshed page data matches it.
+    return { id: savedId }
   })
 }
 

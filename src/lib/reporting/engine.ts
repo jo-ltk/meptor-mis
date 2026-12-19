@@ -165,7 +165,11 @@ export class MisEngine {
    * Manual entries made today count here even when the last Excel import is old, so freshness must not be
    * judged from imports alone.
    */
+  private latestActivity: ISODate | null | undefined
   latestActivityDate(): ISODate | null {
+    // Scans every lead and event; pages ask more than once per render (freshness chip, data-as-of).
+    // Engine data never changes after construction, so the answer is memoised.
+    if (this.latestActivity !== undefined) return this.latestActivity
     let latest: ISODate | null = null
     const see = (d: ISODate | null | undefined) => {
       if (d && d <= this.today && (!latest || d > latest)) latest = d
@@ -177,6 +181,7 @@ export class MisEngine {
       see(i.invoiceDate)
     }
     for (const list of this.payments.values()) for (const pay of list) see(pay.date)
+    this.latestActivity = latest
     return latest
   }
 
@@ -202,6 +207,12 @@ export class MisEngine {
     }
     dated.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     this.datedEvents.set(leadId, dated)
+    // Earliest baseline date at or above each rank, computed once per lead (suffix minimum) instead of
+    // filtering and sorting the baselines again for every rank.
+    const baseFrom: (ISODate | undefined)[] = new Array(maxRank + 2)
+    for (const b of baselines) if (!baseFrom[b.rank] || b.date < baseFrom[b.rank]!) baseFrom[b.rank] = b.date
+    for (let k = maxRank - 1; k >= 1; k--)
+      if (baseFrom[k + 1] && (!baseFrom[k] || baseFrom[k + 1]! < baseFrom[k]!)) baseFrom[k] = baseFrom[k + 1]
     const reach = new Map<number, ISODate | null>()
     for (let k = 1; k <= maxRank; k++) {
       let dmin: ISODate | null = null
@@ -211,10 +222,7 @@ export class MisEngine {
           break // sorted ascending
         }
       }
-      const base = baselines
-        .filter((b) => b.rank >= k)
-        .map((b) => b.date)
-        .sort()[0]
+      const base = baseFrom[k]
       if (base !== undefined) {
         // Covered by a baseline: reached on or before the baseline date, real date unknown. Only a dated
         // event at exactly this stage (on/before the baseline) gives the date; skipped stages stay unknown.

@@ -51,26 +51,27 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     vacanciesPageData(tx, requireCurrentOrgId()),
   )
   const canEdit = can(user.role, "imports:manage")
-  // A known employer filters the list even when it has no vacancies yet (it used to fall back to every employer's
-  // vacancies, so "Add / edit vacancies" from a new employer showed other companies' requirements).
-  const employerFilter =
-    presetEmployer &&
-    (data.employers.some((e) => e.id === presetEmployer) || data.vacancies.some((v) => v.employerLeadId === presetEmployer))
-      ? presetEmployer
-      : ""
+  // An employer in the URL always scopes the page to that employer — even one with no vacancies yet, an
+  // archived employer, or a stale/unknown id. Falling back to every employer's vacancies (the old behaviour
+  // for unknown ids) made other companies' requirements look like the selected employer's.
+  const employerFilter = presetEmployer
   const employerFilterName =
     data.employers.find((e) => e.id === presetEmployer)?.name ??
     data.vacancies.find((v) => v.employerLeadId === presetEmployer)?.employerName
-  const shown = data.vacancies.filter(
+  const scoped = employerFilter ? data.vacancies.filter((v) => v.employerLeadId === employerFilter) : data.vacancies
+  const shown = scoped.filter(
     (v) =>
       (status === "all" || v.status === status) &&
-      (!employerFilter || v.employerLeadId === employerFilter) &&
       (!q || [v.title, v.employerName, v.location, v.requirements].some((x) => x?.toLowerCase().includes(q))),
   )
   const statusHref = (x: string) =>
-    `/dashboard/vacancies?status=${x}${q ? `&q=${encodeURIComponent(q)}` : ""}${employerFilter ? `&employer=${employerFilter}` : ""}`
-  const openCount = data.vacancies.filter((v) => v.status === "open").length
-  const openPositions = data.vacancies.filter((v) => v.status === "open").reduce((n, v) => n + v.positions, 0)
+    `/dashboard/vacancies?status=${x}${q ? `&q=${encodeURIComponent(q)}` : ""}${employerFilter ? `&employer=${encodeURIComponent(employerFilter)}` : ""}`
+  // Header counts follow the same scope as the list; global counts above one employer's list read as theirs.
+  const openCount = scoped.filter((v) => v.status === "open").length
+  const openPositions = scoped.filter((v) => v.status === "open").reduce((n, v) => n + v.positions, 0)
+  // While scoped to a known employer, the Add form only offers that employer, so a vacancy added here can
+  // never land invisibly under a different employer. Edit forms keep the full list (moving a vacancy stays possible).
+  const addEmployers = employerFilter ? data.employers.filter((e) => e.id === employerFilter) : data.employers
 
   return (
     <PageContainer>
@@ -103,9 +104,27 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             </Link>
           </Badge>
         )}
-        <form method="get" className="flex w-full gap-2 sm:ms-auto sm:w-auto">
+        <form method="get" className="flex w-full flex-wrap gap-2 sm:ms-auto sm:w-auto">
           <input type="hidden" name="status" value={status} />
-          {employerFilter && <input type="hidden" name="employer" value={employerFilter} />}
+          {/* Employer filter, on the page itself (it used to be reachable only from an employer record).
+              A scoped employer that is not in the active list (archived/unknown) stays as its own option so
+              submitting the search never silently widens the scope to all employers. */}
+          <select
+            name="employer"
+            aria-label="Filter by employer"
+            defaultValue={employerFilter}
+            className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm sm:w-56 sm:flex-none"
+          >
+            <option value="">All employers</option>
+            {employerFilter && !data.employers.some((e) => e.id === employerFilter) && (
+              <option value={employerFilter}>{employerFilterName ?? "Selected employer"}</option>
+            )}
+            {data.employers.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
           <LiveSearchInput
             defaultValue={first(sp.q) ?? ""}
             placeholder="Search title, employer, location…"
@@ -113,7 +132,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm sm:w-64 sm:flex-none"
           />
           <Button type="submit" size="sm" variant="outline">
-            Search
+            Filter
           </Button>
         </form>
       </div>
@@ -137,12 +156,16 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             <CardDescription>One record per requirement. The employer&apos;s summary on its lead record stays as it is.</CardDescription>
           </CardHeader>
           <CardContent>
-            {data.employers.length ? (
+            {addEmployers.length ? (
               <VacancyForm
-                employers={data.employers}
-                initial={emptyVacancy(data.employers.some((e) => e.id === presetEmployer) ? presetEmployer : "")}
+                employers={addEmployers}
+                initial={emptyVacancy(addEmployers.some((e) => e.id === presetEmployer) ? presetEmployer : "")}
                 submitLabel="Add vacancy"
               />
+            ) : employerFilter ? (
+              <p className="text-body-sm text-muted-foreground">
+                This employer is archived or no longer exists, so vacancies cannot be added for it here. Show all employers to add one.
+              </p>
             ) : (
               <p className="text-body-sm text-muted-foreground">Add an employer lead first, then record its vacancies here.</p>
             )}
@@ -155,9 +178,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           <CardContent className="py-10 text-center text-muted-foreground">
             {data.schemaMissing
               ? "No vacancies to show until the database update is applied."
-              : employerFilter && !data.vacancies.some((v) => v.employerLeadId === employerFilter)
-                ? `No vacancies recorded for ${employerFilterName ?? "this employer"} yet.${canEdit ? " Add the first one above." : ""}`
-                : data.vacancies.length
+              : employerFilter && !scoped.length
+                ? employerFilterName
+                  ? `No vacancies recorded for ${employerFilterName} yet.${canEdit && addEmployers.length ? " Add the first one above." : ""}`
+                  : "No vacancies for the selected employer. It may be archived or no longer exist — show all employers to see every vacancy."
+                : scoped.length
                   ? "No vacancies match this filter."
                   : "No vacancies yet. Add the first employer requirement above."}
           </CardContent>

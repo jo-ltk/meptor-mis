@@ -177,27 +177,49 @@ export function pageInMemory<T>(
     const c = a.k < b.k ? -1 : a.k > b.k ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
     return sortDesc ? -c : c
   }
-  const keyed = (r: T) => ({ k: getKey(r), id: getId(r) })
-  const sorted = [...rows].sort((x, y) => cmp(keyed(x), keyed(y)))
+  // Decorate once: extracting the key/id inside the sort comparator allocated two objects per comparison
+  // (the candidates list sorts every matching lead on each request).
+  const decorated = rows.map((r) => ({ r, k: getKey(r), id: getId(r) })).sort(cmp)
+  const sorted = decorated.map((d) => d.r)
   const { dir, cursor } = parseDirCursor(rawCursor)
   let page: KeysetPage<T>
   if (!cursor) page = finishKeysetPage(sorted.slice(0, size + 1), size, "next", false, getKey, getId)
   else if (dir === "next")
-    page = finishKeysetPage(sorted.filter((r) => cmp(keyed(r), cursor) > 0).slice(0, size + 1), size, "next", true, getKey, getId)
+    page = finishKeysetPage(
+      decorated
+        .filter((d) => cmp(d, cursor) > 0)
+        .slice(0, size + 1)
+        .map((d) => d.r),
+      size,
+      "next",
+      true,
+      getKey,
+      getId,
+    )
   else
     page = finishKeysetPage(
-      sorted
-        .filter((r) => cmp(keyed(r), cursor) < 0)
+      decorated
+        .filter((d) => cmp(d, cursor) < 0)
         .slice(-(size + 1))
-        .reverse(),
+        .reverse()
+        .map((d) => d.r),
       size,
       "prev",
       true,
       getKey,
       getId,
     )
+  // A cursor from before a filter change can point past every row that still matches: that used to render an
+  // empty page labelled "Showing 0 of N" with a Previous button into the old filter. Land on the first page
+  // of the current filter instead, so the rows and the label agree.
+  if (!page.rows.length && sorted.length) page = finishKeysetPage(sorted.slice(0, size + 1), size, "next", false, getKey, getId)
   // Position of the page's first row in the full ordered list, so the pager can say "Showing 51–100 of 163".
   const head = page.rows[0]
-  const offset = head ? Math.max(0, sorted.findIndex((r) => getId(r) === getId(head) && getKey(r) === getKey(head))) : 0
+  const offset = head
+    ? Math.max(
+        0,
+        decorated.findIndex((d) => d.id === getId(head) && d.k === getKey(head)),
+      )
+    : 0
   return { ...page, total: sorted.length, offset }
 }

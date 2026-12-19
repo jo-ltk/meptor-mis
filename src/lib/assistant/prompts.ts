@@ -37,13 +37,13 @@ export const CHAT_SYSTEM_PROMPT = [
 ].join("\n")
 
 /** Conversational / how-to / general reply: no database data, optionally with help-guide excerpts. */
-export function chatMessages(history: ChatMessage[], question: string, guide: { title: string; answer: string }[] = []): LlmMessage[] {
+export function chatMessages(history: ChatMessage[], question: string, guide: { title: string; answer: string }[] = [], scope?: string): LlmMessage[] {
   const excerpts = guide
     .map((g) => `## ${g.title}\n${g.answer}`)
     .join("\n\n")
     .replace(/<\/?help_guide>/gi, "")
   return [
-    { role: "system", content: CHAT_SYSTEM_PROMPT },
+    { role: "system", content: scope ? `${CHAT_SYSTEM_PROMPT}\n${scope}` : CHAT_SYSTEM_PROMPT },
     ...history.slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 800) }) as LlmMessage),
     { role: "user", content: excerpts ? `<help_guide>\n${excerpts}\n</help_guide>\n\nQuestion: ${question}` : question },
   ]
@@ -53,13 +53,13 @@ export function chatMessages(history: ChatMessage[], question: string, guide: { 
 export const MAX_FACTS_CHARS = 24_000
 
 /** Build the answer-step messages: system rules, short history, then the question with its data. */
-export function answerMessages(history: ChatMessage[], question: string, facts: unknown, today: string): LlmMessage[] {
+export function answerMessages(history: ChatMessage[], question: string, facts: unknown, today: string, scope?: string): LlmMessage[] {
   const prior = history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }) as LlmMessage)
   const all = JSON.stringify(facts).replace(/<\/?mis_data>/gi, "")
   // Keeps the prompt well inside free models' context windows (records are already capped upstream; this is the backstop).
   const data = all.length > MAX_FACTS_CHARS ? `${all.slice(0, MAX_FACTS_CHARS)}\n[data truncated]` : all
   return [
-    { role: "system", content: ANSWER_SYSTEM_PROMPT },
+    { role: "system", content: scope ? `${ANSWER_SYSTEM_PROMPT}\n${scope}` : ANSWER_SYSTEM_PROMPT },
     ...prior,
     { role: "user", content: `Today is ${today}.\n\nQuestion: ${question}\n\n<mis_data>\n${data}\n</mis_data>` },
   ]
