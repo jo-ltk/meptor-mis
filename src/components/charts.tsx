@@ -165,7 +165,7 @@ export function FunnelChart({
   ...card
 }: { rows: { label: string; total: number; pctOfEnquiries: number | null }[] } & ChartCardProps) {
   const config: ChartConfig = { total: { label: "Leads", color: "var(--chart-1)" } }
-  const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries }))
+  const data = rows.map((r) => ({ label: r.label, total: r.total, pct: r.pctOfEnquiries === null ? null : Math.min(100, r.pctOfEnquiries) }))
   return (
     <ChartCard
       {...card}

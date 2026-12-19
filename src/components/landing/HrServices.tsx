@@ -195,7 +195,7 @@ export function HrServices() {
                   <span>December</span>
                 </div>
                 <p className="hc-big">
-                  248<small>employees · 16 clients</small>
+                  248 <small>employees · 16 clients</small>
                 </p>
                 <div className="hc-bars">
                   <div>

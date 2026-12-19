@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { executeRows, REQUIRED_RELATIONS } from "@/db/schema-requirements"
+import { executeRows, REQUIRED_FUNCTIONS, REQUIRED_RELATIONS } from "@/db/schema-requirements"
 
 const DB_TIMEOUT_MS = 3000
 // Cache the probe briefly so unauthenticated polling cannot hammer the DB.
@@ -38,7 +38,10 @@ export async function GET() {
   }
   try {
     const names = sql.join(
-      REQUIRED_RELATIONS.map((r) => sql`to_regclass(${r}) IS NOT NULL`),
+      [
+        ...REQUIRED_RELATIONS.map((r) => sql`to_regclass(${r}) IS NOT NULL`),
+        ...REQUIRED_FUNCTIONS.map((fn) => sql`to_regprocedure(${fn}) IS NOT NULL`),
+      ],
       sql` AND `,
     )
     const [row] = executeRows<{ ok: boolean }>(await withTimeout(db.execute(sql`SELECT (${names}) AS ok`)))

@@ -1802,3 +1802,9 @@ html.lenis body {
 .ph-img {
   object-fit: cover;
 }
+
+/* QA 2026-12-19 fixes */
+.mp-page section[id] { scroll-margin-top: calc(var(--navh) + 28px); }
+.hero-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: clamp(14px, 2.4vh, 24px); position: relative; z-index: 4; }
+.h3d { padding-inline: 0.08em; }
+@media (max-width: 767px) { .live .h3d, .h3d { font-size: min(15vw, 19vh, 230px); } }

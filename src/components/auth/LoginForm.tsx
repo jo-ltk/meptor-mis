@@ -21,7 +21,8 @@ import { cx } from "@/lib/cx"
 function CompanyLogo() {
   return (
     <div className="co-logo" data-in="">
-      <span aria-hidden="true">LOGO</span>Your company logo
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={siteConfig.logoSrc ?? "/meptor-mark.png"} alt="" width={28} height={28} /> Meptor MIS
     </div>
   )
 }
@@ -284,7 +285,8 @@ export function LoginForm() {
         </p>
       )}
       <p className="invite" data-in="">
-        New to your company&apos;s workspace? Your administrator sends invitations, so ask them to invite you.
+        New here? <a href={siteConfig.routes.getStarted}>Get Started</a> for a demo workspace. Joining your company&apos;s workspace?
+        Your administrator sends invitations, so ask them to invite you.
       </p>
     </form>
   )

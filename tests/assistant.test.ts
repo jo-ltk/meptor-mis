@@ -289,8 +289,8 @@ describe("read-only retrieval", () => {
     expect(inc.links[0].href).toBe("/dashboard/income?period=this_month")
   })
   it("links reports to the Weekly / Monthly MIS pages", async () => {
-    expect((await run({ intent: "weekly" })).links[0].href).toBe("/dashboard/weekly?week=2026-11-09")
-    expect((await run({ intent: "monthly" })).links[0].href).toBe("/dashboard/monthly?month=2026-10")
+    expect((await run({ intent: "weekly" })).links[0].href).toBe("/dashboard/weekly?week=2026-11-16")
+    expect((await run({ intent: "monthly" })).links[0].href).toBe("/dashboard/monthly?month=2026-11")
     expect((await run({ intent: "hr_services", period: "this_month" })).links[0].href).toBe("/dashboard/hr-services?period=this_month")
   })
   it("exposes stage names for the planner", async () => {

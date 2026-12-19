@@ -398,7 +398,7 @@ async function Dashboard({ searchParams }: Props) {
       >
         <PageHero
           eyebrow={formatLongDate(ctx.today)}
-          title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date(ctx.today + "T00:00:00Z")} />}
+          title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
           subtitle={
             welcome ? (
               <>

@@ -75,13 +75,8 @@ export function PageHero({
             className="mt-2 text-[1.625rem] leading-8 font-semibold tracking-tight text-hero-foreground text-balance sm:mt-2.5 sm:text-[1.75rem] sm:leading-9 md:mt-1.5 md:text-hero-title"
           >
             {title}
-            {subtitle && (
-              <span className="mt-1 block text-base leading-6 font-normal tracking-normal text-hero-muted md:mt-0 md:text-[1em] md:leading-[inherit] md:tracking-[inherit]">
-                <span className="sr-only"> – </span>
-                {subtitle}
-              </span>
-            )}
           </h1>
+          {subtitle && <p className="mt-1 text-base leading-6 font-normal text-hero-muted">{subtitle}</p>}
         </div>
         {tools && (
           <div data-print="hide" className="flex shrink-0 items-center gap-2">

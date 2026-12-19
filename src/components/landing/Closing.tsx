@@ -98,6 +98,9 @@ export function Closing() {
             <CurtainLink href={routes.login}>Login</CurtainLink>
             {siteConfig.leadForms && <CurtainLink href={routes.requestDemo}>Request a Demo</CurtainLink>}
             <CurtainLink href={getStartedHref}>Get Started</CurtainLink>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="/contact">Contact</a>
           </nav>
         </div>
         <div className="foot-mark" aria-hidden="true" data-m="footmark">

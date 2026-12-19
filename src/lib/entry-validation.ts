@@ -216,6 +216,16 @@ export function entryDbErrorMessage(error: unknown): string | null {
       return "One of the fields is too long. Shorten it and try again."
     case "57014": // query_canceled: statement timeout inside the save transaction
       return "Saving took too long and was stopped, so nothing was saved. Your entries are still here — try again."
+    case "XX000": // internal_error: pooler session limit (EMAXCONNSESSION) surfaces as this
+    case "53300": // too_many_connections
+    case "08003": // connection_does_not_exist
+    case "08006": // connection_failure
+    case "57P01": // admin_shutdown: pooler dropped the connection mid-save
+      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
+    case "42P01": // undefined_table
+    case "42883": // undefined_function
+    case "42703": // undefined_column: code deployed ahead of a database migration
+      return "A database update is still pending, so this could not be saved. Tell an administrator to apply the pending migration, then try again."
     case "40001": // serialization_failure
     case "40P01": // deadlock_detected
       return "Another save clashed with this one, so nothing was saved. Your entries are still here — try again."

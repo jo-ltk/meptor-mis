@@ -399,7 +399,7 @@ export function LeadsTable({
                         forgetLead(detail.lead.id)
                         toast.success("Record updated.", { description: "Your changes are saved." })
                         setOpen(null)
-                        // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
+                        router.refresh() // QA: list showed stale stage until reload; refresh guarantees fresh row.
                       }}
                       errorTitle="Record not saved"
                       className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
@@ -620,7 +620,7 @@ export function LeadsTable({
                       forgetLead(detail.lead.id)
                       toast.success("Record archived.", { description: "An admin can restore it from Archived records." })
                       closeSheet()
-                      // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
+                      router.refresh() // QA: archived row stayed listed until reload.
                     } else toast.error(r.error)
                   }}
                 >

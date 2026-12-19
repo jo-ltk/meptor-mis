@@ -128,16 +128,16 @@ export function BizDev() {
               </div>
               <div className="perf-n">
                 <div>
-                  <b>46</b>Quotations
+                  <b>46</b> Quotations
                 </div>
                 <div>
-                  <b>31</b>Won
+                  <b>31</b> Won
                 </div>
                 <div>
-                  <b>₹38.2L</b>Invoiced
+                  <b>₹38.2L</b> Invoiced
                 </div>
                 <div>
-                  <b>92%</b>Collected
+                  <b>92%</b> Collected
                 </div>
               </div>
               <p className="note" style={{ color: "rgba(246, 245, 241, 0.72)" }}>

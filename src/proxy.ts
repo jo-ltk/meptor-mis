@@ -18,6 +18,9 @@ const PUBLIC = [
   "/get-started",
   "/start-demo",
   "/setup",
+  "/privacy",
+  "/terms",
+  "/contact",
   "/api/auth",
   "/api/storage/local",
   "/api/webhooks/razorpay",
@@ -55,9 +58,13 @@ export function proxy(request: NextRequest) {
   if (publicChecked) return pass(request)
   if (!getSessionCookie(request, { cookiePrefix: process.env.AUTH_COOKIE_PREFIX || "mis" })) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Please sign in." }, { status: 401 })
-    const url = new URL("/login", request.url)
-    url.searchParams.set("next", pathname + request.nextUrl.search)
-    return NextResponse.redirect(url)
+    // Only known protected pages bounce to login; unknown URLs fall through to the real 404 page (QA B7).
+    if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
+      const url = new URL("/login", request.url)
+      url.searchParams.set("next", pathname + request.nextUrl.search)
+      return NextResponse.redirect(url)
+    }
+    return pass(request)
   }
   // Recruitment-client profile: the modules this client does not use are not offered at all (data and roles are untouched).
   if (pathHiddenForProfile(clientProfile(), pathname)) {

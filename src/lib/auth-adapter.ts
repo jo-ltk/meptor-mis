@@ -15,8 +15,19 @@ export interface AuthResult {
   twoFactor?: boolean
 }
 
-const detail = (e: { message?: string; statusText?: string; code?: string; status?: number }, fallback: string) =>
-  [e.message || e.statusText || fallback, e.code && `code: ${e.code}`, e.status && `HTTP ${e.status}`].filter(Boolean).join(" · ")
+/** Friendly message only: raw codes/HTTP status never reach the user (QA B3). */
+const detail = (e: { message?: string; statusText?: string; code?: string; status?: number }, fallback: string) => {
+  const code = (e.code || e.message || "").toUpperCase()
+  if (code.includes("INVALID_EMAIL_OR_PASSWORD") || code.includes("INVALID_PASSWORD") || code.includes("USER_NOT_FOUND"))
+    return "Email or password is incorrect. Check both and try again."
+  if (code.includes("SIGNUP_DISABLED") || code.includes("SIGN_UP_DISABLED"))
+    return "Sign-up is not available right now. Ask your administrator for an invitation, or sign in if you already have an account."
+  if (code.includes("EMAIL_NOT_VERIFIED")) return "Verify your email first, then sign in."
+  if (e.status === 429 || code.includes("TOO_MANY")) return "Too many attempts. Wait a minute and try again."
+  if (e.status && e.status >= 500) return "The server could not complete that. Try again in a moment."
+  const msg = (e.message || "").trim()
+  return msg && !/^[A-Z][A-Z0-9_]+$/.test(msg) ? msg : fallback
+}
 
 /** `next` must already be a vetted same-site path (see safeRedirectPath); it is kept for the two-factor step. */
 export async function signIn(credentials: { email: string; password: string; remember: boolean; next: string }): Promise<AuthResult> {
@@ -72,7 +83,7 @@ export function googleErrorMessage(code: string | null): string | null {
     case "account_not_linked":
       return "This Google account is not connected to your Meptor account yet. Sign in with your email and password, then connect Google under Account → Security."
     case "signup_disabled":
-      return "No Meptor account uses this Google email. Ask your administrator to invite you."
+      return "Google sign-up is not available right now, or no Meptor account uses this Google email. Ask your administrator to invite you, or sign in with your email and password."
     case "two_factor_required":
       return "Your account uses two-step verification. Sign in with your email and password."
     case "BANNED_USER":

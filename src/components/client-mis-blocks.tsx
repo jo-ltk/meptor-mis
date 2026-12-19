@@ -117,7 +117,7 @@ function PlatformSection({ p, previousLabel }: { p: PaidPlatform; previousLabel:
                     <TableRow key={s.key}>
                       <TableCell className="pl-6 whitespace-normal text-muted-foreground">{s.label}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatInt(s.total)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatPct(s.pctOfEnquiries)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatPct(s.pctOfEnquiries === null ? null : Math.min(100, s.pctOfEnquiries))}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

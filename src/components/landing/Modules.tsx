@@ -54,16 +54,16 @@ export function Modules() {
             </div>
             <div className="m-flow" aria-label="Sample pipeline">
               <span>
-                <b>42</b>Applied
+                <b>42</b> Applied
               </span>
               <span>
-                <b>18</b>Screening
+                <b>18</b> Screening
               </span>
               <span>
-                <b>9</b>Interview
+                <b>9</b> Interview
               </span>
               <span>
-                <b>4</b>Placed
+                <b>4</b> Placed
               </span>
             </div>
           </div>
@@ -101,13 +101,13 @@ export function Modules() {
             </div>
             <div className="m-flow" aria-label="Sample HR figures">
               <span>
-                <b>248</b>Employees
+                <b>248</b> Employees
               </span>
               <span>
-                <b>16</b>HR clients
+                <b>16</b> HR clients
               </span>
               <span>
-                <b>7</b>Open services
+                <b>7</b> Open services
               </span>
             </div>
           </div>
@@ -147,16 +147,16 @@ export function Modules() {
             </div>
             <div className="m-flow" aria-label="Sample deal figures">
               <span>
-                <b>34</b>Enquiries
+                <b>34</b> Enquiries
               </span>
               <span>
-                <b>21</b>Quotations
+                <b>21</b> Quotations
               </span>
               <span>
-                <b>12</b>Work orders
+                <b>12</b> Work orders
               </span>
               <span>
-                <b>9</b>Paid
+                <b>9</b> Paid
               </span>
             </div>
           </div>

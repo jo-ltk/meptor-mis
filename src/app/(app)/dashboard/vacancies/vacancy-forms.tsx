@@ -8,17 +8,8 @@ import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
 import { saveVacancyAction } from "../recruitment-actions"
 
-export type VacancyFormValues = {
-  id?: string
-  employerLeadId: string
-  title: string
-  positions: number
-  location: string
-  status: string
-  requirements: string
-  openedDate: string
-  closedDate: string
-}
+export type { VacancyFormValues } from "./vacancy-form-values"
+import type { VacancyFormValues } from "./vacancy-form-values"
 
 export function VacancyForm({
   employers,
@@ -148,13 +139,3 @@ export function VacancyForm({
   )
 }
 
-export const emptyVacancy = (employerLeadId = ""): VacancyFormValues => ({
-  employerLeadId,
-  title: "",
-  positions: 1,
-  location: "",
-  status: "open",
-  requirements: "",
-  openedDate: today(),
-  closedDate: "",
-})

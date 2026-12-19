@@ -50,7 +50,7 @@ export async function notificationsFor(user: CurrentUser): Promise<NotificationI
       items.push({
         id: `followups-due:${feed.today}`,
         kind: "followups-due",
-        title: `${plural(feed.tasksDue, "follow-up", "follow-ups")} due today`,
+        title: `${plural(feed.tasksDue, "BD follow-up", "BD follow-ups")} due today`,
         body: "Time for a few calls ☕",
         href: "/dashboard/enquiries?queue=due",
         at: day,
@@ -59,7 +59,7 @@ export async function notificationsFor(user: CurrentUser): Promise<NotificationI
       items.push({
         id: `followups-overdue:${feed.today}`,
         kind: "followups-overdue",
-        title: `${plural(feed.tasksOverdue, "follow-up is", "follow-ups are")} overdue`,
+        title: `${plural(feed.tasksOverdue, "BD follow-up is", "BD follow-ups are")} overdue`,
         body: "Clear these first.",
         href: "/dashboard/enquiries?queue=overdue",
         at: day,

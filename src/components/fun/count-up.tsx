@@ -45,10 +45,10 @@ export function CountUp({ text, duration = 900 }: { text: string; duration?: num
       node.textContent = p >= 1 ? text : before + fmt.format(target * eased) + after
       if (p < 1) frame = requestAnimationFrame(tick)
     }
-    node.textContent = before + fmt.format(0) + after
     const io = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return
       io.disconnect()
+      node.textContent = before + fmt.format(0) + after
       frame = requestAnimationFrame(tick)
     })
     io.observe(node)
@@ -61,7 +61,7 @@ export function CountUp({ text, duration = 900 }: { text: string; duration?: num
 
   return (
     // Keyed by the text: the effect writes textContent directly, so a new value gets a fresh node React owns again.
-    <span key={text} ref={el}>
+    <span key={text} ref={el} aria-label={text}>
       {text}
     </span>
   )

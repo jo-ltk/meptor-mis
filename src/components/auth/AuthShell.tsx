@@ -121,13 +121,13 @@ export function AuthShell({ variant, side, children }: AuthShellProps) {
               </div>
               <div className="side-world" data-m="sworld">
                 <div className="sp sp1" data-z="-160">
-                  <KpiPanel night label="Open services" period="Today" value="7" delta="2 due this week" />
+                  <KpiPanel night label="Open services" period="Today" value="7" delta="Sample · 2 due this week" />
                 </div>
                 <div className="sp sp2" data-z="120">
-                  <KpiPanel night label="Placements" period="Dec" value="26" delta="+4 vs Nov" />
+                  <KpiPanel night label="Placements" period="Dec" value="26" delta="Sample · +4 vs Nov" />
                 </div>
                 <div className="sp sp3" data-z="-40">
-                  <KpiPanel night label="Collected" period="Q3" value="₹38.2L" bars />
+                  <KpiPanel night label="Collected (sample)" period="Q3" value="₹38.2L" bars />
                 </div>
               </div>
             </div>

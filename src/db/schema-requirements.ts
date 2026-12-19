@@ -3,6 +3,9 @@
  * deployed ahead of `pnpm db:migrate` reports "schema_behind" instead of crashing pages such as the dashboard. When a migration adds
  * a table that a page reads on every request, add it here.
  */
+/** Functions only the newest migrations create (0053 team listing): admin/users crashes without it. */
+export const REQUIRED_FUNCTIONS = ["public.app_list_organisation_members(uuid, text)"] as const
+
 export const REQUIRED_RELATIONS = [
   "public.dashboard_preferences", // 0043, read by /dashboard
   "public.organisation_licences", // 0044, read by every licence check

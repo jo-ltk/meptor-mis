@@ -59,8 +59,8 @@ export async function listTeam(tx: Tx, organisationId: string): Promise<{ member
       email: i.email,
       role: i.role,
       status: invitationDisplayStatus(i.status, i.expiresAt) as TeamStatus,
-      expiresAt: i.expiresAt.toISOString(),
-      createdAt: i.createdAt.toISOString(),
+      expiresAt: (i.expiresAt instanceof Date ? i.expiresAt : new Date(i.expiresAt)).toISOString(),
+      createdAt: (i.createdAt instanceof Date ? i.createdAt : new Date(i.createdAt)).toISOString(),
     })),
   }
 }

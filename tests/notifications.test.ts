@@ -225,7 +225,7 @@ describe("Business Development notification feed", () => {
     const kinds = items.map((i) => i.kind).sort()
     expect(kinds).toEqual(["followups-due", "followups-overdue", "invoices-overdue", "payment", "quote-lost", "quote-won"])
     expect(items.find((i) => i.kind === "payment")).toMatchObject({ title: "Payment received 💰", href: "/dashboard/payments" })
-    expect(items.find((i) => i.kind === "followups-due")?.title).toBe("2 follow-ups due today")
+    expect(items.find((i) => i.kind === "followups-due")?.title).toBe("2 BD follow-ups due today")
     actAs(users[2])
     const mine = await notificationsFor(authState.currentUser as never)
     expect(mine.map((i) => i.kind).sort()).toEqual(["followups-due", "quote-won"])

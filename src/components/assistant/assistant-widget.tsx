@@ -343,7 +343,7 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
             <h2 className="truncate text-sm font-semibold">Meptor AI Assistant</h2>
             <Badge variant="secondary" className="gap-1.5">
               <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-              Ready
+              {p.busy ? "Thinking…" : "Ask me"}
             </Badge>
           </div>
           <p className="truncate text-xs text-muted-foreground">Ask anything about your MIS data.</p>

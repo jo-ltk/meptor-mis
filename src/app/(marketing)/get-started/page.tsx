@@ -3,11 +3,13 @@ import { AuthShell } from "@/components/auth/AuthShell"
 import { DemoScreen } from "@/components/auth/DemoScreen"
 import { DemoStartForm, DemoStartSide } from "@/components/auth/DemoStartForm"
 import { siteConfig } from "@/config/site"
+import { isGoogleSignInConfigured } from "@/lib/auth"
+import { demoSignupEnabled } from "@/lib/demo/model"
 
 export const metadata: Metadata = {
   title: "Get Started",
   description:
-    "Start your free trial of Meptor MIS. Set up your organisation, add users, and explore recruitment and business development features.",
+    "Start a 14-day demo workspace of Meptor MIS (up to 3 users), or sign in if your administrator invited you. Full use is a one-time self-hosted licence.",
 }
 
 export default function GetStartedPage() {
@@ -15,7 +17,7 @@ export default function GetStartedPage() {
   if (siteConfig.leadForms) return <DemoScreen initialIntent="buy" />
   return (
     <AuthShell variant="demo" side={<DemoStartSide />}>
-      <DemoStartForm />
+      <DemoStartForm signupEnabled={demoSignupEnabled()} googleEnabled={isGoogleSignInConfigured()} />
     </AuthShell>
   )
 }

@@ -464,7 +464,7 @@ describe("entry validation and error mapping (pure)", () => {
     expect(entryDbErrorMessage(pg("42501"))).toMatch(/permission/)
     expect(entryDbErrorMessage(pg("57014"))).toMatch(/took too long/)
     expect(entryDbErrorMessage(pg("23503"))).toMatch(/no longer available/)
-    expect(entryDbErrorMessage(pg("XX000"))).toBeNull()
+    expect(entryDbErrorMessage(pg("XX000"))).toMatch(/busy/)
     expect(entryDbErrorMessage(new Error("boom"))).toBeNull()
   })
 

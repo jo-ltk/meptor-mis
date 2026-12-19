@@ -103,7 +103,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
     <PageContainer>
       <PageHero
         eyebrow={formatLongDate(ctx.today)}
-        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date(ctx.today + "T00:00:00Z")} />}
+        title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
         subtitle={periodName}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}

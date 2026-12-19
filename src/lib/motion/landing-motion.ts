@@ -1171,7 +1171,6 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
         const o = { v: 0 }
         gsap.to(o, { v: to, duration: 1.1, ease: "power2.out", onUpdate: () => setText(b, (cur ? "₹" : "") + inr(o.v)) })
       }
-      qa("b[data-count]", world).forEach((b) => setText(b, b.hasAttribute("data-inr") ? "₹0" : "0"))
       let drawn = false
       const draw = () => {
         if (drawn) return
@@ -1269,7 +1268,6 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
       const price = q('[data-m="price"]', pr)
       const sheen = q('[data-m="sheen"]', pr)
       const amount = +(price?.dataset.amount || 0)
-      setText(price, "₹0")
       const sweep = () => {
         if (!sheen) return
         gsap
@@ -1289,8 +1287,10 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           const o = { v: 0 }
           gsap.to(o, { v: amount, duration: 1.3, ease: "power3.out", onUpdate: () => setText(price, "₹" + inr(o.v)) })
         },
+        onLeave: () => setText(price, "₹" + inr(amount)),
+        onEnterBack: () => setText(price, "₹" + inr(amount)),
       })
-      ScrollTrigger.create({ trigger: lic, start: "top 55%", onEnter: sweep })
+      ScrollTrigger.create({ trigger: lic, start: "top 55%", once: true, onEnter: sweep })
       rain(qa("ul li", lic), q("ul", lic), { rotation: 0, y: -26, stagger: { each: 0.03 } })
       rain(qa(".mp-stat", pr), q(".mp-stats", pr), { rotation: 0, y: -30 })
       if (desk) {

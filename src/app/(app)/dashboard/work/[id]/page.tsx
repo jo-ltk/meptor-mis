@@ -167,7 +167,17 @@ async function Content({ params, searchParams }: Props) {
             </table>
           </div>
           {canInvoice && remaining > 0 && (
-            <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
+            <>
+              <h3 className="mt-4 text-sm font-semibold">Create invoice</h3>
+              <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
+            </>
+          )}
+          {!canInvoice && remaining > 0 && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {w.status === "Not Started"
+                ? "To create an invoice, first set the work order status to In Progress above."
+                : "Creating an invoice needs the finance role. Ask an administrator or finance user."}
+            </p>
           )}
           {canInvoice && remaining <= 0 && <p className="mt-4 text-sm text-muted-foreground">The full agreed amount has been invoiced.</p>}
         </BdCard>

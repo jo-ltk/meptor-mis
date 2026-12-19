@@ -555,14 +555,14 @@
    Frosted translucent teal-tinted glass with a bright rim + specular highlight.
    Pure CSS (backdrop-filter) so it stays cheap; the WebGL engine is reserved for hero widgets. */
 :root {
-  --glass-pop-bg: rgba(255, 255, 255, 0.42);
+  --glass-pop-bg: rgba(255, 255, 255, 0.94);
   --glass-pop-rim: rgba(255, 255, 255, 0.65);
   --glass-pop-edge: color-mix(in oklab, var(--primary) 18%, transparent);
   --glass-pop-item: color-mix(in oklab, var(--primary) 10%, transparent);
   --glass-pop-shadow: 0 18px 48px rgba(12, 35, 40, 0.22), 0 2px 8px rgba(12, 35, 40, 0.08);
 }
 .dark {
-  --glass-pop-bg: color-mix(in oklab, var(--card) 38%, transparent);
+  --glass-pop-bg: color-mix(in oklab, var(--card) 94%, transparent);
   --glass-pop-rim: rgba(255, 255, 255, 0.16);
   --glass-pop-edge: color-mix(in oklab, var(--primary) 22%, transparent);
   --glass-pop-item: color-mix(in oklab, var(--primary) 16%, transparent);
@@ -691,8 +691,8 @@
   inset: -40% -10% -60% -30%;
   pointer-events: none;
   background:
-    radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 30%, transparent), transparent 70%),
-    radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 16%, transparent), transparent 70%);
+    radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 70%),
+    radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 7%, transparent), transparent 70%);
   animation: hero-warm-drift 22s ease-in-out infinite alternate;
 }
 @keyframes hero-warm-drift {

@@ -223,8 +223,8 @@ export function AppNavbar({
     >
       {/* Full-width frosted glass bar (CSS backdrop blur, mostly opaque). */}
       <FrostedCard
-        tint={0.2}
-        blur={4}
+        tint={0.88}
+        blur={12}
         rim={{ alpha: 0 }}
         className="flex h-14 items-center gap-1 rounded-none px-3 sm:gap-3 sm:px-4 md:px-6 lg:px-3"
       >
@@ -363,7 +363,7 @@ function SearchPalette({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setQuery("")
+        // Keep the query on close (Escape): reopening shows it again instead of losing typed text.
       }}
     >
       <DialogTrigger
@@ -371,7 +371,7 @@ function SearchPalette({
         aria-label="Search and quick actions"
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
-          "size-11 justify-center hover:bg-accent hover:text-foreground sm:h-9 sm:w-9",
+          "size-10 justify-center hover:bg-accent hover:text-foreground sm:h-9",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS,
         )}
@@ -437,7 +437,7 @@ function SearchPalette({
                       <CommandItemIcon className="text-muted-foreground">
                         <Icon />
                       </CommandItemIcon>
-                      <span className="truncate">New {a.title.charAt(0).toLowerCase() + a.title.slice(1)}</span>
+                      <span className="truncate">New {/^[A-Z][A-Z]/.test(a.title) ? a.title : a.title.charAt(0).toLowerCase() + a.title.slice(1)}</span>
                       <AreaTag area={a.module} />
                     </CommandItem>
                   )

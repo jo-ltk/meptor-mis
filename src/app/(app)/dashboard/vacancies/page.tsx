@@ -23,7 +23,8 @@ import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
 import { requireModulePage, requirePage } from "@/lib/session"
-import { VacancyForm, emptyVacancy } from "./vacancy-forms"
+import { VacancyForm } from "./vacancy-forms"
+import { emptyVacancy } from "./vacancy-form-values"
 
 export const metadata: Metadata = { title: "Vacancies" }
 

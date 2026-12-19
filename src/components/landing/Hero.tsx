@@ -1,4 +1,5 @@
 import { Photo } from "@/components/site-ui/Photo"
+import { getStartedHref, siteConfig } from "@/config/site"
 import { HeroTitle3D } from "./HeroTitle3D"
 
 /**
@@ -25,6 +26,10 @@ export function Hero() {
                 Complete business <span className="lt">control.</span>
               </span>
             </p>
+          </div>
+          <div className="hero-cta">
+            <a className="mp-btn mp-btn--primary" href={getStartedHref}>Get Started</a>
+            <a className="mp-btn mp-btn--ghost mp-btn--plain" href={siteConfig.routes.login}>Login</a>
           </div>
         </div>
         <div className="hero-photo wrap" data-m="photo">

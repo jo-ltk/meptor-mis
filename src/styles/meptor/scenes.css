@@ -1920,7 +1920,7 @@ html:not(.live) .bd-vfill {
   color: rgba(241, 240, 234, 0.78);
   font: 400 15px/1.5 var(--font-text);
 }
-.foot h4 {
+.foot h3, .foot h4 {
   margin: 0 0 12px;
 }
 .foot nav {

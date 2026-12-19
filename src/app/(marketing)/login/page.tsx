@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function LoginPage() {
   return (
     <AuthShell variant="login">
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="form" aria-busy="true"><h1 className="form-h">Login</h1><p className="form-sub">Loading sign-in…</p></div>}>
         <LoginForm />
       </Suspense>
     </AuthShell>

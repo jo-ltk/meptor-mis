@@ -85,8 +85,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       desc: "Candidate, employer and HR-service performance, follow-ups, income and team performance for one week.",
       view: "/dashboard/weekly",
       downloads: [
-        ["Last week (Excel)", `/api/exports/weekly?week=${w.range.from}&format=xlsx`],
-        ["Last week (CSV)", `/api/exports/weekly?week=${w.range.from}&format=csv`],
+        ["This week (Excel)", `/api/exports/weekly?week=${w.range.from}&format=xlsx`],
+        ["This week (CSV)", `/api/exports/weekly?week=${w.range.from}&format=csv`],
       ],
     },
     {
@@ -95,8 +95,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       desc: "Month vs previous month, change, quarter-to-date and financial-year-to-date.",
       view: "/dashboard/monthly",
       downloads: [
-        ["Last month (Excel)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=xlsx`],
-        ["Last month (CSV)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=csv`],
+        ["This month (Excel)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=xlsx`],
+        ["This month (CSV)", `/api/exports/monthly?month=${m.month.slice(0, 7)}&format=csv`],
       ],
     },
     {

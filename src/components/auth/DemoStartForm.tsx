@@ -36,9 +36,9 @@ export function DemoStartSide() {
 }
 
 /** Creates a demo account, signs in through the normal Better Auth sign-in, and continues to workspace set-up. */
-export function DemoStartForm() {
-  const [f, setF] = useState({ name: "", email: "", password: "" })
-  const [errs, setErrs] = useState({ name: "", email: "", password: "" })
+export function DemoStartForm({ signupEnabled = true, googleEnabled = false }: { signupEnabled?: boolean; googleEnabled?: boolean }) {
+  const [f, setF] = useState({ name: "", email: "", password: "", confirm: "" })
+  const [errs, setErrs] = useState({ name: "", email: "", password: "", confirm: "" })
   const [busy, setBusy] = useState(false)
   const [errorState, setError] = useState("")
   const [attempted, setAttempted] = useState(false)
@@ -80,14 +80,16 @@ export function DemoStartForm() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const next = {
-      name: f.name.trim().length >= 2 ? "" : "Enter your name.",
+      name: f.name.trim().length < 2 ? "Enter your name." : f.name.trim().length > 100 ? "Keep your name under 100 characters." : "",
       email: isEmail(f.email) ? "" : EMAIL_HINT,
       password: f.password.length >= 12 ? "" : "Use at least 12 characters.",
+      confirm: "",
     }
+    next.confirm = f.confirm === f.password ? "" : "Passwords do not match."
     setErrs(next)
     setError("")
     setAttempted(true)
-    if (next.name || next.email || next.password) return
+    if (next.name || next.email || next.password || next.confirm) return
     const website = ((e.currentTarget as HTMLFormElement).elements.namedItem("website") as HTMLInputElement | null)?.value ?? ""
     setBusy(true)
     try {
@@ -123,10 +125,10 @@ export function DemoStartForm() {
           Get Started
         </h1>
         <p className="form-sub" style={{ marginTop: 10 }}>
-          Create your account to set up your company&apos;s Meptor workspace.
+          Create a 14-day demo workspace for your company (up to 3 users, no card). Full use is a one-time self-hosted licence.
         </p>
       </div>
-      {siteConfig.googleSignIn && (
+      {signupEnabled && googleEnabled && siteConfig.googleSignIn && (
         <>
           <Button className="g-btn" type="button" data-in="" disabled={busy} onClick={google}>
             <GoogleMark />
@@ -140,7 +142,7 @@ export function DemoStartForm() {
       <Field name="name" className="field" invalid={errs.name ? true : undefined} data-in="">
         <FieldLabel>Full name</FieldLabel>
         <div className="input">
-          <Input type="text" autoComplete="name" value={f.name} onValueChange={set("name")} />
+          <Input type="text" autoComplete="name" maxLength={100} value={f.name} onValueChange={set("name")} />
         </div>
         {errs.name && (
           <FieldError match className="fmsg">
@@ -151,7 +153,7 @@ export function DemoStartForm() {
       <Field name="email" className="field" invalid={errs.email ? true : undefined} data-in="">
         <FieldLabel>Work email</FieldLabel>
         <div className="input">
-          <Input type="text" autoComplete="email" placeholder="name@yourcompany.com" value={f.email} onValueChange={set("email")} />
+          <Input type="text" autoComplete="email" maxLength={200} placeholder="name@yourcompany.com" value={f.email} onValueChange={set("email")} />
         </div>
         {errs.email && (
           <FieldError match className="fmsg">
@@ -165,14 +167,25 @@ export function DemoStartForm() {
           <PasswordInputControl id="demo-password" style={{ paddingRight: 76 }} />
           <PasswordInputToggle className="reveal">{(state) => (state.visible ? "Hide" : "Show")}</PasswordInputToggle>
         </PasswordInput>
-        {errs.password ? (
+        <p className="fmsg" id="demo-password-hint" style={{ color: "var(--ink-600)" }}>
+          At least 12 characters. Use a mix of letters, numbers and symbols.
+        </p>
+        {errs.password && (
           <FieldError match className="fmsg">
             {errs.password}
           </FieldError>
-        ) : (
-          <p className="fmsg" style={{ color: "var(--ink-600)" }}>
-            At least 12 characters.
-          </p>
+        )}
+      </Field>
+      <Field name="confirm" className="field" invalid={errs.confirm ? true : undefined} data-in="">
+        <FieldLabel>Confirm password</FieldLabel>
+        <PasswordInput className="input" autoComplete="new-password" value={f.confirm} onValueChange={set("confirm")}>
+          <PasswordInputControl id="demo-confirm" style={{ paddingRight: 76 }} />
+          <PasswordInputToggle className="reveal">{(state) => (state.visible ? "Hide" : "Show")}</PasswordInputToggle>
+        </PasswordInput>
+        {errs.confirm && (
+          <FieldError match className="fmsg">
+            {errs.confirm}
+          </FieldError>
         )}
       </Field>
       <div className="form-honeypot" aria-hidden="true">
@@ -183,7 +196,7 @@ export function DemoStartForm() {
         className="mp-btn mp-btn--primary submit"
         type="submit"
         data-in=""
-        disabled={busy}
+        disabled={busy || !signupEnabled}
         style={{ justifyContent: "space-between", paddingLeft: 24 }}
       >
         <span>{busy ? "Creating your account" : "Next"}</span>
@@ -200,10 +213,13 @@ export function DemoStartForm() {
       <p className="form-sub auth-phone-only" style={{ fontSize: 15 }}>
         Already have an account? <Link href={siteConfig.routes.login}>Login</Link>
       </p>
-      {siteConfig.leadForms && (
-        <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
-          A demo workspace is a time-limited trial with sample limits. It is not a licence. Want a licence instead?{" "}
-          <Link href={siteConfig.routes.getStarted}>Request one</Link>.
+      <p className="form-sub" data-in="" style={{ fontSize: 14 }}>
+        A demo workspace is a 14-day trial for up to 3 users. It is not a licence.
+      </p>
+      {!signupEnabled && (
+        <p className="status info" role="alert">
+          Sign-up is not available right now. If your administrator invited you, use <Link href={siteConfig.routes.login}>Login</Link>{" "}
+          instead. For a demo or licence, contact Meptor.
         </p>
       )}
     </form>

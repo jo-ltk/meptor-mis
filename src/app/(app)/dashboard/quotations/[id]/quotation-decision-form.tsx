@@ -6,6 +6,9 @@ import { decideQuotationFormAction } from "../../business-development/actions"
 export function QuotationDecisionForm({ id, canExpire }: { id: string; canExpire: boolean }) {
   const statuses = [{ value: "Rejected", label: "Reject" }, ...(canExpire ? [{ value: "Expired", label: "Mark expired" }] : [])]
   return (
+    <details>
+      <summary className="cursor-pointer text-sm font-medium">Reject or expire instead</summary>
+      <div className="pt-3">
     <ValidatedForm
       action={decideQuotationFormAction}
       errorTitle="Quotation decision not saved"
@@ -24,5 +27,7 @@ export function QuotationDecisionForm({ id, canExpire }: { id: string; canExpire
       />
       <SubmitButton className="sm:col-span-2">Save decision</SubmitButton>
     </ValidatedForm>
+      </div>
+    </details>
   )
 }
