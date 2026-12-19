@@ -12,7 +12,7 @@ import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
 import { HR_CONVERSION_STATUSES } from "@/lib/domain"
 import { checkLeadDatesDetailed, readLeadDates } from "@/lib/lead-milestones"
-import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
+import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey } from "@/lib/contact-keys"
 import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, pgErrorCode, type FieldErrors } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
@@ -165,6 +165,8 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       // reached it on an unknown date up to today: record a baseline (same rule as an import snapshot) so it is not
       // counted as a conversion in the enquiry's period.
       const entryStage = stage.rank === 1
+      if (stage.rank !== null && stage.rank > 1)
+        await recordIntermediateStages(tx, lead.id, "candidate", 0, stage.rank, "baseline", today())
       await tx
         .insert(s.leadStageEvents)
         .values({
@@ -322,6 +324,8 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           proposalDate: dates.proposal_date ?? null,
           agreementDate: dates.agreement_date ?? null,
         })
+      if (stage.rank !== null && stage.rank > 1)
+        await recordIntermediateStages(tx, lead.id, p.data.leadType, 0, stage.rank, "baseline", today())
       await tx
         .insert(s.leadStageEvents)
         .values({

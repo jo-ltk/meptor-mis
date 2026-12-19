@@ -94,6 +94,13 @@ export function LoginForm() {
     setBusy(true)
     try {
       const r = await signIn({ email: email.trim(), password: pass, remember, next: dest })
+      if (r.ok && r.twoFactor) {
+        // Do not rely only on the auth plugin's redirect: if it does not fire the form sat on
+        // "Opening it now" forever. Navigate explicitly; the verify page reads the stashed destination.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full navigation into the separate auth layout, like the dashboard redirect below
+        window.location.assign("/login/two-factor")
+        return
+      }
       if (r.ok && !r.twoFactor) {
         // A full navigation: the dashboard is a separate root layout with its own stylesheet.
         window.location.assign(dest)

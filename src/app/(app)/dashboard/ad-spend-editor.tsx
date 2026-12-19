@@ -45,10 +45,12 @@ export function AdSpendEditor({
 
   const save = () =>
     run(async () => {
-      if (!/^\d{4}-\d{2}$/.test(month)) return void toast.error("Choose the month.")
-      if (amount.trim() === "" || Number.isNaN(Number(amount))) return void toast.error("Enter the amount spent.")
+      if (!/^\d{4}-\d{2}$/.test(month)) return void toast.error("Choose the month.", { id: "ad-spend-validation" })
+      if (amount.trim() === "" || Number.isNaN(Number(amount)))
+        return void toast.error("Enter the amount spent.", { id: "ad-spend-validation" })
       const r = await saveAdSpend({ platform, periodStart: `${month}-01`, amount: Number(amount), notes })
       if (!r.ok) return void toast.error(r.error)
+      toast.dismiss("ad-spend-validation")
       toast.success(`${label} spend for ${monthLabel(`${month}-01`)} saved.`)
       setAmount("")
       setNotes("")
@@ -78,7 +80,7 @@ export function AdSpendEditor({
         <PencilIcon />
         {rows.length ? "Edit ad spend" : "Enter ad spend"}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{label} spend</DialogTitle>
           <DialogDescription>
@@ -86,10 +88,19 @@ export function AdSpendEditor({
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="spend-month">Month</FieldLabel>
-              <Input id="spend-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+              <Input
+                id="spend-month"
+                type="month"
+                className="min-w-0"
+                value={month}
+                onChange={(e) => {
+                  setMonth(e.target.value)
+                  toast.dismiss("ad-spend-validation")
+                }}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="spend-amount">Amount spent ({currency})</FieldLabel>
@@ -100,7 +111,10 @@ export function AdSpendEditor({
                 min={0}
                 step="0.01"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value)
+                  toast.dismiss("ad-spend-validation")
+                }}
               />
             </Field>
           </div>
@@ -117,7 +131,7 @@ export function AdSpendEditor({
           </Field>
         </FieldGroup>
         {rows.length > 0 && (
-          <div className="max-h-64 overflow-auto rounded-lg border">
+          <div className="max-h-64 min-w-0 max-w-full overflow-auto overscroll-contain rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>

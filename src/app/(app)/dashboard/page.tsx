@@ -139,9 +139,15 @@ function SectionHeading({
 
 async function Dashboard({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
+  // Independent lookups together (was 4 sequential round trips after the engine load).
+  const [onboarding, enabled, orgMembership, licence] = await Promise.all([
+    can(ctx.user.role, "settings:manage") ? onboardingStateFor(ctx.user) : Promise.resolve(null),
+    enabledModulesFor(ctx.user),
+    resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null),
+    licenceAccessFor(ctx.user),
+  ])
   // A new organisation's administrator finishes the guided setup first (everyone else, and every existing organisation, goes straight in).
-  if (can(ctx.user.role, "settings:manage") && (await onboardingStateFor(ctx.user)).status === "in_progress")
-    redirect("/dashboard/onboarding")
+  if (onboarding?.status === "in_progress") redirect("/dashboard/onboarding")
   if (clientProfile() === "recruitment") return <ClientDashboardView ctx={ctx} denied={ctx.sp.denied === "1"} />
   // Headline figures only; the charts are computed below, and only when the "Charts and analysis" widget is shown.
   const d = dashboardSummary(ctx.engine, ctx.range)
@@ -150,7 +156,6 @@ async function Dashboard({ searchParams }: Props) {
   const periodName = formatRangeShort(ctx.range)
   const welcome = normaliseBranding(ctx.settings.branding).dashboard.welcomeMessage
   // Organisation modules: lead widgets of a switched-off module are left out (shared metrics, charts and income stay).
-  const enabled = await enabledModulesFor(ctx.user)
   const recruitmentOn = enabled.includes("recruitment")
   const hrOn = enabled.includes("hr-services")
 
@@ -162,7 +167,6 @@ async function Dashboard({ searchParams }: Props) {
 
   // Dashboard arrangement: the user's own choice, else the organisation default, else the built-in layout. Widgets the user may not see
   // (module off / no permission) are dropped here on the server, so they are never rendered.
-  const orgMembership = await resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
   // Read once per read-only request (both render passes share it; request-memo.ts). Saves go through a server action, which never uses the memo.
   const myPrefs = orgMembership
     ? await requestMemo("dashboard-prefs", [ctx.user.id, orgMembership.organisationId], () =>
@@ -175,7 +179,6 @@ async function Dashboard({ searchParams }: Props) {
   const resolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: myPrefs })
   const orgResolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: null })
   const available = availableWidgets(ctx.user.role, enabled)
-  const licence = await licenceAccessFor(ctx.user)
   const customizeLicensed = hasFeature(licence, "dashboard-customization") && licence.writable
   const sections: Record<WidgetId, React.ReactNode> = {
     glance: <DashboardGlance d={d} />,

@@ -15,14 +15,28 @@ export function TwoFactorVerifyForm() {
   const [busy, setBusy] = useState(false)
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    if (busy) return
     setBusy(true)
     setError(null)
     try {
-      const result = backup
-        ? await authClient.twoFactor.verifyBackupCode({ code, disableSession: false })
-        : await authClient.twoFactor.verifyTotp({ code, trustDevice: false })
+      // A hung request used to leave "Checking…" forever with no error and no way to retry.
+      const verify = backup
+        ? authClient.twoFactor.verifyBackupCode({ code: code.trim(), disableSession: false })
+        : authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice: false })
+      const result = await Promise.race([
+        verify,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 15_000)),
+      ])
       if (result.error) {
-        setError("That code was not accepted. Check it and try again.")
+        const status = (result.error as { status?: number }).status
+        setError(
+          status === 429
+            ? "Too many attempts. Wait a minute, then enter a fresh code."
+            : backup
+              ? "That recovery code was not accepted. Check it and try again."
+              : "That code was not accepted. Codes change every 30 seconds — enter the current one and try again.",
+        )
+        setCode("")
         return
       }
       let dest = "/dashboard"
@@ -33,8 +47,13 @@ export function TwoFactorVerifyForm() {
       dest = safeRedirectPath(dest)
       router.replace(dest)
       router.refresh()
-    } catch {
-      setError("That code was not accepted. Check it and try again.")
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message === "timeout"
+          ? "Checking the code timed out. Check your connection and try again with a fresh code."
+          : "We could not check that code. Check your connection and try again.",
+      )
+      setCode("")
     } finally {
       setBusy(false)
     }
@@ -52,7 +71,7 @@ export function TwoFactorVerifyForm() {
           autoComplete="one-time-code"
           inputMode="text"
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => { setCode(e.target.value); if (error) setError(null) }}
           required
           maxLength={32}
         />

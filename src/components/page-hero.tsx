@@ -54,7 +54,7 @@ export function PageHero({
       <span
         aria-hidden
         data-print="hide"
-        className="pointer-events-none absolute -bottom-20 -left-16 -z-10 size-56 rounded-full bg-aqua/20 blur-3xl md:hidden"
+        className="pointer-events-none absolute -bottom-24 -left-20 -z-10 size-40 rounded-full bg-aqua/10 blur-3xl md:hidden"
       />
       <span
         aria-hidden
@@ -62,7 +62,7 @@ export function PageHero({
         className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-hero-foreground/35 to-transparent md:hidden"
       />
 
-      <div className="flex items-start gap-3">
+      <div className="relative z-10 flex items-start gap-3">
         <div className="min-w-0 flex-1">
           {eyebrow && (
             <p className="flex items-center gap-2 text-overline text-hero-muted uppercase md:text-body-sm md:font-normal md:tracking-normal md:normal-case">
@@ -85,10 +85,15 @@ export function PageHero({
         )}
       </div>
 
-      {chips && <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">{chips}</div>}
+      {chips && <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2 sm:mt-4">{chips}</div>}
 
       {hasBottom && (
-        <div className={cn("mt-5 flex flex-col-reverse gap-3 sm:mt-6 sm:gap-4 md:flex-row md:items-end md:justify-between", !tabs?.length && "mt-4 sm:mt-5")}>
+        <div
+          className={cn(
+            "relative z-10 mt-5 flex flex-col-reverse gap-3 sm:mt-6 sm:gap-4 md:flex-row md:items-end md:justify-between",
+            !tabs?.length && "mt-4 sm:mt-5",
+          )}
+        >
           {tabs?.length ? (
             <nav aria-label={tabsLabel} data-print="hide" className="-mx-1 flex min-w-0 overflow-x-auto px-1 [scrollbar-width:none]">
               {tabs.map((t) => (

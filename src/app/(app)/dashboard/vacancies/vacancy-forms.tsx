@@ -30,7 +30,8 @@ export function VacancyForm({
         e.preventDefault()
         run(async () => {
           const r = await saveVacancyAction(v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v)
-          if (!r.ok) return void toast.error(r.error)
+          if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
+          toast.dismiss("vacancy-validation")
           toast.success(v.id ? "Vacancy updated." : "Vacancy added.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
           // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
@@ -60,6 +61,7 @@ export function VacancyForm({
           aria-label="Vacancy title"
           className={controlClass}
           value={v.title}
+          autoCorrect="off"
           onChange={(e) => set({ title: e.target.value })}
           maxLength={180}
           placeholder="e.g. Staff Nurse"
@@ -85,6 +87,7 @@ export function VacancyForm({
           aria-label="Location"
           className={controlClass}
           value={v.location}
+          autoCorrect="off"
           onChange={(e) => set({ location: e.target.value })}
           maxLength={180}
           placeholder="e.g. Kochi"
@@ -138,4 +141,3 @@ export function VacancyForm({
     </form>
   )
 }
-

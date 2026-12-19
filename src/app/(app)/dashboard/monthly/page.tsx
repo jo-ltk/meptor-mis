@@ -53,15 +53,18 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const bd =
-    client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(currentMonth.from, currentMonth.to)
+  const [bd, budgets] = await Promise.all([
+    client
+      ? Promise.resolve(null)
+      : isModuleEnabledFor(ctx.user, "business-development").then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
+    client
+      ? withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets())
+      : Promise.resolve([] as Awaited<ReturnType<typeof loadConsultantBudgets>>),
+  ])
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||
       bd.finance.length > 0)
-  const budgets = client
-    ? await withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets())
-    : []
   const cb = client ? clientBlocks(ctx.engine, currentMonth, rep.previous, budgets) : null
   const fy = fiscalYearLabel(sel.month, ctx.settings.fyStartMonth)
   const monthName = formatMonth(sel.month)

@@ -11,33 +11,34 @@ import { bdMoneyExtras } from "./money-summary"
 async function _dashboardData() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  let enquiries = await db.select().from(s.bdEnquiries)
-  let work = await db.select().from(s.bdWorkOrders)
+  // Independent reads together: this was 8 sequential round trips before the BD home could render.
+  const rows = await Promise.all([
+    db.select().from(s.bdEnquiries),
+    db.select().from(s.bdWorkOrders),
+    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
+    db.select().from(s.bdQuotations),
+    db.select().from(s.bdInvoices),
+    db
+      .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
+      .from(s.bdPaymentAllocations)
+      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId)),
+    db.select().from(s.bdServiceTypes),
+    db.select().from(s.bdLeadSources),
+  ])
+  let [enquiries, work, followups, quotes, invoices, allocations] = rows
+  const services = rows[6]
+  const sources = rows[7]
   if (me.role === "employee") {
     enquiries = enquiries.filter((x) => x.assigneeId === me.id)
     work = work.filter((x) => x.assigneeId === me.id)
-  }
-  let followups = await db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending"))
-  if (me.role === "employee") {
-    const enquiryIds = new Set(enquiries.map((x) => x.id))
-    followups = followups.filter((x) => enquiryIds.has(x.enquiryId))
-  }
-  let quotes = await db.select().from(s.bdQuotations)
-  let invoices = await db.select().from(s.bdInvoices)
-  let allocations = await db
-    .select({ allocation: s.bdPaymentAllocations, payment: s.bdPayments })
-    .from(s.bdPaymentAllocations)
-    .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-  if (me.role === "employee") {
     const enquiryIds = new Set(enquiries.map((x) => x.id)),
       workIds = new Set(work.map((x) => x.id))
+    followups = followups.filter((x) => enquiryIds.has(x.enquiryId))
     quotes = quotes.filter((x) => enquiryIds.has(x.enquiryId))
     invoices = invoices.filter((x) => workIds.has(x.workOrderId))
     const invoiceIds = new Set(invoices.map((x) => x.id))
     allocations = allocations.filter((x) => invoiceIds.has(x.allocation.invoiceId))
   }
-  const services = await db.select().from(s.bdServiceTypes)
-  const sources = await db.select().from(s.bdLeadSources)
   const todayDate = isoToday()
   const currencyList = [...new Set([...quotes.map((x) => x.currency), ...invoices.map((x) => x.currency)])].sort()
   const financial = currencyList.map((currency) => {
@@ -282,10 +283,15 @@ async function _bdReport(from: string, to: string) {
     })
   const groupCount = (field: "leadSourceId" | "serviceTypeId" | "assigneeId", rows = newEnquiries) => {
     const names = field === "leadSourceId" ? sources : field === "serviceTypeId" ? services : users
-    return names
+    const known = new Set(names.map((item) => item.id))
+    const grouped = names
       .map((item) => ({ id: item.id, name: item.name, count: rows.filter((x) => x[field] === item.id).length }))
       .filter((x) => x.count)
-      .sort((a, b) => b.count - a.count)
+    // Enquiries with no source/service/assignee (or one since removed) still count: without this bucket the
+    // breakdown showed 0 / summed below "received" whenever the field was left blank on entry.
+    const unspecified = rows.filter((x) => x[field] == null || !known.has(x[field] as never)).length
+    if (unspecified) grouped.push({ id: "unspecified" as never, name: "Unspecified", count: unspecified })
+    return grouped.sort((a, b) => b.count - a.count)
   }
   const pendingTasks = tasks.filter((x) => x.status === "Pending" && enquiryIds.has(x.enquiryId))
   const upcoming = pendingTasks.filter((x) => x.scheduledDate === to).length

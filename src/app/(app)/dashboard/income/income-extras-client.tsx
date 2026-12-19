@@ -2,6 +2,7 @@
 
 import { controlClass } from "@/components/ui/control"
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -31,6 +32,7 @@ export type OpenIncome = {
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
 export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today: string }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [entryId, setEntryId] = useState("")
@@ -48,6 +50,7 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
     if (res.ok) {
       toast.success("Payment recorded.", { description: "The amount still due is updated." })
       setOpen(false)
+      router.refresh()
       setEntryId("")
     } else toast.error(res.error)
   }
@@ -132,6 +135,7 @@ export type TargetProgressRow = {
 }
 
 export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
+  const router = useRouter()
   const [edit, setEdit] = useState<TargetProgressRow | null>(null)
   const [busy, setBusy] = useState(false)
   async function submit(form: FormData) {
@@ -146,6 +150,7 @@ export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow
     if (res.ok) {
       toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
       setEdit(null)
+      router.refresh()
     } else toast.error(res.error)
   }
   return (
@@ -273,6 +278,7 @@ export function ConsultantsCard({
   defaultMonth: string
   canManage: boolean
 }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState<ConsultantBudgetRow | null>(null)
   const [busy, setBusy] = useState(false)
@@ -290,6 +296,7 @@ export function ConsultantsCard({
     if (res.ok) {
       toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
       setOpen(false)
+      router.refresh()
       setEdit(null)
     } else toast.error(res.error)
   }
@@ -376,6 +383,7 @@ export function ConsultantsCard({
                               toast.success("Entry deleted.", {
                                 description: "Its budget, feedback and suggestions for that month are removed.",
                               })
+                              router.refresh()
                             } else toast.error(r.error)
                           }}
                         >

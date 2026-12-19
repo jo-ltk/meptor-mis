@@ -23,6 +23,7 @@ import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
 import { requireModulePage, requirePage } from "@/lib/session"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { VacancyForm } from "./vacancy-forms"
 import { emptyVacancy } from "./vacancy-form-values"
 
@@ -80,8 +81,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         ))}
         <form method="get" className="ms-auto flex gap-2">
           <input type="hidden" name="status" value={status} />
-          <input
-            name="q"
+          <LiveSearchInput
             defaultValue={first(sp.q) ?? ""}
             placeholder="Search title, employer, location…"
             aria-label="Search vacancies"
@@ -93,7 +93,16 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </form>
       </div>
 
-      {canEdit && (
+      {data.schemaMissing && (
+        <Card>
+          <CardContent className="py-6 text-center text-muted-foreground">
+            Vacancies setup is still pending on the database, so vacancies cannot be added or shown yet. Everything else works as normal —
+            ask an administrator to apply the pending database update, then refresh this page.
+          </CardContent>
+        </Card>
+      )}
+
+      {canEdit && !data.schemaMissing && (
         <Card>
           <CardHeader>
             <CardTitle>Add vacancy</CardTitle>
@@ -116,7 +125,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       {!shown.length ? (
         <Card>
           <CardContent className="py-10 text-center text-muted-foreground">
-            {data.vacancies.length ? "No vacancies match this filter." : "No vacancies yet. Add the first employer requirement above."}
+            {data.schemaMissing
+              ? "No vacancies to show until the database update is applied."
+              : data.vacancies.length
+                ? "No vacancies match this filter."
+                : "No vacancies yet. Add the first employer requirement above."}
           </CardContent>
         </Card>
       ) : (

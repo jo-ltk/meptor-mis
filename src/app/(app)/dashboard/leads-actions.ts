@@ -18,7 +18,7 @@ import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
-import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
+import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -221,7 +221,7 @@ export async function updateRecruitmentLead(form: FormData) {
         )
       if (lead.archivedAt) throw new BusinessRuleError("This record is archived. An administrator must restore it before it can be edited.")
       // Independent validation reads in parallel (was 3 sequential round trips on every save).
-      const [[stage], [source], [hrBefore]] = await Promise.all([
+      const [[stage], [source], [hrBefore], [oldStage]] = await Promise.all([
         db
           .select()
           .from(s.stageDefinitions)
@@ -238,6 +238,10 @@ export async function updateRecruitmentLead(form: FormData) {
           .from(s.leadSources)
           .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true), eq(s.leadSources.organisationId, orgId))),
         p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
+        db
+          .select({ rank: s.stageDefinitions.rank })
+          .from(s.stageDefinitions)
+          .where(eq(s.stageDefinitions.id, lead.stageId)),
       ])
       if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
       // The form pre-fills the dates already on the record. Only dates the user actually changed are validated and recorded, so
@@ -364,6 +368,9 @@ export async function updateRecruitmentLead(form: FormData) {
             .onConflictDoUpdate({ target: s.hrServiceLeads.leadId, set: hrValues })
         }
         const touched = await recordMilestoneEvents(tx, p.id, p.leadType, recordedDates(p.leadType, lead.milestoneDates, hrBefore), dates)
+        // Forward jump: the stages passed through (e.g. Contacted) belong in the history too.
+        if (lead.stageId !== stage.id && oldStage?.rank != null && stage.rank != null && stage.rank > oldStage.rank)
+          await recordIntermediateStages(tx, p.id, p.leadType, oldStage.rank, stage.rank, "observed", p.stageDate || today(), lead.enquiryDate)
         if (lead.stageId !== stage.id && !touched.has(stage.id))
           await tx
             .insert(s.leadStageEvents)

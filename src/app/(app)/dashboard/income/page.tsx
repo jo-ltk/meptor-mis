@@ -312,7 +312,7 @@ async function Content({ searchParams }: Props) {
                 comparison={
                   c.target ? (
                     <>
-                      <b>{formatPct(c.achievement)}</b> of target
+                      <b>{formatPct(c.achievement)}</b> of target (basis: collected by payment date)
                       {c.shortfall ? (
                         <>
                           {" "}
@@ -337,7 +337,10 @@ async function Content({ searchParams }: Props) {
               <Card className="xl:col-span-2">
                 <CardHeader>
                   <CardTitle>Income by type ({c.currency})</CardTitle>
-                  <CardDescription>Collected and invoiced in the period against each income type&apos;s target</CardDescription>
+                  <CardDescription>
+                    Basis: Achieved = collected (by payment date) ÷ target for the period. Invoiced is shown separately and does not count
+                    toward achievement.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Table>

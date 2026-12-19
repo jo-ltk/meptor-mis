@@ -328,6 +328,8 @@
   }
   html {
     @apply font-sans;
+    /* Anchor/focus scrolling stops above the floating assistant button instead of under it. */
+    scroll-padding-bottom: 6rem;
   }
 }
 
@@ -694,6 +696,19 @@
     radial-gradient(28% 55% at 22% 78%, color-mix(in oklab, var(--gold) 12%, transparent), transparent 70%),
     radial-gradient(22% 45% at 62% 18%, color-mix(in oklab, #f0c987 7%, transparent), transparent 70%);
   animation: hero-warm-drift 22s ease-in-out infinite alternate;
+}
+/* Phones: the hero band is narrow, so the full-size aqua/gold glows (a pale yellow with a yellow brand)
+   washed over the title and action. Shrink and fade them; desktop keeps the original glow. */
+@media (max-width: 767px) {
+  .hero-surface {
+    background-image:
+      radial-gradient(38% 70% at 96% -25%, color-mix(in oklab, var(--aqua) 16%, transparent), transparent 70%),
+      repeating-linear-gradient(90deg, color-mix(in oklab, var(--hero-foreground) 5%, transparent) 0 1px, transparent 1px 12px);
+  }
+  .hero-surface::after {
+    opacity: 0.35;
+    animation: none;
+  }
 }
 @keyframes hero-warm-drift {
   from {

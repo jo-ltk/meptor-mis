@@ -220,7 +220,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Suspense>
             {children}
             {/* Room below the content so the floating assistant button never covers the last controls. */}
-            <div aria-hidden className="h-20 shrink-0 print:hidden" />
+            <div aria-hidden className="h-24 shrink-0 print:hidden sm:h-20" />
           </SidebarInset>
           <Suspense fallback={null}>
             <Assistant />

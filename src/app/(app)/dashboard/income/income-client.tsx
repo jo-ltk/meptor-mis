@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
@@ -193,6 +194,7 @@ export function IncomeTable({
   consultants?: { id: string; name: string }[]
   allowedTypes?: readonly IncomeType[]
 }) {
+  const router = useRouter()
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const [record, setRecord] = useState<IncomeRow | null>(null)
   const [creating, setCreating] = useState(false)
@@ -236,6 +238,7 @@ export function IncomeTable({
       toast.success(record ? "Income record updated." : "Income record created.", { description: "It is shown in the income list." })
       setRecord(null)
       setCreating(false)
+      router.refresh()
       return
     }
     return { error: res.error, fields: res.fields }
@@ -378,6 +381,7 @@ export function TargetsCard({
   canManage: boolean
   allowedTypes?: readonly IncomeType[]
 }) {
+  const router = useRouter()
   const targetTypes = (["candidate", "employer", "hr_service", "all"] as const).filter(
     (t) => t === "all" || !allowedTypes || allowedTypes.includes(t),
   )
@@ -444,6 +448,7 @@ export function TargetsCard({
                   const r = await deleteTarget(row.original.id)
                   if (r.ok) {
                     toast.success("Target deleted.", { description: "Progress is no longer measured against it." })
+                    router.refresh()
                   } else toast.error(r.error)
                 }}
               >
@@ -459,7 +464,8 @@ export function TargetsCard({
       <CardHeader>
         <CardTitle>Targets</CardTitle>
         <CardDescription>
-          Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
+          Basis: achievement is collected income (by payment date) against the target for its own period — expected or invoiced amounts
+          do not count. Monthly targets are used for monthly reports; quarter / year targets only where no monthly target exists.
         </CardDescription>
         {canManage && (
           <CardAction>
@@ -480,6 +486,7 @@ export function TargetsCard({
                     if (!r.ok) return toast.error(r.error)
                     toast.success("Target saved.", { description: "Progress is now measured against it." })
                     setOpen(false)
+                    router.refresh()
                     form.reset()
                   })}
                 >

@@ -109,7 +109,10 @@ export function LeadsTable({
     queryKey: leadDetailKey(openId ?? ""),
     queryFn: async (): Promise<Detail | null> => {
       const r = await getLeadDetail(openId!)
-      return r.ok ? r.data : null
+      if (r.ok) return r.data
+      // "Not found" is a real answer; anything else is a failure the user can retry (it used to look like a missing record).
+      if (/could not be found/i.test(r.error)) return null
+      throw new Error(r.error)
     },
     enabled: !!openId,
     staleTime: LEAD_DETAIL_FRESH_MS,
@@ -148,6 +151,16 @@ export function LeadsTable({
               variant="link"
               className="h-auto rounded-sm p-0 text-left font-medium whitespace-normal text-foreground no-underline hover:underline"
               onClick={() => setOpen(row.original)}
+              onMouseEnter={() => {
+                void queryClient.prefetchQuery({
+                  queryKey: leadDetailKey(row.original.id),
+                  queryFn: async () => {
+                    const r = await getLeadDetail(row.original.id)
+                    return r.ok ? r.data : null
+                  },
+                  staleTime: LEAD_DETAIL_FRESH_MS,
+                })
+              }}
             >
               {row.original.name}
             </Button>
@@ -225,7 +238,7 @@ export function LeadsTable({
         meta: { label: "Follow-up" },
       },
     ],
-    [type, extra1, extra2],
+    [type, extra1, extra2, queryClient],
   )
 
   const table = useMemo(
@@ -279,7 +292,14 @@ export function LeadsTable({
             </DialogClose>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 text-sm sm:px-6">
-            {current && !detail ? (
+            {detailQuery.isError ? (
+              <div className="space-y-3">
+                <p className="text-muted-foreground">This record could not be loaded. Check your connection and try again.</p>
+                <Button size="sm" variant="outline" onClick={() => void detailQuery.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : current && !detail ? (
               <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
             ) : !detail ? (
               <div className="space-y-2">

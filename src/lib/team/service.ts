@@ -6,27 +6,65 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 import type { Tx } from "@/db"
-import { executeRows } from "@/db/schema-requirements"
-import { organisationInvitations } from "@/db/schema"
+import { executeRows, hasProcedure } from "@/db/schema-requirements"
+import { organisationInvitations, organisationMembers, user } from "@/db/schema"
 import { INVITATION_TTL_MS, invitationDisplayStatus, type OrgRole } from "@/lib/organisation-invitations"
 import type { RuleViolation, TeamStatus } from "./rules"
 
 export type MemberRow = { memberId: string; userId: string; name: string; email: string; role: string; active: boolean; joinedAt: string }
 export type InvitationRow = { id: string; email: string; role: string; status: TeamStatus; expiresAt: string; createdAt: string }
 
-export async function listTeam(tx: Tx, organisationId: string): Promise<{ members: MemberRow[]; invitations: InvitationRow[] }> {
-  const memberResult = await tx.execute(
-    sql`SELECT * FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`,
-  )
-  const members = executeRows<{
-    member_id: string
-    user_id: string
-    member_name: string
-    member_email: string
-    member_role: string
-    is_banned: boolean
-    joined_at: Date | string
-  }>(memberResult)
+type MemberQueryRow = {
+  member_id: string
+  user_id: string
+  member_name: string
+  member_email: string
+  member_role: string
+  is_banned: boolean | null
+  joined_at: Date | string
+}
+
+/**
+ * Members of one organisation. Normally via the 0053 SECURITY DEFINER function (it verifies the
+ * signed actor is an owner/admin of this organisation). When the database is still behind 0053,
+ * fall back to a direct org-scoped join of the pre-existing tables instead of crashing the page:
+ * callers have already checked users:manage / org:members:view for this organisation, the query
+ * is pinned to that organisation id, and RLS on organisation_members/"user" still applies to the
+ * runtime role (so at worst it shows fewer rows, never another organisation's).
+ */
+async function listMembers(tx: Tx, organisationId: string, excludedEmailPattern: string | null): Promise<MemberQueryRow[]> {
+  if (await hasProcedure(tx, "public.app_list_organisation_members(uuid, text)")) {
+    return executeRows<MemberQueryRow>(
+      await tx.execute(sql`SELECT * FROM public.app_list_organisation_members(${organisationId}::uuid, ${excludedEmailPattern})`),
+    )
+  }
+  const rows = await tx
+    .select({
+      member_id: organisationMembers.id,
+      user_id: organisationMembers.userId,
+      member_name: user.name,
+      member_email: user.email,
+      member_role: organisationMembers.role,
+      is_banned: user.banned,
+      joined_at: organisationMembers.createdAt,
+    })
+    .from(organisationMembers)
+    .innerJoin(user, eq(user.id, organisationMembers.userId))
+    .where(
+      excludedEmailPattern
+        ? and(eq(organisationMembers.organisationId, organisationId), sql`${user.email} NOT LIKE ${excludedEmailPattern}`)
+        : eq(organisationMembers.organisationId, organisationId),
+    )
+    .orderBy(user.name)
+  return rows
+}
+
+export async function listTeam(
+  tx: Tx,
+  organisationId: string,
+): Promise<{ members: MemberRow[]; invitations: InvitationRow[]; schemaMissing: boolean }> {
+  const schemaMissing = !(await hasProcedure(tx, "public.app_list_organisation_members(uuid, text)"))
+  const members = await listMembers(tx, organisationId, PREVIEW_EMAIL_LIKE)
   const invitations = await tx
     .select({
       id: organisationInvitations.id,
@@ -62,6 +100,7 @@ export async function listTeam(tx: Tx, organisationId: string): Promise<{ member
       expiresAt: (i.expiresAt instanceof Date ? i.expiresAt : new Date(i.expiresAt)).toISOString(),
       createdAt: (i.createdAt instanceof Date ? i.createdAt : new Date(i.createdAt)).toISOString(),
     })),
+    schemaMissing,
   }
 }
 
@@ -88,6 +127,15 @@ async function runMemberOperation(
   action: "change_role" | "remove" | "deactivate" | "activate",
   newRole: OrgRole | null = null,
 ): Promise<MemberOperationResult> {
+  // Database behind 0053: report a friendly refusal instead of crashing on a missing function.
+  if (!(await hasProcedure(tx, "public.app_manage_organisation_member(uuid, text, text)"))) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "A database update is still pending, so team changes are paused. Tell an administrator to apply the pending migration, then try again.",
+    }
+  }
   const result = await tx.execute(
     sql`SELECT * FROM public.app_manage_organisation_member(${memberId}::uuid, ${action}::text, ${newRole}::text)`,
   )
@@ -166,14 +214,7 @@ export async function reissueInvitation(
   if (!row) return { ok: false, status: 404, error: "Invitation not found." }
   if (row.status !== "pending" && row.status !== "expired")
     return { ok: false, status: 409, error: "Only a pending or expired invitation can be resent." }
-  const members = executeRows<{ member_email: string }>(
-    await tx.execute(sql`
-    SELECT member_email
-      FROM public.app_list_organisation_members(${organisationId}::uuid, NULL)
-     WHERE lower(member_email) = lower(${row.email})
-     LIMIT 1
-  `),
-  )
+  const members = (await listMembers(tx, organisationId, null)).filter((m) => m.member_email.toLowerCase() === row.email.toLowerCase())
   if (members.length > 0) return { ok: false, status: 409, error: "This person is already a member of the organisation." }
   const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
   // A different, still-valid pending invitation for the same e-mail would violate the one-pending-per-email index.

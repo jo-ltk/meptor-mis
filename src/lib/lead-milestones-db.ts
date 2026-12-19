@@ -54,3 +54,44 @@ export async function recordMilestoneEvents(
   if (inserts.length) await db.insert(s.leadStageEvents).values(inserts).onConflictDoNothing()
   return touched
 }
+
+/**
+ * A lead that jumps stages (New Enquiry → Screening, or entered directly at a later stage) passed through the
+ * stages in between, Contacted included. Without this the stage history silently skipped them. Intermediates
+ * already in the history are left alone; `baseline` (entered at a later stage, date unknown) is never counted
+ * as reached in a period, `observed` (moved forward in an edit) is dated with the move.
+ */
+export async function recordIntermediateStages(
+  db: DbOrTx,
+  leadId: string,
+  leadType: LeadType,
+  fromRank: number,
+  toRank: number,
+  eventSource: "baseline" | "observed",
+  eventDate: string,
+  observedFrom?: string,
+) {
+  if (toRank - fromRank < 2) return
+  const stages = await db
+    .select({ id: s.stageDefinitions.id, rank: s.stageDefinitions.rank })
+    .from(s.stageDefinitions)
+    .where(and(eq(s.stageDefinitions.leadType, leadType), eq(s.stageDefinitions.isActive, true)))
+  const between = stages.filter((x) => x.rank !== null && x.rank > fromRank && x.rank < toRank)
+  if (!between.length) return
+  const existing = await db
+    .select({ stageId: s.leadStageEvents.stageId })
+    .from(s.leadStageEvents)
+    .where(eq(s.leadStageEvents.leadId, leadId))
+  const seen = new Set(existing.map((x) => x.stageId))
+  const inserts = between
+    .filter((x) => !seen.has(x.id))
+    .map((x) => ({
+      organisationId: requireCurrentOrgId(),
+      leadId,
+      stageId: x.id,
+      eventSource,
+      eventDate,
+      observedFrom: eventSource === "observed" ? (observedFrom ?? null) : null,
+    }))
+  if (inserts.length) await db.insert(s.leadStageEvents).values(inserts).onConflictDoNothing()
+}

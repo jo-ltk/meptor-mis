@@ -14,6 +14,12 @@ import { getSettings } from "@/lib/settings"
 import { EntryFieldError, incomeRecordSchema, parseEntry, paymentSchema, targetSchema } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 
+/** Every page whose figures move when income/targets change. Page-level only: a layout revalidation re-rendered the whole shell (slow save). */
+function revalidateIncomePages() {
+  for (const path of ["/dashboard/income", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/reports", "/dashboard"])
+    revalidatePath(path)
+}
+
 export async function saveTarget(input: z.input<typeof targetSchema>) {
   const timer = entryTimer("target")
   return runAction(async (tx) => {
@@ -50,7 +56,7 @@ export async function saveTarget(input: z.input<typeof targetSchema>) {
     // Audit inside the save transaction (without tx it re-resolves the organisation: an extra round trip,
     // and a second chance to fail after the record itself was written).
     await audit({ userId: user.id, userEmail: user.email, action: "target.save", entity: "target", details: values }, tx)
-    revalidatePath("/dashboard/income")
+    revalidateIncomePages()
     timer.done("saved")
     return true
   })
@@ -69,7 +75,7 @@ export async function deleteTarget(id: string) {
       { userId: user.id, userEmail: user.email, action: "target.delete", entity: "target", entityId: tid, details: old ?? {} },
       tx,
     )
-    revalidatePath("/dashboard/income")
+    revalidateIncomePages()
     return true
   })
 }
@@ -197,8 +203,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
         tx,
       )
     }
-    revalidatePath("/dashboard/income")
-    revalidatePath("/dashboard/reports")
+    revalidateIncomePages()
     timer.done("saved")
     return true
   })
@@ -275,10 +280,7 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
       },
       tx,
     )
-    revalidatePath("/dashboard/income")
-    revalidatePath("/dashboard/weekly")
-    revalidatePath("/dashboard/monthly")
-    revalidatePath("/dashboard", "layout")
+    revalidateIncomePages()
     timer.done("saved")
     return true
   })
@@ -325,9 +327,7 @@ export async function saveTargetReasons(input: z.input<typeof reasonSchema>) {
       },
       tx,
     )
-    revalidatePath("/dashboard/income")
-    revalidatePath("/dashboard/monthly")
-    revalidatePath("/dashboard/weekly")
+    revalidateIncomePages()
     return true
   })
 }
@@ -406,8 +406,7 @@ export async function saveConsultantBudget(input: z.input<typeof consultantSchem
       },
       tx,
     )
-    revalidatePath("/dashboard/income")
-    revalidatePath("/dashboard/monthly")
+    revalidateIncomePages()
     return true
   })
 }
@@ -432,8 +431,7 @@ export async function deleteConsultantBudget(id: string) {
       },
       tx,
     )
-    revalidatePath("/dashboard/income")
-    revalidatePath("/dashboard/monthly")
+    revalidateIncomePages()
     return true
   })
 }

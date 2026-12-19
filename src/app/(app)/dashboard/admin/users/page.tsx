@@ -79,6 +79,12 @@ async function Content() {
         action={<AddUserDialog />}
       />
       <SettingsNav current="users" />
+      {team.schemaMissing && (
+        <p className="rounded-xl border bg-card p-4 text-body-sm text-muted-foreground shadow-card">
+          A database update is still pending, so this list may be incomplete and team changes are paused. Ask an administrator to apply the
+          pending database update, then refresh this page.
+        </p>
+      )}
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
         People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to
         everyone, whatever their role.

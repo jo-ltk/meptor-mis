@@ -84,7 +84,11 @@ const AREA_ICON: Record<Area, LucideIcon> = {
 
 const TOOLTIP = cn("z-50 m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
-const ICON_BUTTON = buttonVariants({ variant: "ghost", size: "icon-sm", className: "size-11 text-muted-foreground hover:text-foreground sm:size-8" })
+const ICON_BUTTON = buttonVariants({
+  variant: "ghost",
+  size: "icon-sm",
+  className: "size-10 text-muted-foreground hover:text-foreground sm:size-8",
+})
 
 function iconFor(name: string): LucideIcon {
   return ICONS[name] ?? LayoutDashboardIcon
@@ -228,12 +232,16 @@ export function AppNavbar({
         rim={{ alpha: 0 }}
         className="flex h-14 items-center gap-1 rounded-none px-3 sm:gap-3 sm:px-4 md:px-6 lg:px-3"
       >
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 lg:flex-1 lg:basis-0">
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3 lg:basis-0">
           <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
-          {brand ? <div className="flex min-w-0 max-w-[34vw] shrink items-center overflow-hidden sm:max-w-[55vw] lg:hidden">{brand}</div> : <Logo />}
+          {brand ? (
+            <div className="flex min-w-0 max-w-[26vw] shrink items-center overflow-hidden sm:max-w-[55vw] lg:hidden">{brand}</div>
+          ) : (
+            <Logo />
+          )}
           <Breadcrumb />
         </div>
-        <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
+        <div className="flex shrink-0 justify-end sm:min-w-0 sm:flex-1 sm:justify-center">
           <SearchPalette
             role={user.role}
             profile={profile}
@@ -437,7 +445,9 @@ function SearchPalette({
                       <CommandItemIcon className="text-muted-foreground">
                         <Icon />
                       </CommandItemIcon>
-                      <span className="truncate">New {/^[A-Z][A-Z]/.test(a.title) ? a.title : a.title.charAt(0).toLowerCase() + a.title.slice(1)}</span>
+                      <span className="truncate">
+                        New {/^[A-Z][A-Z]/.test(a.title) ? a.title : a.title.charAt(0).toLowerCase() + a.title.slice(1)}
+                      </span>
                       <AreaTag area={a.module} />
                     </CommandItem>
                   )
@@ -492,7 +502,7 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
   )
   return (
     <Menu>
-      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "size-11 px-0 sm:h-8 sm:w-auto sm:px-3" })}>
+      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "size-10 px-0 sm:h-8 sm:w-auto sm:px-3" })}>
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>
       </MenuTrigger>
@@ -573,7 +583,7 @@ function ThemeToggle() {
     <Tooltip delay={300}>
       <TooltipTrigger
         aria-label="Toggle dark mode"
-        className={ICON_BUTTON}
+        className={cn(ICON_BUTTON, "max-sm:hidden")}
         onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
       >
         {/* Both icons render and CSS picks one, so server and client HTML always match. */}

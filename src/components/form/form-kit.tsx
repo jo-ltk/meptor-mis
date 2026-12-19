@@ -479,6 +479,7 @@ export function TextField({
             onTextChange?.(v)
           }}
           onBlur={f.blur}
+          autoCorrect="off"
           className={cn(CONTROL, icon && "ps-9", "pe-9")}
         />
         <Adornment icon={icon} ok={f.ok} />
@@ -580,6 +581,7 @@ export function SelectField({
       <Select
         name={name}
         required={required}
+        presentation="auto"
         placeholder={placeholder}
         items={list}
         value={f.value || null}
@@ -594,15 +596,23 @@ export function SelectField({
           )}
         >
           {icon && <Adornment icon={icon} />}
-          <SelectValue className="truncate data-placeholder:text-muted-foreground/70" />
+          <SelectValue placeholder={placeholder} className="min-w-0 truncate data-placeholder:text-muted-foreground/70" />
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform in-data-open:rotate-180" />
         </SelectTrigger>
-        <SelectContent className={cn(POPUP, "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) overflow-y-auto p-1")}>
+        <SelectContent
+          sideOffset={6}
+          collisionPadding={12}
+          className={cn(
+            POPUP,
+            "m-0 max-h-[min(20rem,var(--available-height))] min-w-(--anchor-width) max-w-[calc(100vw-1rem)] overflow-y-auto p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] data-[presentation=sheet]:max-h-[min(70dvh,var(--available-height))]",
+          )}
+        >
           {options.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing to choose yet.</p>}
           {list.map((o) => (
             <SelectItem
               key={o.value}
               value={o.value}
+              label={o.label}
               className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm outline-none select-none data-highlighted:bg-accent data-selected:font-medium"
             >
               <SelectItemText>{o.label}</SelectItemText>
@@ -672,7 +682,7 @@ export function DateField({
             <CalendarIcon aria-hidden className="size-4" />
           </DatePickerTrigger>
         </div>
-        <DatePickerContent className={cn(POPUP, "m-0 p-3")}>
+        <DatePickerContent collisionPadding={12} className={cn(POPUP, "m-0 max-w-[calc(100vw-1rem)] overflow-x-auto p-3")}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <CalendarPrevious className={NAV_BUTTON}>
               <ChevronLeftIcon aria-hidden className="size-4" />
