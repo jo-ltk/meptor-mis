@@ -1,6 +1,6 @@
 /** Business Development: archiving (soft delete, migration 0056). Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm"
 import { getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -146,7 +146,10 @@ const restoreInput = z.object({
   id: z.uuid(),
 })
 
-export type BdRestoreResult = BdArchiveResult & { restored: BdArchiveResult["archived"] }
+export type BdRestoreResult = BdArchiveResult & {
+  restored: BdArchiveResult["archived"]
+  /** Every row brought back, so the Archived list can drop the whole cascade at once. */ restoredIds: string[]
+}
 
 /**
  * Restores an archived BD record (Admin only: records:archive, same as archiving).
@@ -190,7 +193,12 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
     const at = row.archivedAt
 
     // Full ancestor chain, top-down (company first). Invoice ancestors come through its work order.
-    type Ancestor = { kind: BdArchiveKind; label: string; table: typeof s.bdCompanies | typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders; id: string | null }
+    type Ancestor = {
+      kind: BdArchiveKind
+      label: string
+      table: typeof s.bdCompanies | typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders
+      id: string | null
+    }
     const parents: Ancestor[] = []
     if (kind === "enquiry") {
       const [r] = await tx.select({ companyId: s.bdEnquiries.companyId }).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, id))
@@ -237,7 +245,9 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
         .from(s.bdPayments)
         .where(eq(s.bdPayments.id, id))
       if (r?.reversesPaymentId)
-        throw new BusinessRuleError("This row is a payment reversal. Restore the original payment instead; its reversal is restored with it.")
+        throw new BusinessRuleError(
+          "This row is a payment reversal. Restore the original payment instead; its reversal is restored with it.",
+        )
       parents.push({ kind: "company", label: "company", table: s.bdCompanies, id: r?.companyId ?? null })
     }
     // Sequential ancestor checks (one pooled connection). Same archived_at = same archive action:
@@ -263,6 +273,7 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
     // comes back, whatever archived_at each descendant carries. Promoted child restore (root is a
     // same-action ancestor): only that action's cascade (identical archived_at) comes back.
     const wholeChain = rootId === id
+    const restoredIds: string[] = []
     const restoreWhere = async (
       table:
         | typeof s.bdCompanies
@@ -280,6 +291,7 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
         .set(withUpdatedAt ? { ...clear, updatedAt: now } : clear)
         .where(and(where, wholeChain ? isNotNull(table.archivedAt) : eq(table.archivedAt, at)))
         .returning({ id: table.id })
+      restoredIds.push(...rows.map((r) => r.id))
       return rows.length
     }
     const idsOf = async (table: typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders, where: ReturnType<typeof and>) =>
@@ -320,7 +332,229 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
       cascade: counts,
       ...(rootId !== id ? { requestedKind: kind, requestedId: id } : {}),
     })
-    return { kind: rootKind, id: rootId, archived: counts, restored: counts }
+    return { kind: rootKind, id: rootId, archived: counts, restored: counts, restoredIds }
+  })
+}
+
+export type BdDeleteResult = {
+  kind: BdArchiveKind
+  id: string
+  /** How many records were permanently deleted, including cascade children. */
+  deleted: BdArchiveResult["archived"]
+  /** Every main record deleted, so the Archived list can drop the whole cascade at once. */
+  deletedIds: string[]
+}
+
+/**
+ * Permanently deletes an ARCHIVED BD record and its archived chain (Admin only: records:archive, same as
+ * archiving; migration 0057 adds the matching admin-only DELETE policies + a guard trigger that refuses to
+ * delete a row that is not archived). This is the one irreversible BD action, for clearing QA/test records
+ * for good: the UI asks for explicit confirmation first, and the audit log keeps a snapshot (title, archive
+ * reason, cascade counts) after the rows are gone.
+ *
+ * Safety rules, all checked inside the transaction before anything is deleted:
+ *  - the record itself must be archived (an active record can only be archived, never deleted);
+ *  - every descendant in its chain must also be archived — an active child blocks the delete and is named,
+ *    so a live record can never be taken out from under its parent (archive the chain first);
+ *  - a payment reversal row cannot be deleted alone (delete the original; the reversal goes with it).
+ * Payment allocations touching the deleted invoices/payments go too: archived allocations already count
+ * nowhere, so no live balance changes. History/item/follow-up rows of the chain are deleted with it.
+ */
+async function _deleteArchivedBdRecord(input: { kind: BdArchiveKind; id: string }): Promise<BdDeleteResult> {
+  const me = await requirePermission("records:archive")
+  const { kind, id } = restoreInput.parse(input)
+  if (!archiveSchemaReady())
+    throw new BusinessRuleError("Deleting is not available yet: a database update (migration 0056) is still pending. Nothing was changed.")
+  const db = getUserDb()
+  const counts: BdArchiveResult["archived"] = { companies: 0, enquiries: 0, quotations: 0, workOrders: 0, invoices: 0, payments: 0 }
+  return db.transaction(async (tx) => {
+    const primary = {
+      company: s.bdCompanies,
+      enquiry: s.bdEnquiries,
+      quotation: s.bdQuotations,
+      workOrder: s.bdWorkOrders,
+      invoice: s.bdInvoices,
+      payment: s.bdPayments,
+    }[kind]
+    const [row] = await tx
+      .select({ id: primary.id, archivedAt: primary.archivedAt, archiveReason: primary.archiveReason })
+      .from(primary)
+      .where(eq(primary.id, id))
+      .for("update")
+    if (!row) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} was not found.`)
+    if (!row.archivedAt)
+      throw new BusinessRuleError(
+        `This ${BD_ARCHIVE_LABEL[kind]} is not archived. Archive it first; only archived records can be permanently deleted.`,
+      )
+    if (kind === "payment") {
+      const [payment] = await tx
+        .select({ reversesPaymentId: s.bdPayments.reversesPaymentId })
+        .from(s.bdPayments)
+        .where(eq(s.bdPayments.id, id))
+      if (payment?.reversesPaymentId)
+        throw new BusinessRuleError("This row is a payment reversal. Delete the original payment instead; its reversal is deleted with it.")
+    }
+    // Title for the audit snapshot (the rows themselves are about to go).
+    const title =
+      kind === "company"
+        ? (await tx.select({ v: s.bdCompanies.name }).from(s.bdCompanies).where(eq(s.bdCompanies.id, id)))[0]?.v
+        : kind === "enquiry"
+          ? (
+              await tx
+                .select({ v: s.bdCompanies.name })
+                .from(s.bdEnquiries)
+                .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+                .where(eq(s.bdEnquiries.id, id))
+            )[0]?.v
+          : kind === "quotation"
+            ? (await tx.select({ v: s.bdQuotations.quoteNumber }).from(s.bdQuotations).where(eq(s.bdQuotations.id, id)))[0]?.v
+            : kind === "workOrder"
+              ? (await tx.select({ v: s.bdWorkOrders.orderNumber }).from(s.bdWorkOrders).where(eq(s.bdWorkOrders.id, id)))[0]?.v
+              : kind === "invoice"
+                ? (await tx.select({ v: s.bdInvoices.invoiceNumber }).from(s.bdInvoices).where(eq(s.bdInvoices.id, id)))[0]?.v
+                : (
+                    await tx
+                      .select({ v: s.bdCompanies.name })
+                      .from(s.bdPayments)
+                      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+                      .where(eq(s.bdPayments.id, id))
+                  )[0]?.v
+
+    const idsOf = async (
+      table: typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders | typeof s.bdInvoices | typeof s.bdPayments,
+      where: ReturnType<typeof and>,
+    ) => (await tx.select({ id: table.id }).from(table).where(where)).map((r) => r.id)
+
+    // Same chain resolution as archiving.
+    let enquiryIds: string[] = []
+    let quotationIds: string[] = []
+    let workOrderIds: string[] = []
+    let invoiceIds: string[] = []
+    let paymentIds: string[] = []
+    if (kind === "company") {
+      enquiryIds = await idsOf(s.bdEnquiries, eq(s.bdEnquiries.companyId, id))
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.companyId, id))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, id))
+      invoiceIds = await idsOf(s.bdInvoices, eq(s.bdInvoices.companyId, id))
+      paymentIds = await idsOf(s.bdPayments, eq(s.bdPayments.companyId, id))
+    } else if (kind === "enquiry") {
+      enquiryIds = [id]
+      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.enquiryId, id))
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.enquiryId, id))
+      if (workOrderIds.length) invoiceIds = await idsOf(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds))
+    } else if (kind === "quotation") {
+      quotationIds = [id]
+      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, id))
+      if (workOrderIds.length) invoiceIds = await idsOf(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds))
+    } else if (kind === "workOrder") {
+      workOrderIds = [id]
+      invoiceIds = await idsOf(s.bdInvoices, eq(s.bdInvoices.workOrderId, id))
+    } else if (kind === "invoice") {
+      invoiceIds = [id]
+    } else if (kind === "payment") {
+      paymentIds = [id, ...(await idsOf(s.bdPayments, eq(s.bdPayments.reversesPaymentId, id)))]
+    }
+
+    // Every row in the chain must be archived; an active descendant blocks the whole delete.
+    const chain: {
+      label: string
+      table:
+        | typeof s.bdCompanies
+        | typeof s.bdEnquiries
+        | typeof s.bdQuotations
+        | typeof s.bdWorkOrders
+        | typeof s.bdInvoices
+        | typeof s.bdPayments
+      ids: string[]
+    }[] = [
+      { label: "enquiries", table: s.bdEnquiries, ids: enquiryIds },
+      { label: "quotations", table: s.bdQuotations, ids: quotationIds },
+      { label: "work orders", table: s.bdWorkOrders, ids: workOrderIds },
+      { label: "invoices", table: s.bdInvoices, ids: invoiceIds },
+      { label: "payments", table: s.bdPayments, ids: paymentIds },
+    ]
+    for (const part of chain) {
+      if (!part.ids.length) continue
+      const active = await tx
+        .select({ id: part.table.id })
+        .from(part.table as typeof s.bdCompanies)
+        .where(and(inArray(part.table.id, part.ids), isNull(part.table.archivedAt)))
+      if (active.length)
+        throw new BusinessRuleError(
+          `This ${BD_ARCHIVE_LABEL[kind]} still has ${active.length} active ${part.label}. Archive the whole chain first, then delete it permanently. Nothing was deleted.`,
+        )
+    }
+
+    const del = async (table: { id: AnyColumn }, where: ReturnType<typeof and> | undefined) => {
+      if (!where) return 0
+      // Cast only for typing: every table here is deleted by its id/FK columns.
+      const rows = await tx
+        .delete(table as typeof s.bdCompanies)
+        .where(where)
+        .returning({ id: table.id as typeof s.bdCompanies.id })
+      return rows.length
+    }
+    const inIds = (col: AnyColumn, ids: string[]) => (ids.length ? inArray(col, ids) : undefined)
+
+    // Allocations first (reversal allocations before the allocations they reverse), then history/children,
+    // then the chain bottom-up so no foreign key is ever violated.
+    let allocations = 0
+    const allocWhere = or(inIds(s.bdPaymentAllocations.paymentId, paymentIds), inIds(s.bdPaymentAllocations.invoiceId, invoiceIds))
+    if (allocWhere) {
+      allocations += await del(s.bdPaymentAllocations, and(allocWhere, isNotNull(s.bdPaymentAllocations.reversesAllocationId)))
+      allocations += await del(s.bdPaymentAllocations, allocWhere)
+    }
+    if (kind === "company") await del(s.bdCompanyHistory, eq(s.bdCompanyHistory.companyId, id))
+    if (enquiryIds.length) {
+      await del(s.bdFollowUps, inArray(s.bdFollowUps.enquiryId, enquiryIds))
+      await del(s.bdFollowUpTasks, inArray(s.bdFollowUpTasks.enquiryId, enquiryIds))
+      await del(s.bdEnquiryHistory, inArray(s.bdEnquiryHistory.enquiryId, enquiryIds))
+    }
+    if (quotationIds.length) {
+      await del(s.bdQuotationItems, inArray(s.bdQuotationItems.quotationId, quotationIds))
+      await del(s.bdQuotationHistory, inArray(s.bdQuotationHistory.quotationId, quotationIds))
+    }
+    if (workOrderIds.length) await del(s.bdWorkHistory, inArray(s.bdWorkHistory.workOrderId, workOrderIds))
+
+    if (paymentIds.length) {
+      counts.payments = await del(s.bdPayments, and(inArray(s.bdPayments.id, paymentIds), isNotNull(s.bdPayments.reversesPaymentId)))
+      counts.payments += await del(s.bdPayments, inArray(s.bdPayments.id, paymentIds))
+    }
+    if (invoiceIds.length) counts.invoices = await del(s.bdInvoices, inArray(s.bdInvoices.id, invoiceIds))
+    if (workOrderIds.length) counts.workOrders = await del(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds))
+    if (quotationIds.length) counts.quotations = await del(s.bdQuotations, inArray(s.bdQuotations.id, quotationIds))
+    if (enquiryIds.length) counts.enquiries = await del(s.bdEnquiries, inArray(s.bdEnquiries.id, enquiryIds))
+    if (kind === "company") counts.companies = await del(s.bdCompanies, eq(s.bdCompanies.id, id))
+
+    // Before migration 0057 the runtime role has no DELETE policy on bd_* tables: deletes match nothing.
+    // Refuse (rolling everything back) rather than report a delete that did not happen.
+    const expected = {
+      companies: kind === "company" ? 1 : 0,
+      enquiries: enquiryIds.length,
+      quotations: quotationIds.length,
+      workOrders: workOrderIds.length,
+      invoices: invoiceIds.length,
+      payments: paymentIds.length,
+    }
+    if (Object.entries(expected).some(([k, n]) => counts[k as keyof typeof counts] !== n))
+      throw new BusinessRuleError(
+        "Permanent delete is not available yet: a database update (migration 0057) is still pending. Nothing was deleted — ask an administrator to apply the pending migration, then try again.",
+      )
+
+    await audit(tx, me, `${kind}.delete_permanent`, `bd_${kind === "workOrder" ? "work_order" : kind}`, id, {
+      permanent: true,
+      title: title ?? null,
+      archivedAt: row.archivedAt.toISOString(),
+      archiveReason: row.archiveReason,
+      cascade: counts,
+      allocations,
+    })
+    return {
+      kind,
+      id,
+      deleted: counts,
+      deletedIds: [...(kind === "company" ? [id] : []), ...enquiryIds, ...quotationIds, ...workOrderIds, ...invoiceIds, ...paymentIds],
+    }
   })
 }
 
@@ -362,7 +596,16 @@ async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPag
     archiveReason: sql<string | null>`${t.archiveReason}`,
     archivedBy: s.user.name,
   })
-  type Raw = { kind: BdArchiveKind; id: string; title: string; detail: string | null; archivedAt: Date; ck: string; archiveReason: string | null; archivedBy: string | null }
+  type Raw = {
+    kind: BdArchiveKind
+    id: string
+    title: string
+    detail: string | null
+    archivedAt: Date
+    ck: string
+    archiveReason: string | null
+    archivedBy: string | null
+  }
   const out: Raw[] = []
 
   {
@@ -477,5 +720,6 @@ async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPag
 
 export const archiveBdRecord = bd(_archiveBdRecord)
 export const restoreBdRecord = bd(_restoreBdRecord)
+export const deleteArchivedBdRecord = bd(_deleteArchivedBdRecord)
 export const listArchivedBdRecords = bd(_listArchivedBdRecords)
 export const bdArchiveSchemaReady = bdRead("bdArchiveSchemaReady", _bdArchiveSchemaReady)

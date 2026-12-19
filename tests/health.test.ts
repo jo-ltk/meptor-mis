@@ -68,6 +68,28 @@ describe("Health endpoints", () => {
     }
   })
 
+  it("GET /api/health/ready reports email configuration by variable name without blocking readiness", async () => {
+    vi.stubEnv("RESEND_API_KEY", "")
+    vi.stubEnv("MAIL_FROM", "")
+    vi.stubEnv("DEMO_REQUEST_FROM_EMAIL", "")
+    vi.stubEnv("DEMO_REQUEST_TO_EMAIL", "")
+    mockExecute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
+    try {
+      const res = await getReady()
+      expect(res.status).toBe(200)
+      const body = await res.json()
+      expect(body.email).toBe("unconfigured")
+      expect(body.emailProblems.map((p: { variable: string }) => p.variable)).toEqual(
+        expect.arrayContaining(["RESEND_API_KEY", "MAIL_FROM", "DEMO_REQUEST_TO_EMAIL"]),
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it("GET /api/health/ready returns 503 without leaking internal errors when database fails", async () => {
     mockExecute.mockRejectedValueOnce(new Error("password authentication failed for user meptor_app"))
     const res = await getReady()

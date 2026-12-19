@@ -24,7 +24,7 @@ import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
 import { requestMemo } from "@/lib/request-memo"
 import type { ModuleId } from "@/lib/modules/registry"
 import { MODULE_IDS } from "@/lib/modules/registry"
-import { demoSignupEnabled, isDemoLicence } from "@/lib/demo/model"
+import { isDemoLicence } from "@/lib/demo/model"
 import { isModuleFeature, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
 import { readLicence, type LicenceRecord } from "./service"
 
@@ -90,9 +90,9 @@ type UserRef = { id: string; activeOrganisationId?: string | null }
 // Memoised per request like the module lookup; the organisation is the verified membership, never client input.
 const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: string): Promise<LicenceAccess> => {
   const enforced = licenceEnforced()
-  // Not enforced: nothing is read and nothing changes, EXCEPT on a deployment that offers free demos, where a demo workspace is always
-  // restricted to its demo licence (expiry, user limit, modules) even if the deployment does not enforce licences for customers.
-  if (!enforced && !demoSignupEnabled()) return accessFromRecord(null, false)
+  // A demo workspace is ALWAYS restricted to its demo licence (expiry, user limit, modules), even when the deployment does not
+  // enforce licences for customers and even after public sign-up is switched off again: closing sign-up must never upgrade an
+  // existing demo workspace to unrestricted access. Non-demo organisations are unchanged when enforcement is off (below).
   const organisationId = contextOrg || (await resolveActiveOrganisationMemo(userId, sessionOrg || null))?.organisationId || null
   if (!organisationId) return accessFromRecord(null, enforced)
   // Shared across the render passes of a read-only request only (request-memo.ts); writes always read the licence afresh.

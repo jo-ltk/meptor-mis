@@ -149,6 +149,15 @@ describe("organisation administration page data", () => {
     await expect(loadOrganisationBillingHistory(MEMBER_A, OTHER_ORG_ID)).rejects.toThrow()
   })
 
+  it("overview member count agrees with the members tab list (no 1 vs 5)", async () => {
+    const [overview, members] = await Promise.all([
+      loadOrganisationOverview(MEMBER_A, TEST_ORG_ID, "admin"),
+      loadOrganisationMembers(MEMBER_A, TEST_ORG_ID),
+    ])
+    expect(overview.memberCount).toBe(members.rows.length)
+    expect(overview.memberCount).toBe(2)
+  })
+
   it("only returns invitation counts to roles with invitation permission", async () => {
     const adminOverview = await loadOrganisationOverview(MEMBER_A, TEST_ORG_ID, "admin")
     const viewerOverview = await loadOrganisationOverview(VIEWER_A, TEST_ORG_ID, "viewer")

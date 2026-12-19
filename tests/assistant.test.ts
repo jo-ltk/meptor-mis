@@ -123,6 +123,28 @@ describe("plan parsing", () => {
     expect(q("BD companies")).toMatchObject({ intent: "bd", bdKind: "company" })
     expect(q("What is the total outstanding?")).toMatchObject({ intent: "income" })
     expect(q("Candidate enquiries this month")).not.toMatchObject({ intent: "bd" })
+    // Natural BD wording (no "BD"/entity noun, possessives, list/filter forms).
+    expect(q("How much does Acme owe us?")).toMatchObject({ intent: "bd", bdKind: "invoice", bdFilter: "unpaid", search: "Acme" })
+    expect(q("Who owes us money?")).toMatchObject({ intent: "bd", bdKind: "invoice", bdFilter: "unpaid" })
+    expect(q("Did Acme pay us?")).toMatchObject({ intent: "bd", bdKind: "payment", search: "Acme" })
+    expect(q("Money received from Acme")).toMatchObject({ intent: "bd", bdKind: "payment", search: "Acme" })
+    expect(q("Show Acme's invoice")).toMatchObject({ intent: "bd", bdKind: "invoice", search: "Acme" })
+    expect(q("Pending invoices")).toMatchObject({ intent: "bd", bdKind: "invoice", bdFilter: "pending" })
+    expect(q("Unpaid bills")).toMatchObject({ intent: "bd", bdKind: "invoice", bdFilter: "unpaid" })
+    expect(q("Recent payments")).toMatchObject({ intent: "bd", bdKind: "payment" })
+    expect(q("New enquiries")).toMatchObject({ intent: "bd", bdKind: "enquiry" })
+    expect(q("How much income was collected this month?")).toMatchObject({ intent: "income" })
+    // Follow-up keeps the BD entity from the previous question.
+    expect(
+      heuristicPlan(
+        [
+          { role: "user", content: "Show BD invoice INV-BD-1" },
+          { role: "assistant", content: "…" },
+          { role: "user", content: "What about Acme?" },
+        ],
+        labels,
+      ),
+    ).toMatchObject({ intent: "bd", bdKind: "invoice", search: "Acme" })
   })
 })
 
@@ -288,6 +310,15 @@ beforeAll(async () => {
     .returning({ id: s.bdPayments.id })
   ids.bdPayment = bdPayment.id
   await db.insert(s.bdPaymentAllocations).values({ organisationId: TEST_ORG_ID, paymentId: bdPayment.id, invoiceId: bdInvoice.id, amountMinor: 400_000 })
+  const [bdPaidInvoice] = await db
+    .insert(s.bdInvoices)
+    .values({ organisationId: TEST_ORG_ID, invoiceNumber: "INV-BD-PAID", companyId: bdCompany.id, workOrderId: bdWork.id, invoiceDate: "2026-11-07", dueDate: "2026-11-21", amountMinor: 500_000, currency: "INR", status: "Issued" })
+    .returning({ id: s.bdInvoices.id })
+  const [bdFullPayment] = await db
+    .insert(s.bdPayments)
+    .values({ organisationId: TEST_ORG_ID, companyId: bdCompany.id, paymentDate: "2026-11-09", amountMinor: 500_000, currency: "INR", method: "Bank transfer", reference: "PAY-BD-FULL", idempotencyKey: "pay-bd-full" })
+    .returning({ id: s.bdPayments.id })
+  await db.insert(s.bdPaymentAllocations).values({ organisationId: TEST_ORG_ID, paymentId: bdFullPayment.id, invoiceId: bdPaidInvoice.id, amountMinor: 500_000 })
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -383,6 +414,16 @@ describe("read-only retrieval", () => {
       expect(r.records.map((x) => x.title), bdKind).toContain(title)
       expect(r.summary, bdKind).toContain(title)
     }
+    // A fully paid invoice shows computed "Paid", never the stored "Issued"; the unpaid
+    // filter (natural "who owes us" plan) excludes it and keeps the part-paid invoice.
+    const paid = await retrieve(db, m, { intent: "bd", bdKind: "invoice", search: "INV-BD-PAID" }, viewer)
+    expect(paid.records[0]).toMatchObject({ title: "INV-BD-PAID", status: { label: "Paid" } })
+    expect(paid.summary).toContain("Paid")
+    expect(paid.summary).not.toContain("Issued")
+    const owes = await retrieve(db, m, { intent: "bd", bdKind: "invoice", bdFilter: "unpaid", search: "Acme" }, viewer)
+    expect(owes.records.map((x) => x.title)).toContain("INV-BD-1")
+    expect(owes.records.map((x) => x.title)).not.toContain("INV-BD-PAID")
+    expect(owes.records[0].status?.label).toBe("Partially paid")
     // Out of scope: no BD data at all. Employee scope: only their assigned chain.
     expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice" }, { ...viewer, bdAllowed: false })).records).toHaveLength(0)
     expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice" }, { id: "someone-else", role: "employee", bdAllowed: true })).total).toBe(0)
@@ -669,6 +710,26 @@ describe("POST /api/assistant", () => {
     expect(answer).toMatch(/couldn't find a matching record/)
     expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
     expect(events.at(-1)).toEqual({ t: "done" })
+  })
+
+  it("model answer with a template placeholder is discarded for the deterministic summary", async () => {
+    configure()
+    auth.role = "admin"
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: RequestInit) =>
+        bodyOf(init).stream
+          ? sse(["{{company}} owes [insert amount] on invoice ", "<invoice number>."])
+          : planReply({ intent: "find", search: "{{company}}" }),
+      ),
+    )
+    const { events, answer } = await ask("How much does Acme owe us?")
+    expect(answer).not.toContain("{{")
+    expect(answer).not.toContain("[insert")
+    expect(answer).toContain("INV-BD-1")
+    expect(answer).toContain("Acme BD Ltd")
+    const meta = events.find((e) => e.t === "meta")
+    expect(meta && meta.t === "meta" && meta.records[0]).toMatchObject({ kind: "bd_invoice" })
   })
 
   it("all models busy on a BD invoice question: the BD invoice itself is still answered", async () => {

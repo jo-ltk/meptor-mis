@@ -1,6 +1,6 @@
 /** Business Development: quotations. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, inArray, lt, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -36,7 +36,9 @@ import {
   notArchived,
   archiveInfo,
   assertActive,
+  assertActiveMany,
   insertBdRow,
+  withoutKey,
 } from "./shared"
 
 const quoteItemInput = z.object({
@@ -64,16 +66,18 @@ const decisionInput = z.object({
   reason: z.string().max(500).optional(),
 })
 
-async function _createQuotation(input: {
-  enquiryId: string
-  quoteDate: string
-  validUntil?: string
-  serviceTypeId?: string
-  description?: string
-  amount?: string
-  items?: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[]
-  currency: string
-} & SubmissionInput) {
+async function _createQuotation(
+  input: {
+    enquiryId: string
+    quoteDate: string
+    validUntil?: string
+    serviceTypeId?: string
+    description?: string
+    amount?: string
+    items?: { description: string; quantity: string; unitPrice: string; discount?: string; taxRate?: string }[]
+    currency: string
+  } & SubmissionInput,
+) {
   const me = await manage()
   const submission = submissionInfo(input)
   input = quoteInput.parse(input)
@@ -108,8 +112,10 @@ async function _createQuotation(input: {
     const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
     if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status))
       throw new BusinessRuleError("This enquiry cannot receive a quotation.")
-    await assertActive("enquiry", enquiry.id)
-    await assertActive("company", enquiry.companyId)
+    await assertActiveMany([
+      ["enquiry", enquiry.id],
+      ["company", enquiry.companyId],
+    ])
     const serviceTypeId = input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
       description = clean(input.description),
       validUntil = input.validUntil || null
@@ -205,6 +211,20 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
     const [quote] = await tx.select(quotationCols).from(s.bdQuotations).where(eq(s.bdQuotations.id, input.quotationId)).for("update")
     if (!quote) throw new BusinessRuleError("Quotation not found.")
     await assertActive("quotation", quote.id)
+    // Idempotent retry: a slow first save can outlive the client's timeout while still committing, so
+    // staff press again (or the client verifies and retries). Repeating the SAME decision is success,
+    // not "already decided" — and must not write a second history/audit row (Sent -> Sent used to).
+    // For Accepted, return the work order the first attempt created so the redirect still lands on it.
+    if (quote.status === input.status) {
+      const [order] =
+        input.status === "Accepted"
+          ? await tx
+              .select(workOrderCols)
+              .from(s.bdWorkOrders)
+              .where(and(eq(s.bdWorkOrders.quotationId, quote.id), notArchived(s.bdWorkOrders.archivedAt)))
+          : []
+      return { quote: { ...quote, status: input.status }, order }
+    }
     if (quote.status !== "Draft" && quote.status !== "Sent") throw new BusinessRuleError("This quotation has already been decided.")
     if (input.status === "Accepted" && quote.status !== "Sent") throw new BusinessRuleError("Send the quotation before accepting it.")
     if (input.status === "Accepted" && quote.validUntil && quote.validUntil < isoToday())
@@ -291,22 +311,24 @@ async function _quotationDetail(quotationId: string) {
     .where(eq(s.bdQuotations.id, quotationId))
   if (!row) return null
   if (me.role === "employee" && row.enquiry.assigneeId !== me.id) throw new PermissionError()
-  const items = await db
-    .select()
-    .from(s.bdQuotationItems)
-    .where(eq(s.bdQuotationItems.quotationId, quotationId))
-    .orderBy(asc(s.bdQuotationItems.lineNo))
-  const history = await db
-    .select({ h: s.bdQuotationHistory, actor: s.user.name })
-    .from(s.bdQuotationHistory)
-    .leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId))
-    .where(eq(s.bdQuotationHistory.quotationId, quotationId))
-    .orderBy(asc(s.bdQuotationHistory.changedAt))
-  const [work] = await db
-    .select(workOrderCols)
-    .from(s.bdWorkOrders)
-    .where(and(eq(s.bdWorkOrders.quotationId, quotationId), notArchived(s.bdWorkOrders.archivedAt)))
-  return { ...row, items, history, work: work ?? null, archive: await archiveInfo("quotation", quotationId) }
+  // Independent reads together. NOTE pool max is 1 on Vercel, so these still serialise on the one
+  // socket there; Promise.all only overlaps them where the pool is larger (local) — the real saving
+  // on production is fewer statements (see quotePage/dashboardData), not this.
+  const [items, history, [work], archive] = await Promise.all([
+    db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quotationId)).orderBy(asc(s.bdQuotationItems.lineNo)),
+    db
+      .select({ h: s.bdQuotationHistory, actor: s.user.name })
+      .from(s.bdQuotationHistory)
+      .leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId))
+      .where(eq(s.bdQuotationHistory.quotationId, quotationId))
+      .orderBy(asc(s.bdQuotationHistory.changedAt)),
+    db
+      .select(workOrderCols)
+      .from(s.bdWorkOrders)
+      .where(and(eq(s.bdWorkOrders.quotationId, quotationId), notArchived(s.bdWorkOrders.archivedAt))),
+    archiveInfo("quotation", quotationId),
+  ])
+  return { ...row, items, history, work: work ?? null, archive }
 }
 
 async function _quotePage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {
@@ -319,15 +341,12 @@ async function _quotePage(opts: { status?: string; page?: number; cursor?: strin
     opts.status ? eq(s.bdQuotations.status, opts.status) : undefined,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(s.bdQuotations)
-    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
-    .where(where)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdQuotations.quoteDate, s.bdQuotations.id, cur, dir, true, "date")
+  // Total rides along as a window count: count-then-rows was two sequential round trips on pool max 1.
+  // (Joins here are many-to-one, so count(*) over () is the filtered quotation count, before LIMIT.)
   const rows = await db
-    .select({ quote: quotationCols, company: companyCols })
+    .select({ quote: quotationCols, company: companyCols, total: sql<number>`count(*) over ()::int` })
     .from(s.bdQuotations)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
     .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
@@ -337,9 +356,10 @@ async function _quotePage(opts: { status?: string; page?: number; cursor?: strin
       queryDescending(true, dir) ? desc(s.bdQuotations.id) : asc(s.bdQuotations.id),
     )
     .limit(size + 1)
+  const total = rows[0]?.total ?? (cur ? await quoteTotal(db, where) : 0)
   return {
     ...finishKeysetPage(
-      rows,
+      rows.map((r) => withoutKey(r, "total")),
       size,
       dir,
       !!cur,
@@ -389,6 +409,34 @@ async function _listQuotesCursor(cursorRaw: string | null | undefined, pageSize 
   )
 }
 
+/** Fallback total for an empty cursor page (window count has no row to ride on); first pages never reach this. */
+async function quoteTotal(db: ReturnType<typeof getUserDb>, where: ReturnType<typeof and>) {
+  const [{ total }] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(s.bdQuotations)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+    .where(and(where, notArchived(s.bdCompanies.archivedAt)))
+  return total
+}
+
+/**
+ * Lightweight status read for the mark-as-sent timeout verification: one indexed row, no detail joins.
+ * Same employee scope as the detail page. Returns null when the quotation is not visible/found.
+ */
+async function _quotationStatus(quotationId: string) {
+  const me = await requirePermission("bd:view")
+  if (!z.uuid().safeParse(quotationId).success) return null
+  const [row] = await getUserDb()
+    .select({ status: s.bdQuotations.status, assigneeId: s.bdEnquiries.assigneeId })
+    .from(s.bdQuotations)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
+    .where(eq(s.bdQuotations.id, quotationId))
+  if (!row || (me.role === "employee" && row.assigneeId !== me.id)) return null
+  return { status: row.status }
+}
+
+export const quotationStatus = bd(_quotationStatus)
 export const listQuotesCursor = bdRead("listQuotesCursor", _listQuotesCursor)
 export const createQuotation = bd(_createQuotation)
 export const decideQuotation = bd(_decideQuotation)

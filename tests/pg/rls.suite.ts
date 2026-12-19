@@ -466,7 +466,8 @@ export function rlsSuite() {
         ).rejects.toMatchObject(DENIED)
         expect(await as(v, (tx) => tx`update bd_enquiries set status = 'Interested' returning id`)).toHaveLength(0)
         expect(await as(v, (tx) => tx`update bd_work_orders set status = 'Completed' returning id`)).toHaveLength(0)
-        await expect(as(v, (tx) => tx`delete from bd_enquiries`)).rejects.toMatchObject(DENIED)
+        // 0057: DELETE policy is admin-only, so a viewer delete matches nothing (and the archived-only guard stops admins too).
+        expect(await as(v, (tx) => tx`delete from bd_enquiries returning id`)).toHaveLength(0)
       })
     })
 
@@ -479,7 +480,7 @@ export function rlsSuite() {
         await expect(as(USERS.viewer.id, row("fin-v"))).rejects.toMatchObject(DENIED)
         await expect(as(USERS.e1.id, row("fin-e"))).rejects.toMatchObject(DENIED)
       })
-      it("payments and allocations are append-only for everyone (no UPDATE/DELETE policy or privilege)", async () => {
+      it("payments and allocations cannot be updated by anyone (append-only; DELETE is admin+archived only, 0057)", async () => {
         await expect(as(USERS.admin.id, (tx) => tx`update bd_payments set amount_minor = 1 where id = ${d.p1}`)).rejects.toMatchObject(
           DENIED,
         )

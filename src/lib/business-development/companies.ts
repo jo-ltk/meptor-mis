@@ -1,6 +1,6 @@
 /** Business Development: companies. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gt, or, sql, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -37,7 +37,9 @@ import {
   archiveInfo,
   assertActive,
   insertBdRow,
+  withoutKey,
 } from "./shared"
+import { assignableEmployees, bdLookups } from "./settings"
 
 const companyInput = z.object({
   name: z.string().trim().min(1, "Company name is required.").max(180),
@@ -78,14 +80,24 @@ async function _companyDetail(companyId: string) {
   const db = getUserDb()
   const [company] = await db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
   if (!company) return null
-  let enquiries = await db
-    .select(enquiryCols)
-    .from(s.bdEnquiries)
-    .where(and(eq(s.bdEnquiries.companyId, companyId), notArchived(s.bdEnquiries.archivedAt)))
-    .orderBy(desc(s.bdEnquiries.enquiryDate))
-  if (me.role === "employee") enquiries = enquiries.filter((x) => x.assigneeId === me.id)
+  // Employee scope in SQL (was: load every enquiry of the company, filter in JS). Archive state rides
+  // along in the same Promise.all — still serialised on the production pool (max 1), overlapped locally.
+  const [enquiries, archive] = await Promise.all([
+    db
+      .select(enquiryCols)
+      .from(s.bdEnquiries)
+      .where(
+        and(
+          eq(s.bdEnquiries.companyId, companyId),
+          notArchived(s.bdEnquiries.archivedAt),
+          me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+        ),
+      )
+      .orderBy(desc(s.bdEnquiries.enquiryDate)),
+    archiveInfo("company", companyId),
+  ])
   if (me.role === "employee" && !enquiries.length) throw new PermissionError()
-  return { company, enquiries, archive: await archiveInfo("company", companyId) }
+  return { company, enquiries, archive }
 }
 
 async function _createCompany(input: {
@@ -255,11 +267,12 @@ async function _companyPage(opts: { search?: string; page?: number; cursor?: str
       : undefined,
     notArchived(s.bdCompanies.archivedAt),
   )
-  const [{ total }] = await db.select({ total: count() }).from(s.bdCompanies).where(where)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdCompanies.name, s.bdCompanies.id, cur, dir, false, "text")
+  // Total as a window count in the same statement (was count-then-rows: 2 round trips on pool max 1).
   const rows = await db
     .select({
+      total: sql<number>`count(*) over ()::int`,
       company: companyCols,
       enquiries: sql<number>`(select count(*)::int from bd_enquiries e where e.company_id = "bd_companies"."id"${notArchivedSql("e")}${me.role === "employee" ? sql` and e.assignee_id = ${me.id}` : sql``})`,
     })
@@ -270,9 +283,20 @@ async function _companyPage(opts: { search?: string; page?: number; cursor?: str
       queryDescending(false, dir) ? desc(s.bdCompanies.id) : asc(s.bdCompanies.id),
     )
     .limit(size + 1)
+  // Empty cursor page has no row for the window count to ride on: only then pay for a count query.
+  const total =
+    rows[0]?.total ??
+    (cur
+      ? (
+          await db
+            .select({ total: sql<number>`count(*)::int` })
+            .from(s.bdCompanies)
+            .where(where)
+        )[0].total
+      : 0)
   return {
     ...finishKeysetPage(
-      rows,
+      rows.map((r) => withoutKey(r, "total")),
       size,
       dir,
       !!cur,
@@ -317,6 +341,16 @@ async function _listCompaniesCursor(search = "", cursorRaw?: string | null, page
   )
 }
 
+/** Company detail page data in ONE bd() context (detail + lookups + assignees + history): the page
+ *  used to open four top-level BD contexts, serialised on the single pooled socket. */
+async function _companyDetailPageData(companyId: string, historyCursor?: string) {
+  const detail = await companyDetail(companyId)
+  if (!detail) return null
+  const [lookups, employees, history] = await Promise.all([bdLookups(), assignableEmployees(), companyHistory(companyId, historyCursor)])
+  return { detail, ...lookups, employees, history }
+}
+
+export const companyDetailPageData = bdRead("companyDetailPageData", _companyDetailPageData)
 export const listCompaniesCursor = bdRead("listCompaniesCursor", _listCompaniesCursor)
 export const listCompanies = bdRead("listCompanies", _listCompanies)
 export const companyDetail = bdRead("companyDetail", _companyDetail)

@@ -495,6 +495,10 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   const search = clean(plan.search ?? "", 100)
   const special = search.toLowerCase()
   const textSearch = ["unpaid", "outstanding", "overdue", "pending"].includes(special) ? "" : search
+  // Filter from the plan, or from a bare filter word the model put in "search".
+  const bdFilter =
+    plan.bdFilter ??
+    (special === "overdue" ? "overdue" : special === "pending" ? "pending" : ["unpaid", "outstanding"].includes(special) ? "unpaid" : undefined)
   const pattern = `%${escapeLike(textSearch)}%`
   const period = resolvePeriod(plan, m, null)
 
@@ -549,10 +553,17 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || x.due_date::text END`,
     payment: sql`x.method`,
   }[kind]
-  const outstanding =
+  const allocated =
     kind === "invoice"
-      ? sql`greatest(x.amount_minor - coalesce((SELECT sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount_minor ELSE -a.amount_minor END) FROM bd_payment_allocations a JOIN bd_payments p ON p.id = a.payment_id AND p.archived_at IS NULL AND p.payment_date <= ${m.today} WHERE a.invoice_id = x.id), 0), 0)`
-      : sql`NULL::bigint`
+      ? sql`coalesce((SELECT sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount_minor ELSE -a.amount_minor END) FROM bd_payment_allocations a JOIN bd_payments p ON p.id = a.payment_id AND p.archived_at IS NULL AND p.payment_date <= ${m.today} WHERE a.invoice_id = x.id), 0)`
+      : sql`0::bigint`
+  const outstanding = kind === "invoice" ? sql`greatest(x.amount_minor - (${allocated}), 0)` : sql`NULL::bigint`
+  // A fully paid invoice shows "Paid" (computed from allocations, exactly like the Invoices
+  // register) — never the stored "Issued" status with a zero outstanding balance beside it.
+  const displayStatus =
+    kind === "invoice"
+      ? sql`CASE WHEN x.amount_minor - (${allocated}) <= 0 THEN 'Paid' WHEN (${allocated}) > 0 THEN 'Partially paid' WHEN x.due_date IS NOT NULL AND x.due_date < ${m.today} THEN 'Overdue' ELSE 'Outstanding' END`
+      : status
   const scope = !employee
     ? sql``
     : {
@@ -564,19 +575,19 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
         payment: sql`AND EXISTS (SELECT 1 FROM bd_payment_allocations a JOIN bd_invoices i ON i.id = a.invoice_id AND i.archived_at IS NULL JOIN bd_work_orders w ON w.id = i.work_order_id AND w.archived_at IS NULL WHERE a.payment_id = x.id AND w.assignee_id = ${me})`,
       }[kind]
   const searchCond = textSearch
-    ? sql`AND ((${title}) ILIKE ${pattern} OR (${company}) ILIKE ${pattern} OR (${extra}) ILIKE ${pattern} OR (${status}) ILIKE ${pattern})`
-    : special === "pending"
-      ? sql`AND (${status}) IN ('Draft', 'Sent', 'New', 'In Progress', 'Issued', 'Pending')`
-      : sql``
+    ? sql`AND ((${title}) ILIKE ${pattern} OR (${company}) ILIKE ${pattern} OR (${extra}) ILIKE ${pattern} OR (${displayStatus}) ILIKE ${pattern})`
+    : sql``
   const unpaidCond =
-    kind === "invoice" && ["unpaid", "outstanding", "overdue"].includes(special)
-      ? sql`AND (${outstanding}) > 0 ${special === "overdue" ? sql`AND x.due_date IS NOT NULL AND x.due_date < ${m.today}` : sql``}`
-      : sql``
+    kind === "invoice" && bdFilter
+      ? sql`AND (${outstanding}) > 0 ${bdFilter === "overdue" ? sql`AND x.due_date IS NOT NULL AND x.due_date < ${m.today}` : sql``}`
+      : bdFilter === "pending"
+        ? sql`AND (${status}) IN ('Draft', 'Sent', 'New', 'In Progress', 'Issued', 'Pending')`
+        : sql``
   const periodCond = period ? sql`AND (${date})::date BETWEEN ${period.range.from} AND ${period.range.to}` : sql``
   const where = sql`x.archived_at IS NULL ${scope} ${searchCond} ${unpaidCond} ${periodCond}`
 
   const res = await db.execute(sql`
-    SELECT x.id AS id, (${title}) AS title, (${company}) AS company, (${status}) AS status, (${date}) AS date,
+    SELECT x.id AS id, (${title}) AS title, (${company}) AS company, (${displayStatus}) AS status, (${date}) AS date,
            (${amount}) AS amount_minor, (${currency}) AS currency, (${extra}) AS extra,
            (${outstanding}) AS outstanding_minor, count(*) OVER () AS total_count
     FROM ${from}
@@ -620,7 +631,8 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   return {
     facts: {
       entity: entity.label,
-      search: search || undefined,
+      search: textSearch || undefined,
+      filter: bdFilter,
       period: period?.label,
       total,
       records: facts,

@@ -1,6 +1,9 @@
 /**
  * Better Auth configuration.
- *  - Email + password, public sign-up DISABLED. Users are created by an administrator
+ *  - Email + password. Better Auth's own public sign-up endpoint stays DISABLED; public
+ *    testing sign-up goes through POST /api/demo/start (demoSignupEnabled, on by default
+ *    for now, DEMO_SIGNUP=off closes it), which creates a lowest-role account that then
+ *    gets its own isolated demo organisation. Staff users are created by an administrator
  *    (Administration → User Management) or by the one-time /setup page.
  *  - Optional Google sign-in (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). It never creates users and never links itself to an
  *    account by matching email: a signed-in user connects Google under Account → Security first. While the login challenge is on, accounts with MFA keep
@@ -189,6 +192,9 @@ function createAuth() {
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
+      // Explicit: sign-in never waits on an email-verification link, so broken outbound
+      // email cannot lock out demo/test (or staff) accounts. No verification email is sent.
+      requireEmailVerification: false,
       minPasswordLength: 10,
       maxPasswordLength: 128,
       autoSignIn: false,
@@ -329,6 +335,8 @@ const authSettingsKey = () =>
     process.env.GOOGLE_CLIENT_SECRET,
     process.env.AUTH_COOKIE_PREFIX,
     process.env.TWO_FACTOR_LOGIN_CHALLENGE,
+    process.env.DEMO_SIGNUP,
+    process.env.MEPTOR_CLIENT_PROFILE,
   ].join("\u0000")
 
 /** Lazily created so that importing this module never opens the database at build time; rebuilt if its settings change. */

@@ -17,7 +17,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
-import { BusinessRuleError, parseMinorAmount, validateInvoiceTotal } from "./rules"
+import { BusinessRuleError, invoiceDisplayStatus, parseMinorAmount, validateInvoiceTotal } from "./rules"
 import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import {
   isoToday,
@@ -241,14 +241,7 @@ async function _invoiceRegister(companyId?: string) {
       0,
     )
     const outstandingMinor = Math.max(item.invoice.amountMinor - allocatedMinor, 0)
-    const status =
-      outstandingMinor === 0
-        ? "Paid"
-        : allocatedMinor > 0
-          ? "Partially paid"
-          : item.invoice.dueDate && item.invoice.dueDate < end
-            ? "Overdue"
-            : "Outstanding"
+    const status = invoiceDisplayStatus(item.invoice.amountMinor, allocatedMinor, item.invoice.dueDate, end)
     return { ...item, allocatedMinor, outstandingMinor, status }
   })
 }
@@ -271,20 +264,14 @@ async function _invoiceDetail(invoiceId: string) {
     .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
     .where(and(eq(s.bdPaymentAllocations.invoiceId, invoiceId), notArchived(s.bdPayments.archivedAt)))
     .orderBy(asc(s.bdPaymentAllocations.createdAt))
-  const allocatedMinor = allocations.reduce(
-    (sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor),
-    0,
-  )
-  const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
   const todayDate = isoToday()
-  const status =
-    outstandingMinor === 0
-      ? "Paid"
-      : allocatedMinor > 0
-        ? "Partially paid"
-        : row.invoice.dueDate && row.invoice.dueDate < todayDate
-          ? "Overdue"
-          : "Outstanding"
+  // As of today, like the register/list/assistant: a future-dated payment does not make the
+  // invoice "Paid" here while every list still shows it outstanding (and vice versa).
+  const allocatedMinor = allocations
+    .filter((x) => x.payment.paymentDate <= todayDate)
+    .reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
+  const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
+  const status = invoiceDisplayStatus(row.invoice.amountMinor, allocatedMinor, row.invoice.dueDate, todayDate)
   return { ...row, allocations, allocatedMinor, outstandingMinor, status, archive: await archiveInfo("invoice", invoiceId) }
 }
 

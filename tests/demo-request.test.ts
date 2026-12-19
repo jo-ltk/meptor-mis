@@ -8,7 +8,8 @@ const { sendEmail, auth, PermissionError, SessionEndedError } = vi.hoisted(() =>
   return { sendEmail: vi.fn(), auth: { allowed: false }, PermissionError, SessionEndedError }
 })
 
-vi.mock("@/lib/email", () => ({ EmailNotConfiguredError: class EmailNotConfiguredError extends Error {}, sendEmail }))
+vi.mock("server-only", () => ({}))
+vi.mock("@/lib/email", async (original) => ({ ...(await original<typeof import("@/lib/email")>()), sendEmail }))
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
   PermissionError,
@@ -57,6 +58,7 @@ beforeEach(async () => {
   process.env.RESEND_API_KEY = "re_test_key"
   process.env.DEMO_REQUEST_TO_EMAIL = "meptormis@gmail.com"
   process.env.DEMO_REQUEST_FROM_EMAIL = "onboarding@resend.dev"
+  delete process.env.MAIL_FROM
   sendEmail.mockReset().mockResolvedValue("resend-test-id")
 })
 
@@ -127,7 +129,7 @@ describe("demo request storage and email delivery", () => {
     expect(await response.json()).toMatchObject({ ok: true, received: true, emailStatus: "pending" })
     const [saved] = await db.select().from(schema.demoRequests)
     expect(saved.emailDeliveryStatus).toBe("pending")
-    expect(saved.emailLastError).toBe("configuration_missing")
+    expect(saved.emailLastError).toBe("configuration_missing:RESEND_API_KEY(missing)")
     expect(sendEmail).not.toHaveBeenCalled()
   })
 
@@ -191,5 +193,25 @@ describe("demo request storage and email delivery", () => {
       params: Promise.resolve({ id }),
     })
     expect(response.status).toBe(403)
+  })
+
+  it("records the provider failure reason on the row instead of a bare pending/failed", async () => {
+    const { EmailDeliveryError } = await import("@/lib/email")
+    sendEmail.mockRejectedValueOnce(new EmailDeliveryError(403, "validation_error", false))
+    const response = await POST(request())
+    expect(await response.json()).toMatchObject({ emailStatus: "failed" })
+    const [saved] = await db.select().from(schema.demoRequests)
+    expect(saved.emailLastError).toBe("delivery_failed:403:validation_error")
+  })
+
+  it("a repeat submission retries an unsent notification instead of stranding it pending", async () => {
+    delete process.env.RESEND_API_KEY
+    expect(await (await POST(request())).json()).toMatchObject({ emailStatus: "pending" })
+    expect(sendEmail).not.toHaveBeenCalled()
+    process.env.RESEND_API_KEY = "test-key"
+    const again = await POST(request())
+    expect(await again.json()).toMatchObject({ ok: true, duplicate: true, emailStatus: "sent" })
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    expect(await db.select().from(schema.demoRequests)).toHaveLength(1)
   })
 })

@@ -6,26 +6,46 @@ import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { BusinessRuleError } from "./rules"
-import { bd, bdRead, requirePermission } from "./shared"
+import { bd, bdRead, requirePermission, withoutKey } from "./shared"
+
+/** Service types + lead sources in ONE statement (UNION ALL): two selects were two round trips on pool max 1.
+ *  Plain (no bd wrapper): caller must already be inside a bd() context with its permission checked. */
+export async function bdLookupRows(activeOnly: boolean) {
+  const db = getUserDb()
+  const cols = (t: typeof s.bdServiceTypes, kind: string) => ({
+    kind: sql<string>`${kind}`,
+    id: t.id,
+    organisationId: t.organisationId,
+    name: t.name,
+    active: t.active,
+    sortOrder: t.sortOrder,
+  })
+  const rows = await db
+    .select(cols(s.bdServiceTypes, "service"))
+    .from(s.bdServiceTypes)
+    .where(activeOnly ? eq(s.bdServiceTypes.active, true) : undefined)
+    .unionAll(
+      db
+        .select(cols(s.bdLeadSources as unknown as typeof s.bdServiceTypes, "source"))
+        .from(s.bdLeadSources)
+        .where(activeOnly ? eq(s.bdLeadSources.active, true) : undefined),
+    )
+  const split = (kind: string) =>
+    rows
+      .filter((r) => r.kind === kind)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((r) => withoutKey(r, "kind"))
+  return { services: split("service"), sources: split("source") }
+}
 
 async function _bdLookups() {
   await requirePermission("bd:view")
-  const db = getUserDb()
-  const [services, sources] = await Promise.all([
-    db.select().from(s.bdServiceTypes).where(eq(s.bdServiceTypes.active, true)).orderBy(asc(s.bdServiceTypes.sortOrder)),
-    db.select().from(s.bdLeadSources).where(eq(s.bdLeadSources.active, true)).orderBy(asc(s.bdLeadSources.sortOrder)),
-  ])
-  return { services, sources }
+  return bdLookupRows(true)
 }
 
 async function _settingsRows() {
   await requirePermission("bd:settings")
-  const db = getUserDb()
-  const [services, sources] = await Promise.all([
-    db.select().from(s.bdServiceTypes).orderBy(asc(s.bdServiceTypes.sortOrder)),
-    db.select().from(s.bdLeadSources).orderBy(asc(s.bdLeadSources.sortOrder)),
-  ])
-  return { services, sources }
+  return bdLookupRows(false)
 }
 
 async function _addSetting(list: "service" | "source", name: string) {

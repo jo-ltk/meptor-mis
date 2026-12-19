@@ -2,7 +2,8 @@
  * Regression tests for OAuth sign-in guards.
  *
  * Accounts with two-factor enabled must not get a session through Google (refuseOAuthSessionForTwoFactorUser), and Google
- * sign-in must never create an account by itself: implicit sign-up is always off, explicit sign-up only while demo sign-up is on.
+ * sign-in must never create an account by itself: implicit sign-up is always off, explicit sign-up only while demo sign-up is open
+ * (on by default for testing; DEMO_SIGNUP=off closes it).
  */
 import { describe, expect, it } from "vitest"
 import { googleProviderConfig, isOAuthSessionPath, refuseOAuthSessionForTwoFactorUser } from "../../src/lib/auth"
@@ -26,7 +27,7 @@ describe("OAuth sign-in guards", () => {
   })
 
   it("refuses Google sign-up while demo sign-up is off", () => {
-    const config = googleProviderConfig(creds)
+    const config = googleProviderConfig({ ...creds, DEMO_SIGNUP: "off" })
     expect(config?.google.disableSignUp).toBe(true)
     expect(config?.google.disableImplicitSignUp).toBe(true)
   })
@@ -37,7 +38,8 @@ describe("OAuth sign-in guards", () => {
     expect(config?.google.disableImplicitSignUp).toBe(true)
   })
 
-  it("keeps demo sign-up off by default", () => {
-    expect(demoSignupEnabled({})).toBe(false)
+  it("keeps demo sign-up on by default for testing, closed by DEMO_SIGNUP=off", () => {
+    expect(demoSignupEnabled({})).toBe(true)
+    expect(demoSignupEnabled({ DEMO_SIGNUP: "off" })).toBe(false)
   })
 })

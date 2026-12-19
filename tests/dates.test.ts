@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
   addMonths,
+  formatDate,
+  formatDateTime,
+  hourInTimeZone,
   excelSerialToISO,
   fiscalYearLabel,
   fiscalYearStart,
@@ -80,5 +83,31 @@ describe("spreadsheet date parsing", () => {
     expect(parseDate("31/02/2026")).toBeNull()
     expect(parseDate("tomorrow")).toBeNull()
     expect(isISODate("2026-02-30")).toBe(false)
+  })
+})
+
+describe("IST display of stored UTC timestamps", () => {
+  it("formatDate converts timestamps to the IST day, plain dates stay as-is", () => {
+    // 2026-12-18 20:00 UTC = 19 Dec 01:30 IST: slicing the UTC string showed 18 Dec.
+    expect(formatDate("2026-12-18T20:00:00.000Z")).toBe("19 Dec 2026")
+    expect(formatDate(new Date("2026-12-18T20:00:00Z"))).toBe("19 Dec 2026")
+    expect(formatDate("2026-12-18T18:29:00.000Z")).toBe("18 Dec 2026") // 23:59 IST
+    expect(formatDate("2026-12-18")).toBe("18 Dec 2026")
+    expect(formatDate(null)).toBe("—")
+    expect(formatDate("not-a-date")).toBe("—")
+  })
+
+  it("formatDateTime shows IST, not UTC or the viewer's zone", () => {
+    expect(formatDateTime("2026-12-18T20:00:00.000Z")).toMatch(/19 Dec 2026.*1:30.*IST/i)
+    expect(formatDateTime(null)).toBe("—")
+  })
+
+  it("today/hour fall back to IST for empty or unknown zones, never server UTC", () => {
+    const at = new Date("2026-12-18T20:00:00Z") // 01:30 IST on 19 Dec, 20:00 UTC on 18 Dec
+    expect(today("", at)).toBe("2026-12-19")
+    expect(today("Not/AZone", at)).toBe("2026-12-19")
+    expect(hourInTimeZone("", at)).toBe(1)
+    expect(hourInTimeZone("Not/AZone", at)).toBe(1)
+    expect(hourInTimeZone("Asia/Kolkata", new Date("2026-12-18T18:30:00Z"))).toBe(0) // midnight IST, not 24
   })
 })

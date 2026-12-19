@@ -35,6 +35,7 @@ import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 import {
   archiveBdRecord,
   bdArchiveSchemaReady,
+  deleteArchivedBdRecord,
   listArchivedBdRecords,
   restoreBdRecord,
   bdReport,
@@ -61,6 +62,7 @@ import {
   updateWorkStatus,
 } from "@/lib/business-development/service"
 import { PermissionError } from "@/lib/session"
+import { resetArchiveSchemaCacheForTests } from "@/lib/business-development/shared"
 
 let client: PGlite
 let db: Db
@@ -245,7 +247,9 @@ describe("BD archive", () => {
     await expect(restoreBdRecord({ kind: "company", id: chain.company.id })).rejects.toBeInstanceOf(PermissionError)
     actAs("admin")
     // The separately archived invoice cannot come back while its company is archived separately.
-    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/archived separately.*Restore the company first/)
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(
+      /archived separately.*Restore the company first/,
+    )
     // But a cascade child offered in the Archived tab restores from the highest same-action ancestor.
     const result = await restoreBdRecord({ kind: "quotation", id: chain.quote.id })
     expect(result.kind).toBe("company")
@@ -280,7 +284,9 @@ describe("BD archive", () => {
     await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA test9" })
     expect(await listCompanies("Test9Co")).toHaveLength(0)
     // A child still cannot jump over its separately archived parent.
-    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/archived separately.*Restore the company first/)
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(
+      /archived separately.*Restore the company first/,
+    )
     await expect(restoreBdRecord({ kind: "enquiry", id: chain.enquiry.id })).resolves.toMatchObject({ kind: "company" })
     // (that enquiry was in the company cascade, so it restored the company chain — re-archive to
     // prove the explicit company restore on its own)
@@ -317,6 +323,61 @@ describe("BD archive", () => {
     expect(result.restored.payments).toBe(2)
   })
 
+  it("permanent delete: admin only, archived only, whole archived chain goes, audit snapshot stays", async () => {
+    const chain = await makeChain("DeleteCo")
+    actAs("admin")
+    // Active records cannot be deleted.
+    await expect(deleteArchivedBdRecord({ kind: "company", id: chain.company.id })).rejects.toThrow(/not archived/)
+    await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA delete" })
+    // Non-admins cannot delete even archived records.
+    actAs("manager")
+    await expect(deleteArchivedBdRecord({ kind: "company", id: chain.company.id })).rejects.toBeInstanceOf(PermissionError)
+    actAs("admin")
+    const result = await deleteArchivedBdRecord({ kind: "company", id: chain.company.id })
+    expect(result.deleted).toEqual({ companies: 1, enquiries: 2, quotations: 1, workOrders: 1, invoices: 1, payments: 1 })
+    expect(result.deletedIds).toContain(chain.company.id)
+    expect(result.deletedIds).toContain(chain.invoice.id)
+    // Rows are really gone (not just hidden), including history/allocations.
+    expect(await db.select().from(s.bdCompanies).where(eq(s.bdCompanies.id, chain.company.id))).toHaveLength(0)
+    expect(await db.select().from(s.bdInvoices).where(eq(s.bdInvoices.id, chain.invoice.id))).toHaveLength(0)
+    expect(await db.select().from(s.bdPayments).where(eq(s.bdPayments.id, chain.payment.id))).toHaveLength(0)
+    expect(await db.select().from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.invoiceId, chain.invoice.id))).toHaveLength(0)
+    expect((await listArchivedBdRecords()).rows.some((r) => r.id === chain.company.id)).toBe(false)
+    // Audit snapshot survives the delete.
+    const logs = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, chain.company.id))
+    const entry = logs.find((l) => l.action === "bd.company.delete_permanent")
+    expect(entry).toBeTruthy()
+    expect(entry!.details).toMatchObject({ permanent: true, title: "DeleteCo", archiveReason: "QA delete" })
+    expect((entry!.details as { cascade: unknown }).cascade).toEqual(result.deleted)
+  })
+
+  it("permanent delete is blocked by an active descendant; archived child deletes alone", async () => {
+    const chain = await makeChain("DeleteBlockCo")
+    actAs("admin")
+    // Archive only the invoice; the company chain is still active around it.
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "wrong invoice" })
+    await expect(deleteArchivedBdRecord({ kind: "company", id: chain.company.id })).rejects.toThrow(/not archived/)
+    // Archiving the enquiry cascade-archives quote/work (invoice already archived): deleting the enquiry
+    // then removes its chain but leaves company + payment (allocation to the deleted invoice goes too).
+    await archiveBdRecord({ kind: "enquiry", id: chain.enquiry.id, reason: "QA enquiry delete" })
+    const result = await deleteArchivedBdRecord({ kind: "enquiry", id: chain.enquiry.id })
+    expect(result.deleted).toMatchObject({ companies: 0, enquiries: 1, quotations: 1, workOrders: 1, invoices: 1, payments: 0 })
+    expect(await listCompanies("DeleteBlockCo")).toHaveLength(1)
+    expect((await paymentRegister({})).rows.some((r) => r.payment.id === chain.payment.id)).toBe(true)
+    expect(await db.select().from(s.bdPaymentAllocations).where(eq(s.bdPaymentAllocations.paymentId, chain.payment.id))).toHaveLength(0)
+  })
+
+  it("permanent delete: a payment reversal cannot be deleted alone; the original takes it along", async () => {
+    const chain = await makeChain("DeletePayCo")
+    actAs("admin")
+    const reversal = await reversePayment(chain.payment.id, "entered twice")
+    await archiveBdRecord({ kind: "payment", id: chain.payment.id, reason: "QA payment delete" })
+    await expect(deleteArchivedBdRecord({ kind: "payment", id: reversal.id })).rejects.toThrow(/payment reversal/)
+    const result = await deleteArchivedBdRecord({ kind: "payment", id: chain.payment.id })
+    expect(result.deleted.payments).toBe(2)
+    expect(await db.select().from(s.bdPayments).where(eq(s.bdPayments.companyId, chain.company.id))).toHaveLength(0)
+  })
+
   it("code deployed before migration 0056 still lists records and refuses archiving clearly", async () => {
     await client.exec(`
       ALTER TABLE bd_companies DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
@@ -326,6 +387,9 @@ describe("BD archive", () => {
       ALTER TABLE bd_invoices DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
       ALTER TABLE bd_payments DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archive_reason;
     `)
+    // The archive-schema probe is cached per process (30 s); dropping columns in-process must
+    // simulate the fresh process a pre-0056 deploy would be.
+    resetArchiveSchemaCacheForTests()
     actAs("admin")
     expect(await bdArchiveSchemaReady()).toBe(false)
     expect(await listCompanies("CountCo")).toHaveLength(1)

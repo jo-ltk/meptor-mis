@@ -1,6 +1,6 @@
 /** Business Development: enquiries and follow-ups. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, count, desc, eq, gt, ilike, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, ilike, lt, lte, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -43,7 +43,9 @@ import {
   archiveInfo,
   assertActive,
   insertBdRow,
+  withoutKey,
 } from "./shared"
+import { assignableEmployees, bdLookups } from "./settings"
 
 const enquiryInput = z.object({
   companyId: z.uuid(),
@@ -104,7 +106,9 @@ async function _enquiryDetail(enquiryId: string) {
   const [enquiry] = await db.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId))
   if (!enquiry) return null
   if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
-  const [[company], followUps, tasks, quotes, services, sources, work] = await Promise.all([
+  // NOTE pool max is 1 on Vercel: Promise.all serialises on the one socket there (overlaps only
+  // locally). The production saving is statement count: lookups are one UNION query, archive rides along.
+  const [[company], followUps, tasks, quotes, { services, sources }, work, archive] = await Promise.all([
     db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId)),
     db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
     db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
@@ -113,29 +117,31 @@ async function _enquiryDetail(enquiryId: string) {
       .from(s.bdQuotations)
       .where(and(eq(s.bdQuotations.enquiryId, enquiryId), notArchived(s.bdQuotations.archivedAt)))
       .orderBy(desc(s.bdQuotations.quoteDate)),
-    db.select().from(s.bdServiceTypes).where(eq(s.bdServiceTypes.active, true)).orderBy(asc(s.bdServiceTypes.sortOrder)),
-    db.select().from(s.bdLeadSources).where(eq(s.bdLeadSources.active, true)).orderBy(asc(s.bdLeadSources.sortOrder)),
+    bdLookups(),
     db
       .select(workOrderCols)
       .from(s.bdWorkOrders)
       .where(and(eq(s.bdWorkOrders.enquiryId, enquiryId), notArchived(s.bdWorkOrders.archivedAt))),
+    archiveInfo("enquiry", enquiryId),
   ])
-  return { enquiry, company, followUps, tasks, quotes, services, sources, work, archive: await archiveInfo("enquiry", enquiryId) }
+  return { enquiry, company, followUps, tasks, quotes, services, sources, work, archive }
 }
 
-async function _createEnquiry(input: {
-  companyId: string
-  enquiryDate: string
-  contact?: string
-  phone?: string
-  email?: string
-  leadSourceId?: string
-  serviceTypeId?: string
-  description?: string
-  assigneeId?: string
-  priority?: string
-  notes?: string
-} & SubmissionInput) {
+async function _createEnquiry(
+  input: {
+    companyId: string
+    enquiryDate: string
+    contact?: string
+    phone?: string
+    email?: string
+    leadSourceId?: string
+    serviceTypeId?: string
+    description?: string
+    assigneeId?: string
+    priority?: string
+    notes?: string
+  } & SubmissionInput,
+) {
   const me = await manage()
   const submission = submissionInfo(input)
   input = enquiryInput.parse(input)
@@ -421,15 +427,19 @@ async function _enquiryPage(opts: { search?: string; status?: string; assigneeId
         : undefined,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(s.bdEnquiries)
-    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
-    .where(where)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdEnquiries.enquiryDate, s.bdEnquiries.id, cur, dir, true, "date")
+  // Total as a window count in the same statement (was count-then-rows: 2 round trips on pool max 1;
+  // joins are many-to-one so count(*) over () is the filtered enquiry count, before LIMIT).
   const rows = await db
-    .select({ enquiry: enquiryCols, company: companyCols, service: s.bdServiceTypes, source: s.bdLeadSources, assignee: s.user.name })
+    .select({
+      total: sql<number>`count(*) over ()::int`,
+      enquiry: enquiryCols,
+      company: companyCols,
+      service: s.bdServiceTypes,
+      source: s.bdLeadSources,
+      assignee: s.user.name,
+    })
     .from(s.bdEnquiries)
     .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
     .leftJoin(s.bdServiceTypes, eq(s.bdServiceTypes.id, s.bdEnquiries.serviceTypeId))
@@ -441,9 +451,20 @@ async function _enquiryPage(opts: { search?: string; status?: string; assigneeId
       queryDescending(true, dir) ? desc(s.bdEnquiries.id) : asc(s.bdEnquiries.id),
     )
     .limit(size + 1)
+  const total =
+    rows[0]?.total ??
+    (cur
+      ? (
+          await db
+            .select({ total: sql<number>`count(*)::int` })
+            .from(s.bdEnquiries)
+            .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+            .where(where)
+        )[0].total
+      : 0)
   return {
     ...finishKeysetPage(
-      rows,
+      rows.map((r) => withoutKey(r, "total")),
       size,
       dir,
       !!cur,
@@ -538,6 +559,38 @@ async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, page
   )
 }
 
+/**
+ * Everything the enquiries list page renders, in ONE bd() context. The page used to call enquiryPage +
+ * assignableEmployees + followUpQueue as three top-level BD operations: three organisation resolves,
+ * three transactions, three module checks and three archive probes, serialised on the single pooled
+ * socket (Promise.all cannot parallelise pool max 1). Nested calls here reuse the one context.
+ */
+async function _enquiriesPageData(opts: {
+  search?: string
+  status?: string
+  assigneeId?: string
+  cursor?: string
+  queue?: "due" | "overdue" | "upcoming"
+  queueCursor?: string
+}) {
+  const [result, employees, tasks] = await Promise.all([
+    enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor }),
+    assignableEmployees(),
+    opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null),
+  ])
+  return { result, employees, tasks }
+}
+
+/** Enquiry detail page data in one bd() context (detail + assignees + history), for the same reason. */
+async function _enquiryDetailPageData(enquiryId: string, historyCursor?: string) {
+  const detail = await enquiryDetail(enquiryId)
+  if (!detail) return null
+  const [employees, history] = await Promise.all([assignableEmployees(), enquiryHistory(enquiryId, historyCursor)])
+  return { detail, employees, history }
+}
+
+export const enquiriesPageData = bdRead("enquiriesPageData", _enquiriesPageData)
+export const enquiryDetailPageData = bdRead("enquiryDetailPageData", _enquiryDetailPageData)
 export const listEnquiriesCursor = bdRead("listEnquiriesCursor", _listEnquiriesCursor)
 export const listEnquiries = bdRead("listEnquiries", _listEnquiries)
 export const enquiryDetail = bdRead("enquiryDetail", _enquiryDetail)

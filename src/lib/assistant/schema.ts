@@ -60,6 +60,8 @@ export const PlanSchema = z.object({
   to: opt(isoDate),
   contact: opt(z.boolean()),
   bdKind: opt(z.enum(BD_KINDS)),
+  /** BD list filter: unpaid/overdue invoices, or pending/open records of the named kind. */
+  bdFilter: opt(z.enum(["unpaid", "overdue", "pending"])),
 })
 type PlanOut = z.infer<typeof PlanSchema>
 export type Plan = Pick<PlanOut, "intent"> & { [K in Exclude<keyof PlanOut, "intent">]?: PlanOut[K] }

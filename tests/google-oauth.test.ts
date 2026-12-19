@@ -31,9 +31,14 @@ describe("Google provider configuration", () => {
     expect(isGoogleSignInConfigured({})).toBe(false)
   })
 
-  it("never allows sign-up through Google", () => {
+  it("never allows implicit sign-up through Google; explicit sign-up only while demo sign-up is open", () => {
+    // Public testing sign-up is on by default, so explicit Google sign-up is open; DEMO_SIGNUP=off closes it.
     const cfg = googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })
-    expect(cfg?.google).toMatchObject({ clientId: "id", clientSecret: "secret", disableSignUp: true, disableImplicitSignUp: true })
+    expect(cfg?.google).toMatchObject({ clientId: "id", clientSecret: "secret", disableSignUp: false, disableImplicitSignUp: true })
+    expect(googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DEMO_SIGNUP: "off" })?.google).toMatchObject({
+      disableSignUp: true,
+      disableImplicitSignUp: true,
+    })
     // Free demo on: only an explicit sign-up (requestSignUp, from the demo page) may create an account; implicit sign-up stays off.
     expect(googleProviderConfig({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DEMO_SIGNUP: "on" })?.google).toMatchObject({
       disableSignUp: false,

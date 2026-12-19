@@ -1,9 +1,9 @@
 /** Shared Business Development plumbing: verified-user/RLS wrapper, permissions, audit, input primitives and pagination constants. Domain modules import from here; service.ts is the public barrel. */
 import "server-only"
-import { eq, getTableName, isNull, sql, type AnyColumn, type InferSelectModel } from "drizzle-orm"
+import { getTableName, isNull, sql, type AnyColumn, type InferSelectModel } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Tx } from "@/db"
-import { getCurrentOrgId, getUserDb } from "@/db/rls"
+import { getCurrentOrgId, getUserDb, hasVerifiedContext } from "@/db/rls"
 import { executeRows } from "@/db/schema-requirements"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
@@ -79,14 +79,20 @@ export function bd<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {
     const nested = verifiedUser.getStore() !== undefined
     const user = verifiedUser.getStore() ?? getRequestUser() ?? (await getCurrentUser())
     if (!user) throw new SessionEndedError() // API routes answer 401 (not 403) when the session is gone
-    return verifiedUser.run(user, () =>
-      withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
-        // Organisation module switch. Inside this wrapper requirePermission below only checks the role, so the switch is enforced once here, at entry.
-        if (!nested && !(await isModuleEnabledFor(user, "business-development"))) throw new ModuleDisabledError("business-development")
-        if (archiveSchema.getStore() !== undefined) return fn(...args)
-        return archiveSchema.run(await probeArchiveSchema(), () => fn(...args))
-      }),
-    )
+    const run = async () => {
+      // Organisation module switch. Inside this wrapper requirePermission below only checks the role, so the switch is enforced once here, at entry.
+      if (!nested && !(await isModuleEnabledFor(user, "business-development"))) throw new ModuleDisabledError("business-development")
+      if (archiveSchema.getStore() !== undefined) return fn(...args)
+      return archiveSchema.run(await probeArchiveSchema(), () => archiveInfoCache.run(new Map(), () => fn(...args)))
+    }
+    // Pool is max 1 per instance on Vercel (src/db/index.ts), so every redundant statement is a full
+    // sequential round trip on the one socket. Server actions already opened the verified organisation
+    // transaction in runAction (and nested bd() calls are inside one): re-resolving the organisation
+    // there cost one extra query per action/nested call and changed nothing. Reuse that context only
+    // when it is provably this user's (nested bd, or the request user runAction bound); otherwise
+    // resolve afresh exactly as before.
+    const reuseContext = hasVerifiedContext() && !!getCurrentOrgId() && (nested || getRequestUser()?.id === user.id)
+    return verifiedUser.run(user, () => (reuseContext ? run() : withActiveOrganisationContext(user.id, user.activeOrganisationId, run)))
   }
 }
 
@@ -140,6 +146,13 @@ export function localDate(date: Date) {
 
 export const PAGE_SIZE = 50
 
+/** Copy of a row without one key (e.g. stripping the window-count total before returning page rows). */
+export function withoutKey<T extends object, K extends keyof T>(row: T, key: K): Omit<T, K> {
+  const copy = { ...row }
+  delete copy[key]
+  return copy
+}
+
 export const HISTORY_PAGE_SIZE = 25
 
 export const EXPORT_LIMIT = 50_000
@@ -182,23 +195,60 @@ export const likePat = (q: string) => `%${q.trim().replace(/[\%_]/g, "\\$&")}%`
  *  - archiving itself refuses with a clear pending-migration message before 0056.
  */
 const archiveSchema = new AsyncLocalStorage<boolean>()
+/** Per-operation archiveInfo memo (kind:id -> info): assertActive + detail reads of one record share one query. */
+const archiveInfoCache = new AsyncLocalStorage<Map<string, ArchiveInfo>>()
+
+/**
+ * Whether 0056 is applied is a property of the database, not of the request, yet this probe used to run
+ * on EVERY top-level BD operation — one extra sequential round trip on the single pooled socket before
+ * any real work (a page calling three BD reads paid it three times). Cache it per process for 30 s
+ * (in-flight calls share one probe): applying 0056 is picked up within 30 s, and a rollback/redeploy
+ * starts a fresh process anyway. Tests that drop the columns in-process must call
+ * resetArchiveSchemaCacheForTests() to simulate that fresh process.
+ */
+const ARCHIVE_PROBE_TTL_MS = 30_000
+// A false result can also be a transient probe failure; cache it only briefly so archive filters
+// are not disabled for the full TTL by one aborted transaction.
+const ARCHIVE_PROBE_FALSE_TTL_MS = 5_000
+let archiveProbeCache: { value: boolean; at: number } | null = null
+let archiveProbeInFlight: Promise<boolean> | null = null
+
+export function resetArchiveSchemaCacheForTests() {
+  archiveProbeCache = null
+  archiveProbeInFlight = null
+}
 
 async function probeArchiveSchema(): Promise<boolean> {
-  // pg_catalog, not information_schema: the latter only shows columns the runtime role already
-  // has a privilege on, so applied-but-ungranted 0056 columns would look unapplied.
-  try {
-    const rows = executeRows<{ n: number }>(
-      await getUserDb().execute(sql`
+  if (
+    archiveProbeCache &&
+    Date.now() - archiveProbeCache.at < (archiveProbeCache.value ? ARCHIVE_PROBE_TTL_MS : ARCHIVE_PROBE_FALSE_TTL_MS)
+  )
+    return archiveProbeCache.value
+  if (archiveProbeInFlight) return archiveProbeInFlight
+  archiveProbeInFlight = (async () => {
+    // pg_catalog, not information_schema: the latter only shows columns the runtime role already
+    // has a privilege on, so applied-but-ungranted 0056 columns would look unapplied.
+    try {
+      const rows = executeRows<{ n: number }>(
+        await getUserDb().execute(sql`
         SELECT count(*)::int AS n
         FROM pg_class c
         JOIN pg_namespace ns ON ns.oid = c.relnamespace
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'archived_at' AND NOT a.attisdropped
         WHERE ns.nspname = 'public'
           AND c.relname IN ('bd_companies','bd_enquiries','bd_quotations','bd_work_orders','bd_invoices','bd_payments')`),
-    )
-    return Number(rows[0]?.n ?? 0) === 6
-  } catch {
-    return false
+      )
+      return Number(rows[0]?.n ?? 0) === 6
+    } catch {
+      return false
+    }
+  })()
+  try {
+    const value = await archiveProbeInFlight
+    archiveProbeCache = { value, at: Date.now() }
+    return value
+  } finally {
+    archiveProbeInFlight = null
   }
 }
 
@@ -345,15 +395,20 @@ export type ArchiveInfo = { schemaReady: boolean; archivedAt: string | null; arc
 /** Archive state of one record, for detail pages. Call only after the record's own permission check. */
 export async function archiveInfo(kind: BdArchiveKind, id: string): Promise<ArchiveInfo> {
   if (!archiveSchemaReady()) return { schemaReady: false, archivedAt: null, archiveReason: null }
+  const cache = archiveInfoCache.getStore()
+  const cached = cache?.get(`${kind}:${id}`)
+  if (cached) return cached
   const rows = executeRows<{ archived_at: Date | string | null; archive_reason: string | null }>(
     await getUserDb().execute(sql`SELECT archived_at, archive_reason FROM ${sql.identifier(BD_ARCHIVE_TABLE[kind])} WHERE id = ${id}`),
   )
   const at = rows[0]?.archived_at ?? null
-  return {
+  const info: ArchiveInfo = {
     schemaReady: true,
     archivedAt: at ? new Date(at).toISOString() : null,
     archiveReason: rows[0]?.archive_reason ?? null,
   }
+  cache?.set(`${kind}:${id}`, info)
+  return info
 }
 
 /** Mutations refuse archived records (and new children of archived parents). No-op before 0056 / when missing. */
@@ -363,6 +418,28 @@ export async function assertActive(kind: BdArchiveKind, id: string) {
     throw new BusinessRuleError(
       `This ${BD_ARCHIVE_LABEL[kind]} is archived, so it cannot be changed. Ask an administrator if it must be restored.`,
     )
+}
+
+/**
+ * assertActive for several records in ONE statement (UNION ALL) instead of one round trip each —
+ * e.g. creating a quotation checked its enquiry and its company back to back on the single socket.
+ */
+export async function assertActiveMany(records: [BdArchiveKind, string][]) {
+  if (!archiveSchemaReady() || !records.length) return
+  const parts = records.map(
+    ([kind, id]) => sql`SELECT ${kind}::text AS kind, archived_at FROM ${sql.identifier(BD_ARCHIVE_TABLE[kind])} WHERE id = ${id}`,
+  )
+  const rows = executeRows<{ kind: BdArchiveKind; archived_at: Date | string | null }>(
+    await getUserDb().execute(sql.join(parts, sql` UNION ALL `)),
+  )
+  for (const [kind] of records) {
+    const row = rows.find((r) => r.kind === kind)
+    const at = row?.archived_at ?? null
+    if (at)
+      throw new BusinessRuleError(
+        `This ${BD_ARCHIVE_LABEL[kind]} is archived, so it cannot be changed. Ask an administrator if it must be restored.`,
+      )
+  }
 }
 
 /**
@@ -379,14 +456,25 @@ export async function insertBdRow<TTable extends PgTable>(
   const entries = Object.entries(values).filter(([, v]) => v !== undefined)
   const names = entries.map(([k]) => sql.identifier(cols[k].name))
   const vals = entries.map(([, v]) => sql`${v}`)
-  const rows = executeRows<{ id: string }>(
+  // RETURNING the whole explicit column map in the same statement: this used to INSERT ... RETURNING id
+  // then SELECT the row back — two sequential round trips on the single pooled socket for every BD create.
+  // Date-mode-string columns are cast to text so raw drivers cannot hand back a Date where the typed
+  // row promises "YYYY-MM-DD"; timestamp columns are normalised to Date below for the same reason.
+  const returning = Object.entries(cols).map(([key, col]) =>
+    col.columnType === "PgDateString"
+      ? sql`${sql.identifier(col.name)}::text AS ${sql.identifier(key)}`
+      : sql`${sql.identifier(col.name)} AS ${sql.identifier(key)}`,
+  )
+  const rows = executeRows<Record<string, unknown>>(
     await tx.execute(
-      sql`INSERT INTO ${sql.identifier(getTableName(table))} (${sql.join(names, sql`, `)}) VALUES (${sql.join(vals, sql`, `)}) RETURNING id`,
+      sql`INSERT INTO ${sql.identifier(getTableName(table))} (${sql.join(names, sql`, `)}) VALUES (${sql.join(vals, sql`, `)}) RETURNING ${sql.join(returning, sql`, `)}`,
     ),
   )
-  const [row] = await tx
-    .select(cols)
-    .from(table as unknown as typeof s.bdCompanies)
-    .where(eq((table as unknown as typeof s.bdCompanies).id, rows[0].id))
+  const row = { ...rows[0] }
+  for (const [key, col] of Object.entries(cols)) {
+    const v = row[key]
+    if (v != null && col.columnType === "PgTimestamp" && !(v instanceof Date)) row[key] = new Date(v as string)
+    if (v != null && col.dataType === "number" && typeof v !== "number") row[key] = Number(v)
+  }
   return row as unknown as BdRow<InferSelectModel<TTable>>
 }

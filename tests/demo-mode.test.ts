@@ -33,8 +33,7 @@ vi.mock("@/lib/auth", () => ({
         created.push(body)
         const { getDb } = await import("@/db")
         const { user } = await import("@/db/schema")
-        const [{ n }] = [{ n: created.length }]
-        const id = `demo-u-${n}`
+        const id = `demo-u-${crypto.randomUUID()}`
         const dup = await getDb()
           .select()
           .from(user)
@@ -83,6 +82,12 @@ import {
   newDemoRef,
 } from "@/lib/demo/model"
 import { createDemoAccount, ensureDemoLicence, isDemoAccount } from "@/lib/demo/service"
+import {
+  createOrganisationForUser,
+  listUserOrganisations,
+  resolveActiveOrganisation,
+  validateOrganisationMembership,
+} from "@/lib/organisation-context"
 import { accessFromRecord, assertSeatAvailable, hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
 import { grantDemoLicence, platformCreateLicence, readLicence } from "@/lib/licence/service"
 import { LicenceError } from "@/lib/errors"
@@ -125,21 +130,26 @@ beforeEach(async () => {
   as(null)
   created.length = 0
   delete process.env.DEMO_SIGNUP
+  delete process.env.MEPTOR_CLIENT_PROFILE
   delete process.env.LICENCE_ENFORCEMENT
   await db.delete(s.licenceEvents)
   await db.delete(s.organisationLicences)
 })
 
 describe("demo rules (pure)", () => {
-  it("is off unless DEMO_SIGNUP=on", () => {
-    expect(demoSignupEnabled({})).toBe(false)
+  it("is on by default for testing, and DEMO_SIGNUP=off closes it", () => {
+    expect(demoSignupEnabled({})).toBe(true) // owner-approved public testing sign-up (2026-12-20)
     expect(demoSignupEnabled({ DEMO_SIGNUP: "off" })).toBe(false)
+    expect(demoSignupEnabled({ DEMO_SIGNUP: " OFF " })).toBe(false)
+    expect(demoSignupEnabled({ DEMO_SIGNUP: "false" })).toBe(false)
     expect(demoSignupEnabled({ DEMO_SIGNUP: "ON" })).toBe(true)
+    expect(demoSignupEnabled({ DEMO_SIGNUP: "banana" })).toBe(false) // unrecognised values fail closed
     const hosted = { VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "meptor-mis.vercel.app" }
-    expect(demoSignupEnabled(hosted)).toBe(false) // hosted domain alone no longer enables public sign-up
+    expect(demoSignupEnabled(hosted)).toBe(true)
     expect(demoSignupEnabled({ ...hosted, DEMO_SIGNUP: "off" })).toBe(false)
-    expect(demoSignupEnabled({ ...hosted, VERCEL_ENV: "preview" })).toBe(false)
-    expect(demoSignupEnabled({ VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "customer.example.com" })).toBe(false)
+    // The dedicated recruitment-client deployment never opens by default; only an explicit opt-in does.
+    expect(demoSignupEnabled({ MEPTOR_CLIENT_PROFILE: "recruitment" })).toBe(false)
+    expect(demoSignupEnabled({ MEPTOR_CLIENT_PROFILE: "recruitment", DEMO_SIGNUP: "on" })).toBe(true)
   })
   it("issues DEMO- references that vendor and platform references (MEP-) can never match", () => {
     expect(isDemoLicence({ ref: newDemoRef() })).toBe(true)
@@ -209,7 +219,7 @@ describe("demo licence", () => {
 })
 
 describe("server-side enforcement", () => {
-  it("applies the demo limits even when licence enforcement is off, but only to demo workspaces and only when demo sign-up is on", async () => {
+  it("applies the demo limits even when licence enforcement is off and after sign-up is closed, but only to demo workspaces", async () => {
     await grantDemoLicence(db, { organisationId: DEMO_ORG, userId: "d-owner", customerName: "Demo · Acme" })
     await platformCreateLicence(db, {
       adminUserId: "c-owner",
@@ -223,8 +233,15 @@ describe("server-side enforcement", () => {
     const customer = await licenceAccessFor({ id: "c-owner", activeOrganisationId: CUSTOMER_ORG })
     expect(customer).toMatchObject({ demo: false, enforced: false, writable: true, features: "all", maxUsers: null }) // existing customers unchanged
 
-    delete process.env.DEMO_SIGNUP
-    expect(await licenceAccessFor({ id: "d-owner", activeOrganisationId: DEMO_ORG })).toMatchObject({ enforced: false, demo: false })
+    // Closing public sign-up must not upgrade an existing demo workspace to unrestricted access.
+    process.env.DEMO_SIGNUP = "off"
+    expect(await licenceAccessFor({ id: "d-owner", activeOrganisationId: DEMO_ORG })).toMatchObject({
+      demo: true,
+      enforced: true,
+      writable: true,
+      maxUsers: DEMO_MAX_USERS,
+    })
+    expect(await licenceAccessFor({ id: "c-owner", activeOrganisationId: CUSTOMER_ORG })).toMatchObject({ demo: false, enforced: false })
   })
 
   it("turns an expired demo read-only, and a user cannot renew it themselves", async () => {
@@ -277,5 +294,46 @@ describe("a demo user cannot reach platform administration", () => {
       }),
     ).toMatchObject({ ok: false })
     expect(await readLicence(db, DEMO_ORG)).toMatchObject({ edition: "professional", maxUsers: DEMO_MAX_USERS })
+  })
+})
+
+describe("public sign-up tenant isolation", () => {
+  it("gives each sign-up its own organisation and never the other sign-up's or the customer/Meptor organisation", async () => {
+    const a = await createDemoAccount({ name: "Alpha Tester", email: "alpha-tester@example.com", password: "a-long-enough-pass" })
+    const b = await createDemoAccount({ name: "Beta Tester", email: "beta-tester@example.com", password: "a-long-enough-pass" })
+    expect(a.ok && b.ok).toBe(true)
+    if (!a.ok || !b.ok) return
+    // Lowest platform role: no administrator/platform authority comes with a public sign-up.
+    expect(created.map((c) => c.role)).toEqual(["viewer", "viewer"])
+    expect(await isDemoAccount(a.userId)).toBe(true)
+    expect(await isDemoAccount(b.userId)).toBe(true)
+
+    const orgA = await createOrganisationForUser({ userId: a.userId, name: "Alpha Test Co", slug: "alpha-test-co" })
+    const orgB = await createOrganisationForUser({ userId: b.userId, name: "Beta Test Co", slug: "beta-test-co" })
+    await ensureDemoLicence(a.userId, orgA.organisationId, orgA.name)
+    await ensureDemoLicence(b.userId, orgB.organisationId, orgB.name)
+
+    expect(orgA.organisationId).not.toBe(orgB.organisationId)
+    expect([orgA.organisationId, orgB.organisationId]).not.toContain(CUSTOMER_ORG)
+    expect(orgA.role).toBe("owner") // owner of their own demo workspace only
+    expect((await listUserOrganisations(a.userId)).map((o) => o.organisationId)).toEqual([orgA.organisationId])
+    expect((await listUserOrganisations(b.userId)).map((o) => o.organisationId)).toEqual([orgB.organisationId])
+
+    // A forged/stale session organisation (the other tester, or the customer org) never resolves to that organisation:
+    // it falls back to the sign-up's own workspace, and direct membership validation refuses it.
+    expect((await resolveActiveOrganisation(a.userId, orgB.organisationId))?.organisationId).toBe(orgA.organisationId)
+    expect((await resolveActiveOrganisation(a.userId, CUSTOMER_ORG))?.organisationId).toBe(orgA.organisationId)
+    await expect(validateOrganisationMembership(a.userId, orgB.organisationId)).rejects.toThrow()
+    await expect(validateOrganisationMembership(a.userId, CUSTOMER_ORG)).rejects.toThrow()
+    await expect(validateOrganisationMembership(b.userId, orgA.organisationId)).rejects.toThrow()
+
+    // Both workspaces carry enforced demo limits, and the customer licence is untouched by either sign-up.
+    process.env.DEMO_SIGNUP = "off"
+    expect(await licenceAccessFor({ id: a.userId, activeOrganisationId: orgA.organisationId })).toMatchObject({
+      demo: true,
+      enforced: true,
+      maxUsers: DEMO_MAX_USERS,
+    })
+    expect(await readLicence(db, CUSTOMER_ORG)).toBeNull()
   })
 })

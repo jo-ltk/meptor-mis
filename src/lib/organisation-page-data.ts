@@ -1,12 +1,13 @@
 import "server-only"
-import { and, asc, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq, sql } from "drizzle-orm"
 import type { Tx } from "@/db"
 import * as s from "@/db/schema"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { invitationDisplayStatus } from "@/lib/organisation-invitations"
 import { countSeats } from "@/lib/licence/enforcement"
-import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, pageInMemory, parseDirCursor, queryDescending } from "@/lib/pagination"
+import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
 
 export const ORGANISATION_LIST_PAGE_SIZE = 25
 
@@ -79,6 +80,55 @@ export async function loadOrganisationOverview(userId: string, organisationId: s
 
 export async function loadOrganisationMembers(userId: string, organisationId: string, rawCursor?: string | null) {
   return withOrganisationContext(userId, organisationId, async (tx) => {
+    // Same member source as the Team list and the seat/member count (0053 SECURITY DEFINER
+    // function, preview accounts excluded): a direct join is RLS-limited to the caller's own
+    // membership row, so this tab listed 1 member while the overview/licence count said 5.
+    // The function verifies the actor is an owner/admin of this organisation; when it returns
+    // nothing (manager viewer, schema behind 0053, tests without verified claims) fall back
+    // to the direct join below, which can only ever show fewer rows, never another org's.
+    let listed: OrganisationMemberRow[] = []
+    try {
+      await tx.execute(sql`SAVEPOINT org_members_list`)
+      try {
+        const res = await tx.execute(
+          sql`SELECT member_id, member_name, member_email, member_role, joined_at FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`,
+        )
+        const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+          member_id: string
+          member_name: string
+          member_email: string
+          member_role: string
+          joined_at: Date | string
+        }[]
+        await tx.execute(sql`RELEASE SAVEPOINT org_members_list`)
+        listed = rows.map((r) => ({
+          id: r.member_id,
+          name: r.member_name,
+          email: r.member_email,
+          role: r.member_role,
+          // The listing function does not expose is_default; the direct-join fallback below
+          // fills it for rows RLS lets this caller see (at least their own).
+          isDefault: false,
+          createdAt: (r.joined_at instanceof Date ? r.joined_at : new Date(r.joined_at)).toISOString(),
+        }))
+      } catch {
+        await tx.execute(sql`ROLLBACK TO SAVEPOINT org_members_list`)
+        await tx.execute(sql`RELEASE SAVEPOINT org_members_list`)
+        listed = []
+      }
+    } catch {
+      listed = []
+    }
+    if (listed.length) {
+      const visible = await tx
+        .select({ id: s.organisationMembers.id, isDefault: s.organisationMembers.isDefault })
+        .from(s.organisationMembers)
+        .where(eq(s.organisationMembers.organisationId, organisationId))
+      const defaults = new Map(visible.map((v) => [v.id, v.isDefault]))
+      for (const row of listed) row.isDefault = defaults.get(row.id) ?? false
+      const page = pageInMemory(listed, rawCursor, ORGANISATION_LIST_PAGE_SIZE, (r) => r.createdAt, (r) => r.id, false)
+      return { ...page, rows: page.rows }
+    }
     const page = scopedPredicate(s.organisationMembers.createdAt, s.organisationMembers.id, rawCursor, false)
     const conditions = [eq(s.organisationMembers.organisationId, organisationId), ...(page.predicate ? [page.predicate] : [])]
     const rows = await tx
@@ -91,7 +141,7 @@ export async function loadOrganisationMembers(userId: string, organisationId: st
         createdAt: s.organisationMembers.createdAt,
       })
       .from(s.organisationMembers)
-      .innerJoin(s.user, eq(s.organisationMembers.userId, s.user.id))
+      .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
       .where(and(...conditions))
       .orderBy(
         page.descending ? desc(s.organisationMembers.createdAt) : asc(s.organisationMembers.createdAt),

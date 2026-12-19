@@ -3,8 +3,8 @@
  *
  * A demo is NOT a second licence system. A demo workspace is an ordinary organisation whose licence row (organisation_licences) has
  * a DEMO- reference, a short expiry, a small user limit and an explicit feature list. Enforcement of those limits reuses the licence
- * layer (src/lib/licence/enforcement.ts); the only thing that is new is that it also applies when LICENCE_ENFORCEMENT is off, as long
- * as demo sign-up is switched on for the deployment.
+ * layer (src/lib/licence/enforcement.ts); the only thing that is new is that it also applies when LICENCE_ENFORCEMENT is off,
+ * whether or not demo sign-up is currently open, so closing sign-up never upgrades a demo workspace.
  *
  * Who is a demo user is decided on the server only: `demoAccountIdentifier(userId)` is a row in Better Auth's own `verification`
  * table that only the server writes. A client-side flag is never consulted.
@@ -13,12 +13,22 @@ import { z } from "zod"
 import type { Feature, LicenceTerms } from "@/lib/licence/model"
 
 /**
- * Demo sign-up is OFF unless a deployment explicitly opts in with DEMO_SIGNUP=on.
- * Internal/company deployments must never accept public sign-ups by default (a hosted
- * domain name is not consent); turn it on only while actively demoing, then off again.
+ * Public demo sign-up is ON by default for the current testing period (owner-approved
+ * 2026-12-20): anyone may create an account, which gets its own isolated demo
+ * organisation (see service.ts) and never access to Meptor's own data.
+ *
+ * Turn it OFF again with DEMO_SIGNUP=off in the deployment env and redeploy/restart;
+ * the sign-up pages and POST /api/demo/start read this at request time. DEMO_SIGNUP=on
+ * forces it on. Any other non-empty value fails closed (off), so a typo cannot leave
+ * sign-up open by accident. The dedicated recruitment-client deployment
+ * (MEPTOR_CLIENT_PROFILE=recruitment) stays closed unless DEMO_SIGNUP=on is set
+ * explicitly there. Turning sign-up off never lifts demo-licence limits on workspaces
+ * already created (src/lib/licence/enforcement.ts).
  */
 export function demoSignupEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.DEMO_SIGNUP?.trim().toLowerCase() === "on"
+  const v = env.DEMO_SIGNUP?.trim().toLowerCase()
+  if (v) return v === "on" || v === "true" || v === "yes" || v === "1"
+  return env.MEPTOR_CLIENT_PROFILE?.trim().toLowerCase() !== "recruitment"
 }
 
 export const DEMO_DAYS = 14

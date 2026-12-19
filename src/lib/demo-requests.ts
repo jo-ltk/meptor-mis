@@ -3,28 +3,13 @@ import { and, eq, lt, or, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { demoRequests } from "@/db/schema"
 import { CONTACT_MESSAGE_PREFIX, DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
-import { EmailNotConfiguredError, sendEmail } from "@/lib/email"
-import { isEmail } from "@/lib/validation"
+import { demoEmailSettings, EmailDeliveryError, EmailNotConfiguredError, sendEmail } from "@/lib/email"
 
 export type DemoRequestEmailStatus = "pending" | "sending" | "sent" | "failed"
 
 export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 const text = (value: string | null | undefined) => value?.trim() || "—"
-
-function getMailSettings() {
-  const apiKey = process.env.RESEND_API_KEY?.trim()
-  const to = process.env.DEMO_REQUEST_TO_EMAIL?.trim()
-  const from = process.env.DEMO_REQUEST_FROM_EMAIL?.trim()
-  const senderEmail = from?.match(/<([^<>]+)>/)?.[1] ?? from
-  if (!apiKey || !to || !from || !isEmail(to) || !senderEmail || !isEmail(senderEmail)) {
-    throw new EmailNotConfiguredError("Demo request email settings are incomplete.")
-  }
-  if (process.env.NODE_ENV === "production" && senderEmail.toLowerCase().endsWith("@resend.dev")) {
-    throw new EmailNotConfiguredError("Production requires a sender address on a verified domain.")
-  }
-  return { to, from }
-}
 
 export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRequestEmailStatus> {
   const db = getDb()
@@ -65,7 +50,7 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
   }
 
   try {
-    const settings = getMailSettings()
+    const settings = demoEmailSettings()
     const kind = demoRequestKind(record.intent, record.message)
     const message = kind === "contact" ? (record.message ?? "").slice(CONTACT_MESSAGE_PREFIX.length) : record.message
     const modules = record.modules as { recruitment?: boolean; hrServices?: boolean; businessDevelopment?: boolean }
@@ -108,18 +93,22 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
       .where(eq(demoRequests.id, requestId))
     return "sent"
   } catch (error) {
-    const isConfigured = !(error instanceof EmailNotConfiguredError)
-    const status = isConfigured ? "failed" : "pending"
+    // Never a silent "pending": record WHY on the row (variable names / provider status only, no
+    // values) so the admin page shows exactly what to fix, and log it with the request id.
+    // Configuration problems stay "pending" (the outbox row is retryable once Vercel env is fixed);
+    // provider rejections are "failed" and retryable from admin.
+    const notConfigured = error instanceof EmailNotConfiguredError
+    const status = notConfigured ? "pending" : "failed"
+    const detail = notConfigured
+      ? `configuration_missing:${error.problems.map((p) => `${p.variable}(${p.problem})`).join(",") || "unknown"}`
+      : error instanceof EmailDeliveryError
+        ? `delivery_failed:${error.statusCode ?? "network"}:${error.providerName ?? "unknown"}`
+        : "delivery_failed:unknown"
     await db
       .update(demoRequests)
-      .set({
-        emailDeliveryStatus: status,
-        emailLastError: isConfigured ? "delivery_failed" : "configuration_missing",
-        updatedAt: new Date(),
-      })
+      .set({ emailDeliveryStatus: status, emailLastError: detail, updatedAt: new Date() })
       .where(eq(demoRequests.id, requestId))
-    if (isConfigured) console.error("Demo request email delivery failed.")
-    else console.error("Demo request email notification is pending configuration.")
+    console.error(`[email] demo request ${requestId} notification NOT SENT (${status}): ${detail}`)
     return status
   }
 }

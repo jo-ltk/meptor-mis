@@ -7,6 +7,9 @@
  */
 
 export type ISODate = string
+
+/** The organisation's default zone: every stored timestamp is a UTC instant, shown in IST unless a page passes its org zone. */
+export const DEFAULT_TIME_ZONE = "Asia/Kolkata"
 export type Range = { from: ISODate; to: ISODate }
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -24,9 +27,24 @@ function fromUTC(d: Date): ISODate {
   return d.toISOString().slice(0, 10)
 }
 
-/** Today in the reporting time zone. */
-export function today(timeZone = "Asia/Kolkata", now: Date = new Date()): ISODate {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now)
+/** Today in the reporting time zone. An empty/unknown zone falls back to IST, never to the server's zone (UTC in production). */
+export function today(timeZone: string = DEFAULT_TIME_ZONE, now: Date = new Date()): ISODate {
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timeZone || DEFAULT_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now)
+  } catch {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: DEFAULT_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now)
+  }
   const get = (t: string) => parts.find((p) => p.type === t)?.value
   return `${get("year")}-${get("month")}-${get("day")}`
 }
@@ -111,9 +129,53 @@ export function inRange(d: ISODate | null | undefined, r: Range): boolean {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-export function formatDate(d: ISODate | null | undefined): string {
+/**
+ * "19 Dec 2026". A plain ISO calendar date is shown as-is; a timestamp (Date or ISO datetime string, stored in
+ * UTC) is first converted to the IST calendar day — slicing the UTC string showed the previous day for anything
+ * between 00:00 and 05:30 IST (archived/created dates were a day behind every morning).
+ */
+export function formatDate(d: ISODate | Date | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!d) return "—"
-  return `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
+  const at = d instanceof Date ? d : ISO_RE.test(d) ? null : new Date(d)
+  if (at && Number.isNaN(at.getTime())) return "—"
+  const iso = at ? today(timeZone, at) : (d as ISODate)
+  if (!isISODate(iso)) return "—"
+  return `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
+}
+
+/** Hour (0–23) of an instant in a zone; IST when the zone is empty/unknown. Some engines report midnight as 24. */
+export function hourInTimeZone(timeZone: string, now: Date): number {
+  try {
+    return (
+      Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: timeZone || DEFAULT_TIME_ZONE }).format(now)) %
+      24
+    )
+  } catch {
+    return Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: DEFAULT_TIME_ZONE }).format(now)) % 24
+  }
+}
+
+/** "19 Dec 2026, 1:45 pm IST" for a stored UTC timestamp; IST unless a zone is passed. */
+export function formatDateTime(v: Date | string | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string {
+  if (!v) return "—"
+  const d = v instanceof Date ? v : new Date(v)
+  if (Number.isNaN(d.getTime())) return "—"
+  const fmt = (tz: string) =>
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: tz,
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      timeZoneName: "short",
+    }).format(d)
+  try {
+    return fmt(timeZone || DEFAULT_TIME_ZONE)
+  } catch {
+    return fmt(DEFAULT_TIME_ZONE)
+  }
 }
 
 export function formatMonth(d: ISODate): string {

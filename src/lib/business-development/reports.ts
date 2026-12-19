@@ -1,69 +1,84 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 import { getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { ENQUIRY_STATUSES, outstandingAsOf } from "./rules"
-import {
-  isoToday,
-  bd,
-  bdRead,
-  requirePermission,
-  lastMonths,
-  localDate,
-  enquiryCols,
-  quotationCols,
-  workOrderCols,
-  invoiceCols,
-  paymentCols,
-  notArchived,
-  notArchivedSql,
-} from "./shared"
+import { isoToday, bd, bdRead, requirePermission, lastMonths, localDate, notArchived, notArchivedSql } from "./shared"
 import { bdMoneyExtras } from "./money-summary"
+import { bdLookupRows } from "./settings"
 
 async function _dashboardData() {
   const me = await requirePermission("bd:view")
   const db = getUserDb()
-  // Independent reads together: this was 8 sequential round trips before the BD home could render.
-  const rows = await Promise.all([
-    db.select(enquiryCols).from(s.bdEnquiries).where(notArchived(s.bdEnquiries.archivedAt)),
-    db.select(workOrderCols).from(s.bdWorkOrders).where(notArchived(s.bdWorkOrders.archivedAt)),
-    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
-    db.select(quotationCols).from(s.bdQuotations).where(notArchived(s.bdQuotations.archivedAt)),
-    db.select(invoiceCols).from(s.bdInvoices).where(notArchived(s.bdInvoices.archivedAt)),
+  const mineEnquiry = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
+  const mineWork = me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined
+  // Slim, SQL-scoped reads. This used to load EVERY row of 8 tables with every column (descriptions,
+  // notes, addresses included) and filter archived-parent/employee scope in JS — 8 sequential full
+  // transfers on the single pooled socket (Promise.all cannot parallelise pool max 1) before the BD
+  // home could render. Now: only the columns the aggregation reads, employee/archived-parent scope
+  // pushed into joins, and service/source lookups merged into one UNION statement (7 statements).
+  const [enquiries, work, followups, quotes, invoices, allocations, { services, sources }] = await Promise.all([
     db
-      .select({ allocation: s.bdPaymentAllocations, payment: paymentCols })
+      .select({
+        id: s.bdEnquiries.id,
+        status: s.bdEnquiries.status,
+        enquiryDate: s.bdEnquiries.enquiryDate,
+        leadSourceId: s.bdEnquiries.leadSourceId,
+        serviceTypeId: s.bdEnquiries.serviceTypeId,
+        assigneeId: s.bdEnquiries.assigneeId,
+      })
+      .from(s.bdEnquiries)
+      .where(and(notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
+    db
+      .select({ id: s.bdWorkOrders.id, status: s.bdWorkOrders.status, assigneeId: s.bdWorkOrders.assigneeId })
+      .from(s.bdWorkOrders)
+      .where(and(notArchived(s.bdWorkOrders.archivedAt), mineWork)),
+    db
+      .select({ enquiryId: s.bdFollowUpTasks.enquiryId, scheduledDate: s.bdFollowUpTasks.scheduledDate })
+      .from(s.bdFollowUpTasks)
+      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+      .where(and(eq(s.bdFollowUpTasks.status, "Pending"), notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
+    db
+      .select({ enquiryId: s.bdQuotations.enquiryId, status: s.bdQuotations.status, currency: s.bdQuotations.currency })
+      .from(s.bdQuotations)
+      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
+      .where(and(notArchived(s.bdQuotations.archivedAt), notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
+    db
+      .select({
+        id: s.bdInvoices.id,
+        workOrderId: s.bdInvoices.workOrderId,
+        currency: s.bdInvoices.currency,
+        amountMinor: s.bdInvoices.amountMinor,
+        invoiceDate: s.bdInvoices.invoiceDate,
+      })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(and(notArchived(s.bdInvoices.archivedAt), notArchived(s.bdWorkOrders.archivedAt), mineWork)),
+    db
+      .select({
+        allocation: {
+          invoiceId: s.bdPaymentAllocations.invoiceId,
+          amountMinor: s.bdPaymentAllocations.amountMinor,
+          allocatedAt: s.bdPaymentAllocations.allocatedAt,
+          reversesAllocationId: s.bdPaymentAllocations.reversesAllocationId,
+        },
+        payment: {
+          currency: s.bdPayments.currency,
+          paymentDate: s.bdPayments.paymentDate,
+          reversesPaymentId: s.bdPayments.reversesPaymentId,
+        },
+      })
       .from(s.bdPaymentAllocations)
       .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-      .where(notArchived(s.bdPayments.archivedAt)),
-    db.select().from(s.bdServiceTypes),
-    db.select().from(s.bdLeadSources),
+      .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(
+        and(notArchived(s.bdPayments.archivedAt), notArchived(s.bdInvoices.archivedAt), notArchived(s.bdWorkOrders.archivedAt), mineWork),
+      ),
+    bdLookupRows(false),
   ])
-  let [enquiries, work, followups, quotes, invoices, allocations] = rows
-  const services = rows[6]
-  const sources = rows[7]
-  // Children of archived parents leave the dashboard too (cascade normally archives them together).
-  {
-    const enquiryIds = new Set(enquiries.map((x) => x.id)),
-      workIds = new Set(work.map((x) => x.id))
-    followups = followups.filter((x) => enquiryIds.has(x.enquiryId))
-    quotes = quotes.filter((x) => enquiryIds.has(x.enquiryId))
-    invoices = invoices.filter((x) => workIds.has(x.workOrderId))
-    const invoiceIds = new Set(invoices.map((x) => x.id))
-    allocations = allocations.filter((x) => invoiceIds.has(x.allocation.invoiceId))
-  }
-  if (me.role === "employee") {
-    enquiries = enquiries.filter((x) => x.assigneeId === me.id)
-    work = work.filter((x) => x.assigneeId === me.id)
-    const enquiryIds = new Set(enquiries.map((x) => x.id)),
-      workIds = new Set(work.map((x) => x.id))
-    followups = followups.filter((x) => enquiryIds.has(x.enquiryId))
-    quotes = quotes.filter((x) => enquiryIds.has(x.enquiryId))
-    invoices = invoices.filter((x) => workIds.has(x.workOrderId))
-    const invoiceIds = new Set(invoices.map((x) => x.id))
-    allocations = allocations.filter((x) => invoiceIds.has(x.allocation.invoiceId))
-  }
   const todayDate = isoToday()
   const currencyList = [...new Set([...quotes.map((x) => x.currency), ...invoices.map((x) => x.currency)])].sort()
   const financial = currencyList.map((currency) => {
@@ -176,53 +191,119 @@ async function _dashboardData() {
 async function _bdReport(from: string, to: string) {
   const me = await requirePermission("bd:view"),
     db = getUserDb()
-  const [
-    allEnquiries,
-    followUps,
-    tasks,
-    quotes,
-    quoteHistory,
-    work,
-    workHistory,
-    invoices,
-    allocations,
-    payments,
-    sources,
-    services,
-    users,
-  ] = await Promise.all([
-    db.select(enquiryCols).from(s.bdEnquiries).where(notArchived(s.bdEnquiries.archivedAt)),
-    // Follow-ups are only ever read for the report period: filter by actual_date in SQL instead of loading every historical follow-up.
-    db
-      .select()
-      .from(s.bdFollowUps)
-      .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
-    // Only pending tasks are ever used (for overdue/upcoming counts): filter in SQL.
-    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.status, "Pending")),
-    db.select(quotationCols).from(s.bdQuotations).where(notArchived(s.bdQuotations.archivedAt)),
-    db.select().from(s.bdQuotationHistory),
-    db.select(workOrderCols).from(s.bdWorkOrders).where(notArchived(s.bdWorkOrders.archivedAt)),
-    db.select().from(s.bdWorkHistory),
-    // Invoices after the period end are never needed for outstanding/issued calculations.
-    db
-      .select(invoiceCols)
-      .from(s.bdInvoices)
-      .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
-    // Only payments on or before the period end can contribute to collected/outstanding figures.
-    db
-      .select({ allocation: s.bdPaymentAllocations, payment: paymentCols })
-      .from(s.bdPaymentAllocations)
-      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-      .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
-    // Payments after the period end never count as received in it.
-    db
-      .select(paymentCols)
-      .from(s.bdPayments)
-      .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
-    db.select().from(s.bdLeadSources),
-    db.select().from(s.bdServiceTypes),
-    db.select({ id: s.user.id, name: s.user.name }).from(s.user),
-  ])
+  // History events are bucketed by IST calendar date (localDate below): bound changed_at in SQL to the
+  // same window instead of loading every quotation/work history row ever written (weekly page).
+  const eventFrom = new Date(`${from}T00:00:00+05:30`)
+  const eventTo = new Date(new Date(`${to}T00:00:00+05:30`).getTime() + 86_400_000)
+  const mineEnquiry = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
+  const mineWork = me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined
+  // Slim columns + SQL scoping throughout: 13 full-table/full-column selects serialised on pool max 1
+  // became 12 slim ones (lookups merged), with history tables period-bounded. Promise.all does not
+  // parallelise the single production socket; statement count and bytes are what matter there.
+  const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, payments, lookups, users] =
+    await Promise.all([
+      db
+        .select({
+          id: s.bdEnquiries.id,
+          companyId: s.bdEnquiries.companyId,
+          enquiryDate: s.bdEnquiries.enquiryDate,
+          status: s.bdEnquiries.status,
+          leadSourceId: s.bdEnquiries.leadSourceId,
+          serviceTypeId: s.bdEnquiries.serviceTypeId,
+          assigneeId: s.bdEnquiries.assigneeId,
+        })
+        .from(s.bdEnquiries)
+        .where(and(notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
+      db
+        .select({ enquiryId: s.bdFollowUps.enquiryId, actualDate: s.bdFollowUps.actualDate, outcome: s.bdFollowUps.outcome })
+        .from(s.bdFollowUps)
+        .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
+      db
+        .select({
+          enquiryId: s.bdFollowUpTasks.enquiryId,
+          scheduledDate: s.bdFollowUpTasks.scheduledDate,
+          status: s.bdFollowUpTasks.status,
+        })
+        .from(s.bdFollowUpTasks)
+        .where(eq(s.bdFollowUpTasks.status, "Pending")),
+      db
+        .select({
+          id: s.bdQuotations.id,
+          enquiryId: s.bdQuotations.enquiryId,
+          quoteDate: s.bdQuotations.quoteDate,
+          status: s.bdQuotations.status,
+          currency: s.bdQuotations.currency,
+          amountMinor: s.bdQuotations.amountMinor,
+        })
+        .from(s.bdQuotations)
+        .where(notArchived(s.bdQuotations.archivedAt)),
+      // Only Accepted events in the period are ever read.
+      db
+        .select({
+          quotationId: s.bdQuotationHistory.quotationId,
+          toStatus: s.bdQuotationHistory.toStatus,
+          changedAt: s.bdQuotationHistory.changedAt,
+        })
+        .from(s.bdQuotationHistory)
+        .where(
+          and(
+            eq(s.bdQuotationHistory.toStatus, "Accepted"),
+            gte(s.bdQuotationHistory.changedAt, eventFrom),
+            lt(s.bdQuotationHistory.changedAt, eventTo),
+          ),
+        ),
+      db
+        .select({
+          id: s.bdWorkOrders.id,
+          companyId: s.bdWorkOrders.companyId,
+          assigneeId: s.bdWorkOrders.assigneeId,
+          status: s.bdWorkOrders.status,
+        })
+        .from(s.bdWorkOrders)
+        .where(and(notArchived(s.bdWorkOrders.archivedAt), mineWork)),
+      db
+        .select({ workOrderId: s.bdWorkHistory.workOrderId, toStatus: s.bdWorkHistory.toStatus, changedAt: s.bdWorkHistory.changedAt })
+        .from(s.bdWorkHistory)
+        .where(and(gte(s.bdWorkHistory.changedAt, eventFrom), lt(s.bdWorkHistory.changedAt, eventTo))),
+      db
+        .select({
+          id: s.bdInvoices.id,
+          workOrderId: s.bdInvoices.workOrderId,
+          currency: s.bdInvoices.currency,
+          amountMinor: s.bdInvoices.amountMinor,
+          invoiceDate: s.bdInvoices.invoiceDate,
+          dueDate: s.bdInvoices.dueDate,
+        })
+        .from(s.bdInvoices)
+        .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
+      db
+        .select({
+          allocation: {
+            invoiceId: s.bdPaymentAllocations.invoiceId,
+            amountMinor: s.bdPaymentAllocations.amountMinor,
+            allocatedAt: s.bdPaymentAllocations.allocatedAt,
+            createdAt: s.bdPaymentAllocations.createdAt,
+            reversesAllocationId: s.bdPaymentAllocations.reversesAllocationId,
+          },
+          payment: { currency: s.bdPayments.currency, paymentDate: s.bdPayments.paymentDate },
+        })
+        .from(s.bdPaymentAllocations)
+        .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
+        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
+      db
+        .select({
+          companyId: s.bdPayments.companyId,
+          currency: s.bdPayments.currency,
+          amountMinor: s.bdPayments.amountMinor,
+          paymentDate: s.bdPayments.paymentDate,
+          reversesPaymentId: s.bdPayments.reversesPaymentId,
+        })
+        .from(s.bdPayments)
+        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
+      bdLookupRows(false),
+      db.select({ id: s.user.id, name: s.user.name }).from(s.user),
+    ])
+  const { sources, services } = lookups
   let enquiries = allEnquiries
   let scopedWork = work
   if (me.role === "employee") {
@@ -398,14 +479,25 @@ async function _notificationFeed(days = 7) {
     )
     .orderBy(desc(s.bdQuotations.updatedAt))
     .limit(10)
-  const tasks = (range: SQL | undefined) =>
-    db
-      .select({ n: count() })
-      .from(s.bdFollowUpTasks)
-      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
-      .where(and(notArchived(s.bdEnquiries.archivedAt), eq(s.bdFollowUpTasks.status, "Pending"), range, mine))
-  const [due] = await tasks(eq(s.bdFollowUpTasks.scheduledDate, todayDate))
-  const [overdue] = await tasks(lt(s.bdFollowUpTasks.scheduledDate, todayDate))
+  // Due + overdue in one statement with FILTER counts (was two count queries on the single socket;
+  // this feed loads with the notification bell, so it taxes every page, not just BD ones).
+  const [taskCounts] = await db
+    .select({
+      due: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${todayDate})::int`,
+      overdue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} < ${todayDate})::int`,
+    })
+    .from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+    .where(
+      and(
+        notArchived(s.bdEnquiries.archivedAt),
+        eq(s.bdFollowUpTasks.status, "Pending"),
+        lte(s.bdFollowUpTasks.scheduledDate, todayDate),
+        mine,
+      ),
+    )
+  const due = { n: taskCounts?.due ?? 0 },
+    overdue = { n: taskCounts?.overdue ?? 0 }
   if (!can(me.role, "bd:finance"))
     return {
       today: todayDate,

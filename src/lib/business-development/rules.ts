@@ -18,6 +18,25 @@ export const ENQUIRY_STATUSES = [
 export const FOLLOW_UP_OUTCOMES = ["No Response", "Connected", "Callback Requested", "Interested", "Not Interested", "Other"] as const
 export const QUOTATION_STATUSES = ["Draft", "Sent", "Accepted", "Rejected", "Expired"] as const
 export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Completed", "Cancelled"] as const
+export const INVOICE_DISPLAY_STATUSES = ["Paid", "Partially paid", "Overdue", "Outstanding"] as const
+export type InvoiceDisplayStatus = (typeof INVOICE_DISPLAY_STATUSES)[number]
+
+/**
+ * The status every invoice surface shows, computed from payment allocations as of `today` —
+ * never the stored "Issued" status. A fully allocated invoice is "Paid" everywhere (register,
+ * detail, company balance, assistant, export); the SQL in invoices.ts mirrors this exactly.
+ */
+export function invoiceDisplayStatus(
+  amountMinor: number,
+  allocatedMinor: number,
+  dueDate: string | null | undefined,
+  today: string,
+): InvoiceDisplayStatus {
+  if (amountMinor - allocatedMinor <= 0) return "Paid"
+  if (allocatedMinor > 0) return "Partially paid"
+  if (dueDate && dueDate < today) return "Overdue"
+  return "Outstanding"
+}
 
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number]
 
