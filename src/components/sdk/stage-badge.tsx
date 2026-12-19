@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils"
 
 type Tone = "early" | "progress" | "late" | "hold" | "won" | "lost"
 
-/** Soft tints per pipeline position. Teal family + existing success/warning/destructive tokens; slate and indigo cover the early and late open stages. */
+/** Soft tints per pipeline position. Theme tokens only, so light/dark/brand presets stay consistent. */
 const TONE: Record<Tone, { pill: string; dot: string }> = {
-  early: { pill: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200", dot: "bg-slate-400" },
+  early: { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" },
   progress: { pill: "bg-accent text-primary", dot: "bg-primary" },
-  late: { pill: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200", dot: "bg-indigo-500" },
+  late: { pill: "bg-secondary text-secondary-foreground", dot: "bg-primary-strong" },
   hold: { pill: "bg-warning-soft text-warning", dot: "bg-warning" },
   won: { pill: "bg-success-soft text-success", dot: "bg-success" },
   lost: { pill: "bg-destructive-soft text-destructive", dot: "bg-destructive" },

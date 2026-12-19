@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 function tier(days: number) {
   if (days <= 2) return "bg-warning-soft text-warning"
   if (days <= 7) return "bg-destructive-soft text-destructive"
-  return "bg-destructive text-white dark:text-background"
+  return "bg-destructive text-destructive-foreground"
 }
 
 /** Left-edge accent for the first cell of an overdue row, same tiers as the pill (inset shadow, so it works on table cells). */

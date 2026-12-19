@@ -9,13 +9,14 @@ import { NextRequest, NextResponse } from "next/server"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { updatePlan, deactivatePlan, type UpdatePlanInput } from "@/lib/billing"
 import { safeErrorFacts } from "@/lib/api"
+import { readJsonBody } from "@/lib/json-body"
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   try {
     await requirePlatformAdmin()
     const { code } = await params
 
-    const body = (await request.json()) as UpdatePlanInput & { action?: "deactivate" }
+    const body = await readJsonBody<UpdatePlanInput & { action?: "deactivate" }>(request)
 
     if (body.action === "deactivate") {
       await deactivatePlan(code)

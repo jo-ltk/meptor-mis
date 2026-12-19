@@ -51,12 +51,10 @@ export async function getLeadDetail(id: string) {
       const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, leadId))
       if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
       await requireLeadTypeModule(lead.leadType)
-      const [stage] = await db
-        .select({ label: s.stageDefinitions.label })
-        .from(s.stageDefinitions)
-        .where(eq(s.stageDefinitions.id, lead.stageId))
-      const [hr] = await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId))
-      const [stages, sources] = await Promise.all([
+      // Independent reads in parallel: opening a record was 6 sequential round trips.
+      const [[stage], [hr], stages, sources, events, snaps] = await Promise.all([
+        db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
+        db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
         db
           .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label })
           .from(s.stageDefinitions)
@@ -67,24 +65,24 @@ export async function getLeadDetail(id: string) {
           .from(s.leadSources)
           .where(eq(s.leadSources.isActive, true))
           .orderBy(asc(s.leadSources.sortOrder)),
+        db
+          .select({
+            date: s.leadStageEvents.eventDate,
+            from: s.leadStageEvents.observedFrom,
+            source: s.leadStageEvents.eventSource,
+            stage: s.stageDefinitions.label,
+          })
+          .from(s.leadStageEvents)
+          .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
+          .where(eq(s.leadStageEvents.leadId, leadId))
+          .orderBy(asc(s.leadStageEvents.eventDate), asc(s.leadStageEvents.id)),
+        db
+          .select({ asOf: s.leadSnapshots.asOf, stage: s.stageDefinitions.label })
+          .from(s.leadSnapshots)
+          .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadSnapshots.stageId))
+          .where(eq(s.leadSnapshots.leadId, leadId))
+          .orderBy(asc(s.leadSnapshots.asOf)),
       ])
-      const events = await db
-        .select({
-          date: s.leadStageEvents.eventDate,
-          from: s.leadStageEvents.observedFrom,
-          source: s.leadStageEvents.eventSource,
-          stage: s.stageDefinitions.label,
-        })
-        .from(s.leadStageEvents)
-        .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
-        .where(eq(s.leadStageEvents.leadId, leadId))
-        .orderBy(asc(s.leadStageEvents.eventDate), asc(s.leadStageEvents.id))
-      const snaps = await db
-        .select({ asOf: s.leadSnapshots.asOf, stage: s.stageDefinitions.label })
-        .from(s.leadSnapshots)
-        .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadSnapshots.stageId))
-        .where(eq(s.leadSnapshots.leadId, leadId))
-        .orderBy(asc(s.leadSnapshots.asOf))
       return {
         lead: {
           id: lead.id,
@@ -218,19 +216,21 @@ export async function updateRecruitmentLead(form: FormData) {
           "Someone else changed this record after you opened it. Close it, open it again to see their changes, then make your edit again.",
         )
       if (lead.archivedAt) throw new BusinessRuleError("This record is archived. An administrator must restore it before it can be edited.")
-      const [stage] = await db
-        .select()
-        .from(s.stageDefinitions)
-        .where(
-          and(eq(s.stageDefinitions.id, p.stageId), eq(s.stageDefinitions.leadType, p.leadType), eq(s.stageDefinitions.isActive, true)),
-        )
-      const [source] = await db
-        .select()
-        .from(s.leadSources)
-        .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true)))
+      // Independent validation reads in parallel (was 3 sequential round trips on every save).
+      const [[stage], [source], [hrBefore]] = await Promise.all([
+        db
+          .select()
+          .from(s.stageDefinitions)
+          .where(
+            and(eq(s.stageDefinitions.id, p.stageId), eq(s.stageDefinitions.leadType, p.leadType), eq(s.stageDefinitions.isActive, true)),
+          ),
+        db
+          .select()
+          .from(s.leadSources)
+          .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true))),
+        p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
+      ])
       if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
-      const [hrBefore] =
-        p.leadType === "hr_service" ? await db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : []
       // The form pre-fills the dates already on the record. Only dates the user actually changed are validated and recorded, so
       // an older or imported record with an unusual date can still be edited for something else.
       const recorded = recordedDates(p.leadType, lead.milestoneDates, hrBefore)
@@ -380,9 +380,15 @@ export async function updateRecruitmentLead(form: FormData) {
           tx,
         )
       })
-      revalidatePath("/dashboard/candidates")
-      revalidatePath("/dashboard/employers")
-      revalidatePath("/dashboard/hr-services")
+      // Narrow invalidation: only this record type's list (the page staff are on) plus derived reports.
+      // Revalidating every list made each save re-render more than it changed.
+      revalidatePath(
+        p.leadType === "candidate"
+          ? "/dashboard/candidates"
+          : p.leadType === "employer"
+            ? "/dashboard/employers"
+            : "/dashboard/hr-services",
+      )
       revalidatePath("/dashboard/weekly")
       revalidatePath("/dashboard/monthly")
       revalidatePath("/dashboard/income")
@@ -541,5 +547,6 @@ function revalidateLeadPages() {
     "/dashboard/admin/archived",
   ])
     revalidatePath(p)
-  revalidatePath("/dashboard", "layout")
+  // No layout-wide invalidation: archiving a record does not change nav/branding, and
+  // revalidatePath(..., "layout") forced the whole dashboard shell to re-render on next navigation.
 }

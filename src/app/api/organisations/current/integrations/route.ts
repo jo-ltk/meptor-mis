@@ -4,6 +4,7 @@ import { isIntegrationProvider, listOrganisationIntegrations, upsertOrganisation
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
+import { readJsonBody } from "@/lib/json-body"
 
 function handleError(err: unknown) {
   if (err instanceof SessionEndedError) {
@@ -39,12 +40,12 @@ export async function PUT(req: NextRequest) {
   if (!integrationsOffered()) return notOffered()
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
-    const body = (await req.json()) as {
+    const body = await readJsonBody<{
       provider?: unknown
       secret?: unknown
       config?: unknown
       status?: unknown
-    }
+    }>(req)
 
     if (!isIntegrationProvider(body.provider)) {
       return NextResponse.json({ error: "Unsupported integration provider." }, { status: 400 })

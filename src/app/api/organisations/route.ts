@@ -13,6 +13,7 @@ import { demoWorkspaceOf, ensureDemoLicence, isDemoAccount } from "@/lib/demo/se
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { startOnboarding } from "@/lib/onboarding/service"
 import { getCurrentUser } from "@/lib/session"
+import { readJsonBody } from "@/lib/json-body"
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   let body: { name?: unknown; slug?: unknown }
   try {
-    body = (await req.json()) as { name?: unknown; slug?: unknown }
+    body = await readJsonBody<{ name?: unknown; slug?: unknown }>(req)
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
   }

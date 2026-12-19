@@ -33,11 +33,11 @@ export type LicenceView = {
 type EventView = { id: string; action: string; from: string | null; to: string | null; actor: string; at: string }
 
 const STATUS_TONE: Record<LicenceStatus, string> = {
-  active: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  pending: "bg-amber-50 text-amber-800 border-amber-200",
-  suspended: "bg-amber-50 text-amber-800 border-amber-200",
-  expired: "bg-red-50 text-red-800 border-red-200",
-  revoked: "bg-red-50 text-red-800 border-red-200",
+  active: "bg-success-soft text-success border-success/40",
+  pending: "bg-warning-soft text-warning border-warning/40",
+  suspended: "bg-warning-soft text-warning border-warning/40",
+  expired: "bg-destructive-soft text-destructive border-destructive/40",
+  revoked: "bg-destructive-soft text-destructive border-destructive/40",
   deactivated: "bg-muted text-muted-foreground border-border",
 }
 const STATUS_HELP: Record<LicenceStatus, string> = {

@@ -11,6 +11,7 @@ import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { rateLimitedResponse } from "@/lib/rate-limit"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
+import { readJsonBody } from "@/lib/json-body"
 
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;")
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
     if (limited) return limited
     let body: { email?: unknown; role?: unknown; expectedOrganisationId?: unknown }
     try {
-      body = (await req.json()) as typeof body
+      body = await readJsonBody<typeof body>(req)
     } catch {
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
     }

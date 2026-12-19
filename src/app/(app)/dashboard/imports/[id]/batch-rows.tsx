@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { ROW_RESULT_TONE, ROW_STATUS_TONE, StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
@@ -146,7 +145,6 @@ export function BatchRows({ batchId }: { batchId: string }) {
 }
 
 export function CancelBatchButton({ batchId }: { batchId: string }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   return (
     <Button
@@ -158,7 +156,7 @@ export function CancelBatchButton({ batchId }: { batchId: string }) {
         setBusy(false)
         if (r.ok) {
           toast("Import cancelled.", { description: "Nothing was saved." })
-          router.refresh()
+          // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
         } else toast.error(r.error)
       }}
     >

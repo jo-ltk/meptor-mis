@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { AlertTriangleIcon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -73,7 +72,6 @@ export function ImportWizard({
   /** Opened from Meta Ads / Google Ads: only that platform's leads can be imported. */
   platformScope?: "meta" | "google" | null
 }) {
-  const router = useRouter()
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -267,7 +265,7 @@ export function ImportWizard({
     setResult(res.data)
     setStep(3)
     toast.success("Import saved.", { description: "Dashboards now include this data." })
-    router.refresh()
+    // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
   }
 
   async function onCancel() {

@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { KeyRoundIcon, MoreHorizontalIcon, SendIcon, UserPlusIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -302,7 +301,6 @@ function Confirm({
 }
 
 export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer }) {
-  const router = useRouter()
   const [dialog, setDialog] = useState<Dialog_>(null)
   const [busy, setBusy] = useState(false)
   const [newRole, setNewRole] = useState<OrgRole>("viewer")
@@ -330,7 +328,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
     toast.success(success)
-    router.refresh()
+    // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
     if (keepOpen && r.data) keepOpen(r.data)
     else close()
   }

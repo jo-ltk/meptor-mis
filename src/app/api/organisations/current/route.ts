@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
+import { readJsonBody } from "@/lib/json-body"
 
 function handleError(err: unknown) {
   if (err instanceof SessionEndedError) {
@@ -62,14 +63,14 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const { user, membership } = await requireOrganisationPermission("org:settings:manage")
-    const body = (await req.json()) as {
+    const body = await readJsonBody<{
       name?: unknown
       currency?: unknown
       fiscalYearStart?: unknown
       dataMode?: unknown
       aiEnabled?: unknown
       expectedOrganisationId?: unknown
-    }
+    }>(req)
 
     if (
       typeof body.expectedOrganisationId === "string" &&

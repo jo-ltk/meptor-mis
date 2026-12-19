@@ -5,6 +5,7 @@ import { withOrganisationContext } from "@/lib/organisation-context"
 import { isOrgRole, requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 import { changeMemberRole, removeMember } from "@/lib/team/service"
+import { readJsonBody } from "@/lib/json-body"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -22,7 +23,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ membe
     if (!UUID.test(memberId)) return NextResponse.json({ error: "Member not found." }, { status: 404 })
     let body: { role?: unknown }
     try {
-      body = (await req.json()) as { role?: unknown }
+      body = await readJsonBody<{ role?: unknown }>(req)
     } catch {
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
     }

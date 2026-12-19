@@ -2,7 +2,6 @@
 
 import { controlClass } from "@/components/ui/control"
 import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { PlusIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -161,7 +160,6 @@ function TermsFields({ t, set }: { t: Terms; set: (t: Terms) => void }) {
 }
 
 function CreateDialog({ unlicensed, onClose }: { unlicensed: { id: string; name: string }[]; onClose: () => void }) {
-  const router = useRouter()
   const [orgId, setOrgId] = useState(unlicensed[0]?.id ?? "")
   const [t, setT] = useState<Terms>({
     customerName: unlicensed[0]?.name ?? "",
@@ -211,7 +209,7 @@ function CreateDialog({ unlicensed, onClose }: { unlicensed: { id: string; name:
                 if (!r.ok) return void toast.error(r.error)
                 toast.success(`Licence ${r.data.ref} issued.`)
                 onClose()
-                router.refresh()
+                // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
               })
             }
           >
@@ -224,7 +222,6 @@ function CreateDialog({ unlicensed, onClose }: { unlicensed: { id: string; name:
 }
 
 function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () => void }) {
-  const router = useRouter()
   const [t, setT] = useState<Terms>({
     customerName: row.customerName,
     edition: row.edition as Edition,
@@ -241,7 +238,7 @@ function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () 
       if (!r.ok) return void toast.error(r.error ?? "Failed.")
       toast.success(done)
       onClose()
-      router.refresh()
+      // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
     })
   const move = (to: LicenceStatus, label: string, extra: { reason?: string; renewUntil?: string | null } = {}) =>
     run(() => setLicenceStatusAction({ organisationId: row.organisationId, to, ...extra }) as never, label)

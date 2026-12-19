@@ -89,7 +89,7 @@ function ConfirmBody({ o }: { o: Payload }) {
           className={cn(
             BUTTON,
             o.destructive
-              ? "bg-destructive text-white hover:bg-destructive/90"
+              ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
               : "bg-primary text-primary-foreground hover:bg-primary-strong",
             FOCUS,
           )}

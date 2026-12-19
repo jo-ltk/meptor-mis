@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { listActivePlans, createPlan, type CreatePlanInput } from "@/lib/billing"
 import { safeErrorFacts } from "@/lib/api"
+import { readJsonBody } from "@/lib/json-body"
 
 export async function GET() {
   try {
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
   try {
     await requirePlatformAdmin()
 
-    const body = (await request.json()) as CreatePlanInput
+    const body = await readJsonBody<CreatePlanInput>(request)
 
     // Validate input
     if (!body.code || !body.name || !body.interval || !body.currency || body.priceMinor === undefined) {

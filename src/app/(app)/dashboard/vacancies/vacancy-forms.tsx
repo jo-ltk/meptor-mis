@@ -2,7 +2,6 @@
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
 import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
@@ -30,7 +29,6 @@ export function VacancyForm({
   initial: VacancyFormValues
   submitLabel: string
 }) {
-  const router = useRouter()
   const [v, setV] = useState(initial)
   const [pending, run] = useTransition()
   const set = (patch: Partial<VacancyFormValues>) => setV((x) => ({ ...x, ...patch }))
@@ -44,7 +42,7 @@ export function VacancyForm({
           if (!r.ok) return void toast.error(r.error)
           toast.success(v.id ? "Vacancy updated." : "Vacancy added.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
-          router.refresh()
+          // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
         })
       }}
     >

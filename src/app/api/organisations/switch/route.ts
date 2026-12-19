@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache"
 import { audit } from "@/lib/audit"
 import { OrganisationAccessError, switchActiveOrganisation } from "@/lib/organisation-context"
 import { getCurrentUser } from "@/lib/session"
+import { readJsonBody } from "@/lib/json-body"
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser()
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
 
   let body: { organisationId?: unknown }
   try {
-    body = (await req.json()) as { organisationId?: unknown }
+    body = await readJsonBody<{ organisationId?: unknown }>(req)
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 })
   }

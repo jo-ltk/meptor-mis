@@ -11,14 +11,10 @@ import { getCurrentUser } from "@/lib/session"
 import { canOrg } from "@/lib/organisation-permissions"
 import { enforceRateLimit, RateLimitedError } from "@/lib/rate-limit"
 import { resolveActiveOrganisation, withOrganisationContext } from "@/lib/organisation-context"
-import {
-  getActiveSubscription,
-  createSubscription,
-  cancelSubscription,
-  getSubscriptionStatus,
-} from "@/lib/billing"
+import { getActiveSubscription, createSubscription, cancelSubscription, getSubscriptionStatus } from "@/lib/billing"
 import { safeErrorFacts } from "@/lib/api"
 import { z } from "zod"
+import { readJsonBody } from "@/lib/json-body"
 
 const postBodySchema = z.object({
   action: z.literal("cancel").optional(),
@@ -65,7 +61,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No active organisation" }, { status: 400 })
     }
 
-    const parsed = postBodySchema.safeParse(await request.json().catch(() => null))
+    const parsed = postBodySchema.safeParse(await readJsonBody(request).catch(() => null))
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 })
     }
