@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 import { ThemeProvider } from "next-themes"
 import { ConfirmDialogHost } from "@/components/confirm-dialog"
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <TooltipProvider>{children}</TooltipProvider>
-          <Toaster richColors position="top-right" />
+          <Suspense fallback={null}><Toaster richColors position="top-right" /></Suspense>
           <ConfirmDialogHost />
           <LiveValidation />
         </ThemeProvider>

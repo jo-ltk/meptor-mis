@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { GET as getLive } from "@/app/api/health/live/route"
-import { GET as getReady, __resetReadyCacheForTests } from "@/app/api/health/ready/route"
+
 import { GET as getHealth } from "@/app/api/health/route"
 
 const mockExecute = vi.fn()
@@ -12,9 +12,11 @@ vi.mock("@/db", () => ({
 }))
 
 describe("Health endpoints", () => {
-  beforeEach(() => {
+  let getReady: () => Promise<Response>
+  beforeEach(async () => {
     mockExecute.mockReset()
-    __resetReadyCacheForTests()
+    vi.resetModules()
+    ;({ GET: getReady } = await import("@/app/api/health/ready/route"))
   })
 
   it("GET /api/health/live returns 200 ok", async () => {

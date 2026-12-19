@@ -41,7 +41,7 @@
           "collected": 6426.93,
           "target": 123813,
           "achievement": 5.2,
-          "outstanding": 56454.89
+          "outstanding": 54443.31
         },
         {
           "currency": "USD",
@@ -78,7 +78,10 @@
           "enquiries": 28
         }
       ],
-      "currencies": ["INR", "USD"],
+      "currencies": [
+        "INR",
+        "USD"
+      ],
       "baseCurrency": "INR"
     },
     "platformTotal": {
@@ -108,7 +111,7 @@
     ],
     "counts": {
       "leads": 358,
-      "events": 1783
+      "events": 1520
     }
   }
 }

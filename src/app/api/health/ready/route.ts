@@ -7,10 +7,6 @@ const DB_TIMEOUT_MS = 3000
 // Cache the probe briefly so unauthenticated polling cannot hammer the DB.
 type ReadyBody = { status: string; database: string; schema?: string; features?: FeatureSchema; timestamp: string }
 let cached: { at: number; status: number; body: ReadyBody } | null = null
-/** Test hook: module-scope cache must not leak between tests. */
-export function __resetReadyCacheForTests() {
-  cached = null
-}
 
 function withTimeout<T>(p: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>

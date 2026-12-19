@@ -7,10 +7,10 @@ import { PermissionError, SessionEndedError } from "@/lib/session"
 import { clampPageSize, decodeCursor, splitCursorPage } from "@/lib/pagination"
 
 /** Members by name (id breaks ties), at most 100 per page (default 50). `cursor` = the previous page's nextCursor. */
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     const { user: currentUser, membership } = await requireOrganisationPermission("org:members:view")
-    const q = request?.nextUrl.searchParams ?? new URLSearchParams()
+    const q = request.nextUrl.searchParams ?? new URLSearchParams()
     const pageSize = clampPageSize(q.get("limit"), 50, 100)
     const rawCursor = q.get("cursor")
     const cursor = rawCursor ? decodeCursor(rawCursor) : null
