@@ -15,7 +15,7 @@ export function HeroMenuButton({ className }: { className?: string }) {
     <Button
       variant="outline"
       size="icon-sm"
-      className={cn("shrink-0 lg:hidden", className)}
+      className={cn("size-11 shrink-0 sm:size-8 lg:hidden", className)}
       onClick={toggleSidebar}
       aria-label="Open navigation"
     >
@@ -38,7 +38,7 @@ export function HeroFiltersSheet({ children, count, className }: { children: Rea
           </Badge>
         )}
       </SheetTrigger>
-      <SheetContent side="bottom" className="rounded-t-2xl">
+      <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
         <SheetHeader>
           <SheetTitle>Filters</SheetTitle>
           <SheetDescription>Choose the reporting period and filters for this page.</SheetDescription>

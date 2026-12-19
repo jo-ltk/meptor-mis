@@ -281,7 +281,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
             aria-label="Meptor AI Assistant"
             data-testid="assistant-panel"
             onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
-            className="fixed right-6 bottom-24 z-50 flex h-[min(620px,calc(100dvh-8rem))] w-[400px] max-w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 shadow-pop print:hidden"
+            className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex h-[min(620px,calc(100dvh-6rem))] w-auto flex-col gap-0 overflow-hidden p-0 shadow-pop print:hidden sm:inset-x-auto sm:right-6 sm:bottom-24 sm:h-[min(620px,calc(100dvh-8rem))] sm:w-[400px] sm:max-w-[calc(100vw-3rem)]"
           >
             {panel}
           </Card>

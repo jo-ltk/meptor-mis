@@ -28,7 +28,7 @@ import * as s from "@/db/schema"
 import { ChatMarkdown } from "@/components/assistant/chat-markdown"
 import { isApprovedHref, links } from "@/lib/assistant/links"
 import { heuristicPlan, parsePlan } from "@/lib/assistant/planner"
-import { isFreeModelId, resolveModels } from "@/lib/assistant/openrouter"
+import { aiErrorMessage, isFreeModelId, OpenRouterError, resolveModels } from "@/lib/assistant/openrouter"
 import { answerMessages } from "@/lib/assistant/prompts"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
 import { rateLimit } from "@/lib/assistant/rate-limit"
@@ -343,6 +343,21 @@ describe("model list (free-only)", () => {
     expect(r.rejected).toEqual(["openai/gpt-4o", "openrouter/auto", "not a model", "google/gemma-4-26b-a4b-it:free"])
     expect(r.models.every(isFreeModelId)).toBe(true)
   })
+  it("falls back to the CV model configuration when no chat model is set", () => {
+    expect(resolveModels({ OPENROUTER_CV_MODEL: PRIMARY, OPENROUTER_CV_FALLBACK_MODELS: FALLBACK_1 }).models).toEqual([
+      PRIMARY,
+      FALLBACK_1,
+    ])
+    expect(
+      resolveModels({ OPENROUTER_MODEL: FALLBACK_1, OPENROUTER_CV_MODEL: PRIMARY }).models,
+    ).toEqual([FALLBACK_1])
+  })
+  it("staff-facing AI errors never name environment variables", () => {
+    for (const kind of ["config", "auth"] as const) {
+      const message = aiErrorMessage(new OpenRouterError(kind))
+      expect(message).not.toMatch(/OPENROUTER|API_KEY|_MODEL/)
+    }
+  })
   it("a paid primary is never used unless explicitly allowed", () => {
     expect(resolveModels({ OPENROUTER_MODEL: "openai/gpt-4o" }).models).toEqual([])
     expect(resolveModels({ OPENROUTER_MODEL: "openai/gpt-4o", OPENROUTER_ALLOW_PAID_MODELS: "true" }).models).toEqual(["openai/gpt-4o"])
@@ -525,7 +540,7 @@ describe("POST /api/assistant", () => {
     )
     const { events, text } = await ask("Find ABC Technologies")
     expect(events.find((e) => e.t === "meta")).toBeTruthy()
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/rejected the configured API key/) })
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/could not sign in/) })
     expect(text).not.toContain(KEY)
   })
 
@@ -594,7 +609,7 @@ describe("POST /api/assistant", () => {
     expect(meta && meta.t === "meta" && meta.records.map((r) => r.link.href).sort()).toEqual(
       [`/dashboard/candidates?lead=${ids.john}`, `/dashboard/candidates?lead=${ids.johns}`].sort(),
     )
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not configured/) })
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not switched on/) })
   })
 
   it("a busy model on the first try is retried once and then answers", async () => {

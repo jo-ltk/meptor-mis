@@ -4,7 +4,7 @@ import { getActiveBranding } from "@/lib/branding/current"
 import { assetUrl, type Branding } from "@/lib/branding/model"
 
 const LINK =
-  "flex min-w-0 items-center gap-2 truncate rounded-md px-2 text-[17px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden"
+  "flex min-w-0 items-center gap-1.5 truncate rounded-md px-1 text-[15px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden sm:gap-2 sm:px-2 sm:text-[17px]"
 
 /** The built-in Meptor wordmark: used while loading and whenever an organisation has not customised its identity. */
 export function DefaultSidebarBrand() {
@@ -28,7 +28,7 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
       {showLogo &&
         (b.assets.logoKey ? (
           // eslint-disable-next-line @next/next/no-img-element -- private, versioned, same-origin image; next/image's optimiser cannot fetch it
-          <img src={assetUrl("logo", b.assets.version)} alt="" aria-hidden className="h-7 max-w-[9rem] w-auto shrink-0 object-contain" />
+          <img src={assetUrl("logo", b.assets.version)} alt="" aria-hidden className="h-6 max-w-[5.5rem] w-auto shrink-0 object-contain sm:h-7 sm:max-w-[9rem]" />
         ) : customName ? (
           <span
             aria-hidden
