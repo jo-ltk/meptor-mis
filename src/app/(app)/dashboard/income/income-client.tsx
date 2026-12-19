@@ -32,7 +32,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
-import { deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
+import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
 import {
   DateField,
   SelectField,
@@ -208,12 +208,15 @@ const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
 export function IncomeTable({
   data,
   canManage = false,
+  canDelete = false,
   currencies = ["INR"],
   consultants = [],
   allowedTypes,
 }: {
   data: IncomeRow[]
   canManage?: boolean
+  /** Administrators only (records:archive): deleting is permanent, there is no archived state for income. */
+  canDelete?: boolean
   currencies?: string[]
   consultants?: { id: string; name: string }[]
   allowedTypes?: readonly IncomeType[]
@@ -222,6 +225,7 @@ export function IncomeTable({
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
   const [record, setRecord] = useState<IncomeRow | null>(null)
   const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
   // A saved record shows its new values at once, from the values just submitted. The page refresh that
   // follows can be slow (or serve the pre-edit payload), which left the old amount/status on screen after
   // a successful edit until a manual reload. The client's copy wins until the refreshed data matches it,
@@ -266,21 +270,63 @@ export function IncomeTable({
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
   const columns: ColumnDef<IncomeRow, unknown>[] = [
     ...incomeColumns,
-    ...(canManage
+    ...(canManage || canDelete
       ? [
           {
             id: "actions",
             header: "",
             enableHiding: false,
             cell: ({ row }: { row: { original: IncomeRow } }) => (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`Edit income ${row.original.externalId}`}
-                onClick={() => setRecord(row.original)}
-              >
-                <PencilIcon />
-              </Button>
+              <div className="flex justify-end gap-1">
+                {canManage && (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Edit income ${row.original.externalId}`}
+                    onClick={() => setRecord(row.original)}
+                  >
+                    <PencilIcon />
+                  </Button>
+                )}
+                {canDelete && (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    aria-label={`Delete income ${row.original.externalId}`}
+                    aria-busy={deleting === row.original.id}
+                    disabled={deleting === row.original.id}
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: `Delete income record ${row.original.externalId}?`,
+                        description: `${formatMoney(row.original.amount, row.original.currency)} · ${INCOME_TYPE_LABEL[row.original.type as IncomeType] ?? row.original.type}. The record and its recorded payments are permanently deleted and stop counting in every total and report. This cannot be undone; the deletion is kept in the audit log.`,
+                        confirmLabel: "Delete record",
+                        destructive: true,
+                      })
+                      if (!ok) return
+                      setDeleting(row.original.id)
+                      try {
+                        const r = await deleteIncomeRecord(row.original.id)
+                        if (r.ok) {
+                          toast.success("Income record deleted.", {
+                            id: "income-record",
+                            description: "It no longer counts in totals or reports.",
+                          })
+                          // Leave the list at once; the refresh then confirms the KPI headers and totals.
+                          setHiddenIds((prev) => new Set(prev).add(row.original.id))
+                          router.refresh()
+                        } else toast.error(r.error, { id: "income-record" })
+                      } catch {
+                        toast.error("The income record was not deleted. Check your connection and try again.", { id: "income-record" })
+                      } finally {
+                        setDeleting(null)
+                      }
+                    }}
+                  >
+                    {deleting === row.original.id ? <Spinner /> : <Trash2Icon />}
+                  </Button>
+                )}
+              </div>
             ),
           } as ColumnDef<IncomeRow, unknown>,
         ]

@@ -170,25 +170,42 @@ export function auditEntityLabel(entity: string | null | undefined): string | nu
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
+/**
+ * Audit timestamp label in the organisation timezone (default Asia/Kolkata / IST), with the zone
+ * named. Stored timestamps are UTC instants; formatting without an explicit timeZone used the
+ * server's zone (UTC in production), so audit times read 5:30 behind IST.
+ */
+export function auditTimestampLabel(at: Date, timeZone = "Asia/Kolkata"): string {
+  return at.toLocaleString("en-IN", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  })
+}
+
 /** One value as short readable text (dates, booleans, lists, ids; nested objects flattened as "key: value"). */
-export function formatAuditValue(v: unknown, depth = 0): string {
+export function formatAuditValue(v: unknown, depth = 0, timeZone = "Asia/Kolkata"): string {
   if (v === null || v === undefined || v === "") return "(empty)"
   if (typeof v === "boolean") return v ? "Yes" : "No"
   if (typeof v === "number") return v.toLocaleString("en-IN")
   if (typeof v === "string") {
     if (ISO.test(v)) {
       const d = new Date(v)
-      if (!Number.isNaN(d.getTime())) return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })
+      if (!Number.isNaN(d.getTime())) return auditTimestampLabel(d, timeZone)
     }
     if (UUID.test(v)) return `#${v.slice(0, 8)}`
     return v.length > 160 ? `${v.slice(0, 157)}…` : v
   }
-  if (Array.isArray(v)) return v.length ? v.map((x) => formatAuditValue(x, depth + 1)).join(", ") : "(none)"
+  if (Array.isArray(v)) return v.length ? v.map((x) => formatAuditValue(x, depth + 1, timeZone)).join(", ") : "(none)"
   if (typeof v === "object") {
     if (depth > 1) return "…"
     const entries = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined)
     if (!entries.length) return "(none)"
-    return entries.map(([k, x]) => `${humanizeKey(k)}: ${formatAuditValue(x, depth + 1)}`).join("; ")
+    return entries.map(([k, x]) => `${humanizeKey(k)}: ${formatAuditValue(x, depth + 1, timeZone)}`).join("; ")
   }
   return String(v)
 }
@@ -207,8 +224,8 @@ const HIDDEN = new Set(["version", "organisationId", "updatedAt", "createdAt", "
  * `{ before, after }`, `{ changes: { field: { from, to } } }`, `{ previousX, newX }` pairs, and plain key/value details.
  * Only fields that actually changed are listed for before/after.
  */
-export function auditDetailLines(details: unknown, names: Record<string, string> = {}): AuditDetailLine[] {
-  if (!isRecord(details)) return details == null ? [] : [{ kind: "value", label: "Details", value: formatAuditValue(details) }]
+export function auditDetailLines(details: unknown, names: Record<string, string> = {}, timeZone = "Asia/Kolkata"): AuditDetailLine[] {
+  if (!isRecord(details)) return details == null ? [] : [{ kind: "value", label: "Details", value: formatAuditValue(details, 0, timeZone) }]
   const out: AuditDetailLine[] = []
   const rest: Record<string, unknown> = { ...details }
 
@@ -222,16 +239,16 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
       const a = isRecord(after) ? after : {}
       for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
         if (HIDDEN.has(k) || a[k] === undefined || same(b[k], a[k])) continue
-        out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(b[k]), to: formatAuditValue(a[k]) })
+        out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(b[k], 0, timeZone), to: formatAuditValue(a[k], 0, timeZone) })
       }
-    } else if (!same(before, after)) out.push({ kind: "change", label: "Value", from: formatAuditValue(before), to: formatAuditValue(after) })
+    } else if (!same(before, after)) out.push({ kind: "change", label: "Value", from: formatAuditValue(before, 0, timeZone), to: formatAuditValue(after, 0, timeZone) })
   }
 
   if (isRecord(rest.changes)) {
     for (const [k, c] of Object.entries(rest.changes)) {
       if (HIDDEN.has(k)) continue
-      if (isRecord(c) && ("from" in c || "to" in c)) out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(c.from), to: formatAuditValue(c.to) })
-      else out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(c) })
+      if (isRecord(c) && ("from" in c || "to" in c)) out.push({ kind: "change", label: humanizeKey(k), from: formatAuditValue(c.from, 0, timeZone), to: formatAuditValue(c.to, 0, timeZone) })
+      else out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(c, 0, timeZone) })
     }
     delete rest.changes
   }
@@ -241,7 +258,7 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
     if (!m) continue
     const newKey = `new${m[1]}`
     if (newKey in rest) {
-      out.push({ kind: "change", label: humanizeKey(m[1]), from: formatAuditValue(roleWord(rest[key])), to: formatAuditValue(roleWord(rest[newKey])) })
+      out.push({ kind: "change", label: humanizeKey(m[1]), from: formatAuditValue(roleWord(rest[key]), 0, timeZone), to: formatAuditValue(roleWord(rest[newKey]), 0, timeZone) })
       delete rest[key]
       delete rest[newKey]
     }
@@ -258,7 +275,7 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
       out.push({ kind: "value", label: humanizeKey(k.replace(/Id$/, "")), value: names[v], fullId: v })
       continue
     }
-    out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(k === "role" ? roleWord(v) : v) })
+    out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(k === "role" ? roleWord(v) : v, 0, timeZone) })
   }
   return out
 }

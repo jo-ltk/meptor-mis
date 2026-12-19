@@ -22,8 +22,11 @@ export default function BusinessDevelopmentPage() {
 
 async function Content() {
   const user = await requirePage("bd:view")
-  const data = await dashboardData()
-  const canAdd = can(user.role, "bd:manage") && (await isPartEnabledFor(user, "bd-companies"))
+  const [data, partEnabled] = await Promise.all([
+    dashboardData(),
+    can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-companies") : Promise.resolve(false),
+  ])
+  const canAdd = can(user.role, "bd:manage") && partEnabled
   // [label, value, link, what it means, tone when the number needs attention]
   const metrics: [string, number, string, string, "warn" | "alert" | null][] = [
     ["New enquiries", data.counts.new, "/dashboard/enquiries", "Not contacted yet", null],

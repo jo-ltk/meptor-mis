@@ -17,6 +17,11 @@ import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { ROLES } from "@/lib/permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
 
+/** Team counts live on the users + organisation pages; every change also writes an audit row. */
+function revalidateTeamPages() {
+  for (const path of ["/dashboard/admin/users", "/dashboard/admin/organisation", "/dashboard/admin/audit"]) revalidatePath(path)
+}
+
 const createSchema = z.object({
   name: z.string().trim().min(2, "Enter a name.").max(100),
   email: z.email("Enter a valid email."),
@@ -41,7 +46,7 @@ export async function createUser(input: z.infer<typeof createSchema>): Promise<A
       role: v.role,
       password: v.password,
     })
-    revalidatePath("/dashboard/admin/users")
+    revalidateTeamPages()
     return { ok: true, data: { userId } }
   } catch (e) {
     return { ok: false, error: friendlyError(e) }
@@ -87,7 +92,7 @@ export async function setMemberActive(input: { memberId: string; active: boolean
       entityId: v.memberId,
       details: { targetUserId: outcome.userId, role: outcome.role },
     })
-    revalidatePath("/dashboard/admin/users")
+    revalidateTeamPages()
     return { ok: true, data: true }
   } catch (e) {
     return { ok: false, error: friendlyError(e) }
@@ -101,6 +106,7 @@ export async function resetPassword(input: { userId: string; password: string })
     await getAuth().api.setUserPassword({ body: { userId: input.userId, newPassword: password }, headers: await headers() })
     await getAuth().api.revokeUserSessions({ body: { userId: input.userId }, headers: await headers() })
     await audit({ userId: me.id, userEmail: me.email, action: "user.reset_password", entity: "user", entityId: input.userId })
+    revalidateTeamPages()
     return true
   })
 }

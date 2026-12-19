@@ -34,8 +34,11 @@ const STATUSES = ["Unpaid", "Outstanding", "Overdue", "Partially paid", "Paid"]
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-invoices", "bd:view")])
   const status = STATUSES.includes(str(sp.status)) ? str(sp.status) : ""
-  const result = await invoicePage({ status: status || undefined, cursor: str(sp.cursor) || undefined })
-  const canAdd = can(user.role, "bd:finance") && (await isPartEnabledFor(user, "bd-work-orders"))
+  const [result, partEnabled] = await Promise.all([
+    invoicePage({ status: status || undefined, cursor: str(sp.cursor) || undefined }),
+    can(user.role, "bd:finance") ? isPartEnabledFor(user, "bd-work-orders") : Promise.resolve(false),
+  ])
+  const canAdd = can(user.role, "bd:finance") && partEnabled
   return (
     <BdPage
       title="Invoices"

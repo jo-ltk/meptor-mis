@@ -12,6 +12,7 @@ import { getSettings } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
 import { roleMatrix } from "@/lib/team/permission-catalog"
 import { listTeam } from "@/lib/team/service"
+import { countSeats } from "@/lib/licence/enforcement"
 import { AddUserDialog, TeamTable, type TeamRow } from "./users-client"
 
 export const metadata: Metadata = { title: "Team & permissions" }
@@ -28,8 +29,8 @@ async function Content() {
   const me = await requirePage("users:manage")
   const active = await resolveActiveOrganisation(me.id, me.activeOrganisationId)
   if (!active) return null
-  const [settings, team] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) =>
-    Promise.all([getSettings(tx), listTeam(tx, active.organisationId)] as const),
+  const [settings, team, seats] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) =>
+    Promise.all([getSettings(tx), listTeam(tx, active.organisationId), countSeats(tx, active.organisationId)] as const),
   )
 
   const rows: TeamRow[] = [
@@ -59,8 +60,11 @@ async function Content() {
       }),
     ),
   ]
-  const pending = team.invitations.filter((i) => i.status === "pending").length
-  const deactivated = team.members.filter((m) => !m.active).length
+  // Chips come from the one seat/member count (licence page + organisation overview use it too),
+  // so "Members" here can never disagree with the licence seat count.
+  const pending = seats.invited
+  const deactivated = seats.deactivated
+  const memberCount = seats.active + seats.deactivated
 
   return (
     <PageContainer>
@@ -69,7 +73,7 @@ async function Content() {
         title="Team & permissions"
         chips={
           <>
-            <HeroChip label="Members" value={team.members.length.toLocaleString("en-IN")} />
+            <HeroChip label="Members" value={memberCount.toLocaleString("en-IN")} />
             {pending > 0 && <HeroChip label="Invited" value={pending.toLocaleString("en-IN")} tone="warning" />}
             {deactivated > 0 && <HeroChip label="Deactivated" value={deactivated.toLocaleString("en-IN")} />}
             <HeroChip label={active.name} />

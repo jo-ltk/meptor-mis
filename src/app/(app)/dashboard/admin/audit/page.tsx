@@ -8,7 +8,7 @@ import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { requirePage } from "@/lib/session"
 import { AuditTable } from "./audit-table"
 import { loadAuditPageData, AUDIT_PAGE_SIZE } from "@/lib/page-data"
-import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails } from "@/lib/audit-format"
+import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails, auditTimestampLabel } from "@/lib/audit-format"
 
 export const metadata: Metadata = { title: "Audit logs" }
 
@@ -44,14 +44,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
           data={rows.map((r) => ({
             id: r.id,
             at: r.createdAt.toISOString(),
-            atLabel: r.createdAt.toLocaleString("en-IN", {
-              timeZone: settings.timeZone,
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-            }),
+            atLabel: auditTimestampLabel(r.createdAt, settings.timeZone),
             user: r.userEmail,
             action: auditActionLabel(r.action),
             actionCode: r.action,
@@ -60,7 +53,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
               ? (names[r.entityId] ?? auditNameFromDetails(r.details) ?? `#${r.entityId.slice(0, 8)}`)
               : auditNameFromDetails(r.details),
             recordId: r.entityId,
-            lines: auditDetailLines(r.details, names),
+            lines: auditDetailLines(r.details, names, settings.timeZone),
           }))}
         />
       </div>

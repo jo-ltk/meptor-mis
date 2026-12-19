@@ -305,7 +305,12 @@ export function AppNavbar({
 /** Logo + word mark; only below 1024px, where the sidebar (which carries both) is hidden. */
 function Logo() {
   return (
-    <Link href="/dashboard" aria-label="Meptor MIS home" className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}>
+    <Link
+      href="/dashboard"
+      prefetch={true}
+      aria-label="Meptor MIS home"
+      className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}
+    >
       <BrandMark />
       <span className="text-[15px] leading-none tracking-tight text-foreground">
         <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
@@ -334,7 +339,7 @@ function Breadcrumb() {
         </li>
         <li className="min-w-0 truncate">
           {loc.nested ? (
-            <Link href={loc.sectionHref} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
+            <Link href={loc.sectionHref} prefetch={true} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
               {loc.section}
             </Link>
           ) : (

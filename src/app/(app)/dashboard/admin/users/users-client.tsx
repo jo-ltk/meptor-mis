@@ -41,6 +41,7 @@ function randomPassword() {
 }
 
 export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [added, setAdded] = useState<{ email: string; password: string } | null>(null)
   const [name, setName] = useState("")
@@ -107,6 +108,8 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                 const r = await createUser(input)
                 if (!r.ok) return { error: r.error }
                 toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
+                // Members count + team list behind this dialog must include the new user at once.
+                router.refresh()
                 setAdded({ email: input.email, password: input.password })
                 setPassword("")
               }}
@@ -337,6 +340,16 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
   // Rows removed/revoked or re-roled in this session, applied over the server data until the refreshed page arrives.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const [roleOverride, setRoleOverride] = useState<Record<string, string>>({})
+  const [statusOverride, setStatusOverride] = useState<Record<string, TeamStatus>>({})
+  // Fresh server rows supersede the optimistic hide/overrides (a re-invited or re-activated person
+  // must not stay hidden / mislabelled for the rest of the session).
+  const [seenData, setSeenData] = useState(data)
+  if (data !== seenData) {
+    setSeenData(data)
+    if (hidden.size) setHidden(new Set())
+    if (Object.keys(roleOverride).length) setRoleOverride({})
+    if (Object.keys(statusOverride).length) setStatusOverride({})
+  }
   const [pw, setPw] = useState("")
   const [link, setLink] = useState<string | null>(null)
   const assignable = assignableOrgRoles(viewer.role)
@@ -364,9 +377,10 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     if (!r.ok) return toast.error(r.error)
     toast.success(success)
     opts.onSuccess?.()
-    // Server actions send fresh page content back via revalidatePath. Route handlers (fetch) do not, so refresh once for those;
-    // the optimistic state above already shows the change.
-    if (opts.viaRoute) router.refresh()
+    // Always refresh: the Members/Invited/Deactivated chips above the table are server-rendered, and
+    // relying on the action's revalidatePath alone left them stale until a manual reload (route
+    // handlers never send fresh content back at all). The optimistic state shows the row change at once.
+    router.refresh()
     if (keepOpen && r.data) keepOpen(r.data)
     else close()
   }
@@ -380,10 +394,14 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       const key = r.kind === "member" ? `u:${r.userId ?? r.id}` : `i:${r.id}`
       if (seen.has(key)) continue
       seen.add(key)
-      out.push(roleOverride[r.id] ? { ...r, role: roleOverride[r.id] } : r)
+      out.push({
+        ...r,
+        ...(roleOverride[r.id] ? { role: roleOverride[r.id] } : {}),
+        ...(statusOverride[r.id] ? { status: statusOverride[r.id] } : {}),
+      })
     }
     return out
-  }, [data, hidden, roleOverride])
+  }, [data, hidden, roleOverride, statusOverride])
   const hide = (id: string) => setHidden((prev) => new Set(prev).add(id))
 
   const columns: ColumnDef<TeamRow, unknown>[] = [
@@ -536,13 +554,16 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() =>
-          row &&
+        onConfirm={() => {
+          if (!row) return
+          const target = row.id
           run(
-            setMemberActive({ memberId: row.id, active: false }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            setMemberActive({ memberId: target, active: false }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
             "Account deactivated.",
+            undefined,
+            { onSuccess: () => setStatusOverride((prev) => ({ ...prev, [target]: "deactivated" })) },
           )
-        }
+        }}
       />
       <Confirm
         open={dialog?.type === "activate"}
@@ -551,13 +572,16 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         confirmLabel="Activate"
         busy={busy}
         onClose={close}
-        onConfirm={() =>
-          row &&
+        onConfirm={() => {
+          if (!row) return
+          const target = row.id
           run(
-            setMemberActive({ memberId: row.id, active: true }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            setMemberActive({ memberId: target, active: true }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
             "Account activated.",
+            undefined,
+            { onSuccess: () => setStatusOverride((prev) => ({ ...prev, [target]: "active" })) },
           )
-        }
+        }}
       />
       <Confirm
         open={dialog?.type === "remove"}
@@ -584,10 +608,14 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
         destructive
         busy={busy}
         onClose={close}
-        onConfirm={() =>
-          row &&
-          run(call(`/api/organisations/current/invitations/${row.id}`, "DELETE"), "Invitation revoked.", undefined, { viaRoute: true })
-        }
+        onConfirm={() => {
+          if (!row) return
+          const target = row.id
+          run(call(`/api/organisations/current/invitations/${target}`, "DELETE"), "Invitation revoked.", undefined, {
+            viaRoute: true,
+            onSuccess: () => hide(target),
+          })
+        }}
       />
       <Confirm
         open={dialog?.type === "resend"}

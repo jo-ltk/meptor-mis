@@ -16,7 +16,14 @@ import { entryTimer } from "@/lib/entry-timing"
 
 /** Every page whose figures move when income/targets change. Page-level only: a layout revalidation re-rendered the whole shell (slow save). */
 function revalidateIncomePages() {
-  for (const path of ["/dashboard/income", "/dashboard/weekly", "/dashboard/monthly", "/dashboard/reports", "/dashboard"])
+  for (const path of [
+    "/dashboard/income",
+    "/dashboard/weekly",
+    "/dashboard/monthly",
+    "/dashboard/reports",
+    "/dashboard",
+    "/dashboard/admin/audit",
+  ])
     revalidatePath(path)
 }
 
@@ -511,6 +518,41 @@ export async function deleteConsultantBudget(id: string) {
         entity: "consultant_budget",
         entityId: bid,
         details: old ?? {},
+      },
+      tx,
+    )
+    revalidateIncomePages()
+    return true
+  })
+}
+
+/**
+ * Delete an income record. income_entries has no archived_at column, so there is no soft-archive
+ * state to move it to: this is a hard delete (its payment rows cascade with it), gated on
+ * records:archive (administrators only, like archiving a lead) and audited with a full snapshot
+ * of the record and its payments, so the audit log keeps exactly what was removed.
+ */
+export async function deleteIncomeRecord(id: string) {
+  return runAction(async (tx) => {
+    const user = await requirePermission("records:archive")
+    const entryId = z.uuid().parse(id)
+    const organisationId = requireCurrentOrgId()
+    const [old] = await tx
+      .select()
+      .from(s.incomeEntries)
+      .where(and(eq(s.incomeEntries.id, entryId), eq(s.incomeEntries.organisationId, organisationId)))
+      .for("update")
+    if (!old) throw new BusinessRuleError("This income record was already deleted or no longer exists. Refresh the page.")
+    const payments = await tx.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, entryId))
+    await tx.delete(s.incomeEntries).where(and(eq(s.incomeEntries.id, entryId), eq(s.incomeEntries.organisationId, organisationId)))
+    await audit(
+      {
+        userId: user.id,
+        userEmail: user.email,
+        action: "income.delete.manual",
+        entity: "income_entry",
+        entityId: entryId,
+        details: { deleted: old, payments },
       },
       tx,
     )

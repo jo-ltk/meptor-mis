@@ -274,7 +274,14 @@ async function Content({ searchParams }: Props) {
         <>
           <NoDataEmpty canImport={ctx.canImport} what="income records" />
           {ctx.canImport && (
-            <IncomeTable data={[]} canManage currencies={ctx.settings.currencies} consultants={consultantUsers} allowedTypes={types} />
+            <IncomeTable
+              data={[]}
+              canManage
+              canDelete={can(ctx.user.role, "records:archive")}
+              currencies={ctx.settings.currencies}
+              consultants={consultantUsers}
+              allowedTypes={types}
+            />
           )}
           {/* Targets can be set before any income exists (for example next year's plan). */}
           {can(ctx.user.role, "targets:manage") && (
@@ -401,6 +408,7 @@ async function Content({ searchParams }: Props) {
                 key={section}
                 data={rows}
                 canManage={ctx.canImport}
+                canDelete={can(ctx.user.role, "records:archive")}
                 currencies={ctx.settings.currencies}
                 consultants={consultantUsers}
                 allowedTypes={types}

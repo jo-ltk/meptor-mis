@@ -53,6 +53,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedBdRow; onRestored: (i
       type="button"
       className={BUTTON}
       aria-label={`Restore ${label} ${row.title}`}
+      aria-busy={busy}
       disabled={busy}
       onClick={async () => {
         const ok = await confirmDialog({

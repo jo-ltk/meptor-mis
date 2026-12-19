@@ -39,7 +39,7 @@ async function Content({ searchParams }: Props) {
     assignee = str(sp.assignee),
     queueKey = str(sp.queue) as keyof typeof QUEUES
   const queue = queueKey in QUEUES ? queueKey : undefined
-  const [result, employees, tasks] = await Promise.all([
+  const [result, employees, tasks, partEnabled] = await Promise.all([
     enquiryPage({
       search: str(sp.q),
       status: (ENQUIRY_STATUSES as readonly string[]).includes(status) ? status : undefined,
@@ -48,8 +48,9 @@ async function Content({ searchParams }: Props) {
     }),
     assignableEmployees(),
     queue ? followUpQueue(queue, str(sp.qcursor) || undefined) : Promise.resolve(null),
+    can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-companies") : Promise.resolve(false),
   ])
-  const canAdd = can(user.role, "bd:manage") && (await isPartEnabledFor(user, "bd-companies"))
+  const canAdd = can(user.role, "bd:manage") && partEnabled
   return (
     <BdPage
       title="Enquiries"

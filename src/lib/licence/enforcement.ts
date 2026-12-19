@@ -130,20 +130,46 @@ export type SeatCounts = {
 }
 
 /**
- * The ONE seat count used by the licence page, the setup Team step and enforcement (invite, add member, reactivate).
+ * The ONE seat/member count used by the licence page, Team page chips, organisation overview,
+ * the setup Team step and enforcement (invite, add member, reactivate).
  * Counted through organisation membership only (the `user` table is platform-wide and is never counted on its own):
  * each person once, role-preview accounts excluded, deactivated people counted separately (they cannot sign in, so hold no seat),
  * and still-valid pending invitations reserve a seat.
  */
 export async function countSeats(db: DbOrTx, organisationId: string): Promise<SeatCounts> {
-  const [m] = await db
-    .select({
-      active: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = false)`,
-      deactivated: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = true)`,
-    })
-    .from(s.organisationMembers)
-    .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
-    .where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
+  // Count through the SAME member list the Team page shows (0053 SECURITY DEFINER function).
+  // A direct join is RLS-limited to the caller's own membership/user rows in production, so the
+  // licence page showed 1 seat while Team showed 5 members. The function verifies the actor is
+  // an owner/admin of this organisation; when it returns nothing (non-admin actor, schema behind
+  // 0053, tests without verified claims) fall back to the direct join below.
+  let listed: { user_id: string; is_banned: boolean | null }[] = []
+  try {
+    await db.execute(sql`SAVEPOINT count_seats_members`)
+    try {
+      const res = await db.execute(
+        sql`SELECT user_id, is_banned FROM public.app_list_organisation_members(${organisationId}::uuid, ${PREVIEW_EMAIL_LIKE})`,
+      )
+      listed = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as typeof listed
+      await db.execute(sql`RELEASE SAVEPOINT count_seats_members`)
+    } catch {
+      await db.execute(sql`ROLLBACK TO SAVEPOINT count_seats_members`)
+      await db.execute(sql`RELEASE SAVEPOINT count_seats_members`)
+      listed = []
+    }
+  } catch {
+    listed = []
+  }
+  const distinct = new Map(listed.map((r) => [r.user_id, r.is_banned === true]))
+  const [m] = distinct.size
+    ? [{ active: [...distinct.values()].filter((b) => !b).length, deactivated: [...distinct.values()].filter(Boolean).length }]
+    : await db
+        .select({
+          active: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = false)`,
+          deactivated: sql<number>`count(distinct ${s.organisationMembers.userId}) filter (where coalesce(${s.user.banned}, false) = true)`,
+        })
+        .from(s.organisationMembers)
+        .innerJoin(s.user, eq(s.user.id, s.organisationMembers.userId))
+        .where(and(eq(s.organisationMembers.organisationId, organisationId), notLike(s.user.email, PREVIEW_EMAIL_LIKE)))
   const [i] = await db
     .select({ n: count() })
     .from(s.organisationInvitations)

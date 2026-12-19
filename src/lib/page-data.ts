@@ -15,20 +15,24 @@ export const AUDIT_DETAILS_MAX_BYTES = 8192
 
 export async function loadImportHistoryData(userId: string, cursor: string | null | undefined, activeOrganisationId?: string | null) {
   return withActiveOrganisationContext(userId, activeOrganisationId, async (tx) => {
-    const settings = await getSettings(tx)
     const { dir, cursor: cur } = parseDirCursor(cursor)
-    const [totalRow] = await tx.select({ total: count() }).from(s.importBatches)
     const back = queryDescending(true, dir)
-    const fetched = await tx
-      .select({ b: s.importBatches, by: s.user.name, ck: sql<string>`${s.importBatches.uploadedAt}::text` })
-      .from(s.importBatches)
-      .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
-      .where(keysetPredicate(s.importBatches.uploadedAt, s.importBatches.id, cur, dir, true, "timestamptz"))
-      .orderBy(
-        back ? desc(s.importBatches.uploadedAt) : asc(s.importBatches.uploadedAt),
-        back ? desc(s.importBatches.id) : asc(s.importBatches.id),
-      )
-      .limit(IMPORT_HISTORY_PAGE_SIZE + 1)
+    // Independent reads issued together: pipelined on the one pooled connection, so the page
+    // waits one round trip for all three instead of three sequential ones.
+    const [settings, [totalRow], fetched] = await Promise.all([
+      getSettings(tx),
+      tx.select({ total: count() }).from(s.importBatches),
+      tx
+        .select({ b: s.importBatches, by: s.user.name, ck: sql<string>`${s.importBatches.uploadedAt}::text` })
+        .from(s.importBatches)
+        .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
+        .where(keysetPredicate(s.importBatches.uploadedAt, s.importBatches.id, cur, dir, true, "timestamptz"))
+        .orderBy(
+          back ? desc(s.importBatches.uploadedAt) : asc(s.importBatches.uploadedAt),
+          back ? desc(s.importBatches.id) : asc(s.importBatches.id),
+        )
+        .limit(IMPORT_HISTORY_PAGE_SIZE + 1),
+    ])
     const page = finishKeysetPage(
       fetched,
       IMPORT_HISTORY_PAGE_SIZE,

@@ -380,6 +380,8 @@ const revalidateBdLists = () => {
     "/dashboard/business-development",
     "/dashboard/follow-ups",
     "/dashboard/admin/archived",
+    "/dashboard/admin/audit",
+    "/dashboard",
   ])
     revalidatePath(path)
 }

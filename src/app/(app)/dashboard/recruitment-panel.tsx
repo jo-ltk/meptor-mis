@@ -8,6 +8,7 @@
  */
 import { useState, useTransition } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -92,6 +93,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
             size="sm"
             className="self-end"
             disabled={!dirty || pending}
+            aria-busy={pending}
             onClick={() =>
               run(async () => {
                 const r = await updateSubmissionAction({ id: x.id, interviewStage: stage, outcome, interviewDate, notes: x.notes ?? "" })
@@ -101,7 +103,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
               })
             }
           >
-            Save
+            {pending ? "Saving…" : "Save"}
           </Button>
         </div>
       )}
@@ -110,6 +112,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
 }
 
 export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateId: string; canEdit: boolean }) {
+  const router = useRouter()
   const queryClient = useQueryClient()
   const [pending, run] = useTransition()
   const [vacancyId, setVacancyId] = useState("")
@@ -124,7 +127,11 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["candidate-recruitment", candidateId] })
+  // Panel data and the page's KPI headers both move on a CV-sharing change: refresh both.
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["candidate-recruitment", candidateId] })
+    router.refresh()
+  }
   if (query.isPending) return <p className="text-muted-foreground">Loading CV sharing…</p>
   const data = query.data
   if (!data) return null
@@ -263,8 +270,8 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                 required
               />
             </label>
-            <Button type="submit" size="sm" disabled={pending || (!vacancyId && !employerId)}>
-              Record CV shared
+            <Button type="submit" size="sm" disabled={pending || (!vacancyId && !employerId)} aria-busy={pending}>
+              {pending ? "Recording…" : "Record CV shared"}
             </Button>
           </form>
         )}
@@ -274,6 +281,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
 }
 
 export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: string; canEdit: boolean }) {
+  const router = useRouter()
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ["employer-recruitment", employerId],
@@ -284,7 +292,10 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
+    router.refresh()
+  }
   // The link to this employer's vacancies stays available while the summary loads or if it cannot be loaded.
   const vacanciesLink = (
     <Button

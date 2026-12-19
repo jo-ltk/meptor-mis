@@ -268,6 +268,45 @@ describe("BD archive", () => {
     expect((entry!.details as { cascade: unknown }).cascade).toEqual(result.restored)
   })
 
+  it("TEST9: explicit company restore brings back children archived separately at other times", async () => {
+    const chain = await makeChain("Test9Co")
+    actAs("admin")
+    // Children archived first, in separate actions at different times (the production shape):
+    // archiving the company afterwards leaves their earlier archived_at untouched.
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "wrong invoice" })
+    await new Promise((r) => setTimeout(r, 5))
+    await archiveBdRecord({ kind: "payment", id: chain.payment.id, reason: "wrong payment" })
+    await new Promise((r) => setTimeout(r, 5))
+    await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA test9" })
+    expect(await listCompanies("Test9Co")).toHaveLength(0)
+    // A child still cannot jump over its separately archived parent.
+    await expect(restoreBdRecord({ kind: "invoice", id: chain.invoice.id })).rejects.toThrow(/archived separately.*Restore the company first/)
+    await expect(restoreBdRecord({ kind: "enquiry", id: chain.enquiry.id })).resolves.toMatchObject({ kind: "company" })
+    // (that enquiry was in the company cascade, so it restored the company chain — re-archive to
+    // prove the explicit company restore on its own)
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "wrong again" }).catch(() => undefined)
+    await archiveBdRecord({ kind: "company", id: chain.company.id, reason: "QA test9 again" })
+    const result = await restoreBdRecord({ kind: "company", id: chain.company.id })
+    expect(result.restored).toEqual({ companies: 1, enquiries: 2, quotations: 1, workOrders: 1, invoices: 1, payments: 1 })
+    expect(await listCompanies("Test9Co")).toHaveLength(1)
+    expect((await listEnquiries("Test9Co")).length).toBeGreaterThan(0)
+    expect((await listQuotes()).some((r) => r.quote.id === chain.quote.id)).toBe(true)
+    expect((await listWork()).some((r) => r.work.id === chain.order.id)).toBe(true)
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(true)
+    expect((await paymentRegister({})).rows.some((r) => r.payment.id === chain.payment.id)).toBe(true)
+  })
+
+  it("explicit enquiry restore brings back its whole chain, including an earlier-archived invoice", async () => {
+    const chain = await makeChain("EnquiryRestoreCo")
+    actAs("admin")
+    await archiveBdRecord({ kind: "invoice", id: chain.invoice.id, reason: "wrong invoice" })
+    await new Promise((r) => setTimeout(r, 5))
+    await archiveBdRecord({ kind: "enquiry", id: chain.enquiry.id, reason: "QA enquiry" })
+    const result = await restoreBdRecord({ kind: "enquiry", id: chain.enquiry.id })
+    expect(result.restored).toMatchObject({ enquiries: 1, quotations: 1, workOrders: 1, invoices: 1, payments: 0 })
+    expect((await listInvoices()).some((r) => r.invoice.id === chain.invoice.id)).toBe(true)
+  })
+
   it("restoring a payment brings back its reversal; a reversal row cannot be restored alone", async () => {
     const chain = await makeChain("RestorePayCo")
     actAs("admin")

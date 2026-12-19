@@ -113,6 +113,16 @@ describe("plan parsing", () => {
     expect(q("Give me this month's collected income")).toMatchObject({ intent: "income", period: "this_month" })
     expect(q("Show me the weekly MIS report")).toMatchObject({ intent: "weekly" })
     expect(q("Find candidates who joined last month")).toMatchObject({ intent: "list", stage: "Joined", period: "last_month" })
+    // BD entities route to BD retrieval, never to recruitment leads/income.
+    expect(q("Show BD invoice INV-BD-1")).toMatchObject({ intent: "bd", bdKind: "invoice", search: "INV-BD-1" })
+    expect(q("Show invoice INV-BD-1")).toMatchObject({ intent: "bd", bdKind: "invoice" })
+    expect(q("Payments from Acme BD Ltd")).toMatchObject({ intent: "bd", bdKind: "payment", search: "Acme BD Ltd" })
+    expect(q("List quotations for Acme")).toMatchObject({ intent: "bd", bdKind: "quotation", search: "Acme" })
+    expect(q("Show work orders")).toMatchObject({ intent: "bd", bdKind: "work_order" })
+    expect(q("Company enquiries from Acme")).toMatchObject({ intent: "bd", bdKind: "enquiry", search: "Acme" })
+    expect(q("BD companies")).toMatchObject({ intent: "bd", bdKind: "company" })
+    expect(q("What is the total outstanding?")).toMatchObject({ intent: "income" })
+    expect(q("Candidate enquiries this month")).not.toMatchObject({ intent: "bd" })
   })
 })
 
@@ -245,6 +255,39 @@ beforeAll(async () => {
     currency: "INR",
     dedupeKey: "p1",
   })
+  // BD chain: same company name family as the employer lead, to prove entity separation.
+  const [bdCompany] = await db
+    .insert(s.bdCompanies)
+    .values({ organisationId: TEST_ORG_ID, name: "Acme BD Ltd", industry: "Manufacturing" })
+    .returning({ id: s.bdCompanies.id })
+  ids.bdCompany = bdCompany.id
+  const [bdEnquiry] = await db
+    .insert(s.bdEnquiries)
+    .values({ organisationId: TEST_ORG_ID, companyId: bdCompany.id, enquiryDate: "2026-11-04", description: "Payroll setup", status: "New", assigneeId: "user-admin" })
+    .returning({ id: s.bdEnquiries.id })
+  ids.bdEnquiry = bdEnquiry.id
+  const [bdQuote] = await db
+    .insert(s.bdQuotations)
+    .values({ organisationId: TEST_ORG_ID, quoteNumber: "QT-BD-1", companyId: bdCompany.id, enquiryId: bdEnquiry.id, quoteDate: "2026-11-05", description: "Payroll setup", amountMinor: 1_000_000, subtotalMinor: 1_000_000, currency: "INR", status: "Sent" })
+    .returning({ id: s.bdQuotations.id })
+  ids.bdQuote = bdQuote.id
+  const [bdWork] = await db
+    .insert(s.bdWorkOrders)
+    .values({ organisationId: TEST_ORG_ID, orderNumber: "WO-BD-1", companyId: bdCompany.id, enquiryId: bdEnquiry.id, quotationId: bdQuote.id, description: "Payroll setup", agreedAmountMinor: 1_000_000, currency: "INR", startDate: "2026-11-06", status: "In Progress", assigneeId: "user-admin" })
+    .returning({ id: s.bdWorkOrders.id })
+  ids.bdWork = bdWork.id
+  const [bdInvoice] = await db
+    .insert(s.bdInvoices)
+    .values({ organisationId: TEST_ORG_ID, invoiceNumber: "INV-BD-1", companyId: bdCompany.id, workOrderId: bdWork.id, invoiceDate: "2026-11-07", dueDate: "2026-11-21", amountMinor: 1_000_000, currency: "INR", status: "Issued" })
+    .returning({ id: s.bdInvoices.id })
+  ids.bdInvoice = bdInvoice.id
+  await db.insert(s.bdInvoices).values({ organisationId: TEST_ORG_ID, invoiceNumber: "INV-BD-OLD", companyId: bdCompany.id, workOrderId: bdWork.id, invoiceDate: "2026-11-01", amountMinor: 500_000, currency: "INR", status: "Issued", archivedAt: new Date() })
+  const [bdPayment] = await db
+    .insert(s.bdPayments)
+    .values({ organisationId: TEST_ORG_ID, companyId: bdCompany.id, paymentDate: "2026-11-08", amountMinor: 400_000, currency: "INR", method: "Bank transfer", reference: "PAY-BD-1", idempotencyKey: "pay-bd-1" })
+    .returning({ id: s.bdPayments.id })
+  ids.bdPayment = bdPayment.id
+  await db.insert(s.bdPaymentAllocations).values({ organisationId: TEST_ORG_ID, paymentId: bdPayment.id, invoiceId: bdInvoice.id, amountMinor: 400_000 })
 })
 afterAll(async () => {
   setDbForTests(undefined)
@@ -315,6 +358,34 @@ describe("read-only retrieval", () => {
     expect((out.facts.outstanding as { businessDevelopmentInvoices: unknown }).businessDevelopmentInvoices).toBeNull()
     expect(out.links.some((l) => l.href === "/dashboard/invoices")).toBe(false)
     expect(out.summary).not.toMatch(/Business Development invoice/)
+  })
+  it("retrieves the exact BD entity asked for, with a deterministic summary", async () => {
+    const m = await loadEngine(db, { today: TODAY })
+    const viewer = { id: "user-admin", role: "admin" as const, bdAllowed: true }
+    const inv = await retrieve(db, m, { intent: "bd", bdKind: "invoice", search: "INV-BD-1" }, viewer)
+    expect(inv.records).toHaveLength(1)
+    expect(inv.records[0]).toMatchObject({ kind: "bd_invoice", title: "INV-BD-1" })
+    expect(inv.records[0].link.href).toBe("/dashboard/invoices")
+    expect(inv.summary).toContain("INV-BD-1")
+    expect(inv.summary).toContain("Acme BD Ltd")
+    expect(inv.summary).toMatch(/outstanding/)
+    expect(JSON.stringify(inv.facts)).not.toContain("INC-1") // not the recruitment-income entry
+    // Archived BD rows never surface; each entity comes from its own table.
+    expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice", search: "INV-BD-OLD" }, viewer)).total).toBe(0)
+    for (const [bdKind, title] of [
+      ["company", "Acme BD Ltd"],
+      ["enquiry", "Payroll setup"],
+      ["quotation", "QT-BD-1"],
+      ["work_order", "WO-BD-1"],
+      ["payment", "PAY-BD-1"],
+    ] as const) {
+      const r = await retrieve(db, m, { intent: "bd", bdKind, search: "Acme" }, viewer)
+      expect(r.records.map((x) => x.title), bdKind).toContain(title)
+      expect(r.summary, bdKind).toContain(title)
+    }
+    // Out of scope: no BD data at all. Employee scope: only their assigned chain.
+    expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice" }, { ...viewer, bdAllowed: false })).records).toHaveLength(0)
+    expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice" }, { id: "someone-else", role: "employee", bdAllowed: true })).total).toBe(0)
   })
   it("exposes stage names for the planner", async () => {
     expect(stageLabels(await loadEngine(db, { today: TODAY })).candidate).toContain("Interview")
@@ -588,14 +659,29 @@ describe("POST /api/assistant", () => {
     expect(meta && meta.t === "meta" && meta.links[0].href).toMatch(/^\/dashboard\/weekly\?week=/)
   })
 
-  it("all models busy on a search: shows the busy message, not 'no matching record', and does not repeat the request", async () => {
+  it("all models busy on a search: deterministic fallback from retrieved data, not a dead end", async () => {
     configure()
     const fetchMock = vi.fn(async () => new Response("{}", { status: 429 }))
     vi.stubGlobal("fetch", fetchMock)
-    const { events, text } = await ask("Find Zzyzx Nobody")
+    const { events, answer } = await ask("Find Zzyzx Nobody")
     expect(fetchMock).toHaveBeenCalledTimes(2) // one request + one bounded retry, never more
-    expect(events).toEqual([{ t: "error", message: "All AI models are currently busy. Please try again shortly.", retryable: true }])
-    expect(text).not.toMatch(/couldn't find/)
+    expect(events.some((e) => e.t === "error")).toBe(false)
+    expect(answer).toMatch(/couldn't find a matching record/)
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
+    expect(events.at(-1)).toEqual({ t: "done" })
+  })
+
+  it("all models busy on a BD invoice question: the BD invoice itself is still answered", async () => {
+    configure()
+    auth.role = "admin"
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 429 })))
+    const { events, answer } = await ask("Show BD invoice INV-BD-1")
+    expect(events.some((e) => e.t === "error")).toBe(false)
+    const meta = events.find((e) => e.t === "meta")
+    expect(meta && meta.t === "meta" && meta.records[0]).toMatchObject({ kind: "bd_invoice", title: "INV-BD-1" })
+    expect(answer).toContain("INV-BD-1")
+    expect(answer).toContain("Acme BD Ltd")
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
   })
 
   it("all models busy (429 / 502 / 503 / 504): records found in the database are still shown", async () => {
@@ -706,11 +792,13 @@ describe("POST /api/assistant", () => {
     configure()
     const fetchMock = vi.fn(async () => new Response("{}", { status: 429, headers: { "Retry-After": "120" } }))
     vi.stubGlobal("fetch", fetchMock)
-    const { events } = await ask("Find Zzyzx Nobody")
+    const { events, answer } = await ask("Find Zzyzx Nobody")
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(events).toEqual([
-      { t: "error", message: "All AI models are currently busy. Please try again in about 2 minutes.", retryable: true },
-    ])
+    expect(events.some((e) => e.t === "error")).toBe(false)
+    expect(answer).toMatch(/couldn't find a matching record/)
+    expect(events.find((e) => e.t === "notice")).toMatchObject({
+      message: expect.stringMatching(/All AI models are currently busy\. Please try again in about 2 minutes\./),
+    })
   })
 
   it("AI health comes from configuration and the last real call, never from a key alone", async () => {

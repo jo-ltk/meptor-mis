@@ -409,7 +409,10 @@ export async function updateRecruitmentLead(form: FormData) {
       revalidatePath("/dashboard/meta-ads")
       revalidatePath("/dashboard/google-ads")
       revalidatePath("/dashboard/follow-ups")
+      revalidatePath("/dashboard/reports")
       revalidatePath("/dashboard/admin/archived")
+      // The edit writes an audit row: the audit page must not serve its pre-edit count/rows from cache.
+      revalidatePath("/dashboard/admin/audit")
       if (p.leadType !== "hr_service") revalidatePath("/dashboard/vacancies")
       timer.done("saved")
       return true
@@ -602,6 +605,7 @@ function revalidateLeadPages() {
     "/dashboard/follow-ups",
     "/dashboard/reports",
     "/dashboard/admin/archived",
+    "/dashboard/admin/audit",
     "/dashboard/vacancies",
   ])
     revalidatePath(p)

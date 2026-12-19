@@ -4,6 +4,7 @@ import { useEffect, useState, type ComponentProps } from "react"
 import { useFormStatus } from "react-dom"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { SAVE_TIMEOUT_MESSAGE, SAVE_TIMEOUT_MS } from "@/lib/save-timeout"
 
 /**
@@ -43,6 +44,7 @@ export function PendingSubmit({
   const busy = pending && !stalled
   return (
     <Button {...props} type="submit" disabled={busy || props.disabled} aria-busy={busy}>
+      {busy && <Spinner aria-hidden />}
       {busy ? pendingText : children}
     </Button>
   )

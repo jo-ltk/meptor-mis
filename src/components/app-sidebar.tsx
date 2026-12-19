@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -21,6 +21,7 @@ import {
   HandshakeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
+  Loader2Icon,
   LogOutIcon,
   MoonIcon,
   PaletteIcon,
@@ -170,13 +171,24 @@ export function SidebarNav({
   // Only on a *change* of path: this list lives inside the drawer, which mounts it each time it opens, so an
   // effect that also ran on mount closed the drawer the moment the hamburger opened it (the dead hamburger).
   const shownPath = useRef(rawPathname)
+  // First-click feedback: the clicked item shows a spinner from the click itself, not only once the
+  // (possibly slow) navigation lands. Cleared when the route changes, or after a safety timeout.
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
   useEffect(() => {
     if (shownPath.current === rawPathname) return
     shownPath.current = rawPathname
+    setPendingHref(null)
     if (isMobile) setOpenMobile(false)
   }, [rawPathname, isMobile, setOpenMobile])
+  useEffect(() => {
+    if (!pendingHref) return
+    const giveUp = setTimeout(() => setPendingHref(null), 10_000)
+    return () => clearTimeout(giveUp)
+  }, [pendingHref])
   const isActive = (href: string) =>
     href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(href + "/")
+  // Only the most specific matching item is highlighted (e.g. Import history, not also Excel
+  // imports; Branding, not also Settings): longest href wins, exactly one active item.
   const activeHref = groups
     .flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
@@ -191,18 +203,26 @@ export function SidebarNav({
             <SidebarMenu>
               {items.map((item) => {
                 const Icon = ICONS[item.icon] ?? LayoutDashboardIcon
+                const pending = pendingHref === item.href
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
-                      isActive={item.href === activeHref}
+                      // While a navigation is pending, only the clicked item is highlighted (as
+                      // pending, below) — never the old page's item plus the clicked one together.
+                      isActive={!pendingHref && item.href === activeHref}
+                      aria-busy={pending || undefined}
+                      data-pending={pending || undefined}
+                      className={pending ? "bg-sidebar-accent text-sidebar-accent-foreground" : undefined}
                       tooltip={item.title}
                       render={
-                        // Default Link prefetch (the loading shell for dynamic pages): sidebar links are
+                        // prefetch={true}: with partial prefetching this also resolves cached URL-specific
+                        // content (e.g. ?type= links) before the click; uncached data still streams. Sidebar links are
                         // the app's main navigation, so they must be warm before the click. The old
                         // disabled prefetch + hover prefetch raced the click itself, which made
                         // the first click feel swallowed while the route fetched cold (4-15s skeleton).
                         <Link
                           href={item.href}
+                          prefetch={true}
                           aria-label={item.title}
                           aria-current={item.href === activeHref ? "page" : undefined}
                           onMouseDown={(e) => {
@@ -213,15 +233,17 @@ export function SidebarNav({
                             // keyboard focus (Tab) still scrolls and shows the ring as before.
                             if (e.button === 0) e.preventDefault()
                           }}
-                          onClick={() => {
+                          onClick={(e) => {
                             // Tapping the page you are already on: no navigation follows, so close now.
                             if (isMobile && item.href === rawPathname) setOpenMobile(false)
+                            else if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) setPendingHref(item.href)
                           }}
                         />
                       }
                     >
-                      <Icon />
+                      {pending ? <Loader2Icon className="animate-spin" aria-hidden /> : <Icon />}
                       <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
+                      {pending && <span className="sr-only">Loading…</span>}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )

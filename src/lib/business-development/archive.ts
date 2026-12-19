@@ -149,14 +149,22 @@ const restoreInput = z.object({
 export type BdRestoreResult = BdArchiveResult & { restored: BdArchiveResult["archived"] }
 
 /**
- * Restores an archived BD record (Admin only: records:archive, same as archiving). Records that were archived
- * together with it in the same action (its cascade: identical archived_at) are restored with it; children
- * archived separately, earlier or later, stay archived. The Archived tab lists every cascade row, so
- * restoring a child whose ancestors were archived in that same action restores from the highest such
- * ancestor (it must not fail with "restore the parent first" for a record the tab itself offers).
- * A parent archived in a separate action still blocks the restore: resurrecting it silently would undo
- * a deliberate archive, and the child must not reappear under a hidden parent. Nothing else changes,
- * and the audit log records the restore with its cascade counts.
+ * Restores an archived BD record (Admin only: records:archive, same as archiving).
+ *
+ * Restoring an ancestor EXPLICITLY (the company / enquiry / quotation / work order itself, or a payment
+ * with its reversal) brings back its WHOLE archived chain, whenever each child was archived. Matching
+ * only identical archived_at stranded children in production: a child archived first keeps its earlier
+ * timestamp when the parent is archived later (the archive cascade leaves already-archived rows alone),
+ * so restoring the company restored only the company. An explicit ancestor restore is a deliberate
+ * "bring this chain back", so every archived descendant in the chain comes back with it.
+ *
+ * The Archived tab also lists every cascade row, so restoring a CHILD whose ancestors were archived in
+ * that same action (identical archived_at) restores from the highest such ancestor, limited to that
+ * action's cascade — it must not fail with "restore the parent first" for a record the tab itself
+ * offers, and it must not resurrect separately archived siblings. A parent archived in a separate
+ * action still blocks a child restore: resurrecting it silently would undo a deliberate archive, and
+ * the child must not reappear under a hidden parent; restoring that parent explicitly then brings
+ * the whole chain back. Nothing else changes, and the audit log records the restore cascade counts.
  */
 async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Promise<BdRestoreResult> {
   const me = await requirePermission("records:archive")
@@ -251,6 +259,10 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
       }
     }
 
+    // Explicit ancestor restore (root is the record the admin asked for): the whole archived chain
+    // comes back, whatever archived_at each descendant carries. Promoted child restore (root is a
+    // same-action ancestor): only that action's cascade (identical archived_at) comes back.
+    const wholeChain = rootId === id
     const restoreWhere = async (
       table:
         | typeof s.bdCompanies
@@ -263,10 +275,10 @@ async function _restoreBdRecord(input: { kind: BdArchiveKind; id: string }): Pro
       withUpdatedAt: boolean,
     ) => {
       const rows = await tx
-        // Cast only for typing (see archive): only rows archived in the same action as the primary come back.
+        // Cast only for typing (see archive).
         .update(table as typeof s.bdCompanies)
         .set(withUpdatedAt ? { ...clear, updatedAt: now } : clear)
-        .where(and(where, eq(table.archivedAt, at)))
+        .where(and(where, wholeChain ? isNotNull(table.archivedAt) : eq(table.archivedAt, at)))
         .returning({ id: table.id })
       return rows.length
     }

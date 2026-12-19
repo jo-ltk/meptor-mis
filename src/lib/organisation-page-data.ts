@@ -1,10 +1,11 @@
 import "server-only"
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import type { Tx } from "@/db"
 import * as s from "@/db/schema"
 import { withOrganisationContext } from "@/lib/organisation-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { invitationDisplayStatus } from "@/lib/organisation-invitations"
+import { countSeats } from "@/lib/licence/enforcement"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 
 export const ORGANISATION_LIST_PAGE_SIZE = 25
@@ -48,7 +49,7 @@ function scopedPredicate(key: unknown, id: unknown, rawCursor: string | null | u
 
 export async function loadOrganisationOverview(userId: string, organisationId: string, role: string): Promise<OrganisationOverview> {
   return withOrganisationContext(userId, organisationId, async (tx) => {
-    const [[organisation], [members], invitationCount] = await Promise.all([
+    const [[organisation], seats] = await Promise.all([
       tx
         .select({
           name: s.organisations.name,
@@ -59,22 +60,8 @@ export async function loadOrganisationOverview(userId: string, organisationId: s
         .from(s.organisations)
         .where(eq(s.organisations.id, organisationId))
         .limit(1),
-      tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(s.organisationMembers)
-        .where(eq(s.organisationMembers.organisationId, organisationId)),
-      canOrg(role, "org:invitations:manage")
-        ? tx
-            .select({ count: sql<number>`count(*)::int` })
-            .from(s.organisationInvitations)
-            .where(
-              and(
-                eq(s.organisationInvitations.organisationId, organisationId),
-                eq(s.organisationInvitations.status, "pending"),
-                gt(s.organisationInvitations.expiresAt, new Date()),
-              ),
-            )
-        : Promise.resolve(null),
+      // Single seat/member count source (same as licence + Team), not a raw membership-row count.
+      countSeats(tx, organisationId),
     ])
 
     if (!organisation) throw new Error("The active organisation could not be loaded.")
@@ -84,8 +71,8 @@ export async function loadOrganisationOverview(userId: string, organisationId: s
       slug: organisation.slug,
       status: organisation.status,
       createdAt: organisation.createdAt.toISOString(),
-      memberCount: members?.count ?? 0,
-      pendingInvitationCount: invitationCount?.[0]?.count ?? null,
+      memberCount: seats.active + seats.deactivated,
+      pendingInvitationCount: canOrg(role, "org:invitations:manage") ? seats.invited : null,
     }
   })
 }

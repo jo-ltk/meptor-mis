@@ -36,6 +36,7 @@ export default function QuotationsPage({ searchParams }: Props) {
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-quotations", "bd:view")])
   const status = (QUOTATION_STATUSES as readonly string[]).includes(str(sp.status)) ? str(sp.status) : ""
+  const partEnabledPromise = can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-enquiries") : Promise.resolve(false)
   const result = await quotePage({ status: status || undefined, cursor: str(sp.cursor) || undefined })
   const actions = (quote: (typeof result.rows)[number]["quote"]) =>
     can(user.role, "bd:manage") && (quote.status === "Draft" || quote.status === "Sent") ? (
@@ -66,7 +67,7 @@ async function Content({ searchParams }: Props) {
         View
       </Link>
     )
-  const canAdd = can(user.role, "bd:manage") && (await isPartEnabledFor(user, "bd-enquiries"))
+  const canAdd = can(user.role, "bd:manage") && (await partEnabledPromise)
   return (
     <BdPage
       title="Quotations"

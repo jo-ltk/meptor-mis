@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { PlusIcon } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { SavedBanner } from "@/components/business-development/saved-banner"
 
 export function BdPage({
   title,
@@ -99,15 +100,11 @@ const SAVED: Record<string, string> = {
   archived: "Record archived. It no longer appears in lists, totals or reports.",
 }
 
-/** Success feedback after a server action redirect (?saved=…). */
+/** Success feedback after a server action redirect (?saved=…); route-scoped, see SavedBanner. */
 export function BdSaved({ saved }: { saved?: string | string[] }) {
   const key = typeof saved === "string" ? saved : undefined
   if (!key || !SAVED[key]) return null
-  return (
-    <div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-      {SAVED[key]}
-    </div>
-  )
+  return <SavedBanner message={SAVED[key]} />
 }
 
 /** Server-rendered pager that keeps the other query parameters. */

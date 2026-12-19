@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails, humanizeKey } from "@/lib/audit-format"
+import { auditActionLabel, auditDetailLines, auditEntityLabel, auditNameFromDetails, auditTimestampLabel, humanizeKey } from "@/lib/audit-format"
 
 describe("audit log formatting", () => {
   it("maps action codes to readable labels, with a sensible fallback", () => {
@@ -44,6 +44,16 @@ describe("audit log formatting", () => {
       { kind: "value", label: "Enabled", value: "bd, recruitment" },
     ])
     expect(auditDetailLines(null)).toEqual([])
+  })
+
+  it("shows audit timestamps in IST (Asia/Kolkata), not UTC", () => {
+    // 18:00 UTC = 23:30 IST the same day.
+    const label = auditTimestampLabel(new Date("2026-12-19T18:00:00Z"))
+    expect(label).toMatch(/11:30/)
+    expect(label).not.toMatch(/6:00/)
+    expect(label).toMatch(/IST|GMT\+5:30/)
+    const [line] = auditDetailLines({ expiresAt: "2026-12-19T18:00:00.000Z" })
+    expect(line).toMatchObject({ value: expect.stringMatching(/11:30/) })
   })
 
   it("finds a record name in the details", () => {

@@ -32,8 +32,11 @@ export default function WorkPage({ searchParams }: Props) {
 async function Content({ searchParams }: Props) {
   const [sp, user] = await Promise.all([searchParams, requireAreaPage("bd-work-orders", "bd:view")])
   const status = (WORK_STATUSES as readonly string[]).includes(str(sp.status)) ? str(sp.status) : ""
-  const result = await workPage({ status: status || undefined, cursor: str(sp.cursor) || undefined })
-  const canAdd = can(user.role, "bd:manage") && (await isPartEnabledFor(user, "bd-quotations"))
+  const [result, partEnabled] = await Promise.all([
+    workPage({ status: status || undefined, cursor: str(sp.cursor) || undefined }),
+    can(user.role, "bd:manage") ? isPartEnabledFor(user, "bd-quotations") : Promise.resolve(false),
+  ])
+  const canAdd = can(user.role, "bd:manage") && partEnabled
   return (
     <BdPage
       title="Work orders"

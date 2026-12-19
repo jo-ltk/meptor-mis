@@ -7,7 +7,7 @@ import { can, type Permission } from "@/lib/permissions"
 import { rangeFromParams, type Preset, type SearchParams } from "@/lib/period"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
 import { requirePage } from "@/lib/session"
-import { getDataMode, getSettings } from "@/lib/settings"
+import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
 import { requestMemo } from "@/lib/request-memo"
 
@@ -33,11 +33,12 @@ export async function reportContext(
     () =>
       withActiveOrganisationContextForRender(user.id, user.activeOrganisationId, async (tx) => {
         // Independent lookups in one round trip (the membership used to wait for settings first).
-        const [settings, dataMode, membership] = await Promise.all([
+        // settings.dataMode is the same settings row getDataMode() re-read: one query, not two.
+        const [settings, membership] = await Promise.all([
           getSettings(tx),
-          getDataMode(tx),
           resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
         ])
+        const dataMode = settings.dataMode
         const today = todayFn(settings.timeZone)
         const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth, opts.fallback)
         const db = getDb()

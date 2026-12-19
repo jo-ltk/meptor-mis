@@ -22,7 +22,11 @@ export const ChatRequestSchema = z
   })
 
 // ───────────────────────────── plan (what the server should look up)
-export const INTENTS = ["find", "list", "pipeline", "income", "weekly", "monthly", "sources", "hr_services", "overview", "help"] as const
+export const INTENTS = ["find", "list", "pipeline", "income", "bd", "weekly", "monthly", "sources", "hr_services", "overview", "help"] as const
+
+/** Business Development entity a "bd" plan must retrieve — never a recruitment lead/income row. */
+export const BD_KINDS = ["company", "enquiry", "quotation", "work_order", "invoice", "payment"] as const
+export type BdKind = (typeof BD_KINDS)[number]
 export type Intent = (typeof INTENTS)[number]
 
 export const PLAN_PERIODS = [
@@ -55,6 +59,7 @@ export const PlanSchema = z.object({
   from: opt(isoDate),
   to: opt(isoDate),
   contact: opt(z.boolean()),
+  bdKind: opt(z.enum(BD_KINDS)),
 })
 type PlanOut = z.infer<typeof PlanSchema>
 export type Plan = Pick<PlanOut, "intent"> & { [K in Exclude<keyof PlanOut, "intent">]?: PlanOut[K] }
@@ -66,7 +71,7 @@ export const LinkSchema = z.object({
 })
 export type AssistantLink = z.infer<typeof LinkSchema>
 
-export const RECORD_KINDS = ["candidate", "employer", "hr_service", "income", "report"] as const
+export const RECORD_KINDS = ["candidate", "employer", "hr_service", "income", "report", "bd_company", "bd_enquiry", "bd_quotation", "bd_work_order", "bd_invoice", "bd_payment"] as const
 export const RecordCardSchema = z.object({
   kind: z.enum(RECORD_KINDS),
   id: z.string().min(1).max(64),

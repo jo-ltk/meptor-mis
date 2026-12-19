@@ -42,7 +42,7 @@ import {
   type KnowledgeEntry,
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
-import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
+import { bdHeuristicPlan, heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
@@ -286,8 +286,11 @@ export async function POST(req: Request) {
             aiError = e
           }
         } // else the gate is blocked and gateBlock already says why; the keyword plan below still runs
-        const planFromAi = !!plan
         plan ??= heuristicPlan(messages, labels)
+        // A specific BD entity (invoice/payment/quotation/work order/company enquiry) must be
+        // answered from that BD entity, even if the model planner routed it to leads/income.
+        const bdPlan = bdHeuristicPlan(question)
+        if (bdPlan && plan.intent !== "bd") plan = { ...bdPlan, period: plan.period }
 
         if (plan.intent === "help") {
           await converse()
@@ -299,16 +302,15 @@ export async function POST(req: Request) {
         // BD invoice outstanding only when BD is actually in scope for this user/organisation
         // (role + profile + module switch); otherwise the income answer must not mention it.
         const bdAllowed =
-          plan.intent === "income" && bdInScope && (await isModuleEnabledFor(user, "business-development").catch(() => false))
+          (plan.intent === "income" || plan.intent === "bd") &&
+          bdInScope &&
+          (await isModuleEnabledFor(user, "business-development").catch(() => false))
         const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
           retrieve(getDb(), engine, plan!, { id: user.id, role: user.role, bdAllowed }),
         )
 
-        // The keyword fallback found nothing while the AI was busy: that is an AI problem, not "no record".
-        if (!planFromAi && aiError && isBusyError(aiError) && (plan.intent === "find" || plan.intent === "list") && !result.total) {
-          send({ t: "error", message: aiErrorMessage(aiError), retryable: true })
-          return
-        }
+        // Model busy/unavailable is never a dead end: the deterministic summary from the retrieved
+        // data is sent below (with the busy notice), whether or not records matched.
 
         send({
           t: "meta",

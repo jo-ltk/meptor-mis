@@ -1,0 +1,43 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { usePathname } from "next/navigation"
+import { XIcon } from "lucide-react"
+
+/**
+ * Success feedback after a server-action redirect (?saved=…, e.g. "Quotation marked as sent.").
+ * The message belongs to the page the redirect landed on only:
+ * - ?saved= is stripped from the URL on mount (history.replaceState, no navigation), so a refresh,
+ *   a back/forward return, or an in-page link that carries the query cannot resurrect it on
+ *   another page — which is how the quotation success message used to follow staff around;
+ * - if this banner instance survives a client-side route change (same tree position on the next
+ *   page), it hides itself instead of showing the previous page's message there;
+ * - it can be dismissed with the close button.
+ */
+export function SavedBanner({ message }: { message: string }) {
+  const pathname = usePathname()
+  const [shownOn] = useState(pathname)
+  const [dismissed, setDismissed] = useState(false)
+
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("saved")) return
+    url.searchParams.delete("saved")
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+  }, [])
+
+  if (dismissed || pathname !== shownOn) return null
+  return (
+    <div role="status" className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+      <span className="min-w-0 flex-1">{message}</span>
+      <button
+        type="button"
+        aria-label="Dismiss message"
+        className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-primary/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => setDismissed(true)}
+      >
+        <XIcon className="size-4" aria-hidden />
+      </button>
+    </div>
+  )
+}

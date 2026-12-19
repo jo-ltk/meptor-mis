@@ -25,6 +25,7 @@ import { isModuleEnabledFor } from "@/lib/modules/access"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { formatInt, formatPct } from "@/lib/format"
 import { reportContext } from "@/lib/page-context"
+import { getCurrentUser } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
 import { can } from "@/lib/permissions"
 import { resolveWeek } from "@/lib/report-periods"
@@ -59,6 +60,10 @@ export default function WeeklyPage(props: Props) {
 }
 
 async function Content({ searchParams }: Props) {
+  const bdModulePromise =
+    clientProfile() === "recruitment"
+      ? Promise.resolve(false)
+      : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
   const w = resolveWeek(first(ctx.sp.week), ctx.today, ctx.settings.weekStartDay)
   const rep = weekly(ctx.engine, w.range)
@@ -67,7 +72,7 @@ async function Content({ searchParams }: Props) {
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const bd = client || !(await isModuleEnabledFor(ctx.user, "business-development")) ? null : await bdReport(w.range.from, w.range.to)
+  const bd = client || !(await bdModulePromise) ? null : await bdReport(w.range.from, w.range.to)
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||

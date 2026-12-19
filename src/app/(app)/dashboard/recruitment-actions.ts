@@ -27,6 +27,8 @@ function revalidateRecruitment() {
     "/dashboard/employers",
     "/dashboard/weekly",
     "/dashboard/monthly",
+    "/dashboard/reports",
+    "/dashboard/admin/audit",
   ])
     revalidatePath(p)
 }

@@ -45,6 +45,21 @@ function useRouteScopedToasts() {
   const seen = useRef(new Set<string | number>())
 
   useEffect(() => {
+    const dismissOnNavigate = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return
+      const url = new URL(a.href, window.location.href)
+      if (url.origin !== window.location.origin) return
+      const from = pageIdentity(window.location.pathname, new URLSearchParams(window.location.search))
+      if (pageIdentity(url.pathname, url.searchParams) === from) return
+      for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+    }
+    document.addEventListener("click", dismissOnNavigate, true)
+    return () => document.removeEventListener("click", dismissOnNavigate, true)
+  }, [])
+
+  useEffect(() => {
     const mark = () => {
       interactionPath.current = pageIdentity(window.location.pathname, new URLSearchParams(window.location.search))
     }

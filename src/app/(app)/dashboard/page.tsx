@@ -21,6 +21,7 @@ import { PageHero } from "@/components/page-hero"
 import { normaliseBranding } from "@/lib/branding/model"
 import { DashboardGlance, Takeaway } from "@/components/dashboard/glance"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { Skeleton } from "@/components/ui/skeleton"
 import { PeriodFilter } from "@/components/period-filter"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
@@ -126,14 +127,41 @@ function SectionHeading({
   )
 }
 
+/** Charts stream in after the hero/KPIs: yielding first lets React flush those sections before the chart maths runs. */
+async function AnalysisSection({
+  ctx,
+  summary,
+  periodName,
+}: {
+  ctx: Awaited<ReturnType<typeof reportContext>>
+  summary: ReturnType<typeof dashboardSummary>
+  periodName: string
+}) {
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  return <DashboardCharts d={{ ...summary, ...dashboardCharts(ctx.engine, ctx.range) }} periodName={periodName} />
+}
+
 async function Dashboard({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
   // Independent lookups together (was 4 sequential round trips after the engine load).
-  const [onboarding, enabled, orgMembership, licence] = await Promise.all([
+  // Dashboard arrangement prefs chain off the membership lookup inside the same Promise.all,
+  // instead of waiting for every other lookup to finish before starting their own round trip.
+  const membershipPromise = resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
+  const prefsPromise = membershipPromise.then((orgMembership) =>
+    orgMembership && clientProfile() !== "recruitment"
+      ? requestMemo("dashboard-prefs", [ctx.user.id, orgMembership.organisationId], () =>
+          withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) =>
+            readUserDashboard(tx, orgMembership.organisationId, ctx.user.id),
+          ),
+        )
+      : null,
+  )
+  const [onboarding, enabled, orgMembership, licence, myPrefs] = await Promise.all([
     can(ctx.user.role, "settings:manage") ? onboardingStateFor(ctx.user) : Promise.resolve(null),
     enabledModulesFor(ctx.user),
-    resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null),
+    membershipPromise,
     licenceAccessFor(ctx.user),
+    prefsPromise,
   ])
   // A new organisation's administrator finishes the guided setup first (everyone else, and every existing organisation, goes straight in).
   if (onboarding?.status === "in_progress") redirect("/dashboard/onboarding")
@@ -156,14 +184,8 @@ async function Dashboard({ searchParams }: Props) {
 
   // Dashboard arrangement: the user's own choice, else the organisation default, else the built-in layout. Widgets the user may not see
   // (module off / no permission) are dropped here on the server, so they are never rendered.
-  // Read once per read-only request (both render passes share it; request-memo.ts). Saves go through a server action, which never uses the memo.
-  const myPrefs = orgMembership
-    ? await requestMemo("dashboard-prefs", [ctx.user.id, orgMembership.organisationId], () =>
-        withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) =>
-          readUserDashboard(tx, orgMembership.organisationId, ctx.user.id),
-        ),
-      )
-    : null
+  // myPrefs: read once per read-only request (both render passes share it; request-memo.ts), started above.
+  // Saves go through a server action, which never uses the memo.
   const orgConfig = normaliseDashboard(ctx.settings.dashboard)
   const resolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: myPrefs })
   const orgResolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: null })
@@ -374,7 +396,16 @@ async function Dashboard({ searchParams }: Props) {
       </section>
     ),
     analysis: resolved.visible.includes("analysis") ? (
-      <DashboardCharts d={{ ...d, ...dashboardCharts(ctx.engine, ctx.range) }} periodName={periodName} />
+      <Suspense
+        fallback={
+          <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
+            <Skeleton className="h-[260px] w-full rounded-xl" />
+            <Skeleton className="h-[260px] w-full rounded-xl" />
+          </div>
+        }
+      >
+        <AnalysisSection ctx={ctx} summary={d} periodName={periodName} />
+      </Suspense>
     ) : null,
     "latest-imports": <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />,
   }

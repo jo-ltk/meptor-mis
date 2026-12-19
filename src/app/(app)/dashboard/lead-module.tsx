@@ -272,7 +272,7 @@ export async function LeadModule({
         <NoDataEmpty canImport={ctx.canImport} what={adsLabel ? `${adsLabel} ${meta.plural}` : meta.plural} />
       ) : (
         <>
-          <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{meta.description}</p>
+          <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{adsLabel ? meta.description.replace("Google, Meta and other sources", adsLabel) : meta.description}</p>
           {platform ? (
             <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <KpiCard

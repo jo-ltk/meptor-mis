@@ -31,6 +31,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id:
       variant="outline"
       size="sm"
       aria-label={`Restore ${row.name}`}
+      aria-busy={busy}
       disabled={busy}
       onClick={async () => {
         const ok = await confirmDialog({
@@ -49,7 +50,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (id:
         } else toast.error(r.error, { id: "lead-record" })
       }}
     >
-      Restore
+      {busy ? "Restoring…" : "Restore"}
     </Button>
   )
 }

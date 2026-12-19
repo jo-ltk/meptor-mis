@@ -32,10 +32,15 @@ const lookup = cache(async (userId: string, sessionOrganisationId: string, conte
  * security shows them nothing), so they get the defaults instead of an error.
  */
 export async function enabledModulesFor(user: UserRef): Promise<ModuleId[]> {
-  const switchedOn = enabledModuleIds(await lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? ""))
+  // Module switches and the licence are independent lookups: run them together, not back to back.
+  const [config, licence] = await Promise.all([
+    lookup(user.id, user.activeOrganisationId ?? "", getCurrentOrgId() ?? ""),
+    licenceAccessFor(user),
+  ])
+  const switchedOn = enabledModuleIds(config)
   // Third, separate check: the licence. A module the licence does not include is unavailable even if the organisation switched it on.
   // With enforcement off (the default) every module is licensed, so nothing changes.
-  const licensed = new Set(licensedModules(await licenceAccessFor(user)))
+  const licensed = new Set(licensedModules(licence))
   return switchedOn.filter((m) => licensed.has(m))
 }
 

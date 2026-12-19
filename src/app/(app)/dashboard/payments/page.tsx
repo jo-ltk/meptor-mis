@@ -38,10 +38,12 @@ async function Content({ searchParams }: Props) {
         </p>
       </BdPage>
     )
-  const result = await paymentRegister({ cursor: str(sp.cursor) || undefined })
   const finance = can(user.role, "bd:finance")
   const canArchive = can(user.role, "records:archive")
-  const archiveReady = canArchive ? await bdArchiveSchemaReady() : false
+  const [result, archiveReady] = await Promise.all([
+    paymentRegister({ cursor: str(sp.cursor) || undefined }),
+    canArchive ? bdArchiveSchemaReady() : Promise.resolve(false),
+  ])
   const companies = [...new Set(result.rows.filter((r) => r.unallocatedMinor > 0).map((r) => r.payment.companyId))]
   const openInvoices = finance ? await unpaidInvoicesByCompany(companies) : {}
   return (

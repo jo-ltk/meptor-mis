@@ -20,7 +20,6 @@ import { isModuleEnabledFor } from "@/lib/modules/access"
 import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { summariseAnalytics } from "@/lib/reporting/business-analytics"
-import { getDataMode } from "@/lib/settings"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -39,9 +38,17 @@ export default function ReportsPage({ searchParams }: { searchParams: Promise<Se
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requirePage("reports:export")
   const sp = await searchParams
+  const bdModulePromise =
+    clientProfile() === "recruitment" || !can(user.role, "bd:view")
+      ? Promise.resolve(false)
+      : isModuleEnabledFor(user, "business-development")
   const { settings, analyticsLeads, stageLabels } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-    const settings = await getSettings(tx)
-    const demo = (await getDataMode(tx)) === "demo"
+    // settings.dataMode replaces the separate getDataMode query on the same row; stages are independent.
+    const [settings, stages] = await Promise.all([
+      getSettings(tx),
+      tx.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.isActive, true)),
+    ])
+    const demo = settings.dataMode === "demo"
     const analyticsLeads = await tx
       .select({
         leadType: s.leads.leadType,
@@ -55,10 +62,6 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
       .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
       .where(and(eq(s.leads.isDemo, demo), isNull(s.leads.archivedAt)))
-    const stages = await tx
-      .select({ label: s.stageDefinitions.label })
-      .from(s.stageDefinitions)
-      .where(eq(s.stageDefinitions.isActive, true))
     return { settings, analyticsLeads, stageLabels: [...new Set(stages.map((x) => x.label))].sort() }
   })
   const today = todayFn(settings.timeZone)
@@ -74,10 +77,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const stage = stageLabels.includes(first(sp.stage) ?? "") ? first(sp.stage)! : "all"
   const analytics = summariseAnalytics(analyticsLeads, { from, to, source, stage })
   // BD money (quotations / invoices / payments) for the same date range, where the module is on.
-  const bd =
-    clientProfile() === "recruitment" || !can(user.role, "bd:view") || !(await isModuleEnabledFor(user, "business-development"))
-      ? null
-      : await bdReport(from, to)
+  const bd = !(await bdModulePromise) ? null : await bdReport(from, to)
   const cards = [
     {
       icon: CalendarDaysIcon,

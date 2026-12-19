@@ -13,13 +13,14 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     "You route questions for Meptor MIS, a read-only HR recruitment reporting system.",
     "Reply with ONE JSON object and nothing else. Never answer the question itself.",
     "",
-    'Shape: {"intent": ..., "search"?: string, "leadType"?: "candidate"|"employer"|"hr_service", "platform"?: "google"|"meta"|"other", "stage"?: string, "period"?: string, "from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "contact"?: boolean}',
+    'Shape: {"intent": ..., "search"?: string, "leadType"?: "candidate"|"employer"|"hr_service", "platform"?: "google"|"meta"|"other", "stage"?: string, "period"?: string, "from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "contact"?: boolean, "bdKind"?: "company"|"enquiry"|"quotation"|"work_order"|"invoice"|"payment"}',
     "",
     "intent values:",
     '- "find": look up specific people or companies by name or CRM ID. Put the name/ID in "search" (without words like show/find/details).',
     '- "list": list leads matching filters (type, source platform, stage, period). E.g. "candidates in interview stage", "employer leads from Google", "candidates who joined last month".',
     '- "pipeline": counts / funnel / recruitment performance / conversion for a period. E.g. "how many candidates joined this month".',
-    '- "income": collected, invoiced, expected income, targets, outstanding (recruitment income and BD invoice outstanding are reported separately).',
+    '- "income": collected, invoiced, expected income, targets, outstanding totals (recruitment income and BD invoice outstanding are reported separately).',
+    '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries).',
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
     '- "overview": general dashboard summary.',
@@ -61,6 +62,59 @@ const PERIOD_WORDS: [RegExp, Plan["period"]][] = [
   [/\ball time\b|\bever\b/, "all_time"],
 ]
 
+
+// Hyphen-guarded so document numbers (INV-BD-1, WO-2026-7) and names containing a filler word
+// survive; "bd"/"business development" is stripped only next to an entity word (see bdSearch),
+// so a company actually named "Acme BD Ltd" keeps its name.
+const BD_FILLER =
+  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|paid|received|collected|due|balance|number|no)(?![\w-])/gi
+
+/** Search text left after removing entity/filler words; undefined for a plain list/total question. */
+function bdSearch(raw: string): string | undefined {
+  const s = raw
+    .replace(/[?.!]/g, " ")
+    .replace(/\b(bd|business development)\s+(?=(company|companies|enquir|inquir|quotation|quote|work|invoice|payment))/gi, " ")
+    .replace(BD_FILLER, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return s && s.length <= 80 ? s : undefined
+}
+
+/**
+ * Business Development routing for the keyword planner. BD entities (company, enquiry, quotation,
+ * work order, invoice, payment) must never be answered from recruitment leads or recruitment
+ * income entries, so a specific BD entity wins over "find"/"income". Generic money totals
+ * ("outstanding", "collected this month") stay "income", which reports both ledgers separately.
+ */
+export function bdHeuristicPlan(raw: string): Plan | null {
+  const q = raw.toLowerCase()
+  const explicit = /\b(bd|business development)\b/.test(q)
+  const search = bdSearch(raw)
+  const kind: Plan["bdKind"] = /\b(quotation|quote)s?\b/.test(q)
+    ? "quotation"
+    : /\bwork orders?\b/.test(q)
+      ? "work_order"
+      : /\binvoices?\b/.test(q)
+        ? "invoice"
+        : /\bpayments?\b/.test(q)
+          ? "payment"
+          : /\b(enquiry|enquiries|inquiry|inquiries)\b/.test(q) && (explicit || /\bcompan/.test(q) || !!search)
+            ? "enquiry"
+            : /\bcompan/.test(q) && explicit
+              ? "company"
+              : explicit
+                ? "company"
+                : undefined
+  if (!kind) return null
+  // Quotation/work order are BD-only words; the rest need BD context or a specific record to look up,
+  // otherwise they are the generic recruitment-income / lead questions handled below.
+  if (kind === "quotation" || kind === "work_order") return { intent: "bd", bdKind: kind, search }
+  if (explicit) return { intent: "bd", bdKind: kind, search }
+  if ((kind === "invoice" || kind === "payment") && search) return { intent: "bd", bdKind: kind, search }
+  if (kind === "enquiry" && /\bcompan/.test(q)) return { intent: "bd", bdKind: kind, search }
+  return null
+}
+
 /** Keyword fallback planner. Only uses the latest question. */
 export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<string, string[]>): Plan {
   const raw = messages.at(-1)?.content ?? ""
@@ -83,6 +137,8 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
     (/\bjoin(ed|ing)?\b/.test(q) ? "Joined" : /\binterview/.test(q) ? "Interview" : undefined)
   const contact = /\b(phone|email|contact|all details)\b/.test(q) || undefined
   const base = { leadType, platform, period, contact }
+  const bd = bdHeuristicPlan(raw)
+  if (bd) return { ...bd, period, contact }
 
   if (/\bweekly\b/.test(q)) return { intent: "weekly", ...base }
   if (/\bmonthly (mis|report)\b/.test(q)) return { intent: "monthly", ...base }

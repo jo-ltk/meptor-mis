@@ -448,6 +448,193 @@ async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: Assistant
   }))
 }
 
+
+const BD_ENTITY = {
+  company: { label: "BD company", plural: "BD companies", href: "/dashboard/companies", recordKind: "bd_company" },
+  enquiry: { label: "BD enquiry", plural: "BD enquiries", href: "/dashboard/enquiries", recordKind: "bd_enquiry" },
+  quotation: { label: "BD quotation", plural: "BD quotations", href: "/dashboard/quotations", recordKind: "bd_quotation" },
+  work_order: { label: "BD work order", plural: "BD work orders", href: "/dashboard/work", recordKind: "bd_work_order" },
+  invoice: { label: "BD invoice", plural: "BD invoices", href: "/dashboard/invoices", recordKind: "bd_invoice" },
+  payment: { label: "BD payment", plural: "BD payments", href: "/dashboard/business-development", recordKind: "bd_payment" },
+} as const
+
+type BdRow = {
+  id: string
+  title: string
+  company: string | null
+  status: string | null
+  date: string | null
+  amount_minor: string | number | null
+  currency: string | null
+  extra: string | null
+  outstanding_minor: string | number | null
+  total_count: string | number
+}
+
+/**
+ * Business Development lookup: exactly the entity the plan names (company / enquiry / quotation /
+ * work order / invoice / payment), from the BD tables only — never a recruitment lead or a
+ * recruitment-income entry. Archived rows (and rows under an archived company) are excluded, and
+ * employees only see their own assigned chain, matching the BD list pages. The summary is a
+ * complete deterministic answer on its own, so a busy/unavailable model still leaves the user
+ * with the actual records instead of a dead end.
+ */
+async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
+  const kind = plan.bdKind ?? "company"
+  const entity = BD_ENTITY[kind]
+  if (!viewer || !can(viewer.role, "bd:view") || viewer.bdAllowed === false)
+    return {
+      facts: { entity: entity.label, available: false, note: "Business Development data is not available to this user." },
+      records: [],
+      links: [],
+      total: 0,
+      summary: "That Business Development information isn't available to your role or for this organisation.",
+    }
+  const employee = viewer.role === "employee"
+  const me = viewer.id
+  const search = clean(plan.search ?? "", 100)
+  const special = search.toLowerCase()
+  const textSearch = ["unpaid", "outstanding", "overdue", "pending"].includes(special) ? "" : search
+  const pattern = `%${escapeLike(textSearch)}%`
+  const period = resolvePeriod(plan, m, null)
+
+  // Fixed table/column fragments per entity (never model-written); values stay parameterised.
+  const from = {
+    company: sql`bd_companies x`,
+    enquiry: sql`bd_enquiries x JOIN bd_companies c ON c.id = x.company_id AND c.archived_at IS NULL`,
+    quotation: sql`bd_quotations x JOIN bd_companies c ON c.id = x.company_id AND c.archived_at IS NULL JOIN bd_enquiries e ON e.id = x.enquiry_id AND e.archived_at IS NULL`,
+    work_order: sql`bd_work_orders x JOIN bd_companies c ON c.id = x.company_id AND c.archived_at IS NULL`,
+    invoice: sql`bd_invoices x JOIN bd_companies c ON c.id = x.company_id AND c.archived_at IS NULL JOIN bd_work_orders w ON w.id = x.work_order_id AND w.archived_at IS NULL`,
+    payment: sql`bd_payments x JOIN bd_companies c ON c.id = x.company_id AND c.archived_at IS NULL`,
+  }[kind]
+  const title = {
+    company: sql`x.name`,
+    enquiry: sql`coalesce(nullif(x.description, ''), 'Enquiry')`,
+    quotation: sql`x.quote_number`,
+    work_order: sql`x.order_number`,
+    invoice: sql`x.invoice_number`,
+    payment: sql`coalesce(nullif(x.reference, ''), 'Payment')`,
+  }[kind]
+  const company = kind === "company" ? sql`NULL::text` : sql`c.name`
+  const status = {
+    company: sql`NULL::text`,
+    enquiry: sql`x.status`,
+    quotation: sql`x.status`,
+    work_order: sql`x.status`,
+    invoice: sql`x.status`,
+    payment: sql`CASE WHEN x.reverses_payment_id IS NOT NULL THEN 'Reversal' ELSE x.method END`,
+  }[kind]
+  const date = {
+    company: sql`x.created_at::date::text`,
+    enquiry: sql`x.enquiry_date::text`,
+    quotation: sql`x.quote_date::text`,
+    work_order: sql`coalesce(x.start_date, x.created_at::date)::text`,
+    invoice: sql`x.invoice_date::text`,
+    payment: sql`x.payment_date::text`,
+  }[kind]
+  const amount = {
+    company: sql`NULL::bigint`,
+    enquiry: sql`NULL::bigint`,
+    quotation: sql`x.amount_minor`,
+    work_order: sql`x.agreed_amount_minor`,
+    invoice: sql`x.amount_minor`,
+    payment: sql`x.amount_minor`,
+  }[kind]
+  const currency = kind === "company" || kind === "enquiry" ? sql`NULL::text` : sql`x.currency`
+  const extra = {
+    company: sql`x.industry`,
+    enquiry: sql`x.priority`,
+    quotation: sql`x.description`,
+    work_order: sql`x.description`,
+    invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || x.due_date::text END`,
+    payment: sql`x.method`,
+  }[kind]
+  const outstanding =
+    kind === "invoice"
+      ? sql`greatest(x.amount_minor - coalesce((SELECT sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount_minor ELSE -a.amount_minor END) FROM bd_payment_allocations a JOIN bd_payments p ON p.id = a.payment_id AND p.archived_at IS NULL AND p.payment_date <= ${m.today} WHERE a.invoice_id = x.id), 0), 0)`
+      : sql`NULL::bigint`
+  const scope = !employee
+    ? sql``
+    : {
+        company: sql`AND EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = x.id AND e.assignee_id = ${me} AND e.archived_at IS NULL)`,
+        enquiry: sql`AND x.assignee_id = ${me}`,
+        quotation: sql`AND e.assignee_id = ${me}`,
+        work_order: sql`AND x.assignee_id = ${me}`,
+        invoice: sql`AND w.assignee_id = ${me}`,
+        payment: sql`AND EXISTS (SELECT 1 FROM bd_payment_allocations a JOIN bd_invoices i ON i.id = a.invoice_id AND i.archived_at IS NULL JOIN bd_work_orders w ON w.id = i.work_order_id AND w.archived_at IS NULL WHERE a.payment_id = x.id AND w.assignee_id = ${me})`,
+      }[kind]
+  const searchCond = textSearch
+    ? sql`AND ((${title}) ILIKE ${pattern} OR (${company}) ILIKE ${pattern} OR (${extra}) ILIKE ${pattern} OR (${status}) ILIKE ${pattern})`
+    : special === "pending"
+      ? sql`AND (${status}) IN ('Draft', 'Sent', 'New', 'In Progress', 'Issued', 'Pending')`
+      : sql``
+  const unpaidCond =
+    kind === "invoice" && ["unpaid", "outstanding", "overdue"].includes(special)
+      ? sql`AND (${outstanding}) > 0 ${special === "overdue" ? sql`AND x.due_date IS NOT NULL AND x.due_date < ${m.today}` : sql``}`
+      : sql``
+  const periodCond = period ? sql`AND (${date})::date BETWEEN ${period.range.from} AND ${period.range.to}` : sql``
+  const where = sql`x.archived_at IS NULL ${scope} ${searchCond} ${unpaidCond} ${periodCond}`
+
+  const res = await db.execute(sql`
+    SELECT x.id AS id, (${title}) AS title, (${company}) AS company, (${status}) AS status, (${date}) AS date,
+           (${amount}) AS amount_minor, (${currency}) AS currency, (${extra}) AS extra,
+           (${outstanding}) AS outstanding_minor, count(*) OVER () AS total_count
+    FROM ${from}
+    WHERE ${where}
+    ORDER BY (${date}) DESC NULLS LAST, x.id
+    LIMIT ${MAX_RECORDS}`)
+  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as BdRow[]
+  const total = rows.length ? Number(rows[0].total_count) : 0
+
+  const money = (minor: string | number | null, cur: string | null) =>
+    minor === null || !cur ? null : formatMoney(Number(minor) / 100, cur)
+  const facts = rows.map((r) => ({
+    entity: entity.label,
+    title: clean(r.title),
+    company: r.company ? clean(r.company) : undefined,
+    status: r.status ? clean(r.status, 60) : undefined,
+    date: r.date ?? undefined,
+    amount: money(r.amount_minor, r.currency) ?? undefined,
+    outstanding: money(r.outstanding_minor, r.currency) ?? undefined,
+    detail: r.extra ? clean(r.extra, 120) : undefined,
+  }))
+  const records: RecordCard[] = rows.map((r) => ({
+    kind: entity.recordKind,
+    id: r.id,
+    title: clean(r.title, 160) || entity.label,
+    subtitle: [entity.label, r.company ? clean(r.company, 80) : null].filter(Boolean).join(" · "),
+    status: r.status ? { label: clean(r.status, 60), tone: "outline" as const } : undefined,
+    fields: [
+      ...(r.company ? [{ label: "Company", value: clean(r.company, 120) }] : []),
+      ...(r.date ? [{ label: "Date", value: formatDate(r.date) }] : []),
+      ...(money(r.amount_minor, r.currency) ? [{ label: "Amount", value: money(r.amount_minor, r.currency)! }] : []),
+      ...(money(r.outstanding_minor, r.currency) ? [{ label: "Outstanding", value: money(r.outstanding_minor, r.currency)! }] : []),
+      ...(r.extra ? [{ label: "Detail", value: clean(r.extra, 120) }] : []),
+    ].slice(0, 12),
+    link: { label: `Open ${entity.plural}`, href: entity.href },
+  }))
+  const line = (f: (typeof facts)[number]) =>
+    [f.title, f.company, f.amount, f.outstanding ? `outstanding ${f.outstanding}` : null, f.status, f.date ? formatDate(f.date) : null]
+      .filter(Boolean)
+      .join(" · ")
+  return {
+    facts: {
+      entity: entity.label,
+      search: search || undefined,
+      period: period?.label,
+      total,
+      records: facts,
+      note: `These are ${entity.plural} from Business Development only. Do not present them as recruitment leads or recruitment income, and do not substitute another BD entity for the one asked for.`,
+    },
+    records,
+    links: [{ label: `Open ${entity.plural}`, href: entity.href }],
+    total,
+    summary: rows.length
+      ? `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${search ? ` for "${search}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
+      : `I couldn't find a matching ${entity.label}${search ? ` for "${search}"` : ""} in the available Business Development data.`,
+  }
+}
+
 async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
   const r = period.range
@@ -704,6 +891,8 @@ export async function retrieve(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: As
       return pipeline(m, plan)
     case "income":
       return income(db, m, plan, viewer)
+    case "bd":
+      return bdLookup(db, m, plan, viewer)
     case "weekly":
       return weeklyReport(m, plan)
     case "monthly":

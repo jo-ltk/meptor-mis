@@ -25,6 +25,7 @@ import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
 import { reportContext } from "@/lib/page-context"
+import { getCurrentUser } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
 import { resolveMonth } from "@/lib/report-periods"
 import { clientBlocks } from "@/lib/reporting/client"
@@ -44,6 +45,10 @@ export default function MonthlyPage(props: Props) {
 }
 
 async function Content({ searchParams }: Props) {
+  const bdModulePromise =
+    clientProfile() === "recruitment"
+      ? Promise.resolve(false)
+      : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
   const sel = resolveMonth(first(ctx.sp.month), ctx.today)
   const rep = monthly(ctx.engine, sel.month)
@@ -54,9 +59,7 @@ async function Content({ searchParams }: Props) {
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
   const [bd, budgets] = await Promise.all([
-    client
-      ? Promise.resolve(null)
-      : isModuleEnabledFor(ctx.user, "business-development").then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
+    client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
     client
       ? withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets())
       : Promise.resolve([] as Awaited<ReturnType<typeof loadConsultantBudgets>>),

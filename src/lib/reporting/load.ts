@@ -125,7 +125,8 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   // Sequential, not Promise.all: production pool max is 1 and both reads share the caller's
   // transaction connection, so parallel issue only queues/pipelines on that one socket.
   const settings = opts.settings ?? (await getSettings(db))
-  const dataMode = opts.dataMode ?? (await getDataMode(db))
+  // dataMode lives in the settings just read; an explicit opts.dataMode still wins (exports).
+  const dataMode = opts.dataMode ?? settings.dataMode
   // Demo data stays visible in the isolated demo environment; live reports always select explicitly non-demo rows.
   const demoFlag = dataMode === "demo"
   // Batch all 10 reporting reads into a single SQL round trip inside the caller's RLS transaction. Rows come in insertion
