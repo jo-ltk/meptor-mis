@@ -68,7 +68,12 @@ END $$;
 REVOKE ALL ON TABLE identity_verification_keys FROM PUBLIC, meptor_app, meptor_auth;
 
 -- Auth role: Better Auth tables only (+ the login rate-limit counters).
-GRANT SELECT, INSERT, UPDATE, DELETE ON "user", "session", "account", "verification", "rate_limit" TO meptor_auth;
+-- "two_factor" (0011) must be listed here: its migration only grants when meptor_auth already
+-- exists, so a database migrated before the role was created would otherwise leave MFA setup
+-- failing with a permission error that looks like a wrong password.
+GRANT SELECT, INSERT, UPDATE, DELETE ON "user", "session", "account", "verification", "rate_limit", "two_factor" TO meptor_auth;
+DROP POLICY IF EXISTS "two_factor_auth_all" ON "two_factor";
+CREATE POLICY "two_factor_auth_all" ON "two_factor" FOR ALL TO meptor_auth USING (true) WITH CHECK (true);
 
 -- Webhook role (0028): dedicated Razorpay webhook execution role. No table access, no BYPASSRLS.
 -- The role itself is created once by the DBA (see docs/production/04-webhook-and-platform-admin-roles.md).

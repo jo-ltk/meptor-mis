@@ -111,6 +111,11 @@ describe("production login rate limiting (database counters) and Secure cookies"
     const firstLogin = await request("/sign-in/email", { email, password })
     expect(firstLogin.status).toBe(200)
     const sessionCookie = cookies(firstLogin)
+    // Wrong password must be distinguishable from a server failure (the security
+    // page maps this code to "password is incorrect"; see src/lib/mfa-error.ts).
+    const wrongPassword = await request("/two-factor/enable", { password: "not-the-password-1", issuer: "Meptor test", method: "totp" }, sessionCookie)
+    expect(wrongPassword.status).toBe(400)
+    expect(((await wrongPassword.json()) as { code?: string }).code).toBe("INVALID_PASSWORD")
     const enabled = await request("/two-factor/enable", { password, issuer: "Meptor test", method: "totp" }, sessionCookie)
     expect(enabled.status).toBe(200)
     const { totpURI } = (await enabled.json()) as { totpURI: string }

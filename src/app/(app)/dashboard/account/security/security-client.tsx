@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { authClient } from "@/lib/auth-client"
+import { mfaSetupErrorMessage } from "@/lib/mfa-error"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,7 @@ export function AccountSecurity({
     const r = await authClient.twoFactor.enable({ password, issuer: "Meptor MIS", method: "totp" })
     setBusy(false)
     if (r.error) {
-      setError("Could not start MFA setup. Check your password and try again.")
+      setError(mfaSetupErrorMessage(r.error))
       return
     }
     if (r.data.method !== "totp") {
@@ -170,6 +171,12 @@ export function AccountSecurity({
                 {busy ? "Starting…" : "Set up authenticator"}
               </Button>
               {!password && <p className="text-xs text-muted-foreground">Enter your current password to start setup.</p>}
+              <p className="text-xs text-muted-foreground">
+                Not sure of the password?{" "}
+                <Link href="/login/forgot-password" className="font-medium underline underline-offset-4">
+                  Forgot password
+                </Link>
+              </p>
             </>
           )}
           {pending && (
