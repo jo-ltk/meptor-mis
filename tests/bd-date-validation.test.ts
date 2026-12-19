@@ -85,19 +85,19 @@ async function messageOf(p: Promise<unknown>) {
 describe("BD dates: impossible calendar dates are refused with a friendly message", () => {
   it.each(["2026-02-31", "2026-13-01", "2026-00-10", "2026-04-31"])("%s", async (bad) => {
     const order = await work()
-    const checks: Record<string, Promise<unknown>> = {
-      invoiceDate: createInvoice({ workOrderId: order.id, invoiceNumber: `DT/${bad}`, invoiceDate: bad, amount: "1000" }),
-      dueDate: createInvoice({ workOrderId: order.id, invoiceNumber: `DT2/${bad}`, invoiceDate: "2026-11-20", dueDate: bad, amount: "1000" }),
-      enquiryDate: createCompany({ name: `Date Enq Co ${bad}` }).then(({ company }) =>
+    const checks: Record<string, () => Promise<unknown>> = {
+      invoiceDate: () => createInvoice({ workOrderId: order.id, invoiceNumber: `DT/${bad}`, invoiceDate: bad, amount: "1000" }),
+      dueDate: () => createInvoice({ workOrderId: order.id, invoiceNumber: `DT2/${bad}`, invoiceDate: "2026-11-20", dueDate: bad, amount: "1000" }),
+      enquiryDate: () => createCompany({ name: `Date Enq Co ${bad}` }).then(({ company }) =>
         createEnquiry({ companyId: company.id, enquiryDate: bad, description: "x" }),
       ),
-      quoteDate: createQuotation({
+      quoteDate: async () => createQuotation({
         enquiryId: (await createEnquiry({ companyId: order.companyId, enquiryDate: "2026-11-03", description: "q" })).id,
         quoteDate: bad,
         currency: "INR",
         items: [{ description: "Fee", quantity: "1", unitPrice: "10" }],
       }),
-      paymentDate: recordPayment({
+      paymentDate: () => recordPayment({
         companyId: order.companyId,
         paymentDate: bad,
         amount: "10",
@@ -107,7 +107,7 @@ describe("BD dates: impossible calendar dates are refused with a friendly messag
       }),
     }
     for (const [field, p] of Object.entries(checks)) {
-      const message = await messageOf(p)
+      const message = await messageOf(p())
       expect(message, `${field} must be rejected`).not.toBeNull()
       expect(message, `${field} must not leak a database error`).not.toMatch(DB_LEAK)
     }
