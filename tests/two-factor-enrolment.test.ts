@@ -77,18 +77,21 @@ describe("decideTwoFactorEnrolment", () => {
 })
 
 describe("twoFactorEnforcementEnabled", () => {
-  it("is on in production and off elsewhere by default", () => {
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production" })).toBe(true)
+  // Temporarily off by default per owner (2026-12-19), including production;
+  // optional enrolment and sign-in codes for already-enabled accounts are unaffected.
+  it("is off by default in every environment, including production", () => {
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production" })).toBe(false)
     expect(twoFactorEnforcementEnabled({ NODE_ENV: "development" })).toBe(false)
     expect(twoFactorEnforcementEnabled({ NODE_ENV: "test" })).toBe(false)
     expect(twoFactorEnforcementEnabled({})).toBe(false)
   })
 
-  it("honours the ORG_ADMIN_2FA_ENFORCEMENT override (on forces, off is the kill switch)", () => {
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "development", ORG_ADMIN_2FA_ENFORCEMENT: "on" })).toBe(true)
+  it("re-enables only with ORG_ADMIN_2FA_ENFORCEMENT=on (or REQUIRE_ADMIN_2FA=on)", () => {
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "on" })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "development", ORG_ADMIN_2FA_ENFORCEMENT: " ON " })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", REQUIRE_ADMIN_2FA: "on" })).toBe(true)
     expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "off" })).toBe(false)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: " OFF " })).toBe(false)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "nonsense" })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "nonsense" })).toBe(false)
   })
 })
 

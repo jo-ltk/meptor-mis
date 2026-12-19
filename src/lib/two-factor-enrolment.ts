@@ -32,10 +32,12 @@
  *    page tells them how to set one); this is a known gap, not a silent bypass for accounts
  *    that do have a password.
  *
- * Enforcement is production-only by default, like the platform-admin gate, so local
- * development and test suites are unaffected. ORG_ADMIN_2FA_ENFORCEMENT overrides it:
- * "on" forces enrolment in any environment, "off" is the emergency kill switch (set it and
- * redeploy/restart if enrolment ever misbehaves in production; remove it once fixed).
+ * TODO(owner, 2026-12-19): mandatory enrolment is temporarily OFF by default per the
+ * owner's instruction while live QA runs (admin was locked out by the gate). Two-step
+ * verification stays available optionally under Account -> Security, and accounts that
+ * already enabled it still get the code prompt at sign-in. To re-enable the mandatory
+ * gate, set ORG_ADMIN_2FA_ENFORCEMENT=on (alias: REQUIRE_ADMIN_2FA=on) and redeploy;
+ * then restore the production-on default here once enrolment is verified working.
  */
 import type { OrgRole } from "@/lib/organisation-invitations"
 
@@ -46,10 +48,10 @@ export const TWO_FACTOR_REQUIRED_MESSAGE =
   "Two-step verification is required for organisation owners and administrators. Enable it under Account → Security first."
 
 export function twoFactorEnforcementEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  const override = env.ORG_ADMIN_2FA_ENFORCEMENT?.trim().toLowerCase()
-  if (override === "on") return true
-  if (override === "off") return false
-  return env.NODE_ENV === "production"
+  // Temporarily opt-in only (see TODO above): default off in every environment,
+  // including production, until the owner re-enables it with =on and a redeploy.
+  const override = (env.ORG_ADMIN_2FA_ENFORCEMENT ?? env.REQUIRE_ADMIN_2FA)?.trim().toLowerCase()
+  return override === "on"
 }
 
 export type TwoFactorEnrolmentFacts = {
