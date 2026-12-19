@@ -127,11 +127,73 @@ export async function featureSchemaStatus(db: DbOrTx): Promise<FeatureSchema> {
           WHEN EXISTS (SELECT 1 FROM archive_cols WHERE NOT can_update) THEN 'no_access'
           ELSE 'ready' END AS "bdArchive"`),
   )
-  return {
+  const catalog: FeatureSchema = {
     core: row?.core ?? "missing",
     vacancies: row?.vacancies ?? "missing",
     team: row?.team ?? "missing",
     bdArchive: row?.bdArchive ?? "missing",
+  }
+  // Direct-probe fallback: in production the catalog probe reported vacancies/team "missing"
+  // while the admin's verification SELECT (to_regclass/to_regprocedure, journal 4) showed both
+  // present. Catalog visibility under the restricted runtime role / pooler search_path cannot
+  // be trusted alone, so when catalog says not-ready, ask the objects themselves and classify
+  // by SQLSTATE: success = ready, 42501 = no_access, 42P01/42883 = missing.
+  if (catalog.vacancies !== "ready") catalog.vacancies = await probeVacancies(db)
+  if (catalog.team !== "ready") catalog.team = await probeTeam(db)
+  return catalog
+}
+
+export function classifyProbeError(err: unknown): FeatureSchemaStatus {
+  const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code
+  if (code === "42501") return "no_access"
+  if (code === "42P01" || code === "42883" || code === "3F000") return "missing"
+  return "missing"
+}
+
+/** Run a probe inside a savepoint so a failure never poisons the caller's transaction. */
+async function probe(db: DbOrTx, query: ReturnType<typeof sql>): Promise<FeatureSchemaStatus> {
+  try {
+    await db.execute(sql`SAVEPOINT feature_schema_probe`)
+  } catch {
+    // Not in a transaction (or savepoints unsupported): probe directly.
+    try { await db.execute(query); return "ready" } catch (err) { return classifyProbeError(err) }
+  }
+  try {
+    await db.execute(query)
+    await db.execute(sql`RELEASE SAVEPOINT feature_schema_probe`)
+    return "ready"
+  } catch (err) {
+    try { await db.execute(sql`ROLLBACK TO SAVEPOINT feature_schema_probe`); await db.execute(sql`RELEASE SAVEPOINT feature_schema_probe`) } catch { /* ignore */ }
+    return classifyProbeError(err)
+  }
+}
+
+async function probeVacancies(db: DbOrTx): Promise<FeatureSchemaStatus> {
+  const a = await probe(db, sql`SELECT 1 FROM public.vacancies LIMIT 0`)
+  if (a !== "ready") return a
+  const b = await probe(db, sql`SELECT 1 FROM public.candidate_submissions LIMIT 0`)
+  return b === "ready" ? "ready" : b
+}
+
+async function probeTeam(db: DbOrTx): Promise<FeatureSchemaStatus> {
+  // Safe call: null org / no verified actor returns zero rows, never mutates.
+  // Manage function is never called (it mutates); its existence is checked by name in
+  // pg_proc without signature matching (oidvectortypes formatting/defaults vary).
+  const list = await probe(db, sql`SELECT * FROM public.app_list_organisation_members(NULL::uuid, NULL::text) LIMIT 0`)
+  if (list !== "ready") return list
+  try {
+    const [row] = executeRows<{ present: boolean; can_execute: boolean }>(
+      await db.execute(sql`
+        SELECT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                       WHERE n.nspname = 'public' AND p.proname = 'app_manage_organisation_member') AS present,
+               COALESCE((SELECT bool_or(has_function_privilege(current_user, p.oid, 'EXECUTE'))
+                         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                         WHERE n.nspname = 'public' AND p.proname = 'app_manage_organisation_member'), false) AS can_execute`),
+    )
+    if (!row?.present) return "missing"
+    return row.can_execute ? "ready" : "no_access"
+  } catch (err) {
+    return classifyProbeError(err)
   }
 }
 

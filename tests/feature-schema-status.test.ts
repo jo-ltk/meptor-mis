@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { featureSchemaStatus, hasProcedure, hasRelation } from "@/db/schema-requirements"
+import { classifyProbeError, featureSchemaStatus, hasProcedure, hasRelation } from "@/db/schema-requirements"
 import { vacanciesPageData } from "@/lib/recruitment/service"
 import { listTeam } from "@/lib/team/service"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
@@ -106,5 +106,22 @@ describe("per-feature schema status (0052-0055 applied, 0056 absent)", () => {
       `SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations WHERE created_at = 1796400000023`,
     )
     expect(journal.rows[0].n).toBe(1)
+  })
+})
+
+describe("direct probe classification", () => {
+  it("maps SQLSTATE to missing vs no_access", () => {
+    expect(classifyProbeError({ code: "42501" })).toBe("no_access")
+    expect(classifyProbeError({ code: "42P01" })).toBe("missing")
+    expect(classifyProbeError({ cause: { code: "42883" } })).toBe("missing")
+  })
+  it("probe inside a transaction does not poison it when objects are ready", async () => {
+    const status = await db.transaction(async (tx) => {
+      const s = await featureSchemaStatus(tx)
+      await tx.execute((await import("drizzle-orm")).sql`SELECT 1`)
+      return s
+    })
+    expect(status.vacancies).toBe("ready")
+    expect(status.team).toBe("ready")
   })
 })
