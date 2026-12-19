@@ -64,6 +64,11 @@ ask questions such as "How do I import Excel?", "Show this month's collected inc
 candidate Asha Sample". It may show links or record cards. Check important numbers in the actual
 report, and never enter passwords, recovery codes or service secrets in the assistant.
 
+The AI assistant is off until an organisation owner or administrator turns it on in
+**Settings → AI assistant**. When it is on, staff questions and the small part of the MIS data
+needed to answer them are sent to OpenRouter free AI models; when it is off, nothing is sent and
+the assistant answers from the built-in help guide and keyword search only.
+
 ## 4. Learn with the small sample spreadsheet
 
 The practice file is [Meptor-MIS-simple-candidates.xlsx](./samples/Meptor-MIS-simple-candidates.xlsx).

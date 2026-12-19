@@ -51,6 +51,7 @@ import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText,
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -248,8 +249,9 @@ export function ValidatedForm({
         // Next.js redirect/notFound control flow must pass through.
         const digest = (e as { digest?: string } | null)?.digest
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
-        // A server/transport failure must not lose everything staff typed.
-        setFormError("Saving failed. Your entries are still here — check your connection and try again.")
+        // A failure must not lose everything staff typed, and must not blame the connection for a server
+        // refusal (see saveFailureMessage).
+        setFormError(saveFailureMessage(e))
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
@@ -718,13 +720,14 @@ export function CheckboxField({
   className?: string
 }) {
   const id = useId()
+  const serverError = useServerError(name)
   return (
     <label
       data-form-field={name}
       htmlFor={id}
       className={cn(
         "flex cursor-pointer items-start gap-3 rounded-lg border border-transparent p-2 text-sm leading-snug transition-colors hover:bg-accent/60",
-        highlight && "border-destructive/40 bg-destructive/5",
+        (highlight || serverError) && "border-destructive/40 bg-destructive/5",
         className,
       )}
     >
@@ -738,7 +741,10 @@ export function CheckboxField({
           <CheckIcon aria-hidden className="size-3.5" strokeWidth={3} />
         </CheckboxIndicator>
       </Checkbox>
-      <span>{children}</span>
+      <span>
+        {children}
+        {serverError && serverError !== "duplicate" && <span className="mt-1 block text-caption text-destructive">{serverError}</span>}
+      </span>
     </label>
   )
 }
@@ -794,14 +800,13 @@ export function SubmitButton({
   )
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
 /** Amounts may be typed with thousands separators ("1,000.50"); the server strips them too. */
 export const MONEY_TYPING = /^[\d,]*\.?\d{0,2}$/
 export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
 
 export const validators = {
-  email: ((v) => (EMAIL.test(v.trim()) ? null : "Enter a valid email address, like name@example.com.")) as Validator,
+  // Same check the server runs (entry-validation), so the form never accepts what the server rejects.
+  email: ((v) => emailProblem(v)) as Validator,
   maxLength:
     (max: number): Validator =>
     (v) =>

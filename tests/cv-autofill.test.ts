@@ -488,3 +488,16 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(statuses[5]).toBe(429)
   })
 })
+
+describe("CV drop-zone copy", () => {
+  it("stays short: funny heading, compact limit, tiny privacy note", async () => {
+    const { readFileSync } = await import("node:fs")
+    const path = (await import("node:path")).default
+    const src = readFileSync(path.join(process.cwd(), "src/components/candidates/cv-autofill.tsx"), "utf8")
+    expect(src).toContain("Drop the CV here ✨")
+    expect(src).toContain("PDF or DOCX, up to {CV_MAX_BYTES / 1024 / 1024} MB.")
+    expect(src).toContain("AI reads it. File isn&apos;t stored.")
+    expect(src).not.toContain("You check every value before it is used")
+    expect(src).not.toContain("CV text is sent to AI (OpenRouter)")
+  })
+})

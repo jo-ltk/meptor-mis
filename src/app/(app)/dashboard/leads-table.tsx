@@ -394,7 +394,7 @@ export function LeadsTable({
                         const result = await updateRecruitmentLead(form)
                         if (!result.ok) {
                           void queryClient.invalidateQueries({ queryKey: leadDetailKey(detail.lead.id), refetchType: "none" })
-                          return { error: result.error }
+                          return { error: result.error, fields: result.fields }
                         }
                         forgetLead(detail.lead.id)
                         toast.success("Record updated.", { description: "Your changes are saved." })

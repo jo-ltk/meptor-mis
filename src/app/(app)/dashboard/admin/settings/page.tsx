@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
-import { desc } from "drizzle-orm"
+import { desc, eq } from "drizzle-orm"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -11,7 +11,10 @@ import { requirePage } from "@/lib/session"
 import { getConfig, getSettings, inCurrentOrg } from "@/lib/settings"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { SettingsTabs } from "./settings-client"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { canOrg } from "@/lib/organisation-permissions"
+import { isDeploymentKillSwitch } from "@/lib/assistant/gate"
+import { openRouterConfig } from "@/lib/assistant/openrouter"
 
 export const metadata: Metadata = { title: "Settings" }
 
@@ -25,13 +28,24 @@ export default function SettingsPage() {
 
 async function Content() {
   const user = await requirePage("settings:manage")
-  const [cfg, settings, fx, mappings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
+  // The AI assistant switch is owner/admin only (org:settings:manage); anyone else never sees the tab.
+  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  const canManageAi = !!active && canOrg(active.role, "org:settings:manage")
+  const [cfg, settings, fx, mappings, aiRow] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
     const db = getDb()
     return Promise.all([
       getConfig(db),
       getSettings(db),
       db.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom)),
       db.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt)),
+      canManageAi && active
+        ? tx
+            .select({ aiEnabled: s.organisationSettings.aiEnabled })
+            .from(s.organisationSettings)
+            .where(eq(s.organisationSettings.organisationId, active.organisationId))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+        : Promise.resolve(null),
     ])
   })
   return (
@@ -48,7 +62,8 @@ async function Content() {
         }
       />
       <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies and reporting rules.
+        Change stage names, the names your CRM uses, sources, service categories, non-conversion reasons, currencies, reporting rules and
+        the AI assistant switch.
       </p>
       <SettingsNav current="general" />
       <SettingsTabs
@@ -66,6 +81,15 @@ async function Content() {
           columns: Object.keys(m.columnMap).length,
           updatedAt: m.updatedAt.toISOString(),
         }))}
+        aiAssistant={
+          canManageAi
+            ? {
+                enabled: aiRow?.aiEnabled === true,
+                openRouterConfigured: !!openRouterConfig(),
+                deploymentOff: isDeploymentKillSwitch(process.env.AI_ASSISTANT_ENABLED),
+              }
+            : null
+        }
       />
     </PageContainer>
   )

@@ -158,9 +158,14 @@ export function NotificationBell({ email }: { email: string }) {
               <p className="m-0 text-xs text-muted-foreground">New payments, quotations, imports and due follow-ups show up here.</p>
             </div>
           )}
+          {/* Row highlight is a brand tint, not MENU_ITEM's --accent (which stays teal when only the primary is customised). */}
           <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
             {items.map((n) => (
-              <MenuItem key={n.id} render={<Link href={n.href} prefetch={false} />} className={cn(MENU_ITEM, "items-start gap-3 py-2.5")}>
+              <MenuItem
+                key={n.id}
+                render={<Link href={n.href} prefetch={false} />}
+                className={cn(MENU_ITEM, "items-start gap-3 py-2.5 data-highlighted:bg-primary/10")}
+              >
                 <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative />
                 <span className="grid min-w-0 flex-1 gap-0.5 leading-snug">
                   <span className="flex items-center gap-1.5">

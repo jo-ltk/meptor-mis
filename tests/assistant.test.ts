@@ -431,6 +431,63 @@ describe("POST /api/assistant", () => {
     }
   })
 
+  it("org switch off: an admin is told exactly where it is, staff get one simple line", async () => {
+    configure()
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    await db.update(s.organisationSettings).set({ aiEnabled: false }).where(eq(s.organisationSettings.organisationId, TEST_ORG_ID))
+    try {
+      auth.role = "admin"
+      const admin = await ask("Show me John Mathew")
+      expect(admin.events.find((e) => e.t === "notice")).toMatchObject({
+        message: expect.stringMatching(/switched off for your organisation.*Settings → AI assistant/),
+      })
+      auth.role = "viewer"
+      const staff = await ask("Show me John Mathew")
+      const notice = staff.events.find((e) => e.t === "notice")
+      expect(notice).toMatchObject({ message: expect.stringMatching(/not switched on yet\. Please ask an administrator/) })
+      expect(notice && notice.t === "notice" ? notice.message : "").not.toMatch(/Settings|OPENROUTER|AI_ASSISTANT/)
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      await db.update(s.organisationSettings).set({ aiEnabled: true }).where(eq(s.organisationSettings.organisationId, TEST_ORG_ID))
+    }
+  })
+
+  it("works when AI_ASSISTANT_ENABLED is unset: the organisation opt-in is the gate", async () => {
+    configure()
+    vi.stubEnv("AI_ASSISTANT_ENABLED", "")
+    const fetchMock = vi.fn(async (_u: string, init: RequestInit) =>
+      bodyOf(init).stream ? sse(["I found **ABC Technologies**."]) : planReply({ intent: "find", search: "ABC Technologies" }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const { answer, events } = await ask("Find ABC Technologies")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(answer).toBe("I found **ABC Technologies**.")
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
+  })
+
+  it("AI_ASSISTANT_ENABLED=off is a kill switch even when the organisation opted in", async () => {
+    configure()
+    vi.stubEnv("AI_ASSISTANT_ENABLED", "off")
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    auth.role = "admin"
+    const { events } = await ask("Show me John Mathew")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/AI_ASSISTANT_ENABLED=off/) })
+  })
+
+  it("no OpenRouter key: an admin is told it is not set up, not that the switch is off", async () => {
+    configure()
+    vi.stubEnv("OPENROUTER_API_KEY", "")
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    auth.role = "admin"
+    const { events } = await ask("Show me John Mathew")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not set up.*OpenRouter/) })
+  })
+
   it("refuses signed-out users", async () => {
     auth.role = null
     expect((await ask("Find John")).status).toBe(403)

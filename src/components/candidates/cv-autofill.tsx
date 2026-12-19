@@ -149,7 +149,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
             {busy ? <LoaderCircleIcon aria-hidden className="size-4 animate-spin" /> : <SparklesIcon aria-hidden className="size-4" />}
           </span>
           <div className="min-w-0">
-            <p className="text-label font-medium">{busy ? `Reading the CV… ${busySeconds}s` : "Auto-fill from CV"}</p>
+            <p className="text-label font-medium">{busy ? `Reading the CV… ${busySeconds}s` : "Drop the CV here ✨"}</p>
             <p className="text-caption text-muted-foreground">
               {busy ? (
                 <span className="inline-flex max-w-full items-center gap-1">
@@ -158,10 +158,10 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
                   {busySeconds >= 10 && <span>· AI is working, this can take up to a minute</span>}
                 </span>
               ) : (
-                <>Drop a PDF or DOCX here (up to {CV_MAX_BYTES / 1024 / 1024} MB). You check every value before it is used.</>
+                <>PDF or DOCX, up to {CV_MAX_BYTES / 1024 / 1024} MB. You check before it&apos;s used.</>
               )}
             </p>
-            <p className="mt-1 text-caption text-muted-foreground">CV text is sent to AI (OpenRouter) to extract details. The file is not stored.</p>
+            <p className="mt-1 text-caption text-muted-foreground">AI reads it. File isn&apos;t stored.</p>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

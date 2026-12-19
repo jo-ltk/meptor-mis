@@ -29,7 +29,6 @@ import {
   complete,
   isBusyError,
   openRouterConfig,
-  OpenRouterError,
   stream,
   type LlmMessage,
 } from "@/lib/assistant/openrouter"
@@ -42,6 +41,7 @@ import {
   type KnowledgeAnswer,
   type KnowledgeEntry,
 } from "@/lib/assistant/knowledge"
+import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
 import { heuristicPlan, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
@@ -133,21 +133,24 @@ export async function POST(req: Request) {
           return
         }
 
-        // External AI is opt-in at TWO levels: deployment (AI_ASSISTANT_ENABLED=on) and organisation (aiEnabled).
-        // Default is OFF so candidate/staff data never leaves the system to a free external model by accident.
-        // The built-in help guide and keyword search keep working with AI off.
-        const deploymentOn = process.env.AI_ASSISTANT_ENABLED?.trim().toLowerCase() === "on"
-        const aiConfigured = deploymentOn && !!openRouterConfig()
-        if (!aiConfigured)
-          console.warn(
-            `[assistant] AI off: deployment switch ${deploymentOn ? "on" : "off"}, OpenRouter ${openRouterConfig() ? "configured" : "not configured"}`,
-          )
+        // External AI is opt-in per organisation (aiEnabled, default off, flipped by an owner/admin in
+        // Settings → AI assistant). That explicit opt-in is the gate: an unset AI_ASSISTANT_ENABLED does
+        // not block an opted-in organisation when OpenRouter is configured, while AI_ASSISTANT_ENABLED=off
+        // is a deployment-wide kill switch. See src/lib/assistant/gate.ts. The built-in help guide and
+        // keyword search keep working with AI off.
+        const envValue = process.env.AI_ASSISTANT_ENABLED
+        const openRouterConfigured = !!openRouterConfig()
+        // Deployment/config blocks are known without touching the database; the organisation switch is not.
+        let gateBlock: AiGateBlock | null = evaluateAiGate({ envValue, openRouterConfigured, orgAiEnabled: true }).block
+        if (gateBlock) console.warn(`[assistant] AI off: ${gateBlock}`)
+        // Admins are told exactly where the switch is; staff get one simple line (aiGateMessage).
+        const canManage = canManageAiAssistant(user.orgRole) || (!user.orgRole && user.role === "admin")
         // The organisation's AI switch is enforced before every provider call (nothing leaves the system when it is off). It is read
         // only when a call is about to be made, so greetings and guide answers still touch no organisation data. Fails closed.
-        let aiAllowedMemo: boolean | undefined
+        let orgAiEnabledMemo: boolean | undefined
         const aiOn = async () => {
-          if (!aiConfigured) return false
-          aiAllowedMemo ??= await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+          if (gateBlock) return false
+          orgAiEnabledMemo ??= await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
             const [row] = await tx
               .select({ aiEnabled: organisationSettings.aiEnabled })
               .from(organisationSettings)
@@ -155,18 +158,19 @@ export async function POST(req: Request) {
               .limit(1)
             return row?.aiEnabled === true
           }).catch(() => false)
-          return aiAllowedMemo
+          const gate = evaluateAiGate({ envValue, openRouterConfigured, orgAiEnabled: orgAiEnabledMemo })
+          gateBlock = gate.block
+          return gate.allowed
         }
-        let aiError: unknown = aiConfigured ? null : new OpenRouterError("config")
+        // Provider failures (busy/auth/…) are kept apart from gate blocks so the message can say which it is.
+        let aiError: unknown = null
+        const aiNotice = () => (gateBlock ? aiGateMessage(gateBlock, { canManage }) : aiError ? aiErrorMessage(aiError) : null)
 
         /** Stream an AI answer; returns false (nothing written) if no model could answer. */
         const answer = async (llm: LlmMessage[], maxTokens: number) => {
           let model: string | undefined
           let wrote = false
-          if (!(await aiOn())) {
-            aiError = new OpenRouterError("config")
-            return false
-          }
+          if (!(await aiOn())) return false // gateBlock says why; aiNotice() words it
           try {
             for await (const text of stream(llm, { signal, maxTokens, onModel: (m) => (model = m) })) {
               send({ t: "delta", text })
@@ -225,10 +229,11 @@ export async function POST(req: Request) {
               .join("\n")
             send({
               t: "delta",
-              text: `I don't have a built-in guide for that${aiError ? ", and the AI models can't be reached right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
+              text: `I don't have a built-in guide for that${aiNotice() ? ", and the AI assistant can't answer right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
             })
           }
-          if (aiError) send({ t: "notice", message: aiErrorMessage(aiError) })
+          const notice = aiNotice()
+          if (notice) send({ t: "notice", message: notice })
         }
 
         const engine = await getEngine()
@@ -245,9 +250,7 @@ export async function POST(req: Request) {
             if (signal.aborted) return
             aiError = e
           }
-        } else {
-          aiError ??= new OpenRouterError("config")
-        }
+        } // else the gate is blocked and gateBlock already says why; the keyword plan below still runs
         const planFromAi = !!plan
         plan ??= heuristicPlan(messages, labels)
 
@@ -277,7 +280,8 @@ export async function POST(req: Request) {
         const wrote = !aiError && (await answer(answerMessages(history, question, result.facts, engine.today), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
-          if (aiError) send({ t: "notice", message: `${aiErrorMessage(aiError)} The figures above come straight from the MIS data.` })
+          const notice = aiNotice()
+          if (notice) send({ t: "notice", message: `${notice} The figures above come straight from the MIS data.` })
         }
         send({ t: "done" })
       } catch (e) {

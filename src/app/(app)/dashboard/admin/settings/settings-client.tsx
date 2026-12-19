@@ -1,8 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -41,6 +42,7 @@ import {
   deleteSourceAlias,
   deleteStageAlias,
   moveStage,
+  saveAiAssistantEnabled,
   saveInvoiceIssuer,
   saveReportingSettings,
   saveSource,
@@ -868,6 +870,86 @@ function InvoiceIssuerTab({ settings }: { settings: AppSettings }) {
   )
 }
 
+export type AiAssistantState = { enabled: boolean; openRouterConfigured: boolean; deploymentOff: boolean }
+
+/**
+ * Organisation opt-in for the AI assistant (owner/admin only — the server passes `null` to
+ * everyone else, and the action re-checks `org:settings:manage`). The switch saves as soon as
+ * it is flipped: optimistic, with the previous state restored if the save fails.
+ */
+function AiAssistantTab({ aiAssistant }: { aiAssistant: AiAssistantState }) {
+  const [enabled, setEnabled] = useState(aiAssistant.enabled)
+  const [saving, setSaving] = useState(false)
+  const blocked = aiAssistant.deploymentOff
+    ? "This deployment has the AI assistant switched off for every organisation (AI_ASSISTANT_ENABLED=off), so this switch will not take effect until that setting is removed."
+    : !aiAssistant.openRouterConfigured
+      ? "No OpenRouter key is configured on this deployment yet, so the assistant cannot answer until whoever manages the deployment adds one. You can still turn the switch on now."
+      : null
+  async function toggle(next: boolean) {
+    if (saving) return
+    setEnabled(next)
+    setSaving(true)
+    try {
+      const r = await saveAiAssistantEnabled({ enabled: next })
+      if (!r.ok) {
+        setEnabled(!next)
+        toast.error(r.error)
+        return
+      }
+      setEnabled(r.data.aiEnabled)
+      toast.success(next ? "AI assistant turned on for your organisation." : "AI assistant turned off for your organisation.")
+    } catch {
+      setEnabled(!next)
+      toast.error("The AI assistant setting could not be saved. Please try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI assistant</CardTitle>
+        <CardDescription>
+          Lets signed-in staff chat with the Meptor AI Assistant about your MIS data. It is off until an owner or administrator turns it on
+          here.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-2xl space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span id="ai-assistant-label" className="text-body-sm font-medium">
+                AI assistant for this organisation
+              </span>
+              <Badge variant={enabled ? "success" : "secondary"}>{enabled ? "On" : "Off"}</Badge>
+              {saving && <span className="text-caption text-muted-foreground">Saving…</span>}
+            </div>
+            <p className="text-body-sm text-muted-foreground">
+              Privacy: when this is on, staff questions and the small part of your MIS data needed to answer them are sent to OpenRouter free
+              AI models. When it is off, nothing is sent — the built-in help guide and keyword search still work inside Meptor.
+            </p>
+            {blocked && <p className="text-body-sm text-warning">{blocked}</p>}
+          </div>
+          <Switch
+            checked={enabled}
+            disabled={saving}
+            aria-labelledby="ai-assistant-label"
+            aria-busy={saving}
+            onCheckedChange={(next) => void toggle(next)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${enabled ? "bg-primary" : "bg-muted-foreground/30"}`}
+          >
+            <SwitchThumb
+              className={`pointer-events-none grid size-5 place-items-center rounded-full bg-white shadow transition-transform ${enabled ? "translate-x-[1.35rem]" : "translate-x-0.5"}`}
+            >
+              {saving && <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" aria-hidden />}
+            </SwitchThumb>
+          </Switch>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function SettingsTabs(props: {
   stages: Stage[]
   stageAliases: Alias[]
@@ -877,6 +959,8 @@ export function SettingsTabs(props: {
   settings: AppSettings
   fx: Fx[]
   mappings: Mapping[]
+  /** Null when the signed-in user may not manage the organisation AI switch (not owner/admin). */
+  aiAssistant: AiAssistantState | null
 }) {
   return (
     <Tabs defaultValue="stages" className="gap-4">
@@ -891,6 +975,7 @@ export function SettingsTabs(props: {
         <TabsTrigger value="reporting">Reporting rules</TabsTrigger>
         <TabsTrigger value="mappings">Column matching</TabsTrigger>
         <TabsTrigger value="invoice">Invoice details</TabsTrigger>
+        {props.aiAssistant && <TabsTrigger value="ai-assistant">AI assistant</TabsTrigger>}
       </TabsList>
       <TabsContent value="stages">
         <StagesTab stages={props.stages} aliases={props.stageAliases} />
@@ -913,6 +998,11 @@ export function SettingsTabs(props: {
       <TabsContent value="invoice">
         <InvoiceIssuerTab settings={props.settings} />
       </TabsContent>
+      {props.aiAssistant && (
+        <TabsContent value="ai-assistant">
+          <AiAssistantTab aiAssistant={props.aiAssistant} />
+        </TabsContent>
+      )}
     </Tabs>
   )
 }

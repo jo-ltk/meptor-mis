@@ -1,83 +1,127 @@
 "use server"
 
-import { and, eq, or, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
-import { z } from "zod"
 import * as s from "@/db/schema"
-import { isISODate, today } from "@/lib/dates"
-import { getDataMode } from "@/lib/settings"
+import type { Tx } from "@/db"
+import { today } from "@/lib/dates"
 import { PermissionError, requireLeadTypeModule, requirePermission } from "@/lib/session"
-import { OrganisationAccessError } from "@/lib/organisation-context"
+import { OrganisationAccessError, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
-import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
+import { HR_CONVERSION_STATUSES } from "@/lib/domain"
+import { checkLeadDatesDetailed, readLeadDates } from "@/lib/lead-milestones"
 import { recordMilestoneEvents } from "@/lib/lead-milestones-db"
-import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
-
-const candidateInput = z.object({
-  name: z.string().trim().min(1, "Enter the candidate's name.").max(180),
-  enquiryDate: z.string().refine(isISODate, "Enter a valid enquiry date."),
-  sourceId: z.coerce.number().int().positive("Choose a lead source."),
-  stageId: z.coerce.number().int().positive("Choose a current stage."),
-  phone: z
-    .string()
-    .trim()
-    .max(80)
-    .superRefine((v, ctx) => {
-      const m = phoneProblem(v)
-      if (m) ctx.addIssue({ code: "custom", message: m })
-    }),
-  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email address.")]).pipe(z.string().max(254)),
-  jobRole: z.string().trim().max(180),
-  location: z.string().trim().max(180),
-  assignedTo: z.string().trim().max(180),
-  notes: z.string().trim().max(4000),
-})
+import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey } from "@/lib/contact-keys"
+import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, pgErrorCode, type FieldErrors } from "@/lib/entry-validation"
+import { entryTimer } from "@/lib/entry-timing"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
-export type CandidateFormResult = { error?: string; fields?: Record<string, string> }
+export type CandidateFormResult = { error?: string; fields?: FieldErrors }
+
+type StageSourceMode = {
+  stage: { id: number; isActive: boolean; leadType: string; rank: number | null; label: string } | null
+  source: { id: number; isActive: boolean; name: string; platform: string } | null
+  isDemo: boolean
+}
+
+/**
+ * Stage + source + data mode in ONE statement. These were three sequential round trips inside the save
+ * transaction (stage, source, getDataMode), each ~190 ms from Vercel to Supabase. The organisation filter
+ * is explicit as well as RLS: a stage/source id from another organisation is refused, never attached.
+ */
+async function loadStageSourceMode(tx: Tx, orgId: string, stageId: number, sourceId: number): Promise<StageSourceMode> {
+  const res = await tx.execute(sql`
+    select 'stage' as kind, id, is_active, lead_type, rank, label, null::text as name, null::text as platform, null::text as mode
+      from stage_definitions where id = ${stageId} and organisation_id = ${orgId}::uuid
+    union all
+    select 'source', id, is_active, null, null, null, name, platform, null
+      from lead_sources where id = ${sourceId} and organisation_id = ${orgId}::uuid
+    union all
+    select 'mode', null, null, null, null, null, null, null, value #>> '{}'
+      from settings where organisation_id = ${orgId}::uuid and key = 'dataMode'`)
+  type Row = {
+    kind: string
+    id: number | null
+    is_active: boolean | null
+    lead_type: string | null
+    rank: number | null
+    label: string | null
+    name: string | null
+    platform: string | null
+    mode: string | null
+  }
+  const rows = (Array.isArray(res) ? res : ((res as { rows?: Row[] }).rows ?? [])) as Row[]
+  const stage = rows.find((r) => r.kind === "stage")
+  const source = rows.find((r) => r.kind === "source")
+  return {
+    stage: stage
+      ? { id: stage.id!, isActive: stage.is_active === true, leadType: stage.lead_type!, rank: stage.rank, label: stage.label! }
+      : null,
+    source: source ? { id: source.id!, isActive: source.is_active === true, name: source.name!, platform: source.platform! } : null,
+    isDemo: rows.find((r) => r.kind === "mode")?.mode === "demo",
+  }
+}
+
+/** The existing record with the same phone/e-mail in this organisation, if any (see duplicateContactCondition). */
+async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: string | null, email: string | null) {
+  if (!phone && !email) return null
+  const [dup] = await tx
+    .select({ id: s.leads.id, name: s.leads.name, archivedAt: s.leads.archivedAt })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.organisationId, orgId),
+        eq(s.leads.leadType, leadType),
+        duplicateContactCondition({ phone: s.leads.phone, email: s.leads.email }, phone, email),
+      ),
+    )
+    .limit(1)
+  return dup ?? null
+}
 
 /** Called from the client form: validation problems come back as a result so the form keeps what was typed. */
 async function createCandidate(form: FormData): Promise<CandidateFormResult | undefined> {
+  const timer = entryTimer("candidate")
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule("candidate")
+  timer.mark("permission")
+  // Validate before opening the organisation transaction: a form that needs fixing should not pay for
+  // membership resolution, a transaction and its identity setup, then roll back.
+  const parsed = candidateInput.safeParse({
+    name: formValue(form, "name"),
+    enquiryDate: formValue(form, "enquiryDate"),
+    sourceId: formValue(form, "sourceId"),
+    stageId: formValue(form, "stageId"),
+    phone: formValue(form, "phone"),
+    email: formValue(form, "email"),
+    jobRole: formValue(form, "jobRole"),
+    location: formValue(form, "location"),
+    assignedTo: formValue(form, "assignedTo"),
+    notes: formValue(form, "notes"),
+  })
+  if (!parsed.success) {
+    timer.done("rejected")
+    return { error: "Some fields need attention.", fields: fieldsFromZod(parsed.error) }
+  }
+  const dates = readLeadDates("candidate", (k) => formValue(form, k))
+  const dateProblem = checkLeadDatesDetailed("candidate", dates, parsed.data.enquiryDate, today())
+  if (dateProblem) {
+    timer.done("rejected")
+    return { error: dateProblem.message, fields: { [dateProblem.field]: dateProblem.message } }
+  }
+  timer.mark("validate")
   const outcome = await withActiveOrganisationContext(
     user.id,
     user.activeOrganisationId,
     async (tx): Promise<{ id: string } | CandidateFormResult> => {
-      const parsed = candidateInput.safeParse({
-        name: formValue(form, "name"),
-        enquiryDate: formValue(form, "enquiryDate"),
-        sourceId: formValue(form, "sourceId"),
-        stageId: formValue(form, "stageId"),
-        phone: formValue(form, "phone"),
-        email: formValue(form, "email"),
-        jobRole: formValue(form, "jobRole"),
-        location: formValue(form, "location"),
-        assignedTo: formValue(form, "assignedTo"),
-        notes: formValue(form, "notes"),
-      })
-      if (!parsed.success) {
-        const fields: Record<string, string> = {}
-        for (const issue of parsed.error.issues) {
-          const key = String(issue.path[0] ?? "")
-          if (key && !fields[key]) fields[key] = issue.message
-        }
-        return { error: "Some fields need attention.", fields }
-      }
-      const dates = readLeadDates("candidate", (k) => formValue(form, k))
-      const dateProblem = checkLeadDates("candidate", dates, parsed.data.enquiryDate, today())
-      if (dateProblem) return { error: dateProblem }
-
-      const [stage] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, parsed.data.stageId))
-      const [source] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, parsed.data.sourceId))
-      if (!stage?.isActive || stage.leadType !== "candidate" || !source?.isActive) {
-        return { error: "Choose an active candidate stage and lead source." }
-      }
+      const orgId = getCurrentOrgId()!
+      const { stage, source, isDemo } = await loadStageSourceMode(tx, orgId, parsed.data.stageId, parsed.data.sourceId)
+      if (!stage?.isActive || stage.leadType !== "candidate")
+        return { error: "Choose an active candidate stage.", fields: { stageId: "Choose an active candidate stage." } }
+      if (!source?.isActive) return { error: "Choose an active lead source.", fields: { sourceId: "Choose an active lead source." } }
 
       // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
       // The advisory lock (held until this transaction commits) makes check-then-insert atomic for identical
@@ -85,20 +129,8 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       const phone = phoneKey(parsed.data.phone)
       const email = emailKey(parsed.data.email)
       await lockContacts(tx, contactLockKeys("candidate", phone, email))
-      if (formValue(form, "confirmDuplicate") !== "yes" && (phone || email)) {
-        const [dup] = await tx
-          .select({ id: s.leads.id, name: s.leads.name, archivedAt: s.leads.archivedAt })
-          .from(s.leads)
-          .where(
-            and(
-              eq(s.leads.leadType, "candidate"),
-              or(
-                phone ? sql`${phoneKeySql(s.leads.phone)} = ${phone}` : undefined,
-                email ? sql`${emailKeySql(s.leads.email)} = ${email}` : undefined,
-              ),
-            ),
-          )
-          .limit(1)
+      if (formValue(form, "confirmDuplicate") !== "yes") {
+        const dup = await findDuplicate(tx, orgId, "candidate", phone, email)
         if (dup)
           return {
             error: `A candidate with the same phone or email already exists (${dup.name ?? "unnamed"}${dup.archivedAt ? ", archived" : ""}). Tick the confirmation box to save anyway.`,
@@ -106,8 +138,6 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
           }
       }
 
-      const isDemo = (await getDataMode(tx)) === "demo"
-      const orgId = getCurrentOrgId()!
       const [lead] = await tx
         .insert(s.leads)
         .values({
@@ -146,6 +176,8 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
         })
         .onConflictDoNothing()
       await recordMilestoneEvents(tx, lead.id, "candidate", {}, dates)
+      // Audit stays inside the transaction: a saved candidate without its audit row (or the reverse) is worse
+      // than the one insert it costs, and the audit RLS policy requires this verified-identity transaction.
       await audit(
         {
           userId: user.id,
@@ -160,133 +192,93 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       return { id: lead.id }
     },
   )
-  if (!("id" in outcome)) return outcome
-  revalidatePath("/dashboard")
+  timer.mark("tx")
+  if (!("id" in outcome)) {
+    timer.done("rejected")
+    return outcome
+  }
+  // Narrow invalidation: the list we redirect to. The dashboard is rendered per request, so revalidating it
+  // here only forced an extra shell re-render on the next navigation.
   revalidatePath("/dashboard/candidates")
+  timer.done("saved")
   redirect(`/dashboard/candidates?scope=all&lead=${outcome.id}`)
 }
 
-const leadCreateSchema = z.object({
-  leadType: z.enum(["employer", "hr_service"]),
-  name: z.string().trim().min(1, "Enter the name.").max(180),
-  enquiryDate: z.string().refine(isISODate, "Enter a valid enquiry date."),
-  sourceId: z.coerce.number().int().positive("Choose a source."),
-  stageId: z.coerce.number().int().positive("Choose a stage."),
-  contactPerson: z.string().trim().max(180),
-  phone: z
-    .string()
-    .trim()
-    .max(80)
-    .superRefine((v, ctx) => {
-      const m = phoneProblem(v)
-      if (m) ctx.addIssue({ code: "custom", message: m })
-    }),
-  email: z.union([z.literal(""), z.email("Enter a valid email address.")]).pipe(z.string().max(254)),
-  location: z.string().trim().max(180),
-  notes: z.string().trim().max(4000),
-  positionsRequired: z
-    .string()
-    .trim()
-    .max(9, "Positions required is too large.")
-    .regex(/^\d*$/, "Positions required must be a whole number."),
-  paymentModel: z.string().trim().max(100),
-  feeDiscussion: z.string().trim().max(1000),
-  serviceType: z.string().trim().max(180),
-  conversionStatus: z.string().trim().max(100),
-  followUpDate: z.union([z.literal(""), z.string().refine(isISODate, "Enter a valid follow-up date.")]),
-  confirmDuplicate: z.boolean(),
-  assignedTo: z.string().trim().max(180),
-  recruitmentStatus: z.string().trim().max(200),
-  placementStatus: z.string().trim().max(200),
-  consultationStatus: z.enum(["", ...HR_CONSULTATION_STATUSES], "Choose a valid consultation status."),
-  commercialDetails: z.string().trim().max(2000),
-  proposalAgreementStatus: z.enum(["", ...HR_PROPOSAL_AGREEMENT_STATUSES], "Choose a valid proposal status."),
-  followUpStatus: z.enum(["", ...HR_FOLLOW_UP_STATUSES], "Choose a valid follow-up status."),
-})
-
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
 async function createRecruitmentLead(form: FormData): Promise<CandidateFormResult | undefined> {
+  const timer = entryTimer(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const user = await requirePermission("imports:manage")
   await requireLeadTypeModule(form.get("leadType") === "employer" ? "employer" : "hr_service")
   const destination = form.get("leadType") === "employer" ? "employers" : "hr-services"
+  timer.mark("permission")
+  const raw = Object.fromEntries(
+    [
+      "leadType",
+      "name",
+      "enquiryDate",
+      "sourceId",
+      "stageId",
+      "contactPerson",
+      "phone",
+      "email",
+      "location",
+      "notes",
+      "positionsRequired",
+      "paymentModel",
+      "feeDiscussion",
+      "serviceType",
+      "conversionStatus",
+      "followUpDate",
+      "assignedTo",
+      "recruitmentStatus",
+      "placementStatus",
+      "consultationStatus",
+      "commercialDetails",
+      "proposalAgreementStatus",
+      "followUpStatus",
+    ].map((k) => [k, String(form.get(k) ?? "")]),
+  )
+  const p = leadCreateSchema.safeParse({ ...raw, confirmDuplicate: form.get("confirmDuplicate") === "yes" })
+  if (!p.success) {
+    timer.done("rejected")
+    return { error: "Some fields need attention.", fields: fieldsFromZod(p.error) }
+  }
+  if (
+    p.data.leadType === "hr_service" &&
+    p.data.conversionStatus &&
+    !(HR_CONVERSION_STATUSES as readonly string[]).includes(p.data.conversionStatus)
+  ) {
+    timer.done("rejected")
+    const message = `Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.`
+    return { error: message, fields: { conversionStatus: message } }
+  }
+  const dates = readLeadDates(p.data.leadType, (k) => String(form.get(k) ?? ""))
+  const dateProblem = checkLeadDatesDetailed(p.data.leadType, dates, p.data.enquiryDate, today())
+  if (dateProblem) {
+    timer.done("rejected")
+    return { error: dateProblem.message, fields: { [dateProblem.field]: dateProblem.message } }
+  }
+  timer.mark("validate")
   const outcome = await withActiveOrganisationContext(
     user.id,
     user.activeOrganisationId,
-    async (tx): Promise<{ id: string } | { error?: string; fields?: Record<string, string> }> => {
-      const raw = Object.fromEntries(
-        [
-          "leadType",
-          "name",
-          "enquiryDate",
-          "sourceId",
-          "stageId",
-          "contactPerson",
-          "phone",
-          "email",
-          "location",
-          "notes",
-          "positionsRequired",
-          "paymentModel",
-          "feeDiscussion",
-          "serviceType",
-          "conversionStatus",
-          "followUpDate",
-          "assignedTo",
-          "recruitmentStatus",
-          "placementStatus",
-          "consultationStatus",
-          "commercialDetails",
-          "proposalAgreementStatus",
-          "followUpStatus",
-        ].map((k) => [k, String(form.get(k) ?? "")]),
-      )
-      const p = leadCreateSchema.safeParse({ ...raw, confirmDuplicate: form.get("confirmDuplicate") === "yes" })
-      if (!p.success) {
-        const fields: Record<string, string> = {}
-        for (const issue of p.error.issues) {
-          const key = String(issue.path[0] ?? "")
-          if (key && !fields[key]) fields[key] = issue.message
-        }
-        return { error: "Some fields need attention.", fields }
-      }
-      const [stage] = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.id, p.data.stageId))
-      const [source] = await tx.select().from(s.leadSources).where(eq(s.leadSources.id, p.data.sourceId))
-      if (!stage?.isActive || stage.leadType !== p.data.leadType || !source?.isActive)
-        return { error: "Choose an active source and stage." }
-      if (
-        p.data.leadType === "hr_service" &&
-        p.data.conversionStatus &&
-        !(HR_CONVERSION_STATUSES as readonly string[]).includes(p.data.conversionStatus)
-      )
-        return { error: `Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.` }
-      const dates = readLeadDates(p.data.leadType, (k) => String(form.get(k) ?? ""))
-      const dateProblem = checkLeadDates(p.data.leadType, dates, p.data.enquiryDate, today())
-      if (dateProblem) return { error: dateProblem }
+    async (tx): Promise<{ id: string } | CandidateFormResult> => {
+      const orgId = getCurrentOrgId()!
+      const { stage, source, isDemo } = await loadStageSourceMode(tx, orgId, p.data.stageId, p.data.sourceId)
+      if (!stage?.isActive || stage.leadType !== p.data.leadType)
+        return { error: "Choose an active stage.", fields: { stageId: "Choose an active stage." } }
+      if (!source?.isActive) return { error: "Choose an active source.", fields: { sourceId: "Choose an active source." } }
       const phone = phoneKey(p.data.phone)
       const email = emailKey(p.data.email)
       await lockContacts(tx, contactLockKeys(p.data.leadType, phone, email))
-      if (!p.data.confirmDuplicate && (phone || email)) {
-        const [duplicate] = await tx
-          .select({ name: s.leads.name })
-          .from(s.leads)
-          .where(
-            and(
-              eq(s.leads.leadType, p.data.leadType),
-              or(
-                phone ? sql`${phoneKeySql(s.leads.phone)} = ${phone}` : undefined,
-                email ? sql`${emailKeySql(s.leads.email)} = ${email}` : undefined,
-              ),
-            ),
-          )
-          .limit(1)
+      if (!p.data.confirmDuplicate) {
+        const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email)
         if (duplicate)
           return {
             error: `A matching record already exists (${duplicate.name}). Confirm only if this is a separate record.`,
             fields: { confirmDuplicate: "duplicate" },
           }
       }
-      const demo = (await getDataMode(tx)) === "demo"
-      const orgId = getCurrentOrgId()!
       const [lead] = await tx
         .insert(s.leads)
         .values({
@@ -309,7 +301,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           assignedTo: p.data.assignedTo || null,
           recruitmentStatus: p.data.leadType === "employer" ? p.data.recruitmentStatus || null : null,
           placementStatus: p.data.leadType === "employer" ? p.data.placementStatus || null : null,
-          isDemo: demo,
+          isDemo,
           milestoneDates: p.data.leadType === "hr_service" ? {} : dates,
           extra: {},
         })
@@ -355,23 +347,33 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       return { id: lead.id }
     },
   )
-  if (!("id" in outcome)) return outcome
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/employers")
-  revalidatePath("/dashboard/hr-services")
+  timer.mark("tx")
+  if (!("id" in outcome)) {
+    timer.done("rejected")
+    return outcome
+  }
+  revalidatePath(`/dashboard/${destination}`)
+  timer.done("saved")
   redirect(`/dashboard/${destination}?scope=all&lead=${outcome.id}`)
 }
 
 /**
- * Guard failures (session ended, no permission, module/part off, licence or trial not active, no organisation access)
- * come back as a form message. Thrown, they reach the client as an opaque 500 and replace the form with the error page.
- * Anything else (including Next's redirect) is rethrown unchanged.
+ * Guard and known database refusals come back as a form message. Thrown, they reach the client as an opaque
+ * masked 500 and the form can only say "check your connection" — which is how a permission, licence, module,
+ * organisation, constraint or timeout failure used to look. Anything else (including Next's redirect, which
+ * is thrown after the save commits) is rethrown unchanged.
  */
 async function asFormResult(run: () => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
   try {
     return await run()
   } catch (error) {
     if (error instanceof PermissionError || error instanceof OrganisationAccessError) return { error: error.message }
+    const dbMessage = entryDbErrorMessage(error)
+    if (dbMessage) {
+      // Server log only, no form values: enough to tell a timeout from an RLS refusal in production logs.
+      console.error("[entry] save refused by database", pgErrorCode(error))
+      return { error: dbMessage }
+    }
     throw error
   }
 }

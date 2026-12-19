@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
 import { contrast, ensureContrast, isHex, normaliseHex, readableOn } from "@/lib/branding/colour"
@@ -160,5 +162,37 @@ describe("logo / favicon validation", () => {
     const bigFav = new Uint8Array(128 * 1024 + 1)
     bigFav.set(PNG)
     expect(() => validateAsset("favicon", bigFav)).toThrow(/too large/)
+  })
+})
+
+describe("toast / notification theme", () => {
+  const css = readFileSync(path.join(process.cwd(), "src/app/(app)/globals.css"), "utf8")
+  const toaster = css.match(/html \[data-sonner-toaster\] \{([^}]*)\}/)?.[1] ?? ""
+  const decl = (name: string) => toaster.match(new RegExp(`--${name}:([^;]*);`))?.[1] ?? ""
+
+  it("derives success and info toasts from the brand tokens, not --success/--accent or a hardcoded colour", () => {
+    for (const name of ["success-bg", "success-border", "success-text", "info-bg", "info-border", "info-text"]) {
+      expect(decl(name), name).toMatch(/var\(--primary(-strong)?\)/)
+      expect(decl(name), name).not.toMatch(/--success|--accent|#[0-9a-f]{3,8}\b/i)
+    }
+    // Text mixes in the card foreground so a pale brand colour stays readable on the tint, light and dark.
+    expect(decl("success-text")).toContain("var(--card-foreground)")
+    expect(decl("info-text")).toContain("var(--card-foreground)")
+    // Icon chip and leading stripe ride on currentColor (= the toast text colour), and the action is a brand button.
+    expect(css).toMatch(/\.cn-toast \{[^}]*inset 3px 0 0 color-mix\(in oklab, currentColor/)
+    expect(css).toMatch(/\.toast-icon-chip \{[^}]*background: color-mix\(in oklab, currentColor/)
+    expect(css).toMatch(/\.cn-toast\[data-type="success"\] \[data-button\][^{]*\{[^}]*background: var\(--primary\);/)
+  })
+
+  it("keeps warning and error toasts on their semantic tokens", () => {
+    for (const name of ["warning-bg", "warning-border", "warning-text"]) expect(decl(name), name).toContain("--warning")
+    for (const name of ["error-bg", "error-border", "error-text"]) expect(decl(name), name).toContain("--destructive")
+  })
+
+  it("themes the notification bell panel with brand tokens and no hardcoded colours", () => {
+    const bell = readFileSync(path.join(process.cwd(), "src/components/notifications/notification-bell.tsx"), "utf8")
+    expect(bell).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(bell).toContain("bg-primary") // unread badge and dot
+    expect(bell).toContain("data-highlighted:bg-primary/10") // row highlight follows the brand, not the teal --accent
   })
 })

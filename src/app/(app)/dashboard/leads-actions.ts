@@ -1,6 +1,6 @@
 "use server"
 
-import { and, asc, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { getDb } from "@/db"
@@ -9,7 +9,9 @@ import { runAction } from "@/lib/api"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { isISODate, today } from "@/lib/dates"
-import { contactLockKeys, emailKey, emailKeySql, lockContacts, phoneKey, phoneKeySql, phoneProblem } from "@/lib/contact-keys"
+import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey, phoneProblem } from "@/lib/contact-keys"
+import { EntryFieldError, fieldsFromZod, optionalEmail } from "@/lib/entry-validation"
+import { entryTimer } from "@/lib/entry-timing"
 import { getCurrentOrgId } from "@/db/rls"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -142,7 +144,7 @@ const editLeadSchema = z.object({
       const m = phoneProblem(v)
       if (m) ctx.addIssue({ code: "custom", message: m })
     }),
-  email: z.union([z.literal(""), z.email("Enter a valid email address.")]).pipe(z.string().max(254)),
+  email: optionalEmail,
   location: z.string().trim().max(180),
   notes: z.string().trim().max(4000),
   jobRole: z.string().trim().max(180),
@@ -166,6 +168,7 @@ const editLeadSchema = z.object({
 
 /** Full manual recruitment record update; history is kept in the append-only audit log. */
 export async function updateRecruitmentLead(form: FormData) {
+  const timer = entryTimer("lead-edit")
   return runAction(async () => {
     const user = await requirePermission("imports:manage")
     return withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
@@ -200,15 +203,16 @@ export async function updateRecruitmentLead(form: FormData) {
         "version",
       ] as const
       const parsed = editLeadSchema.safeParse(Object.fromEntries(keys.map((k) => [k, String(form.get(k) ?? "")])))
-      if (!parsed.success) throw new BusinessRuleError(parsed.error.issues[0]?.message ?? "Please check the record fields.")
+      if (!parsed.success) throw new EntryFieldError("Some fields need attention.", fieldsFromZod(parsed.error))
       const p = parsed.data
       await requireLeadTypeModule(p.leadType)
       const db = getDb()
       // Row lock until commit: a concurrent save of the same record waits here, then sees the new version and is refused.
+      const orgId = getCurrentOrgId()!
       const [lead] = await db
         .select()
         .from(s.leads)
-        .where(and(eq(s.leads.id, p.id), eq(s.leads.leadType, p.leadType)))
+        .where(and(eq(s.leads.id, p.id), eq(s.leads.leadType, p.leadType), eq(s.leads.organisationId, orgId)))
         .for("update")
       if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
       if (lead.updatedAt.getTime() !== Date.parse(p.version))
@@ -222,12 +226,17 @@ export async function updateRecruitmentLead(form: FormData) {
           .select()
           .from(s.stageDefinitions)
           .where(
-            and(eq(s.stageDefinitions.id, p.stageId), eq(s.stageDefinitions.leadType, p.leadType), eq(s.stageDefinitions.isActive, true)),
+            and(
+              eq(s.stageDefinitions.id, p.stageId),
+              eq(s.stageDefinitions.leadType, p.leadType),
+              eq(s.stageDefinitions.isActive, true),
+              eq(s.stageDefinitions.organisationId, orgId),
+            ),
           ),
         db
           .select()
           .from(s.leadSources)
-          .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true))),
+          .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true), eq(s.leadSources.organisationId, orgId))),
         p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
       ])
       if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
@@ -263,13 +272,11 @@ export async function updateRecruitmentLead(form: FormData) {
           .from(s.leads)
           .where(
             and(
+              eq(s.leads.organisationId, orgId),
               eq(s.leads.leadType, p.leadType),
               ne(s.leads.id, p.id),
               isNull(s.leads.archivedAt),
-              or(
-                newPhone ? sql`${phoneKeySql(s.leads.phone)} = ${newPhone}` : undefined,
-                newEmail ? sql`${emailKeySql(s.leads.email)} = ${newEmail}` : undefined,
-              ),
+              duplicateContactCondition({ phone: s.leads.phone, email: s.leads.email }, newPhone, newEmail),
             ),
           )
           .limit(1)
@@ -392,6 +399,7 @@ export async function updateRecruitmentLead(form: FormData) {
       revalidatePath("/dashboard/weekly")
       revalidatePath("/dashboard/monthly")
       revalidatePath("/dashboard/income")
+      timer.done("saved")
       return true
     })
   })

@@ -314,6 +314,7 @@
     { "idx": 51, "version": "7", "when": 1796400000018, "tag": "0051_ai_enabled_default_off", "breakpoints": true },
     { "idx": 52, "version": "7", "when": 1796400000019, "tag": "0052_recruitment_vacancies_submissions", "breakpoints": true },
     { "idx": 53, "version": "7", "when": 1796400000020, "tag": "0053_org_team_members_listing", "breakpoints": true },
-    { "idx": 54, "version": "7", "when": 1796400000021, "tag": "0054_hot_path_indexes", "breakpoints": true }
+    { "idx": 54, "version": "7", "when": 1796400000021, "tag": "0054_hot_path_indexes", "breakpoints": true },
+    { "idx": 55, "version": "7", "when": 1796400000022, "tag": "0055_organisation_settings_write_rls", "breakpoints": true }
   ]
 }

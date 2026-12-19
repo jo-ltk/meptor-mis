@@ -13,7 +13,9 @@ Owner: Joel. Time needed: about 30 minutes a month, plus release checks.
 - [ ] `AUTH_DATABASE_URL` set to the `meptor_auth` role and `DATABASE_URL`
       to the restricted `meptor_app` role — the app now refuses to start
       in production otherwise (RLS protection)
-- [ ] `DEMO_SIGNUP` off and `AI_ASSISTANT_ENABLED` off unless deliberately on
+- [ ] `DEMO_SIGNUP` off; `AI_ASSISTANT_ENABLED` unset (normal) or `off` only as a
+      deliberate deployment-wide kill switch — the per-organisation opt-in is
+      Settings → AI assistant (owner/admin), off by default
 - [ ] Deploy, then smoke test: login, dashboard, add + edit a lead,
       weekly report, one invoice PDF
 - [ ] Note the release in a changelog staff can see
