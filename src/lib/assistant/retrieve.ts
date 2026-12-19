@@ -50,6 +50,7 @@ import {
 } from "@/lib/reporting/reports"
 import { can, type Role } from "@/lib/permissions"
 import { links } from "./links"
+import { isGenericBdMoneySearch } from "./planner"
 import type { AssistantLink, Plan, RecordCard } from "./schema"
 
 export type Retrieval = {
@@ -412,10 +413,14 @@ function allTime(m: MisEngine): Period {
 export type AssistantViewer = { id: string; role: Role; /** BD module/profile in scope for this viewer (route checks); undefined = role check only. */ bdAllowed?: boolean }
 
 /**
- * Business Development invoice outstanding, with exactly the Invoices register definition (non-archived
- * invoice/company/work order, allocations from non-archived payments dated up to today, per-invoice floor
- * at zero; employees only their own work). This is a DIFFERENT ledger from recruitment-income outstanding:
- * the two figures legitimately differ and must never be presented as one number.
+ * Business Development invoice outstanding: every issued invoice with a balance still to collect
+ * (amount minus allocations from non-archived payments dated up to today, per-invoice floor at
+ * zero), whether it is untouched, overdue or partially paid. The stored status is always
+ * "Issued" — there is no stored "Unpaid" status to filter on, so the balance itself decides;
+ * only draft/cancelled/void invoices (never issued to the client) and archived
+ * invoice/company/work-order rows are excluded. Employees only their own work. This is a
+ * DIFFERENT ledger from recruitment-income outstanding: the two figures legitimately differ
+ * and must never be presented as one number.
  */
 async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: AssistantViewer) {
   if (!viewer || !can(viewer.role, "bd:view") || viewer.bdAllowed === false) return null
@@ -433,7 +438,8 @@ async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: Assistant
       JOIN bd_payments p ON p.id = a.payment_id AND p.archived_at IS NULL AND p.payment_date <= ${m.today}
       GROUP BY a.invoice_id
     ) net ON net.invoice_id = i.id
-    WHERE i.archived_at IS NULL ${employeeScope}
+    WHERE i.archived_at IS NULL
+      AND lower(trim(i.status)) NOT IN ('draft', 'cancelled', 'canceled', 'void', 'voided') ${employeeScope}
     GROUP BY i.currency
     ORDER BY i.currency`)
   const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
@@ -441,6 +447,12 @@ async function bdInvoiceOutstanding(db: DbOrTx, m: MisEngine, viewer?: Assistant
     outstanding_minor: string | number
     unpaid_invoices: number
   }[]
+  // No invoices at all (e.g. a fresh database) is still a figure — ₹0 in the base currency —
+  // never an empty list the answer can silently drop or the model can fill in.
+  if (!rows.length) {
+    const currency = m.settings.baseCurrency || "INR"
+    return [{ currency, outstanding: formatMoney(0, currency), unpaidInvoices: 0 }]
+  }
   return rows.map((r) => ({
     currency: r.currency,
     outstanding: formatMoney(Number(r.outstanding_minor) / 100, r.currency),
@@ -493,12 +505,41 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   const employee = viewer.role === "employee"
   const me = viewer.id
   const search = clean(plan.search ?? "", 100)
-  const special = search.toLowerCase()
-  const textSearch = ["unpaid", "outstanding", "overdue", "pending"].includes(special) ? "" : search
-  // Filter from the plan, or from a bare filter word the model put in "search".
-  const bdFilter =
-    plan.bdFilter ??
-    (special === "overdue" ? "overdue" : special === "pending" ? "pending" : ["unpaid", "outstanding"].includes(special) ? "unpaid" : undefined)
+  // The model sometimes puts scope/filter words in "search" ("BD", "total outstanding",
+  // "awaiting payment", "Acme outstanding"): those are not names, and matching them literally
+  // empties the lookup. A wholly generic search becomes the filter it names; generic words at
+  // either edge of a real name are dropped ("Acme BD Ltd" keeps its middle "BD").
+  // "Partially paid" alone is the computed display status and stays a status search.
+  let textSearch = search
+  let bdFilter = plan.bdFilter
+  if (/^partial(ly)? paid$/i.test(search)) {
+    textSearch = "Partially paid"
+    bdFilter ??= "unpaid"
+  } else if (search && isGenericBdMoneySearch(search)) {
+    const s = search.toLowerCase()
+    bdFilter ??= /\boverdue\b/.test(s)
+      ? "overdue"
+      : /\b(unpaid|outstanding|awaiting|waiting|receivables?|dues|due)\b/.test(s) || /\bpending\b[^]*\b(payment|collection|amount)\b/.test(s)
+        ? "unpaid"
+        : /\bpending\b/.test(s)
+          ? "pending"
+          : undefined
+    textSearch = ""
+  } else if (search && kind === "invoice") {
+    const edge = new Set([
+      "bd", "business", "development", "total", "outstanding", "unpaid", "overdue", "awaiting",
+      "waiting", "pending", "payment", "payments", "collection", "due", "balance", "amount",
+      "invoice", "invoices", "bill", "bills", "issued", "partial", "partially", "paid",
+      "receivable", "receivables", "dues",
+    ])
+    const tokens = search.split(/\s+/)
+    const bare = (t: string) => t.toLowerCase().replace(/[^a-z]/g, "")
+    if (tokens.some((t) => ["partial", "partially"].includes(bare(t)))) bdFilter ??= "unpaid"
+    while (tokens.length > 1 && edge.has(bare(tokens[0]))) tokens.shift()
+    while (tokens.length > 1 && edge.has(bare(tokens.at(-1)!))) tokens.pop()
+    textSearch = tokens.join(" ")
+    if (isGenericBdMoneySearch(textSearch)) textSearch = ""
+  }
   const pattern = `%${escapeLike(textSearch)}%`
   const period = resolvePeriod(plan, m, null)
 
@@ -560,9 +601,11 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   const outstanding = kind === "invoice" ? sql`greatest(x.amount_minor - (${allocated}), 0)` : sql`NULL::bigint`
   // A fully paid invoice shows "Paid" (computed from allocations, exactly like the Invoices
   // register) — never the stored "Issued" status with a zero outstanding balance beside it.
+  // Draft/cancelled/void invoices were never issued, so they keep that stored label instead of
+  // being dressed up as "Outstanding".
   const displayStatus =
     kind === "invoice"
-      ? sql`CASE WHEN x.amount_minor - (${allocated}) <= 0 THEN 'Paid' WHEN (${allocated}) > 0 THEN 'Partially paid' WHEN x.due_date IS NOT NULL AND x.due_date < ${m.today} THEN 'Overdue' ELSE 'Outstanding' END`
+      ? sql`CASE WHEN lower(trim(x.status)) IN ('draft', 'cancelled', 'canceled', 'void', 'voided') THEN x.status WHEN x.amount_minor - (${allocated}) <= 0 THEN 'Paid' WHEN (${allocated}) > 0 THEN 'Partially paid' WHEN x.due_date IS NOT NULL AND x.due_date < ${m.today} THEN 'Overdue' ELSE 'Outstanding' END`
       : status
   const scope = !employee
     ? sql``
@@ -577,9 +620,12 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   const searchCond = textSearch
     ? sql`AND ((${title}) ILIKE ${pattern} OR (${company}) ILIKE ${pattern} OR (${extra}) ILIKE ${pattern} OR (${displayStatus}) ILIKE ${pattern})`
     : sql``
+  // Outstanding/awaiting = an issued invoice whose balance is still > 0 (untouched, overdue or
+  // partially paid alike). The stored status is "Issued", never "Unpaid", so filtering on a
+  // status label empties the list; only draft/cancelled/void are excluded by status.
   const unpaidCond =
     kind === "invoice" && bdFilter
-      ? sql`AND (${outstanding}) > 0 ${bdFilter === "overdue" ? sql`AND x.due_date IS NOT NULL AND x.due_date < ${m.today}` : sql``}`
+      ? sql`AND (${outstanding}) > 0 AND lower(trim(x.status)) NOT IN ('draft', 'cancelled', 'canceled', 'void', 'voided') ${bdFilter === "overdue" ? sql`AND x.due_date IS NOT NULL AND x.due_date < ${m.today}` : sql``}`
       : bdFilter === "pending"
         ? sql`AND (${status}) IN ('Draft', 'Sent', 'New', 'In Progress', 'Issued', 'Pending')`
         : sql``
@@ -613,6 +659,12 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
       outstanding: formatMoney(Number(r.outstanding_minor) / 100, r.currency),
       invoices: Number(r.invoices),
     }))
+    // Nothing awaiting payment is a real figure (₹0 across 0 invoices, e.g. a fresh database),
+    // not an empty aggregate that leaves the answer with no number at all.
+    if (!outstandingTotals.length) {
+      const currency = m.settings.baseCurrency || "INR"
+      outstandingTotals = [{ currency, outstanding: formatMoney(0, currency), invoices: 0 }]
+    }
   }
 
   const money = (minor: string | number | null, cur: string | null) =>
@@ -662,14 +714,16 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     total,
     summary: rows.length
       ? (outstandingTotals.length
-          ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}: ${outstandingTotals
+          ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}${textSearch ? ` for "${textSearch}"` : ""}: ${outstandingTotals
               .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
               .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.\n`
           : "") +
-        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${search ? ` for "${search}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
+        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${textSearch ? ` for "${textSearch}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
       : outstandingTotals.length
-        ? `No Business Development invoices are awaiting payment (as of ${formatDate(m.today)}).`
-        : `I couldn't find a matching ${entity.label}${search ? ` for "${search}"` : ""} in the available Business Development data.`,
+        ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}${textSearch ? ` for "${textSearch}"` : ""}: ${outstandingTotals
+            .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
+            .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.`
+        : `I couldn't find a matching ${entity.label}${textSearch ? ` for "${textSearch}"` : ""} in the available Business Development data.`,
   }
 }
 
@@ -748,6 +802,11 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
   })
   const bdOutstanding = await bdInvoiceOutstanding(db, m, viewer).catch(() => null)
   const outstandingAsOf = formatDate(m.refDate(r))
+  // An empty ledger still gets its figure (₹0 in the base currency), so a deterministic
+  // outstanding answer always states both ledgers instead of dropping one.
+  const recruitmentOutstanding = byCurrency.length
+    ? byCurrency.map((c) => ({ currency: c.currency, outstanding: c.outstanding }))
+    : [{ currency: m.settings.baseCurrency || "INR", outstanding: formatMoney(0, m.settings.baseCurrency || "INR") }]
   return {
     facts: {
       period: period.label,
@@ -755,9 +814,9 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
       incomeEntriesInPeriod: entries.length,
       outstanding: {
         asOf: outstandingAsOf,
-        recruitmentIncome: byCurrency.map((c) => ({ currency: c.currency, outstanding: c.outstanding })),
+        recruitmentIncome: recruitmentOutstanding,
         businessDevelopmentInvoices: bdOutstanding,
-        note: "Recruitment-income outstanding (Income and targets) and Business Development invoice outstanding (Invoices register) are separate ledgers. Report each under its own name; do not add them together or treat a difference between them as an error. Cancelled and archived records are excluded from both.",
+        note: "Recruitment-income outstanding (Income and targets) and Business Development invoice outstanding (Invoices register) are separate ledgers. Report each under its own name; do not add them together or treat a difference between them as an error. BD outstanding is issued invoices with a balance above zero (including partially paid); draft, cancelled and archived records are excluded from both.",
       },
       dataAsOf: m.dataAsOf() ? formatDate(m.dataAsOf()) : null,
       rules: "Collected income = payments received, by payment date. Currencies are reported separately and never added together.",
@@ -770,8 +829,8 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
     total: entries.length,
     summary:
       (byCurrency.length
-        ? `Collected income for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${byCurrency.map((c) => c.outstanding).join(", ")}.`
-        : `No income was recorded for ${period.label}.`) +
+        ? `Collected income for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`
+        : `No income was recorded for ${period.label}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`) +
       (bdOutstanding?.length
         ? ` Business Development invoice outstanding (separate ledger): ${bdOutstanding.map((c) => c.outstanding).join(", ")}.`
         : ""),

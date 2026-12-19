@@ -6,7 +6,7 @@ import { z } from "zod"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetPage } from "@/lib/pagination"
 import { BusinessRuleError, formatMinorAmount } from "./rules"
-import { archiveSchemaReady, audit, bd, bdRead, requirePermission, BD_ARCHIVE_LABEL, type BdArchiveKind } from "./shared"
+import { archiveInfo, archiveSchemaReady, audit, bd, bdRead, requirePermission, BD_ARCHIVE_LABEL, type BdArchiveKind } from "./shared"
 
 export type { BdArchiveKind }
 
@@ -58,19 +58,28 @@ async function _archiveBdRecord(input: { kind: BdArchiveKind; id: string; reason
       invoice: s.bdInvoices,
       payment: s.bdPayments,
     }[kind]
-    const [row] = await tx.select({ id: primary.id, archivedAt: primary.archivedAt }).from(primary).where(eq(primary.id, id)).for("update")
+    // Payment reversal check rides on the lock row (reverses_payment_id exists on every schema version);
+    // it used to be a second SELECT after the lock.
+    const [row] =
+      kind === "payment"
+        ? await tx
+            .select({ id: s.bdPayments.id, archivedAt: s.bdPayments.archivedAt, reversesPaymentId: s.bdPayments.reversesPaymentId })
+            .from(s.bdPayments)
+            .where(eq(s.bdPayments.id, id))
+            .for("update")
+            .then((rows) => rows.map((r) => ({ ...r })))
+        : await tx
+            .select({ id: primary.id, archivedAt: primary.archivedAt })
+            .from(primary)
+            .where(eq(primary.id, id))
+            .for("update")
+            .then((rows) => rows.map((r) => ({ ...r, reversesPaymentId: null as string | null })))
     if (!row) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} was not found.`)
     if (row.archivedAt) throw new BusinessRuleError(`This ${BD_ARCHIVE_LABEL[kind]} is already archived.`)
-    if (kind === "payment") {
-      const [payment] = await tx
-        .select({ reversesPaymentId: s.bdPayments.reversesPaymentId })
-        .from(s.bdPayments)
-        .where(eq(s.bdPayments.id, id))
-      if (payment?.reversesPaymentId)
-        throw new BusinessRuleError(
-          "This row is a payment reversal. Archive the original payment instead; its reversal is archived with it.",
-        )
-    }
+    if (kind === "payment" && row.reversesPaymentId)
+      throw new BusinessRuleError(
+        "This row is a payment reversal. Archive the original payment instead; its reversal is archived with it.",
+      )
 
     const archiveWhere = async (
       table:
@@ -91,41 +100,50 @@ async function _archiveBdRecord(input: { kind: BdArchiveKind; id: string; reason
         .returning({ id: table.id })
       return rows.map((r) => r.id)
     }
-    const idsOf = async (table: typeof s.bdEnquiries | typeof s.bdQuotations | typeof s.bdWorkOrders, where: ReturnType<typeof and>) =>
-      (await tx.select({ id: table.id }).from(table).where(where)).map((r) => r.id)
 
-    // Resolve the chain top-down; each level also covers records archived individually earlier
-    // (their children may still be active and must leave the lists too).
-    let enquiryIds: string[] = []
-    let quotationIds: string[] = []
+    // TEST12 fast path: cascade updates go straight by foreign key instead of first SELECTing every
+    // child id list and then UPDATEing by id list (enquiry archive was 2 id SELECTs + 4 UPDATEs; company
+    // was 3 + 6). Already-archived children are skipped by archiveWhere's archived_at IS NULL, exactly
+    // as before, and counts still come from RETURNING. The one id list still needed is work orders when
+    // invoices must follow them (an already-archived work order's active invoices must still archive,
+    // and invoices carry no enquiry/quotation key) — except for a company, whose invoices carry
+    // company_id and update directly with no SELECT at all.
     let workOrderIds: string[] = []
-    if (kind === "company") {
-      enquiryIds = await idsOf(s.bdEnquiries, eq(s.bdEnquiries.companyId, id))
-      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.companyId, id))
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, id))
-    } else if (kind === "enquiry") {
-      enquiryIds = [id]
-      quotationIds = await idsOf(s.bdQuotations, eq(s.bdQuotations.enquiryId, id))
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.enquiryId, id))
-    } else if (kind === "quotation") {
-      quotationIds = [id]
-      workOrderIds = await idsOf(s.bdWorkOrders, eq(s.bdWorkOrders.quotationId, id))
-    } else if (kind === "workOrder") {
-      workOrderIds = [id]
+    if (kind === "enquiry" || kind === "quotation") {
+      const by = kind === "enquiry" ? eq(s.bdWorkOrders.enquiryId, id) : eq(s.bdWorkOrders.quotationId, id)
+      workOrderIds = (await tx.select({ id: s.bdWorkOrders.id }).from(s.bdWorkOrders).where(by)).map((r) => r.id)
     }
 
-    if (kind === "company") counts.companies = (await archiveWhere(s.bdCompanies, eq(s.bdCompanies.id, id), true)).length
-    if (enquiryIds.length) counts.enquiries = (await archiveWhere(s.bdEnquiries, inArray(s.bdEnquiries.id, enquiryIds), true)).length
-    if (quotationIds.length) counts.quotations = (await archiveWhere(s.bdQuotations, inArray(s.bdQuotations.id, quotationIds), true)).length
-    if (workOrderIds.length) counts.workOrders = (await archiveWhere(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds), true)).length
-    if (kind === "invoice") counts.invoices = (await archiveWhere(s.bdInvoices, eq(s.bdInvoices.id, id), false)).length
-    else if (workOrderIds.length)
-      counts.invoices = (await archiveWhere(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds), false)).length
-    if (kind === "company") counts.payments = (await archiveWhere(s.bdPayments, eq(s.bdPayments.companyId, id), false)).length
-    else if (kind === "payment")
+    if (kind === "company") {
+      counts.companies = (await archiveWhere(s.bdCompanies, eq(s.bdCompanies.id, id), true)).length
+      counts.enquiries = (await archiveWhere(s.bdEnquiries, eq(s.bdEnquiries.companyId, id), true)).length
+      counts.quotations = (await archiveWhere(s.bdQuotations, eq(s.bdQuotations.companyId, id), true)).length
+      counts.workOrders = (await archiveWhere(s.bdWorkOrders, eq(s.bdWorkOrders.companyId, id), true)).length
+      counts.invoices = (await archiveWhere(s.bdInvoices, eq(s.bdInvoices.companyId, id), false)).length
+      counts.payments = (await archiveWhere(s.bdPayments, eq(s.bdPayments.companyId, id), false)).length
+    } else if (kind === "enquiry") {
+      counts.enquiries = (await archiveWhere(s.bdEnquiries, eq(s.bdEnquiries.id, id), true)).length
+      counts.quotations = (await archiveWhere(s.bdQuotations, eq(s.bdQuotations.enquiryId, id), true)).length
+      if (workOrderIds.length) {
+        counts.workOrders = (await archiveWhere(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds), true)).length
+        counts.invoices = (await archiveWhere(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds), false)).length
+      }
+    } else if (kind === "quotation") {
+      counts.quotations = (await archiveWhere(s.bdQuotations, eq(s.bdQuotations.id, id), true)).length
+      if (workOrderIds.length) {
+        counts.workOrders = (await archiveWhere(s.bdWorkOrders, inArray(s.bdWorkOrders.id, workOrderIds), true)).length
+        counts.invoices = (await archiveWhere(s.bdInvoices, inArray(s.bdInvoices.workOrderId, workOrderIds), false)).length
+      }
+    } else if (kind === "workOrder") {
+      counts.workOrders = (await archiveWhere(s.bdWorkOrders, eq(s.bdWorkOrders.id, id), true)).length
+      counts.invoices = (await archiveWhere(s.bdInvoices, eq(s.bdInvoices.workOrderId, id), false)).length
+    } else if (kind === "invoice") {
+      counts.invoices = (await archiveWhere(s.bdInvoices, eq(s.bdInvoices.id, id), false)).length
+    } else if (kind === "payment") {
       counts.payments =
-        (await archiveWhere(s.bdPayments, inArray(s.bdPayments.id, [id]), false)).length +
+        (await archiveWhere(s.bdPayments, eq(s.bdPayments.id, id), false)).length +
         (await archiveWhere(s.bdPayments, eq(s.bdPayments.reversesPaymentId, id), false)).length
+    }
 
     await audit(tx, me, `${kind}.archive`, `bd_${kind === "workOrder" ? "work_order" : kind}`, id, {
       reason,
@@ -145,6 +163,19 @@ const restoreInput = z.object({
   kind: z.enum(["company", "enquiry", "quotation", "workOrder", "invoice", "payment"]),
   id: z.uuid(),
 })
+
+/**
+ * Lightweight archive-state read for the client's verify-before-error poll (TEST12): after an archive
+ * timeout or a generic failure, the client checks whether the record actually archived before telling
+ * staff it failed. Admin only, same permission as archiving itself; one indexed row.
+ */
+async function _bdArchiveStatus(input: { kind: BdArchiveKind; id: string }) {
+  await requirePermission("records:archive")
+  const { kind, id } = restoreInput.parse(input)
+  const info = await archiveInfo(kind, id)
+  return { archived: info.archivedAt !== null, archivedAt: info.archivedAt }
+}
+
 
 export type BdRestoreResult = BdArchiveResult & {
   restored: BdArchiveResult["archived"]
@@ -723,3 +754,4 @@ export const restoreBdRecord = bd(_restoreBdRecord)
 export const deleteArchivedBdRecord = bd(_deleteArchivedBdRecord)
 export const listArchivedBdRecords = bd(_listArchivedBdRecords)
 export const bdArchiveSchemaReady = bdRead("bdArchiveSchemaReady", _bdArchiveSchemaReady)
+export const bdArchiveStatus = bd(_bdArchiveStatus)

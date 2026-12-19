@@ -35,15 +35,14 @@ import { pagesForRole } from "@/lib/nav"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { canOrg } from "@/lib/organisation-permissions"
 import { reportContext } from "@/lib/page-context"
-import { requestMemo } from "@/lib/request-memo"
 import { periodQuery, type SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
 import { basisNote, dashboardCharts, dashboardSummary } from "@/lib/reporting/reports"
 import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
 import { availableWidgets, normaliseDashboard, resolveDashboard, widgetById, type WidgetId } from "@/lib/dashboard/registry"
-import { readUserDashboard } from "@/lib/dashboard/service"
+import { orgRenderContext } from "@/lib/org-render-context"
 import { hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
-import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { ClientDashboardView } from "./client-dashboard"
 import { DashboardCharts } from "./dashboard-charts"
 import { HeroGreeting } from "@/components/fun/greeting"
@@ -143,17 +142,14 @@ async function AnalysisSection({
 
 async function Dashboard({ searchParams }: Props) {
   const ctx = await reportContext(searchParams)
-  // Independent lookups together (was 4 sequential round trips after the engine load).
-  // Dashboard arrangement prefs chain off the membership lookup inside the same Promise.all,
-  // instead of waiting for every other lookup to finish before starting their own round trip.
+  // Onboarding/modules/licence/prefs all ride the shared one-statement render bundle that
+  // reportContext already read (org-render-context.ts): no extra transaction after the engine load,
+  // which is what kept the enquiry-trend chart skeleton up. The chart data itself is computed from
+  // the in-memory engine below (AnalysisSection), never a separate endpoint.
   const membershipPromise = resolveActiveOrganisationForRender(ctx.user.id, ctx.user.activeOrganisationId ?? null)
-  const prefsPromise = membershipPromise.then((orgMembership) =>
+  const prefsPromise = membershipPromise.then(async (orgMembership) =>
     orgMembership && clientProfile() !== "recruitment"
-      ? requestMemo("dashboard-prefs", [ctx.user.id, orgMembership.organisationId], () =>
-          withActiveOrganisationContext(ctx.user.id, orgMembership.organisationId, (tx) =>
-            readUserDashboard(tx, orgMembership.organisationId, ctx.user.id),
-          ),
-        )
+      ? (await orgRenderContext(ctx.user.id, orgMembership.organisationId)).dashboardPrefs
       : null,
   )
   const [onboarding, enabled, orgMembership, licence, myPrefs] = await Promise.all([

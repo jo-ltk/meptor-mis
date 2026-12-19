@@ -42,7 +42,7 @@ import {
   type KnowledgeEntry,
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
-import { bdHeuristicPlan, heuristicPlan, isDeterministicMoneyQuestion, parsePlan, plannerPrompt } from "@/lib/assistant/planner"
+import { heuristicPlan, isDeterministicMoneyQuestion, parsePlan, plannerPrompt, reconcileBdPlan } from "@/lib/assistant/planner"
 import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
@@ -293,10 +293,10 @@ export async function POST(req: Request) {
         } // else the gate is blocked and gateBlock already says why; the keyword plan below still runs
         plan ??= heuristicPlan(messages, labels)
         // A specific BD entity (invoice/payment/quotation/work order/company enquiry) must be
-        // answered from that BD entity, even if the model planner routed it to leads/income.
-        const bdPlan = bdHeuristicPlan(question)
-        if (bdPlan && plan.intent !== "bd")
-          plan = { ...bdPlan, search: bdPlan.search ?? plan.search, bdFilter: bdPlan.bdFilter ?? plan.bdFilter, period: plan.period }
+        // answered from that BD entity, even if the model planner routed it to leads/income —
+        // and a BD outstanding/awaiting total from unpaid invoices, even if the model routed
+        // it to BD companies/payments or searched the literal word "BD" (no figure retrieved).
+        plan = reconcileBdPlan(question, plan)
 
         if (plan.intent === "help") {
           await converse()

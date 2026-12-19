@@ -16,17 +16,17 @@ import "server-only"
 import { cache } from "react"
 import { and, count, eq, gt, notLike, sql } from "drizzle-orm"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
-import { getCurrentOrgId, withUserContext } from "@/db/rls"
+import { getCurrentOrgId } from "@/db/rls"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { LicenceError } from "@/lib/errors"
 import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
-import { requestMemo } from "@/lib/request-memo"
+import { orgRenderContext } from "@/lib/org-render-context"
 import type { ModuleId } from "@/lib/modules/registry"
 import { MODULE_IDS } from "@/lib/modules/registry"
 import { isDemoLicence } from "@/lib/demo/model"
 import { isModuleFeature, isWritable, type Edition, type Feature, type LicenceStatus } from "./model"
-import { readLicence, type LicenceRecord } from "./service"
+import type { LicenceRecord } from "./service"
 
 export function licenceEnforced(env: Record<string, string | undefined> = process.env): boolean {
   return env.LICENCE_ENFORCEMENT?.trim().toLowerCase() === "on"
@@ -95,10 +95,9 @@ const lookup = cache(async (userId: string, sessionOrg: string, contextOrg: stri
   // existing demo workspace to unrestricted access. Non-demo organisations are unchanged when enforcement is off (below).
   const organisationId = contextOrg || (await resolveActiveOrganisationMemo(userId, sessionOrg || null))?.organisationId || null
   if (!organisationId) return accessFromRecord(null, enforced)
-  // Shared across the render passes of a read-only request only (request-memo.ts); writes always read the licence afresh.
-  const record = await requestMemo("licence", [userId, organisationId], () =>
-    withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId)),
-  )
+  // Shared one-statement bundle with the module/onboarding/branding lookups (org-render-context.ts),
+  // per read-only request only; writes (no request memo scope) always read the licence afresh.
+  const record = (await orgRenderContext(userId, organisationId)).licence
   if (enforced) return accessFromRecord(record, true)
   return record && isDemoLicence(record) ? accessFromRecord(record, true) : accessFromRecord(null, false)
 })

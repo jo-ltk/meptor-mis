@@ -17,11 +17,8 @@ import { QueryScope } from "@/lib/query/scope"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { OrganisationSwitcher } from "@/components/organisation-switcher"
-import {
-  listUserOrganisationsForRender,
-  resolveActiveOrganisationForRender,
-  withActiveOrganisationContextForRender,
-} from "@/lib/organisation-context"
+import { listUserOrganisationsForRender, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { orgRenderContext } from "@/lib/org-render-context"
 import { canOrg } from "@/lib/organisation-permissions"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ensureDatabase } from "@/db/bootstrap"
@@ -30,7 +27,6 @@ import { disabledPartsFor, enabledModulesFor } from "@/lib/modules/access"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
-import { getDataMode } from "@/lib/settings"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
 import { TrialBanner } from "@/components/trial-banner"
 import { PATHNAME_HEADER } from "@/lib/request-id"
@@ -78,7 +74,7 @@ async function UserMenu() {
   const user = await getCurrentUser()
   if (!user) return null
   const [organisations, active] = await Promise.all([
-    listUserOrganisationsForRender(user.id),
+    listUserOrganisationsForRender(user.id, user.activeOrganisationId ?? null),
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
   ])
   return (
@@ -146,9 +142,10 @@ async function DemoBanner() {
   // The data mode is an organisation setting protected by RLS: read it inside the verified user + organisation context
   // (outside it the query saw no rows, so a demo organisation never showed this banner).
   const user = await getCurrentUser()
-  if (!user || !(await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null))) return null
-  if ((await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) => getDataMode(tx))) !== "demo")
-    return null
+  const active = user ? await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null) : null
+  if (!user || !active) return null
+  // Rides the shared render bundle: this banner used to open its own transaction on every page.
+  if ((await orgRenderContext(user.id, active.organisationId)).dataMode !== "demo") return null
   return (
     <div
       role="status"

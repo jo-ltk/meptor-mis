@@ -52,6 +52,7 @@ type BatchRow = {
   fx: (typeof s.exchangeRates.$inferSelect)[]
   lastImportDate: string | null
   baselineEvents: number
+  imports: { dataType: string; reportingDate: string; committedAt: string }[]
 }
 
 /*
@@ -223,11 +224,17 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         SELECT from_currency AS "fromCurrency", to_currency AS "toCurrency", rate, effective_from AS "effectiveFrom", verified, source
         FROM exchange_rates
       ) t) AS fx,
-      (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate"
+      (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate",
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT data_type AS "dataType", max(reporting_date) AS "reportingDate", max(committed_at) AS "committedAt"
+        FROM import_batches
+        WHERE status = 'committed' AND committed_at IS NOT NULL
+        GROUP BY data_type
+      ) t) AS imports
   `)
     return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
   })
-  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents } = batch
+  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents, imports } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
@@ -322,6 +329,9 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     today: opts.today ?? todayFn(settings.timeZone),
     lastImportDate: last?.d ?? null,
     baselineEventCount: Number(baselineEvents),
+    // Freshness per data type rides this batch (fingerprint covers import_batches), so report pages
+    // no longer run lastImports() as a second statement on the single pooled socket.
+    lastImports: imports ?? [],
   })
 }
 

@@ -102,6 +102,8 @@ export type EngineInput = {
   lastImportDate: ISODate | null
   /** Baseline-event count from the loader (scoped loads); omitted = counted from `events`. */
   baselineEventCount?: number
+  /** Latest committed import per data type, read in the loader's single batch statement (freshness chips). */
+  lastImports?: { dataType: string; reportingDate: string; committedAt: string }[]
 }
 
 export type LeadFilter = { type?: LeadType; platform?: Platform | null; pred?: (l: RLead) => boolean }
@@ -131,6 +133,7 @@ export class MisEngine {
   readonly allEvents: REvent[]
   /** Baseline events counted by the loader in SQL (a scoped load does not carry every event). */
   readonly baselineEventCount: number | undefined
+  readonly lastImports: { dataType: string; reportingDate: string; committedAt: string }[]
 
   constructor(input: EngineInput) {
     this.stages = [...input.stages].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -145,6 +148,7 @@ export class MisEngine {
     this.fx = input.fxRates
     this.allEvents = input.events
     this.baselineEventCount = input.baselineEventCount
+    this.lastImports = input.lastImports ?? []
     this.payments = new Map()
     for (const p of input.payments) {
       const list = this.payments.get(p.entryId) ?? []

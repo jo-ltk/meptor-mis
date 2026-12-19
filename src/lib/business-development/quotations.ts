@@ -36,7 +36,8 @@ import {
   notArchived,
   archiveInfo,
   assertActive,
-  assertActiveMany,
+  archiveSchemaReady,
+  BD_ARCHIVE_LABEL,
   insertBdRow,
   withoutKey,
 } from "./shared"
@@ -109,19 +110,55 @@ async function _createQuotation(
   const currency = currencyCode(input.currency)
   const db = getUserDb()
   return db.transaction(async (tx) => {
-    const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, input.enquiryId)).for("update")
+    // TEST12 slimming: the enquiry lock, its archived check and its company's archived check were three
+    // sequential statements on the single pooled socket (lock + assertActiveMany UNION + a company
+    // SELECT whose only use was company.id for the audit row). Fold all three into the lock query when
+    // migration 0056 is applied; before it the archived_* columns do not exist and nothing can be
+    // archived, so the plain lock is already correct.
+    const [locked] = archiveSchemaReady()
+      ? await tx
+          .select({
+            enquiry: enquiryCols,
+            enquiryArchivedAt: s.bdEnquiries.archivedAt,
+            companyArchivedAt: s.bdCompanies.archivedAt,
+          })
+          .from(s.bdEnquiries)
+          .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+          .where(eq(s.bdEnquiries.id, input.enquiryId))
+          .for("update", { of: s.bdEnquiries })
+      : await tx
+          .select({ enquiry: enquiryCols })
+          .from(s.bdEnquiries)
+          .where(eq(s.bdEnquiries.id, input.enquiryId))
+          .for("update")
+          .then((rows) => rows.map((r) => ({ ...r, enquiryArchivedAt: null, companyArchivedAt: null })))
+    const enquiry = locked?.enquiry
     if (!enquiry || ["Closed - No Response", "Not Interested"].includes(enquiry.status))
       throw new BusinessRuleError("This enquiry cannot receive a quotation.")
-    await assertActiveMany([
-      ["enquiry", enquiry.id],
-      ["company", enquiry.companyId],
-    ])
+    for (const [kind, at] of [
+      ["enquiry", locked.enquiryArchivedAt],
+      ["company", locked.companyArchivedAt],
+    ] as const)
+      if (at)
+        throw new BusinessRuleError(
+          `This ${BD_ARCHIVE_LABEL[kind]} is archived, so it cannot be changed. Ask an administrator if it must be restored.`,
+        )
     const serviceTypeId = input.serviceTypeId ? Number(input.serviceTypeId) : enquiry.serviceTypeId,
       description = clean(input.description),
       validUntil = input.validUntil || null
+    if (submission.key) {
+      // True idempotent create (TEST12): the form's submission key is recorded in the create audit row,
+      // so ANY re-send of this form — timeout verify-retry, Save pressed again, attempt counter reset by
+      // a remount that kept the key — returns the quotation the first attempt saved instead of numbering
+      // a second one. The enquiry row lock above makes an overlapping retry wait for that save to commit,
+      // then this lookup sees it. A fresh form carries a different key, so deliberate identical
+      // quotations stay possible.
+      const [saved] = await quotationBySubmissionKey(tx, enquiry.id, submission.key, me.id)
+      if (saved) return saved
+    }
     if (submission.retry) {
-      // Same form pressed Save again (usually after the save timeout): return the quotation the first attempt saved
-      // instead of numbering a second one. The enquiry row lock above makes an overlapping retry wait for that save.
+      // Fallback for a retry whose first attempt predates key recording: identical recent input by the
+      // same user returns the saved quotation instead of a duplicate.
       const [saved] = await tx
         .select(quotationCols)
         .from(s.bdQuotations)
@@ -144,7 +181,6 @@ async function _createQuotation(
         .limit(1)
       if (saved) return saved
     }
-    const [company] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId))
     const quoteNumber = `QT-${input.quoteDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
     const quote = await insertBdRow(tx, s.bdQuotations, quotationCols, {
       organisationId: getCurrentOrgId()!,
@@ -190,7 +226,7 @@ async function _createQuotation(
       await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
     await audit(tx, me, "quotation.create", "bd_quotation", quote.id, {
       quoteNumber,
-      companyId: company?.id,
+      companyId: enquiry.companyId,
       amountMinor,
       subtotalMinor: totals.subtotalMinor,
       discountMinor: totals.discountMinor,
@@ -201,6 +237,48 @@ async function _createQuotation(
     })
     return quote
   })
+}
+
+
+/**
+ * The quotation this form already created, found by the submission key in its create audit row.
+ * Scoped to the enquiry and the creator, inside the retry window. One statement; used by the
+ * idempotent create above and by the client's verify-before-error poll after a save timeout.
+ */
+function quotationBySubmissionKey(
+  db: ReturnType<typeof getUserDb>,
+  enquiryId: string,
+  submissionKey: string,
+  userId: string,
+) {
+  return db
+    .select(quotationCols)
+    .from(s.bdQuotations)
+    .innerJoin(
+      s.auditLogs,
+      and(
+        eq(s.auditLogs.action, "bd.quotation.create"),
+        eq(s.auditLogs.entityId, sql`${s.bdQuotations.id}::text`),
+        eq(s.auditLogs.userId, userId),
+        sql`${s.auditLogs.details}->>'submissionKey' = ${submissionKey}`,
+        sql`${s.auditLogs.createdAt} > now() - interval '30 minutes'`,
+      ),
+    )
+    .where(and(eq(s.bdQuotations.enquiryId, enquiryId), createdRecentlyBy(s.bdQuotations, userId)))
+    .orderBy(desc(s.bdQuotations.createdAt))
+    .limit(1)
+}
+
+/**
+ * Lightweight verify read for the quotation-create timeout (TEST12): did this form's save land?
+ * Returns the saved quotation id/number, or null while it has not (yet) committed. Creator-scoped:
+ * only the user who submitted the form can verify it. No lock, no detail joins.
+ */
+async function _quotationCreateStatus(input: { enquiryId: string; submissionKey: string }) {
+  const me = await manage()
+  if (!z.uuid().safeParse(input.enquiryId).success || !input.submissionKey?.trim()) return null
+  const [saved] = await quotationBySubmissionKey(getUserDb(), input.enquiryId, input.submissionKey.trim().slice(0, 100), me.id)
+  return saved ? { id: saved.id, quoteNumber: saved.quoteNumber } : null
 }
 
 async function _decideQuotation(input: { quotationId: string; status: "Sent" | "Accepted" | "Rejected" | "Expired"; reason?: string }) {
@@ -437,6 +515,7 @@ async function _quotationStatus(quotationId: string) {
 }
 
 export const quotationStatus = bd(_quotationStatus)
+export const quotationCreateStatus = bd(_quotationCreateStatus)
 export const listQuotesCursor = bdRead("listQuotesCursor", _listQuotesCursor)
 export const createQuotation = bd(_createQuotation)
 export const decideQuotation = bd(_decideQuotation)

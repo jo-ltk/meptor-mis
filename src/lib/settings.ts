@@ -18,8 +18,8 @@ import type { SourceInfo, StageInfo } from "@/lib/imports/validate"
 export const LEGACY_ORGANISATION_ID = "00000000-0000-4000-8000-000000000001"
 const settingsOrgId = (explicit?: string | null) => explicit ?? getCurrentOrgId() ?? LEGACY_ORGANISATION_ID
 
-async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
-  const rows = await db.select().from(s.settings).where(eq(s.settings.organisationId, settingsOrgId()))
+/** Settings rows merged over the defaults, exactly as fetchSettings returns them (shared with the render bundle). */
+export function settingsFromRows(rows: readonly { key: string; value: unknown }[]): AppSettings {
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS }
   for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value
   // The recruitment client works in Indian rupees only: other currencies are not offered (stored data is untouched).
@@ -28,6 +28,11 @@ async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
     out.currencies = ["INR"]
   }
   return out as AppSettings
+}
+
+async function fetchSettings(db: DbOrTx): Promise<AppSettings> {
+  const rows = await db.select().from(s.settings).where(eq(s.settings.organisationId, settingsOrgId()))
+  return settingsFromRows(rows)
 }
 
 // Only reads made under a verified user context may populate this shared entry: outside withUserContext the

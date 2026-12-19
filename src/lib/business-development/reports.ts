@@ -15,8 +15,9 @@ import { bdLookupRows } from "./settings"
  * fingerprint of every BD table it reads is unchanged. The fingerprint (visible row count + sum of row versions
  * per table) is taken inside the caller's RLS transaction and BEFORE the data, so any insert/update/delete —
  * including archiving — changes it and the next request recomputes; a write racing a read can only make the
- * stored copy newer than its fingerprint, never stale. This replaces 7 statements serialised on the single
- * pooled socket with 1 on a hit, without the stale-KPI risk of a time-only cache. Bounded (8 scopes, 60s TTL);
+ * stored copy newer than its fingerprint, never stale. A hit is 1 statement (the fingerprint) instead of the aggregate read, without the stale-KPI risk
+ * of a time-only cache: the TTL only bounds memory, because reuse still requires an identical
+ * fingerprint. Bounded (16 scopes, 5 min TTL, matching the engine cache);
  * MIS_ENGINE_CACHE=off disables it together with the engine cache. Callers get a clone, never the stored object.
  */
 const BD_DASHBOARD_TABLES = [
@@ -30,8 +31,8 @@ const BD_DASHBOARD_TABLES = [
   "bd_service_types",
   "bd_lead_sources",
 ] as const
-const BD_DASHBOARD_TTL_MS = 60_000
-const BD_DASHBOARD_MAX = 8
+const BD_DASHBOARD_TTL_MS = 5 * 60_000
+const BD_DASHBOARD_MAX = 16
 type BdDashboard = Awaited<ReturnType<typeof computeDashboardData>>
 const bdDashboardCache = new Map<string, { fingerprint: string; data: BdDashboard; expires: number }>()
 
@@ -67,73 +68,82 @@ async function _dashboardData() {
 }
 
 async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermission>>, db: ReturnType<typeof getUserDb>) {
-  const mineEnquiry = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
-  const mineWork = me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined
-  // Slim, SQL-scoped reads. This used to load EVERY row of 8 tables with every column (descriptions,
-  // notes, addresses included) and filter archived-parent/employee scope in JS — 8 sequential full
-  // transfers on the single pooled socket (Promise.all cannot parallelise pool max 1) before the BD
-  // home could render. Now: only the columns the aggregation reads, employee/archived-parent scope
-  // pushed into joins, and service/source lookups merged into one UNION statement (7 statements).
-  const [enquiries, work, followups, quotes, invoices, allocations, { services, sources }] = await Promise.all([
-    db
-      .select({
-        id: s.bdEnquiries.id,
-        status: s.bdEnquiries.status,
-        enquiryDate: s.bdEnquiries.enquiryDate,
-        leadSourceId: s.bdEnquiries.leadSourceId,
-        serviceTypeId: s.bdEnquiries.serviceTypeId,
-        assigneeId: s.bdEnquiries.assigneeId,
-      })
-      .from(s.bdEnquiries)
-      .where(and(notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
-    db
-      .select({ id: s.bdWorkOrders.id, status: s.bdWorkOrders.status, assigneeId: s.bdWorkOrders.assigneeId })
-      .from(s.bdWorkOrders)
-      .where(and(notArchived(s.bdWorkOrders.archivedAt), mineWork)),
-    db
-      .select({ enquiryId: s.bdFollowUpTasks.enquiryId, scheduledDate: s.bdFollowUpTasks.scheduledDate })
-      .from(s.bdFollowUpTasks)
-      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
-      .where(and(eq(s.bdFollowUpTasks.status, "Pending"), notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
-    db
-      .select({ enquiryId: s.bdQuotations.enquiryId, status: s.bdQuotations.status, currency: s.bdQuotations.currency })
-      .from(s.bdQuotations)
-      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
-      .where(and(notArchived(s.bdQuotations.archivedAt), notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
-    db
-      .select({
-        id: s.bdInvoices.id,
-        workOrderId: s.bdInvoices.workOrderId,
-        currency: s.bdInvoices.currency,
-        amountMinor: s.bdInvoices.amountMinor,
-        invoiceDate: s.bdInvoices.invoiceDate,
-      })
-      .from(s.bdInvoices)
-      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-      .where(and(notArchived(s.bdInvoices.archivedAt), notArchived(s.bdWorkOrders.archivedAt), mineWork)),
-    db
-      .select({
-        allocation: {
-          invoiceId: s.bdPaymentAllocations.invoiceId,
-          amountMinor: s.bdPaymentAllocations.amountMinor,
-          allocatedAt: s.bdPaymentAllocations.allocatedAt,
-          reversesAllocationId: s.bdPaymentAllocations.reversesAllocationId,
-        },
-        payment: {
-          currency: s.bdPayments.currency,
-          paymentDate: s.bdPayments.paymentDate,
-          reversesPaymentId: s.bdPayments.reversesPaymentId,
-        },
-      })
-      .from(s.bdPaymentAllocations)
-      .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-      .innerJoin(s.bdInvoices, eq(s.bdInvoices.id, s.bdPaymentAllocations.invoiceId))
-      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
-      .where(
-        and(notArchived(s.bdPayments.archivedAt), notArchived(s.bdInvoices.archivedAt), notArchived(s.bdWorkOrders.archivedAt), mineWork),
-      ),
-    bdLookupRows(false),
-  ])
+  // ONE statement for every slim, SQL-scoped row set the aggregation reads. This used to be 7 selects
+  // (enquiries/work/follow-ups/quotes/invoices/allocations/lookups) serialised on the single pooled
+  // socket — Promise.all cannot parallelise pool max 1 — so a fingerprint-cache miss (cold instance,
+  // any BD write, TTL expiry) paid 7 sequential round trips before the BD home could render. The row
+  // shapes below are exactly what those selects returned; the aggregation after this is unchanged.
+  const mineEnquiry = me.role === "employee" ? sql`AND e.assignee_id = ${me.id}` : sql``
+  const mineWork = me.role === "employee" ? sql`AND w.assignee_id = ${me.id}` : sql``
+  type Lookup = { id: string; organisationId: string; name: string; active: boolean; sortOrder: number }
+  type Batch = {
+    enquiries: { id: string; status: string; enquiryDate: string; leadSourceId: string | null; serviceTypeId: string | null; assigneeId: string | null }[]
+    work: { id: string; status: string; assigneeId: string | null }[]
+    followups: { enquiryId: string; scheduledDate: string }[]
+    quotes: { enquiryId: string; status: string; currency: string }[]
+    invoices: { id: string; workOrderId: string; currency: string; amountMinor: number; invoiceDate: string }[]
+    allocations: {
+      allocation: { invoiceId: string; amountMinor: number; allocatedAt: string; reversesAllocationId: string | null }
+      payment: { currency: string; paymentDate: string; reversesPaymentId: string | null }
+    }[]
+    services: Lookup[]
+    sources: Lookup[]
+  }
+  const res = await db.execute(sql`
+    SELECT
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT e.id, e.status, e.enquiry_date AS "enquiryDate", e.lead_source_id AS "leadSourceId",
+               e.service_type_id AS "serviceTypeId", e.assignee_id AS "assigneeId"
+        FROM bd_enquiries e WHERE true ${notArchivedSql("e")} ${mineEnquiry}
+      ) t) AS enquiries,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT w.id, w.status, w.assignee_id AS "assigneeId"
+        FROM bd_work_orders w WHERE true ${notArchivedSql("w")} ${mineWork}
+      ) t) AS work,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT f.enquiry_id AS "enquiryId", f.scheduled_date AS "scheduledDate"
+        FROM bd_followup_tasks f
+        JOIN bd_enquiries e ON e.id = f.enquiry_id
+        WHERE f.status = 'Pending' ${notArchivedSql("e")} ${mineEnquiry}
+      ) t) AS followups,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT q.enquiry_id AS "enquiryId", q.status, q.currency
+        FROM bd_quotations q
+        JOIN bd_enquiries e ON e.id = q.enquiry_id
+        WHERE true ${notArchivedSql("q")} ${notArchivedSql("e")} ${mineEnquiry}
+      ) t) AS quotes,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT i.id, i.work_order_id AS "workOrderId", i.currency, i.amount_minor AS "amountMinor", i.invoice_date AS "invoiceDate"
+        FROM bd_invoices i
+        JOIN bd_work_orders w ON w.id = i.work_order_id
+        WHERE true ${notArchivedSql("i")} ${notArchivedSql("w")} ${mineWork}
+      ) t) AS invoices,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT json_build_object(
+                 'invoiceId', a.invoice_id, 'amountMinor', a.amount_minor,
+                 'allocatedAt', a.allocated_at, 'reversesAllocationId', a.reverses_allocation_id
+               ) AS allocation,
+               json_build_object(
+                 'currency', p.currency, 'paymentDate', p.payment_date, 'reversesPaymentId', p.reverses_payment_id
+               ) AS payment
+        FROM bd_payment_allocations a
+        JOIN bd_payments p ON p.id = a.payment_id
+        JOIN bd_invoices i ON i.id = a.invoice_id
+        JOIN bd_work_orders w ON w.id = i.work_order_id
+        WHERE true ${notArchivedSql("p")} ${notArchivedSql("i")} ${notArchivedSql("w")} ${mineWork}
+      ) t) AS allocations,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, organisation_id AS "organisationId", name, active, sort_order AS "sortOrder"
+        FROM bd_service_types ORDER BY sort_order
+      ) t) AS services,
+      (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+        SELECT id, organisation_id AS "organisationId", name, active, sort_order AS "sortOrder"
+        FROM bd_lead_sources ORDER BY sort_order
+      ) t) AS sources
+  `)
+  const { enquiries, work, followups, quotes, invoices, allocations, services, sources } = (
+    Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]
+  ) as Batch
   const todayDate = isoToday()
   const currencyList = [...new Set([...quotes.map((x) => x.currency), ...invoices.map((x) => x.currency)])].sort()
   const financial = currencyList.map((currency) => {

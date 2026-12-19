@@ -143,7 +143,9 @@ export async function reopenEnquiryAction(form: FormData): Promise<{ error?: str
   redirect(`${path}?saved=reopened`)
 }
 
-export async function createQuotationAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function createQuotationAction(
+  form: FormData,
+): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string } | undefined> {
   const id = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${id}`
   const col = (k: string) => form.getAll(k).map((v) => String(v))
@@ -175,7 +177,11 @@ export async function createQuotationAction(form: FormData): Promise<{ error?: s
   if (!result.ok) return { error: result.error }
   revalidatePath(path)
   revalidatePath("/dashboard/quotations")
-  redirect(`/dashboard/quotations/${result.data.id}?saved=created`)
+  // Return where to go instead of redirect(): a server-side redirect makes the action response render
+  // the quotation detail page (layout + detail queries on the single pooled socket) before the form
+  // stops showing "Saving..." — in TEST12 that render, not the insert, pushed create past 60 s and the
+  // record existed on refresh. The form navigates once success is known (form-kit redirectTo).
+  return { redirectTo: `/dashboard/quotations/${result.data.id}?saved=created` }
 }
 
 async function decideQuotation(
@@ -412,6 +418,38 @@ const revalidateBdLists = () => {
 }
 
 /**
+ * Archive revalidation fan-out, per kind (TEST12): only the lists the cascade can actually change.
+ * Archiving an enquiry used to invalidate all 11 paths including companies/payments, which its cascade
+ * never touches. Restore/delete keep the full fan-out above (they can resurrect/remove any chain).
+ */
+const ARCHIVE_REVALIDATE: Record<string, string[]> = {
+  company: [
+    "/dashboard/companies",
+    "/dashboard/enquiries",
+    "/dashboard/quotations",
+    "/dashboard/work",
+    "/dashboard/invoices",
+    "/dashboard/payments",
+    "/dashboard/follow-ups",
+  ],
+  enquiry: ["/dashboard/enquiries", "/dashboard/quotations", "/dashboard/work", "/dashboard/invoices", "/dashboard/follow-ups"],
+  quotation: ["/dashboard/quotations", "/dashboard/work", "/dashboard/invoices"],
+  workOrder: ["/dashboard/work", "/dashboard/invoices"],
+  invoice: ["/dashboard/invoices"],
+  payment: ["/dashboard/payments", "/dashboard/invoices"],
+}
+const revalidateArchive = (kind: string) => {
+  for (const path of [
+    ...(ARCHIVE_REVALIDATE[kind] ?? Object.values(ARCHIVE_LIST_PATH)),
+    "/dashboard/business-development",
+    "/dashboard/admin/archived",
+    "/dashboard/admin/audit",
+    "/dashboard",
+  ])
+    revalidatePath(path)
+}
+
+/**
  * Admin only (records:archive, checked again in the service): archive a BD record and its chain.
  * Returns where to go instead of calling redirect(): this action is called from a click handler, where a
  * server-side redirect rejects the client promise with a NEXT_REDIRECT control-flow error. The old handler
@@ -421,12 +459,47 @@ export async function archiveBdAction(form: FormData): Promise<{ error?: string;
   const kind = value(form, "kind"),
     id = value(form, "id")
   if (!ARCHIVE_LIST_PATH[kind]) return { error: "Choose a valid record to archive." }
-  const result = await runAction(() =>
-    bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
-  )
-  if (!result.ok) return { error: result.error }
-  revalidateBdLists()
+  // Same stale-connection retry as restore/delete (TEST12: archive was the odd one out — a dead pooled
+  // socket after an idle spell surfaced as a 60-90 s hang then "Something went wrong"). One transaction,
+  // so a retry is safe; if the first attempt committed and only the reply was lost, the retry meets
+  // "already archived", which is the goal state, so report success instead of a false failure. The
+  // archive button is hidden for archived records, so this cannot mask a deliberate second archive.
+  try {
+    const user = await getCurrentUser()
+    if (!user) return { error: "Your session has ended. Please sign in again, then archive the record." }
+    await withStaleConnectionRetry(
+      () =>
+        withRequestUser(user, () =>
+          withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+            bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
+          ),
+        ),
+      "BD archive",
+    )
+  } catch (e) {
+    const error = friendlyError(e)
+    if (!/already archived/i.test(error)) return { error }
+  }
+  revalidateArchive(kind)
   return { redirectTo: `${ARCHIVE_LIST_PATH[kind]}?saved=archived` }
+}
+
+/**
+ * Verify read for a timed-out/failed archive (TEST12): is the record archived now?
+ * The client polls this before showing an error, so a late-committing archive is reported as success.
+ */
+export async function archiveStatusAction(input: {
+  kind: string
+  id: string
+}): Promise<{ ok: true; archived: boolean } | { ok: false; error: string }> {
+  const kind = String(input?.kind ?? ""),
+    id = String(input?.id ?? "")
+  if (!ARCHIVE_LIST_PATH[kind]) return { ok: false, error: "Choose a valid record to check." }
+  const result = await runAction(() =>
+    bd.bdArchiveStatus({ kind: kind as Parameters<typeof bd.bdArchiveStatus>[0]["kind"], id }),
+  )
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, archived: result.data.archived }
 }
 
 /**

@@ -6,6 +6,7 @@ import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { organisationMembers, organisations, session } from "@/db/schema"
 import { requestMemo, requestMemoSeed } from "@/lib/request-memo"
+import { orgRenderContext } from "@/lib/org-render-context"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -267,7 +268,17 @@ export async function createOrganisationForUser(input: {
   }
 }
 
-/** listUserOrganisations for page rendering (the organisation switcher): one read per read-only request, see request-memo.ts. */
-export function listUserOrganisationsForRender(userId: string): Promise<ValidatedMembership[]> {
-  return requestMemo("user-organisations", [userId], () => listUserOrganisations(userId))
+/**
+ * listUserOrganisations for page rendering (the organisation switcher): rides the shared one-statement
+ * render bundle (org-render-context.ts) instead of its own transaction. The membership policies are
+ * user-scoped, so the list is the same inside the active organisation's context. With no active
+ * organisation there is no bundle to ride, so it reads as before.
+ */
+export async function listUserOrganisationsForRender(
+  userId: string,
+  sessionActiveOrgId?: string | null,
+): Promise<ValidatedMembership[]> {
+  const active = await resolveActiveOrganisationMemo(userId, sessionActiveOrgId ?? null)
+  if (!active) return listUserOrganisations(userId)
+  return (await orgRenderContext(userId, active.organisationId)).organisations
 }

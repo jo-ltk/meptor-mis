@@ -20,7 +20,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -55,11 +55,14 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
-import { hasIdempotentSaveKey, SaveTimeoutError, withVerifiedSaveTimeout } from "@/lib/save-timeout"
+import { hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
-export type FormActionResult = { error?: string; fields?: Record<string, string> } | void | undefined
+export type FormActionResult =
+  | { error?: string; fields?: Record<string, string>; redirectTo?: string }
+  | void
+  | undefined
 
 const SETTLE_MS = 450
 const NONE = "__none__"
@@ -188,6 +191,7 @@ export function ValidatedForm({
   /** Clear the fields after a save that stays on the same page. */
   resetOnSuccess?: boolean
 }) {
+  const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
   const [store] = useState(createValueStore)
@@ -260,9 +264,19 @@ export function ValidatedForm({
         if (beforeSubmit && !(await beforeSubmit(data))) return
         // Never stuck on "Saving...", and never a false failure: on timeout an idempotent save (BD create /
         // payment forms carry a dedupe key) is re-sent once to verify whether it landed before any error shows.
+        // TEST12 root cause: the dedupe key is injected by the action wrapper (useSubmissionKey sets it on
+        // the FormData when the action is invoked), so checking hasIdempotentSaveKey(data) BEFORE starting
+        // the action always saw no key and the verify retry never ran — quotation create timed out at 45 s
+        // with a false failure while the record existed. Start the first attempt first (the wrapper sets
+        // the key synchronously), then decide. Idempotent saves verify after 15 s instead of 45 s (the
+        // retry is safe and returns the saved record); the retry itself keeps the full budget.
+        const first = action(data)
+        const idempotent = hasIdempotentSaveKey(data)
         result = await withVerifiedSaveTimeout(
-          () => action(data),
-          hasIdempotentSaveKey(data) ? () => action(data) : null,
+          () => first,
+          idempotent ? () => action(data) : null,
+          idempotent ? 15_000 : SAVE_TIMEOUT_MS,
+          SAVE_TIMEOUT_MS,
         )
       } catch (e) {
         // Next.js redirect/notFound control flow must pass through.
@@ -280,6 +294,11 @@ export function ValidatedForm({
         const first = Object.keys(result.fields ?? {})[0]
         if (first) focusField(first)
         else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+      } else if (result?.redirectTo) {
+        // The action saved and returned where to go instead of redirect()ing server-side, so its response
+        // did not have to render the destination page before the form could stop showing "Saving..."
+        // (TEST12 quotation create). Navigate now that success is known.
+        router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         store.reset()
         setSubmitted(false)

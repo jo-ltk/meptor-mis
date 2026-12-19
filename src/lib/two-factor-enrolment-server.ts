@@ -14,10 +14,8 @@ import { cache } from "react"
 import { and, eq, isNotNull } from "drizzle-orm"
 import { getAuthDb } from "@/db"
 import { account } from "@/db/schema"
-import { withUserContext } from "@/db/rls"
 import { isDemoLicence } from "@/lib/demo/model"
-import { readLicence } from "@/lib/licence/service"
-import { onboardingStateFor } from "@/lib/onboarding/access"
+import { orgRenderContext } from "@/lib/org-render-context"
 import { decideTwoFactorEnrolment, twoFactorEnforcementEnabled, type TwoFactorEnrolmentDecision } from "@/lib/two-factor-enrolment"
 
 export type TwoFactorCandidate = {
@@ -56,12 +54,14 @@ const lookup = cache(
     const preliminary = decideTwoFactorEnrolment(base)
     if (!preliminary.required || !organisationId) return preliminary
     try {
-      // Sequential, not parallel: the licence and onboarding reads share the request's
-      // verified transaction when one is already open (server actions), and this path is
-      // only taken by an unenrolled owner/admin.
-      const licence = await withUserContext(userId, organisationId, (tx) => readLicence(tx, organisationId))
-      const onboarding = await onboardingStateFor({ id: userId, activeOrganisationId: organisationId })
-      const password = await hasPasswordCredential(userId)
+      // Licence + onboarding ride the shared one-statement render bundle; the password check is on
+      // the auth pool, so it runs beside it instead of after two more transactions.
+      const [bundle, password] = await Promise.all([
+        orgRenderContext(userId, organisationId),
+        hasPasswordCredential(userId),
+      ])
+      const licence = bundle.licence
+      const onboarding = bundle.onboarding
       return decideTwoFactorEnrolment({
         ...base,
         isDemoWorkspace: !!licence && isDemoLicence(licence),

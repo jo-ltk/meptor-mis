@@ -19,7 +19,6 @@ import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
-import { lastImports } from "@/lib/imports/service"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
@@ -29,7 +28,8 @@ import { incomeSummary } from "@/lib/reporting/reports"
 import { REPORT_CONTEXT_TTL_MS } from "@/lib/page-context"
 import { requestMemo } from "@/lib/request-memo"
 import { requirePage } from "@/lib/session"
-import { getDataMode, getSettings } from "@/lib/settings"
+import { orgRenderContext } from "@/lib/org-render-context"
+import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
@@ -56,36 +56,54 @@ export default function IncomePage(props: Props) {
 
 async function Content({ searchParams }: Props) {
   const [user, sp] = await Promise.all([requirePage("reports:view"), searchParams])
+  const showBdPaid = can(user.role, "bd:view")
   // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
+  // Statements on the single pooled socket: BEGIN, set_config, render bundle (settings/dataMode), engine
+  // fingerprint, engine batch on a miss, one extra aggregate statement (targets/notes/users/budgets/BD
+  // paid), COMMIT. This page used to add settings + dataMode re-reads, a lastImports statement and a
+  // whole second transaction for the BD-paid card after the main load.
   const {
     settings,
     today,
     preset,
     range,
     engine: m,
-    imports,
     extra,
+    bdPaid,
   } = await requestMemo(
     "income-page",
     [user.id, user.activeOrganisationId ?? "", JSON.stringify(sp)],
     () =>
       withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
         const db = getDb()
-        const [settings, dataMode] = await Promise.all([getSettings(db), getDataMode(db)])
+        const membership = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
+        const bundle = membership ? await orgRenderContext(user.id, membership.organisationId) : null
+        const settings = bundle ? bundle.settings : await getSettings(db)
+        const dataMode = settings.dataMode
         const today = todayFn(settings.timeZone)
         const { preset, range } = rangeFromParams(sp, today, settings.weekStartDay, settings.fyStartMonth)
         const demoFlag = dataMode === "demo"
-        const [engine, imports, extraRes] = await Promise.all([
+        // archived_at arrives with migration 0056; before it nothing can be archived, so the filter is
+        // left out (the bundle reports whether the column exists — no probe statement, no failed retry).
+        const bdPaidSql = showBdPaid
+          ? sql`(SELECT coalesce(json_agg(t), '[]'::json) FROM (
+              SELECT currency,
+                     coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor END), 0)::bigint AS "paidMinor",
+                     count(*) FILTER (WHERE reverses_payment_id IS NULL)::int AS payments
+              FROM bd_payments
+              WHERE payment_date BETWEEN ${range.from} AND ${range.to}
+              ${bundle?.bdArchiveColumnsReady ? sql`AND archived_at IS NULL` : sql``}
+              GROUP BY currency ORDER BY currency
+            ) t)`
+          : sql`'[]'::json`
+        const [engine, extraRes] = await Promise.all([
           // Same validated history cache as the other report pages (loadEngine cacheScope).
-          resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null).then((mb) =>
-            loadEngine(db, {
-              today,
-              settings,
-              dataMode,
-              cacheScope: mb ? engineCacheScope(user.id, mb.organisationId, mb.role, user.role) : undefined,
-            }),
-          ),
-          lastImports(db),
+          loadEngine(db, {
+            today,
+            settings,
+            dataMode,
+            cacheScope: membership ? engineCacheScope(user.id, membership.organisationId, membership.role, user.role) : undefined,
+          }),
           db.execute(sql`
         SELECT
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
@@ -108,7 +126,8 @@ async function Content({ searchParams }: Props) {
             FROM consultant_budgets
             WHERE is_demo = ${demoFlag}
             ORDER BY period_start DESC
-          ) t) AS budgets
+          ) t) AS budgets,
+          ${bdPaidSql} AS "bdPaid"
       `),
         ])
         type ExtraRow = {
@@ -117,12 +136,17 @@ async function Content({ searchParams }: Props) {
           incomeNotes: Record<string, string> | null
           users: { id: string; name: string; banned: boolean | null }[]
           budgets: (typeof s.consultantBudgets.$inferSelect)[]
+          bdPaid: { currency: string; paidMinor: string | number; payments: number }[] | null
         }
         const row = (Array.isArray(extraRes) ? extraRes[0] : (extraRes as { rows: unknown[] }).rows[0]) as ExtraRow
-        return { settings, today, preset, range, engine, imports, extra: row }
+        const bdPaid = (row.bdPaid ?? [])
+          .map((r) => ({ currency: r.currency, paidMinor: Number(r.paidMinor), payments: Number(r.payments) }))
+          .filter((r) => r.paidMinor !== 0 || r.payments > 0)
+        return { settings, today, preset, range, engine, extra: row, bdPaid }
       }),
     { ttlMs: REPORT_CONTEXT_TTL_MS },
   )
+  const imports = m.lastImports
   const ctx = {
     user,
     sp,
@@ -243,30 +267,7 @@ async function Content({ searchParams }: Props) {
     })
   // BD paid payments are a separate ledger from recruitment income, so they never entered the KPI above
   // and staff read "Collected" as all money in. Show them here, per currency, with the combined total.
-  type BdPaid = { currency: string; paidMinor: number; payments: number }
-  const bdPaid: BdPaid[] = can(user.role, "bd:view")
-    ? await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
-        const query = (archivedFilter: boolean) =>
-          getDb().execute(sql`
-            SELECT currency,
-                   coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor END), 0)::bigint AS "paidMinor",
-                   count(*) FILTER (WHERE reverses_payment_id IS NULL)::int AS payments
-            FROM bd_payments
-            WHERE payment_date BETWEEN ${ctx.range.from} AND ${ctx.range.to}
-            ${archivedFilter ? sql`AND archived_at IS NULL` : sql``}
-            GROUP BY currency ORDER BY currency`)
-        // archived_at arrives with migration 0056; before it nothing can be archived, so retry unfiltered.
-        const res = await query(true).catch(() => query(false)).catch(() => [])
-        const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
-          currency: string
-          paidMinor: string | number
-          payments: number
-        }[]
-        return rows
-          .map((r) => ({ currency: r.currency, paidMinor: Number(r.paidMinor), payments: Number(r.payments) }))
-          .filter((r) => r.paidMinor !== 0 || r.payments > 0)
-      }).catch(() => [])
-    : []
+  // (Loaded in the main aggregate statement above; bdPaid is empty without bd:view.)
   const bdPaidCard = bdPaid.length ? (
     <Card>
       <CardHeader>

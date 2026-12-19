@@ -6,12 +6,11 @@
  */
 import "server-only"
 import { cache } from "react"
-import { getCurrentOrgId, withUserContext } from "@/db/rls"
+import { getCurrentOrgId } from "@/db/rls"
 import { licenceAccessFor, licensedModules } from "@/lib/licence/enforcement"
 import { resolveActiveOrganisationMemo } from "@/lib/organisation-context"
-import { requestMemo } from "@/lib/request-memo"
+import { orgRenderContext } from "@/lib/org-render-context"
 import { DEFAULT_MODULES, disabledPartIds, enabledModuleIds, type ModulesConfig } from "./config"
-import { readModules } from "./service"
 import type { ModuleId, PartId } from "./registry"
 
 type UserRef = { id: string; activeOrganisationId?: string | null }
@@ -21,10 +20,9 @@ const lookup = cache(async (userId: string, sessionOrganisationId: string, conte
   const organisationId =
     contextOrganisationId || (await resolveActiveOrganisationMemo(userId, sessionOrganisationId || null))?.organisationId || null
   if (!organisationId) return DEFAULT_MODULES
-  // Shared by the layout (outside a transaction) and the page (inside one) of a read-only request; see request-memo.ts.
-  return requestMemo("modules", [userId, organisationId], () =>
-    withUserContext(userId, organisationId, (tx) => readModules(tx, organisationId)),
-  )
+  // One shared statement with the licence/onboarding/branding lookups (org-render-context.ts), still
+  // read afresh per request: a switched-off module is denied from the next request, as before.
+  return (await orgRenderContext(userId, organisationId)).modules
 })
 
 /**

@@ -21,7 +21,7 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     '- "list": list leads matching filters (type, source platform, stage, period). E.g. "candidates in interview stage", "employer leads from Google", "candidates who joined last month".',
     '- "pipeline": counts / funnel / recruitment performance / conversion for a period. E.g. "how many candidates joined this month".',
     '- "income": collected, invoiced, expected income, targets, outstanding totals (recruitment income and BD invoice outstanding are reported separately).',
-    '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries). Natural wording counts too: "how much does Acme owe us / who owes us money / unpaid or pending bills" = bd invoice with "bdFilter":"unpaid" (search = the company if named); "did Acme pay us / money received from Acme" = bd payment; "pending invoices/quotations/enquiries" = that kind with "bdFilter":"pending". Never put a placeholder such as {{company}} or [insert name] in "search" — omit it when no name/number was given.',
+    '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries). Natural wording counts too: "how much does Acme owe us / who owes us money / unpaid or pending bills" = bd invoice with "bdFilter":"unpaid" (search = the company if named); "did Acme pay us / money received from Acme" = bd payment; "pending invoices/quotations/enquiries" = that kind with "bdFilter":"pending". A BD money total with no entity noun — "total BD outstanding", "BD awaiting payment", "business development receivables" — is bd invoice with "bdFilter":"unpaid" (or "overdue"), NEVER bd company and never "income": omit "search" unless a company is named (never search "BD" itself) and omit "period" (outstanding is a balance as of today, not this month\'s invoices). Never put a placeholder such as {{company}} or [insert name] in "search" — omit it when no name/number was given.',
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
     '- "overview": general dashboard summary.',
@@ -71,18 +71,44 @@ const PERIOD_WORDS: [RegExp, Plan["period"]][] = [
 // survive; "bd"/"business development" is stripped only next to an entity word (see bdSearch),
 // so a company actually named "Acme BD Ltd" keeps its name.
 const BD_FILLER =
-  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|bill|bills|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|awaiting|paid|pay|pays|received|receive|collected|due|balance|number|no|does|did|has|have|had|owe|owes|owed|owing|us|we|our|any|money|client|clients|new|open|still|yet|against|towards|toward)(?![\w-])/gi
+  /(?<![\w-])(please|show|me|find|search|for|look|up|get|all|the|a|an|details|detail|of|about|who|is|are|there|record|records|give|tell|display|list|info|information|contact|phone|email|full|complete|every|whole|company|companies|enquiry|enquiries|inquiry|inquiries|quotation|quotations|quote|quotes|work|order|orders|invoice|invoices|bill|bills|payment|payments|recent|latest|how|many|much|what|which|status|total|amount|value|from|to|in|on|this|last|month|week|year|today|outstanding|unpaid|overdue|pending|awaiting|waiting|issued|receivable|receivables|dues|collection|collect|paid|pay|pays|received|receive|collected|due|balance|number|no|does|did|has|have|had|owe|owes|owed|owing|us|we|our|any|money|client|clients|new|open|still|yet|against|towards|toward|overall|sum|current|currently|now|them|they|their)(?![\w-])/gi
 
 /** Search text left after removing entity/filler words; undefined for a plain list/total question. */
 function bdSearch(raw: string): string | undefined {
   const s = raw
     .replace(/[?.!]/g, " ")
     .replace(/(\w)['’]s(?![\w-])/g, "$1") // "Acme's invoice" searches Acme, not "Acme's"
-    .replace(/\b(bd|business development)\s+(?=(company|companies|enquir|inquir|quotation|quote|work|invoice|payment))/gi, " ")
+    // "BD" / "business development" as a scope marker, not a name: before an entity or money
+    // word ("total BD outstanding", "BD awaiting payment"), after a verb/money word ("show BD
+    // Acme", "outstanding in BD"), or at either end. A name that merely contains it keeps it
+    // ("Payments from Acme BD Ltd" still searches "Acme BD Ltd"). Searching the literal scope
+    // word matched no company/invoice, so a total question retrieved nothing at all.
+    .replace(
+      /\b(bd|business development)\s+(?=(company|companies|enquir|inquir|quotation|quote|work|invoice|bill|payment|outstanding|unpaid|awaiting|waiting|overdue|pending|balance|due|total|amount|receivable|dues|collection))/gi,
+      " ",
+    )
+    .replace(/\b(show|list|find|get|total|outstanding|unpaid|awaiting|overdue|pending|balance|due|amount|in|from|for)\s+(bd|business development)\b/gi, "$1 ")
+    .replace(/^\s*(bd|business development)\b/gi, " ")
+    .replace(/\b(bd|business development)\s*$/gi, " ")
     .replace(BD_FILLER, " ")
     .replace(/\s+/g, " ")
     .trim()
   return s && s.length <= 80 ? s : undefined
+}
+
+/**
+ * A model-written "search" that is only scope/filter words ("BD", "total outstanding",
+ * "awaiting payment") — never a company or document name, so it must not filter a lookup.
+ */
+export function isGenericBdMoneySearch(search: string): boolean {
+  const generic = new Set([
+    "bd", "business", "development", "total", "overall", "sum", "outstanding", "unpaid", "overdue",
+    "awaiting", "waiting", "pending", "payment", "payments", "collection", "collect", "receivable",
+    "receivables", "dues", "due", "balance", "amount", "money", "invoice", "invoices", "bill",
+    "bills", "issued", "current", "currently", "now", "today", "all", "the", "a", "an",
+  ])
+  const tokens = search.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean)
+  return tokens.length > 0 && tokens.every((t) => generic.has(t))
 }
 
 /**
@@ -94,28 +120,59 @@ function bdSearch(raw: string): string | undefined {
 export function bdHeuristicPlan(raw: string): Plan | null {
   const q = raw.toLowerCase()
   const explicit = /\b(bd|business development)\b/.test(q)
-  const search = bdSearch(raw)
+  let search = bdSearch(raw)
+  // A named non-invoice entity keeps its own pending meaning ("quotations awaiting approval",
+  // "pending BD enquiries"); money-awaiting wording only hijacks when no such entity is named.
+  const otherEntity = /\b(quotation|quote|work orders?|enquiry|enquiries|inquiry|inquiries)s?\b/.test(q)
   // "Awaiting payment" is unpaid; "awaiting approval/response" on a quote/enquiry is pending.
-  const awaitingPayment = /\bawaiting\b[^?]*\b(payment|pay|invoice|bill|money)\b/.test(q) || /\b(payment|invoice|bill)s?\b[^?]*\bawaiting\b/.test(q)
+  // The same balance is also asked as pending payment/collection, yet/still to collect,
+  // to be collected/received, receivables or dues.
+  const awaitingPayment =
+    /\b(awaiting|waiting)\b[^?]*\b(payment|pay|invoice|bill|money|collection|receipt)\b/.test(q) ||
+    /\b(payment|invoice|bill)s?\b[^?]*\bawaiting\b/.test(q) ||
+    (!otherEntity &&
+      (/\bpending\b[^?]*\b(payment|collection|amount)s?\b/.test(q) ||
+        /\b(payment|collection|amount)s?\b[^?]*\bpending\b/.test(q) ||
+        /\b(yet|still)\s+to\s+(collect|receive|pay|be\s+(collected|received|paid))\b/.test(q) ||
+        /\bto\s+be\s+(collected|received)\b/.test(q) ||
+        /\b(balance|amount|money)\s+to\s+collect\b/.test(q)))
+  const partialPaid = /\bpartial(ly)?\s+(paid|payment)\b|\bpart[-\s]paid\b/.test(q)
+  if (partialPaid) {
+    // "partially" is not a name: with a company it is that company's unpaid balance, without
+    // one it is the computed "Partially paid" display status (retrieve matches it exactly).
+    const named = search?.replace(/\bpartial(ly)?\b/gi, " ").replace(/\s+/g, " ").trim()
+    search = named || "Partially paid"
+  }
+  // "Acme balance / dues / receivable" asks that company's unpaid BD balance, not a lead record.
+  const balanceAsk = !!search && search !== "Partially paid" && /\b(balance|dues|receivables?)\b/.test(q) && !/\bbalance sheet\b/.test(q)
   const bdFilter: Plan["bdFilter"] = /\boverdue\b/.test(q)
     ? "overdue"
-    : /\b(unpaid|outstanding|owes?|owed|owing|still due|balance due|money due)\b/.test(q) || awaitingPayment
+    : /\b(unpaid|outstanding|owes?|owed|owing|still due|balance due|money due|amount due|total due)\b/.test(q) ||
+        awaitingPayment ||
+        partialPaid ||
+        balanceAsk ||
+        (explicit && /\b(receivables?|dues)\b/.test(q))
       ? "unpaid"
       : /\b(pending|open|awaiting)\b/.test(q)
         ? "pending"
         : undefined
   // Natural money wording without an entity noun: "how much does Acme owe us", "who owes us
   // money", "did Acme pay us", "money received from Acme" are BD invoice/payment questions.
-  const owes = /\b(owes?|owed|owing)\b/.test(q) || /\b(who|which compan\w*)\b[^?]*\b(due|outstanding|unpaid)\b/.test(q)
+  const owes =
+    /\b(owes?|owed|owing)\b/.test(q) || /\b(who|which compan\w*)\b[^?]*\b(due|outstanding|unpaid|pending|receivables?)\b/.test(q)
   const paidUs =
     /\b(did|has|have)\b[^?]*\b(pay|paid)\b/.test(q) ||
     /\b(money|payment|amount|paid|received)\b[^?]*\bfrom\b/.test(q) ||
     /\breceived from\b/.test(q)
+  // A BD money question with no entity noun ("total BD outstanding?", "BD balance due?") is an
+  // invoice-balance question, never a company lookup: routing it to "company" retrieved no
+  // figure at all, which the model then filled in as ₹0.
+  const explicitMoney = explicit && !!bdFilter && !otherEntity
   const kind: Plan["bdKind"] = /\b(quotation|quote)s?\b/.test(q)
     ? "quotation"
     : /\bwork orders?\b/.test(q)
       ? "work_order"
-      : /\b(invoice|bill)s?\b/.test(q) || owes || awaitingPayment
+      : /\b(invoice|bill)s?\b/.test(q) || owes || awaitingPayment || balanceAsk || explicitMoney
         ? "invoice"
         : /\bpayments?\b/.test(q) || paidUs
           ? "payment"
@@ -133,7 +190,7 @@ export function bdHeuristicPlan(raw: string): Plan | null {
   // otherwise they are the generic recruitment-income / lead questions handled below. A bare
   // money total ("total outstanding", "how much collected") stays "income".
   if (kind === "quotation" || kind === "work_order") return plan
-  if (explicit || owes || paidUs || awaitingPayment) return plan
+  if (explicit || owes || paidUs || awaitingPayment || balanceAsk) return plan
   if (kind === "invoice" || kind === "payment") {
     if (search || bdFilter) return plan
     if (/\b(list|show|all|recent|latest|any)\b/.test(q) && !/\b(total|how much|collected|income|revenue)\b/.test(q)) return plan
@@ -153,10 +210,37 @@ export function bdHeuristicPlan(raw: string): Plan | null {
  * (it mixed the recruitment and BD ledgers and rounded/invented totals). True for BD invoice
  * outstanding/awaiting/overdue lists and for generic outstanding/awaiting income questions.
  */
+const MONEY_WORDING =
+  /\b(outstanding|unpaid|overdue|awaiting|waiting|pending|receivables?|dues|owes?|owed|owing|still due|balance due|amount due|total due|yet to (collect|receive|pay)|to be (collected|received)|partial(ly)? paid)\b/i
+
 export function isDeterministicMoneyQuestion(raw: string, plan: Plan): boolean {
-  if (plan.intent === "bd") return plan.bdKind === "invoice" && Boolean(plan.bdFilter)
-  if (plan.intent === "income") return /\b(outstanding|unpaid|overdue|awaiting|owes?|owed|owing|still due|balance due)\b/i.test(raw)
+  if (plan.intent === "bd") return plan.bdKind === "invoice" && (Boolean(plan.bdFilter) || MONEY_WORDING.test(raw))
+  if (plan.intent === "income") return MONEY_WORDING.test(raw)
   return false
+}
+
+/**
+ * Reconcile the model planner's plan with the keyword BD routing. A specific BD entity must be
+ * answered from that entity even if the model routed it to leads/income — and a BD outstanding /
+ * awaiting total must be answered from unpaid invoices even if the model routed it to BD
+ * companies, BD payments, or an invoice lookup searching the literal word "BD" (all of which
+ * retrieve no figure). Outstanding is a balance as of today, so a model-supplied period is
+ * dropped for money totals unless the question asks about invoices issued in that period; a
+ * model-resolved company name is kept when the keyword plan found none.
+ */
+export function reconcileBdPlan(question: string, plan: Plan): Plan {
+  const bdPlan = bdHeuristicPlan(question)
+  if (!bdPlan) return plan
+  const money = bdPlan.bdKind === "invoice" && Boolean(bdPlan.bdFilter)
+  if (plan.intent === "bd" && !money) return plan
+  const modelSearch = plan.search && !isGenericBdMoneySearch(plan.search) ? plan.search : undefined
+  return {
+    ...bdPlan,
+    search: bdPlan.search ?? modelSearch,
+    bdFilter: bdPlan.bdFilter ?? plan.bdFilter,
+    period: money && !/\b(issued|invoiced|dated)\b/i.test(question) ? undefined : plan.period,
+    contact: plan.contact,
+  }
 }
 
 /** Keyword fallback planner. Only uses the latest question. */
@@ -182,7 +266,14 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
   const contact = /\b(phone|email|contact|all details)\b/.test(q) || undefined
   const base = { leadType, platform, period, contact }
   const bd = bdHeuristicPlan(raw)
-  if (bd) return { ...bd, period, contact }
+  // Outstanding/awaiting is a balance as of today: "total BD outstanding this month" must not
+  // shrink to invoices dated this month (older unpaid invoices are still outstanding).
+  if (bd)
+    return {
+      ...bd,
+      period: bd.bdKind === "invoice" && bd.bdFilter && !/\b(issued|invoiced|dated)\b/i.test(raw) ? undefined : period,
+      contact,
+    }
   // Follow-up to a BD question ("Show BD invoice INV-1" → "what about Acme?"): keep the same
   // BD entity, search the new name. Only for short follow-up wording, never a fresh topic.
   const previous = [...messages.slice(0, -1)].reverse().find((m) => m.role === "user")?.content
@@ -194,7 +285,8 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
 
   if (/\bweekly\b/.test(q)) return { intent: "weekly", ...base }
   if (/\bmonthly (mis|report)\b/.test(q)) return { intent: "monthly", ...base }
-  if (/\bincome|collected|invoice|revenue|target|payment|outstanding|awaiting/.test(q)) return { intent: "income", ...base }
+  if (/\bincome|collected|invoice|revenue|target|payment|outstanding|awaiting|unpaid|overdue|receivables?|dues|balance/.test(q))
+    return { intent: "income", ...base }
   if (/\bsource performance|by source|google vs|meta vs/.test(q)) return { intent: "sources", ...base }
   if (leadType === "hr_service" && /\bperformance|service-wise|non-conversion|reason/.test(q)) return { intent: "hr_services", ...base }
   if (/\bhow many|count|number of|performance|funnel|conversion/.test(q)) return { intent: "pipeline", ...base, stage }

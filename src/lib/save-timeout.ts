@@ -32,13 +32,17 @@ export async function withVerifiedSaveTimeout<T>(
   start: () => Promise<T>,
   retry: (() => Promise<T>) | null,
   ms: number = SAVE_TIMEOUT_MS,
+  // The verify retry gets its own, usually longer, budget: it is a fresh request that must queue,
+  // dedupe and answer, so giving it only the (short) first-attempt budget re-created the false
+  // failure it exists to prevent (TEST12).
+  retryMs: number = ms,
 ): Promise<T> {
   try {
     return await withSaveTimeout(start(), ms)
   } catch (e) {
     if (!(e instanceof SaveTimeoutError) || !retry) throw e
     try {
-      return await withSaveTimeout(retry(), ms)
+      return await withSaveTimeout(retry(), retryMs)
     } catch (retryError) {
       // A redirect / validation result from the retry is the verified status; a second timeout is not.
       if (retryError instanceof SaveTimeoutError) throw e
