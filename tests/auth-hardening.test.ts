@@ -43,6 +43,8 @@ describe("production login rate limiting (database counters) and Secure cookies"
     vi.stubEnv("NODE_ENV", "production")
     vi.stubEnv("BETTER_AUTH_URL", "https://mis.example.com")
     vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-not-used-in-production-0123456789")
+    // Challenge is off by default (owner, 2026-12-19); this suite exercises the enrolled flow.
+    vi.stubEnv("TWO_FACTOR_LOGIN_CHALLENGE", "on")
     client = new PGlite()
     db = drizzle({ client, schema: s }) as unknown as Db
     await runMigrations(db, "pglite")

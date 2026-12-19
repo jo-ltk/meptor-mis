@@ -3,8 +3,8 @@
  *  - Email + password, public sign-up DISABLED. Users are created by an administrator
  *    (Administration → User Management) or by the one-time /setup page.
  *  - Optional Google sign-in (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET). It never creates users and never links itself to an
- *    account by matching email: a signed-in user connects Google under Account → Security first. Accounts with MFA keep
- *    signing in with password + code (see refuseOAuthSessionForTwoFactorUser).
+ *    account by matching email: a signed-in user connects Google under Account → Security first. While the login challenge is on, accounts with MFA keep
+ *    signing in with password + code (see refuseOAuthSessionForTwoFactorUser); it is off by default (2026-12-19).
  *  - Admin plugin provides roles (admin / manager / viewer), user listing, role changes, banning.
  *  - Sessions are stored in PostgreSQL (session table).
  */
@@ -22,7 +22,7 @@ import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
-import { TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
+import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
 export const ac = createAccessControl(defaultStatements)
@@ -142,7 +142,13 @@ type SessionHookContext = { path?: string; context: { internalAdapter: { findUse
  * Better Auth's two-factor plugin only guards the password sign-in endpoints; a Google sign-in would create a session without the
  * authenticator code. Refuse such sessions for accounts that turned MFA on (they sign in with password + code as before).
  */
-export async function refuseOAuthSessionForTwoFactorUser(session: { userId: string }, ctx: SessionHookContext): Promise<void> {
+export async function refuseOAuthSessionForTwoFactorUser(
+  session: { userId: string },
+  ctx: SessionHookContext,
+  env: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  // Login challenge off (owner, 2026-12-19): no account is asked for a code, Google included.
+  if (!twoFactorLoginChallengeEnabled(env)) return
   if (!ctx || !isOAuthSessionPath(ctx.path)) return
   const user = (await ctx.context.internalAdapter.findUserById(session.userId)) as { twoFactorEnabled?: boolean | null } | null
   if (user?.twoFactorEnabled) {
@@ -294,11 +300,18 @@ function createAuth() {
         defaultRole: "viewer",
         adminRoles: ["admin"],
       }),
-      twoFactor({
-        issuer: "Meptor MIS",
-        twoFactorTable: "twoFactor",
-        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
-      }),
+      // Login challenge OFF by default (owner, 2026-12-19): the plugin is what intercepts
+      // sign-in for enrolled accounts and demands a code, so it is only registered when
+      // TWO_FACTOR_LOGIN_CHALLENGE=on. Enrolment rows/flags stay in the database untouched.
+      ...(twoFactorLoginChallengeEnabled()
+        ? [
+            twoFactor({
+              issuer: "Meptor MIS",
+              twoFactorTable: "twoFactor",
+              accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
+            }),
+          ]
+        : []),
       nextCookies(),
     ],
   })
@@ -315,6 +328,7 @@ const authSettingsKey = () =>
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
     process.env.AUTH_COOKIE_PREFIX,
+    process.env.TWO_FACTOR_LOGIN_CHALLENGE,
   ].join("\u0000")
 
 /** Lazily created so that importing this module never opens the database at build time; rebuilt if its settings change. */

@@ -16,6 +16,7 @@ import { audit } from "@/lib/audit"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
 import type { Tx } from "@/db"
 import { clampPageSize, decodeCursor, splitCursorPage, type CursorPage } from "@/lib/pagination"
+import { twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 
 type PlatformRow = Record<string, unknown>
 type PlatformData = {
@@ -57,7 +58,9 @@ export async function requirePlatformAdmin(): Promise<CurrentUser> {
   // Account -> Security, then return. Organisation owners/admins are separately forced to enrol
   // before using the dashboard (src/lib/two-factor-enrolment.ts); a platform admin with no
   // owner/admin membership reaches the same enrolment page voluntarily from Account -> Security.
-  if (process.env.NODE_ENV === "production" && !user.twoFactorEnabled) {
+  // Only while the login challenge is on (off by default, owner 2026-12-19): otherwise
+  // enrolment is impossible and this would lock the platform panel for everyone.
+  if (process.env.NODE_ENV === "production" && twoFactorLoginChallengeEnabled() && !user.twoFactorEnabled) {
     throw new PermissionError("Platform administrator access requires two-step verification. Enable it under Account -> Security first.")
   }
   // Server-side gate passed (role + PLATFORM_ADMIN_EMAILS). Record verified identity in DB for

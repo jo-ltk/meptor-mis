@@ -10,6 +10,7 @@ import {
   decideTwoFactorEnrolment,
   isTwoFactorExemptPath,
   twoFactorEnforcementEnabled,
+  twoFactorLoginChallengeEnabled,
   type TwoFactorEnrolmentFacts,
 } from "@/lib/two-factor-enrolment"
 
@@ -76,9 +77,25 @@ describe("decideTwoFactorEnrolment", () => {
   })
 })
 
+describe("twoFactorLoginChallengeEnabled", () => {
+  // Off completely per owner (2026-12-19): no code prompt at sign-in for anyone,
+  // including already-enrolled accounts, in every environment.
+  it("is off by default in every environment, including production", () => {
+    expect(twoFactorLoginChallengeEnabled({ NODE_ENV: "production" })).toBe(false)
+    expect(twoFactorLoginChallengeEnabled({ NODE_ENV: "development" })).toBe(false)
+    expect(twoFactorLoginChallengeEnabled({})).toBe(false)
+    expect(twoFactorLoginChallengeEnabled({ TWO_FACTOR_LOGIN_CHALLENGE: "off" })).toBe(false)
+    expect(twoFactorLoginChallengeEnabled({ TWO_FACTOR_LOGIN_CHALLENGE: "nonsense" })).toBe(false)
+  })
+
+  it("re-enables only with TWO_FACTOR_LOGIN_CHALLENGE=on", () => {
+    expect(twoFactorLoginChallengeEnabled({ TWO_FACTOR_LOGIN_CHALLENGE: "on" })).toBe(true)
+    expect(twoFactorLoginChallengeEnabled({ TWO_FACTOR_LOGIN_CHALLENGE: " ON " })).toBe(true)
+  })
+})
+
 describe("twoFactorEnforcementEnabled", () => {
-  // Temporarily off by default per owner (2026-12-19), including production;
-  // optional enrolment and sign-in codes for already-enabled accounts are unaffected.
+  // Temporarily off by default per owner (2026-12-19), including production.
   it("is off by default in every environment, including production", () => {
     expect(twoFactorEnforcementEnabled({ NODE_ENV: "production" })).toBe(false)
     expect(twoFactorEnforcementEnabled({ NODE_ENV: "development" })).toBe(false)
@@ -86,12 +103,15 @@ describe("twoFactorEnforcementEnabled", () => {
     expect(twoFactorEnforcementEnabled({})).toBe(false)
   })
 
-  it("re-enables only with ORG_ADMIN_2FA_ENFORCEMENT=on (or REQUIRE_ADMIN_2FA=on)", () => {
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "on" })).toBe(true)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "development", ORG_ADMIN_2FA_ENFORCEMENT: " ON " })).toBe(true)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", REQUIRE_ADMIN_2FA: "on" })).toBe(true)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "off" })).toBe(false)
-    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "nonsense" })).toBe(false)
+  it("re-enables only with the login challenge on plus ORG_ADMIN_2FA_ENFORCEMENT=on (or REQUIRE_ADMIN_2FA=on)", () => {
+    const challenge = { TWO_FACTOR_LOGIN_CHALLENGE: "on" }
+    expect(twoFactorEnforcementEnabled({ ...challenge, NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "on" })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ ...challenge, NODE_ENV: "development", ORG_ADMIN_2FA_ENFORCEMENT: " ON " })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ ...challenge, NODE_ENV: "production", REQUIRE_ADMIN_2FA: "on" })).toBe(true)
+    expect(twoFactorEnforcementEnabled({ ...challenge, NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "off" })).toBe(false)
+    expect(twoFactorEnforcementEnabled({ ...challenge, NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "nonsense" })).toBe(false)
+    // Gate alone can never lock people out while enrolment endpoints do not exist.
+    expect(twoFactorEnforcementEnabled({ NODE_ENV: "production", ORG_ADMIN_2FA_ENFORCEMENT: "on" })).toBe(false)
   })
 })
 

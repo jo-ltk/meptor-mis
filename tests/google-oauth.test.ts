@@ -52,10 +52,18 @@ describe("OAuth sessions for accounts with MFA", () => {
   })
 
   it("refuses a Google session for a user with MFA, with a code the login page explains", async () => {
-    const err = await refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, ctx("/callback/:id", { twoFactorEnabled: true })).catch((e) => e)
+    const err = await refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, ctx("/callback/:id", { twoFactorEnabled: true }), {
+      TWO_FACTOR_LOGIN_CHALLENGE: "on",
+    }).catch((e) => e)
     expect(err).toBeInstanceOf(Error)
     expect((err as { body?: { code?: string } }).body?.code).toBe(OAUTH_TWO_FACTOR_REQUIRED)
     expect(googleErrorMessage(OAUTH_TWO_FACTOR_REQUIRED)).toMatch(/two-step verification/)
+  })
+
+  it("allows a Google session for an MFA user while the login challenge is off (default)", async () => {
+    await expect(
+      refuseOAuthSessionForTwoFactorUser({ userId: "u1" }, ctx("/callback/:id", { twoFactorEnabled: true }), {}),
+    ).resolves.toBeUndefined()
   })
 
   it("allows a Google session for a user without MFA, and never touches password or 2FA sign-ins", async () => {

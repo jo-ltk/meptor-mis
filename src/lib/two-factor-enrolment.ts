@@ -32,12 +32,12 @@
  *    page tells them how to set one); this is a known gap, not a silent bypass for accounts
  *    that do have a password.
  *
- * TODO(owner, 2026-12-19): mandatory enrolment is temporarily OFF by default per the
- * owner's instruction while live QA runs (admin was locked out by the gate). Two-step
- * verification stays available optionally under Account -> Security, and accounts that
- * already enabled it still get the code prompt at sign-in. To re-enable the mandatory
- * gate, set ORG_ADMIN_2FA_ENFORCEMENT=on (alias: REQUIRE_ADMIN_2FA=on) and redeploy;
- * then restore the production-on default here once enrolment is verified working.
+ * TODO(owner, 2026-12-19): two-step verification is OFF completely per the owner's
+ * instruction: no mandatory enrolment gate and no authenticator code prompt at sign-in,
+ * including for accounts that already enrolled. Enrolment data (the two_factor table and
+ * user.two_factor_enabled) is left intact. To re-enable the sign-in code prompt, set
+ * TWO_FACTOR_LOGIN_CHALLENGE=on and redeploy; to also restore the mandatory gate, set
+ * ORG_ADMIN_2FA_ENFORCEMENT=on (alias: REQUIRE_ADMIN_2FA=on).
  */
 import type { OrgRole } from "@/lib/organisation-invitations"
 
@@ -47,9 +47,22 @@ export const TWO_FACTOR_ENROLMENT_PATH = "/dashboard/account/security"
 export const TWO_FACTOR_REQUIRED_MESSAGE =
   "Two-step verification is required for organisation owners and administrators. Enable it under Account → Security first."
 
+/**
+ * Whether sign-in asks enrolled accounts for an authenticator code. OFF by default in
+ * every environment (owner, 2026-12-19): src/lib/auth.ts only registers Better Auth's
+ * twoFactor plugin when this is on, so password (and Google) sign-in completes with no
+ * code prompt and the /two-factor/* endpoints do not exist. Re-enable with
+ * TWO_FACTOR_LOGIN_CHALLENGE=on and a redeploy; existing enrolments work again as-is.
+ */
+export function twoFactorLoginChallengeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.TWO_FACTOR_LOGIN_CHALLENGE?.trim().toLowerCase() === "on"
+}
+
 export function twoFactorEnforcementEnabled(env: Record<string, string | undefined> = process.env): boolean {
   // Temporarily opt-in only (see TODO above): default off in every environment,
-  // including production, until the owner re-enables it with =on and a redeploy.
+  // including production. The gate can never apply while the login challenge is off,
+  // because the enrolment endpoints it sends people to would not exist.
+  if (!twoFactorLoginChallengeEnabled(env)) return false
   const override = (env.ORG_ADMIN_2FA_ENFORCEMENT ?? env.REQUIRE_ADMIN_2FA)?.trim().toLowerCase()
   return override === "on"
 }
