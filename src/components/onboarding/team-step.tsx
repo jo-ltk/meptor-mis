@@ -47,20 +47,20 @@ const CSS = `
 .team-step .team-row .field,.team-step .team-row > div{margin:0}
 @media (max-width:640px){.team-step .team-row{grid-template-columns:1fr}}
 .team-step .team-list{display:grid;gap:8px;list-style:none;margin:0;padding:0}
-.team-step .team-card{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid rgba(38,86,93,.18);border-radius:12px;background:rgba(38,86,93,.04);animation:team-in .25s ease-out}
-.team-step .team-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:999px;background:rgba(38,86,93,.14);color:#26565D;font-weight:600}
+.team-step .team-card{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid color-mix(in oklab, var(--primary) 18%, transparent);border-radius:12px;background:color-mix(in oklab, var(--primary) 04%, transparent);animation:team-in .25s ease-out}
+.team-step .team-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:999px;background:color-mix(in oklab, var(--primary) 14%, transparent);color:var(--primary);font-weight:600}
 .team-step .team-who{flex:1;min-width:0;line-height:1.3}
 .team-step .team-who b{font-weight:600}
 .team-step .team-who small{display:block;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.team-step .team-role{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:rgba(38,86,93,.12);color:#26565D;font-size:12px;vertical-align:1px}
+.team-step .team-role{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:color-mix(in oklab, var(--primary) 12%, transparent);color:var(--primary);font-size:12px;vertical-align:1px}
 .team-step .team-pw{flex:none;display:flex;align-items:center;gap:6px;font-size:13px}
-.team-step .team-pw code{padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.05);user-select:all}
-.team-step .team-copy{border:1px solid rgba(38,86,93,.3);background:transparent;color:#26565D;border-radius:8px;padding:3px 8px;font-size:12px;cursor:pointer}
+.team-step .team-pw code{padding:2px 6px;border-radius:6px;background:var(--muted);user-select:all}
+.team-step .team-copy{border:1px solid color-mix(in oklab, var(--primary) 3%, transparent);background:transparent;color:var(--primary);border-radius:8px;padding:3px 8px;font-size:12px;cursor:pointer}
 .team-step .team-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
 .team-step .team-head span{opacity:.7}
-.team-step .team-error{color:#b42318;font-size:14px;margin:-8px 0 0}
+.team-step .team-error{color:var(--destructive);font-size:14px;margin:-8px 0 0}
 .team-step .team-earlier{flex:none;font-size:12px;opacity:.6}
-.team-step .team-full{padding:12px 14px;border-radius:12px;background:rgba(38,86,93,.07);color:#1e4349;font-size:14px;line-height:1.45}
+.team-step .team-full{padding:12px 14px;border-radius:12px;background:color-mix(in oklab, var(--primary) 07%, transparent);color:var(--primary-strong);font-size:14px;line-height:1.45}
 @media (max-width:640px){.team-step .team-card{flex-wrap:wrap}.team-step .team-pw{width:100%;padding-left:48px}}
 @keyframes team-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.team-step .team-card{animation:none}}
