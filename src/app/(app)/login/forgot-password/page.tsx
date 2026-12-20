@@ -10,7 +10,7 @@ export default function ForgotPasswordPage() {
     <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6 md:p-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex items-center gap-2 self-center font-medium">
-          <BrandMark className="h-7" />
+          <BrandMark className="h-7 max-h-7 w-[49px] sm:h-7 sm:max-h-7 sm:w-[49px]" />
           Meptor MIS
         </div>
         <Card>

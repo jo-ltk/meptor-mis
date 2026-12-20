@@ -28,7 +28,7 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
       {showLogo &&
         (b.assets.logoKey ? (
           // eslint-disable-next-line @next/next/no-img-element -- private, versioned, same-origin image; next/image's optimiser cannot fetch it
-          <img src={assetUrl("logo", b.assets.version)} alt="" aria-hidden className="h-6 max-w-[5.5rem] w-auto shrink-0 object-contain sm:h-7 sm:max-w-[9rem]" />
+          <img src={assetUrl("logo", b.assets.version)} alt="" aria-hidden data-brand-mark="" className="h-6 max-h-6 w-auto max-w-[5.5rem] shrink-0 object-contain sm:h-7 sm:max-h-7 sm:max-w-[9rem]" />
         ) : customName ? (
           <span
             aria-hidden

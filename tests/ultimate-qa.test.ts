@@ -48,6 +48,16 @@ describe("ultimate QA fixes", () => {
     expect(nav).not.toContain("overflow-hidden sm:max-w-[55vw]")
     expect(read("src/components/branding/sidebar-brand.tsx")).toContain("whitespace-nowrap")
   })
+  it("header logo mark is explicitly sized and exempt from the global img height rule", () => {
+    const mark = read("src/components/brand-mark.tsx")
+    expect(mark).toContain('data-brand-mark=""')
+    expect(mark).toContain("h-5 max-h-5 w-[35px]")
+    expect(mark).toContain("object-contain")
+    expect(mark).toContain("sm:h-6 sm:max-h-6 sm:w-[42px]")
+    const css = read("src/app/(app)/globals.css")
+    expect(css).toContain('img:not([data-brand-mark])')
+    expect(read("src/components/branding/sidebar-brand.tsx")).toContain("max-h-6")
+  })
   it("AI answers never show raw asterisks", async () => {
     const { createElement } = await import("react")
     const { renderToStaticMarkup } = await import("react-dom/server")

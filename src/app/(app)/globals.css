@@ -1028,7 +1028,9 @@ html {
     max-width: 100vw;
     overflow-x: clip;
   }
-  [data-slot="sidebar-inset"] img,
+  /* Brand marks carry explicit h-/max-h- sizes; height:auto here outranks those classes and
+     blew the header logo up to its natural 240px width on phones. */
+  [data-slot="sidebar-inset"] img:not([data-brand-mark]),
   [data-slot="sidebar-inset"] video {
     max-width: 100%;
     height: auto;
