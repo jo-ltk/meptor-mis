@@ -16,7 +16,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  useTransition,
   type ReactNode,
 } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -200,7 +199,11 @@ export function ValidatedForm({
   const [submitted, setSubmitted] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
-  const [pending, startTransition] = useTransition()
+  // Pending is our own state, not useTransition: a transition stays pending while the
+  // navigation it triggered renders, so a slow/crashing destination page left this form
+  // locked on "Saving..." (fieldset disabled) long after the save itself finished or
+  // timed out. Manual pending always clears in finally below.
+  const [pending, setPending] = useState(false)
   // Save-then-Cancel race: staff tap Save, then Cancel/back before the action returns. The form unmounts (or the
   // route changes) while the save is in flight; when it lands, its setState/router.push/NEXT_REDIRECT must not
   // fire from the dead form — that crashed the app ("Application error"). Late results are ignored: the record
@@ -286,7 +289,8 @@ export function ValidatedForm({
     const data = new FormData(event.currentTarget)
     const startPath = pathname
     const alive = () => mounted.current && window.location.pathname === startPath
-    startTransition(async () => {
+    setPending(true)
+    void (async () => {
       let result
       try {
         if (beforeSubmit && !(await beforeSubmit(data))) return
@@ -337,6 +341,10 @@ export function ValidatedForm({
         setSubmitted(false)
         setFormKey((k) => k + 1)
       }
+    })().finally(() => {
+      // Unlock even on timeout/redirect: the timeout message says entries are still
+      // here to retry, so the fieldset must not stay disabled.
+      if (mounted.current) setPending(false)
     })
   }
 

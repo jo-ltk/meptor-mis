@@ -29,6 +29,7 @@ import {
   complete,
   isBusyError,
   openRouterConfig,
+  OpenRouterError,
   stream,
   type LlmMessage,
 } from "@/lib/assistant/openrouter"
@@ -67,9 +68,9 @@ const MAX_BODY_BYTES = 32 * 1024
 
 /** Planner + answer provider calls are time-boxed below, so the whole request fits this budget. */
 export const maxDuration = 60
-const PLANNER_TIMEOUT_MS = 4_000
+const PLANNER_TIMEOUT_MS = 8_000
 const ANSWER_TIMEOUT_MS = 12_000
-const CHAT_TIMEOUT_MS = 8_000
+const CHAT_TIMEOUT_MS = 12_000
 
 function json(status: number, error: string, headers: Record<string, string> = {}) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })
@@ -288,7 +289,10 @@ export async function POST(req: Request) {
             )
           } catch (e) {
             if (signal.aborted) return
-            aiError = e
+            // A slow planner must not poison the answer step: the keyword plan below
+            // still retrieves the data, and the answer call gets its own chance.
+            // Only setup/rate-limit failures stop later provider calls.
+            if (!(e instanceof OpenRouterError) || (e.kind !== "timeout" && e.kind !== "unavailable")) aiError = e
           }
         } // else the gate is blocked and gateBlock already says why; the keyword plan below still runs
         plan ??= heuristicPlan(messages, labels)

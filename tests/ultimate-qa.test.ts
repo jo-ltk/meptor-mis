@@ -14,7 +14,7 @@ describe("ultimate QA fixes", () => {
   it("chart and AI time boxes are short", () => {
     expect(read("src/components/charts.tsx")).toContain("CHART_SLOW_MS = 3_000")
     const route = read("src/app/api/assistant/route.ts")
-    expect(route).toContain("PLANNER_TIMEOUT_MS = 4_000")
+    expect(route).toContain("PLANNER_TIMEOUT_MS = 8_000")
     expect(route).toContain("ANSWER_TIMEOUT_MS = 12_000")
   })
   it("emoji and extra spaces are cleaned, huge text warns clearly", () => {

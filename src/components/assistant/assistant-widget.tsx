@@ -106,7 +106,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
     const timer = setTimeout(() => {
       timedOut = true
       ctrl.abort()
-    }, 20_000)
+    }, 35_000) // planner (8s) + retrieve + answer (12s) must fit inside this
     try {
       const res = await fetch("/api/assistant", {
         method: "POST",

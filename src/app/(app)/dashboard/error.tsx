@@ -9,10 +9,14 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
     console.error("[app-error]", error.digest ?? error.message)
     // Transient pool/render failures clear on one retry: do it automatically once per page load
     // instead of leaving staff on the error screen after a refresh.
-    const key = "meptor-error-auto-retry"
+    // Once per path per minute, not once per session: a second transient failure
+    // (e.g. candidates list after an earlier page) still recovers by itself,
+    // while a genuinely broken page cannot loop.
+    const key = `meptor-error-auto-retry:${window.location.pathname}`
     try {
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, "1")
+      const last = Number(sessionStorage.getItem(key) ?? 0)
+      if (Date.now() - last > 60_000) {
+        sessionStorage.setItem(key, String(Date.now()))
         const t = setTimeout(reset, 800)
         return () => clearTimeout(t)
       }

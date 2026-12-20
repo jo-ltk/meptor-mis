@@ -42,6 +42,7 @@ import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
 import { useLeadSearchTyped } from "./lead-search"
+import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 
@@ -133,14 +134,27 @@ export function LeadsTable({
         .map((r) => (rowOverrides[r.id] ? { ...r, ...rowOverrides[r.id] } : r)),
     [data, hiddenIds, rowOverrides, pendingSearch, hideStale],
   )
-  // Fresh server rows supersede the optimistic hide/override: without this, a record archived here
-  // stayed hidden for the whole session even after an admin restored it and the page refreshed.
+  // A hide/override is only confirmed when fresh server rows no longer contain the
+  // archived row (or already show the edited values). Clearing on ANY new payload
+  // let a stale refresh resurrect the archived row and left the KPI cards above
+  // (same payload) counting it until a manual reload. Keep refreshing until the
+  // payload confirms, like income/users (useRefreshUntilConfirmed).
   const [seenData, setSeenData] = useState(data)
   if (data !== seenData) {
     setSeenData(data)
-    if (hiddenIds.size) setHiddenIds(new Set())
-    if (Object.keys(rowOverrides).length) setRowOverrides({})
+    if (hiddenIds.size) setHiddenIds(unconfirmedHides(hiddenIds, data))
+    if (Object.keys(rowOverrides).length)
+      setRowOverrides(
+        Object.fromEntries(
+          Object.entries(rowOverrides).filter(([id, patch]) => {
+            const fresh = data.find((r) => r.id === id)
+            return !!fresh && Object.entries(patch).some(([k, v]) => fresh[k as keyof LeadRow] !== v)
+          }),
+        ),
+      )
   }
+  const archiveUnconfirmed = [...hiddenIds].some((id) => data.some((r) => r.id === id))
+  useRefreshUntilConfirmed(router, archiveUnconfirmed || Object.keys(rowOverrides).length > 0, 45_000)
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
   if (focusLeadId !== seenFocus) {

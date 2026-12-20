@@ -2,7 +2,6 @@
 
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
-import { redirect } from "next/navigation"
 import * as s from "@/db/schema"
 import type { Tx } from "@/db"
 import { today } from "@/lib/dates"
@@ -21,7 +20,7 @@ import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
-export type CandidateFormResult = { error?: string; fields?: FieldErrors }
+export type CandidateFormResult = { error?: string; fields?: FieldErrors; redirectTo?: string }
 
 type StageSourceMode = {
   stage: { id: number; isActive: boolean; leadType: string; rank: number | null; label: string } | null
@@ -228,7 +227,10 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
   revalidatePath("/dashboard/reports")
   revalidatePath("/dashboard/admin/audit")
   timer.done("saved")
-  redirect(`/dashboard/candidates?scope=all&lead=${outcome.id}`)
+  // Return the destination instead of redirect(): a server redirect makes this
+  // response render the candidates page first, so a slow/failing list render kept
+  // the form locked on "Saving..." (and could surface as a client exception).
+  return { redirectTo: `/dashboard/candidates?scope=all&lead=${outcome.id}` }
 }
 
 /** Manual employer and HR-service entry. Candidate entry has its own established form/action. */
@@ -393,7 +395,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
   revalidatePath("/dashboard/reports")
   revalidatePath("/dashboard/admin/audit")
   timer.done("saved")
-  redirect(`/dashboard/${destination}?scope=all&lead=${outcome.id}`)
+  return { redirectTo: `/dashboard/${destination}?scope=all&lead=${outcome.id}` }
 }
 
 /** Next.js control flow (redirect/notFound thrown after the save commits) must pass through untouched. */

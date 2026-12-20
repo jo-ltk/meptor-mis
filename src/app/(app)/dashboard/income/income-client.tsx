@@ -193,7 +193,7 @@ const STATUS_TONE: Record<string, StatusTone> = {
 }
 
 /** How long a just-saved row is shown from the client's copy while the refreshed page data catches up. */
-const SAVED_ROW_MS = 15_000
+const SAVED_ROW_MS = 45_000
 
 /**
  * KPI headers/totals are server-rendered in the same payload as the table rows, but a single
@@ -267,7 +267,7 @@ export function IncomeTable({
       const fresh = data.find((r) => r.id === id)
       return !fresh || !sameIncomeRow(fresh, row)
     }) || [...hiddenIds].some((id) => data.some((r) => r.id === id))
-  useRefreshUntilConfirmed(router, unconfirmed)
+  useRefreshUntilConfirmed(router, unconfirmed, SAVED_ROW_MS)
   const rememberSaved = (row: IncomeRow) => {
     setSavedRows((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(
@@ -606,7 +606,7 @@ export function TargetsCard({
       const fresh = data.find((x) => x.id === id)
       return !fresh || fresh.amount !== row.amount || fresh.periodStart !== row.periodStart || fresh.incomeType !== row.incomeType
     }) || [...deletedIds].some((id) => data.some((x) => x.id === id))
-  useRefreshUntilConfirmed(router, unconfirmedTarget)
+  useRefreshUntilConfirmed(router, unconfirmedTarget, SAVED_ROW_MS)
   const rememberTarget = (row: TargetRow) => {
     setSavedTargets((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(
