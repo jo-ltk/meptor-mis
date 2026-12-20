@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -15,6 +15,7 @@ import {
   DialogTitle as SdkDialogTitle,
 } from "@ui-sdk/react/dialog"
 import { toast } from "sonner"
+import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { z } from "zod"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
 import { DataTable, SortHeader } from "@/components/data-table"
@@ -201,24 +202,6 @@ const SAVED_ROW_MS = 15_000
  * data has not yet confirmed the optimistic change, refresh again every few seconds (bounded
  * by SAVED_ROW_MS) until it does — the KPI then updates with the confirming payload.
  */
-function useRefreshUntilConfirmed(router: ReturnType<typeof useRouter>, unconfirmed: boolean) {
-  const startedAt = useRef<number | null>(null)
-  useEffect(() => {
-    if (!unconfirmed) {
-      startedAt.current = null
-      return
-    }
-    startedAt.current ??= Date.now()
-    const timer = setInterval(() => {
-      if (startedAt.current && Date.now() - startedAt.current > SAVED_ROW_MS) {
-        clearInterval(timer)
-        return
-      }
-      router.refresh()
-    }, 3_000)
-    return () => clearInterval(timer)
-  }, [router, unconfirmed])
-}
 
 const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
   a.externalId === b.externalId &&

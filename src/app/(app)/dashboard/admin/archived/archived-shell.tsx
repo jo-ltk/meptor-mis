@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
+import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { BdCursorPager } from "@/components/business-development/shared"
 import type { ArchivedBdRow } from "@/lib/business-development/archive"
@@ -26,13 +28,17 @@ type Props = { tabs: ReactNode; intro: ReactNode; pager: Pager } & (
  * stale until the refresh landed (and looked wrong whenever that refresh was slow).
  */
 export function ArchivedShell(props: Props) {
+  const router = useRouter()
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
-  // Fresh server rows supersede the optimistic removal (a record re-archived later must count again).
+  // Keep the optimistic removal until fresh rows confirm it (the id is gone). Clearing on any
+  // new payload let a stale refresh resurrect the row and its count (TEST17).
   const [seenData, setSeenData] = useState(props.data)
   if (props.data !== seenData) {
     setSeenData(props.data)
-    if (removedIds.size) setRemovedIds(new Set())
+    const keep = unconfirmedHides(removedIds, props.data)
+    if (keep !== removedIds) setRemovedIds(keep)
   }
+  useRefreshUntilConfirmed(router, removedIds.size > 0)
   const visible = props.data.filter((r) => !removedIds.has(r.id)).length
   const onRemoved = (ids: string[]) => setRemovedIds((h) => new Set([...h, ...ids]))
   return (

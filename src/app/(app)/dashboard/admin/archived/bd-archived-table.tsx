@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { formatDate } from "@/lib/dates"
+import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteArchivedBdAction, restoreBdAction } from "../../business-development/actions"
 import type { ArchivedBdRow } from "@/lib/business-development/archive"
 
@@ -189,13 +190,17 @@ const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRo
 
 /** Archived Business Development records with Restore and admin-only permanent Delete (confirmed, audited). */
 export function BdArchivedTable({ data, onRemoved }: { data: ArchivedBdRow[]; onRemoved?: (ids: string[]) => void }) {
+  const router = useRouter()
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
-  // Fresh server rows supersede the optimistic hide (a record re-archived later must show again).
+  // Keep the optimistic hide until fresh rows confirm it (the id is gone); a stale refresh
+  // payload must not resurrect the row (TEST17). Poll refresh while unconfirmed.
   const [seenData, setSeenData] = useState(data)
   if (data !== seenData) {
     setSeenData(data)
-    if (hiddenIds.size) setHiddenIds(new Set())
+    const keep = unconfirmedHides(hiddenIds, data)
+    if (keep !== hiddenIds) setHiddenIds(keep)
   }
+  useRefreshUntilConfirmed(router, hiddenIds.size > 0)
   return (
     <DataTable
       columns={makeColumns((ids) => {

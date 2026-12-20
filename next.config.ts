@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
     "/invoices/*": ["./assets/brand/*"],
   },
   experimental: {
+    // Staff data must never be served from the client router cache after a mutation
+    // (archive/quotation/income/user counts went stale on soft navigation, TEST17).
+    staleTimes: { dynamic: 0, static: 180 },
     globalNotFound: true,
     serverActions: { bodySizeLimit: "2mb" },
   },

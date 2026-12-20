@@ -20,6 +20,7 @@ import { QUOTATION_STATUSES } from "@/lib/business-development/rules"
 import { quotePage } from "@/lib/business-development/service"
 import { decideQuotationAction } from "../business-development/actions"
 import { MarkSentButton } from "./mark-sent-button"
+import { QuotationStatus } from "./quotation-status"
 import { requireAreaPage } from "@/lib/session"
 import { can } from "@/lib/permissions"
 import { isPartEnabledFor } from "@/lib/modules/access"
@@ -100,7 +101,7 @@ async function Content({ searchParams }: Props) {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="font-semibold tabular-nums">{money(quote.amountMinor, quote.currency)}</p>
-                  <p className="text-xs text-muted-foreground">{quote.status}</p>
+                  <p className="text-xs text-muted-foreground"><QuotationStatus quotationId={quote.id} status={quote.status} /></p>
                 </div>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -142,7 +143,7 @@ async function Content({ searchParams }: Props) {
                     {quote.validUntil && <small className="block text-muted-foreground">Valid until {quote.validUntil}</small>}
                   </td>
                   <td>{money(quote.amountMinor, quote.currency)}</td>
-                  <td>{quote.status}</td>
+                  <td><QuotationStatus quotationId={quote.id} status={quote.status} /></td>
                   <td>{actions(quote)}</td>
                 </tr>
               ))}

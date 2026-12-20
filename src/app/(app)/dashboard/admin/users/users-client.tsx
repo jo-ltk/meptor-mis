@@ -33,6 +33,7 @@ import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive } from "./actions"
+import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 
 function randomPassword() {
@@ -48,6 +49,10 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [pendingAdd, setPendingAdd] = useState(false)
+  // Members chip + team list are server-rendered; one refresh can land stale, so keep
+  // refreshing briefly after a create until they include the new user (TEST17).
+  useRefreshUntilConfirmed(router, pendingAdd, 12_000)
   const reset = () => {
     setAdded(null)
     setName("")
@@ -111,6 +116,8 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                 toast.success(`${input.email} was added.`, { description: "Share the temporary password shown here with them." })
                 // Members count + team list behind this dialog must include the new user at once.
                 router.refresh()
+                setPendingAdd(true)
+                setTimeout(() => setPendingAdd(false), 12_000)
                 setAdded({ email: input.email, password: input.password })
                 setPassword("")
               }}
@@ -347,10 +354,23 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
   const [seenData, setSeenData] = useState(data)
   if (data !== seenData) {
     setSeenData(data)
-    if (hidden.size) setHidden(new Set())
-    if (Object.keys(roleOverride).length) setRoleOverride({})
-    if (Object.keys(statusOverride).length) setStatusOverride({})
+    // Only drop optimistic state fresh rows confirm; a stale payload resurrecting a removed
+    // member (and the Members count) was TEST17. Unconfirmed entries stay and poll below.
+    const keepHidden = unconfirmedHides(hidden, data)
+    if (keepHidden !== hidden) setHidden(new Set(keepHidden))
+    const keepRole = Object.fromEntries(
+      Object.entries(roleOverride).filter(([id, role]) => data.find((r) => r.id === id)?.role !== role),
+    )
+    if (Object.keys(keepRole).length !== Object.keys(roleOverride).length) setRoleOverride(keepRole)
+    const keepStatus = Object.fromEntries(
+      Object.entries(statusOverride).filter(([id, status]) => data.find((r) => r.id === id)?.status !== status),
+    ) as Record<string, TeamStatus>
+    if (Object.keys(keepStatus).length !== Object.keys(statusOverride).length) setStatusOverride(keepStatus)
   }
+  useRefreshUntilConfirmed(
+    router,
+    hidden.size > 0 || Object.keys(roleOverride).length > 0 || Object.keys(statusOverride).length > 0,
+  )
   const [pw, setPw] = useState("")
   const [link, setLink] = useState<string | null>(null)
   const assignable = assignableOrgRoles(viewer.role)
