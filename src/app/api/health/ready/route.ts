@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
-import { probeIdentityVerification } from "@/db/rls"
+import { ensureIdentityKeyProvisioned, probeIdentityVerification } from "@/db/rls"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
 import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
 import { emailHealth, type EmailConfigProblem, type EmailHealth } from "@/lib/email"
@@ -62,14 +62,18 @@ async function probe(): Promise<ProbeResult> {
       }),
       timeoutMs(),
     )
+    let identity = identityOk
+    if (!identity && (await ensureIdentityKeyProvisioned().catch(() => false))) {
+      identity = await getDb().transaction((tx) => probeIdentityVerification(tx)).catch(() => false)
+    }
     // Per-feature: vacancies needs 0052, team needs 0053, BD archive needs 0056 only. A pending
     // 0056 (bdArchive missing/no_access) is reported but never blocks readiness or the other features.
     const blocking = [features.core, features.vacancies, features.team]
     if (blocking.includes("missing"))
       return { status: 503, body: { status: "not_ready", database: "ok", schema: "behind", features, timestamp } }
     if (blocking.includes("no_access"))
-      return { status: 503, body: { status: "not_ready", database: "ok", schema: "no_access", features, identity: identityOk ? "ok" : "misconfigured", timestamp } }
-    if (!identityOk)
+      return { status: 503, body: { status: "not_ready", database: "ok", schema: "no_access", features, identity: identity ? "ok" : "misconfigured", timestamp } }
+    if (!identity)
       return { status: 503, body: { status: "not_ready", database: "ok", schema: "ok", features, identity: "misconfigured", timestamp } }
     return { status: 200, body: { status: "ready", database: "ok", schema: "ok", features, identity: "ok", timestamp } }
   } catch {

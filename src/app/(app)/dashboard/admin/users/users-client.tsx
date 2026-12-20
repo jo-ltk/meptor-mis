@@ -76,7 +76,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
         }}
       >
         <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-        <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm text-card-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
+        <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-white p-4 text-sm text-neutral-900 dark:bg-neutral-900 dark:text-neutral-50 [&_label]:text-neutral-900 dark:[&_label]:text-neutral-50 [&_input]:bg-white [&_input]:text-neutral-900 dark:[&_input]:bg-neutral-900 dark:[&_input]:text-neutral-50 [&_input::placeholder]:text-neutral-500 shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
           <DialogHeader>
             <SdkDialogTitle className="text-base leading-none font-medium">{added ? "User added" : "Add a user"}</SdkDialogTitle>
             <SdkDialogDescription className="text-sm text-muted-foreground">

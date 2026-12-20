@@ -8,7 +8,7 @@ import { getAuth, isGoogleSignInConfigured } from "@/lib/auth"
 import { getCurrentUser } from "@/lib/session"
 import { twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { hasPasswordCredential, twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
-import { AccountSecurity } from "./security-client"
+import { AccountSecurity, ChangePassword } from "./security-client"
 import { GoogleConnection } from "./google-connection"
 
 export const metadata = { title: "Account security" }
@@ -62,6 +62,7 @@ export default async function AccountSecurityPage() {
             </AlertDescription>
           </Alert>
         )}
+        {hasPassword && !user.impersonatedBy && <ChangePassword />}
         {google && (
           <Suspense fallback={null}>
             <GoogleConnection accountId={await googleAccountId()} twoFactorEnabled={challengeEnabled && user.twoFactorEnabled} />

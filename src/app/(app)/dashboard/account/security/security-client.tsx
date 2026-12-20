@@ -289,3 +289,36 @@ function setupKey(uri: string): string {
   })()
   return secret.replace(/(.{4})(?=.)/g, "$1 ")
 }
+
+/** Change password: current + new (min 10), revokes other sessions. */
+export function ChangePassword() {
+  const [current, setCurrent] = useState("")
+  const [next, setNext] = useState("")
+  const [confirm, setConfirm] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit() {
+    setError(null)
+    if (next.length < 10) return setError("Use at least 10 characters for the new password.")
+    if (next !== confirm) return setError("New passwords do not match.")
+    setBusy(true)
+    const r = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true })
+    setBusy(false)
+    if (r.error) return setError(r.error.message || "Could not change password. Check current password.")
+    setCurrent(""); setNext(""); setConfirm("")
+    toast.success("Password changed")
+  }
+  return (
+    <Card>
+      <CardHeader><CardTitle>Change password</CardTitle>
+      <CardDescription>Enter current password, then your new password. Other sessions are signed out.</CardDescription></CardHeader>
+      <CardContent className="grid gap-3">
+        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        <Input type="password" autoComplete="current-password" placeholder="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <Input type="password" autoComplete="new-password" placeholder="New password (min 10 characters)" value={next} onChange={(e) => setNext(e.target.value)} />
+        <Input type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <Button onClick={submit} disabled={busy || !current || !next || !confirm}>{busy ? "Changing…" : "Change password"}</Button>
+      </CardContent>
+    </Card>
+  )
+}

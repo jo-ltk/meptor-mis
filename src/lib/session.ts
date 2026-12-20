@@ -8,6 +8,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { ensureDatabase } from "@/db/bootstrap"
+import { ensureIdentityKeyProvisioned } from "@/db/rls"
 import { getAuth } from "@/lib/auth"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
@@ -112,6 +113,7 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
     // workspace + owner membership + seed on every dashboard request until membership exists.
     let membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
     if (!membership)
+      await ensureIdentityKeyProvisioned().catch(() => false)
       membership = await ensureUserOrganisation({
         id: u.id, email: u.email, name: u.name, sessionId, activeOrganisationId,
       }).catch((e) => {

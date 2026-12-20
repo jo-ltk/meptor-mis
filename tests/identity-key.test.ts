@@ -34,3 +34,20 @@ describe("resolveIdentityKey", () => {
     expect(() => resolveIdentityKey({ DATABASE_IDENTITY_HMAC_KEY: "short", DATABASE_URL: "pglite:x", NODE_ENV: "development" })).toThrow()
   })
 })
+
+import { readFileSync } from "node:fs"
+describe("identity auto-repair + change password", () => {
+  it("0061 definer provision function granted only to meptor_app", () => {
+    const sql = readFileSync("drizzle/0061_identity_key_autoprovision.sql", "utf8")
+    expect(sql).toContain("SECURITY DEFINER")
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.app_provision_identity_key(text,text) TO meptor_app")
+    expect(sql).toContain("REVOKE ALL ON FUNCTION public.app_provision_identity_key(text,text) FROM PUBLIC")
+  })
+  it("health/session auto-repair and account security has change-password form", () => {
+    expect(readFileSync("src/app/api/health/ready/route.ts", "utf8")).toContain("ensureIdentityKeyProvisioned")
+    expect(readFileSync("src/lib/session.ts", "utf8")).toContain("ensureIdentityKeyProvisioned")
+    const ui = readFileSync("src/app/(app)/dashboard/account/security/security-client.tsx", "utf8")
+    expect(ui).toContain("authClient.changePassword")
+    expect(ui).toContain("Current password")
+  })
+})

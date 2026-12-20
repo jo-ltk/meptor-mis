@@ -65,6 +65,42 @@ async function createIdentityToken(userId: string, orgId?: string | null) {
  * membership resolution still worked: "No organisation", members 0, empty stages, permission errors).
  * The probe subject is not a real user; app_verified_claims checks only signature/iss/aud/exp.
  */
+let identityOkUntil = 0
+let identityRetryAt = 0
+let identityInFlight: Promise<boolean> | null = null
+
+/**
+ * Auto-repair: if DB cannot verify tokens (key row wiped/mismatch) and env key present,
+ * re-provision it — via SECURITY DEFINER function (0061) when applied, else direct upsert
+ * (works when runtime role owns/has grant). No manual SQL/env copy. Cached/single-flight;
+ * only runs while probe fails, secret never leaves server except into DB key table.
+ */
+export function ensureIdentityKeyProvisioned(): Promise<boolean> {
+  const now = Date.now()
+  if (now < identityOkUntil) return Promise.resolve(true)
+  if (now < identityRetryAt) return Promise.resolve(false)
+  identityInFlight ??= (async () => {
+    try {
+      const hex = resolveIdentityKey()
+      const kid = process.env.DATABASE_IDENTITY_KEY_ID || "v1"
+      const probe = () => getDb().transaction((tx) => probeIdentityVerification(tx))
+      if (await probe()) { identityOkUntil = Date.now() + 600_000; return true }
+      const attempts = [
+        sql`SELECT public.app_provision_identity_key(${kid}, ${hex}) AS ok`,
+        sql`INSERT INTO public.identity_verification_keys (key_id, secret) VALUES (${kid}, decode(${hex}, 'hex'))
+            ON CONFLICT (key_id) DO UPDATE SET secret = EXCLUDED.secret`,
+      ]
+      for (const q of attempts) {
+        try { await getDb().transaction(async (tx) => { await tx.execute(q) }) } catch { continue }
+        if (await probe()) { identityOkUntil = Date.now() + 600_000; return true }
+      }
+      identityRetryAt = Date.now() + 60_000
+      return false
+    } catch { identityRetryAt = Date.now() + 60_000; return false }
+  })().finally(() => { identityInFlight = null })
+  return identityInFlight
+}
+
 export async function probeIdentityVerification(tx: Tx): Promise<boolean> {
   try {
     const token = await createIdentityToken("health-probe")
