@@ -17,9 +17,6 @@ const nextConfig: NextConfig = {
     "/invoices/*": ["./assets/brand/*"],
   },
   experimental: {
-    // Staff data must never be served from the client router cache after a mutation
-    // (archive/quotation/income/user counts went stale on soft navigation, TEST17).
-    staleTimes: { dynamic: 0, static: 180 },
     globalNotFound: true,
     serverActions: { bodySizeLimit: "2mb" },
   },
@@ -32,10 +29,26 @@ const nextConfig: NextConfig = {
       destination: siteConfig.leadForms ? siteConfig.routes.requestDemo : siteConfig.routes.getStarted,
       permanent: false,
     }
-    if (siteConfig.leadForms) return [demo]
+    // Guessed/bookmarked dashboard aliases (QA found these 404): send each to the real page.
+    const aliases = [
+      ["/dashboard/work-orders", "/dashboard/work"],
+      ["/dashboard/import-history", "/dashboard/imports/history"],
+      ["/dashboard/org", "/dashboard/admin/organisation"],
+      ["/dashboard/organisation", "/dashboard/admin/organisation"],
+      ["/dashboard/users", "/dashboard/admin/users"],
+      ["/dashboard/settings", "/dashboard/admin/settings"],
+      ["/dashboard/branding", "/dashboard/admin/settings/branding"],
+      ["/dashboard/modules", "/dashboard/admin/settings/modules"],
+      ["/dashboard/audit", "/dashboard/admin/audit"],
+      ["/dashboard/archived", "/dashboard/admin/archived"],
+      ["/dashboard/security", "/dashboard/account/security"],
+      ["/dashboard/admin/security", "/dashboard/account/security"],
+    ].map(([source, destination]) => ({ source, destination, permanent: false }))
+    if (siteConfig.leadForms) return [demo, ...aliases]
     const to: string = siteConfig.routes.getStarted
     return [
       demo,
+      ...aliases,
       ...[siteConfig.routes.requestDemo, siteConfig.routes.startDemo].map((source) => ({ source, destination: to, permanent: false })),
       { source: "/start-demo/setup", destination: siteConfig.routes.setup, permanent: false },
     ]

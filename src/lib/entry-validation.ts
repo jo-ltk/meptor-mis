@@ -43,9 +43,10 @@ export function parseEntry<T>(schema: z.ZodType<T>, input: unknown): T {
 const noNul = (v: string) => !v.includes("\u0000")
 const NUL_MESSAGE = "Remove unsupported characters and try again."
 
-const text = (max: number) => z.string().trim().refine(noNul, NUL_MESSAGE).max(max, `Keep it under ${max} characters.`)
+const cleanSpaces = (v: string) => v.replace(/[\u00a0\u2000-\u200b\ufeff]/g, " ").replace(/[^\S\n]+/g, " ").trim()
+const text = (max: number) => z.string().transform(cleanSpaces).pipe(z.string().refine(noNul, NUL_MESSAGE).max(max, `Too long — keep it under ${max} characters. Shorten it and try again.`))
 const requiredText = (max: number, message: string) =>
-  z.string().trim().min(1, message).refine(noNul, NUL_MESSAGE).max(max, `Keep it under ${max} characters.`)
+  z.string().transform(cleanSpaces).pipe(z.string().min(1, message).refine(noNul, NUL_MESSAGE).max(max, `Too long — keep it under ${max} characters. Shorten it and try again.`))
 
 /** A positive integer id as typed/submitted by a form ("12"); anything else is the same "choose one" message. */
 const idField = (message: string) =>

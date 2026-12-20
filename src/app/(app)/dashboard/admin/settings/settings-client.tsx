@@ -1161,7 +1161,7 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
             {saving ? "Saving…" : "Save organisation profile"}
           </Button>
           {dirty && !saving && (
-            <Button variant="ghost" onClick={() => setV(initial)}>
+            <Button variant="ghost" onClick={() => { setV(initial); setError(null) }}>
               Discard changes
             </Button>
           )}

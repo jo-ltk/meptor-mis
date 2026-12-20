@@ -140,7 +140,7 @@ export function AuditTable({ data }: { data: AuditRow[] }) {
       initialSorting={[{ id: "at", desc: true }]}
       emptyMessage="Nothing recorded yet"
       facets={[{ columnId: "action", title: "Action" }]}
-      mobileHidden={["entity", "details", "user"]}
+      mobileHidden={["entity", "user"]}
       mobileRow={(r) => (
         <div className="grid min-w-0 gap-1.5">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">

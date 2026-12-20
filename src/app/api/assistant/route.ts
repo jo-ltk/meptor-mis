@@ -67,9 +67,9 @@ const MAX_BODY_BYTES = 32 * 1024
 
 /** Planner + answer provider calls are time-boxed below, so the whole request fits this budget. */
 export const maxDuration = 60
-const PLANNER_TIMEOUT_MS = 10_000
-const ANSWER_TIMEOUT_MS = 25_000
-const CHAT_TIMEOUT_MS = 15_000
+const PLANNER_TIMEOUT_MS = 4_000
+const ANSWER_TIMEOUT_MS = 12_000
+const CHAT_TIMEOUT_MS = 8_000
 
 function json(status: number, error: string, headers: Record<string, string> = {}) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })

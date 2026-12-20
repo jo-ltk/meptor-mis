@@ -277,6 +277,7 @@ export function auditDetailLines(details: unknown, names: Record<string, string>
     }
     out.push({ kind: "value", label: humanizeKey(k), value: formatAuditValue(k === "role" ? roleWord(v) : v, 0, timeZone) })
   }
+  if (!out.length) out.push({ kind: "value", label: "Changes", value: "No field changes were recorded for this action." })
   return out
 }
 

@@ -7,7 +7,17 @@ import { Mascot } from "@/components/fun/mascot"
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error("[app-error]", error.digest ?? error.message)
-  }, [error])
+    // Transient pool/render failures clear on one retry: do it automatically once per page load
+    // instead of leaving staff on the error screen after a refresh.
+    const key = "meptor-error-auto-retry"
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1")
+        const t = setTimeout(reset, 800)
+        return () => clearTimeout(t)
+      }
+    } catch {}
+  }, [error, reset])
 
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-4 p-6 text-center">

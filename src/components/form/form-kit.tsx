@@ -132,6 +132,7 @@ function createFillStore(): FillStore {
 }
 
 type FormCtx = {
+  dirty: boolean
   store: ValueStore
   fill: FillStore
   setValue: (name: string, value: string) => void
@@ -212,6 +213,15 @@ export function ValidatedForm({
     }
   }, [])
   const [formKey, setFormKey] = useState(0)
+  const [dirty, setDirty] = useState(false)
+  useEffect(() => store.subscribe(() => setDirty(Object.values(store.get()).some((v) => v.trim() !== ""))), [store])
+  // Refresh/close with unsaved typing warns instead of silently losing it.
+  useEffect(() => {
+    if (!dirty || pending) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirty, pending])
   // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
   // cache / sheet), the old alert must not follow staff onto the next page.
   const pathname = usePathname()
@@ -325,8 +335,8 @@ export function ValidatedForm({
   }
 
   const ctx = useMemo<FormCtx>(
-    () => ({ store, fill, setValue, register, submitted, pending, serverErrors, clearServerError }),
-    [store, fill, setValue, register, submitted, pending, serverErrors, clearServerError],
+    () => ({ dirty, store, fill, setValue, register, submitted, pending, serverErrors, clearServerError }),
+    [dirty, store, fill, setValue, register, submitted, pending, serverErrors, clearServerError],
   )
 
   return (
@@ -549,7 +559,19 @@ export function TextField({
   const [rejected, setRejected] = useState<string | null>(null)
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate, extra: rejected }, controlledValue)
   return (
-    <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
+    <FieldShell
+      name={name}
+      label={label}
+      required={required}
+      hint={input.maxLength && f.value.length >= input.maxLength ? `Maximum ${input.maxLength} characters reached — extra text was not added.` : hint}
+      error={f.error}
+      className={className}
+      aside={
+        input.maxLength && f.value.length > input.maxLength * 0.9 ? (
+          <span className="text-caption tabular-nums text-destructive">{f.value.length} / {input.maxLength}</span>
+        ) : undefined
+      }
+    >
       <div className="relative">
         <Input
           {...input}
@@ -947,7 +969,8 @@ export function CancelButton({
   children?: ReactNode
   className?: string
 }) {
-  const { pending } = useFormCtx()
+  const { pending, dirty } = useFormCtx()
+  const router = useRouter()
   if (pending)
     return (
       <Button type="button" variant="outline" size="lg" disabled aria-disabled className={className}>
@@ -955,7 +978,16 @@ export function CancelButton({
       </Button>
     )
   return (
-    <Button nativeButton={false} variant="outline" size="lg" className={className} render={<Link href={href} />}>
+    <Button
+      type="button"
+      variant="outline"
+      size="lg"
+      className={className}
+      onClick={() => {
+        if (dirty && !window.confirm("You have unsaved changes. Leave without saving?")) return
+        router.push(href)
+      }}
+    >
       {children}
     </Button>
   )

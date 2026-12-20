@@ -51,7 +51,7 @@ export function preloadChartPlots() {
 }
 
 /** After this long without the chart code, the placeholder says so and offers Retry instead of "Loading chart…" forever. */
-export const CHART_SLOW_MS = 8_000
+export const CHART_SLOW_MS = 3_000
 
 const RETRY_BUTTON =
   "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3 text-caption font-medium text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -156,7 +156,8 @@ function Plot({ className, style, ...plot }: PlotProps) {
       )}
     </Skeleton>
   )
-  if (!near || !mod) return placeholder(problem)
+  // Once the code is here, draw: waiting for the viewport observer kept charts on "Loading chart…" >15s when it never fired.
+  if (!mod) return placeholder(problem)
   const ChartPlot = mod.default
   return (
     <PlotBoundary fallback={(reset) => placeholder("error", reset)}>

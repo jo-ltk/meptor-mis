@@ -180,7 +180,8 @@ export function DataTable<T>({
   // below the current page, an effect left one painted frame of an empty table labelled e.g. "101–50 of 50"
   // before stepping back. Adjusting state while rendering re-renders before paint with the clamped page.
   if (pageIndex > lastPage) setPagination((p) => (p.pageIndex === lastPage ? p : { ...p, pageIndex: lastPage }))
-  const rows = pageIndex > lastPage ? [] : table.getRowModel().rows
+  const effectivePage = Math.min(pageIndex, lastPage)
+  const rows = table.getSortedRowModel().rows.slice(effectivePage * size, effectivePage * size + size)
   const activeFacets = columnFilters.filter((f) => Array.isArray(f.value) && f.value.length).length
   const filtering = activeFacets > 0 || globalFilter !== ""
   const resetFilters = () => {
@@ -189,8 +190,8 @@ export function DataTable<T>({
     resetPage()
   }
   const hideable = table.getAllColumns().filter((c) => c.getCanHide())
-  const from = filtered ? pageIndex * size + 1 : 0
-  const to = Math.min(filtered, (pageIndex + 1) * size)
+  const from = filtered ? effectivePage * size + 1 : 0
+  const to = Math.min(filtered, (effectivePage + 1) * size)
 
   return (
     <div className="min-w-0 space-y-4">
@@ -311,7 +312,7 @@ export function DataTable<T>({
           {table.getPageCount() > 1 && (
             <div className="flex items-center gap-2">
               <span className="hidden tabular-nums sm:inline">
-                Page {pageIndex + 1} of {table.getPageCount()}
+                Page {effectivePage + 1} of {Math.max(1, table.getPageCount())}
               </span>
               <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
                 Previous

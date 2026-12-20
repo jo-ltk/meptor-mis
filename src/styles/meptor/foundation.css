@@ -1036,7 +1036,8 @@ html.lenis body {
   }
   .h3d,
   .live .h3d {
-    font-size: min(16vw, 120px);
+    font-size: min(13.5vw, 120px);
+    overflow-wrap: break-word;
     white-space: normal;
     line-height: 0.9;
     --lz: 0.03em;
