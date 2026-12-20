@@ -727,12 +727,14 @@ export function SelectField({
         <SelectTrigger
           className={cn(
             CONTROL,
-            "relative flex cursor-pointer items-center justify-between gap-2 text-start data-open:border-ring data-open:ring-3 data-open:ring-ring/20",
+            "relative flex cursor-pointer items-center justify-between gap-2 text-start text-foreground data-open:border-ring data-open:ring-3 data-open:ring-ring/20",
             icon && "ps-9",
           )}
         >
           {icon && <Adornment icon={icon} />}
-          <SelectValue placeholder={placeholder} className="min-w-0 truncate data-placeholder:text-muted-foreground/70" />
+          {/* Closed value must read at full strength (Add User "Viewer" rendered pale): explicit
+              foreground + weight on the value itself, placeholder only when nothing is chosen. */}
+          <SelectValue placeholder={placeholder} className="min-w-0 truncate font-medium text-foreground data-placeholder:font-normal data-placeholder:text-muted-foreground" />
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform in-data-open:rotate-180" />
         </SelectTrigger>
         <SelectContent

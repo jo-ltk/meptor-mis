@@ -220,6 +220,37 @@ export function isDeterministicMoneyQuestion(raw: string, plan: Plan): boolean {
 }
 
 /**
+ * Lead counts must also be answered verbatim from retrieved data: the model re-phrased a plain
+ * candidate count as "2 candidates joined" when neither candidate was in the Joined stage.
+ * True for count wording about candidates/employers/HR services on a lead lookup intent.
+ */
+const COUNT_WORDING = /\b(how many|count|number of|total|joined|joining)\b/i
+const LEAD_WORDING = /\b(candidate|job seeker|applicant|employer|hr service|lead)s?\b/i
+
+export function isDeterministicCountQuestion(raw: string, plan: Plan): boolean {
+  if (plan.intent !== "pipeline" && plan.intent !== "list" && plan.intent !== "overview") return false
+  if (!plan.leadType && !LEAD_WORDING.test(raw)) return false
+  return COUNT_WORDING.test(raw) || Boolean(plan.stage)
+}
+
+/**
+ * A count question with no period named ("how many candidates?", "how many joined?") is a
+ * current total, not this month's funnel: route it to the all-time list (current stage when a
+ * stage is named) so the deterministic summary states the real count and basis. A named period
+ * keeps the pipeline plan, whose summary already states the reached-in-period figure.
+ */
+export function reconcileCountPlan(question: string, plan: Plan): Plan {
+  if (!isDeterministicCountQuestion(question, plan)) return plan
+  const leadType =
+    plan.leadType ??
+    (/\bhr service/i.test(question) ? "hr_service" : /\bemployer/i.test(question) ? "employer" : "candidate")
+  const stage = plan.stage ?? (/\bjoin(ed|ing)?\b/i.test(question) ? "Joined" : undefined)
+  const periodNamed = PERIOD_WORDS.some(([re]) => re.test(question.toLowerCase())) || Boolean(plan.from || plan.to)
+  if (periodNamed) return { ...plan, leadType, stage }
+  return { ...plan, intent: "list", leadType, stage, period: "all_time" }
+}
+
+/**
  * Reconcile the model planner's plan with the keyword BD routing. A specific BD entity must be
  * answered from that entity even if the model routed it to leads/income — and a BD outstanding /
  * awaiting total must be answered from unpaid invoices even if the model routed it to BD

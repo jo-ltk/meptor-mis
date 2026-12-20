@@ -162,7 +162,13 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                   onTextChange={setPassword}
                   className="min-w-0 flex-1"
                 />
-                <Button type="button" variant="outline" size="lg" className="shrink-0" onClick={() => setPassword(randomPassword())}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="shrink-0 border-input bg-background font-semibold text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground"
+                  onClick={() => setPassword(randomPassword())}
+                >
                   Generate
                 </Button>
               </div>

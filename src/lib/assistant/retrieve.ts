@@ -346,7 +346,9 @@ function list(m: MisEngine, plan: Plan): Retrieval {
     total: leads.length,
     summary: leads.length
       ? `${formatInt(leads.length)} matching ${leads.length === 1 ? "lead" : "leads"}. ${basis}`
-      : "I couldn't find a matching record in the available MIS data.",
+      : stages.length
+        ? `0 matching leads. ${basis}`
+        : "I couldn't find a matching record in the available MIS data.",
   }
 }
 

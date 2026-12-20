@@ -43,7 +43,15 @@ import {
   type KnowledgeEntry,
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
-import { heuristicPlan, isDeterministicMoneyQuestion, parsePlan, plannerPrompt, reconcileBdPlan } from "@/lib/assistant/planner"
+import {
+  heuristicPlan,
+  isDeterministicCountQuestion,
+  isDeterministicMoneyQuestion,
+  parsePlan,
+  plannerPrompt,
+  reconcileBdPlan,
+  reconcileCountPlan,
+} from "@/lib/assistant/planner"
 import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
@@ -300,7 +308,7 @@ export async function POST(req: Request) {
         // answered from that BD entity, even if the model planner routed it to leads/income —
         // and a BD outstanding/awaiting total from unpaid invoices, even if the model routed
         // it to BD companies/payments or searched the literal word "BD" (no figure retrieved).
-        plan = reconcileBdPlan(question, plan)
+        plan = reconcileCountPlan(question, reconcileBdPlan(question, plan))
 
         if (plan.intent === "help") {
           await converse()
@@ -330,9 +338,10 @@ export async function POST(req: Request) {
         })
 
         // ── answer (skipped when the planning request already failed – no repeated failing calls).
-        // Outstanding/awaiting money answers are deterministic: the retrieved summary is sent verbatim,
-        // the model never re-phrases (and cannot mix) the recruitment and BD ledgers.
-        const deterministic = isDeterministicMoneyQuestion(question, plan)
+        // Outstanding/awaiting money and lead-count answers are deterministic: the retrieved summary
+        // is sent verbatim, the model never re-phrases (and cannot mix ledgers or invent a
+        // "joined" claim for candidates who are not in that stage).
+        const deterministic = isDeterministicMoneyQuestion(question, plan) || isDeterministicCountQuestion(question, plan)
         const wrote = !deterministic && !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
