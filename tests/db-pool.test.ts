@@ -89,14 +89,16 @@ describe("pooler-mode detection from the connection URL", () => {
     expect(poolerMode("not a url")).toBe("direct")
   })
 
-  it("transaction mode: max 5 by default, capped at 5, prepare forced off", () => {
+  it("transaction mode: max 1 on Vercel, prepare forced off, pipeline bounded to 1", () => {
     const env = { VERCEL: "1", DATABASE_URL: transaction, DATABASE_PREPARE: "true" }
-    expect(poolMax("app", env)).toBe(5)
-    expect(poolMax("app", { ...env, DATABASE_POOL_MAX: "9" })).toBe(5)
-    expect(poolMax("app", { ...env, DATABASE_POOL_MAX: "2" })).toBe(2)
+    expect(poolMax("app", env)).toBe(1)
+    expect(poolMax("app", { ...env, DATABASE_POOL_MAX: "9" })).toBe(1)
+    expect(poolMax("app", { DATABASE_URL: transaction, DATABASE_POOL_MAX: "9" })).toBe(2)
     const opts = postgresPoolOptions("app", env)
-    expect(opts.max).toBe(5)
+    expect(opts.max).toBe(1)
     expect(opts.prepare).toBe(false)
+    expect(opts.max_pipeline).toBe(1)
+    expect(postgresPoolOptions("app", { VERCEL: "1", DATABASE_URL: session }).max_pipeline).toBeUndefined()
   })
 
   it("session mode: max 1 on Vercel, at most 2 elsewhere, prepare stays opt-in", () => {
@@ -109,7 +111,7 @@ describe("pooler-mode detection from the connection URL", () => {
   it("each pool detects the mode from its own URL", () => {
     const env = { VERCEL: "1", DATABASE_URL: session, AUTH_DATABASE_URL: transaction }
     expect(poolMax("app", env)).toBe(1)
-    expect(poolMax("auth", env)).toBe(5)
+    expect(poolMax("auth", env)).toBe(1)
     expect(postgresPoolOptions("auth", { ...env, DATABASE_PREPARE: "true" }).prepare).toBe(false)
   })
 

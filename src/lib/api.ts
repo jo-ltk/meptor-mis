@@ -11,6 +11,7 @@ import type { Tx } from "@/db"
 import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
+import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
 
 /** Zod's built-in wording ("Too small: expected string to have >=1 characters"); messages a schema author wrote never match. */
 const ZOD_DEFAULT_MESSAGE = /^(Too small|Too big|Invalid input|Invalid (string|option|format|UUID|email|number|date|key|value))/i
@@ -61,11 +62,14 @@ export function friendlyError(e: unknown): string {
   if (code === "23503") return "A related record is no longer available. Refresh and try again."
   if (code === "23514")
     return "These values break a financial or data rule (for example a zero or negative amount). Check the form and try again."
-  const dbMessage = entryDbErrorMessage(e)
+  const requestId = newRequestId()
+  const classified = logDbError("api", e, requestId)
+  const ref = errorRef(classified.code, requestId)
+  const dbMessage = entryDbErrorMessage(e, ref)
   if (dbMessage) return dbMessage
   // Do not emit raw database errors or request objects: drivers may attach SQL, row data or credentials.
-  console.error("[api] unhandled error", e instanceof Error ? e.name : "UnknownError", safeErrorFacts(e))
-  return "Something went wrong. Please try again, and contact your administrator if it keeps happening."
+  console.error("[api] unhandled error", e instanceof Error ? e.name : "UnknownError", safeErrorFacts(e), `ref=${requestId}`)
+  return `Something went wrong. Please try again, and contact your administrator if it keeps happening.${ref}`
 }
 
 /**

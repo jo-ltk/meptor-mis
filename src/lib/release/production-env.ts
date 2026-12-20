@@ -31,15 +31,10 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     if (roleOf(db) !== "meptor_app")
       err("DATABASE_URL", `Must connect as the restricted role meptor_app (found "${roleOf(db)}"). Never use postgres or the owner role.`)
     if (PLACEHOLDER.test(env.DATABASE_URL)) err("DATABASE_URL", "Still contains a placeholder value.")
-    if (db.port === "6543")
-      err(
-        "DATABASE_URL",
-        "Port 6543 is transaction-pooling mode and is not supported by this runtime: Postgres.js pipelines queries used by Drizzle transactions. Use the session pooler on port 5432 until the runtime driver is changed and verified.",
-      )
-    else
+    if (db.port !== "6543")
       warn(
         "DATABASE_URL",
-        `Port ${db.port || "5432"}: keep the current Postgres.js runtime on a direct or session-mode connection; do not use transaction-pooling mode until a compatible driver is deployed.`,
+        `Port ${db.port || "5432"}: session/direct mode pins one backend per warm instance (pool_size 15), which causes "server busy" under bursts. Prefer the Supabase transaction pooler on port 6543; the runtime forces prepare:false, max 1 socket and max_pipeline 1 there.`,
       )
   }
   const auth = parseUrl(env.AUTH_DATABASE_URL)
@@ -49,10 +44,10 @@ export function auditProductionEnv(env: Env): EnvFinding[] {
     if (roleOf(auth) !== "meptor_auth") err("AUTH_DATABASE_URL", `Must connect as meptor_auth (found "${roleOf(auth)}").`)
     if (env.AUTH_DATABASE_URL === env.DATABASE_URL) err("AUTH_DATABASE_URL", "Must differ from DATABASE_URL (separate role).")
     if (PLACEHOLDER.test(env.AUTH_DATABASE_URL)) err("AUTH_DATABASE_URL", "Still contains a placeholder value.")
-    if (auth.port === "6543")
-      err(
+    if (auth.port !== "6543")
+      warn(
         "AUTH_DATABASE_URL",
-        "Port 6543 is transaction-pooling mode and is not supported by the current Better Auth Postgres.js client. Use a direct or session-mode connection until a compatible auth client is deployed and verified.",
+        "Prefer the Supabase transaction pooler on port 6543 for auth too (prepare:false, max 1 socket, max_pipeline 1 are forced there); session mode pins backends per warm instance.",
       )
   }
   if (env.DATABASE_MIGRATION_URL)

@@ -207,7 +207,8 @@ export function pgErrorCode(error: unknown): string | undefined {
  * explain. Returning this (instead of throwing) is what stops a permission/constraint problem reaching the
  * form as a generic "check your connection" message: thrown server-action errors are masked in production.
  */
-export function entryDbErrorMessage(error: unknown): string | null {
+export function entryDbErrorMessage(error: unknown, ref = ""): string | null {
+  const withRef = (m: string) => m + ref
   // Driver/pooler connection failures carry a word code, not a SQLSTATE (postgres.js: CONNECT_TIMEOUT,
   // CONNECTION_CLOSED/DESTROYED/ENDED; Node: ECONNRESET/ETIMEDOUT). Unmapped, they used to be rethrown
   // and reach the form as Next's masked production error ("Minified React error #441").
@@ -218,43 +219,43 @@ export function entryDbErrorMessage(error: unknown): string | null {
       typeof code === "string" &&
       ["CONNECT_TIMEOUT", "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECTION_ENDED", "ECONNRESET", "ETIMEDOUT", "EPIPE"].includes(code)
     )
-      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
+      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
     e = (e as { cause?: unknown }).cause
   }
   switch (pgErrorCode(error)) {
     case "42501": // insufficient_privilege: row-level security refused the write
-      return "You do not have permission to save this record in the active organisation. Check you are in the right organisation, or ask an administrator."
+      return withRef("You do not have permission to save this record in the active organisation. Check you are in the right organisation, or ask an administrator.")
     case "23505": // unique_violation
-      return "A record with one of these unique values already exists. Check the ID, phone and email, then try again."
+      return withRef("A record with one of these unique values already exists. Check the ID, phone and email, then try again.")
     case "23503": // foreign_key_violation: a chosen stage/source/related record went away
-      return "A chosen option is no longer available. Refresh the page, choose again, and save."
+      return withRef("A chosen option is no longer available. Refresh the page, choose again, and save.")
     case "23514": // check_violation
-      return "These values break a data rule (for example a zero or negative amount). Check the form and try again."
+      return withRef("These values break a data rule (for example a zero or negative amount). Check the form and try again.")
     case "22001": // string_data_right_truncation
-      return "One of the fields is too long. Shorten it and try again."
+      return withRef("One of the fields is too long. Shorten it and try again.")
     case "57014": // query_canceled: statement timeout inside the save transaction
-      return "Saving took too long and was stopped, so nothing was saved. Your entries are still here — try again."
+      return withRef("Saving took too long and was stopped, so nothing was saved. Your entries are still here — try again.")
     case "XX000": // internal_error: pooler session limit (EMAXCONNSESSION) surfaces as this
     case "53300": // too_many_connections
     case "08003": // connection_does_not_exist
     case "08006": // connection_failure
     case "57P01": // admin_shutdown: pooler dropped the connection mid-save
-      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
+      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
     case "42P01": // undefined_table
     case "42883": // undefined_function
     case "42703": // undefined_column: code deployed ahead of a database migration
-      return "A database update is still pending, so this could not be saved. Tell an administrator to apply the pending migration, then try again."
+      return withRef("A database update is still pending, so this could not be saved. Tell an administrator to apply the pending migration, then try again.")
     case "55P03": // lock_not_available (e.g. advisory/row lock wait gave up)
-      return "Another save is using this record right now, so nothing was saved. Your entries are still here — try again."
+      return withRef("Another save is using this record right now, so nothing was saved. Your entries are still here — try again.")
     case "08000": // connection_exception
     case "08001": // sqlclient_unable_to_establish_sqlconnection
     case "08004": // sqlserver_rejected_establishment_of_sqlconnection
     case "57P02": // crash_shutdown
     case "57P03": // cannot_connect_now
-      return "The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again."
+      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
     case "40001": // serialization_failure
     case "40P01": // deadlock_detected
-      return "Another save clashed with this one, so nothing was saved. Your entries are still here — try again."
+      return withRef("Another save clashed with this one, so nothing was saved. Your entries are still here — try again.")
     default:
       return null
   }
@@ -266,7 +267,7 @@ export function entryDbErrorMessage(error: unknown): string | null {
  * masked production message and raw database text) is reported honestly as unexpected — never as a
  * connection problem by default.
  */
-export function saveFailureMessage(error: unknown): string {
+export function saveFailureMessage(error: unknown, ref = ""): string {
   if (error instanceof TypeError)
     return "Saving failed — the connection dropped. Your entries are still here; check your connection and try again."
   const message = error instanceof Error ? error.message.trim() : ""
@@ -277,6 +278,6 @@ export function saveFailureMessage(error: unknown): string {
       message,
     )
   return plain
-    ? `${message} Your entries are still here.`
-    : "Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening."
+    ? `${message} Your entries are still here.${ref}`
+    : `Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening.${ref}`
 }

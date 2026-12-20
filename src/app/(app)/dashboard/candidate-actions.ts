@@ -14,9 +14,10 @@ import { HR_CONVERSION_STATUSES } from "@/lib/domain"
 import { checkLeadDatesDetailed, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey } from "@/lib/contact-keys"
-import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, pgErrorCode, type FieldErrors } from "@/lib/entry-validation"
+import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, type FieldErrors } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
+import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
@@ -416,15 +417,13 @@ async function asFormResult(run: () => Promise<CandidateFormResult | undefined>)
   } catch (error) {
     if (isNextControlFlow(error)) throw error
     if (error instanceof PermissionError || error instanceof OrganisationAccessError) return { error: error.message }
-    const dbMessage = entryDbErrorMessage(error)
-    if (dbMessage) {
-      console.error("[entry] save refused by database", pgErrorCode(error) ?? (error as { code?: unknown })?.code)
-      return { error: dbMessage }
-    }
-    console.error("[entry] save failed unexpectedly", error instanceof Error ? error.name : "UnknownError", pgErrorCode(error))
+    const requestId = newRequestId()
+    const classified = logDbError("candidate", error, requestId)
+    const ref = errorRef(classified.code, requestId)
+    const dbMessage = entryDbErrorMessage(error, ref)
+    if (dbMessage) return { error: dbMessage }
     return {
-      error:
-        "Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening.",
+      error: `Saving failed for an unexpected reason, so nothing was saved. Your entries are still here — try again, and tell your administrator if it keeps happening.${ref}`,
     }
   }
 }

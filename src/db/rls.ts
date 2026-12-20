@@ -136,11 +136,12 @@ export async function withUserContext<T>(
   }
   const token = await createIdentityToken(userId, orgId)
   return getDb().transaction(async (tx) => {
-    // Transaction-local (third argument true): identity plus guard rails. If a serverless function is frozen or a query
+    // Transaction-local (third argument true, including idle_session_timeout — session-level state would leak
+    // to the next client when the transaction pooler returns this backend to its pool): identity plus guard rails. If a serverless function is frozen or a query
     // runs away mid-transaction, PostgreSQL ends it instead of holding row locks (invoices/payments FOR UPDATE) and the
     // pinned pooler connection indefinitely. Works with any pooler mode and needs no role-level setting.
     await tx.execute(
-      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, false)`,
+      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true)`,
     )
     return withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
   })

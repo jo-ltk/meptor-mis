@@ -89,11 +89,12 @@ export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<str
 
 /**
  * Pool size per serverless instance, aware of the pooler mode the URL points at:
- * - transaction (6543): backends are only pinned for one transaction, so up to 5 client sockets per instance is
- *   the usual serverless setting. NOTE: this runtime must still not be pointed at 6543 in production —
- *   Postgres.js pipelines queries inside Drizzle transactions, which Supavisor transaction mode can hang or
- *   mismatch (docs/audits/TRANSACTION_POOLING_COMPATIBILITY.md); auditProductionEnv errors on 6543. The sizing
- *   here only makes a staging/dev experiment behave sanely instead of silently inheriting session-mode limits.
+ * - transaction (6543): backends are only pinned for one transaction and the pooler accepts ~200 clients
+ *   (vs pool_size 15 pinned backends in session mode), which is what stops "server busy" under serverless
+ *   bursts. Kept at 1 socket per instance anyway: Postgres.js pipelines concurrent queries on a socket and
+ *   Supavisor transaction mode can lose a pipelined Describe reply when it releases the backend, so fewer
+ *   sockets + max_pipeline 1 (below) bounds that to at most one queued query, and every app save runs as
+ *   sequential awaited statements inside one RLS transaction.
  * - session (5432 pooler): a client socket pins a backend until it closes, so 1 per role on Vercel (the pool is
  *   shared across warm instances; pool_size is per user+db+mode, so app/auth/webhook roles have separate
  *   ceilings but still sum toward Postgres max_connections), at most 2 elsewhere.
@@ -102,10 +103,10 @@ export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<str
 export function poolMax(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
   const raw = kind === "auth" ? env.AUTH_DATABASE_POOL_MAX : kind === "webhook" ? env.WEBHOOK_DATABASE_POOL_MAX : env.DATABASE_POOL_MAX
   const mode = poolerMode(databaseUrlFor(kind, env))
-  const fallback = mode === "transaction" ? 5 : 1
+  const fallback = 1
   const n = Math.floor(Number(raw))
   const requested = Number.isFinite(n) && n >= 1 && n <= 20 ? n : fallback
-  if (mode === "transaction") return Math.min(requested, 5)
+  if (mode === "transaction") return Math.min(requested, env.VERCEL === "1" ? 1 : 2)
   if (env.VERCEL === "1") return 1
   return Math.min(requested, mode === "session" ? 2 : 3)
 }
@@ -137,6 +138,10 @@ export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Recor
     // Supabase transaction pooler (port 6543) does not support prepared statements: force them off there even
     // if DATABASE_PREPARE=true was left over from a session-mode deployment. Everywhere else they stay opt-in.
     prepare: mode !== "transaction" && env.DATABASE_PREPARE === "true",
+    // Transaction pooler only: at most one query pipelined behind the active one. 0 would disable
+    // pipelining entirely but also skips Postgres.js's transaction connection-reservation hook, breaking
+    // every db.transaction() with UNSAFE_TRANSACTION; 1 keeps reservation working.
+    ...(mode === "transaction" ? { max_pipeline: 1 } : {}),
     idle_timeout: vercel ? 3 : 60,
     max_lifetime: vercel ? 45 : 120,
     connect_timeout: 5,

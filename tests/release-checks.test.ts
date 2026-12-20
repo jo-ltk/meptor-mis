@@ -42,10 +42,10 @@ describe("production environment audit", () => {
         DATABASE_URL: "postgresql://meptor_app.abcdefghij:Pw1@aws-0-ap-south-1.pooler.supabase.com:6543/postgres",
         DATABASE_PREPARE: "false",
       }),
-    ).toContain("DATABASE_URL")
+    ).not.toContain("DATABASE_URL")
     expect(
       errors({ ...good, AUTH_DATABASE_URL: "postgresql://meptor_auth.abcdefghij:Pw2@aws-0-ap-south-1.pooler.supabase.com:6543/postgres" }),
-    ).toContain("AUTH_DATABASE_URL")
+    ).not.toContain("AUTH_DATABASE_URL")
     expect(errors({ ...good, BETTER_AUTH_SECRET: "short" })).toContain("BETTER_AUTH_SECRET")
     expect(errors({ ...good, BETTER_AUTH_URL: "http://mis.meptor.com" })).toContain("BETTER_AUTH_URL")
     expect(errors({ ...good, BETTER_AUTH_URL: "https://localhost:3000" })).toContain("BETTER_AUTH_URL")
