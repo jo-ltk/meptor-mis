@@ -166,7 +166,9 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                   type="button"
                   variant="outline"
                   size="lg"
-                  className="shrink-0 border-input bg-background font-semibold text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground"
+                  // Explicit hex: this dialog inherits hero-scope tokens (near-white --foreground),
+                  // so token classes rendered Generate white-on-white in production.
+                  className="shrink-0 border-[#8b9799] bg-white font-semibold text-[#0c2328] shadow-xs hover:bg-[#e7f3f2] hover:text-[#0c2328] dark:border-[#5e7a7d] dark:bg-[#10272c] dark:text-[#e8f0ef] dark:hover:bg-[#193439] dark:hover:text-[#e8f0ef]"
                   onClick={() => setPassword(randomPassword())}
                 >
                   Generate

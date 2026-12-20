@@ -727,15 +727,19 @@ export function SelectField({
         <SelectTrigger
           className={cn(
             CONTROL,
-            "relative flex cursor-pointer items-center justify-between gap-2 text-start text-foreground data-open:border-ring data-open:ring-3 data-open:ring-ring/20",
+            // Explicit hex, not tokens: inside hero-scope (or a dialog opened from it) --foreground is
+            // near-white while the control stays white, so text-foreground rendered "Viewer" invisible.
+            "relative flex cursor-pointer items-center justify-between gap-2 bg-white text-start text-[#0c2328] data-open:border-ring data-open:ring-3 data-open:ring-ring/20 dark:bg-[#0a1b1f] dark:text-[#e8f0ef]",
             icon && "ps-9",
           )}
         >
           {icon && <Adornment icon={icon} />}
-          {/* Closed value must read at full strength (Add User "Viewer" rendered pale): explicit
-              foreground + weight on the value itself, placeholder only when nothing is chosen. */}
-          <SelectValue placeholder={placeholder} className="min-w-0 truncate font-medium text-foreground data-placeholder:font-normal data-placeholder:text-muted-foreground" />
-          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform in-data-open:rotate-180" />
+          {/* Closed value at full strength; placeholder muted only when nothing is chosen. */}
+          <SelectValue
+            placeholder={placeholder}
+            className="min-w-0 truncate font-medium text-[#0c2328] data-placeholder:font-normal data-placeholder:text-[#4f5f62] dark:text-[#e8f0ef] dark:data-placeholder:text-[#9db1b3]"
+          />
+          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-[#4f5f62] transition-transform in-data-open:rotate-180 dark:text-[#9db1b3]" />
         </SelectTrigger>
         <SelectContent
           sideOffset={6}
