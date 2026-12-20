@@ -13,6 +13,7 @@ import { getAuth } from "@/lib/auth"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { ensureUserOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { withTransientDbRetry } from "@/lib/db-retry"
 import { appRoleForOrgRole, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -82,12 +83,16 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
   const hdrs = await headers()
   // Vercel request id (as before), else the proxy's render id, which exists only on a GET that is not a server action.
   const rid = hdrs.get("x-vercel-id") ?? (hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER))
-  if (!rid) return lookupUser(hdrs)
+  if (!rid) return withTransientDbRetry(() => lookupUser(hdrs), "session-lookup")
   const key = `${rid}|${hdrs.get("cookie") ?? ""}`
   let p = lookups.get(key)
   if (!p) {
-    p = lookupUser(hdrs)
+    // Page-load reads retry transient pool failures too (not just saves): a full session pool during
+    // render used to crash the whole page ("Something went wrong") instead of waiting a moment.
+    p = withTransientDbRetry(() => lookupUser(hdrs), "session-lookup")
     lookups.set(key, p)
+    // A failed lookup is not remembered for 10 s: the next component/request tries again.
+    p.catch(() => lookups.delete(key))
     setTimeout(() => lookups.delete(key), 10_000).unref?.()
   }
   return p

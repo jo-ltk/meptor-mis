@@ -15,11 +15,10 @@ export const instant = false
 export default async function NewLeadPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const query = await searchParams
   const type = query.type === "employer" ? "employer" : "hr_service"
-  const [user] = await Promise.all([
-    requirePage("imports:manage"),
-    requireModulePage(type === "employer" ? "recruitment" : "hr-services"),
-    ...(type === "employer" ? [requirePartPage("employers" as const)] : []),
-  ])
+  // Sequential gates (see candidates/new): parallel page queries crash under session-pool burst.
+  const user = await requirePage("imports:manage")
+  await requireModulePage(type === "employer" ? "recruitment" : "hr-services")
+  if (type === "employer") await requirePartPage("employers")
   const config = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb()))
   const stages = config.stageRows.filter((x) => x.leadType === type && x.isActive).map((x) => ({ value: String(x.id), label: x.label }))
   const sources = config.sourceRows.filter((x) => x.isActive).map((x) => ({ value: String(x.id), label: x.name }))

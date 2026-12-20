@@ -30,8 +30,12 @@ export type ValidatedMembership = {
  * organisation is currently active. Throws `OrganisationAccessError` otherwise.
  */
 async function queryUserOrg(userId: string, orgId: string | null): Promise<ValidatedMembership | null> {
-  const res = await getDb().execute(
-    sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
+  const res = await withTransientDbRetry(
+    () =>
+      getDb().execute(
+        sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
+      ),
+    "resolve-user-org",
   )
   type OrgRow = {
     organisation_id: string
@@ -176,11 +180,15 @@ export async function withActiveOrganisationContextForRender<T>(
   sessionActiveOrgId: string | null | undefined,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  const membership = await resolveActiveOrganisationForRender(userId, sessionActiveOrgId ?? null)
-  if (!membership) {
-    throw new OrganisationAccessError("No active organisation membership found for this user.")
-  }
-  return withUserContext(userId, membership.organisationId, fn)
+  // Retry the whole read on transient pool failure. Membership via the request memo (not React
+  // cache) so a rejected lookup is evicted and the retry really re-queries instead of replaying it.
+  return withTransientDbRetry(async () => {
+    const membership = await resolveActiveOrganisationMemo(userId, sessionActiveOrgId ?? null)
+    if (!membership) {
+      throw new OrganisationAccessError("No active organisation membership found for this user.")
+    }
+    return withUserContext(userId, membership.organisationId, fn)
+  }, "active-organisation-render")
 }
 
 /**
