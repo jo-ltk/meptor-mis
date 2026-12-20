@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import {
   BriefcaseIcon,
   CalendarCheckIcon,
@@ -12,12 +11,12 @@ import {
   UserIcon,
   UserRoundCheckIcon,
 } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import {
   DuplicateConfirmField,
   DateField,
   FormSection,
   SelectField,
+  CancelButton,
   SubmitButton,
   TextareaField,
   TextField,
@@ -170,9 +169,7 @@ export function CandidateForm({
           <DuplicateConfirmField>This is a different candidate — save anyway</DuplicateConfirmField>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             <SubmitButton className="w-full">Save candidate</SubmitButton>
-            <Button nativeButton={false} variant="outline" size="lg" className="w-full" render={<Link href="/dashboard/candidates" />}>
-              Cancel
-            </Button>
+            <CancelButton href="/dashboard/candidates" className="w-full" />
           </div>
           <p className="text-caption text-muted-foreground">
             Fields marked <span className="text-destructive">*</span> are required.

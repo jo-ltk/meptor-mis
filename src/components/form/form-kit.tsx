@@ -8,7 +8,6 @@
 import { controlClass } from "@/components/ui/control"
 import {
   createContext,
-  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -20,6 +19,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react"
+import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   AlertCircleIcon,
@@ -200,6 +200,17 @@ export function ValidatedForm({
   const [formError, setFormError] = useState<string | null>(null)
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [pending, startTransition] = useTransition()
+  // Save-then-Cancel race: staff tap Save, then Cancel/back before the action returns. The form unmounts (or the
+  // route changes) while the save is in flight; when it lands, its setState/router.push/NEXT_REDIRECT must not
+  // fire from the dead form — that crashed the app ("Application error"). Late results are ignored: the record
+  // still saved server-side and shows in the list staff cancelled to.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [formKey, setFormKey] = useState(0)
   // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
   // cache / sheet), the old alert must not follow staff onto the next page.
@@ -258,6 +269,8 @@ export function ValidatedForm({
       return
     }
     const data = new FormData(event.currentTarget)
+    const startPath = pathname
+    const alive = () => mounted.current && window.location.pathname === startPath
     startTransition(async () => {
       let result
       try {
@@ -279,6 +292,9 @@ export function ValidatedForm({
           SAVE_TIMEOUT_MS,
         )
       } catch (e) {
+        // Cancelled/navigated away mid-save: swallow everything, including the redirect digest — rethrowing it
+        // after the route changed is what crashed the app.
+        if (!alive()) return
         // Next.js redirect/notFound control flow must pass through.
         const digest = (e as { digest?: string } | null)?.digest
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
@@ -288,6 +304,7 @@ export function ValidatedForm({
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
+      if (!alive()) return
       setFormError(result?.error ?? null)
       setServerErrors(result?.fields ?? {})
       if (result?.error || result?.fields) {
@@ -335,7 +352,11 @@ export function ValidatedForm({
             </button>
           </div>
         )}
-        <Fragment key={formKey}>{children}</Fragment>
+        {/* While saving, every control (inputs, Cancel/Close dialog buttons) is disabled, so staff cannot
+            cancel, close or edit mid-save. Links are not form controls — page forms use <CancelButton>. */}
+        <fieldset key={formKey} disabled={pending} className="contents">
+          {children}
+        </fieldset>
       </form>
     </Ctx.Provider>
   )
@@ -912,6 +933,30 @@ export function SubmitButton({
     <Button type="submit" size="lg" variant={variant} disabled={pending || disabled} aria-busy={pending} className={className}>
       {pending && <Loader2Icon aria-hidden className="animate-spin" />}
       {pending ? pendingText : children}
+    </Button>
+  )
+}
+
+/** Page-form Cancel link that cannot be tapped while a save is in flight (save-then-cancel crash). */
+export function CancelButton({
+  href,
+  children = "Cancel",
+  className,
+}: {
+  href: string
+  children?: ReactNode
+  className?: string
+}) {
+  const { pending } = useFormCtx()
+  if (pending)
+    return (
+      <Button type="button" variant="outline" size="lg" disabled aria-disabled className={className}>
+        {children}
+      </Button>
+    )
+  return (
+    <Button nativeButton={false} variant="outline" size="lg" className={className} render={<Link href={href} />}>
+      {children}
     </Button>
   )
 }

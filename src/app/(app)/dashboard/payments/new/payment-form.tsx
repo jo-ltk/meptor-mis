@@ -5,6 +5,7 @@ import {
   DateField,
   FormSection,
   SelectField,
+  CancelButton,
   SubmitButton,
   TextareaField,
   TextField,
@@ -14,8 +15,6 @@ import {
 } from "@/components/form/form-kit"
 import type { Option } from "@/components/form/form-kit"
 import { CreditCardIcon, FileTextIcon, NotebookPenIcon } from "lucide-react"
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
 import { createPaymentAction } from "../../business-development/actions"
 import { PAYMENT_METHODS } from "@/lib/business-development/rules"
 
@@ -103,9 +102,7 @@ export function PaymentForm({
         <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
           <div className="grid gap-2">
             <SubmitButton className="w-full">Record payment</SubmitButton>
-            <Button nativeButton={false} variant="outline" size="lg" className="w-full" render={<Link href="/dashboard/payments" />}>
-              Cancel
-            </Button>
+            <CancelButton href="/dashboard/payments" className="w-full" />
           </div>
           <p className="text-caption text-muted-foreground">
             Fields marked <span className="text-destructive">*</span> are required.
