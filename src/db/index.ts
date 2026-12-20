@@ -120,10 +120,10 @@ export function statementTimeoutMs(env: Record<string, string | undefined> = pro
  * Postgres.js options per pool, pure and unit-tested. The Supabase session pool is small (pool_size 15 per
  * role) and a session socket pins a backend until it closes, so on Vercel every value here is about giving
  * sockets back fast and failing fast instead of queueing behind a dead one:
- * - idle_timeout 5s: a frozen function cannot run the idle timer, but as soon as it thaws the stale socket is
+ * - idle_timeout 3s: a frozen function cannot run the idle timer, but as soon as it thaws the stale socket is
  *   dropped instead of being reused (and warm instances stop pinning backends between bursts).
- * - max_lifetime 60s: rotate sockets regularly so a half-dead pooler connection cannot wedge an instance.
- * - connect_timeout 8s: a saturated pooler fails the request in seconds (retryable) instead of hanging it.
+ * - max_lifetime 45s: rotate sockets regularly so a half-dead pooler connection cannot wedge an instance.
+ * - connect_timeout 5s: a saturated pooler fails the request in seconds (retryable) instead of hanging it.
  * - connection timeouts are startup parameters: Supavisor accepts them (session mode forwards them;
  *   transaction mode ignores them), so they are safe either way and bound runaway statements / lock waits
  *   server-side where forwarded. 25s statement timeout matches the role-level setting already in production;
@@ -137,9 +137,9 @@ export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Recor
     // Supabase transaction pooler (port 6543) does not support prepared statements: force them off there even
     // if DATABASE_PREPARE=true was left over from a session-mode deployment. Everywhere else they stay opt-in.
     prepare: mode !== "transaction" && env.DATABASE_PREPARE === "true",
-    idle_timeout: vercel ? 5 : 60,
-    max_lifetime: vercel ? 60 : 120,
-    connect_timeout: 8,
+    idle_timeout: vercel ? 3 : 60,
+    max_lifetime: vercel ? 45 : 120,
+    connect_timeout: 5,
     connection: {
       application_name: `meptor-${kind}`,
       statement_timeout: statementTimeoutMs(env),

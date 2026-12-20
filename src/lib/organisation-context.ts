@@ -8,6 +8,7 @@ import { leadSources, organisationMembers, organisations, organisationSettings, 
 import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { requestMemo, requestMemoDelete, requestMemoSeed } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
+import { withTransientDbRetry } from "@/lib/db-retry"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -140,8 +141,12 @@ export async function switchActiveOrganisation(
  * `app.identity_token` carries the verified `org_id` claim.
  */
 export async function withOrganisationContext<T>(userId: string, organisationId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  await validateOrganisationMembership(userId, organisationId)
-  return withUserContext(userId, organisationId, fn)
+  // Whole unit retried on transient pool/connection failure: the transaction rolled back, and entry
+  // saves are duplicate-gated / submission-keyed, so a retry cannot silently save twice (db-retry.ts).
+  return withTransientDbRetry(async () => {
+    await validateOrganisationMembership(userId, organisationId)
+    return withUserContext(userId, organisationId, fn)
+  }, "organisation-context")
 }
 
 /**
@@ -156,11 +161,13 @@ export async function withActiveOrganisationContext<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   // Shared within a read-only request only (request-memo.ts); server actions and mutating routes resolve afresh as before.
-  const membership = await resolveActiveOrganisationMemo(userId, sessionActiveOrgId)
-  if (!membership) {
-    throw new OrganisationAccessError("No active organisation membership found for this user.")
-  }
-  return withUserContext(userId, membership.organisationId, fn)
+  return withTransientDbRetry(async () => {
+    const membership = await resolveActiveOrganisationMemo(userId, sessionActiveOrgId)
+    if (!membership) {
+      throw new OrganisationAccessError("No active organisation membership found for this user.")
+    }
+    return withUserContext(userId, membership.organisationId, fn)
+  }, "active-organisation-context")
 }
 
 /** withActiveOrganisationContext for page rendering: the membership lookup is shared with the rest of the render. */
