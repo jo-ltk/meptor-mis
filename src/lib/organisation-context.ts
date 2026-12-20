@@ -4,9 +4,9 @@ import { and, eq, sql } from "drizzle-orm"
 import { getAuthDb, getDb, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
-import { organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
+import { leadSources, organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
 import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
-import { requestMemo, requestMemoSeed } from "@/lib/request-memo"
+import { requestMemo, requestMemoDelete, requestMemoSeed } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
 
 export class OrganisationAccessError extends Error {
@@ -99,8 +99,14 @@ export const resolveActiveOrganisationForRender = cache((userId: string, session
 export function resolveActiveOrganisationMemo(userId: string, sessionActiveOrgId?: string | null): Promise<ValidatedMembership | null> {
   return requestMemo("active-organisation", [userId, sessionActiveOrgId ?? ""], async () => {
     const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+    if (!membership) {
+      // Never cache a negative: repair (ensureUserOrganisation) may create the membership later in
+      // this same request, and every later lookup must see it instead of a stale "No organisation".
+      await requestMemoDelete("active-organisation", [userId, sessionActiveOrgId ?? ""])
+      return null
+    }
     // Validating the resolved organisation directly returns this same membership, so later lookups keyed by it reuse it.
-    if (membership && membership.organisationId !== sessionActiveOrgId)
+    if (membership.organisationId !== sessionActiveOrgId)
       await requestMemoSeed("active-organisation", [userId, membership.organisationId], membership)
     return membership
   })
@@ -284,11 +290,17 @@ export async function ensureOrganisationSeeded(userId: string, organisationId: s
   const cacheKey = `${userId}:${organisationId}`
   if ((seedChecked.get(cacheKey) ?? 0) > Date.now() - 10 * 60_000) return
   const seeded = await withOrganisationContext(userId, organisationId, async (tx) => {
-    const [row] = await tx
+    // Sequential (pool max 1): stages AND sources must exist, else a half-seeded org stayed empty forever.
+    const [stages] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(stageDefinitions)
       .where(eq(stageDefinitions.organisationId, organisationId))
-    return (row?.n ?? 0) > 0
+    if ((stages?.n ?? 0) === 0) return false
+    const [sources] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(leadSources)
+      .where(eq(leadSources.organisationId, organisationId))
+    return (sources?.n ?? 0) > 0
   }).catch(() => false)
   if (!seeded) {
     await getDb().execute(
@@ -335,18 +347,49 @@ export async function ensureUserOrganisation(user: {
     return existing
   }
   const isMeptorAdmin = user.email.trim().toLowerCase() === "admin@meptor.com"
-  if (!isMeptorAdmin) return null
+  const name = isMeptorAdmin ? "Meptor" : (user.name?.trim() || user.email.split("@")[0] || "Workspace").slice(0, 100)
+  const slug = isMeptorAdmin ? "meptor" : normalizeOrganisationSlug(name) || "workspace"
+  // Preferred path (migration 0059): claim the EXISTING Meptor org (owner membership) instead of
+  // creating a duplicate random-slug org; reactivates it and seeds in the same call below.
   try {
-    return await createOrganisationForUser({ userId: user.id, sessionId: user.sessionId, name: "Meptor", slug: "meptor" })
+    const res = await getDb().execute(
+      sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_repair_user_organisation(${user.id}, ${user.email}, ${name}, ${slug})`,
+    )
+    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as {
+      organisation_id: string; slug: string; name: string; role: string; is_default: boolean
+    }[]
+    if (rows[0]) {
+      const membership: ValidatedMembership = {
+        organisationId: rows[0].organisation_id, slug: rows[0].slug, name: rows[0].name,
+        role: rows[0].role, isDefault: rows[0].is_default,
+      }
+      if (user.sessionId)
+        await getAuthDb().update(session)
+          .set({ activeOrganisationId: membership.organisationId, updatedAt: new Date() })
+          .where(and(eq(session.id, user.sessionId), eq(session.userId, user.id))).catch(() => undefined)
+      await requestMemoSeed("active-organisation", [user.id, user.activeOrganisationId ?? ""], membership)
+      await requestMemoSeed("active-organisation", [user.id, membership.organisationId], membership)
+      await ensureOrganisationSeeded(user.id, membership.organisationId).catch((e) =>
+        console.error("[org] seed repair failed:", e instanceof Error ? e.name : "UnknownError"))
+      return membership
+    }
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } }
+    if (e.code !== "42883" && e.cause?.code !== "42883") throw err
+    // 0059 not applied yet: fall through to create; Joel's repair SQL applies the function.
+  }
+  try {
+    const created = await createOrganisationForUser({ userId: user.id, sessionId: user.sessionId, name, slug })
+    await requestMemoSeed("active-organisation", [user.id, user.activeOrganisationId ?? ""], created)
+    return created
   } catch (err) {
     if (err instanceof OrganisationConflictError) {
-      // Slug taken by an orphan org from a half-failed attempt: use a unique slug rather than staying broken.
-      return createOrganisationForUser({
-        userId: user.id,
-        sessionId: user.sessionId,
-        name: "Meptor",
-        slug: `meptor-${Math.random().toString(36).slice(2, 8)}`,
+      const created = await createOrganisationForUser({
+        userId: user.id, sessionId: user.sessionId, name,
+        slug: `${slug}-${Math.random().toString(36).slice(2, 8)}`.slice(0, 60),
       })
+      await requestMemoSeed("active-organisation", [user.id, user.activeOrganisationId ?? ""], created)
+      return created
     }
     throw err
   }

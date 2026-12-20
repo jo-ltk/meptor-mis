@@ -11,7 +11,7 @@ import { ensureDatabase } from "@/db/bootstrap"
 import { getAuth } from "@/lib/auth"
 import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
-import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
+import { ensureUserOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { appRoleForOrgRole, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -108,7 +108,16 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
   // takes effect immediately and a person with different roles in two organisations gets the right one in each. A role-preview
   // (impersonation) session keeps the preview account's own role. With no membership the platform role is the fallback.
   if (!impersonatedBy) {
-    const membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
+    // Repair BEFORE any page/layout lookup caches a null membership: a half-failed signup gets its
+    // workspace + owner membership + seed on every dashboard request until membership exists.
+    let membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
+    if (!membership)
+      membership = await ensureUserOrganisation({
+        id: u.id, email: u.email, name: u.name, sessionId, activeOrganisationId,
+      }).catch((e) => {
+        console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError")
+        return null
+      })
     if (membership) {
       activeOrganisationId = membership.organisationId
       if (isOrgRole(membership.role)) {

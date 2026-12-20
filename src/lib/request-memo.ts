@@ -55,7 +55,15 @@ export async function requestMemoSeed<T>(name: string, parts: readonly string[],
   const scope = await requestScope()
   if (!scope) return
   const key = `${name}\n${parts.join("\n")}\n${scope}`
-  if (entries.has(key)) return
+  // A repaired/known value must replace a cached negative (null membership) from earlier in the request.
+  entries.delete(key)
   entries.set(key, Promise.resolve(value))
   setTimeout(() => entries.delete(key), TTL_MS).unref?.()
+}
+
+/** Drops a memoised entry (e.g. a null membership) so the next caller re-reads instead of reusing a negative. */
+export async function requestMemoDelete(name: string, parts: readonly string[]): Promise<void> {
+  const scope = await requestScope()
+  if (!scope) return
+  entries.delete(`${name}\n${parts.join("\n")}\n${scope}`)
 }

@@ -50,20 +50,18 @@ function scopedPredicate(key: unknown, id: unknown, rawCursor: string | null | u
 
 export async function loadOrganisationOverview(userId: string, organisationId: string, role: string): Promise<OrganisationOverview> {
   return withOrganisationContext(userId, organisationId, async (tx) => {
-    const [[organisation], seats] = await Promise.all([
-      tx
-        .select({
-          name: s.organisations.name,
-          slug: s.organisations.slug,
-          status: s.organisations.status,
-          createdAt: s.organisations.createdAt,
-        })
-        .from(s.organisations)
-        .where(eq(s.organisations.id, organisationId))
-        .limit(1),
-      // Single seat/member count source (same as licence + Team), not a raw membership-row count.
-      countSeats(tx, organisationId),
-    ])
+    const [organisation] = await tx
+      .select({
+        name: s.organisations.name,
+        slug: s.organisations.slug,
+        status: s.organisations.status,
+        createdAt: s.organisations.createdAt,
+      })
+      .from(s.organisations)
+      .where(eq(s.organisations.id, organisationId))
+      .limit(1)
+    // Single seat/member count source (same as licence + Team), not a raw membership-row count.
+    const seats = await countSeats(tx, organisationId)
 
     if (!organisation) throw new Error("The active organisation could not be loaded.")
 

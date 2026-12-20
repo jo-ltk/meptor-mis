@@ -32,23 +32,18 @@ async function Content() {
   // The AI assistant switch is owner/admin only (org:settings:manage); anyone else never sees the tab.
   const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
   const canManageAi = !!active && canOrg(active.role, "org:settings:manage")
+  // Sequential inside the tx (pool max 1): parallel getDb() bursts crashed Settings intermittently.
   const [cfg, settings, fx, mappings, aiRow, profile] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-    const db = getDb()
-    return Promise.all([
-      getConfig(db),
-      getSettings(db),
-      db.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom)),
-      db.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt)),
-      canManageAi && active
-        ? tx
-            .select({ aiEnabled: s.organisationSettings.aiEnabled })
-            .from(s.organisationSettings)
-            .where(eq(s.organisationSettings.organisationId, active.organisationId))
-            .limit(1)
-            .then((rows) => rows[0] ?? null)
-        : Promise.resolve(null),
-      active ? readCompany(tx, active.organisationId, active.name) : Promise.resolve(null),
-    ])
+    const cfg = await getConfig(tx)
+    const settings = await getSettings(tx)
+    const fx = await tx.select().from(s.exchangeRates).where(inCurrentOrg(s.exchangeRates.organisationId)).orderBy(desc(s.exchangeRates.effectiveFrom))
+    const mappings = await tx.select().from(s.importMappings).where(inCurrentOrg(s.importMappings.organisationId)).orderBy(desc(s.importMappings.updatedAt))
+    const aiRow = canManageAi && active
+      ? (await tx.select({ aiEnabled: s.organisationSettings.aiEnabled }).from(s.organisationSettings)
+          .where(eq(s.organisationSettings.organisationId, active.organisationId)).limit(1))[0] ?? null
+      : null
+    const profile = active ? await readCompany(tx, active.organisationId, active.name) : null
+    return [cfg, settings, fx, mappings, aiRow, profile] as const
   })
   return (
     <PageContainer>

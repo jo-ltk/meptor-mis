@@ -32,13 +32,14 @@ async function OrganisationContent({ searchParams }: { searchParams: Promise<Sea
   const canViewMembers = canOrg(membership.role, "org:members:view")
   const canManageMembers = canOrg(membership.role, "org:members:manage")
   const canManageInvitations = canOrg(membership.role, "org:invitations:manage")
-  const [overview, membersPage, invitationsPage] = await Promise.all([
-    loadOrganisationOverview(user.id, membership.organisationId, membership.role),
-    canViewMembers ? loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor)) : Promise.resolve(null),
-    canManageInvitations
-      ? loadOrganisationInvitations(user.id, membership.organisationId, first(params.invitationsCursor))
-      : Promise.resolve(null),
-  ])
+  // Sequential: pool max 1/instance, parallel bursts caused org page crashes (ref 3156047623).
+  const overview = await loadOrganisationOverview(user.id, membership.organisationId, membership.role)
+  const membersPage = canViewMembers
+    ? await loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor))
+    : null
+  const invitationsPage = canManageInvitations
+    ? await loadOrganisationInvitations(user.id, membership.organisationId, first(params.invitationsCursor))
+    : null
   const platformAdmin = isPlatformAdmin(user)
   const availableTabs = new Set([
     "overview",

@@ -303,21 +303,124 @@
       "tag": "0042_member_organisation_count",
       "breakpoints": true
     },
-    { "idx": 43, "version": "7", "when": 1796400000010, "tag": "0043_dashboard_preferences", "breakpoints": true },
-    { "idx": 44, "version": "7", "when": 1796400000011, "tag": "0044_organisation_licences", "breakpoints": true },
-    { "idx": 45, "version": "7", "when": 1796400000012, "tag": "0045_demo_request_idempotency", "breakpoints": true },
-    { "idx": 46, "version": "7", "when": 1796400000013, "tag": "0046_demo_requests_resend_outbox", "breakpoints": true },
-    { "idx": 47, "version": "7", "when": 1796400000014, "tag": "0047_org_member_role_rls", "breakpoints": true },
-    { "idx": 48, "version": "7", "when": 1796400000015, "tag": "0048_add_member_function", "breakpoints": true },
-    { "idx": 49, "version": "7", "when": 1796400000016, "tag": "0049_ad_spend", "breakpoints": true },
-    { "idx": 50, "version": "7", "when": 1796400000017, "tag": "0050_reporting_query_indexes", "breakpoints": true },
-    { "idx": 51, "version": "7", "when": 1796400000018, "tag": "0051_ai_enabled_default_off", "breakpoints": true },
-    { "idx": 52, "version": "7", "when": 1796400000019, "tag": "0052_recruitment_vacancies_submissions", "breakpoints": true },
-    { "idx": 53, "version": "7", "when": 1796400000020, "tag": "0053_org_team_members_listing", "breakpoints": true },
-    { "idx": 54, "version": "7", "when": 1796400000021, "tag": "0054_hot_path_indexes", "breakpoints": true },
-    { "idx": 55, "version": "7", "when": 1796400000022, "tag": "0055_organisation_settings_write_rls", "breakpoints": true },
-    { "idx": 56, "version": "7", "when": 1796400000023, "tag": "0056_bd_archive", "breakpoints": true },
-    { "idx": 57, "version": "7", "when": 1796400000024, "tag": "0057_bd_archived_delete", "breakpoints": true },
-    { "idx": 58, "version": "7", "when": 1796400000025, "tag": "0058_bd_performance_indexes", "breakpoints": true }
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796400000010,
+      "tag": "0043_dashboard_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796400000011,
+      "tag": "0044_organisation_licences",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796400000012,
+      "tag": "0045_demo_request_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796400000013,
+      "tag": "0046_demo_requests_resend_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796400000014,
+      "tag": "0047_org_member_role_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796400000015,
+      "tag": "0048_add_member_function",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796400000016,
+      "tag": "0049_ad_spend",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796400000017,
+      "tag": "0050_reporting_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796400000018,
+      "tag": "0051_ai_enabled_default_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796400000019,
+      "tag": "0052_recruitment_vacancies_submissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796400000020,
+      "tag": "0053_org_team_members_listing",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796400000021,
+      "tag": "0054_hot_path_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796400000022,
+      "tag": "0055_organisation_settings_write_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796400000023,
+      "tag": "0056_bd_archive",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796400000024,
+      "tag": "0057_bd_archived_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796400000025,
+      "tag": "0058_bd_performance_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796400000026,
+      "tag": "0059_repair_user_organisation",
+      "breakpoints": true
+    }
   ]
 }
