@@ -9,15 +9,27 @@ function inline(text: string): ReactNode[] {
   const plain = text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // [label](url) → label
     .replace(/`([^`]*)`/g, "$1")
-  return plain.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <strong key={i} className="font-semibold">
-        {part.slice(2, -2)}
-      </strong>
-    ) : (
-      <Fragment key={i}>{part}</Fragment>
-    ),
-  )
+  // Models emit **bold**, *italic*, ***both***, __bold__ and stray/unclosed asterisks; staff must never
+  // see the raw marks. Tokenise the paired forms (bold may contain single *), render them, and strip any
+  // leftover asterisks from plain text (keeping a lone * between digits, e.g. 2*3).
+  const token = /(\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|\*[^*\n]+?\*|__[^_]+?__|_[^_\n]+?_)/g
+  return plain.split(token).filter(Boolean).map((part, i) => {
+    if (part.startsWith("***") && part.endsWith("***") && part.length > 6)
+      return (
+        <strong key={i} className="font-semibold italic">
+          {part.slice(3, -3)}
+        </strong>
+      )
+    if ((part.startsWith("**") && part.endsWith("**") && part.length > 4) || (part.startsWith("__") && part.endsWith("__") && part.length > 4))
+      return (
+        <strong key={i} className="font-semibold">
+          {part.slice(2, -2).replace(/\*/g, "")}
+        </strong>
+      )
+    if ((part.startsWith("*") && part.endsWith("*") && part.length > 2) || (part.startsWith("_") && part.endsWith("_") && part.length > 2))
+      return <em key={i}>{part.slice(1, -1)}</em>
+    return <Fragment key={i}>{part.replace(/\*\*/g, "").replace(/(?<!\d)\*|\*(?!\d)/g, "")}</Fragment>
+  })
 }
 
 type Block = { kind: "p" | "h"; text: string } | { kind: "ul" | "ol"; items: string[] }
@@ -29,6 +41,14 @@ function blocks(src: string): Block[] {
     const bullet = line.match(/^\s*[-*•]\s+(.*)$/)
     const num = line.match(/^\s*\d+[.)]\s+(.*)$/)
     const head = line.match(/^\s*#{1,6}\s+(.*)$/)
+    // Markdown table rows: drop the separator row, show cells as plain "a · b" text (no raw pipes).
+    if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line) && line.includes("-")) continue
+    const table = line.match(/^\s*\|(.+)\|\s*$/)
+    if (table) {
+      const cells = table[1].split("|").map((c) => c.trim()).filter(Boolean)
+      out.push({ kind: "p", text: cells.join(" · ") })
+      continue
+    }
     const last = out.at(-1)
     if (bullet || num) {
       const kind = bullet ? "ul" : "ol"

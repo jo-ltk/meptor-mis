@@ -19,7 +19,6 @@ import {
   useTransition,
   type ReactNode,
 } from "react"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   AlertCircleIcon,
@@ -52,6 +51,7 @@ import { Input } from "@ui-sdk/react/input"
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
@@ -214,7 +214,12 @@ export function ValidatedForm({
   }, [])
   const [formKey, setFormKey] = useState(0)
   const [dirty, setDirty] = useState(false)
-  useEffect(() => store.subscribe(() => setDirty(Object.values(store.get()).some((v) => v.trim() !== ""))), [store])
+  // Dirty = staff actually changed something, not "some field is non-empty": candidate enquiry date defaults
+  // to today and edit forms are pre-filled, so non-empty marked untouched forms dirty — while the store
+  // subscription missed the fields' initial writes (child effects run before this parent subscribes).
+  // Real typing/selection bubbles input/change through the <form> (see onInputCapture below); a CV
+  // auto-fill is the one programmatic change staff would lose, so it marks dirty too.
+  useEffect(() => fill.subscribe(() => setDirty(true)), [fill])
   // Refresh/close with unsaved typing warns instead of silently losing it.
   useEffect(() => {
     if (!dirty || pending) return
@@ -328,6 +333,7 @@ export function ValidatedForm({
         router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         store.reset()
+        setDirty(false)
         setSubmitted(false)
         setFormKey((k) => k + 1)
       }
@@ -341,7 +347,15 @@ export function ValidatedForm({
 
   return (
     <Ctx.Provider value={ctx}>
-      <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={pending} className={cn("min-w-0", className)}>
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={onSubmit}
+        onInputCapture={() => setDirty(true)}
+        onChangeCapture={() => setDirty(true)}
+        aria-busy={pending}
+        className={cn("min-w-0", className)}
+      >
         {formError && (
           <div
             role="alert"
@@ -971,6 +985,7 @@ export function CancelButton({
 }) {
   const { pending, dirty } = useFormCtx()
   const router = useRouter()
+  const [asking, setAsking] = useState(false)
   if (pending)
     return (
       <Button type="button" variant="outline" size="lg" disabled aria-disabled className={className}>
@@ -983,8 +998,22 @@ export function CancelButton({
       variant="outline"
       size="lg"
       className={className}
-      onClick={() => {
-        if (dirty && !window.confirm("You have unsaved changes. Leave without saving?")) return
+      disabled={asking}
+      onClick={async () => {
+        // The app popup, not window.confirm: in-app browsers (iOS WKWebView) silently auto-answer
+        // window.confirm, so the unsaved-changes prompt never appeared on phones.
+        if (dirty) {
+          setAsking(true)
+          const leave = await confirmDialog({
+            title: "You have unsaved changes.",
+            description: "Leave without saving? What you typed will be lost.",
+            confirmLabel: "Leave",
+            cancelLabel: "Keep editing",
+            destructive: true,
+          })
+          setAsking(false)
+          if (!leave) return
+        }
         router.push(href)
       }}
     >

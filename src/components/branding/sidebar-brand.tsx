@@ -4,7 +4,7 @@ import { getActiveBranding } from "@/lib/branding/current"
 import { assetUrl, type Branding } from "@/lib/branding/model"
 
 const LINK =
-  "flex min-w-0 items-center gap-1.5 truncate rounded-md px-1 text-[15px] leading-none tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden sm:gap-2 sm:px-2 sm:text-[17px]"
+  "flex shrink-0 items-center gap-1.5 rounded-md px-1 text-[15px] leading-none tracking-tight whitespace-nowrap text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:hidden sm:gap-2 sm:px-2 sm:text-[17px]"
 
 /** The built-in Meptor wordmark: used while loading and whenever an organisation has not customised its identity. */
 export function DefaultSidebarBrand() {
@@ -12,7 +12,7 @@ export function DefaultSidebarBrand() {
     <Link href="/dashboard" className={LINK}>
       <BrandMark />
       <span>
-        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
       </span>
     </Link>
   )
@@ -41,10 +41,10 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
         ))}
       {showName &&
         (customName ? (
-          <span data-brand-name className="truncate font-semibold">{name}</span>
+          <span data-brand-name className="max-w-[9rem] truncate font-semibold sm:max-w-none">{name}</span>
         ) : (
           <span>
-            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
           </span>
         ))}
     </Link>

@@ -37,5 +37,29 @@ describe("ultimate QA fixes", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain("unsaved changes")
     expect(kit).toContain("beforeunload")
+    // In-app popup, not window.confirm (auto-answered in iOS in-app browsers); dirty from real input.
+    expect(kit).toContain("confirmDialog")
+    expect(kit).not.toContain("window.confirm(")
+    expect(kit).toContain("onInputCapture")
+  })
+  it("mobile header brand never shrinks or crops", () => {
+    const nav = read("src/components/app-navbar.tsx")
+    expect(nav).toContain("flex shrink-0 items-center lg:hidden")
+    expect(nav).not.toContain("overflow-hidden sm:max-w-[55vw]")
+    expect(read("src/components/branding/sidebar-brand.tsx")).toContain("whitespace-nowrap")
+  })
+  it("AI answers never show raw asterisks", async () => {
+    const { createElement } = await import("react")
+    const { renderToStaticMarkup } = await import("react-dom/server")
+    const { ChatMarkdown } = await import("@/components/assistant/chat-markdown")
+    const html = renderToStaticMarkup(
+      createElement(ChatMarkdown, {
+        text: "**Total:** 5 *candidates* and ***3 joined***\n**Unclosed bold\n| Name | Stage |\n|---|---|\n| **Asha** | Interview |",
+      }),
+    )
+    expect(html).not.toContain("*")
+    expect(html).toContain("<strong")
+    expect(html).toContain("Asha")
+    expect(html).not.toContain("|")
   })
 })
