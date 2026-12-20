@@ -29,8 +29,20 @@ export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<
   return scopedTransaction.run(tx, fn)
 }
 
+export function runtimeDatabaseUrl(url: string | undefined, env: Record<string, string | undefined> = process.env): string | undefined {
+  if (!url || env.VERCEL !== "1" || env.DATABASE_POOLER_PORT_TRANSFORM === "off") return url
+  try {
+    const u = new URL(url)
+    if ((u.protocol === "postgres:" || u.protocol === "postgresql:") && u.hostname.endsWith(".pooler.supabase.com") && (u.port === "5432" || u.port === "")) {
+      u.port = "6543"
+      return u.toString()
+    }
+  } catch {}
+  return url
+}
+
 export function databaseUrl(): string {
-  return process.env.DATABASE_URL || "pglite:./.data/pglite"
+  return runtimeDatabaseUrl(process.env.DATABASE_URL) || "pglite:./.data/pglite"
 }
 
 /**
@@ -84,7 +96,7 @@ export function poolerMode(url: string | undefined): PoolerMode {
 
 /** The connection URL a pool kind will actually open, so its pooler mode can be detected before connecting. */
 export function databaseUrlFor(kind: "app" | "auth" | "webhook", env: Record<string, string | undefined> = process.env) {
-  return kind === "auth" ? env.AUTH_DATABASE_URL : kind === "webhook" ? env.WEBHOOK_DATABASE_URL : env.DATABASE_URL
+  return runtimeDatabaseUrl(kind === "auth" ? env.AUTH_DATABASE_URL : kind === "webhook" ? env.WEBHOOK_DATABASE_URL : env.DATABASE_URL, env)
 }
 
 /**
@@ -163,7 +175,8 @@ const queryLogger =
     ? { logQuery: (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) }
     : undefined
 
-function createHolder(url: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
+function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
+  const url = runtimeDatabaseUrl(rawUrl) ?? rawUrl
   if (url.startsWith("pglite:")) {
     const target = url.slice("pglite:".length)
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -217,7 +230,7 @@ export function assertAuthDatabaseUrl(env: Record<string, string | undefined> = 
 
 export function getAuthDb(): Db {
   assertAuthDatabaseUrl()
-  const url = process.env.AUTH_DATABASE_URL
+  const url = runtimeDatabaseUrl(process.env.AUTH_DATABASE_URL)
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")
   if (!g.__misAuthDb) g.__misAuthDb = createHolder(url, "auth")
@@ -230,7 +243,7 @@ export function getAuthDb(): Db {
  * dedicated URL is configured, so local behavior is unchanged; production must provide WEBHOOK_DATABASE_URL.
  */
 export function getWebhookDb(): Db {
-  const url = process.env.WEBHOOK_DATABASE_URL
+  const url = runtimeDatabaseUrl(process.env.WEBHOOK_DATABASE_URL)
   if (!url || url === databaseUrl()) {
     // Local dev / PGlite has no role separation; production requires a dedicated webhook role.
     if (process.env.NODE_ENV === "production") {

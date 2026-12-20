@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { poolMax, postgresPoolOptions } from "@/db"
+import { poolMax, postgresPoolOptions, runtimeDatabaseUrl } from "@/db"
 import { auditProductionEnv } from "@/lib/release/production-env"
 
 describe("database pool sizing for the session pooler", () => {
@@ -98,7 +98,7 @@ describe("pooler-mode detection from the connection URL", () => {
     expect(opts.max).toBe(1)
     expect(opts.prepare).toBe(false)
     expect(opts.max_pipeline).toBe(1)
-    expect(postgresPoolOptions("app", { VERCEL: "1", DATABASE_URL: session }).max_pipeline).toBeUndefined()
+    expect(postgresPoolOptions("app", { VERCEL: "1", DATABASE_URL: session }).max_pipeline).toBe(1)
   })
 
   it("session mode: max 1 on Vercel, at most 2 elsewhere, prepare stays opt-in", () => {
@@ -121,4 +121,13 @@ describe("pooler-mode detection from the connection URL", () => {
     for (const bad of ["0", "999", "60001", "abc"])
       expect(postgresPoolOptions("app", { DATABASE_STATEMENT_TIMEOUT_MS: bad }).connection.statement_timeout).toBe(25_000)
   })
+})
+
+describe("runtime pooler port transform",()=>{
+ it("rewrites only Supabase pooler 5432 on Vercel",()=>{
+  expect(runtimeDatabaseUrl("postgresql://u:p@aws.pooler.supabase.com:5432/postgres?sslmode=require",{VERCEL:"1"})).toContain(":6543/postgres?sslmode=require")
+  expect(runtimeDatabaseUrl("postgresql://u:p@db.ref.supabase.co:5432/postgres",{VERCEL:"1"})).toContain(":5432")
+  expect(runtimeDatabaseUrl("postgresql://u:p@aws.pooler.supabase.com:5432/postgres",{})).toContain(":5432")
+  expect(runtimeDatabaseUrl("not url",{VERCEL:"1"})).toBe("not url")
+ })
 })
