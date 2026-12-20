@@ -30,7 +30,13 @@ export const CV_FIELD_MAX: Record<CvFieldKey, number> = { name: 180, phone: 80, 
 /** "high": found in the CV as written. "low": present but not found word for word (or an AI summary) – check it. "missing": not found. */
 export type CvConfidence = "high" | "low" | "missing"
 export type CvFields = Record<CvFieldKey, string | null>
-export type CvExtraction = { fields: CvFields; confidence: Record<CvFieldKey, CvConfidence>; sourceName: string }
+export type CvExtraction = {
+  fields: CvFields
+  confidence: Record<CvFieldKey, CvConfidence>
+  sourceName: string
+  /** How the result was produced (for the progress UI / timing): AI used or instant-only, cache hit, ms spent. */
+  meta?: { aiUsed: boolean; cached: boolean; heuristicMs: number; aiMs: number }
+}
 
 /** Largest CV accepted. Vercel functions refuse request bodies over 4.5 MB, so 5 MB could never reach the server. */
 export const CV_MAX_BYTES = 4 * 1024 * 1024
@@ -122,15 +128,16 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   return { fields, confidence }
 }
 
-/** The prompt. The CV is data, wrapped in markers; instructions inside it are to be ignored. */
-export function cvExtractionMessages(cvText: string) {
+/** The prompt. The CV is data, wrapped in markers; instructions inside it are to be ignored.
+ *  `only` limits the ask to the fields the instant pass missed – a smaller ask answers faster. */
+export function cvExtractionMessages(cvText: string, only: CvFieldKey[] = [...CV_FIELDS]) {
   return [
     {
       role: "system" as const,
       content: [
         "You extract a job candidate's details from the text of their CV for a recruitment system.",
         "Reply with ONLY one JSON object – no prose, no code fences – with exactly these keys:",
-        '{"name": string|null, "phone": string|null, "email": string|null, "jobRole": string|null, "location": string|null, "notes": string|null}',
+        `{${only.map((k) => `"${k}": string|null`).join(", ")}}`,
         "Rules:",
         "- Copy values exactly as written in the CV. Use null when the CV does not clearly state the value.",
         "- Never guess or invent a name, phone number, email address or date. Do not reformat phone numbers.",

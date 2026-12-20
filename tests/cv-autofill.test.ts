@@ -66,6 +66,7 @@ vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
 import { CvAiOutputSchema, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
 import { CvFileError, detectCvKind, extractCvText, normaliseCvText, readDocxText, readPdfText } from "@/lib/cv-autofill/extract-text"
 import { CvAiReplyError, cvModels, extractCandidateFields } from "@/lib/cv-autofill/service"
+import { heuristicFields, missingFields } from "@/lib/cv-autofill/heuristic"
 import { OpenRouterError } from "@/lib/assistant/openrouter"
 import { POST } from "@/app/api/candidates/extract-cv/route"
 
@@ -313,30 +314,49 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     vi.stubEnv("OPENROUTER_MODEL", "test/first:free")
     vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "test/second:free")
     vi.stubEnv("OPENROUTER_CV_MODEL", "")
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key")
   })
   afterEach(() => vi.unstubAllEnvs())
 
-  it("uses the CV models, caps reasoning, asks for JSON and leaves room for the answer", async () => {
-    await extractCandidateFields(CV_TEXT)
+  it("instant pass finds everything in a typical CV: no AI call at all", async () => {
+    const t0 = performance.now()
+    const result = await extractCandidateFields(CV_TEXT)
+    expect(performance.now() - t0).toBeLessThan(100)
+    expect(ai.calls).toHaveLength(0)
+    expect(result.meta).toMatchObject({ aiUsed: false })
+    expect(result.fields).toMatchObject({
+      name: "Priya Nair",
+      phone: "+91 98765 43210",
+      email: "priya.nair@example.com",
+      jobRole: "Staff Nurse",
+      location: "Kochi, Kerala, India",
+    })
+    expect(result.fields.notes).toContain("6 years ICU experience")
+  })
+
+  it("asks the AI only for missing fields, racing models in parallel with a small budget", async () => {
+    const sparse = "Arun Kumar\nPhone: +91 98470 12345\nEmail: arun@example.com\n" + "x".repeat(50)
+    ai.reply = JSON.stringify({ jobRole: "Sales Executive", location: "Kochi", notes: "Sales" })
+    const result = await extractCandidateFields(sparse)
+    expect(result.fields.jobRole).toBe("Sales Executive")
+    expect(result.meta?.aiUsed).toBe(true)
+    expect(ai.calls.length).toBeGreaterThanOrEqual(1)
     expect(ai.opts[0]).toMatchObject({
-      models: ["test/first:free", "test/second:free"],
-      maxTokens: 4000,
+      maxTokens: 900,
+      timeoutMs: 7000,
       extra: { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } },
     })
+    const [system] = ai.calls[0] as { role: string; content: string }[]
+    expect(system.content).toContain('"jobRole"')
+    expect(system.content).not.toContain('"phone"')
   })
 
-  it("asks once more, fallback models first, after an empty reply", async () => {
-    ai.replies = [new OpenRouterError("bad_response")]
-    const result = await extractCandidateFields(CV_TEXT)
-    expect(result.fields.name).toBe("Priya Nair")
-    expect(ai.calls).toHaveLength(2)
-    expect(ai.opts[1].models).toEqual(["test/second:free", "test/first:free"])
-  })
-
-  it("does not retry when every model is busy", async () => {
+  it("AI failure returns the instant fields instead of an error", async () => {
+    const sparse = "Arun Kumar\nPhone: +91 98470 12345\n" + "y".repeat(60)
     ai.error = new OpenRouterError("rate_limit", 429)
-    await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(OpenRouterError)
-    expect(ai.calls).toHaveLength(1)
+    const result = await extractCandidateFields(sparse)
+    expect(result.fields.name).toBe("Arun Kumar")
+    expect(result.fields.phone).toContain("98470")
   })
 
   it("uses the app's configured models, or OPENROUTER_CV_MODEL when set (free-only rule kept)", () => {
@@ -345,35 +365,24 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     expect(cvModels({ OPENROUTER_CV_MODEL: "openai/gpt-5", OPENROUTER_CV_FALLBACK_MODELS: "z-ai/glm-5.3:free" })).toEqual(["z-ai/glm-5.3:free"])
   })
 
-  it("sends the CV text (not the file) once and returns validated, grounded fields", async () => {
-    const result = await extractCandidateFields(CV_TEXT)
-    expect(result.fields.email).toBe("priya.nair@example.com")
-    expect(ai.calls).toHaveLength(1)
-    const [system, user] = ai.calls[0] as { role: string; content: string }[]
-    expect(system.content).toMatch(/ONLY one JSON object/)
-    expect(system.content).toMatch(/Never guess or invent/)
-    expect(user.content).toContain(CV_TEXT)
+  it("heuristic extraction is grounded and reports missing fields", () => {
+    const { fields, confidence } = heuristicFields(CV_TEXT)
+    expect(missingFields(fields)).toEqual([])
+    expect(confidence.email).toBe("high")
+    expect(heuristicFields("just some words here and there ok").fields.name).toBeNull()
   })
 
-  it("throws CvAiReplyError when the reply stays invalid after the retry", async () => {
+  it("throws only when nothing was found locally and the AI reply is invalid", async () => {
     ai.reply = "Sorry, I can't help with that."
-    await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(CvAiReplyError)
-    expect(ai.calls).toHaveLength(2)
-    ai.reply = JSON.stringify({ name: ["Priya"] })
-    await expect(extractCandidateFields(CV_TEXT)).rejects.toBeInstanceOf(CvAiReplyError)
+    await expect(extractCandidateFields("lorem ipsum dolor sit amet consectetur adipiscing elit sed do")).rejects.toBeInstanceOf(
+      CvAiReplyError,
+    )
   })
 })
 
-describe("cvAutofillAvailability (same rule as the logo lookup)", () => {
-  afterEach(() => vi.unstubAllEnvs())
-
-  it("is on when OpenRouter has a key and a model, off otherwise", async () => {
+describe("cvAutofillAvailability", () => {
+  it("is always on: instant extraction needs no AI setup", async () => {
     const real = (await vi.importActual<typeof import("@/lib/cv-autofill/service")>("@/lib/cv-autofill/service")).cvAutofillAvailability
-    vi.stubEnv("OPENROUTER_API_KEY", "")
-    expect(real()).toMatchObject({ enabled: false, reason: expect.stringMatching(/not set up/) })
-    vi.stubEnv("OPENROUTER_API_KEY", "test-key")
-    vi.stubEnv("OPENROUTER_MODEL", "test/model:free")
-    vi.stubEnv("AI_ASSISTANT_ENABLED", "")
     expect(real()).toEqual({ enabled: true })
   })
 })
@@ -410,12 +419,30 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(ai.calls).toHaveLength(0)
   })
 
-  it("is refused with a plain reason when AI is not set up, without calling the AI", async () => {
+  it("works instantly without AI setup or an AI call", async () => {
     gate.enabled = false
     const res = await POST(upload("cv.pdf", pdf(CV_LINES)))
-    expect(res.status).toBe(503)
-    expect((await res.json()).error).toMatch(/not set up/)
+    expect(res.status).toBe(200)
+    expect((await res.json()).fields.name).toBe("Priya Nair")
     expect(ai.calls).toHaveLength(0)
+  })
+
+  it("streams instant progress as NDJSON when asked", async () => {
+    const form = new FormData()
+    form.append("file", new File([pdf(CV_LINES) as BlobPart], "cv.pdf", { type: "application/pdf" }))
+    const res = await POST(
+      new Request("http://localhost/api/candidates/extract-cv", {
+        method: "POST",
+        body: form,
+        headers: { Accept: "application/x-ndjson" },
+      }),
+    )
+    expect(res.status).toBe(200)
+    const lines = (await res.text()).trim().split("\n").map((l) => JSON.parse(l))
+    expect(lines[0].stage).toBe("text")
+    expect(lines.at(-1).stage).toBe("done")
+    expect(lines.at(-1).result.fields.email).toBe("priya.nair@example.com")
+    expect(lines.at(-1).result.meta.aiUsed).toBe(false)
   })
 
   it("rejects wrong file types by content, before any AI call", async () => {
@@ -440,7 +467,7 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(res.headers.get("cache-control")).toBe("no-store")
     const body = await res.json()
     expect(body.sourceName).toBe("Priya Nair CV.pdf")
-    expect(body.fields).toMatchObject({ name: "Priya Nair", email: "priya.nair@example.com", phone: "98765 43210" })
+    expect(body.fields).toMatchObject({ name: "Priya Nair", email: "priya.nair@example.com", phone: "+91 98765 43210" })
 
     const res2 = await POST(upload("cv.docx", docx(CV_LINES)))
     expect(res2.status).toBe(200)
@@ -452,16 +479,12 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(scanned.status).toBe(422)
     expect((await scanned.json()).error).toMatch(/scanned image/)
 
+    // AI down / bad reply no longer blocks a CV the instant pass can read.
     const { OpenRouterError } = await import("@/lib/assistant/openrouter")
     ai.error = new OpenRouterError("rate_limit", 429)
     const busy = await POST(upload("cv.pdf", pdf(CV_LINES)))
-    expect(busy.status).toBe(502)
-    expect((await busy.json()).error).toMatch(/busy.*fill in the details by hand/s)
-
-    ai.error = null
-    ai.reply = "not json"
-    const bad = await POST(upload("cv.pdf", pdf(CV_LINES)))
-    expect(bad.status).toBe(502)
+    expect(busy.status).toBe(200)
+    expect((await busy.json()).fields.name).toBe("Priya Nair")
   })
 
   it("never logs CV text or extracted details", async () => {
@@ -496,7 +519,7 @@ describe("CV drop-zone copy", () => {
     const src = readFileSync(path.join(process.cwd(), "src/components/candidates/cv-autofill.tsx"), "utf8")
     expect(src).toContain("Drop the CV here ✨")
     expect(src).toContain("PDF or DOCX, up to {CV_MAX_BYTES / 1024 / 1024} MB.")
-    expect(src).toContain("AI reads it. File isn&apos;t stored.")
+    expect(src).toContain("Reads instantly. File isn&apos;t stored.")
     expect(src).not.toContain("You check every value before it is used")
     expect(src).not.toContain("CV text is sent to AI (OpenRouter)")
   })

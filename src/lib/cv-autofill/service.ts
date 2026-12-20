@@ -1,23 +1,36 @@
 /**
- * CV auto-fill on the server: is it available here, and the one AI request that turns CV text into candidate fields.
+ * CV auto-fill on the server – fast path first, AI only for what is missing.
  *
- * Uses the existing OpenRouter integration (src/lib/assistant/openrouter.ts) and its configured models
- * (OPENROUTER_MODEL + OPENROUTER_FALLBACK_MODELS, free-only unless OPENROUTER_ALLOW_PAID_MODELS=true). Only the extracted
- * TEXT is sent, never the file. Same rule as the branding logo lookup: available whenever OpenRouter is configured
- * (OPENROUTER_API_KEY + a model). Neither CV text nor extracted values are logged.
+ * 1. Instant local extraction (heuristic.ts: regex/sections, no network). Most CVs are
+ *    fully read here in <1 ms and never leave the server.
+ * 2. Only if fields are missing AND OpenRouter is configured: ONE small AI ask for just
+ *    those fields, on a trimmed slice of the CV, racing the configured models in parallel
+ *    (first valid answer wins, losers aborted), 7 s cap. An AI failure/timeout returns the
+ *    instant fields instead of an error – staff still get what was found.
+ * 3. Identical CV text re-uploaded within 5 minutes is served from a small in-memory
+ *    cache keyed by a SHA-256 hash (the text itself is not kept as a key).
+ *
+ * Only extracted TEXT is ever sent to the AI, never the file. Neither CV text nor
+ * extracted values are logged.
  */
 import "server-only"
-import { complete, openRouterConfig, OpenRouterError, resolveModels } from "@/lib/assistant/openrouter"
-import { CvAiOutputSchema, cvExtractionMessages, groundFields, parseModelJson, type CvExtraction } from "./fields"
+import { createHash } from "node:crypto"
+import { complete, openRouterConfig, resolveModels } from "@/lib/assistant/openrouter"
+import {
+  CV_FIELDS,
+  CvAiOutputSchema,
+  cvExtractionMessages,
+  groundFields,
+  parseModelJson,
+  type CvExtraction,
+  type CvFieldKey,
+} from "./fields"
+import { aiSlice, heuristicFields, missingFields } from "./heuristic"
 
 export type CvAutofillAvailability = { enabled: true } | { enabled: false; reason: string }
 
-const BY_HAND = "You can still fill in the details by hand."
-
-/** Whether CV auto-fill can call the AI: the same OpenRouter configuration the logo lookup uses. */
+/** Instant extraction needs no AI setup, so auto-fill is always available; AI is an optional top-up. */
 export function cvAutofillAvailability(): CvAutofillAvailability {
-  if (!openRouterConfig())
-    return { enabled: false, reason: `The AI service is not set up yet (an administrator needs to configure OpenRouter). ${BY_HAND}` }
   return { enabled: true }
 }
 
@@ -39,32 +52,110 @@ export function cvModels(env: Record<string, string | undefined> = process.env) 
   return resolveModels({ ...env, OPENROUTER_MODEL: primary, OPENROUTER_FALLBACK_MODELS: env.OPENROUTER_CV_FALLBACK_MODELS ?? "" }).models
 }
 
-/**
- * Nearly every free model "thinks" before answering: reasoning is kept short and hidden, the answer must be a JSON
- * object, and the budget leaves room for both (an empty reply was the failure seen in production with 600 tokens).
- */
+/** Small ask, small budget: only the missing fields, JSON only, reasoning kept short and hidden. */
 const CV_REQUEST = { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } }
+const AI_TIMEOUT_MS = 7_000
 
-async function askOnce(cvText: string, models: string[], signal?: AbortSignal) {
-  const { text } = await complete(cvExtractionMessages(cvText), { maxTokens: 4000, temperature: 0, signal, timeoutMs: 15_000, models, extra: CV_REQUEST })
+type Result = Omit<CvExtraction, "sourceName">
+const cache = new Map<string, { at: number; result: Result }>()
+const CACHE_MS = 5 * 60_000
+const CACHE_MAX = 20
+
+async function askModel(cvText: string, missing: CvFieldKey[], model: string, signal?: AbortSignal) {
+  const { text } = await complete(cvExtractionMessages(aiSlice(cvText, missing), missing), {
+    maxTokens: 900,
+    temperature: 0,
+    signal,
+    timeoutMs: AI_TIMEOUT_MS,
+    models: [model],
+    extra: CV_REQUEST,
+  })
   const parsed = CvAiOutputSchema.safeParse(parseModelJson(text))
   if (!parsed.success) throw new CvAiReplyError()
   return parsed.data
 }
 
-/**
- * The reply is parsed, validated with Zod and checked against the CV text. An empty or invalid reply is asked ONCE more,
- * with the fallback models first (OpenRouter only falls back by itself on errors, not on an empty answer).
- */
-export async function extractCandidateFields(cvText: string, opts: { signal?: AbortSignal } = {}): Promise<Omit<CvExtraction, "sourceName">> {
+/** Race the configured models in parallel; first valid answer wins and the rest are aborted. */
+async function askAi(cvText: string, missing: CvFieldKey[], signal?: AbortSignal) {
   const models = cvModels()
-  let ai
+  if (!models.length) throw new CvAiReplyError()
+  const controllers = models.map(() => new AbortController())
+  const onAbort = () => controllers.forEach((c) => c.abort())
+  signal?.addEventListener("abort", onAbort, { once: true })
   try {
-    ai = await askOnce(cvText, models, opts.signal)
+    return await Promise.any(
+      models.map((model, i) =>
+        askModel(cvText, missing, model, controllers[i].signal).then((data) => {
+          controllers.forEach((c, j) => j !== i && c.abort())
+          return data
+        }),
+      ),
+    )
   } catch (e) {
-    const retry = e instanceof CvAiReplyError || (e instanceof OpenRouterError && e.kind === "bad_response")
-    if (!retry || opts.signal?.aborted) throw e
-    ai = await askOnce(cvText, models.length > 1 ? [...models.slice(1), models[0]] : models, opts.signal)
+    // Promise.any wraps the per-model failures; surface the first real one for the route's message.
+    const inner = (e as { errors?: unknown[] })?.errors?.find((x) => x && !(x instanceof DOMException))
+    throw inner ?? e
+  } finally {
+    signal?.removeEventListener("abort", onAbort)
   }
-  return groundFields(ai, cvText)
+}
+
+export type CvStage = { stage: "instant" | "ai" | "done"; result?: Result }
+
+/**
+ * Extract candidate fields: instant heuristic pass, then (only if needed) a parallel AI
+ * top-up for the missing fields. `onStage` reports progress for streaming to the browser:
+ * "instant" fires with the local fields before any AI wait.
+ */
+export async function extractCandidateFields(
+  cvText: string,
+  opts: { signal?: AbortSignal; onStage?: (s: CvStage) => void } = {},
+): Promise<Result> {
+  const key = createHash("sha256").update(cvText).digest("hex")
+  const hit = cache.get(key)
+  if (hit && Date.now() - hit.at < CACHE_MS) {
+    const result = { ...hit.result, meta: { ...hit.result.meta!, cached: true, aiMs: 0 } }
+    opts.onStage?.({ stage: "done", result })
+    return result
+  }
+
+  const t0 = performance.now()
+  const instant = heuristicFields(cvText)
+  const heuristicMs = Math.round(performance.now() - t0)
+  const missing = missingFields(instant.fields)
+  const base: Result = { ...instant, meta: { aiUsed: false, cached: false, heuristicMs, aiMs: 0 } }
+  opts.onStage?.({ stage: "instant", result: base })
+
+  const found = CV_FIELDS.length - missing.length
+  if (!missing.length || !openRouterConfig()) return finish(key, base, opts)
+  // Nothing at all found locally and no AI answer would leave staff with an empty popup:
+  // only then is an AI failure surfaced as an error (the old behaviour).
+  opts.onStage?.({ stage: "ai" })
+  const aiStart = performance.now()
+  try {
+    const ai = groundFields(await askAi(cvText, missing, opts.signal), cvText)
+    const merged: Result = {
+      fields: { ...instant.fields },
+      confidence: { ...instant.confidence },
+      meta: { aiUsed: true, cached: false, heuristicMs, aiMs: Math.round(performance.now() - aiStart) },
+    }
+    for (const k of missing) {
+      if (ai.fields[k]) {
+        merged.fields[k] = ai.fields[k]
+        merged.confidence[k] = ai.confidence[k]
+      }
+    }
+    return finish(key, merged, opts)
+  } catch (e) {
+    if (opts.signal?.aborted || found === 0) throw e
+    console.warn("[cv-autofill] AI top-up failed; returning instant fields")
+    return finish(key, { ...base, meta: { ...base.meta!, aiMs: Math.round(performance.now() - aiStart) } }, opts)
+  }
+}
+
+function finish(key: string, result: Result, opts: { onStage?: (s: CvStage) => void }): Result {
+  cache.set(key, { at: Date.now(), result })
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!)
+  opts.onStage?.({ stage: "done", result })
+  return result
 }

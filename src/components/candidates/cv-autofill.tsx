@@ -47,6 +47,9 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
   const abortRef = useRef<AbortController | null>(null)
   const [dragging, setDragging] = useState(false)
   const [busyFile, setBusyFile] = useState<string | null>(null)
+  const [stage, setStage] = useState<string>("Reading the CV…")
+  const [aiPending, setAiPending] = useState(false)
+  const touchedRef = useRef<Set<CvFieldKey>>(new Set())
   const [busySeconds, setBusySeconds] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<CvExtraction | null>(null)
@@ -77,20 +80,66 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
     const started = Date.now()
     const ticker = setInterval(() => setBusySeconds(Math.floor((Date.now() - started) / 1000)), 1000)
     // AI extraction can hang on a slow free model: stop after 55s with a clear message instead of spinning forever.
-    const timeout = setTimeout(() => controller.abort(), 55_000)
+    const timeout = setTimeout(() => controller.abort(), 20_000)
+    setStage("Reading the CV…")
+    setAiPending(false)
+    touchedRef.current = new Set()
     try {
       const body = new FormData()
       body.append("file", file)
-      const res = await fetch("/api/candidates/extract-cv", { method: "POST", body, signal: controller.signal })
-      const data = (await res.json().catch(() => null)) as (CvExtraction & { error?: string }) | null
-      if (!res.ok || !data?.fields) {
+      const res = await fetch("/api/candidates/extract-cv", {
+        method: "POST",
+        body,
+        signal: controller.signal,
+        headers: { Accept: "application/x-ndjson" },
+      })
+      if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null
         setError(data?.error ?? `The CV could not be read. ${BY_HAND}`)
         return
       }
-      setDraft(Object.fromEntries(CV_FIELDS.map((k) => [k, data.fields[k] ?? ""])) as Record<CvFieldKey, string>)
-      setResult(data)
-    } catch {
-      if (Date.now() - started >= 55_000)
+      // NDJSON progress: instant fields open the verify popup straight away; the AI
+      // top-up (only for missing fields) merges in when it lands, without overwriting
+      // anything staff have already edited.
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ""
+      let sawResult = false
+      const handle = (line: string) => {
+        if (!line.trim()) return
+        const msg = JSON.parse(line) as { stage: string; result?: CvExtraction; error?: string }
+        if (msg.stage === "error") throw new Error(msg.error ?? `The CV could not be read. ${BY_HAND}`)
+        if (msg.stage === "ai") {
+          setStage("Checking the missing details…")
+          setAiPending(true)
+        }
+        if (msg.result && (msg.stage === "instant" || msg.stage === "done")) {
+          sawResult = true
+          const data = msg.result
+          setDraft((d) =>
+            Object.fromEntries(
+              CV_FIELDS.map((k) => [k, touchedRef.current.has(k) ? d[k] : (data.fields[k] ?? "")]),
+            ) as Record<CvFieldKey, string>,
+          )
+          setResult(data)
+          if (msg.stage === "done") setAiPending(false)
+        }
+      }
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += value
+        let nl: number
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          handle(buffer.slice(0, nl))
+          buffer = buffer.slice(nl + 1)
+        }
+      }
+      if (buffer.trim()) handle(buffer)
+      if (!sawResult) setError(`The CV could not be read. ${BY_HAND}`)
+    } catch (e) {
+      setAiPending(false)
+      if (e instanceof Error && e.message && !controller.signal.aborted) setError(e.message)
+      else if (Date.now() - started >= 20_000)
         setError(`The AI took too long to read this CV. Please try again, or fill in the details by hand.`)
       else if (!controller.signal.aborted)
         setError(`The CV could not be sent. Check your connection and try again. ${BY_HAND}`)
@@ -149,19 +198,19 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
             {busy ? <LoaderCircleIcon aria-hidden className="size-4 animate-spin" /> : <SparklesIcon aria-hidden className="size-4" />}
           </span>
           <div className="min-w-0">
-            <p className="text-label font-medium">{busy ? `Reading the CV… ${busySeconds}s` : "Drop the CV here ✨"}</p>
+            <p className="text-label font-medium">{busy ? `${stage} ${busySeconds}s` : "Drop the CV here ✨"}</p>
             <p className="text-caption text-muted-foreground">
               {busy ? (
                 <span className="inline-flex max-w-full items-center gap-1">
                   <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
                   <span className="truncate">{busyFile}</span>
-                  {busySeconds >= 10 && <span>· AI is working, this can take up to a minute</span>}
+                  {busySeconds >= 5 && <span>· nearly there</span>}
                 </span>
               ) : (
                 <>PDF or DOCX, up to {CV_MAX_BYTES / 1024 / 1024} MB. You check before it&apos;s used.</>
               )}
             </p>
-            <p className="mt-1 text-caption text-muted-foreground">AI reads it. File isn&apos;t stored.</p>
+            <p className="mt-1 text-caption text-muted-foreground">Reads instantly. File isn&apos;t stored.</p>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -212,7 +261,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
                   <span className="truncate">{result?.sourceName}</span>
                 </span>
                 <br />
-                AI suggestions – edit anything that is wrong. Empty fields are left as they are in the form.
+                Suggestions from the CV – edit anything that is wrong. Empty fields are left as they are in the form.
               </DialogDescription>
             </div>
             <DialogClose render={<Button type="button" variant="ghost" size="icon" aria-label="Close" />}>
@@ -227,13 +276,17 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
                   field={key}
                   value={draft[key]}
                   confidence={draft[key].trim() ? (result.fields[key] === draft[key] ? result.confidence[key] : "high") : "missing"}
-                  onChange={(v) => setDraft((d) => ({ ...d, [key]: v }))}
+                  onChange={(v) => {
+                    touchedRef.current.add(key)
+                    setDraft((d) => ({ ...d, [key]: v }))
+                  }}
                 />
               ))}
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
             <p className="text-caption text-muted-foreground">
-              {filled} of {CV_FIELDS.length} fields found. Nothing is saved until you save the candidate.
+              {filled} of {CV_FIELDS.length} fields found.
+              {aiPending ? " Checking the missing details…" : " Nothing is saved until you save the candidate."}
             </p>
             <div className="ms-auto flex gap-2">
               <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
@@ -265,7 +318,7 @@ function VerifyField({
     confidence === "missing"
       ? "Not found in the CV"
       : field === "notes"
-        ? "AI summary – check it"
+        ? "Summary – check it"
         : confidence === "low"
           ? "Not found word for word – check it"
           : null

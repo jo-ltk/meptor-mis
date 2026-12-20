@@ -17,10 +17,10 @@ import { aiErrorMessage, isSetupError, OpenRouterError } from "@/lib/assistant/o
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
 import { CV_MAX_BYTES, type CvExtraction } from "@/lib/cv-autofill/fields"
 import { CvFileError, detectCvKind, extractCvText } from "@/lib/cv-autofill/extract-text"
-import { CvAiReplyError, cvAutofillAvailability, extractCandidateFields } from "@/lib/cv-autofill/service"
+import { CvAiReplyError, extractCandidateFields, type CvStage } from "@/lib/cv-autofill/service"
 import { requireLeadTypeModule, requirePermission } from "@/lib/session"
 
-export const maxDuration = 60
+export const maxDuration = 30
 
 /** Multipart overhead (boundaries, headers) allowed on top of the file itself. */
 const FORM_OVERHEAD = 16 * 1024
@@ -67,6 +67,14 @@ function displayName(name: string) {
   )
 }
 
+function aiFailureMessage(e: unknown, aborted: boolean): string {
+  if (aborted) return "Cancelled."
+  if (e instanceof CvAiReplyError || (e instanceof OpenRouterError && e.kind === "bad_response"))
+    return `The AI gave an empty or unusable reply. Please try again in a moment. ${BY_HAND}`
+  if (e instanceof OpenRouterError) return `${aiErrorMessage(e)} ${BY_HAND}`
+  return `Something went wrong while reading the CV. ${BY_HAND}`
+}
+
 export async function POST(req: Request) {
   let user
   try {
@@ -76,9 +84,7 @@ export async function POST(req: Request) {
     return apiError(e)
   }
 
-  const availability = cvAutofillAvailability()
-  if (!availability.enabled) return json(503, availability.reason)
-
+  // Instant local extraction needs no AI setup; the AI top-up is optional (service.ts).
   const key = `cv-extract:${user.id}`
   let limited = rateLimit(key, 5, 60_000)
   if (limited.ok) {
@@ -117,6 +123,29 @@ export async function POST(req: Request) {
     if (e instanceof CvFileError) return json(e.status, e.message)
     console.warn("[cv-autofill] text extraction failed", safeErrorFacts(e))
     return json(422, `This file could not be read. ${BY_HAND}`)
+  }
+
+  // Streaming progress (NDJSON): "instant" fields arrive before any AI wait, then "done".
+  if (req.headers.get("accept")?.includes("application/x-ndjson")) {
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"))
+        try {
+          send({ stage: "text" })
+          await extractCandidateFields(text, {
+            signal: req.signal,
+            onStage: (s: CvStage) =>
+              send(s.result ? { stage: s.stage, result: { ...s.result, sourceName } satisfies CvExtraction } : { stage: s.stage }),
+          })
+        } catch (e) {
+          send({ stage: "error", error: aiFailureMessage(e, req.signal.aborted) })
+        } finally {
+          controller.close()
+        }
+      },
+    })
+    return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" } })
   }
 
   try {
