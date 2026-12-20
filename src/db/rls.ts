@@ -57,6 +57,27 @@ async function createIdentityToken(userId: string, orgId?: string | null) {
     .sign(new Uint8Array(Buffer.from(hex, "hex")))
 }
 
+/**
+ * Self-test for the RLS identity chain: sign a probe token exactly as withUserContext does and ask
+ * PostgreSQL to verify it. Returns false when the database cannot verify our tokens — e.g. the
+ * identity_verification_keys row was wiped (TEST16: a full data wipe truncated that table, so every
+ * app_verified_claims() returned NULL and RLS silently denied all tenant rows while SECURITY DEFINER
+ * membership resolution still worked: "No organisation", members 0, empty stages, permission errors).
+ * The probe subject is not a real user; app_verified_claims checks only signature/iss/aud/exp.
+ */
+export async function probeIdentityVerification(tx: Tx): Promise<boolean> {
+  try {
+    const token = await createIdentityToken("health-probe")
+    const res = await tx.execute(
+      sql`SELECT set_config('app.identity_token', ${token}, true), public.app_verified_claims() IS NOT NULL AS ok`,
+    )
+    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as { ok?: boolean }[]
+    return rows[0]?.ok === true
+  } catch {
+    return false
+  }
+}
+
 export function withUserContext<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T>
 export function withUserContext<T>(userId: string, orgId: string, fn: (tx: Tx) => Promise<T>): Promise<T>
 export async function withUserContext<T>(

@@ -33,7 +33,7 @@ async function OrganisationContent({ searchParams }: { searchParams: Promise<Sea
   const canManageMembers = canOrg(membership.role, "org:members:manage")
   const canManageInvitations = canOrg(membership.role, "org:invitations:manage")
   // Sequential: pool max 1/instance, parallel bursts caused org page crashes (ref 3156047623).
-  const overview = await loadOrganisationOverview(user.id, membership.organisationId, membership.role)
+  const overview = await loadOrganisationOverview(user.id, membership.organisationId, membership.role, membership)
   const membersPage = canViewMembers
     ? await loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor))
     : null

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { sql } from "drizzle-orm"
 import { getDb } from "@/db"
+import { probeIdentityVerification } from "@/db/rls"
 import { featureSchemaStatus, type FeatureSchema } from "@/db/schema-requirements"
 import { aiHealth, type AiHealth } from "@/lib/assistant/openrouter"
 import { emailHealth, type EmailConfigProblem, type EmailHealth } from "@/lib/email"
@@ -17,6 +18,7 @@ type ReadyBody = {
   database: string
   schema?: string
   features?: FeatureSchema
+  identity?: "ok" | "misconfigured"
   ai?: AiHealth
   email?: EmailHealth
   emailProblems?: EmailConfigProblem[]
@@ -43,14 +45,20 @@ async function probe(): Promise<ProbeResult> {
   const timestamp = new Date().toISOString()
   let phase: "database" | "schema" = "database"
   try {
-    const features = await withTimeout(
+    const { features, identityOk } = await withTimeout(
       getDb().transaction(async (tx) => {
         // Bound the probe server-side too: if the overall timeout abandons it while it waits for the single
         // pooled socket, the statements still die quickly once they run instead of holding the socket.
         await tx.execute(sql`SELECT set_config('statement_timeout', '3000', true)`)
         await tx.execute(sql`SELECT 1`)
         phase = "schema"
-        return featureSchemaStatus(tx)
+        const features = await featureSchemaStatus(tx)
+        // RLS identity chain (TEST16): if PostgreSQL cannot verify our signed identity tokens
+        // (identity_verification_keys row missing after a wipe, or key mismatch), every tenant
+        // read/write is silently denied while membership resolution still succeeds. That state
+        // must read not_ready, never "ready" — the app is unusable in it.
+        const identityOk = await probeIdentityVerification(tx)
+        return { features, identityOk }
       }),
       timeoutMs(),
     )
@@ -60,8 +68,10 @@ async function probe(): Promise<ProbeResult> {
     if (blocking.includes("missing"))
       return { status: 503, body: { status: "not_ready", database: "ok", schema: "behind", features, timestamp } }
     if (blocking.includes("no_access"))
-      return { status: 503, body: { status: "not_ready", database: "ok", schema: "no_access", features, timestamp } }
-    return { status: 200, body: { status: "ready", database: "ok", schema: "ok", features, timestamp } }
+      return { status: 503, body: { status: "not_ready", database: "ok", schema: "no_access", features, identity: identityOk ? "ok" : "misconfigured", timestamp } }
+    if (!identityOk)
+      return { status: 503, body: { status: "not_ready", database: "ok", schema: "ok", features, identity: "misconfigured", timestamp } }
+    return { status: 200, body: { status: "ready", database: "ok", schema: "ok", features, identity: "ok", timestamp } }
   } catch {
     // Never leak internal details (host, role, password errors) and never throw: a failed probe is a 503.
     return phase === "database"

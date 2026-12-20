@@ -34,6 +34,7 @@ describe("Health endpoints", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
+      .mockResolvedValueOnce([{ ok: true }])
     const res = await getReady()
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -43,6 +44,7 @@ describe("Health endpoints", () => {
       database: "ok",
       schema: "ok",
       features: { vacancies: "ready", team: "ready", bdArchive: "missing" },
+      identity: "ok",
     })
   })
 
@@ -52,6 +54,7 @@ describe("Health endpoints", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
+      .mockResolvedValueOnce([{ ok: true }])
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
     try {
@@ -77,6 +80,7 @@ describe("Health endpoints", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
+      .mockResolvedValueOnce([{ ok: true }])
     try {
       const res = await getReady()
       expect(res.status).toBe(200)
@@ -133,11 +137,24 @@ describe("Health endpoints", () => {
     })
   })
 
+  it("GET /api/health/ready is 503 identity misconfigured when PostgreSQL cannot verify identity tokens (TEST16 wipe)", async () => {
+    process.env.DATABASE_IDENTITY_HMAC_KEY = "ab".repeat(32)
+    mockExecute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ "?column?": 1 }])
+      .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }])
+      .mockResolvedValueOnce([{ ok: false }])
+    const res = await getReady()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ status: "not_ready", schema: "ok", identity: "misconfigured" })
+  })
+
   it("GET /api/health delegates to readiness check", async () => {
     mockExecute
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ "?column?": 1 }])
       .mockResolvedValueOnce([{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "missing" }])
+      .mockResolvedValueOnce([{ ok: true }])
     const res = await getHealth()
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -158,14 +175,14 @@ describe("Health ready: outage behaviour", () => {
     mockExecute.mockImplementation(async () => {
       calls++
       await new Promise((r) => setTimeout(r, 20))
-      return calls < 3 ? [] : [{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }]
+      return calls < 3 ? [] : calls === 3 ? [{ core: "ready", vacancies: "ready", team: "ready", bdArchive: "ready" }] : [{ ok: true }]
     })
     const responses = await Promise.all([getReady(), getReady(), getReady()])
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200])
-    expect(mockExecute).toHaveBeenCalledTimes(3) // one sequential probe, not three
+    expect(mockExecute).toHaveBeenCalledTimes(4) // one sequential probe (incl. identity), not three
     const again = await getReady() // within the 30 s cache window: no new probe on the max-1 pool
     expect(again.status).toBe(200)
-    expect(mockExecute).toHaveBeenCalledTimes(3)
+    expect(mockExecute).toHaveBeenCalledTimes(4)
   })
 
   it("answers 503 JSON (not a hang or 500) when the probe times out", async () => {

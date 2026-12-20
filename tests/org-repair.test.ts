@@ -22,6 +22,19 @@ describe("org repair (TEST14)", () => {
     expect(sql).toContain("'owner'")
     expect(sql).toContain("status='active'")
   })
+  it("TEST16: health probes RLS identity verification and org page degrades instead of crashing", () => {
+    expect(read("src/db/rls.ts")).toContain("probeIdentityVerification")
+    expect(read("src/db/rls.ts")).toContain("app_verified_claims() IS NOT NULL")
+    expect(read("src/app/api/health/ready/route.ts")).toContain('"misconfigured"')
+    const d = read("src/lib/organisation-page-data.ts")
+    expect(d).toContain("fallback")
+    expect(d).not.toContain('if (!organisation) throw')
+  })
+  it("TEST16: repair migration prefers slug meptor over duplicate org", () => {
+    const sql = read("drizzle/0060_repair_prefers_meptor_org.sql")
+    expect(sql).toContain("o.slug='meptor'")
+    expect(sql).toContain("is_default=false")
+  })
   it("org/settings pages avoid parallel pool bursts", () => {
     expect(read("src/app/(app)/dashboard/admin/organisation/page.tsx")).not.toContain("Promise.all([\n    loadOrganisationOverview")
     expect(read("src/lib/settings.ts")).not.toContain("await Promise.all([\n    getStages")

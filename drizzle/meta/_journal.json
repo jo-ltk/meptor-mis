@@ -421,6 +421,13 @@
       "when": 1796400000026,
       "tag": "0059_repair_user_organisation",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0060_repair_prefers_meptor_org",
+      "breakpoints": true
     }
   ]
 }

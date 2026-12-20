@@ -48,7 +48,12 @@ function scopedPredicate(key: unknown, id: unknown, rawCursor: string | null | u
   }
 }
 
-export async function loadOrganisationOverview(userId: string, organisationId: string, role: string): Promise<OrganisationOverview> {
+export async function loadOrganisationOverview(
+  userId: string,
+  organisationId: string,
+  role: string,
+  fallback?: { name: string; slug: string },
+): Promise<OrganisationOverview> {
   return withOrganisationContext(userId, organisationId, async (tx) => {
     const [organisation] = await tx
       .select({
@@ -63,13 +68,16 @@ export async function loadOrganisationOverview(userId: string, organisationId: s
     // Single seat/member count source (same as licence + Team), not a raw membership-row count.
     const seats = await countSeats(tx, organisationId)
 
-    if (!organisation) throw new Error("The active organisation could not be loaded.")
+    // Membership was already validated by the SECURITY DEFINER resolver, so a missing row here
+    // means RLS hid it (identity claims unverifiable, TEST16) — degrade to the membership's own
+    // name/slug instead of crashing the whole Organisation page (ref 1213238570).
+    if (!organisation && !fallback) throw new Error("The active organisation could not be loaded.")
 
     return {
-      name: organisation.name,
-      slug: organisation.slug,
-      status: organisation.status,
-      createdAt: organisation.createdAt.toISOString(),
+      name: organisation?.name ?? fallback!.name,
+      slug: organisation?.slug ?? fallback!.slug,
+      status: organisation?.status ?? "active",
+      createdAt: (organisation?.createdAt ?? new Date(0)).toISOString(),
       memberCount: seats.active + seats.deactivated,
       pendingInvitationCount: canOrg(role, "org:invitations:manage") ? seats.invited : null,
     }
