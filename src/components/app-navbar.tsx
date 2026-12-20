@@ -112,7 +112,7 @@ const SEPARATOR = "mx-1 my-1 h-px bg-border"
 const ICON_BUTTON = buttonVariants({
   variant: "ghost",
   size: "icon-sm",
-  className: "size-9 text-muted-foreground hover:text-foreground sm:size-8",
+  className: "size-9 shrink-0 text-muted-foreground hover:text-foreground",
 })
 
 function iconFor(name: string): LucideIcon {
@@ -285,14 +285,9 @@ export function AppNavbar({
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
       {/* Full-width frosted glass bar (CSS backdrop blur, mostly opaque). */}
-      <FrostedCard
-        tint={0.88}
-        blur={12}
-        rim={{ alpha: 0 }}
-        className="flex h-14 items-center gap-1 rounded-none px-3 sm:gap-3 sm:px-4 md:px-6 lg:px-3"
-      >
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-3 lg:min-w-0 lg:flex-1 lg:basis-0">
-          <HeroMenuButton className="-ml-1 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
+      <FrostedCard tint={0.88} blur={12} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-2 rounded-none px-4 md:px-5">
+        <div className="flex shrink-0 items-center gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
+          <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
           {brand ? <div className="flex shrink-0 items-center lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
@@ -307,7 +302,7 @@ export function AppNavbar({
             recent={others}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-0 sm:gap-1 lg:flex-1 lg:basis-0">
+        <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
           <NotificationBell email={user.email} />
@@ -324,7 +319,7 @@ function Logo() {
   return (
     <Link
       href="/dashboard"
-      prefetch={true}
+      prefetch={false}
       aria-label="Meptor MIS home"
       className={cn("flex shrink-0 items-center gap-2 rounded-md lg:hidden", FOCUS)}
     >
@@ -356,7 +351,7 @@ function Breadcrumb() {
         </li>
         <li className="min-w-0 truncate">
           {loc.nested ? (
-            <Link href={loc.sectionHref} prefetch={true} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
+            <Link href={loc.sectionHref} prefetch={false} className={cn("rounded-sm text-muted-foreground hover:text-foreground", FOCUS)}>
               {loc.section}
             </Link>
           ) : (
@@ -450,7 +445,7 @@ function SearchPalette({
         aria-label="Search and quick actions"
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
-          "size-9 justify-center hover:bg-accent hover:text-foreground sm:h-9 sm:w-full",
+          "size-9 justify-center hover:bg-accent hover:text-foreground sm:w-full",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS,
         )}
@@ -618,7 +613,10 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
   )
   return (
     <Menu>
-      <MenuTrigger aria-label="Create new" className={buttonVariants({ size: "sm", className: "size-9 px-0 sm:h-8 sm:w-auto sm:px-3" })}>
+      <MenuTrigger
+        aria-label="Create new"
+        className={buttonVariants({ size: "sm", className: "size-9 shrink-0 px-0 sm:h-9 sm:w-auto sm:px-3" })}
+      >
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>
       </MenuTrigger>
@@ -774,7 +772,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
         aria-label="Account menu"
         title={user.name}
         className={cn(
-          "ml-1 flex items-center gap-1 rounded-full p-0.5 transition-colors hover:bg-accent data-open:bg-accent sm:pr-1.5",
+          "flex h-9 w-9 shrink-0 items-center justify-center gap-0.5 rounded-full p-0 transition-colors hover:bg-accent data-open:bg-accent sm:w-auto sm:px-1",
           FOCUS,
         )}
       >

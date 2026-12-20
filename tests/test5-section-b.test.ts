@@ -21,10 +21,13 @@ describe("TEST5 section B", () => {
     expect(contact).toContain("SignedOutOnly")
   })
 
-  it("first sidebar click navigates: prefetched links, no tooltip layer or drawer-close on the click", () => {
+  it("first sidebar click navigates: single intent prefetch (no 29-link burst), no drawer-close on the click", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).not.toContain("prefetch={false}")
-    expect(sidebar).not.toContain("router.prefetch")
+    // Server-busy fix: prefetch={true} on every link burst the session pool. Links are
+    // prefetch={false}; only the pointed-at link is warmed (hover dwell / focus / touch).
+    expect(sidebar).toContain("prefetch={false}")
+    expect(sidebar).not.toContain("prefetch={true}")
+    expect(sidebar).toContain("router.prefetch(href)")
     // Drawer closes when navigation lands (pathname effect), not inside the link onClick – and only on a path
     // *change*: the list mounts with the drawer, so a mount-time close made the hamburger dead (TEST6).
     expect(sidebar).toContain("if (shownPath.current === rawPathname) return")

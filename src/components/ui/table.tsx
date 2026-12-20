@@ -1,12 +1,60 @@
 "use client"
 
 import * as React from "react"
+import { ChevronRightIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+/**
+ * Table in its own horizontal scroll box (the page itself never scrolls sideways).
+ * When columns overflow and more are hidden to the right, a fade + "Scroll" pill hint at it;
+ * both disappear at the end of the scroll (and never show when everything fits).
+ */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [moreRight, setMoreRight] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => setMoreRight(getComputedStyle(el).overflowX !== "visible" && el.scrollWidth - el.clientWidth - el.scrollLeft > 8)
+    update()
+    el.addEventListener("scroll", update, { passive: true })
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null
+    ro?.observe(el)
+    if (el.firstElementChild) ro?.observe(el.firstElementChild)
+    return () => {
+      el.removeEventListener("scroll", update)
+      ro?.disconnect()
+    }
+  }, [])
   return (
-    <div data-slot="table-container" className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
-      <table data-slot="table" className={cn("w-full caption-bottom text-sm", className)} {...props} />
+    <div className="relative w-full max-w-full min-w-0">
+      <div
+        ref={ref}
+        data-slot="table-container"
+        tabIndex={moreRight ? 0 : -1}
+        role={moreRight ? "region" : undefined}
+        aria-label={moreRight ? "Table, scroll sideways for more columns" : undefined}
+        className="relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <table data-slot="table" className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      </div>
+      {moreRight && (
+        <>
+          <span
+            aria-hidden
+            data-print="hide"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-card to-transparent"
+          />
+          <span
+            aria-hidden
+            data-print="hide"
+            className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 py-0.5 pr-1.5 pl-2 text-[11px] font-medium text-muted-foreground shadow-card"
+          >
+            Scroll
+            <ChevronRightIcon className="size-3" />
+          </span>
+        </>
+      )}
     </div>
   )
 }
@@ -47,7 +95,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-3 text-left sm:px-4 align-middle text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md [&:has([role=checkbox])]:pr-0",
+        "h-10 px-3 text-left align-middle sm:px-4 text-xs font-medium tracking-[0.01em] whitespace-nowrap text-table-head-foreground first:rounded-l-md last:rounded-r-md [&:has([role=checkbox])]:pr-0",
         className,
       )}
       {...props}

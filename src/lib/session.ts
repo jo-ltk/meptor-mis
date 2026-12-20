@@ -73,6 +73,26 @@ export class SessionEndedError extends PermissionError {
 }
 
 const lookups = new Map<string, Promise<CurrentUser | null>>()
+/**
+ * In-flight session lookups for read-only renders, keyed by the cookie header. Concurrent renders
+ * carrying the SAME session cookie (hover-prefetch + click, notification poll mid-navigation, two
+ * tabs) share one lookup instead of each queueing auth+membership queries on the single pooled
+ * socket. This is coalescing, not caching: the entry is dropped the moment the lookup settles, so
+ * role/banned/2FA/membership are still resolved afresh for every later request — no stale
+ * permission, no revocation window. Server actions/mutations (next-action, or no proxy render id)
+ * never join or register here; they always look up afresh. Bounded so a burst cannot grow it.
+ */
+const inFlightRenders = new Map<string, Promise<CurrentUser | null>>()
+const LOOKUPS_MAX = 256
+const IN_FLIGHT_MAX = 128
+
+function boundMap<V>(map: Map<string, V>, max: number) {
+  while (map.size > max) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
 
 /**
  * React cache() did not dedupe across the layout and page render passes: each request looked the session up twice, and every
@@ -82,15 +102,33 @@ const lookups = new Map<string, Promise<CurrentUser | null>>()
 export const getCurrentUser = cache(async function getCurrentUser(): Promise<CurrentUser | null> {
   const hdrs = await headers()
   // Vercel request id (as before), else the proxy's render id, which exists only on a GET that is not a server action.
-  const rid = hdrs.get("x-vercel-id") ?? (hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER))
-  if (!rid) return withTransientDbRetry(() => lookupUser(hdrs), "session-lookup")
-  const key = `${rid}|${hdrs.get("cookie") ?? ""}`
+  const renderId = hdrs.has("next-action") ? null : hdrs.get(REQUEST_ID_HEADER)
+  const rid = hdrs.get("x-vercel-id") ?? renderId
+  // Page-load reads retry transient pool failures too (not just saves): a full session pool during
+  // render used to crash the whole page ("Something went wrong") instead of waiting a moment.
+  // Two retries (not the save path's three): a render that still cannot get a socket should fail
+  // fast and free the queue instead of adding a fourth connect attempt to a saturated pool.
+  const lookup = () => withTransientDbRetry(() => lookupUser(hdrs), "session-lookup", [300, 900])
+  if (!rid) return lookup()
+  const cookie = hdrs.get("cookie") ?? ""
+  const key = `${rid}|${cookie}`
   let p = lookups.get(key)
   if (!p) {
-    // Page-load reads retry transient pool failures too (not just saves): a full session pool during
-    // render used to crash the whole page ("Something went wrong") instead of waiting a moment.
-    p = withTransientDbRetry(() => lookupUser(hdrs), "session-lookup")
+    // Read-only render with a session cookie: join an identical lookup already in flight.
+    if (renderId && cookie) p = inFlightRenders.get(cookie)
+    if (!p) {
+      p = lookup()
+      if (renderId && cookie) {
+        inFlightRenders.set(cookie, p)
+        boundMap(inFlightRenders, IN_FLIGHT_MAX)
+        const done = () => {
+          if (inFlightRenders.get(cookie) === p) inFlightRenders.delete(cookie)
+        }
+        p.then(done, done)
+      }
+    }
     lookups.set(key, p)
+    boundMap(lookups, LOOKUPS_MAX)
     // A failed lookup is not remembered for 10 s: the next component/request tries again.
     p.catch(() => lookups.delete(key))
     setTimeout(() => lookups.delete(key), 10_000).unref?.()
@@ -117,7 +155,10 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
     // Repair BEFORE any page/layout lookup caches a null membership: a half-failed signup gets its
     // workspace + owner membership + seed on every dashboard request until membership exists.
     let membership = await resolveActiveOrganisationForRender(u.id, activeOrganisationId)
-    if (!membership)
+    // Braces matter: without them ensureUserOrganisation ran on EVERY lookup (its own fresh
+    // membership resolve + seed check = extra RLS transactions on the single pooled socket,
+    // per navigation/prefetch), not only for the no-membership repair it exists for.
+    if (!membership) {
       await ensureIdentityKeyProvisioned().catch(() => false)
       membership = await ensureUserOrganisation({
         id: u.id, email: u.email, name: u.name, sessionId, activeOrganisationId,
@@ -125,6 +166,7 @@ async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<Cu
         console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError")
         return null
       })
+    }
     if (membership) {
       activeOrganisationId = membership.organisationId
       if (isOrgRole(membership.role)) {

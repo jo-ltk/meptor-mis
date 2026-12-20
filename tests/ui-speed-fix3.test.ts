@@ -47,10 +47,12 @@ describe("UI misc + speed fix round 3", () => {
     expect(read("src/app/(app)/dashboard/lead-search.tsx")).toContain("<LiveSearchInput")
     // Palette prefetches the first target once the query settles.
     expect(read("src/components/app-navbar.tsx")).toContain("router.prefetch(searchHref(firstTarget, q))")
-    // Sidebar links use default Link prefetch (loading shell): hover router.prefetch raced the click.
+    // Sidebar links: prefetch={false} + single intent prefetch. Warming all ~29 links on mount
+    // burst the session pool (15 backends/role, max 1/instance) and made the server busy/slow.
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).not.toContain("prefetch={false}")
-    expect(sidebar).not.toContain("router.prefetch(item.href)")
+    expect(sidebar).toContain("prefetch={false}")
+    expect(sidebar).not.toContain("prefetch={true}")
+    expect(sidebar).toContain("warmOnHover(item.href)")
   })
 
   it("candidate add: parallel gates, stages+sources only, hero not blocked by the form load", () => {

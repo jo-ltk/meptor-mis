@@ -1014,8 +1014,47 @@ html {
 
 /* Ultimate QA mobile: tables scroll in their box, header never overlaps content, long words wrap. */
 @media (max-width: 767px) {
-  [data-slot="table-container"] { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
-  [data-slot="app-navbar"] { max-width: 100vw; }
-  [data-slot="sidebar-inset"] { min-width: 0; max-width: 100vw; overflow-x: clip; }
-  [data-slot="sidebar-inset"] img, [data-slot="sidebar-inset"] video { max-width: 100%; height: auto; }
+  [data-slot="table-container"] {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  [data-slot="app-navbar"] {
+    max-width: 100vw;
+  }
+  [data-slot="sidebar-inset"] {
+    min-width: 0;
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+  [data-slot="sidebar-inset"] img,
+  [data-slot="sidebar-inset"] video {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* Alignment pass: one page gutter (p-4 / md:p-5, PageContainer) and one control height (h-9) in
+   headers/toolbars; form controls and media never push past their column; tables hint scroll. */
+@layer base {
+  [data-slot="sidebar-inset"] :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  [data-slot="sidebar-inset"] :is(img, video, canvas) {
+    max-width: 100%;
+  }
+  /* Thin, visible table scrollbar so the sideways scroll is discoverable on laptop too. */
+  [data-slot="table-container"] {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  [data-slot="table-container"]::-webkit-scrollbar {
+    height: 6px;
+  }
+  [data-slot="table-container"]::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--border);
+  }
 }

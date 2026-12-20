@@ -21,7 +21,7 @@ export function LoadingTimeoutNotice() {
   return (
     <div
       role="alert"
-      className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-center gap-3 px-4 pt-4 text-center md:px-6 lg:px-3"
+      className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-center gap-3 px-4 pt-4 text-center md:px-5"
     >
       <p className="text-sm text-muted-foreground">
         This is taking longer than usual — the server may be busy. Wait a moment, or reload the page.

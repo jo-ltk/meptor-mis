@@ -24,7 +24,7 @@ export function PageSkeleton({
 }) {
   return (
     <div
-      className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-4 md:p-6 lg:px-3 lg:pt-3"
+      className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-4 p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:gap-5 md:p-5 md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] [&>*]:max-w-full [&>*]:min-w-0"
       aria-busy="true"
       aria-label="Loading"
     >
@@ -39,14 +39,14 @@ export function PageSkeleton({
       {variant === "dashboard" && (
         <>
           {cards > 0 && (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {Array.from({ length: cards }).map((_, i) => (
                 <KpiCardSkeleton key={i} />
               ))}
             </div>
           )}
           {charts > 0 && (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid min-w-0 gap-4 lg:grid-cols-2">
               {Array.from({ length: charts }).map((_, i) => (
                 <Card key={i}>
                   <CardHeader>
@@ -75,14 +75,14 @@ export function PageSkeleton({
 
 function HeroSkeleton() {
   return (
-    <div className="hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-5 pt-6 pb-6 sm:px-6 lg:pt-8">
+    <div className="hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-4 pt-5 pb-5 sm:px-6 sm:pt-6 sm:pb-6 lg:pt-8">
       <div className="flex items-start gap-3">
-        <div className="flex-1 space-y-3">
+        <div className="min-w-0 flex-1 space-y-3">
           <Skeleton className="h-3.5 w-40 bg-hero-chip" />
           <Skeleton className="h-9 w-64 max-w-full bg-hero-chip" />
         </div>
       </div>
-      <div className="mt-5 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 sm:mt-4">
         <Skeleton className="h-7 w-32 rounded-full bg-hero-chip" />
         <Skeleton className="h-7 w-28 rounded-full bg-hero-chip" />
       </div>
@@ -97,13 +97,13 @@ const JITTER = ["", "w-4/5", "w-3/5", "w-11/12", "w-2/3"]
 export function TableSkeleton({ rows = 8 }: { rows?: number }) {
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <div className="flex flex-wrap items-center gap-2 border-b p-3">
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 md:px-5">
         <Skeleton className="h-9 w-full max-w-xs" />
         <Skeleton className="h-9 w-28" />
         <Skeleton className="h-9 w-28" />
         <Skeleton className="ml-auto h-9 w-24" />
       </div>
-      <div className="flex gap-4 border-b bg-muted/40 px-4 py-3">
+      <div className="flex gap-4 border-b bg-muted/40 px-4 py-3 md:px-5">
         {COLS.map((w, i) => (
           <div key={i} className={w}>
             <Skeleton className="h-3 w-2/3" />
@@ -111,7 +111,7 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
         ))}
       </div>
       {Array.from({ length: rows }).map((_, r) => (
-        <div key={r} className="flex items-center gap-4 border-b px-4 py-3.5 last:border-b-0">
+        <div key={r} className="flex items-center gap-4 border-b px-4 py-3.5 last:border-b-0 md:px-5">
           {COLS.map((w, c) => (
             <div key={c} className={w}>
               <Skeleton className={`h-3.5 ${JITTER[(r + c) % JITTER.length] || "w-full"}`} />
@@ -126,22 +126,22 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
 function DetailSkeleton() {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="gap-2 py-4">
-            <CardContent className="space-y-2 px-4">
+          <Card key={i} className="gap-2">
+            <CardContent className="space-y-2">
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-6 w-28" />
             </CardContent>
           </Card>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <Skeleton className="h-4 w-40" />
           </CardHeader>
-          <CardContent className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+          <CardContent className="grid gap-x-4 gap-y-5 sm:grid-cols-2 md:gap-x-5">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="space-y-2">
                 <Skeleton className="h-3 w-24" />
@@ -158,7 +158,7 @@ function DetailSkeleton() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="flex gap-3">
                 <Skeleton className="size-8 shrink-0 rounded-full" />
-                <div className="flex-1 space-y-2">
+                <div className="min-w-0 flex-1 space-y-2">
                   <Skeleton className="h-3.5 w-3/4" />
                   <Skeleton className="h-3 w-1/3" />
                 </div>
@@ -179,14 +179,14 @@ function FormSkeleton() {
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-3.5 w-72 max-w-full" />
       </CardHeader>
-      <CardContent className="grid gap-x-6 gap-y-6 sm:grid-cols-2">
+      <CardContent className="grid gap-x-4 gap-y-5 sm:grid-cols-2 md:gap-x-5">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="space-y-2">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-9 w-full" />
           </div>
         ))}
-        <div className="flex justify-end gap-2 sm:col-span-2">
+        <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
           <Skeleton className="h-9 w-24" />
           <Skeleton className="h-9 w-32" />
         </div>

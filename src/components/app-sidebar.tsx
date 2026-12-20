@@ -166,6 +166,32 @@ export function SidebarNav({
   const search = searchParams.toString()
   const rawPathname = search ? `${routePathname}?${search}` : routePathname
   const { isMobile, setOpenMobile } = useSidebar()
+  const router = useRouter()
+  // Intent prefetch, one link at a time. Full prefetch on all ~29 sidebar links fired a full
+  // server render (session + membership + org bundle + page data) for every link on every page
+  // load; on the session pooler (15 backends/role, pool max 1 per instance) that burst is what
+  // made the server "busy"/slow after a couple of test rounds. Links now prefetch={false} (Next 16:
+  // never on viewport entry or hover) and only the link the user actually points at is warmed:
+  // a short hover dwell (sweeping down the list warms nothing), keyboard focus, or touchstart.
+  // Each href is warmed at most once per mount, and a new intent cancels the previous pending one,
+  // so at most one intent prefetch is ever queued. The click itself still navigates immediately
+  // (pending spinner below); a cold click streams the loading shell as before.
+  const warmedHrefs = useRef(new Set<string>())
+  const intentTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const warm = (href: string) => {
+    if (href === rawPathname || warmedHrefs.current.has(href)) return
+    warmedHrefs.current.add(href)
+    router.prefetch(href)
+  }
+  const warmOnHover = (href: string) => {
+    if (intentTimer.current) clearTimeout(intentTimer.current)
+    intentTimer.current = setTimeout(() => warm(href), 120)
+  }
+  const cancelWarm = () => {
+    if (intentTimer.current) clearTimeout(intentTimer.current)
+    intentTimer.current = null
+  }
+  useEffect(() => cancelWarm, [])
   // Close the phone drawer once navigation lands, not on the click itself: closing (unmounting the
   // drawer) in the link's onClick could swallow that first click, so navigation needed a second tap.
   // Only on a *change* of path: this list lives inside the drawer, which mounts it each time it opens, so an
@@ -215,16 +241,17 @@ export function SidebarNav({
                       className={pending ? "bg-sidebar-accent text-sidebar-accent-foreground" : undefined}
                       tooltip={item.title}
                       render={
-                        // prefetch={true}: with partial prefetching this also resolves cached URL-specific
-                        // content (e.g. ?type= links) before the click; uncached data still streams. Sidebar links are
-                        // the app's main navigation, so they must be warm before the click. The old
-                        // disabled prefetch + hover prefetch raced the click itself, which made
-                        // the first click feel swallowed while the route fetched cold (4-15s skeleton).
+                        // prefetch={false} + single intent prefetch (warm/warmOnHover above): warming all
+                        // ~29 links on mount burst the session pool and made the whole app busy/slow.
                         <Link
                           href={item.href}
-                          prefetch={true}
+                          prefetch={false}
                           aria-label={item.title}
                           aria-current={item.href === activeHref ? "page" : undefined}
+                          onMouseEnter={() => warmOnHover(item.href)}
+                          onMouseLeave={cancelWarm}
+                          onFocus={() => warm(item.href)}
+                          onTouchStart={() => warm(item.href)}
                           onMouseDown={(e) => {
                             // A partly visible item (bottom of the scrollable list) used to spend the first
                             // click on focus-scrolling itself fully into view: the list moved between
@@ -286,7 +313,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/dashboard/account/security" />}>Account security</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/dashboard/account/security" prefetch={false} />}>Account security</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
               {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}
               {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}

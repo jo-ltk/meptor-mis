@@ -50,7 +50,7 @@ export function TrialBanner({
   return (
     <div
       role="status"
-      className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-6 lg:mx-3 lg:mt-3"
+      className="relative mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-primary/10 px-10 py-2 text-center text-caption text-foreground md:mx-5"
     >
       <Badge variant="outline" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />

@@ -45,7 +45,7 @@ export function PageHero({
     <section
       aria-labelledby="page-hero-title"
       className={cn(
-        "hero-surface hero-scope relative isolate overflow-hidden rounded-2xl px-4 pt-5 sm:px-6 sm:pt-6 lg:pt-8",
+        "hero-surface hero-scope relative isolate min-w-0 overflow-hidden rounded-2xl px-4 pt-5 sm:px-6 sm:pt-6 lg:pt-8",
         tabs?.length ? "pb-0" : "pb-5 sm:pb-6",
         className,
       )}
@@ -78,16 +78,16 @@ export function PageHero({
           >
             {title}
           </h1>
-          {subtitle && <p className="mt-1 text-base leading-6 font-normal text-hero-muted">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-base leading-6 font-normal break-words text-hero-muted">{subtitle}</p>}
         </div>
         {tools && (
-          <div data-print="hide" className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <div data-print="hide" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 [&>*]:shrink-0">
             {tools}
           </div>
         )}
       </div>
 
-      {chips && <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2 sm:mt-4">{chips}</div>}
+      {chips && <div className="relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 sm:mt-4">{chips}</div>}
 
       {hasBottom && (
         <div
@@ -123,13 +123,13 @@ export function PageHero({
               data-print="hide"
               className={cn(
                 // Phone: controls share the row equally (one control fills it); md+: natural width, right-aligned.
-                "flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-1 max-md:[&>*]:w-full max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
+                "flex min-w-0 flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-1 max-md:[&>*]:w-full max-md:[&>a]:h-11 max-md:[&>button]:h-11 max-md:[&_button]:min-h-11 md:justify-end",
                 tabs?.length ? "md:pb-3" : "border-t border-hero-line pt-3 sm:pt-4 md:border-0 md:pt-0",
               )}
             >
               {filters && (
                 <>
-                  <div className="hidden flex-wrap items-center gap-2 md:flex">{filters}</div>
+                  <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">{filters}</div>
                   <HeroFiltersSheet count={filterCount} className="md:hidden">
                     {filters}
                   </HeroFiltersSheet>

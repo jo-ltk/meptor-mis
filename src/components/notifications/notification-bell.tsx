@@ -15,9 +15,23 @@ import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type Noti
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { cn } from "@/lib/utils"
 
-const POLL_MS = 60_000
-/** Coming back to the tab re-checks only when the list is older than this (the old code re-checked on every return). */
+/**
+ * Background poll cadence. Each poll is a full session+membership+notifications read on the single
+ * pooled socket, and every open tab polls independently, so the old fixed 60 s both loaded the pool
+ * and synchronised tabs/users into same-second bursts. ~90 s with per-user jitter spreads that out;
+ * perceived freshness is kept by the focus re-check and the re-check on opening the bell (below).
+ */
+const POLL_MS = 90_000
+const POLL_JITTER_MS = 30_000
+/** Stable per-user jitter (0–30 s from the email) so different users' polls do not land together. */
+function pollIntervalMs(email: string) {
+  let hash = 0
+  for (let i = 0; i < email.length; i++) hash = (hash * 31 + email.charCodeAt(i)) >>> 0
+  return POLL_MS + (hash % POLL_JITTER_MS)
+}
+/** Coming back to the tab / opening the bell re-checks only when the list is older than this. */
 const FOCUS_STALE_MS = 15_000
+const isStale = (updatedAt: number) => Date.now() - updatedAt > FOCUS_STALE_MS
 const KEEP = 200
 
 async function fetchNotifications({ signal }: { signal: AbortSignal }) {
@@ -57,7 +71,7 @@ function timeAgo(iso: string) {
 
 /**
  * The bell in the top bar: a list of recent events and due work, an unread count, and a pop-up (with its animation)
- * when something new arrives while the app is open. Polls about once a minute, only while the tab is visible.
+ * when something new arrives while the app is open. Polls ~every 90 s (jittered), only while the tab is visible.
  */
 export function NotificationBell({ email }: { email: string }) {
   const router = useRouter()
@@ -83,10 +97,10 @@ export function NotificationBell({ email }: { email: string }) {
     [router],
   )
 
-  // One shared query: polled once a minute while the tab is visible, re-checked on return to the tab, and stopped for good
-  // after a sign-in or permission refusal (the same rules the hand-written poller had).
+  // One shared query: polled ~every 90 s (jittered) while the tab is visible, re-checked on return
+  // to the tab and on opening the bell, and stopped for good after a sign-in or permission refusal.
   // Each fresh answer pops up what is new since last time and is remembered in this browser (once per fetch, as before).
-  const { data: items = [] } = useQuery({
+  const { data: items = [], dataUpdatedAt, refetch } = useQuery({
     queryKey: apiKey("/notifications"),
     queryFn: async (ctx) => {
       const next = await fetchNotifications(ctx)
@@ -98,7 +112,7 @@ export function NotificationBell({ email }: { email: string }) {
       return next
     },
     staleTime: FOCUS_STALE_MS,
-    refetchInterval: (q) => (isDenied(q.state.error) ? false : POLL_MS),
+    refetchInterval: (q) => (isDenied(q.state.error) ? false : pollIntervalMs(email)),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: (q) => !isDenied(q.state.error),
     retry: false,
@@ -120,6 +134,8 @@ export function NotificationBell({ email }: { email: string }) {
         if (open) {
           setOpenUnread(new Set(unread.map((i) => i.id)))
           markAllRead()
+          // The slower background poll must not make the opened list feel stale.
+          if (isStale(dataUpdatedAt)) void refetch()
         }
       }}
     >
@@ -129,7 +145,7 @@ export function NotificationBell({ email }: { email: string }) {
           buttonVariants({
             variant: "ghost",
             size: "icon-sm",
-            className: "relative size-11 text-muted-foreground hover:text-foreground sm:size-8",
+            className: "relative size-9 shrink-0 text-muted-foreground hover:text-foreground",
           }),
           unread.length && "bell-ring",
         )}
@@ -138,7 +154,7 @@ export function NotificationBell({ email }: { email: string }) {
         {unread.length > 0 && (
           <span
             aria-hidden
-            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
+            className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
           >
             {unread.length > 9 ? "9+" : unread.length}
           </span>

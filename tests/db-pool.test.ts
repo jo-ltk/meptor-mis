@@ -55,12 +55,12 @@ describe("session idle timeout (deploy rollover slot release)", () => {
 })
 
 describe("postgres pool timeouts (outage hardening)", () => {
-  it("on Vercel: idle 5s, lifetime 60s, connect 8s, bounded statements/locks", () => {
+  it("on Vercel: idle 3s, lifetime 45s, connect 5s, bounded statements/locks", () => {
     const opts = postgresPoolOptions("app", { VERCEL: "1", DATABASE_POOL_MAX: "9" })
     expect(opts.max).toBe(1)
-    expect(opts.idle_timeout).toBe(5)
-    expect(opts.max_lifetime).toBe(60)
-    expect(opts.connect_timeout).toBe(8)
+    expect(opts.idle_timeout).toBe(3)
+    expect(opts.max_lifetime).toBe(45)
+    expect(opts.connect_timeout).toBe(5)
     expect(opts.connection).toMatchObject({ statement_timeout: 25_000, lock_timeout: 10_000, idle_in_transaction_session_timeout: 30_000 })
     expect(postgresPoolOptions("auth", { VERCEL: "1" }).connection.application_name).toBe("meptor-auth")
   })
@@ -69,7 +69,7 @@ describe("postgres pool timeouts (outage hardening)", () => {
     const opts = postgresPoolOptions("app", {})
     expect(opts.idle_timeout).toBe(60)
     expect(opts.max_lifetime).toBe(120)
-    expect(opts.connect_timeout).toBe(8)
+    expect(opts.connect_timeout).toBe(5)
   })
 })
 

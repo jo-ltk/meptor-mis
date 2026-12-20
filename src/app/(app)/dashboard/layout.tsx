@@ -54,9 +54,10 @@ async function NavForUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
   // Repair half-failed signups (no organisation / unseeded org) instead of permission failures.
-  await ensureUserOrganisation(user).catch((e) =>
-    console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"),
-  )
+  if (!user.activeOrganisationId)
+    await ensureUserOrganisation(user).catch((e) =>
+      console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"),
+    )
   const [active, enabledModules, disabledParts] = await Promise.all([
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
     enabledModulesFor(user),
@@ -153,7 +154,7 @@ async function DemoBanner() {
   return (
     <div
       role="status"
-      className="mx-4 mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption text-warning md:mx-6 lg:mx-3 lg:mt-3"
+      className="mx-auto mt-4 flex w-[calc(100%-2rem)] max-w-[1440px] flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-warning-soft px-4 py-2 text-center text-caption break-words text-warning md:mt-5 md:w-[calc(100%-2.5rem)]"
     >
       <Badge variant="warning" className="gap-1 bg-card font-semibold">
         <FlaskConicalIcon />

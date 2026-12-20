@@ -194,67 +194,70 @@ export function DataTable<T>({
   const to = Math.min(filtered, (effectivePage + 1) * size)
 
   return (
-    <div className="min-w-0 space-y-4">
-      <FilterToolbar
-        search={
-          searchPlaceholder !== null ? (
-            <ToolbarSearch
-              value={globalFilter}
-              onChange={(v) => {
-                setGlobalFilter(v)
-                resetPage()
-              }}
-              placeholder={searchPlaceholder}
-            />
-          ) : undefined
-        }
-        activeCount={activeFacets}
-        onReset={resetFilters}
-        view={
-          hideable.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-                <Columns3Icon />
-                View
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-                  {hideable.map((c) => (
-                    <DropdownMenuCheckboxItem key={c.id} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)}>
-                      {metaLabel(c)}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        }
-        action={action}
-      >
-        {facets.length || toolbar ? (
-          <>
-            {facets.map((f) => (
-              <FacetFilter
-                key={f.columnId}
-                title={f.title}
-                options={facetOptions[f.columnId] ?? []}
-                selected={(table.getColumn(f.columnId)?.getFilterValue() as string[] | undefined) ?? []}
+    <div className="flex min-w-0 flex-col gap-4 [&>*]:min-w-0">
+      {/* One control height (h-9) across search, facets, View and the action, phone and laptop. */}
+      <div className="min-w-0 [&_button]:h-9">
+        <FilterToolbar
+          search={
+            searchPlaceholder !== null ? (
+              <ToolbarSearch
+                value={globalFilter}
                 onChange={(v) => {
-                  table.getColumn(f.columnId)?.setFilterValue(v.length ? v : undefined)
+                  setGlobalFilter(v)
                   resetPage()
                 }}
+                placeholder={searchPlaceholder}
               />
-            ))}
-            {toolbar}
-          </>
-        ) : null}
-      </FilterToolbar>
+            ) : undefined
+          }
+          activeCount={activeFacets}
+          onReset={resetFilters}
+          view={
+            hideable.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+                  <Columns3Icon />
+                  View
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-48">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                    {hideable.map((c) => (
+                      <DropdownMenuCheckboxItem key={c.id} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)}>
+                        {metaLabel(c)}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          }
+          action={action}
+        >
+          {facets.length || toolbar ? (
+            <>
+              {facets.map((f) => (
+                <FacetFilter
+                  key={f.columnId}
+                  title={f.title}
+                  options={facetOptions[f.columnId] ?? []}
+                  selected={(table.getColumn(f.columnId)?.getFilterValue() as string[] | undefined) ?? []}
+                  onChange={(v) => {
+                    table.getColumn(f.columnId)?.setFilterValue(v.length ? v : undefined)
+                    resetPage()
+                  }}
+                />
+              ))}
+              {toolbar}
+            </>
+          ) : null}
+        </FilterToolbar>
+      </div>
 
       {rows.length && isMobile && mobileRow ? (
-        <ul className="divide-y divide-border">
+        <ul className="min-w-0 divide-y divide-border">
           {rows.map((r) => (
-            <li key={r.id} className="py-3">
+            <li key={r.id} className="min-w-0 py-3 break-words">
               {mobileRow(r.original)}
             </li>
           ))}
@@ -298,7 +301,7 @@ export function DataTable<T>({
       )}
 
       {filtered > 0 && (showCount || filtered !== data.length || table.getPageCount() > 1) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 text-body-sm text-muted-foreground">
           <span className="tabular-nums">
             {!showCount
               ? filtered !== data.length
@@ -314,10 +317,16 @@ export function DataTable<T>({
               <span className="hidden tabular-nums sm:inline">
                 Page {effectivePage + 1} of {Math.max(1, table.getPageCount())}
               </span>
-              <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9"
+                onClick={() => table.previousPage()}
+                disabled={!table.getCanPreviousPage()}
+              >
                 Previous
               </Button>
-              <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+              <Button variant="outline" size="sm" className="h-9" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
                 Next
               </Button>
             </div>
