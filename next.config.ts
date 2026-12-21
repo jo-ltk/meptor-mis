@@ -16,6 +16,20 @@ const nextConfig: NextConfig = {
     "/api/business-development/invoices/*/pdf": ["./assets/fonts/inter/*.ttf", "./assets/brand/*"],
     "/invoices/*": ["./assets/brand/*"],
   },
+  // Function Storage: keep local-only/heavy files out of every Vercel function.
+  // PGlite (WASM + data) is only for local/demo `pglite:` URLs; production uses
+  // Supabase Postgres. Migration snapshots are drizzle-kit history — the runtime
+  // migrator only needs the .sql files + meta/_journal.json. Docs/tests/e2e are
+  // never read at runtime.
+  outputFileTracingExcludes: {
+    "/**": [
+      "./node_modules/@electric-sql/pglite/**",
+      "./drizzle/meta/*_snapshot.json",
+      "./docs/**",
+      "./tests/**",
+      "./e2e/**",
+    ],
+  },
   experimental: {
     globalNotFound: true,
     serverActions: { bodySizeLimit: "2mb" },
