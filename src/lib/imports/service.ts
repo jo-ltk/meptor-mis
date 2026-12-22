@@ -13,7 +13,9 @@
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Re-importing the same file finds every row "unchanged".
  */
-import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm"
+import { randomUUID } from "node:crypto"
+import { and, asc, count, desc, eq, getTableColumns, getTableName, inArray, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Db, DbOrTx, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
@@ -228,22 +230,44 @@ export async function classifyRows(
   const dt = ctx.dataType
 
   if (isLeadType(dt)) {
-    const existing = await db.select().from(s.leads).where(eq(s.leads.leadType, dt))
-    const hrRows = dt === "hr_service" && existing.length ? await db.select().from(s.hrServiceLeads) : []
-    const hrMap = new Map(hrRows.map((h) => [h.leadId, h]))
-    const byExt = new Map<string, ExistingLead>()
-    const byPhone = new Map<string, ExistingLead>()
-    const byEmail = new Map<string, ExistingLead>()
+    // Of every record only what identifies it; the full record only where the file has a row for it.
+    const existing = await db
+      .select({
+        id: s.leads.id,
+        externalId: s.leads.externalId,
+        name: s.leads.name,
+        phone: s.leads.phone,
+        email: s.leads.email,
+        archivedAt: s.leads.archivedAt,
+      })
+      .from(s.leads)
+      .where(eq(s.leads.leadType, dt))
+      // The oldest of several records with one phone number is the one named to staff, every time.
+      .orderBy(asc(s.leads.createdAt), asc(s.leads.id))
+    const inFile = new Set(results.flatMap((r) => (r.externalId ? [normaliseKey(r.externalId)] : [])))
+    const byPhone = new Map<string, (typeof existing)[number]>()
+    const byEmail = new Map<string, (typeof existing)[number]>()
+    const matchIds: string[] = []
     for (const e of existing) {
-      const x: ExistingLead = { ...e, hr: hrMap.get(e.id) ?? null }
-      if (e.externalId) byExt.set(normaliseKey(e.externalId), x)
+      if (e.externalId && inFile.has(normaliseKey(e.externalId))) matchIds.push(e.id)
       const pk = phoneKey(e.phone),
         ek = emailKey(e.email)
-      if (pk && !byPhone.has(pk)) byPhone.set(pk, x)
-      if (ek && !byEmail.has(ek)) byEmail.set(ek, x)
+      if (pk && !byPhone.has(pk)) byPhone.set(pk, e)
+      if (ek && !byEmail.has(ek)) byEmail.set(ek, e)
     }
-    const stageLabel = (id: number) => ctx.stages.find((st) => st.id === id)?.label ?? String(id)
-    const sourceName = (id: number | null) => (id ? (ctx.sources.find((x) => x.id === id)?.name ?? null) : null)
+    const byExt = new Map<string, ExistingLead>()
+    if (matchIds.length) {
+      const matches = await db
+        .select({ lead: s.leads, hr: s.hrServiceLeads })
+        .from(s.leads)
+        .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
+        .where(sql`${s.leads.id} in (select jsonb_array_elements_text(${JSON.stringify(matchIds)}::jsonb)::uuid)`)
+      for (const { lead, hr } of matches) byExt.set(normaliseKey(lead.externalId), { ...lead, hr })
+    }
+    const stageLabels = new Map(ctx.stages.map((st) => [st.id, st.label]))
+    const sourceNames = new Map(ctx.sources.map((x) => [x.id, x.name]))
+    const stageLabel = (id: number) => stageLabels.get(id) ?? String(id)
+    const sourceName = (id: number | null) => (id ? (sourceNames.get(id) ?? null) : null)
     const seenExt = new Map<string, number>()
     const seenContact = new Map<string, number>()
 
@@ -588,7 +612,8 @@ export type CommitOptions = {
 }
 
 export async function commitBatch(db: Db, o: CommitOptions) {
-  const MAX_CHUNKS_PER_REQUEST = 5
+  // 2,000 rows: about 250 statements, so a request stays within seconds.
+  const MAX_CHUNKS_PER_REQUEST = 20
   const first = await db.transaction(async (tx) => {
     const [batch] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, o.batchId)).for("update")
     if (!batch) throw new ImportError("This import was not found.")
@@ -655,37 +680,16 @@ export async function commitBatch(db: Db, o: CommitOptions) {
       })
       if (done) break
       if (++chunks >= MAX_CHUNKS_PER_REQUEST) {
-        const remaining = await db
-          .select({ id: s.importRows.id })
-          .from(s.importRows)
-          .where(and(eq(s.importRows.batchId, batch.id), sql`${s.importRows.result} is null`))
-          .limit(1)
-        if (remaining.length) {
-          const completed = await db.select({ result: s.importRows.result }).from(s.importRows).where(eq(s.importRows.batchId, batch.id))
-          return {
-            inserted: completed.filter((x) => x.result === "inserted").length,
-            updated: completed.filter((x) => x.result === "updated").length,
-            unchanged: completed.filter((x) => x.result === "unchanged").length,
-            skipped: completed.filter((x) => x.result === "skipped").length,
-            rejected: completed.filter((x) => x.result === "rejected").length,
-            complete: false,
-          }
-        }
+        const { open, stats } = await countResults(db, batch.id)
+        if (open) return { ...stats, complete: false }
       }
     }
     return await db.transaction(async (tx) => {
       const [current] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, batch.id)).for("update")
       if (!current || current.status !== "committing") throw new ImportError("This import is no longer in progress.")
-      const rows = await tx.select({ result: s.importRows.result }).from(s.importRows).where(eq(s.importRows.batchId, batch.id))
-      if (rows.some((r) => r.result === null))
+      const { open, stats } = await countResults(tx, batch.id)
+      if (open)
         throw new ImportError("Some rows remain incomplete. The import was not marked successful; resume it from Import History.")
-      const stats = {
-        inserted: rows.filter((x) => x.result === "inserted").length,
-        updated: rows.filter((x) => x.result === "updated").length,
-        unchanged: rows.filter((x) => x.result === "unchanged").length,
-        skipped: rows.filter((x) => x.result === "skipped").length,
-        rejected: rows.filter((x) => x.result === "rejected").length,
-      }
       await tx
         .update(s.importBatches)
         .set({
@@ -726,6 +730,24 @@ type Batch = typeof s.importBatches.$inferSelect
 type Row = typeof s.importRows.$inferSelect
 type Stats = { inserted: number; updated: number; unchanged: number; skipped: number; rejected: number }
 
+/** How the rows of a batch ended so far; `open` rows still have to be saved. */
+async function countResults(db: DbOrTx, batchId: string) {
+  const rows = await db
+    .select({ result: s.importRows.result, n: count() })
+    .from(s.importRows)
+    .where(eq(s.importRows.batchId, batchId))
+    .groupBy(s.importRows.result)
+  const of = (result: string | null) => rows.find((r) => r.result === result)?.n ?? 0
+  const stats: Stats = {
+    inserted: of("inserted"),
+    updated: of("updated"),
+    unchanged: of("unchanged"),
+    skipped: of("skipped"),
+    rejected: of("rejected"),
+  }
+  return { open: of(null), stats }
+}
+
 function shouldWrite(r: Row, applyUpdates: boolean): "insert" | "update" | "touch" | "skip" | "reject" {
   if (r.status === "invalid" || r.status === "duplicate_in_file") return "reject"
   if (r.status === "possible_duplicate") return r.decision === "include" ? "insert" : "skip"
@@ -734,11 +756,68 @@ function shouldWrite(r: Row, applyUpdates: boolean): "insert" | "update" | "touc
   return "touch" // unchanged: snapshot only
 }
 
+type RowResult = { id: number; result: "inserted" | "updated" | "unchanged"; matchedRecordId?: string | null }
+
+/**
+ * `source` for one UPDATE of many rows, each with its own values: `values` as rows of the table's own type, named v. A statement per row
+ * made a file of a few thousand rows wait for tens of thousands of answers from the database, one after the other.
+ */
+function valueRows(table: PgTable, values: Record<string, unknown>[]) {
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  const json = values.map((v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [columns[k].name, x ?? null])))
+  return sql`jsonb_populate_recordset(null::${sql.identifier(getTableName(table))}, ${JSON.stringify(json)}::jsonb) as v`
+}
+/** SET list for `keys`, taken from valueRows(). */
+function fromValues(table: PgTable, keys: string[]) {
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  return Object.fromEntries(keys.map((k) => [k, sql`v.${sql.identifier(columns[k].name)}`]))
+}
+/** SET list of an upsert of many rows: the values each row would have been inserted with. */
+function fromExcluded(table: PgTable, keys: string[]) {
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  return Object.fromEntries(keys.map((k) => [k, sql`excluded.${sql.identifier(columns[k].name)}`]))
+}
+
+/** Writes the rows that are not applied, and returns the others. */
+async function setAside(tx: Tx, rows: Row[], applyUpdates: boolean, stats: Stats) {
+  const work: { r: Row; action: "insert" | "update" | "touch"; n: Record<string, unknown> }[] = []
+  const aside = { rejected: [] as number[], skipped: [] as number[] }
+  for (const r of rows) {
+    const action = shouldWrite(r, applyUpdates)
+    if (action === "reject") aside.rejected.push(r.id)
+    else if (action === "skip") aside.skipped.push(r.id)
+    else work.push({ r, action, n: r.normalized as Record<string, unknown> })
+  }
+  for (const result of ["rejected", "skipped"] as const) {
+    stats[result] += aside[result].length
+    if (aside[result].length) await tx.update(s.importRows).set({ result }).where(inArray(s.importRows.id, aside[result]))
+  }
+  return work
+}
+
+async function saveResults(tx: Tx, results: RowResult[], stats: Stats) {
+  for (const r of results) stats[r.result]++
+  if (!results.length) return
+  await tx
+    .update(s.importRows)
+    .set({
+      result: sql`v.result`,
+      // A row without a record of its own keeps the match found when the file was checked.
+      matchedRecordId: sql`coalesce(v.matched_record_id, ${s.importRows.matchedRecordId})`,
+    })
+    .from(valueRows(s.importRows, results))
+    .where(sql`${s.importRows.id} = v.id`)
+}
+
 async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, applyUpdates: boolean, stats: Stats) {
   const asOf = batch.reportingDate
   const mapped = new Set(Object.keys(batch.columnMap))
-  const stages = await tx.select().from(s.stageDefinitions).where(eq(s.stageDefinitions.leadType, type))
-  const dateStages = stages.filter((x) => x.dateField)
+  const work = await setAside(tx, rows, applyUpdates, stats)
+  if (!work.length) return
+  const dateStages = await tx
+    .select({ id: s.stageDefinitions.id, dateField: s.stageDefinitions.dateField })
+    .from(s.stageDefinitions)
+    .where(and(eq(s.stageDefinitions.leadType, type), isNotNull(s.stageDefinitions.dateField)))
   // Most recent earlier committed import of this lead type (for "new since last import" detection).
   const [prevBatch] = await tx
     .select({ reportingDate: s.importBatches.reportingDate })
@@ -747,20 +826,41 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     .orderBy(desc(s.importBatches.reportingDate))
     .limit(1)
 
-  for (const r of rows) {
-    const action = shouldWrite(r, applyUpdates)
-    const n = r.normalized as Record<string, unknown>
-    if (action === "reject") {
-      stats.rejected++
-      await tx.update(s.importRows).set({ result: "rejected" }).where(eq(s.importRows.id, r.id))
-      continue
-    }
-    if (action === "skip") {
-      stats.skipped++
-      await tx.update(s.importRows).set({ result: "skipped" }).where(eq(s.importRows.id, r.id))
-      continue
-    }
+  // The records these rows belong to: by record ID, or by the match found when the file was checked.
+  const externalIds = work.flatMap((w) => (w.r.externalId ? [w.r.externalId] : []))
+  const matchedIds = work.flatMap((w) => (!w.r.externalId && w.action !== "insert" && w.r.matchedRecordId ? [w.r.matchedRecordId] : []))
+  const found = await tx
+    .select({
+      id: s.leads.id,
+      leadType: s.leads.leadType,
+      externalId: s.leads.externalId,
+      milestoneDates: s.leads.milestoneDates,
+      extra: s.leads.extra,
+      lastSeenOn: s.leads.lastSeenOn,
+    })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.organisationId, batch.organisationId),
+        or(
+          externalIds.length ? and(eq(s.leads.leadType, type), inArray(s.leads.externalId, externalIds)) : undefined,
+          matchedIds.length ? inArray(s.leads.id, matchedIds) : undefined,
+          sql`false`,
+        ),
+      ),
+    )
+  const byExternalId = new Map(found.filter((l) => l.externalId && l.leadType === type).map((l) => [l.externalId!, l]))
+  const byId = new Map(found.map((l) => [l.id, l]))
 
+  const inserts: (typeof s.leads.$inferInsert)[] = []
+  const updates: Record<string, unknown>[] = []
+  const touched: string[] = []
+  const hrRows: (typeof s.hrServiceLeads.$inferInsert)[] = []
+  const hrKeys = type === "hr_service" ? Object.entries(HR_COLUMNS).filter(([field]) => mapped.has(field)) : []
+  const leadIds: string[] = []
+  const updatedAt = new Date().toISOString()
+
+  for (const { r, action, n } of work) {
     const milestoneDates: Record<string, string> = {}
     for (const f of MILESTONE_FIELDS) if (n[f]) milestoneDates[f] = String(n[f])
     const common: Partial<typeof s.leads.$inferInsert> = {}
@@ -778,99 +878,136 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       common.stageRaw = (n.stage_raw as string) ?? null
     }
 
-    let leadId: string
-    let existing: typeof s.leads.$inferSelect | undefined
-    if (r.externalId) {
-      ;[existing] = await tx
-        .select()
-        .from(s.leads)
-        .where(and(eq(s.leads.leadType, type), eq(s.leads.externalId, r.externalId)))
-        .limit(1)
-    } else if (action !== "insert" && r.matchedRecordId) {
-      ;[existing] = await tx.select().from(s.leads).where(eq(s.leads.id, r.matchedRecordId)).limit(1)
-    }
+    const existing = r.externalId
+      ? byExternalId.get(r.externalId)
+      : action !== "insert" && r.matchedRecordId
+        ? byId.get(r.matchedRecordId)
+        : undefined
     if (action === "insert" && existing) {
       throw new ImportError(
         `Record ID "${r.externalId}" was added by another import after this file was checked. Please check the file again before saving.`,
       )
     }
 
+    let leadId: string
     if (action === "insert") {
-      const [ins] = await tx
-        .insert(s.leads)
-        .values({
-          organisationId: batch.organisationId,
-          ...common,
-          leadType: type,
-          name: (n.name as string) ?? "(no name)",
-          enquiryDate: n.enquiry_date as string,
-          stageId: n.stage_id as number,
-          platform: (n.platform as string) ?? "other",
-          milestoneDates,
-          extra: (n.extra as Record<string, unknown>) ?? {},
-          isDemo: batch.isDemo,
-          createdBatchId: batch.id,
-          updatedBatchId: batch.id,
-          lastSeenOn: asOf,
-        })
-        .returning({ id: s.leads.id })
-      leadId = ins.id
-      stats.inserted++
+      leadId = randomUUID()
+      inserts.push({
+        id: leadId,
+        organisationId: batch.organisationId,
+        ...common,
+        leadType: type,
+        name: (n.name as string) ?? "(no name)",
+        enquiryDate: n.enquiry_date as string,
+        stageId: n.stage_id as number,
+        platform: (n.platform as string) ?? "other",
+        milestoneDates,
+        extra: (n.extra as Record<string, unknown>) ?? {},
+        isDemo: batch.isDemo,
+        createdBatchId: batch.id,
+        updatedBatchId: batch.id,
+        lastSeenOn: asOf,
+      })
     } else {
       if (!existing) throw new ImportError(`Row ${r.rowNumber}: the matching record no longer exists. Please check the file again.`)
       leadId = existing.id
-      if (action === "update") {
-        await tx
-          .update(s.leads)
-          .set({
-            ...common,
-            milestoneDates: { ...existing.milestoneDates, ...milestoneDates },
-            extra: { ...existing.extra, ...((n.extra as Record<string, unknown>) ?? {}) },
-            updatedBatchId: batch.id,
-            updatedAt: new Date(),
-            lastSeenOn: existing.lastSeenOn && existing.lastSeenOn > asOf ? existing.lastSeenOn : asOf,
-          })
-          .where(eq(s.leads.id, leadId))
-        stats.updated++
-      } else {
-        await tx
-          .update(s.leads)
-          .set({ lastSeenOn: existing.lastSeenOn && existing.lastSeenOn > asOf ? existing.lastSeenOn : asOf })
-          .where(eq(s.leads.id, leadId))
-        stats.unchanged++
-      }
+      if (action === "update")
+        updates.push({
+          id: leadId,
+          ...common,
+          milestoneDates: { ...existing.milestoneDates, ...milestoneDates },
+          extra: { ...existing.extra, ...((n.extra as Record<string, unknown>) ?? {}) },
+          updatedBatchId: batch.id,
+          updatedAt,
+          lastSeenOn: existing.lastSeenOn && existing.lastSeenOn > asOf ? existing.lastSeenOn : asOf,
+        })
+      else touched.push(leadId)
     }
-
-    if (type === "hr_service") {
-      const hr: Partial<typeof s.hrServiceLeads.$inferInsert> = {}
-      for (const [field, col] of Object.entries(HR_COLUMNS)) if (mapped.has(field)) (hr as Record<string, unknown>)[col] = n[field] ?? null
-      if (action === "insert" || action === "update") {
-        await tx
-          .insert(s.hrServiceLeads)
-          .values({ organisationId: batch.organisationId, leadId, ...hr })
-          .onConflictDoUpdate({ target: s.hrServiceLeads.leadId, set: Object.keys(hr).length ? hr : { leadId } })
-      }
-    }
-
-    // ── snapshot + stage history
-    const [lead] = await tx.select().from(s.leads).where(eq(s.leads.id, leadId))
-    const [prevSnap] = await tx
-      .select()
-      .from(s.leadSnapshots)
-      .where(and(eq(s.leadSnapshots.leadId, leadId), lte(s.leadSnapshots.asOf, asOf), ne(s.leadSnapshots.batchId, batch.id)))
-      .orderBy(desc(s.leadSnapshots.asOf), desc(s.leadSnapshots.id))
-      .limit(1)
-    await tx
-      .insert(s.leadSnapshots)
-      .values({
+    leadIds.push(leadId)
+    if (type === "hr_service" && action !== "touch")
+      hrRows.push({
         organisationId: batch.organisationId,
         leadId,
-        batchId: batch.id,
-        asOf,
-        stageId: lead.stageId,
-        data: { stage: n.stage_label ?? null, nextFollowUp: lead.nextFollowUpDate, assignedTo: lead.assignedTo, platform: lead.platform },
+        ...Object.fromEntries(hrKeys.map(([field, col]) => [col, n[field] ?? null])),
       })
-      .onConflictDoNothing()
+  }
+
+  // The records as they are now, for the snapshot and the stage history.
+  const now = {
+    id: s.leads.id,
+    stageId: s.leads.stageId,
+    nextFollowUpDate: s.leads.nextFollowUpDate,
+    assignedTo: s.leads.assignedTo,
+    platform: s.leads.platform,
+    enquiryDate: s.leads.enquiryDate,
+  }
+  const saved = inserts.length ? await tx.insert(s.leads).values(inserts).returning(now) : []
+  if (updates.length)
+    saved.push(
+      ...(await tx
+        .update(s.leads)
+        .set(fromValues(s.leads, Object.keys(updates[0]).filter((k) => k !== "id")))
+        .from(valueRows(s.leads, updates))
+        .where(and(sql`${s.leads.id} = v.id`, eq(s.leads.organisationId, batch.organisationId)))
+        .returning(now)),
+    )
+  if (touched.length)
+    saved.push(
+      ...(await tx
+        .update(s.leads)
+        .set({ lastSeenOn: sql`greatest(${s.leads.lastSeenOn}, ${asOf}::date)` })
+        .where(and(inArray(s.leads.id, touched), eq(s.leads.organisationId, batch.organisationId)))
+        .returning(now)),
+    )
+  const leads = new Map(saved.map((l) => [l.id, l]))
+  if (hrRows.length)
+    await tx
+      .insert(s.hrServiceLeads)
+      .values(hrRows)
+      .onConflictDoUpdate({
+        target: s.hrServiceLeads.leadId,
+        set: fromExcluded(s.hrServiceLeads, hrKeys.length ? hrKeys.map(([, col]) => col) : ["leadId"]),
+      })
+
+  // ── snapshot + stage history
+  const known = [...updates.map((u) => u.id as string), ...touched]
+  const prevSnaps = known.length
+    ? await tx
+        .selectDistinctOn([s.leadSnapshots.leadId], {
+          leadId: s.leadSnapshots.leadId,
+          stageId: s.leadSnapshots.stageId,
+          asOf: s.leadSnapshots.asOf,
+        })
+        .from(s.leadSnapshots)
+        .where(and(inArray(s.leadSnapshots.leadId, known), lte(s.leadSnapshots.asOf, asOf), ne(s.leadSnapshots.batchId, batch.id)))
+        .orderBy(s.leadSnapshots.leadId, desc(s.leadSnapshots.asOf), desc(s.leadSnapshots.id))
+    : []
+  const prevSnap = new Map(prevSnaps.map((x) => [x.leadId, x]))
+  const unseen = known.filter((id) => !prevSnap.has(id))
+  const withHistory = new Set(
+    unseen.length
+      ? (
+          await tx
+            .selectDistinct({ leadId: s.leadStageEvents.leadId })
+            .from(s.leadStageEvents)
+            .where(and(inArray(s.leadStageEvents.leadId, unseen), ne(s.leadStageEvents.eventSource, "confirmed")))
+        ).map((e) => e.leadId)
+      : [],
+  )
+
+  const snapshots: (typeof s.leadSnapshots.$inferInsert)[] = []
+  const events: (typeof s.leadStageEvents.$inferInsert)[] = []
+  const results: RowResult[] = []
+  work.forEach(({ r, action, n }, i) => {
+    const lead = leads.get(leadIds[i])
+    if (!lead) throw new ImportError(`Row ${r.rowNumber}: the matching record no longer exists. Please check the file again.`)
+    const base = { organisationId: batch.organisationId, leadId: lead.id, batchId: batch.id }
+    snapshots.push({
+      ...base,
+      asOf,
+      stageId: lead.stageId,
+      data: { stage: n.stage_label ?? null, nextFollowUp: lead.nextFollowUpDate, assignedTo: lead.assignedTo, platform: lead.platform },
+    })
 
     // Confirmed history: milestone date columns + "date current stage was reached".
     const confirmed: { stageId: number; date: string }[] = []
@@ -880,106 +1017,67 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     }
     if (n.stage_date && (n.stage_date as string) <= asOf && n.stage_id)
       confirmed.push({ stageId: n.stage_id as number, date: n.stage_date as string })
-    for (const c of confirmed) {
-      await tx
-        .insert(s.leadStageEvents)
-        .values({
-          organisationId: batch.organisationId,
-          leadId,
-          stageId: c.stageId,
-          eventSource: "confirmed",
-          eventDate: c.date,
-          batchId: batch.id,
-        })
-        .onConflictDoNothing()
-    }
+    for (const c of confirmed) events.push({ ...base, stageId: c.stageId, eventSource: "confirmed", eventDate: c.date })
     const currentConfirmed = confirmed.some((c) => c.stageId === lead.stageId)
 
-    if (prevSnap) {
+    const prev = prevSnap.get(lead.id)
+    const isNewSinceLastImport = !!prevBatch && lead.enquiryDate > prevBatch.reportingDate
+    if (prev) {
       // Observed change between two imports. Dated at this import; precision = the interval.
-      if (prevSnap.stageId !== lead.stageId && prevSnap.asOf < asOf && !currentConfirmed) {
-        await tx
-          .insert(s.leadStageEvents)
-          .values({
-            organisationId: batch.organisationId,
-            leadId,
-            stageId: lead.stageId,
-            eventSource: "observed",
-            eventDate: asOf,
-            observedFrom: prevSnap.asOf,
-            batchId: batch.id,
-          })
-          .onConflictDoNothing()
-      }
-    } else {
-      const [anyHistory] = await tx
-        .select({ id: s.leadStageEvents.id })
-        .from(s.leadStageEvents)
-        .where(and(eq(s.leadStageEvents.leadId, leadId), ne(s.leadStageEvents.eventSource, "confirmed")))
-        .limit(1)
-      if (!anyHistory) {
-        const isNewSinceLastImport = !!prevBatch && lead.enquiryDate > prevBatch.reportingDate
-        if (isNewSinceLastImport && !currentConfirmed) {
-          // Lead appeared after the previous import, so its current stage was reached in between.
-          await tx
-            .insert(s.leadStageEvents)
-            .values({
-              organisationId: batch.organisationId,
-              leadId,
-              stageId: lead.stageId,
-              eventSource: "observed",
-              eventDate: asOf,
-              observedFrom: lead.enquiryDate,
-              batchId: batch.id,
-            })
-            .onConflictDoNothing()
-        } else if (!isNewSinceLastImport) {
-          // First time we see this lead: baseline (date unknown, never counted as reached in a period).
-          await tx
-            .insert(s.leadStageEvents)
-            .values({
-              organisationId: batch.organisationId,
-              leadId,
-              stageId: lead.stageId,
-              eventSource: "baseline",
-              eventDate: asOf,
-              batchId: batch.id,
-            })
-            .onConflictDoNothing()
-        }
-      }
+      if (prev.stageId !== lead.stageId && prev.asOf < asOf && !currentConfirmed)
+        events.push({ ...base, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: prev.asOf })
+    } else if (!withHistory.has(lead.id)) {
+      // First time we see this lead: baseline (date unknown, never counted as reached in a period).
+      if (!isNewSinceLastImport) events.push({ ...base, stageId: lead.stageId, eventSource: "baseline", eventDate: asOf })
+      // Lead appeared after the previous import, so its current stage was reached in between.
+      else if (!currentConfirmed)
+        events.push({ ...base, stageId: lead.stageId, eventSource: "observed", eventDate: asOf, observedFrom: lead.enquiryDate })
     }
-    await tx
-      .update(s.importRows)
-      .set({ result: action === "insert" ? "inserted" : action === "update" ? "updated" : "unchanged", matchedRecordId: leadId })
-      .where(eq(s.importRows.id, r.id))
-  }
+    results.push({
+      id: r.id,
+      result: action === "insert" ? "inserted" : action === "update" ? "updated" : "unchanged",
+      matchedRecordId: lead.id,
+    })
+  })
+  await tx.insert(s.leadSnapshots).values(snapshots).onConflictDoNothing()
+  if (events.length) await tx.insert(s.leadStageEvents).values(events).onConflictDoNothing()
+  await saveResults(tx, results, stats)
 }
 
 async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boolean, stats: Stats) {
   const mapped = new Set(Object.keys(batch.columnMap))
-  for (const r of rows) {
-    const action = shouldWrite(r, applyUpdates)
-    const n = r.normalized as Record<string, unknown>
-    if (action === "reject" || action === "skip") {
-      stats[action === "reject" ? "rejected" : "skipped"]++
-      await tx
-        .update(s.importRows)
-        .set({ result: action === "reject" ? "rejected" : "skipped" })
-        .where(eq(s.importRows.id, r.id))
-      continue
-    }
-    const relatedExt = (n.related_record_external_id as string | null) ?? null
-    let relatedLeadId: string | null = null
-    if (relatedExt) {
-      const [l] = await tx
-        .select({ id: s.leads.id })
+  const work = await setAside(tx, rows, applyUpdates, stats)
+  if (!work.length) return
+  const relatedIds = [...new Set(work.flatMap((w) => (w.n.related_record_external_id ? [w.n.related_record_external_id as string] : [])))]
+  const related = relatedIds.length
+    ? await tx
+        .select({ id: s.leads.id, externalId: s.leads.externalId, leadType: s.leads.leadType })
         .from(s.leads)
-        .where(eq(s.leads.externalId, relatedExt))
-        .orderBy(sql`case when ${s.leads.leadType} = ${n.income_type as string} then 0 else 1 end`)
-        .limit(1)
-      relatedLeadId = l?.id ?? null
-    }
+        .where(and(eq(s.leads.organisationId, batch.organisationId), inArray(s.leads.externalId, relatedIds)))
+    : []
+  type Entry = { id: string; externalId: string; currency: string }
+  const entries = new Map<string, Entry>(
+    (
+      await tx
+        .select({ id: s.incomeEntries.id, externalId: s.incomeEntries.externalId, currency: s.incomeEntries.currency })
+        .from(s.incomeEntries)
+        .where(
+          and(
+            eq(s.incomeEntries.organisationId, batch.organisationId),
+            inArray(s.incomeEntries.externalId, [...new Set(work.map((w) => w.r.externalId!))]),
+          ),
+        )
+    ).map((e) => [e.externalId, e]),
+  )
+  const inserts = new Map<string, typeof s.incomeEntries.$inferInsert>()
+  const updates = new Map<string, Record<string, unknown>>()
+  const payments: (typeof s.incomePayments.$inferInsert)[] = []
+  const results: RowResult[] = []
+  const updatedAt = new Date().toISOString()
+
+  for (const { r, action, n } of work) {
+    const relatedExt = (n.related_record_external_id as string | null) ?? null
+    const candidates = relatedExt ? related.filter((l) => l.externalId === relatedExt) : []
     const values = {
       incomeDate: n.income_date as string,
       incomeType: n.income_type as string,
@@ -988,112 +1086,111 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
       currency: n.currency as string,
       invoiceDate: (n.invoice_date as string | null) ?? null,
       relatedExternalId: relatedExt,
-      relatedLeadId,
+      relatedLeadId: (candidates.find((l) => l.leadType === n.income_type) ?? candidates[0])?.id ?? null,
       ...(mapped.has("notes") ? { notes: (n.notes as string | null) ?? null } : {}),
       ...(mapped.has("consultant_email") ? { consultantId: (n.consultant_id as string | null) ?? null } : {}),
     }
-    let [entry] = await tx.select().from(s.incomeEntries).where(eq(s.incomeEntries.externalId, r.externalId!)).limit(1)
-    let result: string
+    const externalId = r.externalId!
+    let entry = entries.get(externalId)
+    let result: RowResult["result"]
     if (!entry) {
-      ;[entry] = await tx
-        .insert(s.incomeEntries)
-        .values({
-          organisationId: batch.organisationId,
-          ...values,
-          externalId: r.externalId!,
-          extra: (n.extra as Record<string, unknown>) ?? {},
-          isDemo: batch.isDemo,
-          createdBatchId: batch.id,
-          updatedBatchId: batch.id,
-        })
-        .returning()
-      stats.inserted++
+      entry = { id: randomUUID(), externalId, currency: values.currency }
+      entries.set(externalId, entry)
+      inserts.set(externalId, {
+        id: entry.id,
+        organisationId: batch.organisationId,
+        ...values,
+        externalId,
+        extra: (n.extra as Record<string, unknown>) ?? {},
+        isDemo: batch.isDemo,
+        createdBatchId: batch.id,
+        updatedBatchId: batch.id,
+      })
       result = "inserted"
     } else if (action === "update" || action === "insert") {
       if (entry.currency !== values.currency)
         throw new ImportError(`Row ${r.rowNumber}: currency differs from the existing record ${entry.externalId}.`)
-      await tx
-        .update(s.incomeEntries)
-        .set({ ...values, updatedBatchId: batch.id, updatedAt: new Date() })
-        .where(eq(s.incomeEntries.id, entry.id))
-      stats.updated++
+      // Several rows of one record (one per payment): the last row's details count, as when they were written one by one.
+      const pending = inserts.get(externalId)
+      if (pending) Object.assign(pending, values)
+      else updates.set(externalId, { id: entry.id, ...values, updatedBatchId: batch.id, updatedAt })
       result = "updated"
-    } else {
-      stats.unchanged++
-      result = "unchanged"
-    }
+    } else result = "unchanged"
     const pk = paymentKey(n)
-    if (pk && action !== "touch") {
-      await tx
-        .insert(s.incomePayments)
-        .values({
-          organisationId: batch.organisationId,
-          incomeEntryId: entry.id,
-          paymentDate: n.paid_date as string,
-          amount: n.paid_amount as number,
-          currency: entry.currency,
-          reference: (n.payment_reference as string | null) ?? null,
-          dedupeKey: pk,
-          batchId: batch.id,
-        })
-        .onConflictDoNothing()
-    }
-    await tx.update(s.importRows).set({ result, matchedRecordId: entry.id }).where(eq(s.importRows.id, r.id))
+    if (pk && action !== "touch")
+      payments.push({
+        organisationId: batch.organisationId,
+        incomeEntryId: entry.id,
+        paymentDate: n.paid_date as string,
+        amount: n.paid_amount as number,
+        currency: entry.currency,
+        reference: (n.payment_reference as string | null) ?? null,
+        dedupeKey: pk,
+        batchId: batch.id,
+      })
+    results.push({ id: r.id, result, matchedRecordId: entry.id })
   }
+  if (inserts.size) await tx.insert(s.incomeEntries).values([...inserts.values()])
+  if (updates.size) {
+    const list = [...updates.values()]
+    await tx
+      .update(s.incomeEntries)
+      .set(fromValues(s.incomeEntries, Object.keys(list[0]).filter((k) => k !== "id")))
+      .from(valueRows(s.incomeEntries, list))
+      .where(and(sql`${s.incomeEntries.id} = v.id`, eq(s.incomeEntries.organisationId, batch.organisationId)))
+  }
+  if (payments.length) await tx.insert(s.incomePayments).values(payments).onConflictDoNothing()
+  await saveResults(tx, results, stats)
 }
 
 async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boolean, userId: string, stats: Stats) {
   const mapped = new Set(Object.keys(batch.columnMap))
-  for (const r of rows) {
-    const action = shouldWrite(r, applyUpdates)
-    const n = r.normalized as Record<string, unknown>
-    if (action === "reject" || action === "skip") {
-      stats[action === "reject" ? "rejected" : "skipped"]++
-      await tx
-        .update(s.importRows)
-        .set({ result: action === "reject" ? "rejected" : "skipped" })
-        .where(eq(s.importRows.id, r.id))
-      continue
-    }
-    if (action === "touch") {
-      stats.unchanged++
-      await tx.update(s.importRows).set({ result: "unchanged" }).where(eq(s.importRows.id, r.id))
-      continue
-    }
-    const key = {
+  const work = await setAside(tx, rows, applyUpdates, stats)
+  const noteKeys = [
+    ["notes", "notes"],
+    ["shortfall_reason", "shortfallReason"],
+    ["improvement_suggestion", "improvementSuggestion"],
+  ].filter(([field]) => mapped.has(field))
+  const results: RowResult[] = work.filter((w) => w.action === "touch").map((w) => ({ id: w.r.id, result: "unchanged" }))
+  const write = work.filter((w) => w.action !== "touch")
+  if (write.length) {
+    const key = (t: { periodType?: string | null; periodStart: string; incomeType: string; currency: string }) =>
+      [t.periodType, t.periodStart, t.incomeType, t.currency].join("|")
+    const values = write.map(({ n }) => ({
+      organisationId: batch.organisationId,
       periodType: n.period_type as string,
       periodStart: n.period_start as string,
       incomeType: n.income_type as string,
       currency: n.currency as string,
-    }
-    const notes = {
-      ...(mapped.has("notes") ? { notes: (n.notes as string | null) ?? null } : {}),
-      ...(mapped.has("shortfall_reason") ? { shortfallReason: (n.shortfall_reason as string | null) ?? null } : {}),
-      ...(mapped.has("improvement_suggestion") ? { improvementSuggestion: (n.improvement_suggestion as string | null) ?? null } : {}),
-    }
-    const [row] = await tx
+      targetAmount: n.target_amount as number,
+      ...Object.fromEntries(noteKeys.map(([field, col]) => [col, (n[field] as string | null) ?? null])),
+      isDemo: batch.isDemo,
+      batchId: batch.id,
+      updatedBy: userId,
+    }))
+    const saved = await tx
       .insert(s.targets)
-      .values({
-        organisationId: batch.organisationId,
-        ...key,
-        targetAmount: n.target_amount as number,
-        ...notes,
-        isDemo: batch.isDemo,
-        batchId: batch.id,
-        updatedBy: userId,
-      })
+      .values(values)
       .onConflictDoUpdate({
         target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
-        set: { targetAmount: n.target_amount as number, ...notes, batchId: batch.id, updatedBy: userId, updatedAt: new Date() },
+        set: {
+          ...fromExcluded(s.targets, ["targetAmount", ...noteKeys.map(([, col]) => col), "batchId", "updatedBy"]),
+          updatedAt: new Date(),
+        },
       })
-      .returning({ id: s.targets.id })
-    if (r.status === "update") stats.updated++
-    else stats.inserted++
-    await tx
-      .update(s.importRows)
-      .set({ result: r.status === "update" ? "updated" : "inserted", matchedRecordId: row.id })
-      .where(eq(s.importRows.id, r.id))
+      .returning({
+        id: s.targets.id,
+        periodType: s.targets.periodType,
+        periodStart: s.targets.periodStart,
+        incomeType: s.targets.incomeType,
+        currency: s.targets.currency,
+      })
+    const ids = new Map(saved.map((t) => [key(t), t.id]))
+    write.forEach(({ r }, i) =>
+      results.push({ id: r.id, result: r.status === "update" ? "updated" : "inserted", matchedRecordId: ids.get(key(values[i])) ?? null }),
+    )
   }
+  await saveResults(tx, results, stats)
 }
 
 /** Discards an upload that is waiting for confirmation: the batch and its preview rows go; the audit log keeps the cancel. */

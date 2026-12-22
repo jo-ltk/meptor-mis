@@ -7,7 +7,7 @@
  *  - Hard safety limit (not a setting): an .xlsx whose contents unpack to more than XLSX_MAX_UNPACKED_BYTES, or that is
  *    not a well-formed ZIP, is refused BEFORE ExcelJS reads it, because ExcelJS unpacks the whole workbook into memory.
  */
-import ExcelJS from "exceljs"
+import type ExcelJS from "exceljs"
 import Papa from "papaparse"
 import { repairXlsx } from "./xlsx-repair"
 
@@ -196,13 +196,15 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
 
 export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {
   checkXlsxUnpackedSize(buf)
-  let wb = new ExcelJS.Workbook()
+  // Loaded with the first workbook: every action and API route imports this file, and each cold start paid for the Excel library.
+  const { Workbook } = (await import("exceljs")).default
+  let wb = new Workbook()
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer)
   } catch {
     // Often a sound workbook written by another tool than Excel: read it again without the parts ExcelJS trips over.
     try {
-      wb = new ExcelJS.Workbook()
+      wb = new Workbook()
       await wb.xlsx.load(repairXlsx(buf, XLSX_MAX_UNPACKED_BYTES) as unknown as ArrayBuffer)
     } catch {
       throw new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")

@@ -13,7 +13,7 @@ import type { SearchParams } from "@/lib/period"
 import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { ImportWizard } from "./import-wizard"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 
 export const metadata: Metadata = { title: "Excel imports and exports" }
 
@@ -30,7 +30,7 @@ export default function ImportsPage(props: Props) {
 async function Content({ searchParams }: Props) {
   const user = await requirePage("imports:manage")
   const sp = await searchParams
-  const [cfg, settings] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+  const [cfg, settings] = await organisationPageData("imports", user, [], () =>
     Promise.all([getConfig(), getSettings()]),
   )
   const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"

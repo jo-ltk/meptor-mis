@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { DayInput } from "@/components/form/day-input"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
@@ -23,10 +24,12 @@ import { Mascot } from "@/components/fun/mascot"
 import { isInstructionsSheet } from "@/lib/imports/fields"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { formatDate } from "@/lib/dates"
+import { formatDate, showValue } from "@/lib/dates"
 import { formatInt, showingLabel } from "@/lib/format"
 import { DATA_TYPE_DESCRIPTION, DATA_TYPE_LABEL, DATA_TYPES, isLeadType, type DataType } from "@/lib/domain"
 import { FIELDS } from "@/lib/imports/fields"
+import { READ_TIMEOUT_MS } from "@/lib/request-timeout"
+import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
 import {
   analyzeUpload,
   cancelImport,
@@ -44,6 +47,13 @@ import {
 type Analysis = Extract<Awaited<ReturnType<typeof analyzeUpload>>, { ok: true }>["data"]
 type StageOpt = { id: number; leadType: string; label: string }
 type SourceOpt = { id: number; name: string }
+
+/** Checking a large file takes a while, but the "please wait" screen must always end. Every step before saving can be repeated safely. */
+const STEP_TIMEOUT = "The server did not answer in time. Nothing was changed in the MIS. Please try this step again."
+const inTime = <T,>(work: Promise<T>): Promise<T> =>
+  withSaveTimeout(work, 60_000).catch((e) => {
+    throw e instanceof SaveTimeoutError ? new Error(STEP_TIMEOUT) : e
+  })
 
 const NONE = "__none__"
 const STEPS = ["Choose file", "Match columns", "Review", "Done"]
@@ -148,19 +158,23 @@ export function ImportWizard({
     setFile(f)
     setBusy("Uploading the file securely…")
     try {
-      const req = await requestUpload({ filename: f.name, size: f.size, contentType: f.type })
+      const req = await inTime(requestUpload({ filename: f.name, size: f.size, contentType: f.type }))
       if (!req.ok) throw new Error(req.error)
-      const res = await fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f })
+      const res = await inTime(
+        fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f }),
+      )
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "The upload failed. Please try again.")
       setUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt })
       setBusy("Reading the worksheets…")
-      const an = await analyzeUpload({
-        key: req.data.key,
-        token: req.data.token,
-        expiresAt: req.data.expiresAt,
-        filename: f.name,
-        dataType,
-      })
+      const an = await inTime(
+        analyzeUpload({
+          key: req.data.key,
+          token: req.data.token,
+          expiresAt: req.data.expiresAt,
+          filename: f.name,
+          dataType,
+        }),
+      )
       if (!an.ok) throw new Error(an.error)
       setAnalysis(an.data)
       // The template's "Instructions" sheet is help text, never data: don't pick it.
@@ -185,15 +199,21 @@ export function ImportWizard({
   }
 
   const loadRows = useCallback(async (id: string, status: string, offset = 0) => {
-    const res = await getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset })
-    if (res.ok) setRows(res.data)
+    try {
+      const res = await withSaveTimeout(getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset }), READ_TIMEOUT_MS)
+      if (!res.ok) throw new Error(res.error)
+      setRows(res.data)
+      setError(null)
+    } catch {
+      setError("These rows could not be loaded. Choose the tab again to retry.")
+    }
   }, [])
 
   async function runValidation(existingBatch?: string) {
     setError(null)
     setBusy("Checking every row…")
     try {
-      const res = await validateImport({
+      const res = await inTime(validateImport({
         key: upload?.key,
         token: upload?.token,
         expiresAt: upload?.expiresAt,
@@ -206,14 +226,14 @@ export function ImportWizard({
         defaultCurrency,
         platformScope: isLeadType(dataType) ? platformScope : null,
         reportingDate,
-      })
+      }))
       if (!res.ok) throw new Error(res.error)
       setBatchId(res.data.batchId)
       setReview(res.data)
       setInclude(new Set())
-      const firstTab = res.data.batch.invalid ? "invalid" : "all"
-      setTab(firstTab)
-      await loadRows(res.data.batchId, firstTab)
+      setTab(res.data.firstTab)
+      setRows(res.data.rows)
+      setPreviewOffset(0)
       setStep(2)
     } catch (e) {
       setError(e instanceof Error ? e.message : "The data could not be checked.")
@@ -225,7 +245,7 @@ export function ImportWizard({
   async function onSaveValueMappings() {
     if (!batchId) return
     setBusy("Saving the mappings and checking again…")
-    const res = await saveValueMappings({
+    const res = await answerOf(() => saveValueMappings({
       dataType,
       stages: Object.entries(stageMap)
         .filter(([, v]) => v)
@@ -233,7 +253,7 @@ export function ImportWizard({
       sources: Object.entries(sourceMap)
         .filter(([, v]) => v)
         .map(([value, id]) => ({ value, sourceId: Number(id) })),
-    })
+    }), 60_000)
     setBusy(null)
     if (!res.ok) return setError(res.error)
     toast.success("Mappings saved.", { description: "They will be used for future imports too." })
@@ -524,7 +544,7 @@ export function ImportWizard({
                             </Select>
                           </TableCell>
                           <TableCell className="hidden max-w-48 truncate align-top text-muted-foreground md:table-cell">
-                            {sample === undefined ? "" : String(sample)}
+                            {sample === undefined ? "" : showValue(sample)}
                           </TableCell>
                         </TableRow>
                       )
@@ -554,7 +574,7 @@ export function ImportWizard({
                   variant="outline"
                   disabled={!mappingName.trim()}
                   onClick={async () => {
-                    const res = await saveColumnMapping({ dataType, name: mappingName, columnMap, dateFormat, defaultCurrency })
+                    const res = await answerOf(() => saveColumnMapping({ dataType, name: mappingName, columnMap, dateFormat, defaultCurrency }))
                     if (res.ok)
                       toast.success("Column matching saved.", {
                         description: "Future imports with the same columns will match them automatically.",
@@ -827,8 +847,8 @@ export function ImportWizard({
                             <ul className="mb-1 space-y-0.5">
                               {Object.entries(r.changes).map(([k, c]) => (
                                 <li key={k}>
-                                  <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} →{" "}
-                                  <span className="font-medium">{String(c.to ?? "empty")}</span>
+                                  <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {showValue(c.from ?? "empty")} →{" "}
+                                  <span className="font-medium">{showValue(c.to ?? "empty")}</span>
                                 </li>
                               ))}
                             </ul>

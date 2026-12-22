@@ -49,7 +49,7 @@ export async function requestUpload(input: { filename: string; size: number; con
       headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token },
     }
     return { key, expiresAt, token, upload }
-  })
+  }, { deadlineMs: null })
 }
 
 async function readUpload(key: string, token: string, expiresAt: number, userId: string, tx: DbOrTx = getDb()) {
@@ -98,7 +98,7 @@ export async function analyzeUpload(input: { key: string; token: string; expires
       currencies: settings.currencies,
       previousImport: previous ?? null,
     }
-  })
+  }, { deadlineMs: null })
 }
 
 // ───────────────────────────── 3. validate + stage
@@ -163,8 +163,11 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
         },
         tx,
       )
-    return { batchId: res.batchId, ...(await batchReview(res.batchId)) }
-  })
+    const review = await batchReview(res.batchId)
+    // The rows the review opens with, in the same answer: one request less before anything is on screen.
+    const firstTab = review.batch.invalid ? "invalid" : "all"
+    return { batchId: res.batchId, ...review, firstTab, rows: await previewRows(res.batchId, firstTab === "all" ? null : firstTab, 0) }
+  }, { deadlineMs: null })
 }
 
 export async function getBatchReview(batchId: string) {
@@ -226,11 +229,17 @@ export type BatchReview = Awaited<ReturnType<typeof batchReview>>
 export async function getPreviewRows(input: { batchId: string; status: string | null; offset?: number }) {
   return runAction(async () => {
     await requirePermission("reports:view")
-    z.uuid().parse(input.batchId)
+    return previewRows(z.uuid().parse(input.batchId), input.status, input.offset ?? 0)
+  })
+}
+export type PreviewRow = Awaited<ReturnType<typeof previewRows>>[number]
+
+/** One page of the review table (internal – callers check permissions). */
+async function previewRows(batchId: string, status: string | null, offset: number) {
     const db = getDb()
-    const where = input.status
-      ? and(eq(s.importRows.batchId, input.batchId), eq(s.importRows.status, input.status))
-      : eq(s.importRows.batchId, input.batchId)
+    const where = status
+      ? and(eq(s.importRows.batchId, batchId), eq(s.importRows.status, status))
+      : eq(s.importRows.batchId, batchId)
     const rows = await db
       .select({
         id: s.importRows.id,
@@ -246,7 +255,7 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
       .where(where)
       .orderBy(asc(s.importRows.rowNumber))
       .limit(200)
-      .offset(input.offset ?? 0)
+      .offset(offset)
     const issues = rows.length
       ? await db
           .select({ rowId: s.importRowIssues.rowId, severity: s.importRowIssues.severity, message: s.importRowIssues.message })
@@ -258,6 +267,7 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
             ),
           )
       : []
+    const issuesOf = Map.groupBy(issues, (i) => i.rowId)
     return rows.map((r) => {
       const n = r.normalized as Record<string, unknown>
       return {
@@ -277,12 +287,10 @@ export async function getPreviewRows(input: { batchId: string; status: string | 
               ? `${n.target_amount ?? ""} ${n.currency ?? ""}`
               : null)) as string | null,
         changes: r.changes,
-        issues: issues.filter((i) => i.rowId === r.id).map((i) => ({ severity: i.severity, message: i.message })),
+        issues: (issuesOf.get(r.id) ?? []).map((i) => ({ severity: i.severity, message: i.message })),
       }
     })
-  })
 }
-export type PreviewRow = Extract<Awaited<ReturnType<typeof getPreviewRows>>, { ok: true }>["data"][number]
 
 // ───────────────────────────── 4. value mapping (unknown stages / sources)
 export async function saveValueMappings(input: {
@@ -328,7 +336,7 @@ export async function saveValueMappings(input: {
       details: { stages: input.stages, sources: input.sources },
     })
     return true
-  })
+  }, { deadlineMs: null })
 }
 
 export async function saveColumnMapping(input: {
@@ -363,7 +371,7 @@ export async function saveColumnMapping(input: {
       })
     await audit({ userId: user.id, userEmail: user.email, action: "mapping.columns", entity: dt, details: { name } })
     return true
-  })
+  }, { deadlineMs: null })
 }
 
 // ───────────────────────────── 5. commit / cancel
@@ -378,7 +386,7 @@ export async function commitImport(input: {
     const stats = await commitBatch(getDb(), { ...input, userId: user.id, userEmail: user.email })
     revalidatePath("/dashboard", "layout")
     return stats
-  })
+  }, { deadlineMs: null })
 }
 
 /** Resume a chunked commit after a timeout/interruption; completed rows are durably marked and skipped on retry. */
@@ -399,7 +407,7 @@ export async function resumeImport(batchId: string) {
     revalidatePath(`/dashboard/imports/${id}`)
     revalidatePath("/dashboard")
     return stats
-  })
+  }, { deadlineMs: null })
 }
 
 export async function cancelImport(batchId: string) {
