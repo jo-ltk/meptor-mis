@@ -7,6 +7,7 @@ import { RENAME_PENDING, renameOrganisation, withOrganisationContext } from "@/l
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 import { readJsonBody } from "@/lib/json-body"
+import { inTurn } from "@/lib/in-turn"
 
 function handleError(err: unknown) {
   if (err instanceof SessionEndedError) {
@@ -23,8 +24,8 @@ export async function GET() {
     const { user, membership } = await requireOrganisationPermission("org:view")
 
     const [[org], [settings]] = await withOrganisationContext(user.id, membership.organisationId, (tx) =>
-      Promise.all([
-        tx
+      inTurn(
+        () => tx
           .select({
             id: organisations.id,
             name: organisations.name,
@@ -36,7 +37,7 @@ export async function GET() {
           .from(organisations)
           .where(eq(organisations.id, membership.organisationId))
           .limit(1),
-        tx
+        () => tx
           .select({
             currency: organisationSettings.currency,
             fiscalYearStart: organisationSettings.fiscalYearStart,
@@ -47,7 +48,7 @@ export async function GET() {
           .from(organisationSettings)
           .where(eq(organisationSettings.organisationId, membership.organisationId))
           .limit(1),
-      ]),
+      ),
     )
 
     return NextResponse.json({

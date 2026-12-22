@@ -25,6 +25,7 @@ import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { organisationPageData } from "@/lib/organisation-context"
+import { inTurn } from "@/lib/in-turn"
 
 export const metadata: Metadata = { title: "Reports and exports" }
 
@@ -45,10 +46,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       : isModuleEnabledFor(user, "business-development")
   const { settings, analyticsLeads, stageLabels } = await organisationPageData("reports", user, [], async (tx) => {
     // settings.dataMode replaces the separate getDataMode query on the same row; stages are independent.
-    const [settings, stages] = await Promise.all([
-      getSettings(tx),
-      tx.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.isActive, true)),
-    ])
+    const [settings, stages] = await inTurn(
+      () => getSettings(tx),
+      () => tx.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.isActive, true)),
+    )
     const demo = settings.dataMode === "demo"
     const analyticsLeads = await tx
       .select({

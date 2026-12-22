@@ -14,6 +14,7 @@ import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { EntryFieldError, incomeRecordSchema, parseEntry, paymentSchema, targetSchema } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
+import { inTurn } from "@/lib/in-turn"
 
 /** Every page whose figures move when income/targets change. Page-level only: a layout revalidation re-rendered the whole shell (slow save). */
 function revalidateIncomePages() {
@@ -181,8 +182,8 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
       })
     // Independent validation reads together instead of one after another. The consultant must belong to
     // THIS organisation: existence alone let a user id from another organisation be assigned.
-    const [[dup], related, consultantRows] = await Promise.all([
-      db
+    const [[dup], related, consultantRows] = await inTurn(
+      () => db
         .select({ id: s.incomeEntries.id })
         .from(s.incomeEntries)
         .where(
@@ -193,7 +194,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
           ),
         )
         .limit(1),
-      p.relatedExternalId
+      () => p.relatedExternalId
         ? db
             .select({ id: s.leads.id })
             .from(s.leads)
@@ -206,7 +207,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
             )
             .limit(1)
         : Promise.resolve([]),
-      p.consultantId
+      () => p.consultantId
         ? db
             .select({ id: s.user.id })
             .from(s.user)
@@ -214,7 +215,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
             .where(and(eq(s.user.id, p.consultantId), eq(s.organisationMembers.organisationId, organisationId)))
             .limit(1)
         : Promise.resolve([]),
-    ])
+    )
     if (dup) throw new EntryFieldError("This income record ID already exists.", { externalId: "This income record ID already exists." })
     // Consultants are real users and are assigned to HR-service income only; candidate and employer income stay separate.
     let consultantId: string | null = null

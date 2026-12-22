@@ -18,6 +18,7 @@ import {
   type CompanyProfile,
   type OnboardingState,
 } from "./model"
+import { inTurn } from "@/lib/in-turn"
 
 /** A rule of the onboarding flow was broken (already complete, not started, steps out of order). Plain-English message. */
 export class OnboardingStateError extends Error {
@@ -42,11 +43,11 @@ export async function readOnboarding(db: DbOrTx, organisationId: string): Promis
 
 /** The whole saved company step: profile row + branding identity + time zone. Defaults fill whatever is missing. */
 export async function readCompany(db: DbOrTx, organisationId: string, fallbackName = ""): Promise<CompanyInput> {
-  const [profile, branding, tz] = await Promise.all([
-    readRow(db, organisationId, "company"),
-    readBranding(db, organisationId),
-    readRow(db, organisationId, "timeZone"),
-  ])
+  const [profile, branding, tz] = await inTurn(
+    () => readRow(db, organisationId, "company"),
+    () => readBranding(db, organisationId),
+    () => readRow(db, organisationId, "timeZone"),
+  )
   const p: CompanyProfile = profile ? normaliseCompany(profile) : DEFAULT_COMPANY
   return {
     companyName: branding.identity.companyName || fallbackName,

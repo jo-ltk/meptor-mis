@@ -15,6 +15,7 @@ import { listTeam } from "@/lib/team/service"
 import { countSeats } from "@/lib/licence/enforcement"
 import { TeamCountChips, TeamCountsProvider } from "./team-counts"
 import { AddUserDialog, TeamTable, type TeamRow } from "./users-client"
+import { inTurn } from "@/lib/in-turn"
 
 export const metadata: Metadata = { title: "Team & permissions" }
 
@@ -31,7 +32,7 @@ async function Content() {
   const active = await resolveActiveOrganisationForRender(me.id, me.activeOrganisationId ?? null)
   if (!active) return null
   const [settings, team, seats] = await organisationPageData("team", me, [], async (tx) =>
-    Promise.all([getSettings(tx), listTeam(tx, active.organisationId), countSeats(tx, active.organisationId)] as const),
+    inTurn(() => getSettings(tx), () => listTeam(tx, active.organisationId), () => countSeats(tx, active.organisationId)),
   )
 
   const rows: TeamRow[] = [

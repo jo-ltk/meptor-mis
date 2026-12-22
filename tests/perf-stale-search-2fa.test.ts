@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest"
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 
 describe("perf / stale / search / 2FA fixes", () => {
-  it("BD dashboard reads run in parallel, not 8 sequential round trips", () => {
+  it("BD dashboard reads are bounded and never fanned out on the one transaction", () => {
     const src = read("src/lib/business-development/reports.ts")
-    expect(src).toContain("await Promise.all([")
+    expect(src).toContain("await inTurn(")
     expect(src).not.toContain("let enquiries = await db.select()")
   })
 
@@ -18,7 +18,7 @@ describe("perf / stale / search / 2FA fixes", () => {
 
   it("income mutations revalidate every derived page at page level (no layout re-render) and refresh the list", () => {
     const actions = read("src/app/(app)/dashboard/income/actions.ts")
-    expect(actions).toContain('"/dashboard/weekly", "/dashboard/monthly", "/dashboard/reports", "/dashboard"')
+    expect(actions).toMatch(/"\/dashboard\/weekly",\s+"\/dashboard\/monthly",\s+"\/dashboard\/reports",\s+"\/dashboard",/)
     expect(actions).not.toContain('"layout"')
     for (const file of ["income-client.tsx", "income-extras-client.tsx"]) {
       const src = read(`src/app/(app)/dashboard/income/${file}`)

@@ -14,6 +14,7 @@ import { requirePage } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { ImportWizard } from "./import-wizard"
 import { organisationPageData } from "@/lib/organisation-context"
+import { inTurn } from "@/lib/in-turn"
 
 export const metadata: Metadata = { title: "Excel imports and exports" }
 
@@ -31,7 +32,7 @@ async function Content({ searchParams }: Props) {
   const user = await requirePage("imports:manage")
   const sp = await searchParams
   const [cfg, settings] = await organisationPageData("imports", user, [], () =>
-    Promise.all([getConfig(), getSettings()]),
+    inTurn(() => getConfig(), () => getSettings()),
   )
   const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"
   const platformScope = sp.platform === "meta" || sp.platform === "google" ? sp.platform : null

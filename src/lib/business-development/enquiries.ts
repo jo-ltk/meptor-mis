@@ -48,6 +48,7 @@ import {
   creatorName,
 } from "./shared"
 import { assignableEmployees, bdLookups } from "./settings"
+import { inTurn } from "@/lib/in-turn"
 
 const enquiryInput = z.object({
   companyId: z.uuid(),
@@ -111,24 +112,24 @@ async function _enquiryDetail(enquiryId: string) {
     .where(eq(s.bdEnquiries.id, enquiryId))
   if (!enquiry) return null
   if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
-  // NOTE pool max is 1 on Vercel: Promise.all serialises on the one socket there (overlaps only
-  // locally). The production saving is statement count: lookups are one UNION query, archive rides along.
-  const [[company], followUps, tasks, quotes, { services, sources }, work, archive] = await Promise.all([
-    db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId)),
-    db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
-    db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
-    db
+  // One after another: they share one transaction (see inTurn). The saving is statement count: lookups are one
+  // UNION query, archive rides along.
+  const [[company], followUps, tasks, quotes, { services, sources }, work, archive] = await inTurn(
+    () => db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, enquiry.companyId)),
+    () => db.select().from(s.bdFollowUps).where(eq(s.bdFollowUps.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUps.attemptNumber)),
+    () => db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiryId)).orderBy(asc(s.bdFollowUpTasks.scheduledDate)),
+    () => db
       .select(quotationCols)
       .from(s.bdQuotations)
       .where(and(eq(s.bdQuotations.enquiryId, enquiryId), notArchived(s.bdQuotations.archivedAt)))
       .orderBy(desc(s.bdQuotations.quoteDate)),
-    bdLookups(),
-    db
+    () => bdLookups(),
+    () => db
       .select(workOrderCols)
       .from(s.bdWorkOrders)
       .where(and(eq(s.bdWorkOrders.enquiryId, enquiryId), notArchived(s.bdWorkOrders.archivedAt))),
-    archiveInfo("enquiry", enquiryId),
-  ])
+    () => archiveInfo("enquiry", enquiryId),
+  )
   return { enquiry, company, followUps, tasks, quotes, services, sources, work, archive }
 }
 
@@ -654,7 +655,7 @@ async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, page
  * Everything the enquiries list page renders, in ONE bd() context. The page used to call enquiryPage +
  * assignableEmployees + followUpQueue as three top-level BD operations: three organisation resolves,
  * three transactions, three module checks and three archive probes, serialised on the single pooled
- * socket (Promise.all cannot parallelise pool max 1). Nested calls here reuse the one context.
+ * socket. Nested calls here reuse the one context.
  */
 async function _enquiriesPageData(opts: {
   search?: string
@@ -664,11 +665,11 @@ async function _enquiriesPageData(opts: {
   queue?: "due" | "overdue" | "upcoming"
   queueCursor?: string
 }) {
-  const [result, employees, tasks] = await Promise.all([
-    enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor }),
-    assignableEmployees(),
-    opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null),
-  ])
+  const [result, employees, tasks] = await inTurn(
+    () => enquiryPage({ search: opts.search, status: opts.status, assigneeId: opts.assigneeId, cursor: opts.cursor }),
+    () => assignableEmployees(),
+    () => opts.queue ? followUpQueue(opts.queue, opts.queueCursor) : Promise.resolve(null),
+  )
   return { result, employees, tasks }
 }
 
@@ -676,7 +677,7 @@ async function _enquiriesPageData(opts: {
 async function _enquiryDetailPageData(enquiryId: string, historyCursor?: string) {
   const detail = await enquiryDetail(enquiryId)
   if (!detail) return null
-  const [employees, history] = await Promise.all([assignableEmployees(), enquiryHistory(enquiryId, historyCursor)])
+  const [employees, history] = await inTurn(() => assignableEmployees(), () => enquiryHistory(enquiryId, historyCursor))
   return { detail, employees, history }
 }
 

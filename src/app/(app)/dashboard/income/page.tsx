@@ -37,6 +37,7 @@ import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income
 import { CombinedCollected, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
+import { inTurn } from "@/lib/in-turn"
 
 export const metadata: Metadata = { title: "Income and targets" }
 
@@ -101,15 +102,15 @@ async function Content({ searchParams }: Props) {
               GROUP BY currency ORDER BY currency
             ) t)`
           : sql`'[]'::json`
-        const [engine, extraRes] = await Promise.all([
+        const [engine, extraRes] = await inTurn(
           // Same validated history cache as the other report pages (loadEngine cacheScope).
-          loadEngine(db, {
+          () => loadEngine(db, {
             today,
             settings,
             dataMode,
             cacheScope: membership ? engineCacheScope(user.id, membership.organisationId, membership.role, user.role) : undefined,
           }),
-          db.execute(sql`
+          () => db.execute(sql`
         SELECT
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
             SELECT id, period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
@@ -134,7 +135,7 @@ async function Content({ searchParams }: Props) {
           ) t) AS budgets,
           ${bdPaidSql} AS "bdPaid"
       `),
-        ])
+        )
         type ExtraRow = {
           targets: (typeof s.targets.$inferSelect)[]
           /** Income record id -> notes. The reporting engine does not carry notes; the edit dialog needs them. */

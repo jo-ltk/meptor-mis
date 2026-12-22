@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/settings"
 import { resolveAuditNames } from "@/lib/audit-labels"
 import * as s from "@/db/schema"
 import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending } from "@/lib/pagination"
+import { inTurn } from "@/lib/in-turn"
 
 export const IMPORT_HISTORY_PAGE_SIZE = 100
 /** Bounded page: 25 rows, each with details capped in SQL below, so one page can never pull megabytes of JSON. */
@@ -17,12 +18,10 @@ export async function loadImportHistoryData(userId: string, cursor: string | nul
   return organisationPageData("import-history", { id: userId, activeOrganisationId }, [cursor ?? ""], async (tx) => {
     const { dir, cursor: cur } = parseDirCursor(cursor)
     const back = queryDescending(true, dir)
-    // Independent reads issued together: pipelined on the one pooled connection, so the page
-    // waits one round trip for all three instead of three sequential ones.
-    const [settings, [totalRow], fetched] = await Promise.all([
-      getSettings(tx),
-      tx.select({ total: count() }).from(s.importBatches),
-      tx
+    const [settings, [totalRow], fetched] = await inTurn(
+      () => getSettings(tx),
+      () => tx.select({ total: count() }).from(s.importBatches),
+      () => tx
         .select({ b: s.importBatches, by: s.user.name, ck: sql<string>`${s.importBatches.uploadedAt}::text` })
         .from(s.importBatches)
         .leftJoin(s.user, eq(s.user.id, s.importBatches.uploadedBy))
@@ -32,7 +31,7 @@ export async function loadImportHistoryData(userId: string, cursor: string | nul
           back ? desc(s.importBatches.id) : asc(s.importBatches.id),
         )
         .limit(IMPORT_HISTORY_PAGE_SIZE + 1),
-    ])
+    )
     const page = finishKeysetPage(
       fetched,
       IMPORT_HISTORY_PAGE_SIZE,

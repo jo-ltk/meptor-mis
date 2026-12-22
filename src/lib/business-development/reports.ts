@@ -10,6 +10,7 @@ import { bdMoneyExtras } from "./money-summary"
 import { bdReceived } from "./received"
 import type { Range } from "@/lib/dates"
 import { bdLookupRows } from "./settings"
+import { inTurn } from "@/lib/in-turn"
 
 /*
  * BD dashboard aggregate cache, same pattern as the reporting engine history cache (src/lib/reporting/load.ts):
@@ -278,11 +279,11 @@ async function _bdReport(from: string, to: string) {
   const mineEnquiry = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
   const mineWork = me.role === "employee" ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined
   // Slim columns + SQL scoping throughout: 13 full-table/full-column selects serialised on pool max 1
-  // became 12 slim ones (lookups merged), with history tables period-bounded. Promise.all does not
-  // parallelise the single production socket; statement count and bytes are what matter there.
+  // became 12 slim ones (lookups merged), with history tables period-bounded. They run
+  // one after another (see inTurn), so statement count and bytes are what matter.
   const [allEnquiries, followUps, tasks, quotes, quoteHistory, work, workHistory, invoices, allocations, payments, lookups, users] =
-    await Promise.all([
-      db
+    await inTurn(
+      () => db
         .select({
           id: s.bdEnquiries.id,
           companyId: s.bdEnquiries.companyId,
@@ -294,11 +295,11 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdEnquiries)
         .where(and(notArchived(s.bdEnquiries.archivedAt), liveCompany(s.bdEnquiries.companyId), mineEnquiry)),
-      db
+      () => db
         .select({ enquiryId: s.bdFollowUps.enquiryId, actualDate: s.bdFollowUps.actualDate, outcome: s.bdFollowUps.outcome })
         .from(s.bdFollowUps)
         .where(and(gte(s.bdFollowUps.actualDate, from), lte(s.bdFollowUps.actualDate, to))),
-      db
+      () => db
         .select({
           enquiryId: s.bdFollowUpTasks.enquiryId,
           scheduledDate: s.bdFollowUpTasks.scheduledDate,
@@ -306,7 +307,7 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdFollowUpTasks)
         .where(eq(s.bdFollowUpTasks.status, "Pending")),
-      db
+      () => db
         .select({
           id: s.bdQuotations.id,
           enquiryId: s.bdQuotations.enquiryId,
@@ -319,7 +320,7 @@ async function _bdReport(from: string, to: string) {
         .from(s.bdQuotations)
         .where(notArchived(s.bdQuotations.archivedAt)),
       // Sent, Accepted and Rejected events in the period: the quotation counts below count distinct quotations from these.
-      db
+      () => db
         .select({
           quotationId: s.bdQuotationHistory.quotationId,
           toStatus: s.bdQuotationHistory.toStatus,
@@ -333,7 +334,7 @@ async function _bdReport(from: string, to: string) {
             lt(s.bdQuotationHistory.changedAt, eventTo),
           ),
         ),
-      db
+      () => db
         .select({
           id: s.bdWorkOrders.id,
           companyId: s.bdWorkOrders.companyId,
@@ -342,11 +343,11 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdWorkOrders)
         .where(and(notArchived(s.bdWorkOrders.archivedAt), liveCompany(s.bdWorkOrders.companyId), mineWork)),
-      db
+      () => db
         .select({ workOrderId: s.bdWorkHistory.workOrderId, toStatus: s.bdWorkHistory.toStatus, changedAt: s.bdWorkHistory.changedAt })
         .from(s.bdWorkHistory)
         .where(and(gte(s.bdWorkHistory.changedAt, eventFrom), lt(s.bdWorkHistory.changedAt, eventTo))),
-      db
+      () => db
         .select({
           id: s.bdInvoices.id,
           workOrderId: s.bdInvoices.workOrderId,
@@ -357,7 +358,7 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdInvoices)
         .where(and(lte(s.bdInvoices.invoiceDate, to), notArchived(s.bdInvoices.archivedAt))),
-      db
+      () => db
         .select({
           allocation: {
             invoiceId: s.bdPaymentAllocations.invoiceId,
@@ -371,7 +372,7 @@ async function _bdReport(from: string, to: string) {
         .from(s.bdPaymentAllocations)
         .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
         .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
-      db
+      () => db
         .select({
           companyId: s.bdPayments.companyId,
           currency: s.bdPayments.currency,
@@ -381,9 +382,9 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdPayments)
         .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt), liveCompany(s.bdPayments.companyId))),
-      bdLookupRows(false),
-      db.select({ id: s.user.id, name: s.user.name }).from(s.user),
-    ])
+      () => bdLookupRows(false),
+      () => db.select({ id: s.user.id, name: s.user.name }).from(s.user),
+    )
   const { sources, services } = lookups
   let enquiries = allEnquiries
   let scopedWork = work

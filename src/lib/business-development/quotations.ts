@@ -51,6 +51,7 @@ import {
   recordEnquiryStatus,
   withoutKey,
 } from "./shared"
+import { inTurn } from "@/lib/in-turn"
 
 const quoteItemInput = z.object({
   description: z.string().max(500),
@@ -435,23 +436,21 @@ async function _quotationDetail(quotationId: string) {
     .where(eq(s.bdQuotations.id, quotationId))
   if (!row) return null
   if (me.role === "employee" && row.enquiry.assigneeId !== me.id) throw new PermissionError()
-  // Independent reads together. NOTE pool max is 1 on Vercel, so these still serialise on the one
-  // socket there; Promise.all only overlaps them where the pool is larger (local) — the real saving
-  // on production is fewer statements (see quotePage/dashboardData), not this.
-  const [items, history, [work], archive] = await Promise.all([
-    db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quotationId)).orderBy(asc(s.bdQuotationItems.lineNo)),
-    db
+  // One after another: they share one transaction (see inTurn).
+  const [items, history, [work], archive] = await inTurn(
+    () => db.select().from(s.bdQuotationItems).where(eq(s.bdQuotationItems.quotationId, quotationId)).orderBy(asc(s.bdQuotationItems.lineNo)),
+    () => db
       .select({ h: s.bdQuotationHistory, actor: s.user.name })
       .from(s.bdQuotationHistory)
       .leftJoin(s.user, eq(s.user.id, s.bdQuotationHistory.actorId))
       .where(eq(s.bdQuotationHistory.quotationId, quotationId))
       .orderBy(asc(s.bdQuotationHistory.changedAt)),
-    db
+    () => db
       .select(workOrderCols)
       .from(s.bdWorkOrders)
       .where(and(eq(s.bdWorkOrders.quotationId, quotationId), notArchived(s.bdWorkOrders.archivedAt))),
-    archiveInfo("quotation", quotationId),
-  ])
+    () => archiveInfo("quotation", quotationId),
+  )
   return { ...row, items, history, work: work ?? null, archive }
 }
 

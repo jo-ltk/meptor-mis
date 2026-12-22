@@ -7,13 +7,14 @@ import { requirePermission } from "@/lib/session"
 import { getConfig, getSettings } from "@/lib/settings"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { requireCurrentOrgId } from "@/db/rls"
+import { inTurn } from "@/lib/in-turn"
 
 export async function GET(req: Request) {
   await connection() // per-request: depends on the signed-in user and current settings
   try {
     const user = await requirePermission("reports:view")
     const { organisationId, input } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => {
-      const [cfg, settings] = await Promise.all([getConfig(), getSettings()])
+      const [cfg, settings] = await inTurn(() => getConfig(), () => getSettings())
       return { organisationId: requireCurrentOrgId(), input: templateInputFrom(cfg, settings.currencies) }
     })
     // Built once per organisation + settings version; the content hash is the ETag. The permission and organisation are

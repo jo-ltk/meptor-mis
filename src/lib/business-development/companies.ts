@@ -43,6 +43,7 @@ import {
 import { submissionRecordId } from "@/lib/submission-id"
 import type { SubmissionInput } from "./submission-retry"
 import { assignableEmployees, bdLookups } from "./settings"
+import { inTurn } from "@/lib/in-turn"
 
 const companyNameKeySql = sql`regexp_replace(btrim(regexp_replace(regexp_replace(lower(${s.bdCompanies.name}), ${COMPANY_NAME_RULE.drop}, '', 'g'), ${COMPANY_NAME_RULE.space}, ' ', 'g')), ${COMPANY_NAME_RULE.suffix}, '')`
 
@@ -102,9 +103,9 @@ async function _companyDetail(companyId: string) {
     .where(eq(s.bdCompanies.id, companyId))
   if (!company) return null
   // Employee scope in SQL (was: load every enquiry of the company, filter in JS). Archive state rides
-  // along in the same Promise.all — still serialised on the production pool (max 1), overlapped locally.
-  const [enquiries, archive] = await Promise.all([
-    db
+  // along. One after another: they share one transaction (see inTurn).
+  const [enquiries, archive] = await inTurn(
+    () => db
       .select(enquiryCols)
       .from(s.bdEnquiries)
       .where(
@@ -115,8 +116,8 @@ async function _companyDetail(companyId: string) {
         ),
       )
       .orderBy(desc(s.bdEnquiries.enquiryDate)),
-    archiveInfo("company", companyId),
-  ])
+    () => archiveInfo("company", companyId),
+  )
   if (me.role === "employee" && !enquiries.length) throw new PermissionError()
   return { company, enquiries, archive }
 }
@@ -362,7 +363,7 @@ async function _listCompaniesCursor(search = "", cursorRaw?: string | null, page
 async function _companyDetailPageData(companyId: string, historyCursor?: string) {
   const detail = await companyDetail(companyId)
   if (!detail) return null
-  const [lookups, employees, history] = await Promise.all([bdLookups(), assignableEmployees(), companyHistory(companyId, historyCursor)])
+  const [lookups, employees, history] = await inTurn(() => bdLookups(), () => assignableEmployees(), () => companyHistory(companyId, historyCursor))
   return { detail, ...lookups, employees, history }
 }
 

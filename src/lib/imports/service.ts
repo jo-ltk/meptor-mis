@@ -27,6 +27,7 @@ import { FIELDS, isInstructionsSheet } from "./fields"
 import { parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
+import { inTurn } from "@/lib/in-turn"
 
 export type RowStatus = "new" | "update" | "unchanged" | "duplicate_in_file" | "possible_duplicate" | "invalid"
 
@@ -176,7 +177,7 @@ export async function buildContext(
   defaultCurrency: string | null,
   platformScope: Platform | null = null,
 ): Promise<ValidationContext> {
-  const [cfg, settings] = await Promise.all([getConfig(db), getSettings(db)])
+  const [cfg, settings] = await inTurn(() => getConfig(db), () => getSettings(db))
   const consultants =
     dataType === "income"
       ? new Map((await db.select({ id: s.user.id, email: s.user.email }).from(s.user)).map((u) => [u.email.trim().toLowerCase(), u.id]))

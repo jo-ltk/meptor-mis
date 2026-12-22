@@ -8,6 +8,7 @@ import { invitationDisplayStatus } from "@/lib/organisation-invitations"
 import { countSeats } from "@/lib/licence/enforcement"
 import { finishKeysetPage, keysetPredicate, pageInMemory, parseDirCursor, queryDescending } from "@/lib/pagination"
 import { PREVIEW_EMAIL_LIKE } from "@/lib/demo-roles"
+import { inTurn } from "@/lib/in-turn"
 
 export const ORGANISATION_LIST_PAGE_SIZE = 25
 
@@ -222,10 +223,10 @@ export async function loadOrganisationBillingHistory(
   return withOrganisationContext(userId, organisationId, async (tx) => {
     const invoicePage = scopedPredicate(s.billingInvoices.createdAt, s.billingInvoices.id, invoiceCursor, true)
     const paymentPage = scopedPredicate(s.billingPayments.createdAt, s.billingPayments.id, paymentCursor, true)
-    const [invoices, payments] = await Promise.all([
-      loadInvoicesPage(tx, organisationId, invoicePage),
-      loadPaymentsPage(tx, organisationId, paymentPage),
-    ])
+    const [invoices, payments] = await inTurn(
+      () => loadInvoicesPage(tx, organisationId, invoicePage),
+      () => loadPaymentsPage(tx, organisationId, paymentPage),
+    )
     return { invoices, payments }
   })
 }

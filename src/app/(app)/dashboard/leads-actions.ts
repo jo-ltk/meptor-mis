@@ -21,6 +21,7 @@ import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { dedupeStageEvents } from "@/lib/stage-history"
 import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
+import { inTurn } from "@/lib/in-turn"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -56,20 +57,20 @@ export async function getLeadDetail(id: string) {
       if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
       await requireLeadTypeModule(lead.leadType)
       // Independent reads in parallel: opening a record was 6 sequential round trips.
-      const [[stage], [hr], stages, sources, events, snaps] = await Promise.all([
-        db.select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
-        db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
-        db
+      const [[stage], [hr], stages, sources, events, snaps] = await inTurn(
+        () => db.select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
+        () => db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
+        () => db
           .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label, category: s.stageDefinitions.category })
           .from(s.stageDefinitions)
           .where(and(eq(s.stageDefinitions.leadType, lead.leadType), eq(s.stageDefinitions.isActive, true)))
           .orderBy(asc(s.stageDefinitions.sortOrder)),
-        db
+        () => db
           .select({ id: s.leadSources.id, name: s.leadSources.name, platform: s.leadSources.platform })
           .from(s.leadSources)
           .where(eq(s.leadSources.isActive, true))
           .orderBy(asc(s.leadSources.sortOrder)),
-        db
+        () => db
           .select({
             date: s.leadStageEvents.eventDate,
             from: s.leadStageEvents.observedFrom,
@@ -83,13 +84,13 @@ export async function getLeadDetail(id: string) {
           .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
           .where(eq(s.leadStageEvents.leadId, leadId))
           .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id)),
-        db
+        () => db
           .select({ asOf: s.leadSnapshots.asOf, stage: s.stageDefinitions.label })
           .from(s.leadSnapshots)
           .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadSnapshots.stageId))
           .where(eq(s.leadSnapshots.leadId, leadId))
           .orderBy(asc(s.leadSnapshots.asOf)),
-      ])
+      )
       return {
         lead: {
           id: lead.id,
@@ -233,8 +234,8 @@ export async function updateRecruitmentLead(form: FormData) {
       const phoneMessage = p.phone !== (lead.phone ?? "").trim() ? phoneProblem(p.phone) : null
       if (phoneMessage) throw new EntryFieldError("Some fields need attention.", { phone: phoneMessage })
       // Independent validation reads in parallel (was 3 sequential round trips on every save).
-      const [[chosenStage], [source], [hrBefore], [oldStage]] = await Promise.all([
-        db
+      const [[chosenStage], [source], [hrBefore], [oldStage]] = await inTurn(
+        () => db
           .select()
           .from(s.stageDefinitions)
           .where(
@@ -245,16 +246,16 @@ export async function updateRecruitmentLead(form: FormData) {
               eq(s.stageDefinitions.organisationId, orgId),
             ),
           ),
-        db
+        () => db
           .select()
           .from(s.leadSources)
           .where(and(eq(s.leadSources.id, p.sourceId), eq(s.leadSources.isActive, true), eq(s.leadSources.organisationId, orgId))),
-        p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
-        db
+        () => p.leadType === "hr_service" ? db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, p.id)) : Promise.resolve([]),
+        () => db
           .select({ rank: s.stageDefinitions.rank })
           .from(s.stageDefinitions)
           .where(eq(s.stageDefinitions.id, lead.stageId)),
-      ])
+      )
       if (!chosenStage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
       let stage = chosenStage
       // The form pre-fills the dates already on the record. Only dates the user actually changed are validated and recorded, so
