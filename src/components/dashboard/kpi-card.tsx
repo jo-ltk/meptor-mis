@@ -63,8 +63,9 @@ export function KpiCard({
     // panel pinned to the bottom so the tiles in one row end together. Wider cards (tablet / desktop) are unchanged.
     <SurfaceCard className={cn("@container/kpi h-full gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
       <div className="relative flex flex-1 flex-col px-3.5 @[200px]/kpi:px-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+        {/* The label keeps a readable width: a long `meta` moves to its own line instead of squeezing the label letter by letter. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-2">
             {Icon && (
               <span className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground @[200px]/kpi:flex">
                 <Icon aria-hidden className="size-3.5" />
@@ -80,13 +81,13 @@ export function KpiCard({
               {label}
             </h3>
           </div>
-          <div className="absolute top-0 right-3.5 flex shrink-0 items-center gap-2 @[200px]/kpi:static">
-            {meta && <span className="text-caption text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">{meta}</span>}
+          <div className="absolute top-0 right-3.5 flex max-w-full items-center gap-2 @[200px]/kpi:static">
+            {meta && <span className="min-w-0 text-caption text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">{meta}</span>}
             {href && (
               <Link
                 href={href}
                 aria-label={`Open ${label}`}
-                className="-m-1 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="-m-1 shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <ArrowUpRightIcon className="size-4" />
               </Link>
