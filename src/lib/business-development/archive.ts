@@ -609,11 +609,11 @@ export const ARCHIVED_BD_PAGE_SIZE = 50
  * tables returns at most one page (+1) past the cursor; merging those sorted runs gives the exact next page.
  * Payment reversal rows are not listed: they are archived and restored with their original payment.
  */
-async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPage<ArchivedBdRow> & { schemaReady: boolean }> {
+async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPage<ArchivedBdRow> & { schemaReady: boolean; total: number }> {
   await requirePermission("records:archive")
   const size = ARCHIVED_BD_PAGE_SIZE
   if (!archiveSchemaReady())
-    return { rows: [], nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false, pageSize: size, schemaReady: false }
+    return { rows: [], nextCursor: null, prevCursor: null, hasNext: false, hasPrev: false, pageSize: size, schemaReady: false, total: 0 }
   const { dir, cursor: cur } = parseDirCursor(cursor)
   const back = queryDescending(true, dir)
   const db = getUserDb()
@@ -735,8 +735,21 @@ async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPag
     (r) => r.ck,
     (r) => r.id,
   )
+  // How many there are on all pages; one page that holds everything needs no count.
+  let total = page.rows.length
+  if (cur || page.nextCursor) {
+    total = 0
+    for (const t of [s.bdCompanies, s.bdEnquiries, s.bdQuotations, s.bdWorkOrders, s.bdInvoices, s.bdPayments]) {
+      const [c] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(t)
+        .where(isNotNull(t.archivedAt))
+      total += c.n
+    }
+  }
   return {
     ...page,
+    total,
     rows: page.rows.map((r) => ({
       kind: r.kind,
       id: r.id,

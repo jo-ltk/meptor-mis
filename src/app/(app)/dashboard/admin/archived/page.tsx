@@ -64,7 +64,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             data={bdRows}
             tabs={tabs}
             intro={intro}
-            pager={{ prevCursor: bdResult.data.prevCursor, nextCursor: bdResult.data.nextCursor, params: sp, cursorParam: "bdCursor" }}
+            pager={{ total: bdResult.data.total, prevCursor: bdResult.data.prevCursor, nextCursor: bdResult.data.nextCursor, params: sp, cursorParam: "bdCursor" }}
           />
         </PageContainer>
       )
@@ -73,7 +73,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <PageHero
           eyebrow="Administration"
           title="Archived records"
-          chips={<HeroChip label="Archived on this page" value={bdRows.length.toLocaleString("en-IN")} />}
+          chips={<HeroChip label="Archived records" value="—" />}
         />
         {tabs}
         {intro}
@@ -100,7 +100,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   if (!result.ok)
     return (
       <PageContainer>
-        <PageHero eyebrow="Administration" title="Archived records" chips={<HeroChip label="Archived on this page" value="0" />} />
+        <PageHero eyebrow="Administration" title="Archived records" chips={<HeroChip label="Archived records" value="—" />} />
         {tabs}
         {intro}
         <p className="text-destructive">{result.error}</p>
@@ -113,7 +113,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         data={rows}
         tabs={tabs}
         intro={intro}
-        pager={{ prevCursor: result.data.prevCursor, nextCursor: result.data.nextCursor, params: sp }}
+        pager={{ total: result.data.total, prevCursor: result.data.prevCursor, nextCursor: result.data.nextCursor, params: sp }}
       />
     </PageContainer>
   )

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { usePathname } from "next/navigation"
 import { XIcon } from "lucide-react"
+import { useRecordsChanged } from "@/lib/query/records-changed"
 
 /**
  * Success feedback after a server-action redirect (?saved=…, e.g. "Quotation marked as sent.").
@@ -18,6 +19,10 @@ export function SavedBanner({ message }: { message: string }) {
   const pathname = usePathname()
   const [shownOn] = useState(pathname)
   const [dismissed, setDismissed] = useState(false)
+  const recordsChanged = useRecordsChanged()
+
+  // A Business Development save has just landed here: the bell's follow-up, payment and quotation counts are asked for again.
+  useEffect(() => recordsChanged(), [recordsChanged])
 
   useEffect(() => {
     const url = new URL(window.location.href)

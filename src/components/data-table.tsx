@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { formatInt, pageLabel } from "@/lib/format"
+import { formatInt, pageLabel, showingLabel } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export function SortHeader<T>({ column, title, className }: { column: Column<T, unknown>; title: string; className?: string }) {
@@ -317,10 +317,8 @@ export function DataTable<T>({
             {!showCount
               ? filtered !== data.length
                 ? `${formatInt(filtered)} of ${formatInt(data.length)} on this page match the filters`
-                : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} on this page`
-              : from === 1 && to === filtered
-                ? `${formatInt(filtered)} ${filtered === 1 ? "record" : "records"}`
-                : `${formatInt(from)}–${formatInt(to)} of ${formatInt(filtered)} records`}
+                : `${showingLabel(`${formatInt(from)}–${formatInt(to)}`, filtered)} on this page`
+              : showingLabel(`${formatInt(from)}–${formatInt(to)}`, filtered, filtered === 1 ? "record" : "records")}
             {showCount && filtered !== data.length && ` (filtered from ${formatInt(data.length)})`}
           </span>
           {table.getPageCount() > 1 && (

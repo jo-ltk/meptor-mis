@@ -10,6 +10,8 @@ import { ArchivedTable, type ArchivedRow } from "./archived-table"
 import { BdArchivedTable } from "./bd-archived-table"
 
 type Pager = {
+  /** Archived records on every page. */
+  total: number
   prevCursor: string | null
   nextCursor: string | null
   params: Record<string, string | string[] | undefined>
@@ -22,7 +24,7 @@ type Props = { tabs: ReactNode; intro: ReactNode; pager: Pager } & (
 )
 
 /**
- * Archived page shell that owns the "Archived on this page" chip and the pager count, so restoring or
+ * Archived page shell that owns the "Archived records" chip and the pager count, so restoring or
  * deleting a record (including a whole BD cascade) updates every count at once. Before this the chip and
  * pager were server-rendered outside the table: the row vanished optimistically but the counts stayed
  * stale until the refresh landed (and looked wrong whenever that refresh was slow).
@@ -40,6 +42,8 @@ export function ArchivedShell(props: Props) {
   }
   useRefreshUntilConfirmed(router, removedIds.size > 0)
   const visible = props.data.filter((r) => !removedIds.has(r.id)).length
+  // Every page together, the same number as in "Showing 1–20 of 37 records". It counted this page only and called 20 rows "37".
+  const total = Math.max(visible, props.pager.total - (props.data.length - visible))
   // One count only. With further pages on the server its pager counts; otherwise the table does ("1–20 of 37 records"). Both together read
   // "Showing 37" and "1–20 of 37" for the same list.
   const serverPaged = !!(props.pager.prevCursor || props.pager.nextCursor)
@@ -51,7 +55,7 @@ export function ArchivedShell(props: Props) {
       <PageHero
         eyebrow="Administration"
         title="Archived records"
-        chips={<HeroChip label="Archived on this page" value={visible.toLocaleString("en-IN")} />}
+        chips={<HeroChip label="Archived records" value={total.toLocaleString("en-IN")} />}
       />
       {props.tabs}
       {props.intro}
@@ -62,7 +66,9 @@ export function ArchivedShell(props: Props) {
       )}
       {serverPaged && (
         <BdCursorPager
+          total={total}
           shown={matching ?? visible}
+          start={matching !== null && matching < visible ? null : undefined}
           prevCursor={props.pager.prevCursor}
           nextCursor={props.pager.nextCursor}
           params={props.pager.params}

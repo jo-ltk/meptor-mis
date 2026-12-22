@@ -1,4 +1,5 @@
 import { controlClass } from "@/components/ui/control"
+import { formatDateTime } from "@/lib/dates"
 import { formatInt, pageLabel, showingLabel } from "@/lib/format"
 import Link from "next/link"
 import { PageContainer } from "@/components/page-header"
@@ -170,12 +171,12 @@ export function BdCursorPager({
   params,
   path,
   cursorParam = "cursor",
-  start,
+  start: known,
 }: {
   total?: number
   shown: number
-  /** 0-based position of the first row shown, when known: the label then reads "Showing 51–100 of 163". */
-  start?: number
+  /** 0-based position of the first row shown, when known: the label then reads "Showing 51–100 of 163". Null: the rows are not a run of the list (searched). */
+  start?: number | null
   prevCursor: string | null
   nextCursor: string | null
   params: Record<string, string | string[] | undefined>
@@ -193,17 +194,19 @@ export function BdCursorPager({
   // Nothing on this page and no other page: the list's own empty message says so; "Showing 0" next to it read as a fault
   // (e.g. a change-history panel whose edits live in the timeline above).
   if (shown === 0 && !prevCursor && !nextCursor) return null
+  // The first of several pages starts at the first record: "1–50 of 163", the same form as the pages after it and as the tables.
+  const start = known === undefined && !prevCursor && nextCursor ? 0 : (known ?? undefined)
   const off = `${secondaryButtonClass} pointer-events-none opacity-50`
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <span className="tabular-nums">
         {total === undefined
-          ? `Showing ${shown}`
+          ? `Showing ${formatInt(shown)}`
           : start !== undefined && shown > 0
             ? showingLabel(`${formatInt(start + 1)}–${formatInt(start + shown)}`, total)
             : prevCursor
               ? // Later page, offset unknown (SQL keyset): "Showing 50 of 163" read as rows 1–50 on every page.
-                `${shown} records on this page · ${total} total`
+                `Showing ${formatInt(shown)} on this page, ${formatInt(total)} in total`
               : showingLabel(shown, total)}
       </span>
       <span className="flex gap-2">
@@ -229,6 +232,20 @@ export function BdCursorPager({
 export const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "")
 export const money = (minor: number, currency: string) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(minor / 100)
+/**
+ * The first line of a change history: how the record came to exist. Business Development has no import, so every company and enquiry was
+ * typed in. Shown on the oldest page of the history, under the edits.
+ */
+export function CreatedRow({ at, by }: { at: Date | string; by: string | null }) {
+  return (
+    <tr>
+      <td className="whitespace-nowrap">{formatDateTime(at)}</td>
+      <td>{by ?? "—"}</td>
+      <td>Created manually</td>
+    </tr>
+  )
+}
+
 export function ChangeList({ changes }: { changes: Record<string, { from: unknown; to: unknown }> }) {
   return (
     <ul className="grid gap-0.5">
