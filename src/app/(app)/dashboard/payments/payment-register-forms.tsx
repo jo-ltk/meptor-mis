@@ -1,5 +1,6 @@
 "use client"
 
+import { useId, useState, type ReactNode } from "react"
 import { SelectField, SubmitButton, TextField, ValidatedForm, type Option, MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
 import { allocatePaymentAction, reversePaymentAction } from "../business-development/actions"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -10,11 +11,14 @@ export function PaymentRegisterForms({
   invoices,
   amount,
   canAllocate,
+  archive,
 }: {
   paymentId: string
   invoices: Option[]
   amount: string
   canAllocate: boolean
+  /** The archive control, for those who may use it. */
+  archive?: ReactNode
 }) {
   return (
     <div className="grid gap-3">
@@ -37,8 +41,7 @@ export function PaymentRegisterForms({
         ) : (
           <p className="text-xs text-muted-foreground">No unpaid invoices available for allocation.</p>
         ))}
-      <details>
-        <summary className="cursor-pointer text-sm text-destructive">Reverse payment…</summary>
+      <PaymentCorrections label={archive ? "Reverse or archive payment…" : "Reverse payment…"}>
         <ValidatedForm
           action={reversePaymentAction}
           beforeSubmit={() =>
@@ -58,7 +61,28 @@ export function PaymentRegisterForms({
             Reverse payment
           </SubmitButton>
         </ValidatedForm>
-      </details>
+        {archive && <div className="mt-3 border-t border-border pt-3">{archive}</div>}
+      </PaymentCorrections>
+    </div>
+  )
+}
+
+/** Corrections are rare: their controls do not exist on the page until the row's own link is pressed. */
+export function PaymentCorrections({ label, startOpen = false, children }: { label: string; startOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen)
+  const id = useId()
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className="cursor-pointer rounded-sm text-sm text-destructive outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {label}
+      </button>
+      {open && <div id={id}>{children}</div>}
     </div>
   )
 }

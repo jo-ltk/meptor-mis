@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -76,7 +77,7 @@ async function Content({ searchParams }: Props) {
                 const invs = (openInvoices[x.payment.companyId] ?? []).filter((i) => i.invoice.currency === x.payment.currency)
                 return (
                   <tr key={x.payment.id} className="align-top">
-                    <td>{x.payment.paymentDate}</td>
+                    <td>{formatDate(x.payment.paymentDate)}</td>
                     <td>
                       <Link className="text-primary hover:underline" href={`/dashboard/companies/${x.company.id}/balance`}>
                         {x.company.name}
@@ -91,7 +92,7 @@ async function Content({ searchParams }: Props) {
                       {x.status}
                       {x.reversal && (
                         <div className="text-xs text-muted-foreground">
-                          on {x.reversal.paymentDate}: {x.reversal.notes}
+                          on {formatDate(x.reversal.paymentDate)}: {x.reversal.notes}
                         </div>
                       )}
                     </td>
@@ -112,19 +113,17 @@ async function Content({ searchParams }: Props) {
                     {finance && (
                       <td className="min-w-64">
                         {!x.reversal && (
-                          <>
-                            <PaymentRegisterForms
-                              key={`${x.payment.id}-${x.unallocatedMinor}`}
-                              paymentId={x.payment.id}
-                              invoices={invs.map((i) => ({
-                                value: i.invoice.id,
-                                label: `${i.invoice.invoiceNumber} ? due ${money(i.outstandingMinor, i.invoice.currency)}`,
-                              }))}
-                              amount={invs[0] ? (Math.min(x.unallocatedMinor, invs[0].outstandingMinor) / 100).toFixed(2) : ""}
-                              canAllocate={x.unallocatedMinor > 0}
-                            />
-                            {canArchive && (
-                              <div className="mt-3 border-t border-border pt-3">
+                          <PaymentRegisterForms
+                            key={`${x.payment.id}-${x.unallocatedMinor}`}
+                            paymentId={x.payment.id}
+                            invoices={invs.map((i) => ({
+                              value: i.invoice.id,
+                              label: `${i.invoice.invoiceNumber} · due ${money(i.outstandingMinor, i.invoice.currency)}`,
+                            }))}
+                            amount={invs[0] ? (Math.min(x.unallocatedMinor, invs[0].outstandingMinor) / 100).toFixed(2) : ""}
+                            canAllocate={x.unallocatedMinor > 0}
+                            archive={
+                              canArchive && (
                                 <BdArchiveAction
                                   kind="payment"
                                   id={x.payment.id}
@@ -134,9 +133,9 @@ async function Content({ searchParams }: Props) {
                                   archivedAt={null}
                                   archiveReason={null}
                                 />
-                              </div>
-                            )}
-                          </>
+                              )
+                            }
+                          />
                         )}
                       </td>
                     )}
