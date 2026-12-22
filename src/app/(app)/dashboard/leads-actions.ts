@@ -1,6 +1,6 @@
 "use server"
 
-import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { getDb } from "@/db"
@@ -143,7 +143,12 @@ const editLeadSchema = z.object({
   location: z.string().trim().max(180),
   notes: z.string().trim().max(4000),
   jobRole: z.string().trim().max(180),
-  positionsRequired: z.string().trim().max(9).regex(/^\d*$/, "Positions must be a whole number."),
+  positionsRequired: z
+    .string()
+    .trim()
+    .max(9)
+    .regex(/^\d*$/, "Positions must be a whole number.")
+    .refine((v) => Number(v) <= 10000, "Positions cannot be more than 10,000. Check for an extra digit."),
   paymentModel: z.string().trim().max(100),
   feeDiscussion: z.string().trim().max(1000),
   nonConversionReason: z.string().trim().max(500),
@@ -469,6 +474,54 @@ export async function archiveLead(input: { id: string; reason: string }) {
           name: lead.name,
           reason: parsed.data.reason,
           ...(lead.leadType === "employer" ? { closedVacancyIds } : {}),
+        },
+      },
+      db,
+    )
+    revalidateLeadPages()
+    return true
+  })
+}
+
+/**
+ * Admin only: deletes an archived record for good. Its HR details, stage history, snapshots, vacancies and candidate
+ * submissions go with it (FK cascade); income entries and import rows stay and only lose the link. The audit row keeps
+ * what was removed.
+ */
+export async function deleteArchivedLead(input: { id: string }) {
+  return runAction(async () => {
+    const user = await requirePermission("records:archive")
+    const id = z.uuid("This recruitment record could not be found.").safeParse(String(input?.id ?? ""))
+    if (!id.success) throw new BusinessRuleError("This recruitment record could not be found.")
+    const db = getDb()
+    const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, id.data)).for("update")
+    if (!lead) throw new BusinessRuleError("This recruitment record could not be found.")
+    await requireLeadTypeModule(lead.leadType)
+    if (!lead.archivedAt) throw new BusinessRuleError("Only archived records can be permanently deleted. Archive it first.")
+    const count = sql<number>`count(*)::int`
+    const [vacancies] = await db.select({ n: count }).from(s.vacancies).where(eq(s.vacancies.employerLeadId, lead.id))
+    const [submissions] = await db
+      .select({ n: count })
+      .from(s.candidateSubmissions)
+      .where(or(eq(s.candidateSubmissions.candidateLeadId, lead.id), eq(s.candidateSubmissions.employerLeadId, lead.id)))
+    const [incomeLinks] = await db.select({ n: count }).from(s.incomeEntries).where(eq(s.incomeEntries.relatedLeadId, lead.id))
+    const deleted = await db.delete(s.leads).where(eq(s.leads.id, lead.id)).returning({ id: s.leads.id })
+    if (deleted.length !== 1) throw new BusinessRuleError("This record could not be deleted.")
+    await audit(
+      {
+        userId: user.id,
+        userEmail: user.email,
+        action: "lead.delete_permanent",
+        entity: "lead",
+        entityId: lead.id,
+        details: {
+          leadType: lead.leadType,
+          name: lead.name,
+          externalId: lead.externalId,
+          archiveReason: lead.archiveReason,
+          deletedVacancies: vacancies.n,
+          deletedSubmissions: submissions.n,
+          unlinkedIncomeEntries: incomeLinks.n,
         },
       },
       db,

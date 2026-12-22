@@ -42,6 +42,8 @@ const ACTION_LABEL: Record<string, string> = {
   "mapping.values": "Saved value mappings",
   "lead.archive": "Archived a record",
   "lead.restore": "Restored a record",
+  "organisation.member_updated": "Edited a team member",
+  "lead.delete_permanent": "Permanently deleted an archived record",
   "candidate.create.manual": "Added a candidate",
   "candidate.update.manual": "Edited a candidate",
   "employer.create.manual": "Added an employer",

@@ -138,7 +138,13 @@ export function RecruitmentLeadForm({
               label="Positions required"
               inputMode="numeric"
               maxLength={9}
-              validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")}
+              validate={(v) =>
+                                !/^\d+$/.test(v.trim())
+                                  ? "Enter a whole number, for example 5."
+                                  : Number(v) > 10000
+                                    ? "That is more than 10,000 positions. Check for an extra digit."
+                                    : null
+                              }
             />
             <TextField name="paymentModel" label="Payment model" maxLength={100} />
             <TextField name="feeDiscussion" label="Fee discussion" maxLength={1000} className="sm:col-span-2" />

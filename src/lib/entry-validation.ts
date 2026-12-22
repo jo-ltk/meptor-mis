@@ -135,7 +135,9 @@ export const leadCreateSchema = z.object({
     .string()
     .trim()
     .max(9, "Positions required is too large.")
-    .regex(/^\d*$/, "Positions required must be a whole number, for example 5."),
+    .regex(/^\d*$/, "Positions required must be a whole number, for example 5.")
+    // The same limit as a vacancy.
+    .refine((v) => Number(v) <= 10000, "Positions required cannot be more than 10,000. Check for an extra digit."),
   paymentModel: text(100),
   feeDiscussion: text(1000),
   serviceType: text(180),

@@ -1,6 +1,5 @@
 import Link from "next/link"
-import { CircleCheckIcon, DownloadIcon, InfoIcon, UsersIcon } from "lucide-react"
-import { KpiCard } from "@/components/dashboard/kpi-card"
+import { DownloadIcon, InfoIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { EmptyState, NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
@@ -26,7 +25,8 @@ import { pct } from "@/lib/reporting/engine"
 import { employerPerformance, hrServiceStatus } from "@/lib/reporting/client"
 import { basisNote, bucketRanges, funnel, hrServicePerformance, nonConversion } from "@/lib/reporting/reports"
 import { LeadModuleCharts } from "./lead-module-charts"
-import { BdCursorPager } from "@/components/business-development/shared"
+import { LeadFiguresProvider, LeadKpis, LeadPager, OutsidePeriodNote, Recalculating } from "./lead-figures"
+import type { LeadFact } from "@/lib/lead-figures"
 import { LeadsTable, type LeadRow } from "./leads-table"
 import { LeadSearchBox, LeadSearchScope } from "./lead-search"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
@@ -292,8 +292,28 @@ export async function LeadModule({
   // "All" lists every enquiry while the figures above count one period: say so, or 4 listed next to a KPI of 3 reads as stale.
   const outsidePeriod = scope === "all" ? leads.filter((l) => !inRange(l.enquiryDate, r)).length : 0
 
+  // What each listed record adds to the figures, so an archive can be taken out of them at once.
+  const wonIds = new Set(won ? m.reached(r, won, { platform }).map((l) => l.id) : [])
+  const lostIds = new Set(m.entered(r, ["lost"], { type, platform: platform ?? null }).map((l) => l.id))
+  const openIds = new Set(m.openLeads({ type, platform: platform ?? null }).map((l) => l.id))
+  const focusId = first(ctx.sp.lead)
+  const shownIds = new Set(rows.map((x) => x.id))
+  const facts: LeadFact[] = leads
+    .filter((l) => shownIds.has(l.id) || l.id === focusId)
+    .map((l) => ({
+      id: l.id,
+      listed: true,
+      inPeriod: inRange(l.enquiryDate, r),
+      platform: l.platform,
+      won: wonIds.has(l.id),
+      lost: lostIds.has(l.id),
+      open: openIds.has(l.id),
+      overdue: overdue.has(l.id),
+    }))
+
   return (
     <PageContainer>
+      <LeadFiguresProvider facts={facts}>
       <PageHero
         eyebrow={periodName}
         title={adsLabel ? `${adsLabel} · ${meta.title}` : meta.title}
@@ -340,72 +360,25 @@ export async function LeadModule({
       ) : (
         <>
           <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">{adsLabel ? meta.description.replace("Google, Meta and other sources", adsLabel) : meta.description}</p>
-          {platform ? (
-            <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              <KpiCard
-                label={`${adsLabel} enquiries`}
-                icon={UsersIcon}
-                value={formatInt(total)}
-                comparison={<>Enquiries dated {periodName}</>}
-              />
-              <KpiCard
-                label={won ? `${won.label} in period` : "Conversions"}
-                icon={CircleCheckIcon}
-                value={formatInt(wonCount)}
-                comparison={<>Reached the final stage</>}
-              />
-              <KpiCard
-                label="Conversion rate"
-                value={formatPct(pct(wonCount, total))}
-                comparison={<>Conversions ÷ enquiries, {adsLabel} only</>}
-                footer={[
-                  { label: "Lost", value: formatInt(f.lost) },
-                  { label: "Open now", value: formatInt(f.open) },
-                ]}
-              />
-              <KpiCard label="Overdue follow-ups" value={formatInt(overdue.size)} comparison={<>{adsLabel} leads, latest data</>} />
-            </section>
-          ) : (
-            <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-              <KpiCard label="Total enquiries" icon={UsersIcon} value={formatInt(total)} comparison={<>Enquiries dated {periodName}</>} />
-              <KpiCard
-                label="Google Ads enquiries"
-                value={formatInt(f.enquiries.google)}
-                comparison={
-                  <>
-                    <b>{formatPct(pct(f.enquiries.google, total))}</b> of enquiries
-                  </>
-                }
-              />
-              <KpiCard
-                label="Meta Ads enquiries"
-                value={formatInt(f.enquiries.meta)}
-                comparison={
-                  <>
-                    <b>{formatPct(pct(f.enquiries.meta, total))}</b> of enquiries
-                  </>
-                }
-              />
-              <KpiCard
-                label={won ? `${won.label} in period` : "Conversions"}
-                icon={CircleCheckIcon}
-                value={formatInt(wonCount)}
-                comparison={
-                  <>
-                    <b>{formatPct(pct(wonCount, total))}</b> conversion
-                  </>
-                }
-                footer={[
-                  { label: "Lost", value: formatInt(f.lost) },
-                  { label: "Open now", value: formatInt(f.open) },
-                ]}
-              />
-            </section>
-          )}
+          <LeadKpis
+            numbers={{
+              total,
+              google: f.enquiries.google,
+              meta: f.enquiries.meta,
+              won: wonCount,
+              lost: f.lost,
+              open: f.open,
+              overdue: overdue.size,
+            }}
+            adsLabel={adsLabel}
+            wonLabel={won?.label ?? null}
+            periodName={periodName}
+          />
           <p className="-mt-2 text-caption text-muted-foreground">
             <InfoIcon className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />
             {basisNote(f.basis)}
           </p>
+          <Recalculating>
           <LeadModuleCharts
             title={LEAD_TYPE_LABEL[type]}
             funnelRows={f.rows}
@@ -496,13 +469,13 @@ export async function LeadModule({
           </Card>
           {type === "employer" && <EmployerExtras ctx={ctx} path={path} ads={Boolean(platform)} />}
           {type === "hr_service" && <HrExtras ctx={ctx} platform={platform} />}
+          </Recalculating>
           <Card>
             <CardHeader className="max-sm:grid-cols-1!">
               <CardTitle className="text-section-title">{meta.title}</CardTitle>
               <CardDescription>
                 Select a name to see its details and stage history.
-                {outsidePeriod > 0 &&
-                  ` ${formatInt(outsidePeriod)} ${outsidePeriod === 1 ? "enquiry" : "enquiries"} outside ${periodName} ${outsidePeriod === 1 ? "is" : "are"} listed here but not counted in the figures above.`}
+                <OutsidePeriodNote count={outsidePeriod} periodName={periodName} />
               </CardDescription>
               <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
                 <Tabs value={scope}>
@@ -540,7 +513,7 @@ export async function LeadModule({
                   pageSize={LEAD_PAGE_SIZE}
                 />
               </LeadSearchScope>
-              <BdCursorPager
+              <LeadPager
                 total={leadPage.total}
                 start={leadPage.offset}
                 shown={rows.length}
@@ -572,6 +545,7 @@ export async function LeadModule({
           </Card>
         </>
       )}
+      </LeadFiguresProvider>
     </PageContainer>
   )
 }

@@ -43,6 +43,7 @@ import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
 import { useLeadSearchTyped } from "./lead-search"
+import { useLeadRemoved } from "./lead-figures"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -106,6 +107,7 @@ export function LeadsTable({
 }) {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const removeFromFigures = useLeadRemoved()
   const [open, setOpen] = useState<Opened | null>(null)
   /** The open record has unsaved changes / the "leave without saving?" popup is showing. */
   const unsaved = useRef(false)
@@ -622,7 +624,13 @@ export function LeadsTable({
                               name="positionsRequired"
                               label="Positions required"
                               inputMode="numeric"
-                              validate={(v) => (/^\d+$/.test(v.trim()) ? null : "Enter a whole number, for example 5.")}
+                              validate={(v) =>
+                                !/^\d+$/.test(v.trim())
+                                  ? "Enter a whole number, for example 5."
+                                  : Number(v) > 10000
+                                    ? "That is more than 10,000 positions. Check for an extra digit."
+                                    : null
+                              }
                               defaultValue={String(detail.lead.positionsRequired ?? "")}
                               maxLength={9}
                             />
@@ -758,6 +766,7 @@ export function LeadsTable({
                     if (r.ok) {
                       forgetLead(detail.lead.id)
                       setHiddenIds((h) => new Set(h).add(detail.lead.id))
+                      removeFromFigures(detail.lead.id)
                       toast.success("Record archived.", {
                         id: "lead-record",
                         description: "An admin can restore it from Archived records.",

@@ -10,7 +10,7 @@ import { TypeBadge } from "@/components/sdk/type-badge"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
-import { restoreLead } from "../../leads-actions"
+import { deleteArchivedLead, restoreLead } from "../../leads-actions"
 
 export type ArchivedRow = {
   id: string
@@ -56,6 +56,51 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (ids
   )
 }
 
+/** What goes with a record when it is deleted for good. */
+const DELETE_NOTE: Record<string, string> = {
+  candidate: "The candidate, their stage history and their vacancy submissions are deleted for good.",
+  employer: "The employer, their stage history, vacancies and candidate submissions are deleted for good.",
+  hr_service: "The HR-service record, its details and stage history are deleted for good.",
+}
+
+function DeleteButton({ row, onDeleted }: { row: ArchivedRow; onDeleted: (ids: string[]) => void }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="text-destructive hover:bg-destructive/10"
+      aria-label={`Permanently delete ${row.name}`}
+      aria-busy={busy}
+      disabled={busy}
+      onClick={async () => {
+        const ok = await confirmDialog({
+          title: `Permanently delete ${row.name}?`,
+          description: `${DELETE_NOTE[row.leadType] ?? "The record is deleted for good."} Income entries are kept but no longer linked. This cannot be undone. The audit log keeps a record of this deletion.`,
+          confirmLabel: "Delete permanently",
+          destructive: true,
+        })
+        if (!ok) return
+        setBusy(true)
+        const r = await deleteArchivedLead({ id: row.id })
+          .catch(() => ({
+            ok: false as const,
+            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
+          }))
+          .finally(() => setBusy(false))
+        if (r.ok) {
+          onDeleted([row.id])
+          toast.success("Record permanently deleted.", { id: "lead-record" })
+          router.refresh()
+        } else toast.error(r.error, { id: "lead-record" })
+      }}
+    >
+      {busy ? "Deleting…" : "Delete"}
+    </Button>
+  )
+}
+
 const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow, unknown>[] => [
   {
     accessorKey: "name",
@@ -86,9 +131,14 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
   {
     id: "restore",
     header: "",
-    cell: ({ row }) => <RestoreButton row={row.original} onRestored={onRestored} />,
+    cell: ({ row }) => (
+      <div className="flex justify-end gap-2">
+        <RestoreButton row={row.original} onRestored={onRestored} />
+        <DeleteButton row={row.original} onDeleted={onRestored} />
+      </div>
+    ),
     enableSorting: false,
-    meta: { label: "Restore" },
+    meta: { label: "Actions" },
   },
 ]
 
