@@ -33,10 +33,13 @@ function cleanLine(l: string) {
 function titleCase(s: string) {
   return s === s.toUpperCase() ? s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : s
 }
+/** Words of a postal address: "Test City" or "Gandhi Nagar" at the top of a CV is where someone lives, not who they are. */
+const ADDRESS_WORDS = /\b(city|town|village|district|state|road|street|lane|avenue|nagar|colony|junction|apartments?|villa|house|post|pin|taluk|county)\b/i
+
 function isNameLine(l: string) {
   if (l.length < 3 || l.length > 60) return false
   if (/@|\d|https?:|www\.|linkedin/i.test(l)) return false
-  if (SECTION_RE.test(l) || TITLE_WORDS.test(l)) return false
+  if (SECTION_RE.test(l) || TITLE_WORDS.test(l) || ADDRESS_WORDS.test(l) || PLACES.test(l)) return false
   if (/\b(curriculum vitae|resume|cv|profile)\b/i.test(l)) return false
   const words = l.split(/\s+/)
   return words.length >= 2 && words.length <= 5 && words.every((w) => /^[A-Za-z][A-Za-z.'-]*$/.test(w))
@@ -89,14 +92,23 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   fields.phone = findPhone(cvText)
 
   // Name: a labelled name wins, else the first name-shaped line near the top.
+  // True when the name is only a guess from the layout that nothing else in the CV supports: shown as "check it".
+  let guessedName = false
   // What a label names is taken as written: it need not look like a dictionary name, job or town.
   const labelledName = labelled(cvText, "(?:full |candidate(?:'s)? |applicant )?name|name of (?:the )?(?:candidate|applicant)|candidate", 60)
   if (labelledName && /\p{L}{2}/u.test(labelledName) && !labelledName.includes("@")) fields.name = titleCase(labelledName)
   else {
     // "Asha Nair - Staff Nurse" / "Asha Nair, Kochi": the name is the first part of the line.
-    const heads = lines.slice(0, 8).map((l) => l.split(/\s+[-–—]\s+|,\s+/)[0])
-    const idx = heads.findIndex(isNameLine)
-    if (idx >= 0) fields.name = titleCase(heads[idx])
+    const heads = lines.slice(0, 12).map((l) => l.split(/\s+[-–—]\s+|,\s+/)[0])
+    const names = heads.map((text, at) => ({ text, at })).filter((h) => isNameLine(h.text))
+    // The e-mail address usually carries the person's name: a line that shares a word with it beats an earlier one.
+    const mailbox = fields.email?.split("@")[0].replace(/[^a-z]/g, "") ?? ""
+    const inEmail = names.find((h) => h.text.toLowerCase().split(/[\s.'-]+/).some((w) => w.length >= 3 && mailbox.includes(w)))
+    const pick = inEmail ?? names[0]
+    if (pick) {
+      fields.name = titleCase(pick.text)
+      guessedName = !inEmail && pick.at > 0
+    }
   }
 
   // Job role: labelled, else a title-shaped line right under the name, else "experience as X".
@@ -154,7 +166,8 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   if (noteLines.length) fields.notes = noteLines.slice(0, 3).join("\n").slice(0, 4000)
 
   const confidence = {} as Record<CvFieldKey, CvConfidence>
-  for (const k of CV_FIELDS) confidence[k] = !fields[k] ? "missing" : k === "notes" ? "low" : "high"
+  for (const k of CV_FIELDS)
+    confidence[k] = !fields[k] ? "missing" : k === "notes" || (k === "name" && guessedName) ? "low" : "high"
   return { fields, confidence }
 }
 

@@ -1,6 +1,6 @@
 "use server"
 
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import * as s from "@/db/schema"
 import type { Tx } from "@/db"
@@ -76,15 +76,25 @@ async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: str
       and(
         eq(s.leads.organisationId, orgId),
         eq(s.leads.leadType, leadType),
-        // Archived records and records from the other data mode (demo vs live) are not visible
-        // duplicates; warning about them looks like a false warning (edit already excludes archived).
-        isNull(s.leads.archivedAt),
+        // Archived originals count too: the person is already on file and can be restored. The warning says so and
+        // links to the record. Records from the other data mode (demo vs live) are never visible, so never warned about.
         eq(s.leads.isDemo, isDemo),
         duplicateContactCondition({ phone: s.leads.phone, email: s.leads.email }, phone, email),
       ),
     )
+    // An active record is the more useful one to point at.
+    .orderBy(sql`${s.leads.archivedAt} IS NOT NULL`)
     .limit(1)
   return dup ?? null
+}
+
+/** The warning's extra words and link for the record it found. */
+function duplicatePointer(dup: { id: string; archivedAt: Date | null }, leadType: string) {
+  const page = leadType === "candidate" ? "candidates" : leadType === "employer" ? "employers" : "hr-services"
+  return {
+    archived: dup.archivedAt ? " That record is archived; an administrator can restore it from Archived records." : "",
+    duplicateHref: `/dashboard/${page}?scope=all&lead=${dup.id}`,
+  }
 }
 
 /** Which contact detail matched, in plain words, so the warning says why it appeared. */
@@ -146,9 +156,9 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       if (formValue(form, "confirmDuplicate") !== "yes") {
         const dup = await findDuplicate(tx, orgId, "candidate", phone, email, isDemo)
         if (dup) {
-          const message = `Not saved yet — possible duplicate: “${dup.name ?? "unnamed"}” already has ${duplicateMatch(dup, phone, email)}. Check that candidate first. If this is a different candidate, tick the box below and save again.`
+          const message = `Not saved yet — possible duplicate: “${dup.name ?? "unnamed"}” already has ${duplicateMatch(dup, phone, email)}.${duplicatePointer(dup, "candidate").archived} Check that candidate first. If this is a different candidate, tick the box below and save again.`
           // Full message on the field too: focus moves to the checkbox, so the top alert alone can be off-screen.
-          return { error: message, fields: { confirmDuplicate: message } }
+          return { error: message, fields: { confirmDuplicate: message, duplicateHref: duplicatePointer(dup, "candidate").duplicateHref } }
         }
       }
 
@@ -304,8 +314,11 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
         const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email, isDemo)
         if (duplicate) {
           const kind = p.data.leadType === "employer" ? "employer" : "HR service enquiry"
-          const message = `Not saved yet — possible duplicate: “${duplicate.name}” already has ${duplicateMatch(duplicate, phone, email)}. Check that ${kind} first. If this is a different ${kind}, tick the box below and save again.`
-          return { error: message, fields: { confirmDuplicate: message } }
+          const message = `Not saved yet — possible duplicate: “${duplicate.name}” already has ${duplicateMatch(duplicate, phone, email)}.${duplicatePointer(duplicate, p.data.leadType).archived} Check that ${kind} first. If this is a different ${kind}, tick the box below and save again.`
+          return {
+            error: message,
+            fields: { confirmDuplicate: message, duplicateHref: duplicatePointer(duplicate, p.data.leadType).duplicateHref },
+          }
         }
       }
       const [lead] = await tx

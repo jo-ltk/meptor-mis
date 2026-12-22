@@ -1022,6 +1022,7 @@ export function CheckboxField({
  */
 export function DuplicateConfirmField({ children, className }: { children: ReactNode; className?: string }) {
   const flagged = useServerError("confirmDuplicate")
+  const href = useServerError("duplicateHref")
   if (!flagged) return null
   const message =
     flagged === "duplicate"
@@ -1031,7 +1032,18 @@ export function DuplicateConfirmField({ children, className }: { children: React
     <div className={cn("grid gap-2", className)}>
       <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm">
         <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <p className="break-words text-foreground/90">{message}</p>
+        <p className="break-words text-foreground/90">
+          {message}
+          {href && (
+            <>
+              {" "}
+              {/* A new tab: following it here would throw away what was typed. */}
+              <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+                Open the existing record
+              </a>
+            </>
+          )}
+        </p>
       </div>
       <CheckboxField name="confirmDuplicate" highlight suppressServerError>
         {children}

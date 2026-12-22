@@ -11,6 +11,7 @@
  *    text: they get a clear "no readable text" message rather than an empty AI call.
  */
 import "server-only"
+import { inflateRawSync } from "node:zlib"
 import { checkXlsxUnpackedSize, FileRejectedError } from "@/lib/imports/parse"
 
 export class CvFileError extends Error {
@@ -77,6 +78,43 @@ export function normaliseCvText(raw: string, max = CV_MAX_TEXT_CHARS) {
 
 // ── DOCX ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Text of the page headers (word/header*.xml), where many CV templates put the name and contact line; mammoth reads
+ * only the body. Called after the size check, so the archive is known to be small.
+ */
+function docxHeaderText(bytes: Uint8Array) {
+  const buf = Buffer.from(bytes)
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+  if (end < 0) return ""
+  const out: string[] = []
+  let at = buf.readUInt32LE(end + 16)
+  for (let n = buf.readUInt16LE(end + 10); n > 0 && buf.readUInt32LE(at) === 0x02014b50; n--) {
+    const method = buf.readUInt16LE(at + 10)
+    const size = buf.readUInt32LE(at + 20)
+    const nameLength = buf.readUInt16LE(at + 28)
+    const local = buf.readUInt32LE(at + 42)
+    const name = buf.toString("utf8", at + 46, at + 46 + nameLength)
+    at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32)
+    if (!/^word\/header\d*\.xml$/.test(name) || (method !== 0 && method !== 8)) continue
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
+    const data = buf.subarray(start, start + size)
+    const xml = (method === 8 ? inflateRawSync(data, { maxOutputLength: 1024 * 1024 }) : data).toString("utf8")
+    for (const paragraph of xml.split("</w:p>")) {
+      const text = [...paragraph.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+        .map((m) => m[1])
+        .join("")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, "&")
+        .trim()
+      if (text && !out.includes(text)) out.push(text)
+    }
+  }
+  return out.join("\n")
+}
+
 /** Body text of a DOCX (mammoth). The ZIP's declared unpacked size is checked first, with the import parser's guard. */
 export async function readDocxText(bytes: Uint8Array) {
   try {
@@ -87,7 +125,14 @@ export async function readDocxText(bytes: Uint8Array) {
   }
   const mammoth = (await import("mammoth")).default
   try {
-    return (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value
+    const body = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value
+    let header = ""
+    try {
+      header = docxHeaderText(bytes)
+    } catch {
+      // An unreadable header never stops the body from being read.
+    }
+    return header ? `${header}\n\n${body}` : body
   } catch {
     throw new CvFileError("This file is not a readable Word document. Please save the CV as PDF or DOCX and try again.", 422)
   }

@@ -7,12 +7,15 @@ export function formatInt(n: number | null | undefined) {
 
 export function formatMoney(n: number | null | undefined, currency?: string, opts: { compact?: boolean } = {}) {
   if (n === null || n === undefined || Number.isNaN(n)) return "—"
+  // Whole amounts stay whole; an amount with paise shows them (₹0.01 used to read as ₹0).
+  const paise = !opts.compact && Math.abs(n - Math.round(n)) > 1e-6
   try {
     return new Intl.NumberFormat("en-IN", {
       style: currency ? "currency" : "decimal",
       currency: currency || undefined,
       notation: opts.compact ? "compact" : "standard",
-      maximumFractionDigits: opts.compact ? 1 : 0,
+      minimumFractionDigits: paise ? 2 : 0,
+      maximumFractionDigits: opts.compact ? 1 : paise ? 2 : 0,
     }).format(n)
   } catch {
     return `${currency ?? ""} ${new Intl.NumberFormat("en-IN").format(n)}`.trim()
