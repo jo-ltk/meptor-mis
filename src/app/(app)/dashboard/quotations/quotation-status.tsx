@@ -1,10 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
+import { onQuotationSent, shownQuotationStatus } from "@/lib/quotation-sent"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
-export const QUOTATION_SENT_EVENT = "meptor:quotation-sent"
+/** The status that changes to Sent the moment "Mark as sent" succeeds. */
+export function useQuotationStatus(quotationId: string, status: string) {
+  const read = () => shownQuotationStatus(quotationId, status)
+  return useSyncExternalStore(onQuotationSent, read, read)
+}
 
 /**
  * Quotation status that flips to Sent the moment Mark-as-sent succeeds, instead of waiting for
@@ -13,15 +18,7 @@ export const QUOTATION_SENT_EVENT = "meptor:quotation-sent"
  */
 export function QuotationStatus({ quotationId, status }: { quotationId: string; status: string }) {
   const router = useRouter()
-  const [sentOptimistic, setSentOptimistic] = useState(false)
-  useEffect(() => {
-    const onSent = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === quotationId) setSentOptimistic(true)
-    }
-    window.addEventListener(QUOTATION_SENT_EVENT, onSent)
-    return () => window.removeEventListener(QUOTATION_SENT_EVENT, onSent)
-  }, [quotationId])
-  const shown = sentOptimistic && status === "Draft" ? "Sent" : status
-  useRefreshUntilConfirmed(router, sentOptimistic && status === "Draft")
+  const shown = useQuotationStatus(quotationId, status)
+  useRefreshUntilConfirmed(router, shown !== status)
   return <>{shown}</>
 }

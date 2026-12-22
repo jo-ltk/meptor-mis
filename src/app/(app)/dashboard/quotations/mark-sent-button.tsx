@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { markQuotationSentAction, quotationStatusAction } from "../business-development/actions"
-import { QUOTATION_SENT_EVENT } from "./quotation-status"
+import { quotationWasSent } from "@/lib/quotation-sent"
 
 /**
  * Mark-as-sent with a short client timeout + status verification.
@@ -50,7 +50,7 @@ export function MarkSentButton({
     if (settled.current) return
     settled.current = true
     setPhase("sent")
-    window.dispatchEvent(new CustomEvent(QUOTATION_SENT_EVENT, { detail: quotationId }))
+    quotationWasSent(quotationId)
     toast.success(`Quotation ${quoteNumber} marked as sent.`, { id: `quotation-sent-${quotationId}` })
     router.refresh()
   }

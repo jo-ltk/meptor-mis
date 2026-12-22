@@ -1,16 +1,15 @@
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdError, BdLink, BdPage, BdSaved, buttonClass, money, str, tableClass } from "@/components/business-development/shared"
+import { BdCard, BdError, BdLink, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
-import { SubmitButton } from "@/components/business-development/form-controls"
 import { quotationDetail } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
-import { decideQuotationAction } from "../../business-development/actions"
-import { QuotationDecisionForm } from "./quotation-decision-form"
-import { MarkSentButton } from "../mark-sent-button"
+import { QuotationStatus } from "../quotation-status"
+import { QuotationDecision } from "./quotation-decision"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 export const metadata = { title: "Business Development · Quotation" }
@@ -33,7 +32,14 @@ async function Content({ params, searchParams }: Props) {
     open = q.status === "Draft" || q.status === "Sent",
     manage = can(user.role, "bd:manage")
   return (
-    <BdPage title={q.quoteNumber} subtitle={`${d.company.name} · ${q.status} · ${money(q.amountMinor, q.currency)}`}>
+    <BdPage
+      title={q.quoteNumber}
+      subtitle={
+        <>
+          {d.company.name} · <QuotationStatus quotationId={q.id} status={q.status} /> · {money(q.amountMinor, q.currency)}
+        </>
+      }
+    >
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
       <div className="flex flex-wrap gap-3">
@@ -115,7 +121,7 @@ async function Content({ params, searchParams }: Props) {
                 <tbody>
                   {d.history.map(({ h, actor }) => (
                     <tr key={h.id}>
-                      <td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T", " ").slice(0, 16)} UTC</td>
+                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
                       <td>{h.fromStatus ?? "—"}</td>
                       <td>{h.toStatus}</td>
                       <td>{actor ?? "—"}</td>
@@ -132,11 +138,11 @@ async function Content({ params, searchParams }: Props) {
             <dl className="grid gap-2 text-sm">
               <div>
                 <dt className="text-muted-foreground">Date</dt>
-                <dd>{q.quoteDate}</dd>
+                <dd>{formatDate(q.quoteDate)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Valid until</dt>
-                <dd>{q.validUntil ?? "—"}</dd>
+                <dd>{formatDate(q.validUntil)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Currency</dt>
@@ -150,24 +156,7 @@ async function Content({ params, searchParams }: Props) {
           </BdCard>
           {manage && open && (
             <BdCard title="Decision">
-              <div className="grid gap-4">
-                {q.status === "Draft" && (
-                  <MarkSentButton quotationId={q.id} quoteNumber={q.quoteNumber} className={buttonClass}>
-                    Mark as sent
-                  </MarkSentButton>
-                )}
-                {q.status === "Sent" && (
-                  <form action={decideQuotationAction}>
-                    <input type="hidden" name="quotationId" value={q.id} />
-                    <input type="hidden" name="back" value="detail" />
-                    <input type="hidden" name="status" value="Accepted" />
-                    <SubmitButton className={buttonClass} confirm="Accept this quotation? A work order is created once.">
-                      Accept and create work order
-                    </SubmitButton>
-                  </form>
-                )}
-                <QuotationDecisionForm id={q.id} canExpire={q.status === "Sent"} />
-              </div>
+              <QuotationDecision id={q.id} quoteNumber={q.quoteNumber} status={q.status} />
             </BdCard>
           )}
           {!open && (
