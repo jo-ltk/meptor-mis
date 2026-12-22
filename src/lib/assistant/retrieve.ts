@@ -14,6 +14,7 @@ import { isNull, and, desc, ilike, inArray, or, sql, type SQL } from "drizzle-or
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import {
+  addDays,
   formatDate,
   formatRangeShort,
   inRange,
@@ -89,6 +90,10 @@ export function resolvePeriod(plan: Plan, m: MisEngine, fallback: Preset | null)
   }
   const p = plan.period
   if (p === "all_time") return null
+  if (p === "today" || p === "yesterday") {
+    const day = p === "today" ? m.today : addDays(m.today, -1)
+    return { preset: "custom", range: { from: day, to: day }, label: `${p} (${formatDate(day)})` }
+  }
   const preset = (p ?? fallback) as Preset | null
   if (!preset) return null
   const range = presetRange(preset, m.today, weekStartDay, fyStartMonth)
@@ -288,6 +293,37 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
 }
 
 // ───────────────────────────── list (filters)
+/**
+ * The same leads counted by enquiry date, each figure under its own name, and a sentence that says which one it is: a total and today's
+ * number were once given as one unlabelled "2".
+ */
+function enquiryCounts(m: MisEngine, types: readonly LeadType[], platform: RLead["platform"] | null, period: Period | null) {
+  const dated = (range: Range) => types.reduce((n, t) => n + m.enquiries(range, { type: t, platform }).length, 0)
+  const total = types.reduce((n, t) => n + m.leadsOf({ type: t, platform }).length, 0)
+  const today = dated({ from: m.today, to: m.today })
+  const inPeriod = period ? dated(period.range) : null
+  const noun = (n: number) =>
+    `${types.length === 1 ? { candidate: "candidate", employer: "employer", hr_service: "HR service" }[types[0]] : "lead"} ${n === 1 ? "enquiry" : "enquiries"}${platform ? ` from ${PLATFORM_LABEL[platform]}` : ""}`
+  const all = `${formatInt(total)} ${noun(total)} in total (any enquiry date).`
+  const isToday = period?.range.from === m.today && period.range.to === m.today
+  const forToday = `${formatInt(today)} dated today (${formatDate(m.today)}).`
+  return {
+    total,
+    facts: {
+      totalAnyEnquiryDate: total,
+      datedToday: today,
+      datedThisMonth: dated({ from: monthStart(m.today), to: m.today }),
+      ...(period ? { requestedPeriod: period.label, datedInRequestedPeriod: inPeriod } : {}),
+    },
+    summary:
+      period === null
+        ? `${all} ${forToday}`
+        : isToday
+          ? `${formatInt(today)} ${noun(today)} dated today (${formatDate(m.today)}). ${formatInt(total)} in total (any enquiry date).`
+          : `${formatInt(inPeriod)} ${noun(inPeriod!)} dated in ${period.label}. ${formatInt(total)} in total (any enquiry date).`,
+  }
+}
+
 function list(m: MisEngine, plan: Plan): Retrieval {
   const types = plan.leadType ? [plan.leadType] : LEAD_TYPES
   const platform = plan.platform ?? null
@@ -323,6 +359,7 @@ function list(m: MisEngine, plan: Plan): Retrieval {
   }
   leads.sort(byEnquiryDesc)
   const shown = leads.slice(0, MAX_RECORDS)
+  const counts = stages.length ? null : enquiryCounts(m, types, platform, period)
   const bySource = Object.fromEntries(PLATFORMS.map((p) => [PLATFORM_LABEL[p], leads.filter((l) => l.platform === p).length]))
   const byType = Object.fromEntries(types.map((t) => [LEAD_TYPE_LABEL[t], leads.filter((l) => l.type === t).length]))
   const linkPeriod = period ? { preset: period.preset, range: period.range } : null
@@ -336,6 +373,7 @@ function list(m: MisEngine, plan: Plan): Retrieval {
       },
       basis,
       total: leads.length,
+      counts: counts?.facts,
       bySource,
       byType: types.length > 1 ? byType : undefined,
       firstRecords: shown.map((l) => leadFact(m, l)),
@@ -344,7 +382,9 @@ function list(m: MisEngine, plan: Plan): Retrieval {
     records: shown.map((l) => leadCard(m, l)),
     links: types.map((t) => ({ label: `Open ${LEAD_TYPE_LABEL[t]} leads`, href: links.leadModule(t, linkPeriod) })),
     total: leads.length,
-    summary: leads.length
+    summary: counts?.total
+      ? counts.summary
+      : leads.length
       ? `${formatInt(leads.length)} matching ${leads.length === 1 ? "lead" : "leads"}. ${basis}`
       : stages.length
         ? `0 matching leads. ${basis}`

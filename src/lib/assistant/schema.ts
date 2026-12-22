@@ -30,6 +30,8 @@ export type BdKind = (typeof BD_KINDS)[number]
 export type Intent = (typeof INTENTS)[number]
 
 export const PLAN_PERIODS = [
+  "today",
+  "yesterday",
   "this_week",
   "last_week",
   "this_month",

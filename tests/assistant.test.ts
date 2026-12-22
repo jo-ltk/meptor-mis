@@ -89,8 +89,9 @@ describe("approved links", () => {
 
 describe("plan parsing", () => {
   it("extracts the JSON plan and drops nulls / unknown values", () => {
-    const p = parsePlan('```json\n{"intent":"list","leadType":"candidate","platform":null,"stage":"Interview","period":"yesterday"}\n```')
+    const p = parsePlan('```json\n{"intent":"list","leadType":"candidate","platform":null,"stage":"Interview","period":"next_decade"}\n```')
     expect(p).toEqual({ intent: "list", leadType: "candidate", stage: "Interview" })
+    expect(parsePlan('{"intent":"pipeline","period":"yesterday"}')).toMatchObject({ period: "yesterday" })
   })
   it("rejects junk and unknown intents (e.g. attempts to delete)", () => {
     expect(parsePlan("Sure! Here is the answer")).toBeNull()

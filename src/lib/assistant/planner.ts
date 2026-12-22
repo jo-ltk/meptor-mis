@@ -237,17 +237,53 @@ export function isDeterministicCountQuestion(raw: string, plan: Plan): boolean {
  * A count question with no period named ("how many candidates?", "how many joined?") is a
  * current total, not this month's funnel: route it to the all-time list (current stage when a
  * stage is named) so the deterministic summary states the real count and basis. A named period
- * keeps the pipeline plan, whose summary already states the reached-in-period figure.
+ * keeps the pipeline plan when a stage is asked for (its summary states the reached-in-period figure); without one the list gives the
+ * number dated in that period next to the total. Either way the question's own words decide the scope, not the model's guess.
  */
 export function reconcileCountPlan(question: string, plan: Plan): Plan {
-  if (!isDeterministicCountQuestion(question, plan)) return plan
-  const leadType =
-    plan.leadType ??
-    (/\bhr service/i.test(question) ? "hr_service" : /\bemployer/i.test(question) ? "employer" : "candidate")
-  const stage = plan.stage ?? (/\bjoin(ed|ing)?\b/i.test(question) ? "Joined" : undefined)
-  const periodNamed = PERIOD_WORDS.some(([re]) => re.test(question.toLowerCase())) || Boolean(plan.from || plan.to)
-  if (periodNamed) return { ...plan, leadType, stage }
-  return { ...plan, intent: "list", leadType, stage, period: "all_time" }
+  const q = question.toLowerCase()
+  const plain = isPlainLeadCount(q)
+  if (!plain && !isDeterministicCountQuestion(question, plan)) return plan
+  const leadType: Plan["leadType"] = /\bhr service/.test(q)
+    ? "hr_service"
+    : /\bemployer/.test(q)
+      ? "employer"
+      : /\b(candidate|job seeker|applicant)/.test(q)
+        ? "candidate"
+        : // "How many leads?" is about every kind of lead, unless the conversation gave the model one.
+          (plan.leadType ?? (/\blead/.test(q) && plain ? undefined : "candidate"))
+  // Nothing in a plain count names a stage or a source: one the model put in ("New Enquiry" for "candidate enquiries") made a total of
+  // 4 read as 2. The stage's own name in the question keeps it.
+  const invented = plain && !(plan.stage && q.includes(plan.stage.toLowerCase()))
+  const stage = (invented ? undefined : plan.stage) ?? (/\bjoin(ed|ing)?\b/.test(q) ? "Joined" : undefined)
+  const platform = plain && !/\b(google|meta|other|facebook|instagram)\b/.test(q) ? undefined : plan.platform
+  const base = { ...plan, leadType, stage, platform }
+  const named = [...DAY_WORDS, ...PERIOD_WORDS].find(([re]) => re.test(q))?.[1]
+  // The words decide the period; a date range is the model's only for dates it had to work out ("in November", "since Monday").
+  if (named) Object.assign(base, { period: named, from: undefined, to: undefined })
+  else if (!((plan.from || plan.to) && DATE_WORDS.test(q))) Object.assign(base, { period: "all_time", from: undefined, to: undefined })
+  // Count wording about rates and funnels ("total conversion this month") stays with the report that has them.
+  if (base.period === "all_time" || (!stage && !REPORT_WORDS.test(q))) return { ...base, intent: "list", search: undefined }
+  return base
+}
+
+const DAY_WORDS: [RegExp, Plan["period"]][] = [
+  [/\btoday\b/, "today"],
+  [/\byesterday\b/, "yesterday"],
+]
+const DATE_WORDS =
+  /\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(days?|weeks?|months?|quarters?|years?|since|between|until|before|after|recent(ly)?|lately)\b/
+const REPORT_WORDS = /\b(conversion|converted|funnel|performance|rate|percent(age)?|%)/
+/** Words that ask for the number of leads without narrowing which ones. */
+const PLAIN_COUNT_FILLER =
+  /\b(how many|hw many|what is|what's|whats|count|number|numbers|total|overall|altogether|in all|all time|all|ever|so far|of|the|a|an|our|my|we|i|you|do|does|did|have|has|had|got|get|gotten|received|receive|came|come|in|on|for|from|is|are|was|were|there|there's|exist|added|new|current|currently|now|please|tell|me|show|give|and|system|mis|database|today|yesterday|dated|candidates?|job seekers?|applicants?|employers?|hr services?|leads?|enquir(y|ies)|inquir(y|ies)|records?|entries|only|just)\b/g
+
+/** "How many candidate enquiries in total?", "total leads today": a count of leads and nothing else in the question. */
+function isPlainLeadCount(q: string): boolean {
+  if (!/\b(how many|count|number of|total)\b/.test(q) || !LEAD_WORDING.test(q) || /\b(bd|business development|compan\w*)\b/.test(q)) return false
+  let rest = q
+  for (const [re] of PERIOD_WORDS) rest = rest.replace(new RegExp(re.source, "g"), " ")
+  return !rest.replace(PLAIN_COUNT_FILLER, " ").replace(/[^a-z0-9]+/g, "")
 }
 
 /**
