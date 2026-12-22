@@ -69,6 +69,13 @@ function metaLabel<T>(c: Column<T, unknown>) {
   return typeof m === "object" && m && "label" in m ? String(m.label) : c.id
 }
 
+/** `meta: { pinned: true }`: the column stays at the right edge while the rest of a wide table scrolls under it (row buttons). */
+const PINNED = "sticky right-0 z-10 bg-card shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)]"
+function pinned<T>(c: Column<T, unknown>) {
+  const m = c.columnDef.meta
+  return typeof m === "object" && m && "pinned" in m && m.pinned ? PINNED : undefined
+}
+
 export function DataTable<T>({
   columns,
   data,
@@ -272,7 +279,7 @@ export function DataTable<T>({
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {hg.headers.map((h) => (
-                  <TableHead key={h.id}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</TableHead>
+                  <TableHead key={h.id} className={pinned(h.column)}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</TableHead>
                 ))}
               </TableRow>
             ))}
@@ -281,7 +288,7 @@ export function DataTable<T>({
             {rows.map((r) => (
               <TableRow key={r.id}>
                 {r.getVisibleCells().map((c, i) => (
-                  <TableCell key={c.id} className={cn("align-middle", i === 0 && rowAccent?.(r.original))}>
+                  <TableCell key={c.id} className={cn("align-middle", i === 0 && rowAccent?.(r.original), pinned(c.column))}>
                     {flexRender(c.column.columnDef.cell, c.getContext())}
                   </TableCell>
                 ))}

@@ -106,7 +106,7 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
     accessorKey: "name",
     header: "Record",
     cell: ({ row }) => (
-      <div className="min-w-40">
+      <div className="max-w-64 min-w-40 break-words whitespace-normal">
         <div className="font-medium">{row.original.name}</div>
         {row.original.externalId && row.original.externalId !== row.original.name && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
       </div>
@@ -125,7 +125,7 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
   {
     accessorKey: "archiveReason",
     header: "Reason",
-    cell: ({ row }) => <span className="break-words">{row.original.archiveReason ?? "—"}</span>,
+    cell: ({ row }) => <span className="block max-w-72 min-w-32 break-words whitespace-normal">{row.original.archiveReason ?? "—"}</span>,
     meta: { label: "Reason" },
   },
   {
@@ -138,7 +138,8 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
       </div>
     ),
     enableSorting: false,
-    meta: { label: "Actions" },
+    enableHiding: false,
+    meta: { label: "Actions", pinned: true },
   },
 ]
 
@@ -146,10 +147,13 @@ export function ArchivedTable({
   data,
   onRemoved,
   onFilteredCount,
+  serverPaged = false,
 }: {
   data: ArchivedRow[]
   onRemoved?: (ids: string[]) => void
   onFilteredCount?: (count: number) => void
+  /** There are more pages on the server: its pager gives the count, and this page is shown whole. */
+  serverPaged?: boolean
 }) {
   const router = useRouter()
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
@@ -171,6 +175,7 @@ export function ArchivedTable({
       data={data.filter((r) => !hiddenIds.has(r.id))}
       onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived records…"
+      {...(serverPaged ? { pageSize: Math.max(data.length, 1), showCount: false } : {})}
       initialSorting={[{ id: "archivedAt", desc: true }]}
     />
   )

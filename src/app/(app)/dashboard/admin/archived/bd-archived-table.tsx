@@ -141,7 +141,7 @@ const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRo
     cell: ({ row }) => {
       const href = detailHref(row.original)
       return (
-        <div className="min-w-40">
+        <div className="max-w-64 min-w-40 break-words whitespace-normal">
           {href ? (
             <Link href={href} className="font-medium text-primary hover:underline">
               {row.original.title}
@@ -171,20 +171,21 @@ const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRo
   {
     accessorKey: "archiveReason",
     header: "Reason",
-    cell: ({ row }) => <span className="break-words">{row.original.archiveReason ?? "—"}</span>,
+    cell: ({ row }) => <span className="block max-w-72 min-w-32 break-words whitespace-normal">{row.original.archiveReason ?? "—"}</span>,
     meta: { label: "Reason" },
   },
   {
     id: "restore",
     header: "",
     cell: ({ row }) => (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex justify-end gap-2">
         <RestoreButton row={row.original} onRemoved={onRemoved} />
         <DeleteButton row={row.original} onRemoved={onRemoved} />
       </div>
     ),
     enableSorting: false,
-    meta: { label: "Restore or delete" },
+    enableHiding: false,
+    meta: { label: "Restore or delete", pinned: true },
   },
 ]
 
@@ -193,10 +194,13 @@ export function BdArchivedTable({
   data,
   onRemoved,
   onFilteredCount,
+  serverPaged = false,
 }: {
   data: ArchivedBdRow[]
   onRemoved?: (ids: string[]) => void
   onFilteredCount?: (count: number) => void
+  /** There are more pages on the server: its pager gives the count, and this page is shown whole. */
+  serverPaged?: boolean
 }) {
   const router = useRouter()
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
@@ -218,6 +222,7 @@ export function BdArchivedTable({
       data={data.filter((r) => !hiddenIds.has(r.id))}
       onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived business records…"
+      {...(serverPaged ? { pageSize: Math.max(data.length, 1), showCount: false } : {})}
       emptyMessage="No archived business development records."
       initialSorting={[{ id: "archivedAt", desc: true }]}
     />
