@@ -9,7 +9,7 @@ import * as s from "@/db/schema"
 import { runAction, runCreateAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { submissionRecordId } from "@/lib/submission-id"
-import { fiscalYearStart, isISODate, monthStart, quarterRange, today } from "@/lib/dates"
+import { fiscalYearStart, formatDate, isISODate, monthStart, quarterRange, today } from "@/lib/dates"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { EntryFieldError, incomeRecordSchema, parseEntry, paymentSchema, targetSchema } from "@/lib/entry-validation"
@@ -364,8 +364,8 @@ export async function recordIncomePayment(input: z.input<typeof paymentSchema>) 
       }
     }
     if (p.paymentDate < entry.incomeDate)
-      throw new EntryFieldError(`The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`, {
-        paymentDate: `The payment date cannot be before the income record's date (${entry.incomeDate}). Check the year.`,
+      throw new EntryFieldError(`The payment date cannot be before the income record's date (${formatDate(entry.incomeDate)}). Check the year.`, {
+        paymentDate: `The payment date cannot be before the income record's date (${formatDate(entry.incomeDate)}). Check the year.`,
       })
     if (entry.status === "cancelled")
       throw new BusinessRuleError("This income record is cancelled. Change its status before recording a payment.")

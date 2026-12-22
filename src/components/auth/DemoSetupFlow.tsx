@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, useTransition } from "react"
+import { useEffect, useId, useRef, useState } from "react"
+import { useAction } from "@/lib/use-action"
 import type { FormEvent, ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { AuthShell } from "@/components/auth/AuthShell"
@@ -314,7 +315,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState("")
   const [leaving, setLeaving] = useState(false)
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction(60_000) // may carry an image file
   const urls = useRef<string[]>([])
   const heading = useRef<HTMLHeadingElement>(null)
   const [zones] = useState(timeZoneList)

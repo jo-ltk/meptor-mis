@@ -2,7 +2,7 @@
 
 import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { PlusIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -20,6 +20,7 @@ import {
   type Feature,
   type LicenceStatus,
 } from "@/lib/licence/model"
+import { useAction } from "@/lib/use-action"
 import { createLicenceAction, setLicenceStatusAction, updateLicenceTermsAction } from "./actions"
 import { formatDate } from "@/lib/dates"
 
@@ -170,7 +171,7 @@ function CreateDialog({ unlicensed, onClose }: { unlicensed: { id: string; name:
     maxUsers: null,
     expiresAt: null,
   })
-  const [pending, start] = useTransition()
+  const [pending, start] = useAction()
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
@@ -233,7 +234,7 @@ function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () 
   })
   const [reason, setReason] = useState("")
   const [renew, setRenew] = useState("")
-  const [pending, start] = useTransition()
+  const [pending, start] = useAction()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
     start(async () => {
       const r = await fn()

@@ -31,6 +31,7 @@ import {
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { isContactSearch } from "@/lib/contact-search"
+import { answerOf } from "@/lib/use-action"
 import {
   DateField,
   FormSection,
@@ -827,10 +828,7 @@ export function LeadsTable({
                     })
                     if (!reason) return
                     setArchiving(true)
-                    const r = await archiveLead({ id: detail.lead.id, reason }).catch(() => ({
-                      ok: false as const,
-                      error: "Archiving failed. Check your connection and try again.",
-                    }))
+                    const r = await answerOf(() => archiveLead({ id: detail.lead.id, reason }))
                     setArchiving(false)
                     if (r.ok) {
                       forgetLead(detail.lead.id)

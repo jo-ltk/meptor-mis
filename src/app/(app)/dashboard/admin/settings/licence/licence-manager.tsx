@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { CopyIcon, KeyRoundIcon, LoaderCircleIcon } from "lucide-react"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -16,6 +16,7 @@ import {
   type Feature,
   type LicenceStatus,
 } from "@/lib/licence/model"
+import { useAction } from "@/lib/use-action"
 import { activateLicenceAction, deactivateLicenceAction } from "./actions"
 import { formatDate, formatDateTime } from "@/lib/dates"
 
@@ -71,7 +72,7 @@ export function LicenceManager({
 }) {
   const [token, setToken] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useAction()
   const canEnter = !licence || ["pending", "expired", "deactivated", "active"].includes(licence.status)
   const seatsUsed = members.active + members.invited
   const seatDetail = [

@@ -12,7 +12,7 @@ import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
 import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
-import { withRepeatableSave } from "@/lib/save-deadline"
+import { withRepeatableSave, withSaveDeadline } from "@/lib/save-deadline"
 
 /** Zod's built-in wording ("Too small: expected string to have >=1 characters"); messages a schema author wrote never match. */
 const ZOD_DEFAULT_MESSAGE = /^(Too small|Too big|Invalid input|Invalid (string|option|format|UUID|email|number|date|key|value))/i
@@ -135,9 +135,23 @@ const failedAction = (e: unknown): { ok: false; error: string; fields?: FieldErr
   ...(e instanceof EntryFieldError ? { fields: e.fields } : {}),
 })
 
-export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionResult<T>> {
+/** How long any ordinary action may take on the server before staff get an answer. The browser waits 3 s longer (use-action.ts). */
+export const ACTION_DEADLINE_MS = 12_000
+export const ACTION_STOPPED_MESSAGE =
+  "The server took too long, so this was stopped. Reload the page to see whether the change was saved, then try again if it was not."
+
+/**
+ * A signed-in action in one organisation transaction. It always answers: work that is still running at the deadline is rolled back
+ * (db/rls.ts) and its connection replaced, so the next try does not wait behind it. `deadlineMs: null` is for work that is long by
+ * nature (an import, a file upload, a password hash through another service).
+ */
+export async function runAction<T>(
+  fn: (tx: Tx) => Promise<T>,
+  { deadlineMs = ACTION_DEADLINE_MS }: { deadlineMs?: number | null } = {},
+): Promise<ActionResult<T>> {
   try {
-    return { ok: true, data: await asSignedInUser(fn) }
+    const work = () => asSignedInUser(fn)
+    return { ok: true, data: await (deadlineMs === null ? work() : withSaveDeadline(work, { ms: deadlineMs, message: ACTION_STOPPED_MESSAGE })) }
   } catch (e) {
     return failedAction(e)
   }

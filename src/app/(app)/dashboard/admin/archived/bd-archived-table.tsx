@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { formatDate } from "@/lib/dates"
+import { answerOf } from "@/lib/use-action"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteArchivedBdAction, restoreBdAction } from "../../business-development/actions"
 import type { ArchivedBdRow } from "@/lib/business-development/archive"
@@ -64,12 +65,7 @@ function RestoreButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids
         })
         if (!ok) return
         setBusy(true)
-        const r = await restoreBdAction({ kind: row.kind, id: row.id })
-          .catch(() => ({
-            ok: false as const,
-            error: "Restoring could not be confirmed. Check your connection, then reload the page and try again.",
-          }))
-          .finally(() => setBusy(false))
+        const r = await answerOf(() => restoreBdAction({ kind: row.kind, id: row.id })).finally(() => setBusy(false))
         if (r.ok) {
           onRemoved(r.restoredIds.length ? r.restoredIds : [row.id]) // whole cascade leaves the list + count at once
           toast.success("Record restored.", { id: "bd-record", description: "It is back in its usual list, totals and reports." })
@@ -113,12 +109,7 @@ function DeleteButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids:
         })
         if (!ok) return
         setBusy(true)
-        const r = await deleteArchivedBdAction({ kind: row.kind, id: row.id })
-          .catch(() => ({
-            ok: false as const,
-            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
-          }))
-          .finally(() => setBusy(false))
+        const r = await answerOf(() => deleteArchivedBdAction({ kind: row.kind, id: row.id })).finally(() => setBusy(false))
         if (r.ok) {
           onRemoved(r.deletedIds.length ? r.deletedIds : [row.id])
           toast.success("Record permanently deleted.", {

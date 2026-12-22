@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { LoaderCircleIcon, RotateCcwIcon } from "lucide-react"
 import { ICONS } from "@/components/app-sidebar"
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { DEFAULT_MODULES, sameModules, type ModulesConfig } from "@/lib/modules/config"
 import { dependentsOf, MODULE_IDS, MODULES, PARTS, partsOfModule, type ModuleId, type PartId } from "@/lib/modules/registry"
 import { navTitlesForModule } from "@/lib/nav"
+import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 import { saveModulesAction } from "./actions"
 
@@ -71,19 +72,18 @@ function Switch({
 export function ModulesManager({ saved, organisationName }: { saved: ModulesConfig; organisationName: string }) {
   const [config, setConfig] = useState(saved)
   const [busy, setBusy] = useState<ModuleId | PartId | "reset" | null>(null)
-  const [, startSaving] = useTransition()
+  const [, startSaving] = useAction()
   const atDefaults = sameModules(config, DEFAULT_MODULES)
 
   /** Saves the whole map (the server validates it again) and keeps the last saved state on failure. */
   function persist(next: ModulesConfig, who: ModuleId | PartId | "reset", success: string) {
     setBusy(who)
-    startSaving(async () => {
+    void startSaving(async () => {
       const r = await saveModulesAction(next)
-      setBusy(null)
       if (!r.ok) return void toast.error(r.error)
       setConfig(r.data)
       toast.success(success)
-    })
+    }).finally(() => setBusy(null))
   }
 
   async function toggle(id: ModuleId) {

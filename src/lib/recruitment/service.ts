@@ -127,6 +127,9 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
  * Deletes one closed vacancy for good. An open vacancy has to be closed first, and one that CVs were shared for is kept: those CVs
  * (stages, outcomes) belong to it and would lose their vacancy. The row lock holds back a CV being shared for it meanwhile.
  */
+/** Also the answer to a second try after a lost reply: the first one may have deleted it. */
+export const VACANCY_GONE = "This vacancy could not be found. It may already have been deleted."
+
 export async function deleteVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
   const { id } = vacancyStatusSchema.pick({ id: true }).parse(input)
   const [before] = await db
@@ -134,7 +137,7 @@ export async function deleteVacancy(db: DbOrTx, organisationId: string, actor: A
     .from(s.vacancies)
     .where(and(eq(s.vacancies.id, id), eq(s.vacancies.organisationId, organisationId)))
     .for("update")
-  if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+  if (!before) throw new BusinessRuleError(VACANCY_GONE)
   const [employer] = await db
     .select({ name: s.leads.name, archivedAt: s.leads.archivedAt })
     .from(s.leads)
@@ -146,7 +149,7 @@ export async function deleteVacancy(db: DbOrTx, organisationId: string, actor: A
     .from(s.candidateSubmissions)
     .where(and(eq(s.candidateSubmissions.vacancyId, id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .limit(1)
-  if (shared) throw new BusinessRuleError("CVs were shared for this vacancy, so it is kept with their history.")
+  if (shared) throw new BusinessRuleError("CVs were shared for this vacancy, so it cannot be deleted: it is kept, closed, with their history.")
   const [row] = await db
     .delete(s.vacancies)
     .where(and(eq(s.vacancies.id, id), eq(s.vacancies.organisationId, organisationId)))

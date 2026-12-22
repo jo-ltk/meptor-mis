@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { useState } from "react"
 import { DatabaseIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -23,7 +24,7 @@ export function BackupNow({ storageAvailable }: { storageAvailable: boolean }) {
     setBusy(true)
     setError(null)
     setResult(null)
-    const r = await runLocalBackupAction({ includeStorage })
+    const r = await answerOf(() => runLocalBackupAction({ includeStorage }), 15 * 60_000)
     setBusy(false)
     if (r.ok) {
       setResult(r.data)

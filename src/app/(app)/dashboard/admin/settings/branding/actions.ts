@@ -40,5 +40,5 @@ export async function saveBrandingAction(form: FormData) {
       if (e instanceof AssetRejectedError) throw new PermissionError(e.message)
       throw e
     }
-  })
+  }, { deadlineMs: null })
 }

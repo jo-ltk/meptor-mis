@@ -1,7 +1,7 @@
 "use client"
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
-import { useRef, useState, useTransition } from "react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -9,6 +9,7 @@ import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
 import { useRecordsChanged } from "@/lib/query/records-changed"
+import { useAction } from "@/lib/use-action"
 import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
@@ -30,7 +31,7 @@ export function VacancyStatusButton({
   title: string
   onDone?: (status: "open" | "closed") => void
 }) {
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction()
   const live = useVacancyLive()
   const recordsChanged = useRecordsChanged()
   // The status saved on this screen, so the button changes with the badge and cannot send the same change twice.
@@ -75,7 +76,7 @@ export function VacancyDeleteButton({
   sharedCvs: number
   onDone?: () => void
 }) {
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction()
   const live = useVacancyLive()
   const recordsChanged = useRecordsChanged()
   if ((live?.list.find((v) => v.id === id)?.status ?? status) !== "closed") return null
@@ -89,26 +90,27 @@ export function VacancyDeleteButton({
       className="text-destructive hover:bg-destructive/10"
       disabled={pending}
       aria-label={`Delete vacancy ${title}`}
-      onClick={() =>
-        run(async () => {
-          const ok = await confirmDialog({
-            title: `Delete the vacancy ${title}?`,
-            description: "This closed vacancy is deleted for good. This cannot be undone. The audit log keeps a record of this deletion.",
-            confirmLabel: "Delete vacancy",
-            destructive: true,
-          })
-          if (!ok) return
-          const r = await deleteVacancyAction({ id }).catch(() => ({
-            ok: false as const,
-            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
-          }))
-          if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
+      onClick={async () => {
+        const ok = await confirmDialog({
+          title: `Delete the vacancy ${title}?`,
+          description: "This closed vacancy is deleted for good. This cannot be undone. The audit log keeps a record of this deletion.",
+          confirmLabel: "Delete vacancy",
+          destructive: true,
+        })
+        if (!ok) return
+        await run(async () => {
+          const r = await deleteVacancyAction({ id })
+          if (!r.ok) {
+            // Refused because the list is out of date (gone, reopened, or a CV was shared meanwhile): bring the list up to date too.
+            recordsChanged()
+            return void toast.error(r.error, { id: `vacancy-status-${id}` })
+          }
           toast.success("Vacancy deleted.", { id: `vacancy-status-${id}` })
           live?.deleted(id)
           onDone?.()
           recordsChanged()
         })
-      }
+      }}
     >
       {pending ? "Deleting…" : "Delete vacancy"}
     </Button>
@@ -134,7 +136,7 @@ export function VacancyForm({
   // An edited vacancy whose employer is not among the active employers (e.g. archived) still shows its employer instead
   // of a blank "Choose employer".
   const missingEmployer = !!v.employerLeadId && !employers.some((x) => x.id === v.employerLeadId)
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction()
   const set = (patch: Partial<VacancyFormValues>) => {
     setV((x) => ({ ...x, ...patch }))
     // The refusal was about the values before this change.

@@ -39,13 +39,22 @@ const confirm = createConfirm<Payload>()
 let reasonText = ""
 let nonce = 0
 
+/**
+ * Lets the caller's own event (or React transition) end first. React holds back every update made inside a transition until that
+ * transition is over: a popup opened there was never drawn while the transition waited for its answer, so the button said "Deleting…"
+ * for good and nothing was deleted.
+ */
+const outsideTransition = () => new Promise<void>((resolve) => queueMicrotask(resolve))
+
 /** Opens the shared popup and resolves `true` only when the user presses the confirm button. */
-export function confirmDialog(options: ConfirmDialogOptions | string): Promise<boolean> {
+export async function confirmDialog(options: ConfirmDialogOptions | string): Promise<boolean> {
+  await outsideTransition()
   return confirm({ ...(typeof options === "string" ? { title: options } : options), nonce: ++nonce })
 }
 
 /** Same popup with a required text box; resolves the trimmed text, or `null` when cancelled. */
 export async function confirmWithReason(options: ConfirmDialogOptions & { reason: ReasonField }): Promise<string | null> {
+  await outsideTransition()
   reasonText = ""
   const ok = await confirm({ ...options, nonce: ++nonce })
   return ok ? reasonText.trim() : null

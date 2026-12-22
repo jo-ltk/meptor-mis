@@ -20,6 +20,7 @@ import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { incomeAfterPayment, withPayment, type LiveIncome } from "@/lib/income-live"
 import { inRange } from "@/lib/dates"
+import { answerOf } from "@/lib/use-action"
 import { useIncomeLive, WhileIncomePending } from "./income-live"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 import { applyTargetChanges } from "@/lib/target-changes"
@@ -171,11 +172,11 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
   async function submit(form: FormData) {
     if (!edit) return
     setBusy(true)
-    const res = await saveTargetReasons({
+    const res = await answerOf(() => saveTargetReasons({
       id: edit.id,
       shortfallReason: String(form.get("reason") ?? ""),
       improvementSuggestion: String(form.get("suggestion") ?? ""),
-    })
+    }))
     setBusy(false)
     if (res.ok) {
       texts.publish(edit.id, {
@@ -353,14 +354,14 @@ export function ConsultantsCard({
   async function submit(form: FormData) {
     setBusy(true)
     const typed = (name: string) => String(form.get(name) ?? "").trim() || null
-    const res = await saveConsultantBudget({
+    const res = await answerOf(() => saveConsultantBudget({
       consultantId: String(form.get("consultantId") ?? ""),
       periodStart: `${String(form.get("month") ?? "")}-01`,
       currency: String(form.get("currency") ?? currencies[0]),
       budgetAmount: String(form.get("budgetAmount") ?? ""),
       feedback: String(form.get("feedback") ?? ""),
       improvementSuggestions: String(form.get("suggestions") ?? ""),
-    })
+    }))
     setBusy(false)
     if (res.ok) {
       const row: ConsultantBudgetRow = {
@@ -468,7 +469,7 @@ export function ConsultantsCard({
                               destructive: true,
                             })
                             if (!ok) return
-                            const r = await deleteConsultantBudget(b.id)
+                            const r = await answerOf(() => deleteConsultantBudget(b.id))
                             if (r.ok) {
                               saved.publish(budgetKey(b), null)
                               toast.success("Entry deleted.", {

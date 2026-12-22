@@ -34,6 +34,8 @@ import { parseMoney } from "@/lib/money-input"
 import { DayInput } from "@/components/form/day-input"
 import { formatDate, formatMonth, today } from "@/lib/dates"
 import { paidPartsAfterSave } from "@/lib/income-live"
+import { withSaveTimeout } from "@/lib/save-timeout"
+import { ACTION_TIMEOUT_MS, answerOf } from "@/lib/use-action"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { useSubmissionKey } from "@/components/form/submission-key"
@@ -333,7 +335,7 @@ export function IncomeTable({
                       if (!ok) return
                       setDeleting(row.original.id)
                       try {
-                        const r = await deleteIncomeRecord(row.original.id)
+                        const r = await answerOf(() => deleteIncomeRecord(row.original.id))
                         if (r.ok) {
                           toast.success("Income record deleted.", {
                             id: "income-record",
@@ -742,7 +744,7 @@ export function TargetsCard({
                     if (!ok) return
                     setDeleting(row.original.id)
                     try {
-                      const r = await deleteTarget(row.original.id)
+                      const r = await answerOf(() => deleteTarget(row.original.id))
                       if (r.ok) {
                         toast.success("Target deleted.", { id: "target", description: "Progress is no longer measured against it." })
                         setDeletedIds((prev) => new Set(prev).add(row.original.id))
@@ -800,12 +802,15 @@ export function TargetsCard({
                   onSubmit={form.handleSubmit(async (v) => {
                     let r: Awaited<ReturnType<typeof saveTarget>>
                     try {
-                      r = await saveTarget({
-                        ...v,
-                        id: editing?.id,
-                        targetAmount: moneyNumber(v.targetAmount),
-                        notes: v.notes || null,
-                      })
+                      r = await withSaveTimeout(
+                        saveTarget({
+                          ...v,
+                          id: editing?.id,
+                          targetAmount: moneyNumber(v.targetAmount),
+                          notes: v.notes || null,
+                        }),
+                        ACTION_TIMEOUT_MS,
+                      )
                     } catch {
                       // handleSubmit always clears isSubmitting; the error is never silent.
                       form.setError("root", { message: "The target was not saved. Check your connection and try again." })

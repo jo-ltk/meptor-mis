@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
 import { formatDate } from "@/lib/dates"
+import { answerOf } from "@/lib/use-action"
 import { BUSINESS_TYPES, COUNTRIES, companyProfileSchema, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
 import {
   DATA_TYPE_LABEL,
@@ -80,7 +81,7 @@ type Mapping = { id: number; dataType: string; name: string; columns: number; up
 
 function useRun() {
   return async (p: Promise<{ ok: boolean; error?: string }>, msg = "Saved.") => {
-    const r = await p
+    const r = await answerOf(() => p)
     if (!r.ok) toast.error(r.error)
     else {
       toast.success(msg)
@@ -893,7 +894,7 @@ function AiAssistantTab({ aiAssistant }: { aiAssistant: AiAssistantState }) {
     setEnabled(next)
     setSaving(true)
     try {
-      const r = await saveAiAssistantEnabled({ enabled: next })
+      const r = await answerOf(() => saveAiAssistantEnabled({ enabled: next }))
       if (!r.ok) {
         setEnabled(!next)
         toast.error(r.error)
@@ -1053,7 +1054,7 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
     }
     setSaving(true)
     try {
-      const r = await saveOrganisationProfile(parsed.data)
+      const r = await answerOf(() => saveOrganisationProfile(parsed.data))
       if (!r.ok) {
         setError(r.error)
         toast.error(r.error)

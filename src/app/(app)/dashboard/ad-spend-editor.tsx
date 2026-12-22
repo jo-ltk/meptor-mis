@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { useState } from "react"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
@@ -67,7 +68,7 @@ export function AdSpendEditor({
       await submitSpend(
         { month, amount, notes },
         {
-          save: (entry) => saveAdSpend({ platform, ...entry }),
+          save: (entry) => answerOf(() => saveAdSpend({ platform, ...entry })),
           invalid: refused,
           failed: refused,
           saved: (savedMonth, entry) => {
@@ -95,7 +96,7 @@ export function AdSpendEditor({
     setPending(true)
     try {
       await deleteSpend(row, {
-        remove: deleteAdSpend,
+        remove: (id) => answerOf(() => deleteAdSpend(id)),
         failed: refused,
         deleted: (month) => {
           onChanged(month, null)

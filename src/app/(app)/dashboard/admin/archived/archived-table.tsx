@@ -9,6 +9,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { TypeBadge } from "@/components/sdk/type-badge"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
+import { answerOf } from "@/lib/use-action"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteArchivedLead, restoreLead } from "../../leads-actions"
 
@@ -42,7 +43,7 @@ function RestoreButton({ row, onRestored }: { row: ArchivedRow; onRestored: (ids
         })
         if (!ok) return
         setBusy(true)
-        const r = await restoreLead({ id: row.id })
+        const r = await answerOf(() => restoreLead({ id: row.id }))
         setBusy(false)
         if (r.ok) {
           onRestored([row.id]) // leave the list (and the page count) at once; the refresh confirms it
@@ -83,12 +84,7 @@ function DeleteButton({ row, onDeleted }: { row: ArchivedRow; onDeleted: (ids: s
         })
         if (!ok) return
         setBusy(true)
-        const r = await deleteArchivedLead({ id: row.id })
-          .catch(() => ({
-            ok: false as const,
-            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
-          }))
-          .finally(() => setBusy(false))
+        const r = await answerOf(() => deleteArchivedLead({ id: row.id })).finally(() => setBusy(false))
         if (r.ok) {
           onDeleted([row.id])
           toast.success("Record permanently deleted.", { id: "lead-record" })

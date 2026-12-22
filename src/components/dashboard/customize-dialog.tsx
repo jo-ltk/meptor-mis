@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, LayoutDashboardIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -78,7 +79,7 @@ export function CustomizeDashboard({
 
   async function run(p: Promise<{ ok: true; data: boolean } | { ok: false; error: string }>, message: string) {
     setBusy(true)
-    const r = await p
+    const r = await answerOf(() => p)
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
     toast.success(message)

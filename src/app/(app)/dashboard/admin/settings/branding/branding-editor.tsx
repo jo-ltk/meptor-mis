@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useAction } from "@/lib/use-action"
 import { toast } from "sonner"
 import { ImageIcon, MonitorIcon, MoonIcon, RotateCcwIcon, SunIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -47,7 +48,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   const [favicon, setFavicon] = useState<AssetDraft>(NO_ASSET)
   const [assetError, setAssetError] = useState<Partial<Record<AssetKind, string>>>({})
   const [scheme, setScheme] = useState<Scheme>("light")
-  const [pending, startSaving] = useTransition()
+  const [pending, startSaving] = useAction(60_000) // may carry two image files
   const urls = useRef<string[]>([])
 
   useEffect(() => {

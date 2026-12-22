@@ -153,5 +153,5 @@ export async function resetPassword(input: { userId: string; password: string })
     await audit({ userId: me.id, userEmail: me.email, action: "user.reset_password", entity: "user", entityId: input.userId })
     revalidateTeamPages()
     return true
-  })
+  }, { deadlineMs: null })
 }

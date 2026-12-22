@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react"
 import { addTeamMemberAction, setupTeamAction, type SetupTeam } from "@/app/(app)/dashboard/onboarding/actions"
 
@@ -115,12 +116,12 @@ export function TeamStepBody({
 
   // People already in the workspace (survives a page refresh) and how many licence seats are used.
   const load = useCallback(async () => {
-    const r = await setupTeamAction()
+    const r = await answerOf(() => setupTeamAction())
     if (r.ok) setTeam(r.data)
   }, [])
   useEffect(() => {
     let live = true
-    setupTeamAction().then((r) => {
+    answerOf(() => setupTeamAction()).then((r) => {
       if (live && r.ok) setTeam(r.data)
     })
     return () => {
@@ -144,7 +145,7 @@ export function TeamStepBody({
     if (name.trim().length < 2) return setError("Enter the person's name.")
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Enter a valid email.")
     setBusy(true)
-    const r = await addTeamMemberAction({ name, email: email.trim(), role })
+    const r = await answerOf(() => addTeamMemberAction({ name, email: email.trim(), role }), 30_000)
     setBusy(false)
     if (!r.ok) {
       setError(r.error)
@@ -242,7 +243,7 @@ export function TeamSummaryText() {
   const [text, setText] = useState("…")
   useEffect(() => {
     let live = true
-    setupTeamAction().then((r) => {
+    answerOf(() => setupTeamAction()).then((r) => {
       if (!live) return
       const m = r.ok ? r.data.members : []
       setText(m.length ? m.map((p) => `${p.name} (${roleLabel(p.role)})`).join(", ") : "Only you for now")

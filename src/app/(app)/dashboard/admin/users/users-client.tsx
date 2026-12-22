@@ -240,13 +240,14 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
   try {
     const res = await fetch(url, {
       method,
+      signal: AbortSignal.timeout(20_000),
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     })
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
     return res.ok ? { ok: true, data } : { ok: false, error: typeof data.error === "string" ? data.error : "That did not work. Try again." }
   } catch {
-    return { ok: false, error: "Could not reach the server. Check your connection and try again." }
+    return { ok: false, error: "The server did not answer. Reload the page to see whether the change was saved, then try again if it was not." }
   }
 }
 

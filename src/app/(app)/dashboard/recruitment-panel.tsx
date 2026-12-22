@@ -6,7 +6,7 @@
  * and a simple "share CV" form. Employer: its vacancies and CVs received.
  * Staff simplicity first: one form, plain selects, outcome updated in place.
  */
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -28,6 +28,7 @@ import {
   type SubmissionStage,
   type VacancyStatus,
 } from "@/lib/domain"
+import { useAction } from "@/lib/use-action"
 import { createSubmissionAction, getCandidateRecruitment, getEmployerRecruitment, updateSubmissionAction } from "./recruitment-actions"
 import { VacancyDeleteButton, VacancyStatusButton } from "./vacancies/vacancy-forms"
 import { withoutVacancy, withVacancyStatus } from "./vacancies/vacancy-live-state"
@@ -53,7 +54,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
   const [stage, setStage] = useState(x.interviewStage)
   const [outcome, setOutcome] = useState(x.outcome)
   const [interviewDate, setInterviewDate] = useState(x.interviewDate ?? "")
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction()
   const dirty = stage !== x.interviewStage || outcome !== x.outcome || interviewDate !== (x.interviewDate ?? "")
   return (
     <li className="rounded-lg border border-border p-3">
@@ -120,7 +121,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
 export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateId: string; canEdit: boolean }) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction()
   const [vacancyId, setVacancyId] = useState("")
   const [employerId, setEmployerId] = useState("")
   const [sharedDate, setSharedDate] = useState(() => today())

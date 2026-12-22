@@ -1,7 +1,8 @@
 "use client"
 
 import { controlClass } from "@/components/ui/control"
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useAction } from "@/lib/use-action"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LoaderCircleIcon, PartyPopperIcon, PencilIcon } from "lucide-react"
@@ -132,7 +133,7 @@ export function OnboardingWizard(props: WizardProps) {
   const [parts, setParts] = useState(props.modules.parts)
   const [team, setTeam] = useState<AddedMember[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [pending, run] = useTransition()
+  const [pending, run] = useAction(60_000) // may carry two image files
   const urls = useRef<string[]>([])
   const heading = useRef<HTMLHeadingElement>(null)
 
