@@ -63,7 +63,7 @@ vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
   return { ...real, dbRateLimit: vi.fn(async () => ({ ok: true })) }
 })
 
-import { CV_FIELDS, CvAiOutputSchema, cvFieldCounts, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
+import { CV_FIELDS, CvAiOutputSchema, cvFieldCounts, cvFieldCountText, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
 import { CvFileError, detectCvKind, extractCvText, normaliseCvText, readDocxText, readPdfText } from "@/lib/cv-autofill/extract-text"
 import { CvAiReplyError, cvModels, extractCandidateFields } from "@/lib/cv-autofill/service"
 import { heuristicFields, missingFields } from "@/lib/cv-autofill/heuristic"
@@ -393,14 +393,14 @@ describe("R4-03 the name comes from the top of the CV, not from its skills", () 
     expect(fields).toMatchObject({ name: "QA-HUNT-20261222-CV1", location: "Test City", jobRole: null })
     expect(confidence.name).toBe("low")
     // Phone, email and city are certain; the name and the notes summary are not; there is no job role.
-    expect(counts).toEqual({ found: 3, toCheck: 2 })
+    expect(counts).toEqual({ filled: 5, confident: 3, toCheck: 2 })
   })
   it.each(["docx", "pdf"] as const)("%s: a normal name and one with initials are found", async (kind) => {
     for (const name of ["Priya Nair", "S. K. Nair", "Asha R. Menon"]) {
       const { fields, confidence, counts } = await read(kind, [name, ...BODY])
       expect(fields).toMatchObject({ name, location: "Test City" })
       expect(confidence.name).toBe("high")
-      expect(counts).toEqual({ found: 3, toCheck: 1 })
+      expect(counts).toEqual({ filled: 4, confident: 3, toCheck: 1 })
     }
   })
   it("never takes a skill or a heading for the name", () => {
@@ -413,7 +413,19 @@ describe("R4-03 the name comes from the top of the CV, not from its skills", () 
   it("a corrected value counts as found", () => {
     const { fields, confidence } = heuristicFields("QA-22\nTest City")
     const draft = { name: "Asha", phone: "", email: "", jobRole: "", location: "Test City", notes: "" }
-    expect(cvFieldCounts(draft, { fields, confidence })).toEqual({ found: 2, toCheck: 0 })
+    expect(cvFieldCounts(draft, { fields, confidence })).toEqual({ filled: 2, confident: 2, toCheck: 0 })
+  })
+  it.each([
+    ["docx", "Asha Verma"],
+    ["docx", "QA-HUNT-20261222-CV1"],
+    ["pdf", "Asha Verma"],
+  ] as const)("R5-05 %s of %s: the count is the number of filled fields on screen", async (kind, name) => {
+    const { fields, counts } = await read(kind, [name, "Software Engineer", ...BODY, "asha.verma@example.com"])
+    const onScreen = CV_FIELDS.filter((k) => fields[k])
+    expect(onScreen).toHaveLength(6)
+    expect(counts.filled).toBe(6)
+    expect(counts.confident + counts.toCheck).toBe(6)
+    expect(cvFieldCountText(counts)).toBe(`6 of 6 fields filled (${counts.confident} confident + ${counts.toCheck} to check).`)
   })
 })
 

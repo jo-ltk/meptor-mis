@@ -20,7 +20,7 @@ import {
   CV_FIELD_MAX,
   CV_FIELDS,
   CV_MAX_BYTES,
-  cvFieldCounts,
+  cvFieldCounts, cvFieldCountText,
   type CvConfidence,
   type CvExtraction,
   type CvFieldKey,
@@ -170,7 +170,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
   }
 
   const busy = busyFile !== null
-  const { found, toCheck } = result ? cvFieldCounts(draft, result) : { found: 0, toCheck: 0 }
+  const counts = result ? cvFieldCounts(draft, result) : { filled: 0, confident: 0, toCheck: 0 }
   const draftProblem = phoneProblem(draft.phone) ?? (draft.email.trim() && !EMAIL.test(draft.email.trim()) ? "email" : null)
 
   return (
@@ -286,12 +286,12 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
             <p className="text-caption text-muted-foreground">
-              {`${found} of ${CV_FIELDS.length} fields found${toCheck ? `, ${toCheck} more to check` : ""}.`}
+              {cvFieldCountText(counts)}
               {aiPending ? " Checking the missing details…" : " Nothing is saved until you save the candidate."}
             </p>
             <div className="ms-auto flex gap-2">
               <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-              <Button type="button" onClick={apply} disabled={!(found + toCheck) || !!draftProblem} title={draftProblem ? "Fix the highlighted field first" : undefined}>
+              <Button type="button" onClick={apply} disabled={!counts.filled || !!draftProblem} title={draftProblem ? "Fix the highlighted field first" : undefined}>
                 Apply to form
               </Button>
             </div>

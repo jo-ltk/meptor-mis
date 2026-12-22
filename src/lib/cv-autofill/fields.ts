@@ -94,13 +94,18 @@ const SKILL_OR_HEADING =
 export const isSkillOrHeading = (line: string) => SKILL_OR_HEADING.test(line)
 
 /**
- * What the popup may claim: "found" is what was read with certainty or corrected by staff, "toCheck" is a guess or a summary nobody has
- * confirmed. A guessed value never counts as found.
+ * What the popup may claim. "filled" is every field that has a value, the ones "Apply to form" will copy; of those, "confident" was read
+ * with certainty or corrected by staff and "toCheck" is a guess or a summary nobody has confirmed. filled = confident + toCheck.
  */
 export function cvFieldCounts(draft: Record<CvFieldKey, string>, result: Pick<CvExtraction, "fields" | "confidence">) {
   const filled = CV_FIELDS.filter((k) => draft[k].trim())
   const toCheck = filled.filter((k) => result.confidence[k] === "low" && result.fields[k] === draft[k]).length
-  return { found: filled.length - toCheck, toCheck }
+  return { filled: filled.length, confident: filled.length - toCheck, toCheck }
+}
+
+/** "6 of 6 fields filled (5 confident + 1 to check)": the first number is what staff can count on the screen. */
+export function cvFieldCountText({ filled, confident, toCheck }: ReturnType<typeof cvFieldCounts>) {
+  return `${filled} of ${CV_FIELDS.length} fields filled${toCheck ? ` (${confident} confident + ${toCheck} to check)` : ""}.`
 }
 
 /** "Experience Sales Executive" (section heading merged with the title line) is not a job role. */
