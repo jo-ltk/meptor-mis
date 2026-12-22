@@ -81,7 +81,7 @@ describe("AI BD outstanding/awaiting answers are deterministic", () => {
     expect(isDeterministicMoneyQuestion("why did income fall?", { intent: "income" })).toBe(false)
     const route = read("src/app/api/assistant/route.ts")
     expect(route).toContain("isDeterministicMoneyQuestion(question, plan)")
-    expect(route).toContain("!deterministic && !stopAi()")
+    expect(route).toContain("!deterministic && !nobody && !stopAi()")
     const retrieve = read("src/lib/assistant/retrieve.ts")
     expect(retrieve).toContain("awaiting payment")
     expect(retrieve).toContain("outstandingTotals")

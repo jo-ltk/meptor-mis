@@ -217,6 +217,7 @@ const MONEY_WORDING =
   /\b(outstanding|unpaid|overdue|awaiting|waiting|pending|receivables?|dues|owes?|owed|owing|still due|balance due|amount due|total due|yet to (collect|receive|pay)|to be (collected|received)|partial(ly)? paid)\b/i
 
 export function isDeterministicMoneyQuestion(raw: string, plan: Plan): boolean {
+  if (plan.intent === "bd" && namedDocument(raw)) return true
   if (plan.intent === "bd" && plan.bdKind === "payment") return INCOME_WORDING.test(raw) || /\b(how much|total|amount|sum)\b/i.test(raw)
   if (plan.intent === "bd") return plan.bdKind === "invoice" && (Boolean(plan.bdFilter) || MONEY_WORDING.test(raw))
   // Collected money too: the model said "there is no BD income" about figures that were there.
@@ -370,12 +371,17 @@ const NAMED_LEAD =
   /^(?:please\s+)?(?:(?:show|find|search(?:\s+for)?|look\s+up|open|display|get|give|tell\s+me\s+about|who\s+is)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:details?\s+of\s+)?|details?\s+of\s+(?:the\s+)?)?(candidate|employer|hr\s+service|job\s+seeker|applicant)\s+(.+)$/i
 const NAMED_GENERIC =
   /^(?:please\s+)?(?:find|search\s+for|look\s+up|show\s+me|who\s+is|(?:show|give)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?details?\s+of|details?\s+of|tell\s+me\s+about)\s+(?:the\s+)?(.+)$/i
+/** "Phone number of Arun Thomas", "what stage is Arun Thomas in?": one person's record, asked for by what is wanted from it. */
+const NAMED_FACT =
+  /^(?:please\s+)?(?:(?:show|find|give|tell|get)\s+(?:me\s+)?)?(?:what(?:'s|\s+is)\s+)?(?:the\s+)?(?:current\s+)?(?:(?:phone|mobile|contact)(?:\s+(?:number|no\.?|details?))?|e-?mail(?:\s+(?:address|id))?|status|stage)\s+(?:of|for)\s+(?:(candidate|employer|hr\s+service)\s+)?(.+)$/i
+const NAMED_STAGE = /^(?:what|which)\s+(?:stage|status)\s+is\s+(?:(candidate|employer|hr\s+service)\s+)?(.+?)\s+(?:in|at|on)\s*\??$/i
 const NOT_A_NAME =
   /\b(all|list|leads?|enquir(?:y|ies)|inquir(?:y|ies)|how|many|much|count|total|joined|joining|interview|stage|source|google|meta|facebook|instagram|this|last|week|month|year|today|yesterday|performance|conversion|income|collected|payment|invoice|quotation|quote|outstanding|pending|new|recent|latest|weekly|monthly|report|dashboard|overview|target|mis|from|in|for|who|which|what|when|where|why|add|create|import|delete|edit|update)\b/i
 
 function cleanNamedSearch(raw: string): string | undefined {
   const search = raw
     .replace(/[?.!]+$/g, "")
+    .replace(/^(?:named|called|by\s+the\s+name\s+of|with\s+the\s+name)\s+/i, "")
     .replace(/\b(?:all\s+)?(?:details?|record|profile|information|info|contact(?:\s+details?)?|phone|email|status|stage)\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -383,15 +389,45 @@ function cleanNamedSearch(raw: string): string | undefined {
   return search
 }
 
+/** A document number with its usual prefix, whatever comes before it: "INV-2026-001", "QA-HUNT-INV-1", "WO/2026/7", "QT0412". */
+const DOC_NUMBER = /(?<![\w/-])(?:[A-Z0-9]+[-/])*?(INV|QTN|QT|QUO|WO|PAY)(?=[-/]?[A-Z0-9/-]*\d)[-/]?[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\w])/gi
+/** The same without a digit, in capitals only ("INV-BD-PAID"): "pay-out" is a word. */
+const DOC_CODE = /(?<![\w/-])(?:[A-Z0-9]+[-/])*?(INV|QTN|QT|QUO|WO|PAY)-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*(?![\w])/g
+/** A number in the customer's own format, named by the word before it: "invoice 1042", "quotation no. QA/26/17", "payment UTR12345". */
+const NAMED_DOC =
+  /\b(invoice|bill|quotation|quote|work\s*order|payment)\s+(?:(?:no|number|ref|reference|id)\b\.?\s*)?[#:]?\s*((?=[\w/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\w])(?!\s*(?:[-–]\s*\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|days?|weeks?|months?|years?)\b))/gi
+
+/**
+ * The one BD document a question names by its number. Everything asked about it ("is it paid?", "how much is outstanding on INV-7?") is
+ * answered from that record: read as a total, a paid invoice came back as "₹0 across 0 invoices", and "tell me about INV-7" as a guide.
+ */
+export function namedDocument(question: string): { bdKind: NonNullable<Plan["bdKind"]>; search: string } | null {
+  if (/\bhow\s+(?:do|can|to|should|does)\b|\b(?:list|compare|between)\b/i.test(question)) return null
+  const found = new Map<string, { bdKind: NonNullable<Plan["bdKind"]>; search: string }>()
+  const add = (word: string, number: string) => {
+    // "Invoices 2026" names a year, "payment 21/12/2026" a day.
+    if (/^(?:19|20)\d\d$/.test(number) || /^\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?$/.test(number)) return
+    const bdKind = /^(?:inv|bill)/i.test(word) ? "invoice" : /^q/i.test(word) ? "quotation" : /^w/i.test(word) ? "work_order" : "payment"
+    if (!found.has(number.toLowerCase())) found.set(number.toLowerCase(), { bdKind, search: number })
+  }
+  // The entity word decides over the prefix: "payment INV-7-ADV" is a payment.
+  for (const m of question.matchAll(NAMED_DOC)) add(m[1], m[2])
+  for (const m of question.matchAll(DOC_NUMBER)) add(m[1], m[0])
+  for (const m of question.matchAll(DOC_CODE)) add(m[1], m[0])
+  return found.size === 1 ? [...found.values()][0] : null
+}
+
 export function namedRecordPlan(question: string): Plan | null {
   const q = question.trim()
-  if (/\b(how\s+(?:many|much|do|to)|count|number\s+of|total)\b/i.test(q)) return null
-  // A bare document number names its BD record even without the entity word.
-  const doc = q.match(/\b(INV|QT|WO|PAY)-[A-Z0-9][A-Z0-9-]*\b/i)
-  if (doc && !/\b(how|list|all|pending|unpaid|outstanding|overdue)\b/i.test(q)) {
-    const kind = { inv: "invoice", qt: "quotation", wo: "work_order", pay: "payment" }[doc[1].toLowerCase()] as Plan["bdKind"]
-    return { intent: "bd", bdKind: kind, search: doc[0] }
+  const doc = namedDocument(q)
+  if (doc) return { intent: "bd", ...doc }
+  const fact = NAMED_FACT.exec(q) ?? NAMED_STAGE.exec(q)
+  if (fact && !/\b(quotation|quote|work\s+order|invoice|bill|payment|enquiry|enquiries|company|companies)\b/i.test(q)) {
+    const search = cleanNamedSearch(fact[2])
+    const leadType = !fact[1] ? undefined : /hr/i.test(fact[1]) ? "hr_service" : /employer/i.test(fact[1]) ? "employer" : "candidate"
+    if (search) return { intent: "find", leadType, search, contact: /\b(phone|mobile|contact|e-?mail)\b/i.test(q) || undefined }
   }
+  if (/\b(how\s+(?:many|much|do|to)|count|number\s+of|total)\b/i.test(q)) return null
   const contact = /\b(phone|email|contact|all details)\b/i.test(q) || undefined
   const lead = NAMED_LEAD.exec(q)
   if (lead) {
@@ -408,12 +444,40 @@ export function namedRecordPlan(question: string): Plan | null {
   return null
 }
 
-/** The question's own named-record wording wins over a model/keyword plan that listed or explained instead. */
+const PRONOUN = /^(?:him|her|them|it|this|that|he|she|they|this one|that one|(?:his|her|their|its)\b.*)$/i
+/** Words that can stand capitalised beside a name without being part of it ("Is Arun Thomas…", "Show Arun Thomas"). */
+const LEADING_WORD =
+  /^(?:please|show|find|search|look|open|display|get|give|tell|is|was|has|did|does|do|can|could|when|where|what|which|who|how|the|a|an|and|about|for|of|candidate|employer|lead|mr|mrs|ms|dr)\.?\s+/i
+
+/** The full name written in the question ("Is Arun Thomas joined?"), or undefined. */
+function writtenName(question: string): string | undefined {
+  for (const m of question.matchAll(/(?<![\w-])\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*)+/gu)) {
+    let name = m[0].replace(/[.'’]+$/, "").replace(/['’]s$/, "")
+    while (LEADING_WORD.test(name)) name = name.replace(LEADING_WORD, "")
+    if (/\s/.test(name) && !/\b(meptor|mis|business development|crm|hr)\b/i.test(name)) return name
+  }
+  return undefined
+}
+
+/**
+ * The question's own named-record wording wins over a model/keyword plan that listed or explained instead, and the name that is looked up
+ * is the one the question gives: a model that shortened "Arun Thomas" to "Thomas" brought back Joel Thomas.
+ */
 export function reconcileNamedPlan(question: string, plan: Plan): Plan {
   const named = namedRecordPlan(question)
-  if (!named) return plan
-  if (named.intent === "bd") return plan.intent === "bd" && plan.bdKind === named.bdKind ? plan : named
-  if (plan.intent === "find" && plan.search) return { ...plan, leadType: named.leadType ?? plan.leadType, contact: plan.contact ?? named.contact }
+  if (!named) {
+    const name = plan.intent === "find" ? writtenName(question) : undefined
+    return name ? { ...plan, search: name } : plan
+  }
+  if (named.intent === "bd") return named
+  if (plan.intent === "find" && plan.search)
+    return {
+      ...plan,
+      // "Show candidate him": only then does the conversation, read by the model, know who is meant.
+      search: PRONOUN.test(named.search!) ? plan.search : named.search,
+      leadType: named.leadType ?? plan.leadType,
+      contact: plan.contact ?? named.contact,
+    }
   return named
 }
 
@@ -422,7 +486,7 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
   const raw = messages.at(-1)?.content ?? ""
   if (isSmallTalk(raw)) return { intent: "help" }
   const named = namedRecordPlan(raw)
-  if (named && named.intent === "find") return named
+  if (named) return named
   const kind = questionKind(raw)
   if (kind === "how_to" || kind === "concept") return { intent: "help" }
   const q = raw.toLowerCase()

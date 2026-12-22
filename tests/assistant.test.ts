@@ -335,8 +335,11 @@ async function run(plan: Plan) {
 }
 
 describe("read-only retrieval", () => {
-  it("finds a person by name; similar names stay separate records with exact links", async () => {
-    const r = await run({ intent: "find", search: "John Mathew" })
+  it("finds a person by name: the exact name wins; a part of a name lists separate records with exact links", async () => {
+    const exact = await run({ intent: "find", search: "John Mathew" })
+    expect(exact.records.map((x) => x.title)).toEqual(["John Mathew"])
+    expect(exact.summary).toContain("Similar names, which are different records: John Mathews.")
+    const r = await run({ intent: "find", search: "John Math" })
     expect(r.records.map((x) => x.title).sort()).toEqual(["John Mathew", "John Mathews"])
     expect(r.records.find((x) => x.title === "John Mathew")!.link.href).toBe(`/dashboard/candidates?lead=${ids.john}`)
     expect(JSON.stringify(r.facts)).toMatch(/never merge/)
@@ -349,7 +352,7 @@ describe("read-only retrieval", () => {
   it("says so when nothing matches; LIKE wildcards are escaped", async () => {
     const none = await run({ intent: "find", search: "Nobody Here" })
     expect(none.records).toHaveLength(0)
-    expect(none.summary).toBe("I couldn't find a matching record in the available MIS data.")
+    expect(none.summary).toBe("I couldn't find a matching record in the available MIS data for \"Nobody Here\".")
     expect((await run({ intent: "find", search: "%" })).records).toHaveLength(0)
   })
   it("never sends notes, and sends contact details only when asked", async () => {
@@ -400,7 +403,7 @@ describe("read-only retrieval", () => {
     expect(inv.records[0].link.href).toMatch(/^\/dashboard\/invoices\/[0-9a-f-]{36}$/)
     expect(inv.summary).toContain("INV-BD-1")
     expect(inv.summary).toContain("Acme BD Ltd")
-    expect(inv.summary).toMatch(/outstanding/)
+    expect(inv.summary).toMatch(/\*\*Paid:\*\* ₹4,000\n- \*\*Outstanding:\*\* ₹6,000/)
     expect(JSON.stringify(inv.facts)).not.toContain("INC-1") // not the recruitment-income entry
     // Archived BD rows never surface; each entity comes from its own table.
     expect((await retrieve(db, m, { intent: "bd", bdKind: "invoice", search: "INV-BD-OLD" }, viewer)).total).toBe(0)
@@ -586,7 +589,7 @@ describe("POST /api/assistant", () => {
     }
   })
 
-  it("org switch off: an admin is told exactly where it is, staff get one simple line", async () => {
+  it("org switch off: the record is still found from the MIS data, with no model call and no banner", async () => {
     configure()
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
@@ -594,14 +597,12 @@ describe("POST /api/assistant", () => {
     try {
       auth.role = "admin"
       const admin = await ask("Show me John Mathew")
-      expect(admin.events.find((e) => e.t === "notice")).toMatchObject({
-        message: expect.stringMatching(/switched off for your organisation.*Settings → AI assistant/),
-      })
       auth.role = "viewer"
       const staff = await ask("Show me John Mathew")
-      const notice = staff.events.find((e) => e.t === "notice")
-      expect(notice).toMatchObject({ message: expect.stringMatching(/not switched on yet\. Please ask an administrator/) })
-      expect(notice && notice.t === "notice" ? notice.message : "").not.toMatch(/Settings|OPENROUTER|AI_ASSISTANT/)
+      for (const r of [admin, staff]) {
+        expect(r.events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
+        expect(r.answer).toContain("John Mathew")
+      }
       expect(fetchMock).not.toHaveBeenCalled()
     } finally {
       await db.update(s.organisationSettings).set({ aiEnabled: true }).where(eq(s.organisationSettings.organisationId, TEST_ORG_ID))
@@ -629,10 +630,10 @@ describe("POST /api/assistant", () => {
     auth.role = "admin"
     const { events } = await ask("Show me John Mathew")
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/AI_ASSISTANT_ENABLED=off/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
-  it("no OpenRouter key: an admin is told it is not set up, not that the switch is off", async () => {
+  it("no OpenRouter key: answered from the MIS data, no model call", async () => {
     configure()
     vi.stubEnv("OPENROUTER_API_KEY", "")
     const fetchMock = vi.fn()
@@ -640,7 +641,7 @@ describe("POST /api/assistant", () => {
     auth.role = "admin"
     const { events } = await ask("Show me John Mathew")
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not set up.*OpenRouter/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
   it("refuses signed-out users", async () => {
@@ -709,7 +710,7 @@ describe("POST /api/assistant", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2) // one request + one bounded retry, never more
     expect(events.some((e) => e.t === "error")).toBe(false)
     expect(answer).toMatch(/couldn't find a matching record/)
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
     expect(events.at(-1)).toEqual({ t: "done" })
   })
 
@@ -743,29 +744,25 @@ describe("POST /api/assistant", () => {
     expect(meta && meta.t === "meta" && meta.records[0]).toMatchObject({ kind: "bd_invoice", title: "INV-BD-1" })
     expect(answer).toContain("INV-BD-1")
     expect(answer).toContain("Acme BD Ltd")
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
   it("all models busy (429 / 502 / 503 / 504): records found in the database are still shown", async () => {
     configure()
-    for (const reply of [
-      () => new Response("{}", { status: 429 }),
-      () => new Response("{}", { status: 502 }),
-      () => new Response("{}", { status: 503 }),
-      () => new Response("{}", { status: 504 }),
-    ]) {
-      const fetchMock = vi.fn(async () => reply())
+    // One retry per step. A rate limit (429) also skips the answer step; a planner that was merely down does not.
+    for (const [status, calls] of [[429, 2], [502, 4], [503, 4], [504, 4]]) {
+      const fetchMock = vi.fn(async () => new Response("{}", { status }))
       vi.stubGlobal("fetch", fetchMock)
       const { events, model } = await ask("Find ABC Technologies")
-      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(fetchMock).toHaveBeenCalledTimes(calls)
       const meta = events.find((e) => e.t === "meta")
       expect(meta && meta.t === "meta" && meta.records[0].title).toBe("ABC Technologies")
-      expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/^All AI models are currently busy/) })
+      expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
       expect(model).toBeUndefined()
     }
   })
 
-  it("an empty model answer is not reported as busy, and does not stop the answer step from trying", async () => {
+  it("an empty model answer does not stop the answer step from trying", async () => {
     configure()
     const fetchMock = vi.fn(async () => Response.json({ choices: [] }))
     vi.stubGlobal("fetch", fetchMock)
@@ -773,8 +770,7 @@ describe("POST /api/assistant", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2) // planner (empty) + answer step, no retries
     const meta = events.find((e) => e.t === "meta")
     expect(meta && meta.t === "meta" && meta.records[0].title).toBe("ABC Technologies")
-    const notice = events.find((e) => e.t === "notice")
-    expect(notice).toMatchObject({ message: expect.stringMatching(/did not send a usable answer/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
     expect(model).toBeUndefined()
   })
 
@@ -831,26 +827,22 @@ describe("POST /api/assistant", () => {
     expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
-  it("model / billing setup problems are reported as configuration, never as busy, and are not retried", async () => {
+  it("model / billing setup problems are not retried, and the MIS answer stands alone", async () => {
     configure()
-    for (const [status, pattern] of [
-      [404, /not configured correctly/],
-      [400, /not configured correctly/],
-      [402, /account needs attention/],
-    ] as const) {
+    for (const status of [404, 400, 402]) {
       const fetchMock = vi.fn(async () => new Response("{}", { status }))
       vi.stubGlobal("fetch", fetchMock)
       const { events } = await ask("Find Zzyzx Nobody")
       // 404/400: configured list + one free-router attempt; 402: one call. The answer step is skipped either way.
       expect(fetchMock).toHaveBeenCalledTimes(status === 402 ? 1 : 2)
       const text = JSON.stringify(events)
-      expect(text).toMatch(pattern)
+      expect(text).toMatch(/couldn't find a matching record/)
       expect(text).not.toMatch(/busy/)
       expect(text).not.toMatch(/OPENROUTER|API_KEY/)
     }
   })
 
-  it("busy with a long Retry-After: not waited for, and the wait is told to the user", async () => {
+  it("busy with a long Retry-After: not waited for, answered from the MIS data", async () => {
     configure()
     const fetchMock = vi.fn(async () => new Response("{}", { status: 429, headers: { "Retry-After": "120" } }))
     vi.stubGlobal("fetch", fetchMock)
@@ -858,9 +850,7 @@ describe("POST /api/assistant", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(events.some((e) => e.t === "error")).toBe(false)
     expect(answer).toMatch(/couldn't find a matching record/)
-    expect(events.find((e) => e.t === "notice")).toMatchObject({
-      message: expect.stringMatching(/All AI models are currently busy\. Please try again in about 2 minutes\./),
-    })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
   it("AI health comes from configuration and the last real call, never from a key alone", async () => {
@@ -891,10 +881,10 @@ describe("POST /api/assistant", () => {
     )
     const { events, answer } = await ask("How many candidates joined this month?")
     expect(answer).toMatch(/1 reached Joined/)
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/All AI models are currently busy/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
-  it("authentication failure is reported as such (never as busy), without leaking the key", async () => {
+  it("authentication failure: the record is still shown, without leaking the key", async () => {
     configure()
     vi.stubGlobal(
       "fetch",
@@ -902,7 +892,7 @@ describe("POST /api/assistant", () => {
     )
     const { events, text } = await ask("Find ABC Technologies")
     expect(events.find((e) => e.t === "meta")).toBeTruthy()
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/could not sign in/) })
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
     expect(text).not.toContain(KEY)
   })
 
@@ -963,10 +953,8 @@ describe("POST /api/assistant", () => {
     const { events } = await ask("Show me John Mathew")
     expect(fetchMock).not.toHaveBeenCalled()
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.records.map((r) => r.link.href).sort()).toEqual(
-      [`/dashboard/candidates?lead=${ids.john}`, `/dashboard/candidates?lead=${ids.johns}`].sort(),
-    )
-    expect(events.find((e) => e.t === "notice")).toMatchObject({ message: expect.stringMatching(/not switched on/) })
+    expect(meta && meta.t === "meta" && meta.records.map((r) => r.link.href)).toEqual([`/dashboard/candidates?lead=${ids.john}`])
+    expect(events.some((e) => e.t === "notice" || e.t === "error")).toBe(false)
   })
 
   it("a busy model on the first try is retried once and then answers", async () => {

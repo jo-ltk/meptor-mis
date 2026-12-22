@@ -175,6 +175,9 @@ function escapeLike(v: string) {
 }
 
 // ───────────────────────────── find (name / CRM ID search)
+const NAME_FILLER =
+  /^(?:please|show|find|search|give|tell|get|the|all|for|and|about|details?|full|complete|record|records|info|information|contact|phone|number|email|stage|status|what|which|who|where|when|named|called|candidates?|employers?|leads?|mr|mrs|ms|dr)\.?$/i
+
 async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
   const search = clean(plan.search ?? "", 100)
   if (!search)
@@ -196,25 +199,35 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
       .where(and(cond, isNull(s.leads.archivedAt), typeFilter))
       .orderBy(desc(s.leads.enquiryDate))
       .limit(MAX_RECORDS + 1)
-  let rows = await run(matchAll(search))
+  // The record that carries exactly this name (or CRM ID) is the one asked for, however many others contain it.
+  const exactly = (column: typeof s.leads.name | typeof s.leads.externalId) =>
+    sql`lower(regexp_replace(trim(${column}), '\\s+', ' ', 'g')) = ${search.toLowerCase()}`
+  const namesOf = (found: { id: string }[]) =>
+    [...new Set(found.map((r) => m.leadById.get(r.id)?.name).filter((n): n is string => !!n))].slice(0, 3).map((n) => clean(n, 80))
+  let similar: string[] = []
+  let rows = await run(or(exactly(s.leads.name), exactly(s.leads.externalId))!)
+  if (rows.length) {
+    const ids = new Set(rows.map((r) => r.id))
+    similar = namesOf((await run(matchAll(search))).filter((r) => !ids.has(r.id)))
+  } else rows = await run(matchAll(search))
   const tokens = search.split(/\s+/).filter((t) => t.length >= 2)
   if (!rows.length && tokens.length > 1) rows = await run(and(...tokens.map(matchAll))!)
-  // Typos / filler words ("give ne all details of rohan"): fall back to any meaningful word, longest first.
-  if (!rows.length && tokens.length > 1) {
-    for (const t of tokens.filter((x) => x.length >= 3).sort((a, b) => b.length - a.length)) {
-      rows = await run(matchAll(t))
-      if (rows.length) break
-    }
-  }
+  // Filler words round a single name ("give ne all details of rohan") leave one word to look for. Two or more are a full name: someone
+  // who shares only one of them is another person and is never given as the answer, only named as similar.
+  const words = tokens.filter((t) => t.length >= 3 && !NAME_FILLER.test(t))
+  if (!rows.length && words.length === 1 && tokens.length > 1) rows = await run(matchAll(words[0]))
+  if (!rows.length && words.length > 1) similar = namesOf(await run(or(...words.map(matchAll))!))
 
   const matches = rows.map((r) => m.leadById.get(r.id)).filter((l): l is RLead => !!l)
   if (!matches.length) {
     return {
-      facts: { search, matches: [] },
+      facts: { search, matches: [], similarNames: similar.length ? similar : undefined },
       records: [],
       links: [],
       total: 0,
-      summary: "I couldn't find a matching record in the available MIS data.",
+      summary:
+        `I couldn't find a matching record in the available MIS data for "${search}"${plan.leadType ? ` among ${LEAD_TYPE_LABEL[plan.leadType].toLowerCase()} records` : ""}.` +
+        (similar.length ? ` Similar names, which are different records: ${similar.join(", ")}.` : ""),
     }
   }
   const shown = matches.slice(0, MAX_RECORDS)
@@ -284,6 +297,7 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
       search,
       matchCount: total,
       matches: facts,
+      otherRecordsWithSimilarNames: similar.length ? similar : undefined,
       note: shown.length > 1 ? "Several records match. They are separate records – never merge them." : undefined,
     },
     records: shown.map((l) => leadCard(m, l)),
@@ -291,7 +305,9 @@ async function find(db: DbOrTx, m: MisEngine, plan: Plan): Promise<Retrieval> {
     total: matches.length,
     summary:
       shown.length === 1
-        ? `I found ${clean(shown[0].name)} in ${LEAD_TYPE_LABEL[shown[0].type]} leads. Current stage: ${m.currentStage(shown[0])?.label ?? "unknown"}.`
+        ? `I found ${clean(shown[0].name)} in ${LEAD_TYPE_LABEL[shown[0].type]} leads. Current stage: ${m.currentStage(shown[0])?.label ?? "unknown"}.${
+            plan.contact ? ` Phone: ${clean(full[0]?.phone, 40) || "not recorded"}. Email: ${clean(full[0]?.email, 120) || "not recorded"}.` : ""
+          }${similar.length ? ` Similar names, which are different records: ${similar.join(", ")}.` : ""}`
         : `I found ${total} matching records for "${search}".`,
   }
 }
@@ -523,7 +539,7 @@ const BD_ENTITY = {
   quotation: { label: "BD quotation", plural: "BD quotations", href: "/dashboard/quotations", recordKind: "bd_quotation" },
   work_order: { label: "BD work order", plural: "BD work orders", href: "/dashboard/work", recordKind: "bd_work_order" },
   invoice: { label: "BD invoice", plural: "BD invoices", href: "/dashboard/invoices", recordKind: "bd_invoice" },
-  payment: { label: "BD payment", plural: "BD payments", href: "/dashboard/business-development", recordKind: "bd_payment" },
+  payment: { label: "BD payment", plural: "BD payments", href: "/dashboard/payments", recordKind: "bd_payment" },
 } as const
 
 type BdRow = {
@@ -694,10 +710,17 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
            (${outstanding}) AS outstanding_minor, count(*) OVER () AS total_count
     FROM ${from}
     WHERE ${where}
-    ORDER BY (${date}) DESC NULLS LAST, x.id
+    ORDER BY (lower(trim(${title})) = ${textSearch.toLowerCase()}) DESC, (${date}) DESC NULLS LAST, x.id
     LIMIT ${MAX_RECORDS}`)
-  const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as BdRow[]
-  const total = rows.length ? Number(rows[0].total_count) : 0
+  let rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as BdRow[]
+  let total = rows.length ? Number(rows[0].total_count) : 0
+  // The document with exactly this number is the one asked for: INV-1 is not INV-10.
+  const exact = textSearch ? rows.filter((r) => r.title.trim().toLowerCase() === textSearch.toLowerCase()) : []
+  if (exact.length && kind !== "company" && kind !== "enquiry") {
+    rows = exact
+    total = exact.length
+    if (exact.length === 1 && !bdFilter) return bdDocument(kind, exact[0], m)
+  }
   // Exact outstanding total across ALL matching invoices (not just the page shown), per currency —
   // the deterministic answer must state the real total, never a sum of the first few rows.
   let outstandingTotals: { currency: string; outstanding: string; invoices: number }[] = []
@@ -760,6 +783,11 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     ].slice(0, 12),
     link: { label: `Open ${entity.label.toLowerCase()}`, href: bdRecordHref(kind, r.id) },
   }))
+  // A number that no record carries exactly: say so before listing the ones that only contain it.
+  const missed =
+    !exact.length && kind !== "company" && kind !== "enquiry" && /\d/.test(textSearch) && !/\s/.test(textSearch)
+      ? `There is no ${entity.label} numbered exactly "${textSearch}". `
+      : ""
   const line = (f: (typeof facts)[number]) =>
     [f.title, f.company, f.amount, f.outstanding ? `outstanding ${f.outstanding}` : null, f.status, f.date ? formatDate(f.date) : null]
       .filter(Boolean)
@@ -785,12 +813,57 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
               .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
               .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.\n`
           : "") +
-        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${textSearch ? ` for "${textSearch}"` : ""}${period ? ` in ${period.label}` : ""}${received ? `, ${received} received in all (less reversed payments)` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
+        `${missed}${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${textSearch ? ` for "${textSearch}"` : ""}${period ? ` in ${period.label}` : ""}${received ? `, ${received} received in all (less reversed payments)` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
       : outstandingTotals.length
         ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}${textSearch ? ` for "${textSearch}"` : ""}: ${outstandingTotals
             .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
             .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.`
         : `I couldn't find a matching ${entity.label}${textSearch ? ` for "${textSearch}"` : ""} in the available Business Development data.`,
+  }
+}
+
+/** One named quotation, work order, invoice or payment: its own figures in a sentence, a card and a link. */
+function bdDocument(kind: "quotation" | "work_order" | "invoice" | "payment", r: BdRow, m: MisEngine): Retrieval {
+  const entity = BD_ENTITY[kind]
+  const cur = r.currency ?? (m.settings.baseCurrency || "INR")
+  const money = (minor: number) => formatMoney(minor / 100, cur)
+  const amount = Number(r.amount_minor ?? 0)
+  const outstanding = Number(r.outstanding_minor ?? 0)
+  const issued = kind === "invoice" && !/^(draft|cancell?ed|void(ed)?)$/i.test((r.status ?? "").trim())
+  const title = clean(r.title, 160) || entity.label
+  const date = r.date ? formatDate(r.date) : null
+  const figures: [string, string][] = [
+    [kind === "work_order" ? "Agreed amount" : "Amount", money(amount)],
+    ...(issued
+      ? ([
+          ["Paid", money(amount - outstanding)],
+          ["Outstanding", money(outstanding)],
+        ] as [string, string][])
+      : []),
+  ]
+  const more: [string, string][] = [
+    ...(r.company ? [["Company", clean(r.company, 120)] as [string, string]] : []),
+    ...(r.status && kind !== "payment" ? [["Status", clean(r.status, 60)] as [string, string]] : []),
+    ...(date ? [["Date", date] as [string, string]] : []),
+    ...(r.extra ? [[kind === "payment" ? "Method" : kind === "invoice" ? "Due date" : "Details", clean(r.extra, 120).replace(/^Due /, "")] as [string, string]] : []),
+  ]
+  const link = { label: kind === "payment" ? "Open payments" : `Open ${entity.label.replace("BD ", "")} ${clean(title, 40)}`, href: bdRecordHref(kind, r.id) }
+  return {
+    facts: { entity: entity.label, number: title, ...Object.fromEntries([...figures, ...more]) },
+    records: [
+      {
+        kind: entity.recordKind,
+        id: r.id,
+        title,
+        subtitle: [entity.label, r.company ? clean(r.company, 80) : null].filter(Boolean).join(" · "),
+        status: r.status ? { label: clean(r.status, 60), tone: "outline" as const } : undefined,
+        fields: [...figures, ...more].map(([label, value]) => ({ label, value })),
+        link,
+      },
+    ],
+    links: [{ label: `Open ${entity.plural}`, href: entity.href }],
+    total: 1,
+    summary: `**${entity.label} ${title}**\n${[...figures, ...more].map(([label, value]) => `- **${label}:** ${value}`).join("\n")}`,
   }
 }
 

@@ -51,6 +51,8 @@ import {
   isDeterministicCountQuestion,
   isDeterministicMoneyQuestion,
   isIncomeAmountQuestion,
+  namedDocument,
+  namedRecordPlan,
   parsePlan,
   plannerPrompt,
 } from "@/lib/assistant/planner"
@@ -264,7 +266,9 @@ export async function POST(req: Request) {
         }
 
         // ── figures first: read from the question's own words, never planned or phrased by a model
-        const figures = figureQuestion(question, previousQuestion, today())
+        // A document named by its number is that one record, never a total.
+        const document = namedDocument(question)
+        const figures = document ? null : figureQuestion(question, previousQuestion, today())
         if (figures) {
           const engine = await getEngine()
           const [modules, organisationId] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => [
@@ -296,7 +300,7 @@ export async function POST(req: Request) {
         }
 
         // ── 1. help guide first: "how do I add a user?" is answered offline, instantly
-        const guide = answerFromKnowledge(question, previousQuestion)
+        const guide = document ? null : answerFromKnowledge(question, previousQuestion)
         if (guide) {
           fromGuide(guide)
           send({ t: "done" })
@@ -337,7 +341,8 @@ export async function POST(req: Request) {
         // ── plan (one request; OpenRouter handles model fallback)
         let plan: Plan | null = null
         // An income amount is answered word for word from the figures below: the model has nothing to add.
-        if (!isIncomeAmountQuestion(question) && (await aiOn())) {
+        // Nor to a question that names its document.
+        if (!document && !isIncomeAmountQuestion(question) && (await aiOn())) {
           try {
             plan = parsePlan(
               (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal, timeoutMs: Math.min(PLANNER_TIMEOUT_MS, aiTimeLeft()), withinTimeout: true })).text,
@@ -378,7 +383,7 @@ export async function POST(req: Request) {
               )
 
         // Model busy/unavailable is never a dead end: the deterministic summary from the retrieved
-        // data is sent below (with the busy notice), whether or not records matched.
+        // data is sent below, whether or not records matched.
 
         send({
           t: "meta",
@@ -392,7 +397,11 @@ export async function POST(req: Request) {
         // is sent verbatim, the model never re-phrases (and cannot mix ledgers or invent a
         // "joined" claim for candidates who are not in that stage).
         const deterministic = isDeterministicMoneyQuestion(question, plan) || isDeterministicCountQuestion(question, plan)
-        const wrote = !deterministic && !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
+        // Nobody of that name: said as it is. A named person is worded from their record alone, without the earlier people in the chat.
+        const lookup = plan.intent === "find"
+        const nobody = lookup && result.total === 0
+        const wrote =
+          !deterministic && !nobody && !stopAi() && (await answer(answerMessages(lookup && namedRecordPlan(question) ? [] : history, question, result.facts, engine.today, scope), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
           // No busy banner: the summary is a complete answer from the MIS data, and the banner
