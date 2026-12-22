@@ -21,6 +21,7 @@ import {
   type LeadFigureNumbers,
 } from "@/lib/lead-figures"
 import { formatInt, formatPct } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 /** Same rounding as the reporting engine's `pct` (not imported: that would bring the engine into the browser). */
 const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : null)
@@ -81,6 +82,11 @@ export function LeadFiguresProvider({
 export const useLeadRemoved = () => useContext(LeadFiguresContext).remove
 /** Tell the page a record was edited, so the figures above the list move with its row. No-op outside a provider. */
 export const useLeadEdited = () => useContext(LeadFiguresContext).edited
+/** The figures and charts above the list do not hold a saved change yet. */
+export const useFiguresPending = () => {
+  const { pending, edits } = useContext(LeadFiguresContext)
+  return pending.length > 0 || edits.length > 0
+}
 
 export function LeadKpis({
   numbers,
@@ -146,14 +152,27 @@ export function LeadKpis({
   )
 }
 
-/** Charts and breakdown cards are not recomputed in the browser: while one is out of date it says so instead. */
+/**
+ * Charts and breakdown cards are not recomputed in the browser: while one is out of date it says so instead. They keep their place, so the
+ * list below does not jump up and down again.
+ */
 export function Recalculating({ children }: { children: React.ReactNode }) {
-  const { pending, edits } = useContext(LeadFiguresContext)
-  if (!pending.length && !edits.length) return <>{children}</>
+  const busy = useFiguresPending()
   return (
-    <p role="status" className="rounded-lg border border-dashed border-border p-4 text-body-sm text-muted-foreground">
-      Updating figures…
-    </p>
+    <div className="relative">
+      {busy && (
+        <p
+          role="status"
+          className="absolute inset-x-0 top-0 rounded-lg border border-dashed border-border p-4 text-body-sm text-muted-foreground"
+        >
+          Updating figures…
+        </p>
+      )}
+      {/* Same spacing as PageContainer, which these cards sat in directly. */}
+      <div className={cn("flex flex-col gap-4 md:gap-5 *:max-w-full *:min-w-0", busy && "invisible")} aria-hidden={busy || undefined}>
+        {children}
+      </div>
+    </div>
   )
 }
 

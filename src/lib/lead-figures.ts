@@ -12,6 +12,17 @@ export type LeadFact = {
   lost: boolean
   open: boolean
   overdue: boolean
+  /** Not in the headline figures, only in the charts and breakdowns: a move between two open stages or two sources of one platform. */
+  charted?: LeadCharted
+}
+export type LeadCharted = {
+  enquiryDate: string
+  stage: string | null
+  source: string | null
+  /** Positions (employers), service (HR services). */
+  extra1?: string | number | null
+  /** Conversion status (HR services). */
+  extra2?: string | null
 }
 
 /** An edit just saved: only the values the figures are made of. `category` null = the stage was not found in the form. */
@@ -22,12 +33,15 @@ export type LeadEdit = {
   /** The stage was changed, and on this date. */
   stageChangedOn: string | null
   followUp: string | null
+  /** Changed values that only the charts and breakdowns show. */
+  charted?: Partial<LeadCharted>
 }
 export type LeadFigureBasis = { from: string; to: string; today: string; /** Ads pages count one platform only. */ platform: string | null }
 
 /** What the record adds after that edit, by the reporting engine's own rules (enquiries, reached, entered, openLeads, followUpsOverdueNow). */
 export function factAfterEdit(before: LeadFact, e: LeadEdit, b: LeadFigureBasis): LeadFact {
   const platform = e.platform ?? before.platform
+  if (before.charted) before = { ...before, charted: { ...before.charted, enquiryDate: e.enquiryDate, ...e.charted } }
   if (b.platform && platform !== b.platform)
     return { ...before, platform, inPeriod: false, won: false, lost: false, open: false, overdue: false }
   const within = (d: string) => d >= b.from && d <= b.to
@@ -46,7 +60,9 @@ export function factAfterEdit(before: LeadFact, e: LeadEdit, b: LeadFigureBasis)
 }
 
 const COUNTED = ["inPeriod", "platform", "won", "lost", "open", "overdue"] as const
-const sameFact = (a: LeadFact, b: LeadFact) => COUNTED.every((k) => a[k] === b[k])
+const CHARTED = ["enquiryDate", "stage", "source", "extra1", "extra2"] as const
+const sameFact = (a: LeadFact, b: LeadFact) =>
+  COUNTED.every((k) => a[k] === b[k]) && CHARTED.every((k) => (a.charted?.[k] ?? null) === (b.charted?.[k] ?? null))
 
 /** Edits the server's own facts do not show yet: once a record's fact differs from the one the edit started from, the server has answered. */
 export const pendingEdits = (edits: readonly { before: LeadFact; after: LeadFact }[], facts: readonly LeadFact[]) =>

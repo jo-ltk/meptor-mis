@@ -22,6 +22,14 @@ import { Input } from "@ui-sdk/react/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs"
 import type { KeysetPage } from "@/lib/pagination"
+import {
+  liveInvitations,
+  liveMembers,
+  organisationChangeConfirmed,
+  pendingInvitations,
+  type OrganisationChange,
+} from "@/lib/organisation-live"
+import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
 import { apiQuery, BILLING_FRESH_MS, PLAN_CATALOGUE_FRESH_MS } from "@/lib/query/api"
 import type { OrganisationInvitationRow, OrganisationMemberRow, OrganisationOverview } from "@/lib/organisation-page-data"
 
@@ -100,6 +108,9 @@ const DIALOG_BACKDROP =
 const DIALOG_CONTENT = `fixed top-1/2 left-1/2 z-50 m-0 flex max-h-[min(90dvh,720px)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-pop ${POPUP_MOTION}`
 const BADGE = "inline-flex items-center rounded-full border border-border bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground"
 
+/** The button column stays at the right edge while a wide table scrolls under it on a phone. */
+const PINNED_CELL = "sticky right-0 bg-card px-3"
+
 function dateLabel(value: string | null) {
   if (!value) return "—"
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value))
@@ -138,6 +149,22 @@ export function OrganisationClient({
   const [selectedTab, setSelectedTab] = useState(
     !ORGANISATION_BILLING_TABS && (ORGANISATION_BILLING_TAB_IDS as readonly string[]).includes(initialTab) ? "overview" : initialTab,
   )
+  // A saved role, removal or invitation shows here at once, in the lists and the counts, until the refreshed page holds it.
+  const { pending: changes, publish } = useConfirmedChanges<OrganisationChange>(router, (id, change) =>
+    organisationChangeConfirmed(
+      id,
+      change,
+      membersPage?.rows ?? [],
+      invitationsPage && { rows: invitationsPage.rows, firstPage: !invitationsPage.prevCursor },
+    ),
+  )
+  const members = liveMembers(membersPage?.rows ?? [], changes)
+  const invitations = liveInvitations(invitationsPage?.rows ?? [], changes)
+  const memberCount = overview.memberCount + members.length - (membersPage?.rows.length ?? 0)
+  const pendingInvitationCount =
+    overview.pendingInvitationCount === null
+      ? null
+      : overview.pendingInvitationCount + pendingInvitations(invitations) - pendingInvitations(invitationsPage?.rows ?? [])
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteRole, setInviteRole] = useState<string>("viewer")
@@ -218,7 +245,12 @@ export function OrganisationClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
       })
-      const result = (await response.json()) as { error?: string; emailSent?: boolean; acceptUrl?: string }
+      const result = (await response.json()) as {
+        error?: string
+        emailSent?: boolean
+        acceptUrl?: string
+        invitation?: Omit<OrganisationInvitationRow, "createdAt">
+      }
       if (!response.ok) {
         if (response.status === 409) {
           setInviteEmailError(result.error ?? "An active invitation already exists for this email.")
@@ -226,6 +258,10 @@ export function OrganisationClient({
           setActionError(result.error ?? "Failed to create invitation.")
         }
         return
+      }
+      if (result.invitation) {
+        const row = { ...result.invitation, createdAt: new Date().toISOString() }
+        publish(row.id, { kind: "invited", row })
       }
       setInviteOpen(false)
       setInviteEmail("")
@@ -259,6 +295,7 @@ export function OrganisationClient({
         setActionError(result.error ?? "Failed to update member role.")
         return
       }
+      publish(memberId, { kind: "role", role: nextRole })
       setActionMessage("Member role updated.")
       router.refresh()
     } catch {
@@ -276,6 +313,7 @@ export function OrganisationClient({
         setActionError(result.error ?? "Failed to remove member.")
         return
       }
+      publish(member.id, { kind: "removed" })
       setActionMessage(`${member.name} was removed from the organisation.`)
       router.refresh()
     } catch {
@@ -293,6 +331,13 @@ export function OrganisationClient({
         setActionError(result.error ?? "Failed to revoke invitation.")
         return
       }
+      publish(
+        invitation.id,
+        // Not in the server's list yet: it stays listed, as revoked.
+        invitationsPage?.rows.some((i) => i.id === invitation.id)
+          ? { kind: "revoked" }
+          : { kind: "invited", row: { ...invitation, status: "revoked" } },
+      )
       setActionMessage(`Invitation for ${invitation.email} was revoked.`)
       router.refresh()
     } catch {
@@ -310,7 +355,7 @@ export function OrganisationClient({
     await changeHistoryPage({ invoiceCursor: historyCursors.invoiceCursor, paymentCursor: cursor }, "Failed to load payment page.")
   }
 
-  const memberCountLabel = overview.memberCount.toLocaleString("en-IN")
+  const memberCountLabel = memberCount.toLocaleString("en-IN")
   const plan = subscription ? plans.find((candidate) => candidate.id === subscription.planId) : undefined
 
   return (
@@ -445,9 +490,7 @@ export function OrganisationClient({
               <div>
                 <dt className="text-xs text-muted-foreground">Pending invitations</dt>
                 <dd className="mt-1 font-medium text-foreground">
-                  {overview.pendingInvitationCount === null
-                    ? "Not available to your role"
-                    : overview.pendingInvitationCount.toLocaleString("en-IN")}
+                  {pendingInvitationCount === null ? "Not available to your role" : pendingInvitationCount.toLocaleString("en-IN")}
                 </dd>
               </div>
               <div>
@@ -520,14 +563,14 @@ export function OrganisationClient({
                         Joined
                       </th>
                       {canManageMembers && (
-                        <th scope="col" className="px-3 py-2">
+                        <th scope="col" className={`${PINNED_CELL} py-2`}>
                           Actions
                         </th>
                       )}
                     </tr>
                   </thead>
                   <tbody>
-                    {membersPage.rows.map((member) => (
+                    {members.map((member) => (
                       <tr key={member.id} className="border-b border-border last:border-0">
                         <td className="px-3 py-3 font-medium text-foreground">{member.name}</td>
                         <td className="px-3 py-3 text-muted-foreground">{member.email}</td>
@@ -556,7 +599,7 @@ export function OrganisationClient({
                         <td className="px-3 py-3 text-muted-foreground">{member.isDefault ? "Yes" : "No"}</td>
                         <td className="px-3 py-3 text-muted-foreground">{dateLabel(member.createdAt)}</td>
                         {canManageMembers && (
-                          <td className="px-3 py-3">
+                          <td className={`${PINNED_CELL} py-3`}>
                             <AlertDialog>
                               <AlertDialogTrigger
                                 render={
@@ -590,7 +633,7 @@ export function OrganisationClient({
                         )}
                       </tr>
                     ))}
-                    {membersPage.rows.length === 0 && (
+                    {members.length === 0 && (
                       <tr>
                         <td className="px-3 py-8 text-center text-muted-foreground" colSpan={canManageMembers ? 6 : 5}>
                           No members are listed.
@@ -697,13 +740,13 @@ export function OrganisationClient({
                       <th scope="col" className="px-3 py-2">
                         Expiry
                       </th>
-                      <th scope="col" className="px-3 py-2">
+                      <th scope="col" className={`${PINNED_CELL} py-2`}>
                         Actions
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {invitationsPage.rows.map((invitation) => (
+                    {invitations.map((invitation) => (
                       <tr key={invitation.id} className="border-b border-border last:border-0">
                         <td className="px-3 py-3 text-foreground">{invitation.email}</td>
                         <td className="px-3 py-3 text-muted-foreground">{ROLE_LABELS[invitation.role] ?? invitation.role}</td>
@@ -711,7 +754,7 @@ export function OrganisationClient({
                           <span className={BADGE}>{statusLabel(invitation.status)}</span>
                         </td>
                         <td className="px-3 py-3 text-muted-foreground">{dateLabel(invitation.expiresAt)}</td>
-                        <td className="px-3 py-3">
+                        <td className={`${PINNED_CELL} py-3`}>
                           {invitation.status === "pending" ? (
                             <AlertDialog>
                               <AlertDialogTrigger
@@ -750,7 +793,7 @@ export function OrganisationClient({
                         </td>
                       </tr>
                     ))}
-                    {invitationsPage.rows.length === 0 && (
+                    {invitations.length === 0 && (
                       <tr>
                         <td className="px-3 py-8 text-center text-muted-foreground" colSpan={5}>
                           No invitations yet.

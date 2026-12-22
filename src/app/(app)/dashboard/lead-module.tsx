@@ -309,6 +309,13 @@ export async function LeadModule({
       lost: lostIds.has(l.id),
       open: openIds.has(l.id),
       overdue: overdue.has(l.id),
+      charted: {
+        enquiryDate: l.enquiryDate,
+        stage: m.currentStage(l)?.label ?? null,
+        source: l.sourceName ?? null,
+        ...(type === "candidate" ? {} : { extra1: extra1Of(l) }),
+        ...(type === "hr_service" ? { extra2: l.conversionStatus ?? null } : {}),
+      },
     }))
 
   return (

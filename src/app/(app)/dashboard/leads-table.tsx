@@ -46,7 +46,7 @@ import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
 import { useLeadSearchTyped } from "./lead-search"
-import { useLeadEdited, useLeadRemoved } from "./lead-figures"
+import { useFiguresPending, useLeadEdited, useLeadRemoved } from "./lead-figures"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
@@ -168,7 +168,10 @@ export function LeadsTable({
       )
   }
   const archiveUnconfirmed = [...hiddenIds].some((id) => data.some((r) => r.id === id))
-  useRefreshUntilConfirmed(router, archiveUnconfirmed || Object.keys(rowOverrides).length > 0, 45_000)
+  // The charts too: a stage or source change can be on a record this page does not list (opened from a link). Read-only copies of this
+  // table (archived matches) leave the refreshing to the main one.
+  const figuresPending = useFiguresPending() && (canEdit || canArchive)
+  useRefreshUntilConfirmed(router, archiveUnconfirmed || figuresPending || Object.keys(rowOverrides).length > 0, 45_000)
 
   // `?lead=<id>` (e.g. a link from the AI assistant) opens that lead's sheet.
   if (focusLeadId !== seenFocus) {
@@ -514,7 +517,7 @@ export function LeadsTable({
                     </p>
                   </div>
                   {detail.lead.leadType === "candidate" && <CandidateRecruitmentPanel candidateId={detail.lead.id} canEdit={editable} />}
-                  {detail.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={detail.lead.id} canEdit={editable} />}
+                  {detail.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={detail.lead.id} canEdit={editable} canDelete={editable && canArchive} />}
                   {Object.keys(detail.lead.extra ?? {}).length > 0 && (
                     <div className="space-y-2">
                       <h3 className="text-label font-semibold">Extra columns from the file</h3>
@@ -557,6 +560,20 @@ export function LeadsTable({
                           category: stage?.category ?? null,
                           stageChangedOn: stage && stage.id !== detail.lead.stageId ? typed("stageDate") || today() : null,
                           followUp,
+                          // Only what really changed, so an edit of a name does not hide the charts.
+                          charted: {
+                            ...(stage && stage.id !== detail.lead.stageId ? { stage: stage.label } : {}),
+                            ...(source && source.id !== detail.lead.sourceId ? { source: source.name } : {}),
+                            ...(type === "employer" && typed("positionsRequired") !== String(detail.lead.positionsRequired ?? "")
+                              ? { extra1: Number(typed("positionsRequired")) || null }
+                              : {}),
+                            ...(type === "hr_service" && typed("serviceType") !== (detail.lead.hr?.serviceType ?? "")
+                              ? { extra1: typed("serviceType") || null }
+                              : {}),
+                            ...(type === "hr_service" && typed("conversionStatus") !== (detail.lead.hr?.conversionStatus ?? "")
+                              ? { extra2: typed("conversionStatus") || null }
+                              : {}),
+                          },
                         })
                         // Every column of the list, not only name and stage: the others kept their old value until the page was read again.
                         const row: Partial<LeadRow> = {
