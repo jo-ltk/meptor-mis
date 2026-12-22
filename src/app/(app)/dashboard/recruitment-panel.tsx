@@ -8,7 +8,6 @@
  */
 import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
@@ -119,7 +118,6 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
 }
 
 export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateId: string; canEdit: boolean }) {
-  const router = useRouter()
   const queryClient = useQueryClient()
   const [pending, run] = useAction()
   const [vacancyId, setVacancyId] = useState("")
@@ -136,10 +134,8 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
   })
   // Panel data, the employer's own copy of it and the page's KPI headers all move on a CV-sharing change.
   const recordsChanged = useRecordsChanged()
-  const refresh = () => {
-    recordsChanged()
-    router.refresh()
-  }
+  // The page behind (KPIs, lists) arrives with the action's own answer; asking for it again kept these panels waiting in the queue.
+  const refresh = recordsChanged
   if (query.isPending)
     return (
       <div className="space-y-2">
@@ -240,6 +236,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                   notes: "",
                 })
                 if (!r.ok) return void toast.error(r.error)
+                queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], r.data.panel)
                 toast.success("CV sharing recorded.")
                 setVacancyId("")
                 setEmployerId("")
@@ -314,7 +311,6 @@ export function EmployerRecruitmentPanel({
   /** Administrators: a closed vacancy can be deleted. */
   canDelete?: boolean
 }) {
-  const router = useRouter()
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ["employer-recruitment", employerId],
@@ -326,10 +322,8 @@ export function EmployerRecruitmentPanel({
     refetchOnWindowFocus: false,
   })
   const recordsChanged = useRecordsChanged()
-  const refresh = () => {
-    recordsChanged()
-    router.refresh()
-  }
+  // The page behind (KPIs, lists) arrives with the action's own answer; asking for it again kept these panels waiting in the queue.
+  const refresh = recordsChanged
   // Closed / reopened: the badge and button in this dialog change now, the reload behind them confirms it.
   const statusChanged = (id: string, status: "open" | "closed") => {
     queryClient.setQueryData<EmployerData | null>(["employer-recruitment", employerId], (d) => (d ? withVacancyStatus(d, id, status, today()) : d))

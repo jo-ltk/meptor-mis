@@ -11,9 +11,15 @@ import { apiKey } from "./api"
  */
 export const RECORD_QUERY_KEYS = [["lead-detail"], ["candidate-recruitment"], ["employer-recruitment"], apiKey("/notifications")] as const
 
-/** Everything on screen is asked for again now, the rest the next time it is opened. */
+/**
+ * Everything on screen is asked for again now. The rest is dropped, not only marked as old: a record opened next showed its old history
+ * and CV sharing first and changed a moment later.
+ */
 export function recordsChanged(client: QueryClient) {
-  for (const queryKey of RECORD_QUERY_KEYS) void client.invalidateQueries({ queryKey })
+  for (const queryKey of RECORD_QUERY_KEYS) {
+    client.removeQueries({ queryKey, type: "inactive" })
+    void client.invalidateQueries({ queryKey })
+  }
 }
 
 /** Call after any save, status change, archive, restore, complete or delete made from the browser. */

@@ -90,7 +90,8 @@ export async function createSubmissionAction(input: unknown) {
     await requireModule("recruitment")
     const row = await createSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    return { id: row.id }
+    // The panel as it is now, in the same answer: reading it again afterwards waited behind the page's own refresh.
+    return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
   })
 }
 

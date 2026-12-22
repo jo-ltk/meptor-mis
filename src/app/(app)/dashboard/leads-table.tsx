@@ -609,6 +609,9 @@ export function LeadsTable({
                         recordsChanged()
                         toast.success("Record updated.", { id: "lead-record", description: "Your changes are saved." })
                         closeSheet(true)
+                        // Opened again, the record must not show the copy from before the save (its stage history lacked the new row).
+                        forgetLead(detail.lead.id)
+                        prefetchDetail(detail.lead.id)
                       }}
                       errorTitle="Record not saved"
                       onDirtyChange={onDirtyChange}

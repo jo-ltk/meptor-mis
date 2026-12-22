@@ -245,7 +245,8 @@ describe("R6-09 editing a vacancy", () => {
     const keys = [["lead-detail", "1"], ["candidate-recruitment", "1"], ["employer-recruitment", "1"], ["something-else"]]
     for (const k of keys) client.setQueryData(k, {})
     recordsChanged(client)
-    expect(keys.map((k) => client.getQueryState(k)!.isInvalidated)).toEqual([true, true, true, false])
+    // Marked as old, or dropped when it is not on screen: never served as fresh.
+    expect(keys.map((k) => client.getQueryState(k)?.isInvalidated ?? true)).toEqual([true, true, true, false])
   })
 })
 
