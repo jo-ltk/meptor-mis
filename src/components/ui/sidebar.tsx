@@ -32,6 +32,8 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
+  /** The path the phone drawer was opened on (null while closed); kept here because the menu inside it can remount. */
+  drawerPathRef: React.RefObject<string | null>
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -61,6 +63,12 @@ function SidebarProvider({
   // Below 1024px the sidebar becomes a ui-sdk Drawer (slides in from the edge, swipe or tap outside to close).
   const isMobile = useIsMobile(1024)
   const [openMobile, setOpenMobile] = React.useState(false)
+  // Widening past the breakpoint unmounts the drawer but left it "open": narrowing again brought it straight back.
+  if (!isMobile && openMobile) setOpenMobile(false)
+  const drawerPathRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (!openMobile) drawerPathRef.current = null
+  }, [openMobile])
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -112,6 +120,7 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
+      drawerPathRef,
     }),
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
   )

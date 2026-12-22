@@ -19,6 +19,12 @@ export const isPersistentToast = (id: string | number | undefined) => typeof id 
  */
 const PAGE_IDENTITY_PARAMS = ["type", "section", "tab"] as const
 
+/**
+ * A new search or date range is a new set of results: a message about the previous one is stale. It only clears what is
+ * showing; toasts raised afterwards on the same page are unaffected.
+ */
+const RESULT_PARAMS = ["q", "preset", "period", "from", "to"] as const
+
 function pageIdentity(pathname: string, params: URLSearchParams) {
   const identity = PAGE_IDENTITY_PARAMS.map((k) => params.get(k) ?? "").join("|")
   return identity === "||" ? pathname : `${pathname}?${identity}`
@@ -40,6 +46,13 @@ function useRouteScopedToasts() {
   const searchParams = useSearchParams()
   const page = pageIdentity(pathname, new URLSearchParams(searchParams.toString()))
   const { toasts } = useSonner()
+  const results = RESULT_PARAMS.map((k) => searchParams.get(k) ?? "").join("|")
+  const shownResults = useRef(results)
+  useEffect(() => {
+    if (shownResults.current === results) return
+    shownResults.current = results
+    for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+  }, [results])
   const currentPath = useRef(page)
   const interactionPath = useRef(page)
   const seen = useRef(new Set<string | number>())

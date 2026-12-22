@@ -165,7 +165,7 @@ export function SidebarNav({
   // so the drawer must also close when only the query changes.
   const search = searchParams.toString()
   const rawPathname = search ? `${routePathname}?${search}` : routePathname
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, drawerPathRef } = useSidebar()
   const router = useRouter()
   // Intent prefetch, one link at a time. Full prefetch on all ~29 sidebar links fired a full
   // server render (session + membership + org bundle + page data) for every link on every page
@@ -206,6 +206,13 @@ export function SidebarNav({
     setPendingHref(null)
     if (isMobile) setOpenMobile(false)
   }, [rawPathname, isMobile, setOpenMobile])
+  // The check above misses a navigation that remounted this list (a Suspense fallback in between starts it afresh with
+  // the new path), which left the drawer open: compare with the path the drawer was opened on as well.
+  useEffect(() => {
+    if (!isMobile) return
+    if (drawerPathRef.current !== null && drawerPathRef.current !== rawPathname) setOpenMobile(false)
+    drawerPathRef.current = rawPathname
+  }, [rawPathname, isMobile, setOpenMobile, drawerPathRef])
   useEffect(() => {
     if (!pendingHref) return
     const giveUp = setTimeout(() => setPendingHref(null), 10_000)

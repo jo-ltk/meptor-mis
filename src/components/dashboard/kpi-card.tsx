@@ -72,7 +72,8 @@ export function KpiCard({
             )}
             <h3
               className={cn(
-                "line-clamp-2 text-caption font-medium text-muted-foreground @[200px]/kpi:line-clamp-none @[200px]/kpi:truncate @[200px]/kpi:text-label @[200px]/kpi:font-normal",
+                // Never cut: "Candidate en…" said nothing. A long label wraps.
+                "min-w-0 text-caption font-medium wrap-break-word text-muted-foreground @[200px]/kpi:text-label @[200px]/kpi:font-normal",
                 meta || href ? "pr-12 @[200px]/kpi:pr-0" : Icon && "pr-8 @[200px]/kpi:pr-0",
               )}
             >

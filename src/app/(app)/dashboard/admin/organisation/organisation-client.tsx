@@ -407,9 +407,16 @@ export function OrganisationClient({
 
         <TabsPanel value="overview" className="mt-5 space-y-5 outline-none">
           <section aria-labelledby="organisation-overview-heading" className="rounded-xl border border-border bg-card p-5 shadow-sm">
-            <h2 id="organisation-overview-heading" className="text-section-title text-foreground">
-              Organisation overview
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="organisation-overview-heading" className="text-section-title text-foreground">
+                Organisation overview
+              </h2>
+              {(role === "owner" || role === "admin") && (
+                <Link href="/dashboard/admin/settings" className={`text-sm font-medium text-primary underline ${FOCUS}`}>
+                  Edit in Settings → Organisation profile
+                </Link>
+              )}
+            </div>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <dt className="text-xs text-muted-foreground">Organisation name</dt>

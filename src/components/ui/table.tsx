@@ -45,15 +45,16 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
             data-print="hide"
             className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-card to-transparent"
           />
-          <span
-            aria-hidden
-            data-print="hide"
-            className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 py-0.5 pr-1.5 pl-2 text-[11px] font-medium text-muted-foreground shadow-card"
-          >
+        </>
+      )}
+      {/* Below the table, not over it: on the last row it covered the edit buttons. */}
+      {moreRight && (
+        <div aria-hidden data-print="hide" className="pointer-events-none flex justify-end px-2 pt-1">
+          <span className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card/95 py-0.5 pr-1.5 pl-2 text-[11px] font-medium text-muted-foreground shadow-card">
             Scroll
             <ChevronRightIcon className="size-3" />
           </span>
-        </>
+        </div>
       )}
     </div>
   )
