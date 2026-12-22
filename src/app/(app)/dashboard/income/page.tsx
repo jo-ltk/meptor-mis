@@ -1,8 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { sql } from "drizzle-orm"
-import { DownloadIcon, InfoIcon, WalletIcon } from "lucide-react"
-import { KpiCard } from "@/components/dashboard/kpi-card"
+import { DownloadIcon, InfoIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { EmptyState, NoDataEmpty } from "@/components/empty-state"
 import { LinkTabs } from "@/components/sdk/link-tabs"
@@ -31,7 +30,9 @@ import { requirePage } from "@/lib/session"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { paidParts } from "@/lib/income-live"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
+import { IncomeKpi, IncomeLiveProvider } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
@@ -237,6 +238,8 @@ async function Content({ searchParams }: Props) {
       related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
     }))
     .filter((i) => i.amount - i.paid > 0.004)
+  /** The date outstanding is counted at (the engine's own). */
+  const asOf = m.refDate(ctx.range)
   const rows: IncomeRow[] = m.income
     .filter((i) => types.includes(i.type))
     .filter(
@@ -254,7 +257,7 @@ async function Content({ searchParams }: Props) {
         amount: i.amount,
         currency: i.currency,
         invoiceDate: i.invoiceDate,
-        paid: Math.round(pays.reduce((a, p) => a + p.amount, 0) * 100) / 100,
+        ...paidParts(pays, { range: ctx.range, asOf }),
         lastPayment:
           pays
             .map((p) => p.date)
@@ -347,6 +350,7 @@ async function Content({ searchParams }: Props) {
         }
       />
       <TargetLiveProvider data={shownTargetData}>
+      <IncomeLiveProvider key={section} data={rows} basis={{ range: ctx.range, asOf }}>
       {!hasData ? (
         <>
           {bdPaidCard}
@@ -401,47 +405,12 @@ async function Content({ searchParams }: Props) {
           )}
           {sum.byCurrency.map((c) => (
             <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
-              <WhileTargetsPending
-                fallback={
-                  <KpiCard
-                    label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
-                    icon={WalletIcon}
-                    value={formatMoney(c.collected, c.currency)}
-                    comparison="Updating target progress…"
-                  />
-                }
-              >
-                <KpiCard
-                  label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
-                  icon={WalletIcon}
-                  meta="By payment date · excludes BD payments (below)"
-                  value={formatMoney(c.collected, c.currency)}
-                  comparison={
-                    c.target ? (
-                      <>
-                        <b>{formatPct(c.achievement)}</b> of target (basis: collected by payment date)
-                        {c.shortfall ? (
-                          <>
-                            {" "}
-                            · shortfall <b>{formatMoney(c.shortfall, c.currency)}</b>
-                          </>
-                        ) : null}
-                      </>
-                    ) : (
-                      "No target set for this period"
-                    )
-                  }
-                  target={
-                    c.target ? { actual: c.collected, target: c.target, format: (n) => formatMoney(n, c.currency, { compact: true }) } : null
-                  }
-                  footer={[
-                    { label: "Outstanding", value: formatMoney(c.outstanding, c.currency) },
-                    { label: "Proposed", value: formatMoney(c.proposed, c.currency) },
-                    { label: "Expected", value: formatMoney(c.expected, c.currency) },
-                  ]}
-                  footerInset
-                />
-              </WhileTargetsPending>
+              <IncomeKpi
+                server={{ proposed: c.proposed, expected: c.expected, outstanding: c.outstanding, collected: c.collected }}
+                currency={c.currency}
+                target={c.target}
+                scope={section === "hr" ? "HR services" : "recruitment"}
+              />
               <Card className="xl:col-span-2">
                 <CardHeader>
                   <CardTitle>Income by type ({c.currency})</CardTitle>
@@ -530,6 +499,7 @@ async function Content({ searchParams }: Props) {
           />
         </>
       )}
+      </IncomeLiveProvider>
       </TargetLiveProvider>
     </PageContainer>
   )

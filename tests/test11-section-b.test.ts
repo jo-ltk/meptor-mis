@@ -54,7 +54,7 @@ describe("BD paid payments reflected in Income KPI area", () => {
     const page = read("src/app/(app)/dashboard/income/page.tsx")
     expect(page).toContain("FROM bd_payments")
     expect(page).toContain("Business Development payments received")
-    expect(page).toContain("excludes BD payments")
+    expect(read("src/app/(app)/dashboard/income/income-live.tsx")).toContain("excludes BD payments")
     expect(page).toContain("Combined collected (income + BD)")
     expect(page).toContain("reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor")
   })

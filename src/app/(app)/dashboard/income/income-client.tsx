@@ -32,10 +32,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { parseMoney } from "@/lib/money-input"
 import { DayInput } from "@/components/form/day-input"
-import { formatDate, formatMonth } from "@/lib/dates"
+import { formatDate, formatMonth, today } from "@/lib/dates"
+import { paidPartsAfterSave } from "@/lib/income-live"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
+import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
 import { useTargetLive } from "./target-live"
 import {
   DateField,
@@ -58,6 +60,9 @@ export type IncomeRow = {
   currency: string
   invoiceDate: string | null
   paid: number
+  /** Payments dated in the period / up to the date outstanding is counted at: the row's own part of the figures above the list. */
+  collected: number
+  paidToDate: number
   lastPayment: string | null
   related: string | null
   consultantId?: string | null
@@ -195,9 +200,6 @@ const STATUS_TONE: Record<string, StatusTone> = {
   expected: "neutral",
 }
 
-/** How long a just-saved row is shown from the client's copy while the refreshed page data catches up. */
-const SAVED_ROW_MS = 45_000
-
 /**
  * KPI headers/totals are server-rendered in the same payload as the table rows, but a single
  * router.refresh() after a save/delete can serve the pre-edit payload (slow pool / router
@@ -235,6 +237,7 @@ export function IncomeTable({
 }) {
   const router = useRouter()
   const typeOptions = (["candidate", "employer", "hr_service"] as const).filter((t) => !allowedTypes || allowedTypes.includes(t))
+  const live = useIncomeLive()
   const [record, setRecord] = useState<IncomeRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -272,6 +275,7 @@ export function IncomeTable({
     }) || [...hiddenIds].some((id) => data.some((r) => r.id === id))
   useRefreshUntilConfirmed(router, unconfirmed, SAVED_ROW_MS)
   const rememberSaved = (row: IncomeRow) => {
+    live.publish(row.id, { row, created: !data.some((r) => r.id === row.id) })
     setSavedRows((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(
       () =>
@@ -330,8 +334,9 @@ export function IncomeTable({
                             id: "income-record",
                             description: "It no longer counts in totals or reports.",
                           })
-                          // Leave the list at once; the refresh then confirms the KPI headers and totals.
+                          // Leave the list and the figures above it at once; the refresh then confirms both.
                           setHiddenIds((prev) => new Set(prev).add(row.original.id))
+                          live.publish(row.original.id, { row: null, created: false })
                           router.refresh()
                         } else toast.error(r.error, { id: "income-record" })
                       } catch {
@@ -391,6 +396,7 @@ export function IncomeTable({
         if (allowedTypes && !allowedTypes.includes(type)) {
           // Edited into the other income section: it leaves this list now, not after the refresh.
           setHiddenIds((prev) => new Set(prev).add(savedId))
+          live.publish(savedId, { row: null, created: false })
         } else {
           rememberSaved({
             id: savedId,
@@ -401,7 +407,19 @@ export function IncomeTable({
             amount: moneyNumber(value("amount")),
             currency: value("currency") || "INR",
             invoiceDate: value("invoiceDate") || null,
-            paid: (value("status") || "proposed") === "paid" ? moneyNumber(value("amount")) : (record?.paid ?? 0),
+            ...(live.basis
+              ? paidPartsAfterSave(
+                  {
+                    status: value("status") || "proposed",
+                    amount: moneyNumber(value("amount")),
+                    incomeDate: value("incomeDate"),
+                    invoiceDate: value("invoiceDate") || null,
+                  },
+                  record,
+                  today(),
+                  live.basis,
+                )
+              : { paid: record?.paid ?? 0, collected: 0, paidToDate: 0 }),
             lastPayment: record?.lastPayment ?? null,
             related: value("relatedExternalId").trim() || null,
             consultantId: value("consultantId") || null,

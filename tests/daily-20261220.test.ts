@@ -22,7 +22,7 @@ describe("daily test 2026-12-20 fixes", () => {
   })
   it("income KPI refresh window matches saved-row window", () => {
     const income = read("src/app/(app)/dashboard/income/income-client.tsx")
-    expect(income).toContain("const SAVED_ROW_MS = 45_000")
+    expect(read("src/app/(app)/dashboard/income/income-live.tsx")).toContain("const SAVED_ROW_MS = 45_000")
     expect(income).toContain("useRefreshUntilConfirmed(router, unconfirmed, SAVED_ROW_MS)")
   })
   it("add user dialog uses theme tokens, not forced white", () => {

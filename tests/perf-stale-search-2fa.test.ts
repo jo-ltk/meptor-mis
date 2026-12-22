@@ -41,7 +41,7 @@ describe("perf / stale / search / 2FA fixes", () => {
   })
 
   it("income target achievement basis is labelled", () => {
-    expect(read("src/app/(app)/dashboard/income/page.tsx")).toContain("basis: collected by payment date")
+    expect(read("src/app/(app)/dashboard/income/income-live.tsx")).toContain("basis: collected by payment date")
     expect(read("src/app/(app)/dashboard/income/income-client.tsx")).toContain("Basis: achievement is collected income")
   })
 
