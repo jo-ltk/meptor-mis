@@ -119,6 +119,8 @@ test("ad spend figures follow a save and a delete without a reload, on a slow co
   await page.fill("#spend-amount", "31000")
   await page.getByRole("button", { name: "Save spend" }).click()
   await expect(spend).not.toContainText("Not entered", { timeout: 20_000 })
+  await expect(page.locator("#spend-amount")).toBeHidden()
+  await page.getByRole("button", { name: /ad spend$/ }).click()
   await page.getByRole("button", { name: /^Delete / }).first().click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click()
   await expect(spend).toContainText("Not entered", { timeout: 20_000 })

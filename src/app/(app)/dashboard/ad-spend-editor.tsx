@@ -1,7 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
+import { useState } from "react"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -13,10 +12,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatMoney } from "@/lib/format"
 import { today } from "@/lib/dates"
-import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
-
-type Row = { id: string; periodStart: string; amount: number; notes: string | null }
 
 const monthLabel = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -28,45 +25,63 @@ export function AdSpendEditor({
   label,
   currency,
   rows,
+  onChanged,
 }: {
   platform: "google" | "meta"
   label: string
   currency: string
-  rows: Row[]
+  rows: SpendEntry[]
+  /** A month was saved, or deleted (null): the figures beside this button change at once. */
+  onChanged: (month: string, entry: { amount: number; notes: string | null } | null) => void
 }) {
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(thisMonth)
   const [amount, setAmount] = useState("")
   const [notes, setNotes] = useState("")
-  const [pending, run] = useTransition()
-  // The figures beside this button come from the same page data as `rows`: refresh until the last change is in it.
-  const router = useRouter()
-  const [last, setLast] = useState<{ month: string; amount: number | null } | null>(null)
-  const shown = last && (rows.find((r) => r.periodStart.slice(0, 7) === last.month)?.amount ?? null)
-  useRefreshUntilConfirmed(router, !!last && shown !== last.amount)
+  // Own flag, not useTransition: a transition stays pending until the refreshed page has rendered, so "Save spend" kept spinning in an
+  // open popup long after the save.
+  const [pending, setPending] = useState(false)
 
-  const edit = (row: Row) => {
+  const edit = (row: SpendEntry) => {
     setMonth(row.periodStart.slice(0, 7))
     setAmount(String(row.amount))
     setNotes(row.notes ?? "")
   }
-
-  const save = () =>
-    run(async () => {
-      if (!/^\d{4}-\d{2}$/.test(month)) return void toast.error("Choose the month.", { id: "ad-spend-validation" })
-      if (amount.trim() === "" || Number.isNaN(Number(amount)))
-        return void toast.error("Enter the amount spent.", { id: "ad-spend-validation" })
-      const r = await saveAdSpend({ platform, periodStart: `${month}-01`, amount: Number(amount), notes })
-      if (!r.ok) return void toast.error(r.error)
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    // Each opening starts empty; what was refused last time is no longer on screen.
+    if (!next) {
       toast.dismiss("ad-spend-validation")
-      toast.success(`${label} spend for ${monthLabel(`${month}-01`)} saved.`)
-      setLast({ month, amount: Math.round(Number(amount) * 100) / 100 })
+      setMonth(thisMonth())
       setAmount("")
       setNotes("")
-      // The action's revalidatePath normally sends this page's fresh content back with its response; see `last`.
-    })
+    }
+  }
+  const refused = (message: string) => void toast.error(message, { id: "ad-spend-validation" })
 
-  const remove = async (row: Row) => {
+  const save = async () => {
+    if (pending) return
+    setPending(true)
+    try {
+      await submitSpend(
+        { month, amount, notes },
+        {
+          save: (entry) => saveAdSpend({ platform, ...entry }),
+          invalid: refused,
+          failed: refused,
+          saved: (savedMonth, entry) => {
+            onChanged(savedMonth, entry)
+            toast.success(`${label} spend for ${monthLabel(`${savedMonth}-01`)} saved.`)
+          },
+          close: () => changeOpen(false),
+        },
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const remove = async (row: SpendEntry) => {
     if (
       !(await confirmDialog({
         title: "Delete this spend?",
@@ -76,18 +91,23 @@ export function AdSpendEditor({
       }))
     )
       return
-    run(async () => {
+    setPending(true)
+    try {
       const r = await deleteAdSpend(row.id)
-      if (!r.ok) return void toast.error(r.error)
+      if (!r.ok) return refused(r.error)
       toast.dismiss("ad-spend-validation")
-      setLast({ month: row.periodStart.slice(0, 7), amount: null })
-      if (rows.length === 1) setOpen(false) // nothing left to edit
+      onChanged(row.periodStart.slice(0, 7), null)
+      if (rows.length === 1) changeOpen(false) // nothing left to edit
       toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
-    })
+    } catch {
+      refused("The spend was not deleted. Check your connection and try again.")
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<Button variant="outline" size="lg" />}>
         <PencilIcon />
         {rows.length ? "Edit ad spend" : "Enter ad spend"}
@@ -118,10 +138,8 @@ export function AdSpendEditor({
               <FieldLabel htmlFor="spend-amount">Amount spent ({currency})</FieldLabel>
               <Input
                 id="spend-amount"
-                type="number"
                 inputMode="decimal"
-                min={0}
-                step="0.01"
+                autoComplete="off"
                 value={amount}
                 onChange={(e) => {
                   setAmount(e.target.value)
@@ -156,7 +174,7 @@ export function AdSpendEditor({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.periodStart}>
                     <TableCell>
                       {monthLabel(row.periodStart)}
                       {row.notes && <span className="block text-caption text-muted-foreground">{row.notes}</span>}
@@ -177,7 +195,8 @@ export function AdSpendEditor({
                         size="icon-sm"
                         aria-label={`Delete ${monthLabel(row.periodStart)}`}
                         onClick={() => remove(row)}
-                        disabled={pending}
+                        // A month saved a moment ago has no id until the page has been read again.
+                        disabled={pending || !row.id}
                       >
                         <Trash2Icon />
                       </Button>
@@ -189,7 +208,7 @@ export function AdSpendEditor({
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>
             Close
           </Button>
           <Button type="button" onClick={save} disabled={pending}>

@@ -9,6 +9,7 @@ import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { isISODate, monthStart } from "@/lib/dates"
+import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 
@@ -17,7 +18,11 @@ const PATHS = { google: "/dashboard/google-ads", meta: "/dashboard/meta-ads" } a
 const spendSchema = z.object({
   platform: z.enum(["google", "meta"]),
   periodStart: z.string().refine(isISODate, "Choose the month."),
-  amount: z.coerce.number().min(0, "Spend cannot be negative.").max(1e12, "That amount is too large."),
+  amount: z.coerce
+    .number()
+    .min(0, "Spend cannot be negative.")
+    .max(1e12, "That amount is too large.")
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE),
   notes: z.string().trim().max(500, "Keep the note under 500 characters.").optional().default(""),
 })
 
