@@ -34,6 +34,7 @@ import {
   type LeadType,
 } from "@/lib/domain"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
+import { useSubmissionKey } from "@/components/form/submission-key"
 import { createRecruitmentLeadAction } from "../../candidate-actions"
 
 const formatDate = (iso: string) => iso.split("-").reverse().join("/")
@@ -49,6 +50,7 @@ export function RecruitmentLeadForm({
   sources: Option[]
   today: string
 }) {
+  const action = useSubmissionKey(createRecruitmentLeadAction)
   const milestone =
     (label: string): Validator =>
     (v, values) => {
@@ -60,7 +62,7 @@ export function RecruitmentLeadForm({
   const cancelHref = type === "employer" ? "/dashboard/employers" : "/dashboard/hr-services"
   return (
     <ValidatedForm
-      action={createRecruitmentLeadAction}
+      action={action}
       errorTitle="Record not saved"
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
     >

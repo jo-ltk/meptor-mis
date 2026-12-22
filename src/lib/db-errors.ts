@@ -5,6 +5,7 @@
  * Never includes query text, parameters, or form values.
  */
 import { randomUUID } from "node:crypto"
+import { errorCodes, transientKind } from "@/lib/db-transient"
 
 export type DbErrorCode =
   | "DB_POOL_EXHAUSTED"
@@ -19,33 +20,11 @@ export type DbErrorCode =
 
 export type ClassifiedDbError = { code: DbErrorCode; pgCode?: string; transient: boolean }
 
-const POOL_CODES = new Set(["XX000", "53300", "08000", "08001", "08003", "08004", "08006", "57P01", "57P02", "57P03"])
-const DRIVER_POOL_CODES = new Set([
-  "CONNECT_TIMEOUT",
-  "CONNECTION_CLOSED",
-  "CONNECTION_DESTROYED",
-  "CONNECTION_ENDED",
-  "ECONNRESET",
-  "ETIMEDOUT",
-  "EPIPE",
-])
-
-function codesOf(error: unknown): string[] {
-  const codes: string[] = []
-  let e: unknown = error
-  for (let depth = 0; depth < 4 && e && typeof e === "object"; depth++) {
-    const code = (e as { code?: unknown }).code
-    if (typeof code === "string") codes.push(code)
-    e = (e as { cause?: unknown }).cause
-  }
-  return codes
-}
-
 export function classifyDbError(error: unknown): ClassifiedDbError {
-  const codes = codesOf(error)
-  const pgCode = codes.find((c) => /^[0-9A-Z]{5}$/.test(c))
-  if (codes.some((c) => DRIVER_POOL_CODES.has(c)) || (pgCode && POOL_CODES.has(pgCode)))
-    return { code: "DB_POOL_EXHAUSTED", pgCode, transient: true }
+  const pgCode = errorCodes(error).find((c) => /^[0-9A-Z]{5}$/.test(c))
+  const transient = transientKind(error)
+  if (transient === "unavailable") return { code: "DB_POOL_EXHAUSTED", pgCode, transient: true }
+  if (transient === "locked") return { code: "DB_LOCKED", pgCode, transient: true }
   switch (pgCode) {
     case "57014":
       return { code: "DB_TIMEOUT", pgCode, transient: false }
@@ -59,10 +38,6 @@ export function classifyDbError(error: unknown): ClassifiedDbError {
     case "42883":
     case "42703":
       return { code: "DB_SCHEMA_PENDING", pgCode, transient: false }
-    case "55P03":
-    case "40001":
-    case "40P01":
-      return { code: "DB_LOCKED", pgCode, transient: true }
     default:
       if (pgCode?.startsWith("22") || pgCode === "23514") return { code: "VALIDATION", pgCode, transient: false }
       return { code: "UNKNOWN", pgCode, transient: false }
@@ -78,11 +53,27 @@ export function errorRef(code: DbErrorCode, requestId: string): string {
   return ` (ref: ${code} · ${requestId})`
 }
 
-/** Structured, value-free log line: entity, stable code, Postgres code, request id. */
+/**
+ * What identifies a failure nobody classified: the class name and code of the error and each of its causes (for example
+ * "APIError:INTERNAL_SERVER_ERROR>DrizzleQueryError>TypeError"). Never a message, which can quote what was typed.
+ */
+export function errorTrail(error: unknown): string {
+  const parts: string[] = []
+  let e: unknown = error
+  for (let depth = 0; depth < 6 && e && typeof e === "object"; depth++) {
+    const { code, cause } = e as { code?: unknown; cause?: unknown }
+    const name = e instanceof Error ? e.name || e.constructor.name : "Object"
+    parts.push(typeof code === "string" && /^\w{1,40}$/.test(code) ? `${name}:${code}` : name)
+    e = cause
+  }
+  return parts.join(">") || "UnknownError"
+}
+
+/** Structured, value-free log line: entity, stable code, Postgres code, request id, error classes. */
 export function logDbError(entity: string, error: unknown, requestId: string): ClassifiedDbError {
   const classified = classifyDbError(error)
   console.error(
-    `[db] save failed entity=${entity} code=${classified.code} pg=${classified.pgCode ?? "-"} ref=${requestId} error=${error instanceof Error ? error.name : "UnknownError"}`,
+    `[db] save failed entity=${entity} code=${classified.code} pg=${classified.pgCode ?? "-"} ref=${requestId} error=${errorTrail(error)}`,
   )
   return classified
 }

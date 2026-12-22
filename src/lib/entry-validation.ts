@@ -7,8 +7,10 @@
  * thrown opaque failure: the form keeps what was typed and marks the field that needs attention.
  */
 import { z } from "zod"
+import { transientKind } from "@/lib/db-transient"
 import { isISODate, today } from "@/lib/dates"
 import { HR_CONSULTATION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
+import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
 import { phoneProblem } from "@/lib/phone"
 
 export type FieldErrors = Record<string, string>
@@ -99,7 +101,7 @@ const moneyAmount = (message: string, { allowZero = false } = {}) =>
     .preprocess((v) => (typeof v === "string" ? (/^\s*(\d+\.?\d*|\.\d+)\s*$/.test(v) ? Number(v) : Number.NaN) : v), z.number({ error: message }))
     .refine((v) => Number.isFinite(v) && (allowZero ? v >= 0 : v > 0), message)
     .refine((v) => v <= 1e12, "That amount is too large. Check for an extra digit.")
-    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Enter an amount with at most two decimal places.")
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE)
 
 const currency = z
   .string()
@@ -211,19 +213,10 @@ export function pgErrorCode(error: unknown): string | undefined {
  */
 export function entryDbErrorMessage(error: unknown, ref = ""): string | null {
   const withRef = (m: string) => m + ref
-  // Driver/pooler connection failures carry a word code, not a SQLSTATE (postgres.js: CONNECT_TIMEOUT,
-  // CONNECTION_CLOSED/DESTROYED/ENDED; Node: ECONNRESET/ETIMEDOUT). Unmapped, they used to be rethrown
-  // and reach the form as Next's masked production error ("Minified React error #441").
-  let e: unknown = error
-  for (let depth = 0; depth < 3 && e && typeof e === "object"; depth++) {
-    const code = (e as { code?: unknown }).code
-    if (
-      typeof code === "string" &&
-      ["CONNECT_TIMEOUT", "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECTION_ENDED", "ECONNRESET", "ETIMEDOUT", "EPIPE"].includes(code)
-    )
-      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
-    e = (e as { cause?: unknown }).cause
-  }
+  // Pool full, connection lost or refused: a word code, a SQLSTATE or only a message (db-transient.ts). Unmapped, they used
+  // to reach the form as Next's masked production error ("Minified React error #441") or as "unexpected reason".
+  if (transientKind(error) === "unavailable")
+    return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
   switch (pgErrorCode(error)) {
     case "42501": // insufficient_privilege: row-level security refused the write
       return withRef("You do not have permission to save this record in the active organisation. Check you are in the right organisation, or ask an administrator.")
@@ -237,24 +230,12 @@ export function entryDbErrorMessage(error: unknown, ref = ""): string | null {
       return withRef("One of the fields is too long. Shorten it and try again.")
     case "57014": // query_canceled: statement timeout inside the save transaction
       return withRef("Saving took too long and was stopped, so nothing was saved. Your entries are still here — try again.")
-    case "XX000": // internal_error: pooler session limit (EMAXCONNSESSION) surfaces as this
-    case "53300": // too_many_connections
-    case "08003": // connection_does_not_exist
-    case "08006": // connection_failure
-    case "57P01": // admin_shutdown: pooler dropped the connection mid-save
-      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
     case "42P01": // undefined_table
     case "42883": // undefined_function
     case "42703": // undefined_column: code deployed ahead of a database migration
       return withRef("A database update is still pending, so this could not be saved. Tell an administrator to apply the pending migration, then try again.")
     case "55P03": // lock_not_available (e.g. advisory/row lock wait gave up)
       return withRef("Another save is using this record right now, so nothing was saved. Your entries are still here — try again.")
-    case "08000": // connection_exception
-    case "08001": // sqlclient_unable_to_establish_sqlconnection
-    case "08004": // sqlserver_rejected_establishment_of_sqlconnection
-    case "57P02": // crash_shutdown
-    case "57P03": // cannot_connect_now
-      return withRef("The server is busy right now, so nothing was saved. Your entries are still here — wait a few seconds and try again.")
     case "40001": // serialization_failure
     case "40P01": // deadlock_detected
       return withRef("Another save clashed with this one, so nothing was saved. Your entries are still here — try again.")

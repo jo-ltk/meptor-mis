@@ -16,7 +16,8 @@ import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, pho
 import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, type FieldErrors } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
-import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
+import { classifyDbError, errorRef, logDbError, newRequestId } from "@/lib/db-errors"
+import { submissionRecordId } from "@/lib/submission-id"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
@@ -88,6 +89,17 @@ async function findDuplicate(tx: Tx, orgId: string, leadType: string, phone: str
   return dup ?? null
 }
 
+/** The record an earlier attempt of the same form submission already saved, if any. */
+async function savedBySubmission(tx: Tx, orgId: string, id: string | null) {
+  if (!id) return null
+  const [saved] = await tx
+    .select({ id: s.leads.id })
+    .from(s.leads)
+    .where(and(eq(s.leads.id, id), eq(s.leads.organisationId, orgId)))
+    .limit(1)
+  return saved ?? null
+}
+
 /** The warning's extra words and link for the record it found. */
 function duplicatePointer(dup: { id: string; archivedAt: Date | null }, leadType: string) {
   const page = leadType === "candidate" ? "candidates" : leadType === "employer" ? "employers" : "hr-services"
@@ -152,7 +164,10 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       // simultaneous submissions (double click, retry storm).
       const phone = phoneKey(parsed.data.phone)
       const email = emailKey(parsed.data.email)
-      await lockContacts(tx, contactLockKeys("candidate", phone, email))
+      const submissionId = submissionRecordId(orgId, user.id, formValue(form, "submissionKey"))
+      await lockContacts(tx, [...(submissionId ? [`lead:submission:${submissionId}`] : []), ...contactLockKeys("candidate", phone, email)])
+      const saved = await savedBySubmission(tx, orgId, submissionId)
+      if (saved) return saved
       if (formValue(form, "confirmDuplicate") !== "yes") {
         const dup = await findDuplicate(tx, orgId, "candidate", phone, email, isDemo)
         if (dup) {
@@ -165,6 +180,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
       const [lead] = await tx
         .insert(s.leads)
         .values({
+          ...(submissionId ? { id: submissionId } : {}),
           organisationId: orgId,
           leadType: "candidate",
           name: parsed.data.name,
@@ -309,7 +325,10 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       if (!source?.isActive) return { error: "Choose an active source.", fields: { sourceId: "Choose an active source." } }
       const phone = phoneKey(p.data.phone)
       const email = emailKey(p.data.email)
-      await lockContacts(tx, contactLockKeys(p.data.leadType, phone, email))
+      const submissionId = submissionRecordId(orgId, user.id, formValue(form, "submissionKey"))
+      await lockContacts(tx, [...(submissionId ? [`lead:submission:${submissionId}`] : []), ...contactLockKeys(p.data.leadType, phone, email)])
+      const saved = await savedBySubmission(tx, orgId, submissionId)
+      if (saved) return saved
       if (!p.data.confirmDuplicate) {
         const duplicate = await findDuplicate(tx, orgId, p.data.leadType, phone, email, isDemo)
         if (duplicate) {
@@ -324,6 +343,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
       const [lead] = await tx
         .insert(s.leads)
         .values({
+          ...(submissionId ? { id: submissionId } : {}),
           organisationId: orgId,
           leadType: p.data.leadType,
           name: p.data.name,
@@ -419,6 +439,11 @@ function isNextControlFlow(error: unknown): boolean {
   return message.startsWith("NEXT_REDIRECT") || message.startsWith("NEXT_NOT_FOUND") || message.startsWith("REDIRECT:")
 }
 
+function isUnexplained(error: unknown): boolean {
+  if (isNextControlFlow(error) || error instanceof PermissionError || error instanceof OrganisationAccessError) return false
+  return classifyDbError(error).code === "UNKNOWN"
+}
+
 /**
  * Every save failure comes back as a form message; only Next's redirect/notFound control flow is rethrown.
  * Anything else thrown across the server-action boundary reaches the client as Next's masked production
@@ -426,9 +451,16 @@ function isNextControlFlow(error: unknown): boolean {
  * connection drop on an otherwise valid candidate with blank optional fields) used to look. The raw error
  * is never returned: the server log gets its name and database code only (no form values, no query text).
  */
-async function asFormResult(run: () => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
+async function asFormResult(form: FormData, create: (form: FormData) => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
   try {
-    return await run()
+    return await create(form).catch(async (error: unknown) => {
+      // Known short outages were already retried where they happened. A failure nobody can name gets one more try, which is only safe
+      // because the submission key makes a repeated save return the first one's record.
+      if (!formValue(form, "submissionKey") || !isUnexplained(error)) throw error
+      logDbError("candidate", error, `${newRequestId()} (retrying once)`)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return create(form)
+    })
   } catch (error) {
     if (isNextControlFlow(error)) throw error
     if (error instanceof PermissionError || error instanceof OrganisationAccessError) return { error: error.message }
@@ -444,9 +476,9 @@ async function asFormResult(run: () => Promise<CandidateFormResult | undefined>)
 }
 
 export async function createCandidateAction(form: FormData): Promise<CandidateFormResult | undefined> {
-  return asFormResult(() => createCandidate(form))
+  return asFormResult(form, createCandidate)
 }
 
 export async function createRecruitmentLeadAction(form: FormData): Promise<CandidateFormResult | undefined> {
-  return asFormResult(() => createRecruitmentLead(form))
+  return asFormResult(form, createRecruitmentLead)
 }

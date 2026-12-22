@@ -28,6 +28,7 @@ import {
 import { dateInputName, LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { CvAutofill, type CvAutofillAvailability } from "@/components/candidates/cv-autofill"
+import { useSubmissionKey } from "@/components/form/submission-key"
 import { createCandidateAction } from "../../candidate-actions"
 
 const formatDate = (iso: string) => iso.split("-").reverse().join("/")
@@ -43,6 +44,7 @@ export function CandidateForm({
   today: string
   cvAutofill: CvAutofillAvailability
 }) {
+  const action = useSubmissionKey(createCandidateAction)
   const milestone =
     (label: string): Validator =>
     (v, values) => {
@@ -54,7 +56,7 @@ export function CandidateForm({
 
   return (
     <ValidatedForm
-      action={createCandidateAction}
+      action={action}
       errorTitle="Candidate not saved"
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
     >
