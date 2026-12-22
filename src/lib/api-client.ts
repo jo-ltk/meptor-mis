@@ -8,7 +8,11 @@
  * Never throws: answers `{ ok, data }` or `{ ok: false, status, error }`, with `aborted: true` when the caller's AbortSignal
  * cancelled it (an obsolete search, an unmounted component), so callers can ignore it.
  */
+import { READ_TIMEOUT_MESSAGE, READ_TIMEOUT_MS, timeoutSignal } from "./request-timeout"
+
 export const API_BASE = "/api"
+/** Changes may take longer than reads, but never forever. */
+const CHANGE_TIMEOUT_MS = 30_000
 
 export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string; aborted?: boolean }
 
@@ -33,20 +37,34 @@ export function apiUrl(path: string, query?: ApiRequestInit["query"]): string {
 
 export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<ApiResult<T>> {
   const { method = "GET", query, body, signal } = init
+  // Without a limit a request that is never answered left the screen on "Loading…" for good.
+  const limit = timeoutSignal(method === "GET" ? READ_TIMEOUT_MS : CHANGE_TIMEOUT_MS, signal)
   let res: Response
+  let data: (T & { error?: unknown }) | null
   try {
     res = await fetch(apiUrl(path, query), {
       method,
-      signal,
+      signal: limit.signal,
       credentials: "same-origin",
       headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+    data = (await res.json().catch((e) => {
+      if (limit.signal.aborted) throw e
+      return null
+    })) as typeof data
   } catch (e) {
+    if (limit.timedOut())
+      return {
+        ok: false,
+        status: 0,
+        error: method === "GET" ? READ_TIMEOUT_MESSAGE : "The server did not answer in time. Reload the page to check whether the change was saved.",
+      }
     if (signal?.aborted || (e as { name?: string })?.name === "AbortError") return { ok: false, status: 0, error: "", aborted: true }
     return { ok: false, status: 0, error: "Network error. Check your connection and try again." }
+  } finally {
+    limit.done()
   }
-  const data = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null
   if (!res.ok) {
     const error =
       data && typeof data.error === "string"

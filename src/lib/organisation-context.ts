@@ -6,9 +6,9 @@ import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { leadSources, organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
 import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
-import { requestMemo, requestMemoDelete, requestMemoSeed } from "@/lib/request-memo"
+import { requestMemo, requestMemoDelete, requestMemoSeed, requestScope } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
-import { withTransientDbRetry } from "@/lib/db-retry"
+import { isTransientDbError, withTransientDbRetry } from "@/lib/db-retry"
 import { answerLimit } from "@/lib/save-deadline"
 
 export class OrganisationAccessError extends Error {
@@ -86,8 +86,10 @@ export async function resolveActiveOrganisation(userId: string, sessionActiveOrg
   if (sessionActiveOrgId) {
     try {
       return await validateOrganisationMembership(userId, sessionActiveOrgId)
-    } catch {
-      // Fall through to default membership if the stored org is no longer valid/active.
+    } catch (error) {
+      // Fall through to default membership if the stored org is no longer valid/active. A lost connection says nothing about that:
+      // falling through then showed (and saved into) the person's default organisation instead of the one they had chosen.
+      if (isTransientDbError(error)) throw error
     }
   }
 
@@ -154,7 +156,11 @@ export async function withOrganisationContext<T>(userId: string, organisationId:
   // Whole unit retried on transient pool/connection failure: the transaction rolled back, and entry
   // saves are duplicate-gated / submission-keyed, so a retry cannot silently save twice (db-retry.ts).
   return withTransientDbRetry(async () => {
-    await validateOrganisationMembership(userId, organisationId)
+    if (await requestScope()) {
+      // A page or other read: the membership this request already checked, instead of one more lookup for every block of the page.
+      const membership = await resolveActiveOrganisationMemo(userId, organisationId)
+      if (membership?.organisationId !== organisationId) throw new OrganisationAccessError()
+    } else await validateOrganisationMembership(userId, organisationId)
     return withUserContext(userId, organisationId, fn)
   }, "organisation-context")
 }
@@ -195,6 +201,28 @@ export async function withActiveOrganisationContextForRender<T>(
     }
     return withUserContext(userId, membership.organisationId, fn)
   }, "active-organisation-render")
+}
+
+/** Long enough for the second render pass of the same request; the next request always reads again. */
+const PAGE_DATA_TTL_MS = 5_000
+
+/**
+ * The data of one page, read in one organisation transaction. Next renders a page in more than one pass, and without the memo each pass
+ * ran the whole transaction again. `parts` holds everything the read depends on besides the user (a cursor, a filter). Never shared
+ * across requests or users, and off in server actions (request-memo.ts).
+ */
+export function organisationPageData<T>(
+  name: string,
+  user: { id: string; activeOrganisationId?: string | null },
+  parts: readonly string[],
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  return requestMemo(
+    `page:${name}`,
+    [user.id, user.activeOrganisationId ?? "", ...parts],
+    () => withActiveOrganisationContextForRender(user.id, user.activeOrganisationId, fn),
+    { ttlMs: PAGE_DATA_TTL_MS },
+  )
 }
 
 /**

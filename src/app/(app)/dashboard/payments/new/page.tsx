@@ -6,7 +6,7 @@ import { BdCard, BdError, BdPage, buttonClass, inputClass, money, str } from "@/
 import { companyDetail, invoicePage, listCompanies } from "@/lib/business-development/service"
 import { getSettings } from "@/lib/settings"
 import { requireAreaPage } from "@/lib/session"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { PaymentForm } from "./payment-form"
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -24,7 +24,7 @@ async function Content({ searchParams }: Props) {
   const sp = await searchParams,
     companyId = /^[0-9a-f-]{36}$/i.test(str(sp.company)) ? str(sp.company) : "",
     preselect = str(sp.invoice)
-  const settings = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getSettings())
+  const settings = await organisationPageData("payment-form", user, [], () => getSettings())
   if (!companyId) {
     const q = str(sp.q),
       companies = await listCompanies(q)

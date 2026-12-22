@@ -6,7 +6,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
 import { SetupPendingCard } from "@/components/setup-pending-card"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
-import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/permissions"
 import { getSettings } from "@/lib/settings"
 import { requirePage } from "@/lib/session"
@@ -28,9 +28,9 @@ export default function UsersPage() {
 
 async function Content() {
   const me = await requirePage("users:manage")
-  const active = await resolveActiveOrganisation(me.id, me.activeOrganisationId)
+  const active = await resolveActiveOrganisationForRender(me.id, me.activeOrganisationId ?? null)
   if (!active) return null
-  const [settings, team, seats] = await withActiveOrganisationContext(me.id, active.organisationId, async (tx) =>
+  const [settings, team, seats] = await organisationPageData("team", me, [], async (tx) =>
     Promise.all([getSettings(tx), listTeam(tx, active.organisationId), countSeats(tx, active.organisationId)] as const),
   )
 

@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { LoadingWatch } from "@/components/loading-timeout"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { connection } from "next/server"
@@ -47,6 +48,7 @@ export default function SetupPage() {
           <Suspense fallback={<Skeleton className="h-64 w-full" />}>
             <SetupContent />
           </Suspense>
+          <LoadingWatch />
         </CardContent>
       </Card>
     </div>

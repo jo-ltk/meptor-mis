@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
@@ -110,16 +111,6 @@ const BADGE = "inline-flex items-center rounded-full border border-border bg-acc
 
 /** The button column stays at the right edge while a wide table scrolls under it on a phone. */
 const PINNED_CELL = "sticky right-0 bg-card px-3"
-
-function dateLabel(value: string | null) {
-  if (!value) return "—"
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value))
-}
-
-function dateTimeLabel(value: string | null) {
-  if (!value) return "—"
-  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
-}
 
 function formatCurrency(amountMinor: number, currency: string) {
   try {
@@ -495,7 +486,7 @@ export function OrganisationClient({
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Created</dt>
-                <dd className="mt-1 font-medium text-foreground">{dateLabel(overview.createdAt)}</dd>
+                <dd className="mt-1 font-medium text-foreground">{formatDate(overview.createdAt)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Signed in as</dt>
@@ -597,7 +588,7 @@ export function OrganisationClient({
                           )}
                         </td>
                         <td className="px-3 py-3 text-muted-foreground">{member.isDefault ? "Yes" : "No"}</td>
-                        <td className="px-3 py-3 text-muted-foreground">{dateLabel(member.createdAt)}</td>
+                        <td className="px-3 py-3 text-muted-foreground">{formatDate(member.createdAt)}</td>
                         {canManageMembers && (
                           <td className={`${PINNED_CELL} py-3`}>
                             <AlertDialog>
@@ -753,7 +744,7 @@ export function OrganisationClient({
                         <td className="px-3 py-3">
                           <span className={BADGE}>{statusLabel(invitation.status)}</span>
                         </td>
-                        <td className="px-3 py-3 text-muted-foreground">{dateLabel(invitation.expiresAt)}</td>
+                        <td className="px-3 py-3 text-muted-foreground">{formatDate(invitation.expiresAt)}</td>
                         <td className={`${PINNED_CELL} py-3`}>
                           {invitation.status === "pending" ? (
                             <AlertDialog>
@@ -831,6 +822,18 @@ export function OrganisationClient({
                 {billingError && (
                   <p className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                     {billingError}
+                    {!billingLoading && (
+                      <Button
+                        type="button"
+                        className={`${BUTTON} ml-3`}
+                        onClick={() => {
+                          setPageError(null)
+                          for (const q of [subscriptionQuery, plansQuery, historyResult]) if (q.error) void q.refetch()
+                        }}
+                      >
+                        Retry
+                      </Button>
+                    )}
                   </p>
                 )}
                 {billingLoaded && (
@@ -847,11 +850,11 @@ export function OrganisationClient({
                         </div>
                         <div>
                           <dt className="text-xs text-muted-foreground">Current period starts</dt>
-                          <dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodStart)}</dd>
+                          <dd className="mt-1 font-medium text-foreground">{formatDate(subscription.currentPeriodStart)}</dd>
                         </div>
                         <div>
                           <dt className="text-xs text-muted-foreground">Current period ends</dt>
-                          <dd className="mt-1 font-medium text-foreground">{dateLabel(subscription.currentPeriodEnd)}</dd>
+                          <dd className="mt-1 font-medium text-foreground">{formatDate(subscription.currentPeriodEnd)}</dd>
                         </div>
                       </dl>
                     ) : (
@@ -900,7 +903,7 @@ export function OrganisationClient({
                             <div>
                               <p className="font-medium text-foreground">{invoice.invoiceNumber}</p>
                               <p className="text-xs text-muted-foreground">
-                                {dateLabel(invoice.createdAt)} · {statusLabel(invoice.status)}
+                                {formatDate(invoice.createdAt)} · {statusLabel(invoice.status)}
                               </p>
                             </div>
                             <p className="font-medium text-foreground">{formatCurrency(invoice.totalMinor, invoice.currency)}</p>
@@ -933,7 +936,7 @@ export function OrganisationClient({
                             className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm last:border-0"
                           >
                             <div>
-                              <p className="font-medium text-foreground">{dateTimeLabel(payment.createdAt)}</p>
+                              <p className="font-medium text-foreground">{formatDateTime(payment.createdAt)}</p>
                               <p className="text-xs text-muted-foreground">
                                 {statusLabel(payment.status)}
                                 {payment.paymentMethod ? ` · ${payment.paymentMethod}` : ""}

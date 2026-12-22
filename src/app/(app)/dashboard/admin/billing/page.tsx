@@ -5,6 +5,7 @@ import { apiQuery, BILLING_FRESH_MS } from "@/lib/query/api"
 import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate, formatDateTime } from "@/lib/dates"
@@ -119,6 +120,9 @@ export default function BillingPage() {
       {error && (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
           {error}
+          <Button size="sm" variant="outline" className="ml-3" onClick={() => void Promise.all([sub.refetch(), history.refetch()])}>
+            Retry
+          </Button>
         </p>
       )}
 

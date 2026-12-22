@@ -23,7 +23,7 @@ export default function AuditPage({ searchParams }: { searchParams: Promise<{ cu
 async function Content({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const user = await requirePage("audit:view")
   const { cursor } = await searchParams
-  const { settings, rows, names, nextCursor, prevCursor } = await loadAuditPageData(user.id, cursor)
+  const { settings, rows, names, nextCursor, prevCursor } = await loadAuditPageData(user.id, cursor, user.activeOrganisationId)
   return (
     <PageContainer>
       <PageHero

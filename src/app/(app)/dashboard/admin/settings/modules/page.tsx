@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { SettingsNav } from "@/components/settings/settings-nav"
-import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { readModules } from "@/lib/modules/service"
 import { requirePage } from "@/lib/session"
 import { ModulesManager } from "./modules-manager"
@@ -21,9 +21,9 @@ export default function ModulesPage() {
 
 async function Content() {
   const user = await requirePage("settings:manage")
-  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  const active = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
   if (!active) return null
-  const saved = await withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) => readModules(tx, active.organisationId))
+  const saved = await organisationPageData("modules", user, [], (tx) => readModules(tx, active.organisationId))
   return (
     <PageContainer>
       <PageHero eyebrow="Settings" title="Modules" chips={<HeroChip label="Applies to your organisation only" />} />

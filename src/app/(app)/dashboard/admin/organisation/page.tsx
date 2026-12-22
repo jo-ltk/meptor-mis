@@ -3,6 +3,7 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { canOrg, requireOrganisationPage } from "@/lib/organisation-permissions"
 import { loadOrganisationInvitations, loadOrganisationMembers, loadOrganisationOverview } from "@/lib/organisation-page-data"
+import { organisationPageData } from "@/lib/organisation-context"
 import type { KeysetPage } from "@/lib/pagination"
 import { isPlatformAdmin } from "@/lib/platform-admin"
 import { ORGANISATION_BILLING_TAB_IDS, ORGANISATION_BILLING_TABS } from "@/lib/feature-availability"
@@ -34,13 +35,19 @@ async function OrganisationContent({ searchParams }: { searchParams: Promise<Sea
   const canManageMembers = canOrg(membership.role, "org:members:manage")
   const canManageInvitations = canOrg(membership.role, "org:invitations:manage")
   // Sequential: pool max 1/instance, parallel bursts caused org page crashes (ref 3156047623).
-  const overview = await loadOrganisationOverview(user.id, membership.organisationId, membership.role, membership)
-  const membersPage = canViewMembers
-    ? await loadOrganisationMembers(user.id, membership.organisationId, first(params.membersCursor))
-    : null
-  const invitationsPage = canManageInvitations
-    ? await loadOrganisationInvitations(user.id, membership.organisationId, first(params.invitationsCursor))
-    : null
+  // One transaction for the three: the loaders inside join it instead of opening their own.
+  const id = membership.organisationId
+  const [membersCursor, invitationsCursor] = [first(params.membersCursor), first(params.invitationsCursor)]
+  const { overview, membersPage, invitationsPage } = await organisationPageData(
+    "organisation",
+    { id: user.id, activeOrganisationId: id },
+    [membership.role, membersCursor ?? "", invitationsCursor ?? ""],
+    async () => ({
+      overview: await loadOrganisationOverview(user.id, id, membership.role, membership),
+      membersPage: canViewMembers ? await loadOrganisationMembers(user.id, id, membersCursor) : null,
+      invitationsPage: canManageInvitations ? await loadOrganisationInvitations(user.id, id, invitationsCursor) : null,
+    }),
+  )
   const platformAdmin = isPlatformAdmin(user)
   const availableTabs = new Set([
     "overview",

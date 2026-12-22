@@ -3,7 +3,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { useEffect } from "react"
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     Sentry.captureException(error)
     console.error("[global-error]", error.digest ?? error.message)
@@ -16,7 +16,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         <p className="text-sm text-neutral-600">An unexpected error occurred. Please try again.</p>
         <button
           type="button"
-          onClick={() => reset()}
+          onClick={() => retry()}
           className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
         >
           Try again

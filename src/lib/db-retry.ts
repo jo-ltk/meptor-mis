@@ -17,6 +17,7 @@
  * database still surfaces the honest "server is busy" message after the last attempt.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks"
 import { transientKind } from "@/lib/db-transient"
 import { saveTimeLeft } from "@/lib/save-deadline"
 
@@ -30,7 +31,21 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Retry delays (ms) before attempts 2–4. Exported for tests. */
 export const DB_RETRY_DELAYS_MS = [300, 900, 2000]
 
-export async function withTransientDbRetry<T>(run: () => Promise<T>, label = "save", delaysMs: number[] = DB_RETRY_DELAYS_MS): Promise<T> {
+/**
+ * Retries are nested (membership lookup, organisation transaction, action), and nested retries multiply: a page without a save deadline
+ * could keep trying for minutes behind its skeleton. All layers share one limit, counted from the first failure.
+ */
+export const RETRY_WINDOW_MS = 4_000
+const retryWindow = new AsyncLocalStorage<{ endsAt: number | null }>()
+
+export function withTransientDbRetry<T>(run: () => Promise<T>, label = "save", delaysMs: number[] = DB_RETRY_DELAYS_MS): Promise<T> {
+  const shared = retryWindow.getStore()
+  if (shared) return attempts(run, label, delaysMs, shared)
+  const own = { endsAt: null }
+  return retryWindow.run(own, () => attempts(run, label, delaysMs, own))
+}
+
+async function attempts<T>(run: () => Promise<T>, label: string, delaysMs: number[], limit: { endsAt: number | null }): Promise<T> {
   let lastError: unknown
   for (let attempt = 0; attempt <= delaysMs.length; attempt++) {
     try {
@@ -42,6 +57,8 @@ export async function withTransientDbRetry<T>(run: () => Promise<T>, label = "sa
       // Nested retries multiply; a save with a deadline stops retrying once there is no time left for another try.
       const left = saveTimeLeft()
       if (left !== null && left < wait + 500) throw error
+      limit.endsAt ??= Date.now() + RETRY_WINDOW_MS
+      if (Date.now() + wait > limit.endsAt) throw error
       console.warn(`[db] transient database failure on ${label} (attempt ${attempt + 1}); retrying in ${wait}ms`)
       await sleep(wait)
     }

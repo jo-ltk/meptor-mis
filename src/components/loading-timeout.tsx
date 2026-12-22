@@ -30,10 +30,14 @@ export function createLoadingClock() {
 /** Put on the outermost element of every page-level placeholder; LoadingWatch looks for it. */
 export const PAGE_LOADING = { "data-page-loading": "" } as const
 
+/** Any placeholder counts, also one inside a page (a chart, the sidebar), except where a dialog or the assistant has its own retry. */
+const PLACEHOLDER = '[data-page-loading], [data-slot="skeleton"]'
+const OWN_RETRY = '[role="dialog"], [data-own-retry]'
+
 /** On screen, not in a page that Next keeps mounted but hidden. */
 export function pageIsLoading(root: ParentNode = document): boolean {
-  return [...root.querySelectorAll<HTMLElement>("[data-page-loading]")].some((el) =>
-    typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null,
+  return [...root.querySelectorAll<HTMLElement>(PLACEHOLDER)].some(
+    (el) => !el.closest(OWN_RETRY) && (typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null),
   )
 }
 
@@ -49,12 +53,16 @@ export function LoadingWatch() {
     const timer = setInterval(() => setStuck(clock(pageIsLoading(), Date.now())), 500)
     return () => clearInterval(timer)
   }, [])
-  if (!stuck) return null
+  return stuck ? <FloatingSlowNotice onRetry={() => window.location.reload()} /> : null
+}
+
+/** Over the page, below the top bar: for a wait that has no place of its own on the screen. */
+export function FloatingSlowNotice({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-18 z-[60] flex justify-center px-4 print:hidden">
       <SlowNotice
         className="pointer-events-auto rounded-xl border border-border bg-card px-4 py-3 shadow-pop"
-        onRetry={() => window.location.reload()}
+        onRetry={onRetry}
       />
     </div>
   )

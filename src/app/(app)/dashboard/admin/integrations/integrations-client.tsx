@@ -117,6 +117,11 @@ export function OrganisationIntegrationsClient() {
       {error && (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
           {error}
+          {list.error && (
+          <Button size="sm" variant="outline" className="ml-3" onClick={() => void list.refetch()}>
+            Retry
+          </Button>
+          )}
         </p>
       )}
       {success && <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-success">{success}</p>}

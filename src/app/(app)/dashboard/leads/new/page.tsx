@@ -6,7 +6,7 @@ import { getDb } from "@/db"
 import { today } from "@/lib/dates"
 import { getConfig } from "@/lib/settings"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { RecruitmentLeadForm } from "./recruitment-lead-form"
 
 export const metadata = { title: "Add recruitment record" }
@@ -19,7 +19,7 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
   const user = await requirePage("imports:manage")
   await requireModulePage(type === "employer" ? "recruitment" : "hr-services")
   if (type === "employer") await requirePartPage("employers")
-  const config = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getConfig(getDb()))
+  const config = await organisationPageData("lead-form", user, [], () => getConfig(getDb()))
   const stages = config.stageRows.filter((x) => x.leadType === type && x.isActive).map((x) => ({ value: String(x.id), label: x.label }))
   const sources = config.sourceRows.filter((x) => x.isActive).map((x) => ({ value: String(x.id), label: x.name }))
   const title = type === "employer" ? "Add an employer" : "Add an HR service enquiry"

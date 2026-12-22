@@ -24,7 +24,7 @@ import { summariseAnalytics } from "@/lib/reporting/business-analytics"
 import { resolveMonth, resolveWeek } from "@/lib/report-periods"
 import { requirePage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 
 export const metadata: Metadata = { title: "Reports and exports" }
 
@@ -43,7 +43,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     clientProfile() === "recruitment" || !can(user.role, "bd:view")
       ? Promise.resolve(false)
       : isModuleEnabledFor(user, "business-development")
-  const { settings, analyticsLeads, stageLabels } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+  const { settings, analyticsLeads, stageLabels } = await organisationPageData("reports", user, [], async (tx) => {
     // settings.dataMode replaces the separate getDataMode query on the same row; stages are independent.
     const [settings, stages] = await Promise.all([
       getSettings(tx),

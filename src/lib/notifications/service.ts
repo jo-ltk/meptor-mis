@@ -1,13 +1,14 @@
 import "server-only"
 import { and, desc, eq, gte, isNull, ne, or } from "drizzle-orm"
+import type { Tx } from "@/db"
 import * as s from "@/db/schema"
 import { formatMinorAmount } from "@/lib/business-development/rules"
 import { notificationFeed } from "@/lib/business-development/service"
 import { formatInt } from "@/lib/format"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { newestFirst, NOTIFICATION_DAYS, notificationSources, type NotificationItem } from "@/lib/notifications/model"
-import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
-import { type CurrentUser } from "@/lib/session"
+import { resolveActiveOrganisationMemo, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { type CurrentUser, withRequestUser } from "@/lib/session"
 
 const plural = (n: number, one: string, many: string) => `${formatInt(n)} ${n === 1 ? one : many}`
 
@@ -17,7 +18,12 @@ const plural = (n: number, one: string, many: string) => `${formatInt(n)} ${n ==
  * roles or organisations.
  */
 export async function notificationsFor(user: CurrentUser): Promise<NotificationItem[]> {
-  if (!(await resolveActiveOrganisation(user.id, user.activeOrganisationId ?? null))) return []
+  if (!(await resolveActiveOrganisationMemo(user.id, user.activeOrganisationId ?? null))) return []
+  // One transaction for all sources: the Business Development feed joins it instead of opening its own.
+  return withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) => collect(tx, user)))
+}
+
+async function collect(tx: Tx, user: CurrentUser): Promise<NotificationItem[]> {
   const allowed = notificationSources(user.role)
   const items: NotificationItem[] = []
 
@@ -77,8 +83,7 @@ export async function notificationsFor(user: CurrentUser): Promise<NotificationI
 
   if (allowed.imports) {
     const since = new Date(Date.now() - NOTIFICATION_DAYS * 86_400_000)
-    const batches = await withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) =>
-      tx
+    const batches = await tx
         .select({
           id: s.importBatches.id,
           file: s.importBatches.originalFilename,
@@ -98,8 +103,7 @@ export async function notificationsFor(user: CurrentUser): Promise<NotificationI
           ),
         )
         .orderBy(desc(s.importBatches.committedAt))
-        .limit(10),
-    )
+        .limit(10)
     for (const b of batches) {
       if (!b.at) continue
       items.push({

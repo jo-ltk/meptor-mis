@@ -1,7 +1,7 @@
 import "server-only"
 import { and, asc, count, desc, eq, sql } from "drizzle-orm"
 import { getCurrentOrgId } from "@/db/rls"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { getSettings } from "@/lib/settings"
 import { resolveAuditNames } from "@/lib/audit-labels"
 import * as s from "@/db/schema"
@@ -14,7 +14,7 @@ export const AUDIT_PAGE_SIZE = 25
 export const AUDIT_DETAILS_MAX_BYTES = 8192
 
 export async function loadImportHistoryData(userId: string, cursor: string | null | undefined, activeOrganisationId?: string | null) {
-  return withActiveOrganisationContext(userId, activeOrganisationId, async (tx) => {
+  return organisationPageData("import-history", { id: userId, activeOrganisationId }, [cursor ?? ""], async (tx) => {
     const { dir, cursor: cur } = parseDirCursor(cursor)
     const back = queryDescending(true, dir)
     // Independent reads issued together: pipelined on the one pooled connection, so the page
@@ -46,7 +46,7 @@ export async function loadImportHistoryData(userId: string, cursor: string | nul
 }
 
 export async function loadAuditPageData(userId: string, cursor: string | null | undefined, activeOrganisationId?: string | null) {
-  return withActiveOrganisationContext(userId, activeOrganisationId, async (tx) => {
+  return organisationPageData("audit", { id: userId, activeOrganisationId }, [cursor ?? ""], async (tx) => {
     const settings = await getSettings(tx)
     const { dir, cursor: cur } = parseDirCursor(cursor)
     const back = queryDescending(true, dir)

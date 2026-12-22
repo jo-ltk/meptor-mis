@@ -16,7 +16,7 @@ import {
   type SubmissionOutcome,
   type SubmissionStage,
 } from "@/lib/domain"
-import { withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
@@ -55,7 +55,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const rawStatus = first(sp.status)
   const status = rawStatus === "closed" ? "closed" : rawStatus === "all" || (!rawStatus && presetEmployer) ? "all" : "open"
   const q = (first(sp.q) ?? "").trim().toLowerCase()
-  const data = await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId, (tx) =>
+  const data = await organisationPageData("vacancies", user, [], (tx) =>
     vacanciesPageData(tx, requireCurrentOrgId()),
   )
   const canEdit = can(user.role, "imports:manage")

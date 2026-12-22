@@ -105,6 +105,11 @@ export default function PlatformAdminPage() {
       {error && (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
           {error}
+          {q.error && (
+          <Button size="sm" variant="outline" className="ml-3" onClick={() => void q.refetch()}>
+            Retry
+          </Button>
+          )}
         </p>
       )}
 

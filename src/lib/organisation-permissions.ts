@@ -6,7 +6,7 @@
  */
 import "server-only"
 import { redirect } from "next/navigation"
-import { resolveActiveOrganisation, type ValidatedMembership } from "@/lib/organisation-context"
+import { resolveActiveOrganisation, resolveActiveOrganisationMemo, type ValidatedMembership } from "@/lib/organisation-context"
 import { isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { PERMISSIONS } from "@/lib/permissions"
 import { getCurrentUser, getRequestUser, PermissionError, SessionEndedError, type CurrentUser } from "@/lib/session"
@@ -88,7 +88,7 @@ export async function requireOrganisationPage(permission: OrgPermission = "org:v
   const user = await getCurrentUser()
   if (!user) redirect("/login")
 
-  const membership = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  const membership = await resolveActiveOrganisationMemo(user.id, user.activeOrganisationId)
   if (!membership) redirect("/dashboard/onboarding")
 
   if (!canOrg(membership.role, permission)) {

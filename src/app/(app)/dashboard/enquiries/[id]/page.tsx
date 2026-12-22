@@ -21,7 +21,7 @@ import { enquiryDetailPageData } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { CompleteTaskForm, CreateQuotationForm, EditEnquiryForm, FollowUpForm, ReopenEnquiryForm } from "./enquiry-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -42,7 +42,7 @@ async function Content({ params, searchParams }: Props) {
   // One BD context for detail + assignees + history; settings keep their own org context beside it.
   const [pageData, settings] = await Promise.all([
     enquiryDetailPageData(id, str(sp.hcursor) || undefined),
-    withActiveOrganisationContext(user.id, user.activeOrganisationId, () => getSettings()),
+    organisationPageData("app-settings", user, [], () => getSettings()),
   ])
   if (!pageData) notFound()
   const { detail, employees, history } = pageData

@@ -11,7 +11,7 @@ import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
 import { getStages, inCurrentOrg } from "@/lib/settings"
 import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { isTransientDbError } from "@/lib/db-retry"
 import { CandidateForm } from "./candidate-form"
@@ -89,7 +89,7 @@ async function NewCandidateForm() {
     await requireModulePage("recruitment")
     await requirePartPage("candidates")
     // Only stages + sources, not the full config loader's 5 tables: aliases/lookups are never used here.
-    ;[stageRows, sourceRows] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+    ;[stageRows, sourceRows] = await organisationPageData("candidate-form", user, [], async (tx) => {
       const stages = await getStages(tx)
       const sources = await tx
         .select()

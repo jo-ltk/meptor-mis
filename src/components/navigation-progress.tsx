@@ -2,12 +2,13 @@
 
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { FloatingSlowNotice, LOADING_TIMEOUT_MS } from "@/components/loading-timeout"
 import { cn } from "@/lib/utils"
 
 /** Only show the indicator when a navigation takes longer than this – fast clicks never flash it. */
 export const SHOW_DELAY_MS = 150
-/** Safety net: never leave the indicator up forever (e.g. a navigation that was cancelled). */
-const MAX_VISIBLE_MS = 10_000
+/** After the retry notice has been up this long the click is forgotten (e.g. a navigation that was cancelled). */
+const FORGET_MS = 60_000
 
 type Ctx = { begin: () => () => void }
 const NavigationProgressContext = createContext<Ctx | null>(null)
@@ -21,7 +22,9 @@ const NavigationProgressContext = createContext<Ctx | null>(null)
 export function NavigationProgressProvider({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState(0)
   const [visible, setVisible] = useState(false)
-  const linkPending = useRef(false)
+  // Where the last click was going, once the wait is too long. The old page is still on screen then, with no placeholder to say so.
+  const [slowTarget, setSlowTarget] = useState<string | null>(null)
+  const linkPending = useRef<string | null>(null)
 
   const begin = useCallback(() => {
     setActive((n) => n + 1)
@@ -45,7 +48,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
       // Same page (or only a #hash change): nothing will load.
       if (url.pathname === location.pathname && url.search === location.search) return
       if (linkPending.current) return
-      linkPending.current = true
+      linkPending.current = url.href
       endLink.current = begin()
     }
     // Capture phase: next/link calls preventDefault() in its own (bubbling) handler, which runs first otherwise.
@@ -54,7 +57,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
   }, [begin])
 
   const onUrlChange = useCallback(() => {
-    linkPending.current = false
+    linkPending.current = null
     endLink.current?.()
     endLink.current = null
   }, [])
@@ -65,18 +68,21 @@ export function NavigationProgressProvider({ children }: { children: React.React
     return () => window.removeEventListener("popstate", onUrlChange)
   }, [onUrlChange])
 
-  // Debounce showing; hide immediately when idle; force-hide after MAX_VISIBLE_MS.
+  // Debounce showing; hide immediately when idle; offer a retry when it takes too long.
   const busy = active > 0
   useEffect(() => {
     if (!busy) return
     const show = setTimeout(() => setVisible(true), SHOW_DELAY_MS)
+    const slow = setTimeout(() => setSlowTarget(linkPending.current ?? location.href), LOADING_TIMEOUT_MS)
     const giveUp = setTimeout(() => {
       onUrlChange()
       setActive(0)
-    }, MAX_VISIBLE_MS)
+    }, FORGET_MS)
     return () => {
       clearTimeout(show)
+      clearTimeout(slow)
       clearTimeout(giveUp)
+      setSlowTarget(null)
       setVisible(false)
     }
   }, [busy, onUrlChange])
@@ -88,6 +94,8 @@ export function NavigationProgressProvider({ children }: { children: React.React
         <UrlWatcher onChange={onUrlChange} />
       </Suspense>
       <NavigationIndicator visible={visible} />
+      {/* A full page load, not another client navigation: that one would wait behind the request that is stuck. */}
+      {slowTarget && <FloatingSlowNotice onRetry={() => window.location.assign(slowTarget)} />}
     </NavigationProgressContext.Provider>
   )
 }

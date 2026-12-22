@@ -7,7 +7,7 @@ import { SettingsNav } from "@/components/settings/settings-nav"
 import { countSeats, licenceEnforced } from "@/lib/licence/enforcement"
 import { entitlementsOf } from "@/lib/licence/model"
 import { readLicence, readLicenceEvents } from "@/lib/licence/service"
-import { resolveActiveOrganisation, withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationPageData, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { requirePage } from "@/lib/session"
 import { LicenceManager, type LicenceView } from "./licence-manager"
 
@@ -23,9 +23,9 @@ export default function LicencePage() {
 
 async function Content() {
   const user = await requirePage("settings:manage")
-  const active = await resolveActiveOrganisation(user.id, user.activeOrganisationId)
+  const active = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
   if (!active) return null
-  const { licence, events, members } = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
+  const { licence, events, members } = await organisationPageData("licence", user, [], async (tx) => {
     const licence = await readLicence(tx, active.organisationId)
     const events = licence ? await readLicenceEvents(tx, active.organisationId) : []
     // The one seat count shared with enforcement and the setup Team step (src/lib/licence/enforcement.ts).
