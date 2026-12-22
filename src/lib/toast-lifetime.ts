@@ -4,15 +4,20 @@
  */
 export const TOAST_MS = 2500
 /** Time beyond a toast's own duration in which hovering or focusing may keep it readable. */
-export const TOAST_GRACE_MS = 6000
+export const TOAST_GRACE_MS = 2000
+/** No finished message stays longer than this, whatever duration it asked for. */
+export const TOAST_MAX_MS = 6000
 
 export type LiveToast = { id: string | number; type?: string; duration?: number; title?: unknown }
 
 /** How long this toast may exist at all; null = until its work is done (loading) or it is closed (Infinity). */
 export function toastLifetime(t: LiveToast): number | null {
   if (t.type === "loading" || t.duration === Infinity) return null
-  return (t.duration ?? TOAST_MS) + TOAST_GRACE_MS
+  return Math.min((t.duration ?? TOAST_MS) + TOAST_GRACE_MS, TOAST_MAX_MS)
 }
+
+/** Messages still drawn although none is alive: the toaster could not take them off the screen itself and must be drawn afresh. */
+export const leftOnScreen = (drawn: number, alive: number) => drawn > 0 && alive === 0
 
 /** Runs one timer per toast on screen and calls `expire` when its time is up. A toast updated in place starts again. */
 export function createToastClock(expire: (id: string | number) => void) {

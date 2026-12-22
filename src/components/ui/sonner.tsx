@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
-import { createToastClock } from "@/lib/toast-lifetime"
+import { createToastClock, leftOnScreen, TOAST_MS } from "@/lib/toast-lifetime"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /** Toast ids with this prefix survive navigation (messages about the whole session, not one page). */
@@ -61,14 +61,17 @@ function useRouteScopedToasts() {
   const interactionPath = useRef(page)
   const seen = useRef(new Set<string | number>())
   const [generation, setGeneration] = useState(0)
-  const redrawIfHidden = useCallback(() => {
-    if (document.visibilityState === "visible" || toast.getToasts().some((t) => isPersistentToast(t.id))) return
-    setGeneration((n) => n + 1)
+  const redrawIfLeft = useCallback(() => {
+    // In a visible tab the toaster gets a moment to play its closing animation; a hidden one never plays it.
+    const wait = document.visibilityState === "visible" ? 700 : 0
+    setTimeout(() => {
+      if (leftOnScreen(document.querySelectorAll("[data-sonner-toast]").length, toast.getToasts().length)) setGeneration((n) => n + 1)
+    }, wait)
   }, [])
   const [clock] = useState(() =>
     createToastClock((id) => {
       toast.dismiss(id)
-      redrawIfHidden()
+      redrawIfLeft()
     }),
   )
   useEffect(() => clock.sync(toasts), [clock, toasts])
@@ -120,8 +123,8 @@ function useRouteScopedToasts() {
     // "income-record") must not inherit the old toast's "already seen" pass.
     seen.current.clear()
     for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
-    redrawIfHidden()
-  }, [page, redrawIfHidden])
+    redrawIfLeft()
+  }, [page, redrawIfLeft])
 
   useEffect(() => {
     for (const t of toasts) {
@@ -144,7 +147,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       key={generation}
       theme={theme as ToasterProps["theme"]}
-      duration={2500}
+      duration={TOAST_MS}
       closeButton
       visibleToasts={3}
       className="toaster group"
