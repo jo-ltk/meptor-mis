@@ -131,8 +131,8 @@ export function KpiCard({
           >
             {footer.slice(0, 3).map((s) => (
               <div key={s.label} className="flex min-w-0 items-baseline gap-1 @[200px]/kpi:block">
-                <dt className="text-caption text-muted-foreground @[200px]/kpi:truncate">{s.label}</dt>
-                <dd className="shrink-0 text-caption font-semibold tabular-nums text-foreground @[200px]/kpi:mt-0.5 @[200px]/kpi:truncate @[200px]/kpi:text-sm">
+                <dt className="min-w-0 text-caption wrap-break-word text-muted-foreground">{s.label}</dt>
+                <dd className="shrink-0 text-caption font-semibold tabular-nums text-foreground @[200px]/kpi:mt-0.5 @[200px]/kpi:text-sm">
                   {s.value}
                 </dd>
               </div>
