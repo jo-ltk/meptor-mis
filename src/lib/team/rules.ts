@@ -43,6 +43,22 @@ export function checkRoleChange(f: MemberFacts, newRole: OrgRole): RuleViolation
   return null
 }
 
+/**
+ * Why "Change role" and "Deactivate" are unavailable for a member, or null when they are. For the actions menu, which shows them
+ * disabled with this reason: when they were simply left out, nobody could tell whether it was a rule or a fault. The database applies the
+ * same rules, plus the ones that need counts (last owner, last administrator).
+ */
+export function memberActionBlocks(f: { actorRole: string; isMe: boolean; targetRole: string }): { role: string | null; deactivate: string | null } {
+  if (f.isMe)
+    return {
+      role: "You cannot change your own role. Ask another administrator.",
+      deactivate: f.targetRole === "owner" ? "The owner cannot be deactivated." : "You cannot deactivate your own account.",
+    }
+  if (f.targetRole === "owner" && f.actorRole !== "owner")
+    return { role: "Only an organisation owner can modify another owner.", deactivate: "Only an organisation owner can deactivate another owner." }
+  return { role: null, deactivate: null }
+}
+
 export function checkRemoval(f: MemberFacts): RuleViolation | null {
   if (f.actorUserId === f.targetUserId) return { status: 403, error: "You cannot remove yourself. Ask another administrator." }
   if (f.targetRole === "owner" && f.actorRole !== "owner")

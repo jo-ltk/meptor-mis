@@ -31,7 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner"
 import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
-import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
+import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, memberActionBlocks, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive, updateMemberDetails } from "./actions"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
@@ -248,6 +248,17 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
   }
 }
 
+/** A menu label, with the reason under it when the action is unavailable. */
+function WithReason({ reason, children }: { reason: string | null; children: React.ReactNode }) {
+  if (!reason) return children
+  return (
+    <span className="grid max-w-64 gap-0.5">
+      <span>{children}</span>
+      <span className="text-caption whitespace-normal">{reason}</span>
+    </span>
+  )
+}
+
 function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onOpen: (d: Dialog_) => void }) {
   const canTouch = row.role !== "owner" || viewer.role === "owner"
   const items: React.ReactNode[] = []
@@ -259,23 +270,31 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
       </DropdownMenuItem>,
     )
   }
-  if (row.kind === "member" && !row.isMe && canTouch) {
+  if (row.kind === "member") {
+    const blocked = memberActionBlocks({ actorRole: viewer.role, isMe: row.isMe, targetRole: row.role })
+    const full = !row.isMe && canTouch
     items.push(
-      <DropdownMenuItem key="role" onClick={() => onOpen({ type: "role", row })}>
-        Change role…
+      <DropdownMenuItem key="role" disabled={!!blocked.role} onClick={() => onOpen({ type: "role", row })}>
+        <WithReason reason={blocked.role}>Change role…</WithReason>
       </DropdownMenuItem>,
     )
-    items.push(
-      <DropdownMenuItem key="pw" onClick={() => onOpen({ type: "password", row })}>
-        <KeyRoundIcon />
-        Reset password
-      </DropdownMenuItem>,
-    )
+    if (full)
+      items.push(
+        <DropdownMenuItem key="pw" onClick={() => onOpen({ type: "password", row })}>
+          <KeyRoundIcon />
+          Reset password
+        </DropdownMenuItem>,
+      )
     items.push(<DropdownMenuSeparator key="s" />)
     items.push(
-      row.status === "active" ? (
-        <DropdownMenuItem key="act" variant="destructive" onClick={() => onOpen({ type: "deactivate", row })}>
-          Deactivate…
+      row.status === "active" || blocked.deactivate ? (
+        <DropdownMenuItem
+          key="act"
+          variant="destructive"
+          disabled={!!blocked.deactivate}
+          onClick={() => onOpen({ type: "deactivate", row })}
+        >
+          <WithReason reason={blocked.deactivate}>Deactivate…</WithReason>
         </DropdownMenuItem>
       ) : (
         <DropdownMenuItem key="act" onClick={() => onOpen({ type: "activate", row })}>
@@ -283,11 +302,12 @@ function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onO
         </DropdownMenuItem>
       ),
     )
-    items.push(
-      <DropdownMenuItem key="rm" variant="destructive" onClick={() => onOpen({ type: "remove", row })}>
-        Remove from organisation…
-      </DropdownMenuItem>,
-    )
+    if (full)
+      items.push(
+        <DropdownMenuItem key="rm" variant="destructive" onClick={() => onOpen({ type: "remove", row })}>
+          Remove from organisation…
+        </DropdownMenuItem>,
+      )
   }
   if (row.kind === "invitation" && (row.status === "pending" || row.status === "expired")) {
     items.push(

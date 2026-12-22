@@ -49,19 +49,25 @@ vi.mock("@/lib/auth", () => ({
   }),
 }))
 vi.mock("@/db/rls", async () => {
-  const { getDb: db } = await import("@/db")
+  const { getDb: db, withScopedTransaction } = await import("@/db")
+  const { AsyncLocalStorage } = await import("node:async_hooks")
+  const open = new AsyncLocalStorage<unknown>()
   return {
     getCurrentOrgId: () => who.orgId,
     hasVerifiedContext: () => false,
     getUserDb: () => db(),
     requireCurrentOrgId: () => who.orgId,
-    withUserContext: async (userId: string, orgId: string | null | undefined, fn: (tx: unknown) => Promise<unknown>) =>
-      db().transaction(async (tx) => {
+    withUserContext: async (userId: string, orgId: string | null | undefined, fn: (tx: unknown) => Promise<unknown>) => {
+      // Like the real one: a nested call reuses the open transaction (a second one would wait for ever on this single connection).
+      const current = open.getStore()
+      if (current) return fn(current)
+      return db().transaction(async (tx) => {
         await tx.execute(
           sql`SELECT set_config('app.test_verified_claims', ${JSON.stringify({ sub: userId, org_id: orgId ?? null })}, true)`,
         )
-        return fn(tx)
-      }),
+        return withScopedTransaction(tx, () => open.run(tx, () => fn(tx)))
+      })
+    },
   }
 })
 
