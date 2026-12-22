@@ -138,6 +138,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
     location: formValue(form, "location"),
     assignedTo: formValue(form, "assignedTo"),
     notes: formValue(form, "notes"),
+    followUpDate: formValue(form, "followUpDate"),
   })
   if (!parsed.success) {
     timer.done("rejected")
@@ -196,6 +197,7 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
           location: parsed.data.location || null,
           assignedTo: parsed.data.assignedTo || null,
           notes: parsed.data.notes || null,
+          nextFollowUpDate: parsed.data.followUpDate || null,
           isDemo,
           milestoneDates: dates,
           extra: {},
@@ -358,6 +360,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           email: p.data.email || null,
           location: p.data.location || null,
           notes: p.data.notes || null,
+          nextFollowUpDate: p.data.followUpDate || null,
           positionsRequired: p.data.leadType === "employer" && p.data.positionsRequired ? Number(p.data.positionsRequired) : null,
           paymentModel: p.data.paymentModel || null,
           feeDiscussion: p.data.feeDiscussion || null,

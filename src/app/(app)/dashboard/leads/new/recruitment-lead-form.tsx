@@ -158,7 +158,8 @@ export function RecruitmentLeadForm({
               placeholder="e.g. 3 of 5 positions in progress"
             />
             <TextField name="placementStatus" label="Placement status" maxLength={200} placeholder="e.g. 1 placed, 2 offered" />
-            <TextField name="assignedTo" label="Assigned to" maxLength={180} icon={UserRoundCheckIcon} className="sm:col-span-2" />
+            <TextField name="assignedTo" label="Assigned to" maxLength={180} icon={UserRoundCheckIcon} />
+            <DateField name="followUpDate" label="Next follow-up date" hint="Shown on the Follow-ups page until it is completed." />
           </FormSection>
         ) : (
           <FormSection icon={BriefcaseIcon} title="Service" description="Service details and follow-up status.">

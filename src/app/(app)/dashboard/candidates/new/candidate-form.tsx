@@ -140,8 +140,8 @@ export function CandidateForm({
             icon={UserRoundCheckIcon}
             maxLength={180}
             placeholder="Team member"
-            className="sm:col-span-2"
           />
+          <DateField name="followUpDate" label="Next follow-up date" hint="Shown on the Follow-ups page until it is completed." />
         </FormSection>
 
         <FormSection icon={NotebookPenIcon} title="Notes">

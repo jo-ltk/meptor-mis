@@ -48,6 +48,8 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT:${url}`)
   },
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/dashboard/follow-ups",
 }))
 vi.mock("server-only", () => ({}))
 const modules = vi.hoisted(() => ({ bd: true }))

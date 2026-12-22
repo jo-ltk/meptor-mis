@@ -101,6 +101,8 @@ export async function getLeadDetail(id: string) {
           email: lead.email,
           location: lead.location,
           assignedTo: lead.assignedTo,
+          /** The one date the Follow-ups page uses (reporting/load.ts). */
+          nextFollowUp: lead.nextFollowUpDate ?? hr?.followUpDate ?? null,
           jobRole: lead.jobRole,
           positionsRequired: lead.positionsRequired,
           paymentModel: lead.paymentModel,
@@ -308,6 +310,7 @@ export async function updateRecruitmentLead(form: FormData) {
         feeDiscussion: lead.feeDiscussion,
         nonConversionReason: lead.nonConversionReason,
         assignedTo: lead.assignedTo,
+        nextFollowUpDate: lead.nextFollowUpDate,
         recruitmentStatus: lead.recruitmentStatus,
         placementStatus: lead.placementStatus,
         dates: recordedDates(p.leadType, lead.milestoneDates, hrBefore),
@@ -344,6 +347,8 @@ export async function updateRecruitmentLead(form: FormData) {
             paymentModel: p.leadType === "employer" ? p.paymentModel || null : lead.paymentModel,
             feeDiscussion: p.leadType === "employer" ? p.feeDiscussion || null : lead.feeDiscussion,
             assignedTo: p.assignedTo || null,
+            // A caller without the field leaves the date alone.
+            ...(form.has("followUpDate") ? { nextFollowUpDate: p.followUpDate || null } : {}),
             recruitmentStatus: p.leadType === "employer" ? p.recruitmentStatus || null : lead.recruitmentStatus,
             placementStatus: p.leadType === "employer" ? p.placementStatus || null : lead.placementStatus,
             // A blank date field never clears a date that is already recorded; a typed date replaces it (and is audited).

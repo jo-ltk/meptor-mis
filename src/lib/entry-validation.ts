@@ -120,6 +120,7 @@ export const candidateInput = z.object({
   location: text(180),
   assignedTo: text(180),
   notes: text(4000),
+  followUpDate: optionalDate("Enter a valid follow-up date."),
 })
 
 export const leadCreateSchema = z.object({

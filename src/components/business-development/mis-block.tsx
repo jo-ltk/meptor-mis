@@ -32,7 +32,7 @@ export function BdMISBlock({ report }: { report: Report }) {
       title: "Follow-ups",
       stats: [
         ["Follow-ups completed", followUps.completed],
-        ["Due at period end", followUps.due],
+        ["Due at period end", followUps.due, false, "open follow-ups dated up to the last day of the period"],
         ["Overdue follow-ups", followUps.overdue, followUps.overdue > 0],
       ],
     },

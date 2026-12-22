@@ -471,8 +471,11 @@ async function _bdReport(from: string, to: string) {
     return grouped.sort((a, b) => b.count - a.count)
   }
   const pendingTasks = tasks.filter((x) => x.status === "Pending" && enquiryIds.has(x.enquiryId))
-  const upcoming = pendingTasks.filter((x) => x.scheduledDate === to).length
-  const overdueTasks = pendingTasks.filter((x) => x.scheduledDate < to).length
+  // Everything still open by the end of the period. "Overdue" is the part whose date has really passed: in a week that is
+  // not over yet, a follow-up planned for tomorrow is due, not overdue (same reference date as the recruitment figures).
+  const upcoming = pendingTasks.filter((x) => x.scheduledDate <= to).length
+  const overdueBefore = to < isoToday() ? to : isoToday()
+  const overdueTasks = pendingTasks.filter((x) => x.scheduledDate < overdueBefore).length
   const eventCount = (rows: typeof periodFollowups, outcome: string) => rows.filter((x) => x.outcome === outcome).length
   return {
     period: { from, to },

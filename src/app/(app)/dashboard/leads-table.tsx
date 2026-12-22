@@ -451,7 +451,7 @@ export function LeadsTable({
                         ["Commercial details", detail.lead.hr?.commercialDetails],
                         ["Proposal / agreement", detail.lead.hr?.proposalAgreementStatus],
                         ["Follow-up status", detail.lead.hr?.followUpStatus],
-                        ["Follow-up date", detail.lead.hr?.followUpDate ? formatDate(detail.lead.hr.followUpDate) : null],
+                        ["Next follow-up", detail.lead.nextFollowUp ? formatDate(detail.lead.nextFollowUp) : null],
                         ["Conversion", detail.lead.hr?.conversionStatus],
                         ...LEAD_DATE_FIELDS[detail.lead.leadType as LeadType].map((f): [string, unknown] => [
                           `${f.label} date`,
@@ -545,6 +545,7 @@ export function LeadsTable({
                           [detail.lead.id]: {
                             name: String(form.get("name") ?? detail.lead.name),
                             ...(stageLabel ? { stage: stageLabel } : {}),
+                            nextFollowUp: String(form.get("followUpDate") ?? "") || null,
                           },
                         }))
                         toast.success("Record updated.", { id: "lead-record", description: "Your changes are saved." })
@@ -678,7 +679,6 @@ export function LeadsTable({
                               defaultValue={detail.lead.hr?.serviceType ?? ""}
                               maxLength={180}
                             />
-                            <DateField name="followUpDate" label="Follow-up date" defaultValue={detail.lead.hr?.followUpDate ?? ""} />
                             {(
                               [
                                 ["consultationStatus", "Consultation status", HR_CONSULTATION_STATUSES, detail.lead.hr?.consultationStatus],
@@ -712,6 +712,7 @@ export function LeadsTable({
                           </>
                         )}
                         <TextField name="assignedTo" label="Assigned to" defaultValue={detail.lead.assignedTo ?? ""} maxLength={180} />
+                        <DateField name="followUpDate" label="Next follow-up date" defaultValue={detail.lead.nextFollowUp ?? ""} />
                       </FormSection>
                       <FormSection
                         icon={BriefcaseIcon}

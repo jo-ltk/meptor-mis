@@ -27,6 +27,8 @@ import { BdCursorPager } from "@/components/business-development/shared"
 import { pageInMemory } from "@/lib/pagination"
 import { followUpsOverview } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { can } from "@/lib/permissions"
+import { CompleteFollowUp } from "./complete-follow-up"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 
 export const metadata: Metadata = { title: "Follow-ups" }
@@ -55,6 +57,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   // Follow-ups use leads only: skip income, payments and targets.
   const ctx = await reportContext(searchParams, { money: false })
   const m = ctx.engine
+  const canComplete = can(ctx.user.role, "imports:manage")
   const byDate = (a: RLead, b: RLead) =>
     a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1
   const overdue = m.followUpsOverdue({ from: "2000-01-01", to: ctx.today }).sort(byDate)
@@ -163,6 +166,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                 <TableHead scope="col" className="px-2 sm:px-4">
                   Follow-up date
                 </TableHead>
+                {canComplete && (
+                  <TableHead scope="col" className="px-2 sm:px-4">
+                    Action
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -177,7 +185,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   out.push(
                     <TableRow key={`g-${date}`} className="hover:bg-transparent">
                       <TableCell
-                        colSpan={6}
+                        colSpan={canComplete ? 7 : 6}
                         className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 h-auto bg-transparent pt-4 pb-1.5 text-xs font-medium text-muted-foreground sm:h-auto sm:pt-4 sm:pb-1.5"
                       >
                         <span className="inline-flex items-center gap-2">
@@ -211,6 +219,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                       <OwnerChip name={l.assignedTo} avatar={false} />
                     </TableCell>
                     <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{formatDate(date)}</TableCell>
+                    {canComplete && (
+                      <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                        <CompleteFollowUp key={date} target={{ kind: "lead", id: l.id, date }} name={l.name} today={ctx.today} />
+                      </TableCell>
+                    )}
                   </TableRow>,
                 )
                 return out
@@ -234,7 +247,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
 
   const bdRows = (list: NonNullable<NonNullable<typeof bd>["dueList"]>, total: number, late: boolean, cursorParam: string) => (
     <>
-      <BdFollowUpRows rows={list.rows} today={ctx.today} late={late} />
+      <BdFollowUpRows rows={list.rows} today={ctx.today} late={late} canComplete={can(ctx.user.role, "bd:assigned:write")} />
       <BdCursorPager
         total={total}
         shown={list.rows.length}
@@ -353,14 +366,14 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
 
 type BdTask = NonNullable<Awaited<ReturnType<typeof followUpsOverview>>["dueList"]>["rows"][number]
 
-function BdFollowUpRows({ rows, today, late }: { rows: BdTask[]; today: string; late: boolean }) {
+function BdFollowUpRows({ rows, today, late, canComplete }: { rows: BdTask[]; today: string; late: boolean; canComplete: boolean }) {
   const cell = "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5"
   return (
     <div className="rounded-md border border-border bg-card p-1 shadow-sm [&_th:first-child]:rounded-l-sm [&_th:last-child]:rounded-r-sm">
       <Table>
         <TableHeader>
           <TableRow>
-            {["Company", "Next action", "Enquiry status", "Owner", "Follow-up date"].map((h) => (
+            {["Company", "Next action", "Enquiry status", "Owner", "Follow-up date", ...(canComplete ? ["Action"] : [])].map((h) => (
               <TableHead key={h} scope="col" className="px-2 sm:px-4">
                 {h}
               </TableHead>
@@ -388,6 +401,15 @@ function BdFollowUpRows({ rows, today, late }: { rows: BdTask[]; today: string; 
                     {late && <OverdueBadge days={days} />}
                   </span>
                 </TableCell>
+                {canComplete && (
+                  <TableCell className={cell}>
+                    <CompleteFollowUp
+                      target={{ kind: "bd", enquiryId: enquiry.id, taskId: task.id }}
+                      name={company.name}
+                      today={today}
+                    />
+                  </TableCell>
+                )}
               </TableRow>
             )
           })}
