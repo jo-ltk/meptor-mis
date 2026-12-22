@@ -1,6 +1,6 @@
 /** Business Development: enquiries and follow-ups. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, gt, ilike, lt, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, ilike, lt, lte, or, sql, type SQL } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -508,22 +508,29 @@ async function _enquiryPage(opts: { search?: string; status?: string; assigneeId
 /** Pending follow-up tasks: due today, overdue (before today) or upcoming (next 7 days). Keyset-paged on (scheduled date, id). */
 async function _followUpQueue(kind: "due" | "overdue" | "upcoming", cursor?: string | null) {
   const me = await requirePermission("bd:view")
-  const { dir, cursor: cur } = parseDirCursor(cursor)
-  const db = getUserDb(),
-    todayDate = isoToday()
+  const todayDate = isoToday()
   const range =
     kind === "due"
       ? eq(s.bdFollowUpTasks.scheduledDate, todayDate)
       : kind === "overdue"
         ? lt(s.bdFollowUpTasks.scheduledDate, todayDate)
         : and(gt(s.bdFollowUpTasks.scheduledDate, todayDate), lte(s.bdFollowUpTasks.scheduledDate, addDays(todayDate, 7)))
-  const where = and(
+  return pendingFollowUps(me, range, cursor)
+}
+
+/** Pending tasks of enquiries that are not archived; an employee has only those assigned to them. */
+const pendingWhere = (me: { id: string; role: string }) =>
+  and(
     notArchived(s.bdEnquiries.archivedAt),
     notArchived(s.bdCompanies.archivedAt),
     eq(s.bdFollowUpTasks.status, "Pending"),
-    range,
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
+
+async function pendingFollowUps(me: { id: string; role: string }, range: SQL | undefined, cursor?: string | null) {
+  const { dir, cursor: cur } = parseDirCursor(cursor)
+  const db = getUserDb()
+  const where = and(pendingWhere(me), range)
   const size = PAGE_SIZE
   const keyset = keysetPredicate(s.bdFollowUpTasks.scheduledDate, s.bdFollowUpTasks.id, cur, dir, false, "date")
   const back = queryDescending(false, dir)
@@ -547,6 +554,44 @@ async function _followUpQueue(kind: "due" | "overdue" | "upcoming", cursor?: str
     (r) => r.task.scheduledDate,
     (r) => r.task.id,
   )
+}
+
+/**
+ * Business Development on the Follow-ups page: how many pending tasks are overdue, due today and due up to `days` days from today
+ * (today included), the oldest overdue date, and one page of each requested list. Same day boundaries as the lead lists there.
+ */
+async function _followUpsOverview(opts: {
+  today: string
+  days: number
+  overdue?: { cursor?: string }
+  due?: { cursor?: string; todayOnly?: boolean }
+}) {
+  const me = await requirePermission("bd:view")
+  const date = s.bdFollowUpTasks.scheduledDate
+  const until = addDays(opts.today, opts.days)
+  const [counts] = await getUserDb()
+    .select({
+      overdue: sql<number>`count(*) filter (where ${date} < ${opts.today})::int`,
+      today: sql<number>`count(*) filter (where ${date} = ${opts.today})::int`,
+      week: sql<number>`count(*) filter (where ${date} >= ${opts.today})::int`,
+      oldest: sql<string | null>`(min(${date}) filter (where ${date} < ${opts.today}))::text`,
+    })
+    .from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .where(and(pendingWhere(me), lte(date, until)))
+  return {
+    ...counts,
+    overdueList: opts.overdue && counts.overdue ? await pendingFollowUps(me, lt(date, opts.today), opts.overdue.cursor) : null,
+    dueList:
+      opts.due && (opts.due.todayOnly ? counts.today : counts.week)
+        ? await pendingFollowUps(
+            me,
+            opts.due.todayOnly ? eq(date, opts.today) : and(gte(date, opts.today), lte(date, until)),
+            opts.due.cursor,
+          )
+        : null,
+  }
 }
 
 async function _listEnquiriesCursor(search = "", cursorRaw?: string | null, pageSize = 50) {
@@ -630,3 +675,4 @@ export const updateEnquiry = bd(_updateEnquiry)
 export const enquiryHistory = bdRead("enquiryHistory", _enquiryHistory)
 export const enquiryPage = bdRead("enquiryPage", _enquiryPage)
 export const followUpQueue = bdRead("followUpQueue", _followUpQueue)
+export const followUpsOverview = bdRead("followUpsOverview", _followUpsOverview)

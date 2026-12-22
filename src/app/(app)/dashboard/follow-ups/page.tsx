@@ -25,6 +25,9 @@ import type { RLead } from "@/lib/reporting/engine"
 import { cn } from "@/lib/utils"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { pageInMemory } from "@/lib/pagination"
+import { followUpsOverview } from "@/lib/business-development/service"
+import { clientProfile } from "@/lib/client-profile"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 
 export const metadata: Metadata = { title: "Follow-ups" }
 
@@ -41,7 +44,11 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
   )
 }
 
-/** Leads whose next follow-up date has passed or is coming up, across candidate, employer and HR service leads (latest imported data). */
+/**
+ * Follow-ups that have passed or are coming up: candidate, employer and HR service leads (latest imported data), and the pending
+ * follow-up tasks of Business Development enquiries. The two come from separate records, so they are listed under their own headings;
+ * the tiles count both.
+ */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAreaPage("bd-follow-ups", "bd:view")
   const sp = await searchParams
@@ -53,15 +60,35 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const overdue = m.followUpsOverdue({ from: "2000-01-01", to: ctx.today }).sort(byDate)
   const upcoming = m.followUpsDue({ from: ctx.today, to: addDays(ctx.today, DUE_DAYS) }).sort(byDate)
   const dueToday = upcoming.filter((l) => l.nextFollowUp === ctx.today)
-  const oldest = overdue.length ? daysBetween(overdue[0].nextFollowUp!, ctx.today) : 0
-
   const raw = first(sp.show)
   const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" ? raw : null
+  const showOverdue = show === null || show === "overdue"
+  const showDue = show !== "overdue"
+  const withBd = clientProfile() !== "recruitment" && (await isModuleEnabledFor(ctx.user, "business-development"))
+  const bd = withBd
+    ? await followUpsOverview({
+        today: ctx.today,
+        days: DUE_DAYS,
+        ...(showOverdue ? { overdue: { cursor: first(sp.bocursor) } } : {}),
+        ...(showDue ? { due: { cursor: first(sp.bucursor), todayOnly: show === "today" } } : {}),
+      })
+    : null
+  const count = {
+    overdue: overdue.length + (bd?.overdue ?? 0),
+    today: dueToday.length + (bd?.today ?? 0),
+    week: upcoming.length + (bd?.week ?? 0),
+  }
+  const oldestDate = [overdue[0]?.nextFollowUp, bd?.oldest].filter((d): d is string => !!d).sort()[0]
+  const oldest = oldestDate ? daysBetween(oldestDate, ctx.today) : 0
+  /** "12 recruitment · 3 Business Development": what a total is made of. */
+  const split = (leads: number, tasks: number | undefined, plain: string) =>
+    bd ? `${formatInt(leads)} recruitment · ${formatInt(tasks)} Business Development` : plain
+
   /** Tile link: keeps the other query params (period, scope) and swaps only `show`. */
   const href = (v: Show | null) => {
     const q = new URLSearchParams()
     for (const [k, val] of Object.entries(sp))
-      if (k !== "show" && k !== "ocursor" && k !== "ucursor" && typeof val === "string") q.set(k, val)
+      if (!["show", "ocursor", "ucursor", "bocursor", "bucursor"].includes(k) && typeof val === "string") q.set(k, val)
     if (v) q.set("show", v)
     const t = q.toString()
     return t ? `?${t}` : "?"
@@ -71,16 +98,22 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     {
       key: "overdue",
       label: "Overdue",
-      value: formatInt(overdue.length),
-      hint: "date has passed",
+      value: formatInt(count.overdue),
+      hint: split(overdue.length, bd?.overdue, "date has passed"),
       tone: "bg-destructive-soft text-destructive",
     },
-    { key: "today", label: "Due today", value: formatInt(dueToday.length), hint: "needs action now", tone: "bg-warning-soft text-warning" },
+    {
+      key: "today",
+      label: "Due today",
+      value: formatInt(count.today),
+      hint: split(dueToday.length, bd?.today, "needs action now"),
+      tone: "bg-warning-soft text-warning",
+    },
     {
       key: "week",
       label: `Next ${DUE_DAYS} days`,
-      value: formatInt(upcoming.length),
-      hint: "including today",
+      value: formatInt(count.week),
+      hint: split(upcoming.length, bd?.week, "including today"),
       tone: "bg-accent text-primary",
     },
     {
@@ -199,8 +232,37 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     )
   }
 
-  const showOverdue = show === null || show === "overdue"
-  const showDue = show !== "overdue"
+  const bdRows = (list: NonNullable<NonNullable<typeof bd>["dueList"]>, total: number, late: boolean, cursorParam: string) => (
+    <>
+      <BdFollowUpRows rows={list.rows} today={ctx.today} late={late} />
+      <BdCursorPager
+        total={total}
+        shown={list.rows.length}
+        prevCursor={list.prevCursor}
+        nextCursor={list.nextCursor}
+        params={sp as Record<string, string | string[] | undefined>}
+        path="/dashboard/follow-ups"
+        cursorParam={cursorParam}
+      />
+    </>
+  )
+  /** One heading's content: a sub-list per kind of record when Business Development is on, the leads alone otherwise. */
+  const lists = (leads: React.ReactNode, tasks: React.ReactNode) =>
+    bd ? (
+      <>
+        <div role="group" aria-label="Recruitment leads" className="flex flex-col gap-2">
+          <h3 className="text-label text-muted-foreground">Recruitment leads</h3>
+          {leads ?? <p className="text-body-sm text-muted-foreground">No recruitment leads here.</p>}
+        </div>
+        <div role="group" aria-label="Business Development" className="flex flex-col gap-2">
+          <h3 className="text-label text-muted-foreground">Business Development</h3>
+          {tasks ?? <p className="text-body-sm text-muted-foreground">No Business Development follow-ups here.</p>}
+        </div>
+      </>
+    ) : (
+      leads
+    )
+  const dueCount = show === "today" ? count.today : count.week
   const dueList = show === "today" ? dueToday : upcoming
 
   return (
@@ -208,10 +270,14 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       <PageHero
         eyebrow="Needs attention"
         title="Follow-ups"
-        subtitle="Open leads whose next follow-up date has passed or is coming up"
+        subtitle={
+          bd
+            ? "Recruitment leads and Business Development enquiries whose next follow-up date has passed or is coming up"
+            : "Open leads whose next follow-up date has passed or is coming up"
+        }
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
       />
-      {!overdue.length && !upcoming.length ? (
+      {!count.overdue && !count.week ? (
         <EmptyState
           mascot="loafing-cat"
           title="You're all caught up"
@@ -245,10 +311,17 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             <section aria-labelledby="fu-overdue" className="flex flex-col gap-3">
               <SectionHeading
                 id="fu-overdue"
-                title={`Overdue (${formatInt(overdue.length)})`}
+                title={`Overdue (${formatInt(count.overdue)})`}
                 description="The follow-up date is before today, oldest first"
               />
-              {overdue.length ? rows(overdue, true, "ocursor") : <Notice icon={CircleCheckIcon}>Nothing is overdue.</Notice>}
+              {count.overdue ? (
+                lists(
+                  overdue.length ? rows(overdue, true, "ocursor") : null,
+                  bd?.overdueList ? bdRows(bd.overdueList, bd.overdue, true, "bocursor") : null,
+                )
+              ) : (
+                <Notice icon={CircleCheckIcon}>Nothing is overdue.</Notice>
+              )}
             </section>
           )}
           {showDue && (
@@ -256,14 +329,15 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               <SectionHeading
                 id="fu-upcoming"
                 title={
-                  show === "today"
-                    ? `Due today (${formatInt(dueList.length)})`
-                    : `Due in the next ${DUE_DAYS} days (${formatInt(dueList.length)})`
+                  show === "today" ? `Due today (${formatInt(dueCount)})` : `Due in the next ${DUE_DAYS} days (${formatInt(dueCount)})`
                 }
                 description={show === "today" ? "Follow-up date is today" : "Today up to and including the seventh day from now"}
               />
-              {dueList.length ? (
-                rows(dueList, false, "ucursor")
+              {dueCount ? (
+                lists(
+                  dueList.length ? rows(dueList, false, "ucursor") : null,
+                  bd?.dueList ? bdRows(bd.dueList, dueCount - dueList.length, false, "bucursor") : null,
+                )
               ) : (
                 <Notice icon={CircleCheckIcon}>
                   {show === "today" ? "Nothing is due today." : `Nothing is due in the next ${DUE_DAYS} days.`}
@@ -274,5 +348,51 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </>
       )}
     </PageContainer>
+  )
+}
+
+type BdTask = NonNullable<Awaited<ReturnType<typeof followUpsOverview>>["dueList"]>["rows"][number]
+
+function BdFollowUpRows({ rows, today, late }: { rows: BdTask[]; today: string; late: boolean }) {
+  const cell = "h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5"
+  return (
+    <div className="rounded-md border border-border bg-card p-1 shadow-sm [&_th:first-child]:rounded-l-sm [&_th:last-child]:rounded-r-sm">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {["Company", "Next action", "Enquiry status", "Owner", "Follow-up date"].map((h) => (
+              <TableHead key={h} scope="col" className="px-2 sm:px-4">
+                {h}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ task, enquiry, company, assignee }) => {
+            const days = late ? daysBetween(task.scheduledDate, today) : 0
+            return (
+              <TableRow key={task.id}>
+                <TableCell className={cn(cell, late ? overdueStrip(days) : undefined)}>
+                  <Link href={`/dashboard/enquiries/${enquiry.id}`} className="font-medium hover:underline">
+                    {company.name}
+                  </Link>
+                </TableCell>
+                <TableCell className={cell}>{task.nextAction || "—"}</TableCell>
+                <TableCell className={cell}>{enquiry.status}</TableCell>
+                <TableCell className={cell}>
+                  <OwnerChip name={assignee} avatar={false} />
+                </TableCell>
+                <TableCell className={cn(cell, "text-muted-foreground")}>
+                  <span className="inline-flex items-center gap-2">
+                    {formatDate(task.scheduledDate)}
+                    {late && <OverdueBadge days={days} />}
+                  </span>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
