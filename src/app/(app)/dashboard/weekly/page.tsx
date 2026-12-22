@@ -66,13 +66,13 @@ async function Content({ searchParams }: Props) {
       : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
   const w = resolveWeek(first(ctx.sp.week), ctx.today, ctx.settings.weekStartDay)
-  const rep = weekly(ctx.engine, w.range)
   const summary = platformSummary(ctx.engine, w.range)
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
   const bd = client || !(await bdModulePromise) ? null : await bdReport(w.range.from, w.range.to)
+  const rep = weekly(ctx.engine, w.range, bd ? bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor })) : null)
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||

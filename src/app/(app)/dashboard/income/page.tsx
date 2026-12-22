@@ -17,6 +17,8 @@ import { getDb } from "@/db"
 import * as s from "@/db/schema"
 import { clientProfile } from "@/lib/client-profile"
 import { formatRangeShort, inRange, today as todayFn } from "@/lib/dates"
+import { livePaymentSql } from "@/lib/business-development/received"
+import { isModuleEnabledFor } from "@/lib/modules/access"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { consultantSummary, targetProgress } from "@/lib/reporting/client"
 import { formatMoney, formatPct } from "@/lib/format"
@@ -58,7 +60,8 @@ export default function IncomePage(props: Props) {
 
 async function Content({ searchParams }: Props) {
   const [user, sp] = await Promise.all([requirePage("reports:view"), searchParams])
-  const showBdPaid = can(user.role, "bd:view")
+  // Same rule as the Dashboard, Weekly and Monthly MIS: with Business Development off, its payments are in no total.
+  const showBdPaid = can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
   // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
   // Statements on the single pooled socket: BEGIN, set_config, render bundle (settings/dataMode), engine
   // fingerprint, engine batch on a miss, one extra aggregate statement (targets/notes/users/budgets/BD
@@ -94,7 +97,7 @@ async function Content({ searchParams }: Props) {
                      count(*) FILTER (WHERE reverses_payment_id IS NULL)::int AS payments
               FROM bd_payments
               WHERE payment_date BETWEEN ${range.from} AND ${range.to}
-              ${bundle?.bdArchiveColumnsReady ? sql`AND archived_at IS NULL` : sql``}
+              ${bundle?.bdArchiveColumnsReady ? sql`AND ${livePaymentSql("bd_payments")}` : sql``}
               GROUP BY currency ORDER BY currency
             ) t)`
           : sql`'[]'::json`
@@ -281,13 +284,22 @@ async function Content({ searchParams }: Props) {
   // BD paid payments are a separate ledger from recruitment income, so they never entered the KPI above
   // and staff read "Collected" as all money in. Show them here, per currency, with the combined total.
   // (Loaded in the main aggregate statement above; bdPaid is empty without bd:view.)
-  const bdPaidCard = bdPaid.length ? (
+  // The combined total is ALL income of the currency, whichever section is open: with this section's income only, the same page showed two
+  // different "combined" totals on its two tabs, and neither matched the Dashboard, Weekly and Monthly MIS once HR services had income.
+  const combinedCurrencies = [
+    ...new Set([...m.currencies().filter((c) => m.collected(ctx.range, null, c) !== 0), ...bdPaid.map((b) => b.currency)]),
+  ]
+  const combined = combinedCurrencies.map((currency) => {
+    const b = bdPaid.find((x) => x.currency === currency)
+    return { currency, own: m.collected(ctx.range, null, currency), paid: (b?.paidMinor ?? 0) / 100, payments: b?.payments ?? 0 }
+  })
+  const bdPaidCard = showBdPaid && combined.length ? (
     <Card>
       <CardHeader>
         <CardTitle>Business Development payments received</CardTitle>
         <CardDescription>
-          Paid BD invoice payments by payment date in this period. These are not in the collected-income KPI above
-          (recruitment/HR ledger only) — the combined collected total per currency is shown on the right.
+          Paid BD invoice payments by payment date in this period, reversals taken off. The card above is this section&apos;s own
+          income only; the combined total on the right adds recruitment, HR services and Business Development.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -297,27 +309,21 @@ async function Content({ searchParams }: Props) {
               <TableHead>Currency</TableHead>
               <TableHead className="text-right">BD paid</TableHead>
               <TableHead className="text-right">Payments</TableHead>
-              <TableHead className="text-right">Combined collected (income + BD)</TableHead>
+              <TableHead className="text-right">Combined collected (recruitment + HR + BD)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {bdPaid.map((b) => {
-              const c = sum.byCurrency.find((x) => x.currency === b.currency)
+            {combined.map((b) => {
               return (
                 <TableRow key={b.currency}>
                   <TableCell className="font-medium">{b.currency}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatMoney(b.paidMinor / 100, b.currency)}</TableCell>
+                  <TableCell className="text-right font-semibold">{formatMoney(b.paid, b.currency)}</TableCell>
                   <TableCell className="text-right">{b.payments.toLocaleString("en-IN")}</TableCell>
                   <TableCell className="text-right font-semibold">
                     <CombinedCollected
-                      server={{
-                        proposed: c?.proposed ?? 0,
-                        expected: c?.expected ?? 0,
-                        outstanding: c?.outstanding ?? 0,
-                        collected: c?.collected ?? 0,
-                      }}
+                      server={{ proposed: 0, expected: 0, outstanding: 0, collected: b.own }}
                       currency={b.currency}
-                      bdPaid={b.paidMinor / 100}
+                      bdPaid={b.paid}
                     />
                   </TableCell>
                 </TableRow>

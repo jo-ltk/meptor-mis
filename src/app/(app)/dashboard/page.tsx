@@ -44,6 +44,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import { hasFeature, licenceAccessFor } from "@/lib/licence/enforcement"
 import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { ClientDashboardView } from "./client-dashboard"
+import { AllIncomeCard } from "./combined-income"
 import { DashboardCharts } from "./dashboard-charts"
 import { HeroGreeting } from "@/components/fun/greeting"
 import { TargetCheer } from "@/components/fun/target-cheer"
@@ -223,7 +224,8 @@ async function Dashboard({ searchParams }: Props) {
               },
               {
                 term: "Collected income",
-                definition: "Payments received in the period, by payment date. Each currency is reported separately and never combined.",
+                definition:
+                  "Payments received on recruitment and HR services income records in the period, by payment date. Business Development payments are added under All income collected. Currencies are never combined.",
               },
               {
                 term: "Target achievement",
@@ -334,12 +336,12 @@ async function Dashboard({ searchParams }: Props) {
           )}
           <KpiCard
             className="col-span-2 sm:col-span-1"
-            label="Collected income"
+            label="Recruitment and HR income"
             icon={WalletIcon}
             href="/dashboard/income"
             meta={
-              <Info label="Collected income" prefix={base?.currency}>
-                Payments received in the period, by payment date. Other currencies are listed separately, never converted.
+              <Info label="Recruitment and HR income" prefix={base?.currency}>
+                Payments received on recruitment and HR services income in the period, by payment date. Business Development payments are shown under All income collected. Other currencies are listed separately, never converted.
               </Info>
             }
             value={base ? formatMoney(base.collected, base.currency) : null}
@@ -358,7 +360,7 @@ async function Dashboard({ searchParams }: Props) {
             icon={TargetIcon}
             meta={
               <Info label="Target achievement" prefix={withTarget ? withTarget.currency : undefined}>
-                Collected income ÷ the income target for the period. Targets are added through Excel imports.
+                Recruitment and HR services income collected ÷ the income target for the period. Targets are added through Excel imports.
               </Info>
             }
             value={withTarget ? formatPct(withTarget.achievement) : null}
@@ -389,6 +391,9 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </div>
+        {can(ctx.user.role, "bd:view") && enabled.includes("business-development") && (
+          <AllIncomeCard range={ctx.range} own={d.money} base={d.baseCurrency} />
+        )}
       </section>
     ),
     analysis: resolved.visible.includes("analysis") ? (

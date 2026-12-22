@@ -19,8 +19,8 @@ import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
 import { SectionHeading } from "@/components/sdk/surface"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import { bdReport } from "@/lib/business-development/service"
+import { organisationPageData } from "@/lib/organisation-context"
+import { bdPaymentsReceived, bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
@@ -30,7 +30,7 @@ import { first, type SearchParams } from "@/lib/period"
 import { resolveMonth } from "@/lib/report-periods"
 import { clientBlocks } from "@/lib/reporting/client"
 import { loadConsultantBudgets } from "@/lib/reporting/load"
-import { monthly, platformSummary } from "@/lib/reporting/reports"
+import { monthly, monthlyRanges, platformSummary } from "@/lib/reporting/reports"
 
 export const metadata: Metadata = { title: "Monthly MIS" }
 
@@ -51,19 +51,22 @@ async function Content({ searchParams }: Props) {
       : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
   const sel = resolveMonth(first(ctx.sp.month), ctx.today)
-  const rep = monthly(ctx.engine, sel.month)
-  const summary = platformSummary(ctx.engine, rep.month, rep.previous)
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   const currentMonth = monthRange(sel.month)
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads, income and consultants.
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
-  const [bd, budgets] = await Promise.all([
+  const [bd, bdIncome, budgets] = await Promise.all([
     client ? Promise.resolve(null) : bdModulePromise.then((on) => (on ? bdReport(currentMonth.from, currentMonth.to) : null)),
     client
-      ? withActiveOrganisationContext(ctx.user.id, ctx.user.activeOrganisationId, () => loadConsultantBudgets())
+      ? Promise.resolve(null)
+      : bdModulePromise.then((on) => (on ? bdPaymentsReceived(monthlyRanges(sel.month, ctx.settings.fyStartMonth)) : null)),
+    client
+      ? organisationPageData("consultant-budgets", ctx.user, [], () => loadConsultantBudgets())
       : Promise.resolve([] as Awaited<ReturnType<typeof loadConsultantBudgets>>),
   ])
+  const rep = monthly(ctx.engine, sel.month, bdIncome)
+  const summary = platformSummary(ctx.engine, rep.month, rep.previous)
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||

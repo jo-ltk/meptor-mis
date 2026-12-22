@@ -6,9 +6,9 @@ import {
   addDays,
   daysBetween,
   fiscalYearStart,
-  formatDate,
   formatMonth,
   inRange,
+  formatDayTick,
   monthRange,
   monthsBetween,
   previousMonth,
@@ -118,7 +118,7 @@ export function bucketRanges(r: Range, weekStartDay: number): { label: string; r
   const days = daysBetween(r.from, r.to) + 1
   if (days <= 70) {
     return weeksBetween(r.from, r.to, weekStartDay).map((w) => ({
-      label: formatDate(w.from).slice(0, 6),
+      label: formatDayTick(w.from),
       range: { from: w.from < r.from ? r.from : w.from, to: w.to > r.to ? r.to : w.to },
     }))
   }
@@ -342,7 +342,27 @@ export type PlatformRow = {
 }
 export type ReportSection = { id: string; title: string; kind: "platform" | "plain"; rows: PlatformRow[]; note?: string }
 
-export function weekly(m: MisEngine, r: Range) {
+/** BD payments received per currency, in paise/cents (bdPaymentsReceived). null: Business Development is off or not permitted. */
+export type BdIncome = readonly { currency: string; minor: number }[] | null
+
+/**
+ * The one definition of income in every report. Recruitment and HR services: payments on income records by payment date. Combined adds
+ * Business Development payments received (reversals taken off). Without BD the total says it is recruitment and HR services only.
+ */
+export const INCOME_BASIS = {
+  own: "Recruitment and HR services income collected",
+  bd: "Business Development payments received",
+  all: "All income collected: recruitment, HR services and Business Development",
+} as const
+const bdAmount = (bd: BdIncome | undefined, currency: string) => (bd?.find((x) => x.currency === currency)?.minor ?? 0) / 100
+const withBdCurrencies = (m: MisEngine, bd: BdIncome | undefined) => {
+  const own = m.currencies()
+  return [...own, ...(bd ?? []).filter((x) => x.minor !== 0 && !own.includes(x.currency)).map((x) => x.currency)]
+}
+const allIncome = (m: MisEngine, r: Range, currency: string, bd: BdIncome | undefined) =>
+  Math.round((m.collected(r, null, currency) + bdAmount(bd, currency)) * 100) / 100
+
+export function weekly(m: MisEngine, r: Range, bd?: BdIncome) {
   const sections: ReportSection[] = []
   const byPlatform = (fn: (p: Platform | null) => number): Pick<PlatformRow, "google" | "meta" | "other" | "total"> => ({
     google: fn("google"),
@@ -418,8 +438,12 @@ export function weekly(m: MisEngine, r: Range) {
       income.push({ label: "Achievement %", total: pct(got, tgt), fmt: "pct", indent: 1 })
     }
   }
-  const comb = m.combined(Object.fromEntries(m.currencies().map((c) => [c, m.collected(r, null, c)])), r.to)
-  income.push({ label: `All income collected, combined (${comb.note})`, total: comb.total, fmt: "money" })
+  const allCurrencies = withBdCurrencies(m, bd)
+  if (bd) for (const cur of allCurrencies) income.push({ label: `${INCOME_BASIS.bd} (${cur})`, total: bdAmount(bd, cur), fmt: "money" })
+  if (bd && allCurrencies.length > 1)
+    for (const cur of allCurrencies) income.push({ label: `${INCOME_BASIS.all} (${cur})`, total: allIncome(m, r, cur, bd), fmt: "money" })
+  const comb = m.combined(Object.fromEntries(allCurrencies.map((c) => [c, allIncome(m, r, c, bd)])), r.to)
+  income.push({ label: `${bd ? INCOME_BASIS.all : INCOME_BASIS.own}, combined (${comb.note})`, total: comb.total, fmt: "money" })
   sections.push({ id: "income", title: "E. Income (per currency – never mixed)", kind: "plain", rows: income })
 
   // Performance
@@ -527,11 +551,22 @@ export type PeriodRow = {
   note?: string
 }
 
-export function monthly(m: MisEngine, month: ISODate) {
+/** The four periods of the Monthly MIS, in the order `monthly` expects its BD figures: month, previous month, quarter and year to date. */
+export function monthlyRanges(month: ISODate, fyStartMonth: number): [Range, Range, Range, Range] {
   const cur = monthRange(month)
-  const prev = previousMonth(month)
-  const q: Range = { from: quarterRange(month, m.settings.fyStartMonth).from, to: cur.to }
-  const y: Range = { from: fiscalYearStart(month, m.settings.fyStartMonth), to: cur.to }
+  return [
+    cur,
+    previousMonth(month),
+    { from: quarterRange(month, fyStartMonth).from, to: cur.to },
+    { from: fiscalYearStart(month, fyStartMonth), to: cur.to },
+  ]
+}
+
+export function monthly(m: MisEngine, month: ISODate, bd?: readonly NonNullable<BdIncome>[] | null) {
+  const ranges = monthlyRanges(month, m.settings.fyStartMonth)
+  const [cur, prev, q, y] = ranges
+  const bdIn = (r: Range): BdIncome => bd?.[ranges.indexOf(r)] ?? null
+  const allCurrencies = [...new Set([...m.currencies(), ...(bd ?? []).flatMap((x) => withBdCurrencies(m, x))])]
   const rows: PeriodRow[] = []
   const head = (label: string) => rows.push({ label, fmt: "text", header: true })
   const add = (label: string, fn: (r: Range) => number | null, fmt: Fmt = "int", indent = 1, snapshot = false) => {
@@ -551,10 +586,19 @@ export function monthly(m: MisEngine, month: ISODate) {
   }
   add("Overall conversion rate %", (r) => pct(won(r), m.enquiries(r).length), "pct")
   for (const c of m.currencies()) {
-    add(`Income collected (${c})`, (r) => m.collected(r, null, c), "money")
+    add(`${INCOME_BASIS.own} (${c})`, (r) => m.collected(r, null, c), "money")
     add(`Income target (${c})`, (r) => m.target(r, null, c), "money")
     add(`Target achievement % (${c})`, (r) => pct(m.collected(r, null, c), m.target(r, null, c)), "pct")
   }
+
+  const addBd = () => {
+    if (!bd) return
+    for (const c of allCurrencies) {
+      add(`${INCOME_BASIS.bd} (${c})`, (r) => bdAmount(bdIn(r), c), "money")
+      add(`${INCOME_BASIS.all} (${c})`, (r) => allIncome(m, r, c, bdIn(r)), "money")
+    }
+  }
+  addBd()
 
   head("2. Marketing lead performance")
   for (const t of LEAD_TYPES)
@@ -600,6 +644,7 @@ export function monthly(m: MisEngine, month: ISODate) {
       add(`proposed`, (r) => m.byStatus("proposed", r, t, c), "money", 2)
     }
   }
+  addBd()
   head("7. Targets and achievement")
   for (const c of m.currencies()) {
     for (const t of INCOME_TYPES) {
@@ -614,8 +659,14 @@ export function monthly(m: MisEngine, month: ISODate) {
       add(`${INCOME_TYPE_LABEL[t]} outstanding (${c})`, (r) => m.outstanding(m.refDate(r), t, c), "money", 1, true)
     add(`Invoices with balance due (${c})`, (r) => m.pendingInvoices(m.refDate(r), null, c), "int", 1, true)
   }
-  const comb = m.combined(Object.fromEntries(m.currencies().map((c) => [c, m.collected(cur, null, c)])), cur.to)
-  rows.push({ label: "Current month income, all currencies combined", fmt: "money", indent: 1, current: comb.total, note: comb.note })
+  const comb = m.combined(Object.fromEntries(allCurrencies.map((c) => [c, allIncome(m, cur, c, bdIn(cur))])), cur.to)
+  rows.push({
+    label: `${bd ? INCOME_BASIS.all : INCOME_BASIS.own}, this month, currencies combined`,
+    fmt: "money",
+    indent: 1,
+    current: comb.total,
+    note: comb.note,
+  })
 
   head("9. Non-conversion analysis")
   const reasons = nonConversion(m, y)
@@ -696,7 +747,7 @@ export function incomeSummary(m: MisEngine, r: Range, types?: readonly IncomeTyp
   const weeklyRows = weeksBetween(r.from, r.to, m.settings.weekStartDay)
     .slice(-26)
     .map((w) => {
-      const row: Record<string, string | number> = { label: formatDate(w.from).slice(0, 6) }
+      const row: Record<string, string | number> = { label: formatDayTick(w.from) }
       for (const c of currencies) row[`collected_${c}`] = sum((t) => m.collected(w, t, c))
       return row
     })
