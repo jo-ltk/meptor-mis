@@ -233,6 +233,7 @@ export async function answerFigures(
     link("Open BD invoices", "/dashboard/invoices")
   }
 
+  const failed: { title: string; error: unknown }[] = []
   const run = async (a: AskedFigure, scopes: readonly FigureScope[]) => {
     const name = TITLE[a.metric] ?? "Follow-ups"
     const title = a.leadType ? `${INCOME_TYPE_LABEL[a.leadType]} – ${name.replace(/^Recruitment income/, "income")}` : name
@@ -686,8 +687,16 @@ export async function answerFigures(
         if (asked.groups.some((o) => o.asked.some((x) => x.metric === "income" && !x.leadType) && (!g.scopes.length || JSON.stringify(o.scopes) === JSON.stringify(g.scopes)))) continue
       // A summary without dates covers the dashboard's own period; follow-ups are always as of now.
       const scopes: readonly FigureScope[] = asked.overview && !g.scopes.length && a.metric !== "followups" ? [{ kind: "preset", preset: "fytd" }] : g.scopes
-      await run(a, scopes)
+      try {
+        await run(a, scopes)
+      } catch (e) {
+        // One register that cannot be read must not take the other answers with it.
+        failed.push({ title: TITLE[a.metric] ?? "Follow-ups", error: e })
+        console.error("[assistant] figure not read:", a.metric, e instanceof Error ? e.name : "unknown error")
+      }
     }
+  if (failed.length && !lines.length) throw failed[0].error
+  for (const title of new Set(failed.map((f) => f.title))) lines.push({ title, text: "could not be read just now. Ask for this one again in a moment" })
 
   if (asked.overview) {
     const scopes = asked.groups.flatMap((g) => g.scopes)
@@ -701,7 +710,12 @@ export async function answerFigures(
 
   const unique = lines.filter((l, i) => lines.findIndex((o) => o.title === l.title && o.text === l.text) === i)
   if (asked.archived) unique.push({ title: "Note", text: "archived records are not counted in any figure; an administrator finds them under Archived records" })
-  if (asked.unused?.length)
+  if (asked.partial && asked.unused?.length)
+    unique.push({
+      title: "Not used",
+      text: `I did not understand ${asked.unused.map((w) => `“${w}”`).join(", ")} in your question, so the figures above are not narrowed by it. Ask that part on its own`,
+    })
+  else if (asked.unused?.length)
     unique.push({ title: "Note", text: `these amounts are for the whole organisation; not used from your question: ${asked.unused.map((w) => `“${w}”`).join(", ")}` })
   const text =
     unique.length === 1 ? `**${unique[0].title}:** ${unique[0].text}.`.replace(/\.\.$/, ".") : unique.map((l) => `- **${l.title}:** ${l.text}`).join("\n")

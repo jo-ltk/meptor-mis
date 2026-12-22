@@ -88,6 +88,8 @@ export type FigureQuestion = {
   archived?: boolean
   /** Words of an income question that no figure depends on; the answer says they were not used. */
   unused?: string[]
+  /** Several figures were asked for and part of the question was not understood (`unused`): what was is answered, the rest is named. */
+  partial?: boolean
   /** "Weekly MIS", "dashboard summary": the headline figures, not a list of asked ones. */
   overview: boolean
 }
@@ -250,7 +252,8 @@ function scopesOf(text: string, dated: readonly Range[], today: string): { rest:
 
 export function parseFigureQuestion(question: string, today: string): FigureQuestion | null {
   const read = readQuestion(question, today)
-  if (!read || !read.complete) return null
+  if (!read) return null
+  if (!read.complete) return severalFigures(read, question)
   if (!read.groups.length || !read.answerable) return null
   return { groups: read.groups, platform: read.platform, byPlatform: read.byPlatform, overview: read.overview, ...read.money }
 }
@@ -263,7 +266,8 @@ export function figureQuestion(question: string, previous: string | undefined, t
   let now = readQuestion(question, today)
   // "Quotes sent this month" → "and accepted?"
   if (before && follows && !now?.complete && QUOTE.test(previous!.toLowerCase())) now = readQuestion(question.replace(opening, "quotes "), today)
-  if (!now || !now.complete) return null
+  if (!now) return null
+  if (!now.complete) return severalFigures(now, question)
   if (before && !now.groups.length && !now.overview && (now.looseScopes.length || now.platform || now.byPlatform))
     return {
       ...before,
@@ -284,8 +288,36 @@ export function figureQuestion(question: string, previous: string | undefined, t
   return { groups: now.groups, platform: now.platform, byPlatform: now.byPlatform, overview: now.overview, ...now.money }
 }
 
+/** Which subject a figure belongs to: "quotes sent and accepted" is one subject, "candidates and quotes" are two. */
+const subjectOf = (metric: FigureMetric) => {
+  if (metric === "joined") return "candidate"
+  if (metric === "placements") return "employer"
+  if (MONEY.has(metric) || metric === "bd_target") return "money"
+  return metric.replace(/^(quotes|invoices|payments|vacancies|followups)_.*$/, "$1")
+}
+
+/** Asks for steps, reasons or a change, or wants something else than the figures it names. */
+const NOT_FIGURES =
+  /\b(?:how (?:do|to|can|does|should|would) (?:i|we|you|to|a|the)?|why|explain|steps?|guide|tutorial|meaning|define|difference|edit|delete|remove|import|export|upload|archive|restore|assign|change|update)\b/i
+
+/**
+ * "Summarise candidates, employers, quotes and income for the client presentation": one word nobody listed ("presentation") sent the whole
+ * question to the lookup that can hold a single subject, so three of the four were dropped, and with the AI models busy nothing said so.
+ * A question that names figures of several subjects in a list is answered for all of them; the words left over are named in the answer.
+ */
+function severalFigures(read: NonNullable<ReturnType<typeof readQuestion>>, question: string): FigureQuestion | null {
+  if (NOT_FIGURES.test(question)) return null
+  const parts = read.parts.filter((p) => p.asked.length)
+  const subjects = new Set(parts.flatMap((p) => p.asked.map((a) => subjectOf(a.metric))))
+  if (parts.length < 2 || subjects.size < 2) return null
+  // With only two subjects a word such as "most", "without" or "by consultant" probably turns them into one other question.
+  if (subjects.size === 2 && read.left.some((w) => NOT_A_PLAIN_AMOUNT.test(w) || /[\d§]/.test(w) || namesSomeone(question, w))) return null
+  const unused = [...new Set(read.left.map((w) => w.replace(/[^a-z0-9'-]/g, "")).filter((w) => w.length > 1))].slice(0, 12)
+  return { groups: read.groups, platform: read.platform, byPlatform: read.byPlatform, overview: false, ...read.money, ...(unused.length ? { unused, partial: true } : {}) }
+}
+
 function readQuestion(question: string, today: string) {
-  if (question.length > 400) return null
+  if (question.length > 1_200) return null
   let q = question.toLowerCase().replace(/[’`]/g, "'")
   const dated: Range[] = []
   for (let i = 0; i < 3; i++) {
@@ -606,6 +638,8 @@ function readQuestion(question: string, today: string) {
 
   return {
     complete,
+    parts: pieces,
+    left,
     groups: named,
     looseScopes,
     platform,

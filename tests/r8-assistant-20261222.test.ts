@@ -58,6 +58,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { figureQuestion } from "@/lib/assistant/figure-question"
+import { answerFigures } from "@/lib/assistant/figures"
 import { finalPlan, heuristicPlan } from "@/lib/assistant/planner"
 import { bdReport, createCompany } from "@/lib/business-development/service"
 import { addDays, addMonths, fiscalYearStart, formatDate, monthRange, quarterRange, today, type Range } from "@/lib/dates"
@@ -331,5 +332,43 @@ describe("R8-01 the other question types", () => {
   it("a greeting waits for no model", async () => {
     expect(await ask("Good morning")).toMatch(/^Good morning!/)
     expect(h.calls).toBe(0)
+  })
+})
+
+describe("R9-02 a question about several figures is answered for all of them", () => {
+  const SECTIONS = ["Candidates", "Employers", "Quotations", "Recruitment income collected", "BD payments", "Combined income"]
+  for (const q of [
+    "Summarise candidates, employers, quotes and income for the client presentation",
+    "For the demo: number of candidates, number of active employers, quotations by status, and the income this month",
+    "Kindly prepare candidates, employers, quotes and income so I can present them nicely to the client tomorrow morning at the meeting",
+  ])
+    it(q, async () => {
+      const text = await ask(q)
+      for (const title of SECTIONS) expect(line(text, title), title).not.toBe("")
+      expect(h.calls).toBe(0) // no AI model: busy models cannot take a section away
+    })
+
+  it("the words that were not understood are named", async () => {
+    expect(line(await ask("candidates, employers, quotes, income and attendance"), "Not used")).toContain("“attendance”")
+  })
+
+  it("questions that only mention several things still go the usual way", () => {
+    for (const q of [
+      "Which employers have the most vacancies?", "Find candidates who applied for jobs in Kochi", "Why did candidates and employers fall?",
+      "How do I add a candidate and an employer?", "How to import candidates, employers and income?", "Explain candidates, quotes and income",
+    ])
+      expect(figureQuestion(q, undefined, T), q).toBeNull()
+  })
+
+  it("one section that cannot be read does not take the others with it", async () => {
+    const asked = figureQuestion("candidates, vacancies and employers count", undefined, T)!
+    const access = { organisationId: TEST_ORG_ID, leadTypes: ["candidate", "employer", "hr_service"] as const, recruitment: true, bdBlocked: null, employee: false }
+    const down = async (): Promise<never> => { throw new Error("connection lost") }
+    const { summary } = await answerFigures(asked, m, access, down)
+    expect(line(summary, "Candidates")).toMatch(/in total/)
+    expect(line(summary, "Employers")).toMatch(/in total/)
+    expect(line(summary, "Vacancies")).toContain("could not be read just now")
+    // Nothing at all could be read: the route's own error with its retry, not an empty answer.
+    await expect(answerFigures(figureQuestion("how many vacancies in total", undefined, T)!, m, access, down)).rejects.toThrow("connection lost")
   })
 })
