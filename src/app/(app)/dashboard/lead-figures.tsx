@@ -1,25 +1,46 @@
 "use client"
 
 /**
- * The lead pages' figures are server-rendered, but an archive hides the row in the browser at once. These pieces take the
- * archived record out of the KPI cards and the "Showing …" pager in the same render, without waiting for the refreshed
- * page. Each fact comes from the same payload as the figures, so once the server payload no longer holds the record its
+ * The lead pages' figures are server-rendered, but an archive or an edit changes the row in the browser at once. These pieces take
+ * the archived record out of the KPI cards and the "Showing …" pager, and move an edited one between them, in the same render,
+ * without waiting for the refreshed page. Each fact comes from the same payload as the figures, so once the server payload no longer holds the record its
  * fact is gone too and nothing is subtracted twice.
  */
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
 import { CircleCheckIcon, UsersIcon } from "lucide-react"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { KpiCard } from "@/components/dashboard/kpi-card"
-import { adjustFigures, type LeadFact, type LeadFigureNumbers } from "@/lib/lead-figures"
+import {
+  adjustFigures,
+  applyLeadEdits,
+  factAfterEdit,
+  pendingEdits,
+  type LeadEdit,
+  type LeadFact,
+  type LeadFigureBasis,
+  type LeadFigureNumbers,
+} from "@/lib/lead-figures"
 import { formatInt, formatPct } from "@/lib/format"
 
 /** Same rounding as the reporting engine's `pct` (not imported: that would bring the engine into the browser). */
 const pct = (a: number, b: number) => (b ? Math.round((1000 * a) / b) / 10 : null)
 
-type Ctx = { pending: LeadFact[]; remove: (id: string) => void }
-const LeadFiguresContext = createContext<Ctx>({ pending: [], remove: () => {} })
+type Edit = { before: LeadFact; after: LeadFact }
+type Ctx = { pending: LeadFact[]; edits: Edit[]; remove: (id: string) => void; edited: (id: string, edit: LeadEdit) => LeadFact | null }
+const LeadFiguresContext = createContext<Ctx>({ pending: [], edits: [], remove: () => {}, edited: () => null })
+/** After this long the server's figures are shown even if they do not differ from before the edit. */
+const KEEP_MS = 45_000
 
-export function LeadFiguresProvider({ facts, children }: { facts: LeadFact[]; children: React.ReactNode }) {
+export function LeadFiguresProvider({
+  facts,
+  basis,
+  children,
+}: {
+  facts: LeadFact[]
+  basis: LeadFigureBasis
+  children: React.ReactNode
+}) {
+  const [edits, setEdits] = useState<Edit[]>([])
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   // Once the server no longer sends a record it is forgotten, so a later restore is counted again.
   const [seenFacts, setSeenFacts] = useState(facts)
@@ -27,14 +48,39 @@ export function LeadFiguresProvider({ facts, children }: { facts: LeadFact[]; ch
     setSeenFacts(facts)
     const kept = [...removed].filter((id) => facts.some((f) => f.id === id))
     if (kept.length !== removed.size) setRemoved(new Set(kept))
+    const left = pendingEdits(edits, facts)
+    if (left.length !== edits.length) setEdits(left)
   }
   const remove = useCallback((id: string) => setRemoved((ids) => new Set(ids).add(id)), [])
-  const value = useMemo(() => ({ pending: facts.filter((f) => removed.has(f.id)), remove }), [facts, removed, remove])
+  const edited = useCallback(
+    (id: string, edit: LeadEdit) => {
+      const fact = facts.find((f) => f.id === id)
+      if (!fact) return null
+      // Edited again before the refresh: the server's figures still hold the record as it was at first.
+      const earlier = edits.find((x) => x.before.id === id)
+      const next = { before: earlier?.before ?? fact, after: factAfterEdit(earlier?.after ?? fact, edit, basis) }
+      setEdits((list) => pendingEdits([...list.filter((x) => x.before.id !== id), next], facts))
+      setTimeout(() => setEdits((list) => list.filter((x) => x !== next)), KEEP_MS)
+      return next.after
+    },
+    [facts, basis, edits],
+  )
+  const value = useMemo(
+    () => ({
+      pending: facts.filter((f) => removed.has(f.id)),
+      edits: pendingEdits(edits, facts).filter((e) => !removed.has(e.before.id)),
+      remove,
+      edited,
+    }),
+    [facts, removed, edits, remove, edited],
+  )
   return <LeadFiguresContext.Provider value={value}>{children}</LeadFiguresContext.Provider>
 }
 
 /** Tell the page a record left the lists (archived). No-op outside a provider. */
 export const useLeadRemoved = () => useContext(LeadFiguresContext).remove
+/** Tell the page a record was edited, so the figures above the list move with its row. No-op outside a provider. */
+export const useLeadEdited = () => useContext(LeadFiguresContext).edited
 
 export function LeadKpis({
   numbers,
@@ -47,7 +93,8 @@ export function LeadKpis({
   wonLabel: string | null
   periodName: string
 }) {
-  const n = adjustFigures(numbers, useContext(LeadFiguresContext).pending)
+  const { pending, edits } = useContext(LeadFiguresContext)
+  const n = applyLeadEdits(adjustFigures(numbers, pending), edits)
   const conversions = wonLabel ? `${wonLabel} in period` : "Conversions"
   const lostOpen = [
     { label: "Lost", value: formatInt(n.lost) },
@@ -101,7 +148,8 @@ export function LeadKpis({
 
 /** Charts and breakdown cards are not recomputed in the browser: while one is out of date it says so instead. */
 export function Recalculating({ children }: { children: React.ReactNode }) {
-  if (!useContext(LeadFiguresContext).pending.length) return <>{children}</>
+  const { pending, edits } = useContext(LeadFiguresContext)
+  if (!pending.length && !edits.length) return <>{children}</>
   return (
     <p role="status" className="rounded-lg border border-dashed border-border p-4 text-body-sm text-muted-foreground">
       Updating figures…

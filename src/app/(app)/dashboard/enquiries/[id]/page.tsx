@@ -11,6 +11,7 @@ import {
   BdPage,
   BdSaved,
   ChangeList,
+  CreatedRow,
   money,
   str,
   tableClass,
@@ -219,13 +220,7 @@ async function Content({ params, searchParams }: Props) {
                       </td>
                     </tr>
                   ))}
-                  {!history.rows.length && (
-                    <tr>
-                      <td colSpan={3} className="py-5 text-center text-muted-foreground">
-                        No manual edits. Status changes from follow-ups and quotations appear in the timelines above.
-                      </td>
-                    </tr>
-                  )}
+                  {!history.nextCursor && <CreatedRow at={e.createdAt} by={e.createdByName} />}
                 </tbody>
               </table>
             </div>

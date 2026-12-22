@@ -313,7 +313,7 @@ export async function LeadModule({
 
   return (
     <PageContainer>
-      <LeadFiguresProvider facts={facts}>
+      <LeadFiguresProvider facts={facts} basis={{ from: r.from, to: r.to, today: m.refDate(r), platform: platform ?? null }}>
       <PageHero
         eyebrow={periodName}
         title={adsLabel ? `${adsLabel} · ${meta.title}` : meta.title}

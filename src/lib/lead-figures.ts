@@ -14,6 +14,60 @@ export type LeadFact = {
   overdue: boolean
 }
 
+/** An edit just saved: only the values the figures are made of. `category` null = the stage was not found in the form. */
+export type LeadEdit = {
+  enquiryDate: string
+  platform: string | null
+  category: string | null
+  /** The stage was changed, and on this date. */
+  stageChangedOn: string | null
+  followUp: string | null
+}
+export type LeadFigureBasis = { from: string; to: string; today: string; /** Ads pages count one platform only. */ platform: string | null }
+
+/** What the record adds after that edit, by the reporting engine's own rules (enquiries, reached, entered, openLeads, followUpsOverdueNow). */
+export function factAfterEdit(before: LeadFact, e: LeadEdit, b: LeadFigureBasis): LeadFact {
+  const platform = e.platform ?? before.platform
+  if (b.platform && platform !== b.platform)
+    return { ...before, platform, inPeriod: false, won: false, lost: false, open: false, overdue: false }
+  const within = (d: string) => d >= b.from && d <= b.to
+  const moved = e.stageChangedOn !== null && within(e.stageChangedOn)
+  const closed = e.category === "won" || e.category === "lost"
+  return {
+    ...before,
+    platform,
+    inPeriod: within(e.enquiryDate),
+    // A stage once reached stays reached in the history.
+    won: before.won || (moved && e.category === "won"),
+    lost: before.lost || (moved && e.category === "lost"),
+    open: e.category === null ? before.open : e.category === "open",
+    overdue: !closed && !!e.followUp && e.followUp < b.today && (e.category !== "on_hold" || before.overdue),
+  }
+}
+
+const COUNTED = ["inPeriod", "platform", "won", "lost", "open", "overdue"] as const
+const sameFact = (a: LeadFact, b: LeadFact) => COUNTED.every((k) => a[k] === b[k])
+
+/** Edits the server's own facts do not show yet: once a record's fact differs from the one the edit started from, the server has answered. */
+export const pendingEdits = (edits: readonly { before: LeadFact; after: LeadFact }[], facts: readonly LeadFact[]) =>
+  edits.filter((e) => {
+    const now = facts.find((f) => f.id === e.before.id)
+    return !!now && sameFact(now, e.before) && !sameFact(e.before, e.after)
+  })
+
+export function applyLeadEdits(base: LeadFigureNumbers, edits: readonly { before: LeadFact; after: LeadFact }[]): LeadFigureNumbers {
+  const add = (n: LeadFigureNumbers, f: LeadFact) => ({
+    total: n.total + (f.inPeriod ? 1 : 0),
+    google: n.google + (f.inPeriod && f.platform === "google" ? 1 : 0),
+    meta: n.meta + (f.inPeriod && f.platform === "meta" ? 1 : 0),
+    won: n.won + (f.won ? 1 : 0),
+    lost: n.lost + (f.lost ? 1 : 0),
+    open: n.open + (f.open ? 1 : 0),
+    overdue: n.overdue + (f.overdue ? 1 : 0),
+  })
+  return edits.reduce((n, e) => add(adjustFigures(n, [e.before]), e.after), base)
+}
+
 export function adjustFigures(base: LeadFigureNumbers, removed: readonly LeadFact[]): LeadFigureNumbers {
   const count = (has: (f: LeadFact) => boolean) => removed.filter(has).length
   const less = (n: number, has: (f: LeadFact) => boolean) => Math.max(0, n - count(has))

@@ -10,6 +10,7 @@ import {
   BdPage,
   BdSaved,
   ChangeList,
+  CreatedRow,
   str,
   tableClass,
 } from "@/components/business-development/shared"
@@ -131,13 +132,7 @@ async function Content({ params, searchParams }: Props) {
                       </td>
                     </tr>
                   ))}
-                  {!history.rows.length && (
-                    <tr>
-                      <td colSpan={3} className="py-5 text-center text-muted-foreground">
-                        No edits since creation.
-                      </td>
-                    </tr>
-                  )}
+                  {!history.nextCursor && <CreatedRow at={c.createdAt} by={c.createdByName} />}
                 </tbody>
               </table>
             </div>

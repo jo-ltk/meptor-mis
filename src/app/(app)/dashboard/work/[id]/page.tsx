@@ -119,7 +119,7 @@ async function Content({ params, searchParams }: Props) {
                         {h.toStatus}
                       </td>
                       <td>{actor ?? "—"}</td>
-                      <td>{h.note ?? "—"}</td>
+                      <td>{h.note ?? (h.fromStatus ? "—" : "Created when the quotation was accepted")}</td>
                     </tr>
                   ))}
                 </tbody>

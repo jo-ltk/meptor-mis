@@ -1,11 +1,12 @@
 "use client"
 
-import { stageEventText } from "@/lib/stage-history"
+import { originText, stageEventText } from "@/lib/stage-history"
 import { heldDetail } from "@/lib/held-detail"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
+import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { OverdueBadge, overdueStrip } from "@/components/sdk/overdue-badge"
@@ -15,7 +16,7 @@ import { CvAutofill, type CvAutofillAvailability } from "@/components/candidates
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
 import { BriefcaseIcon, ContactIcon, MailIcon, PhoneIcon, UserIcon, XIcon } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatDate } from "@/lib/dates"
+import { daysBetween, formatDate, today } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import {
@@ -23,7 +24,9 @@ import {
   HR_CONVERSION_STATUSES,
   HR_FOLLOW_UP_STATUSES,
   HR_PROPOSAL_AGREEMENT_STATUSES,
+  PLATFORM_LABEL,
   type LeadType,
+  type Platform,
 } from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
 import { LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
@@ -43,7 +46,8 @@ import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
 import { CandidateRecruitmentPanel, EmployerRecruitmentPanel } from "./recruitment-panel"
 import { useLeadSearchTyped } from "./lead-search"
-import { useLeadRemoved } from "./lead-figures"
+import { useLeadEdited, useLeadRemoved } from "./lead-figures"
+import { useRecordsChanged } from "@/lib/query/records-changed"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -108,6 +112,8 @@ export function LeadsTable({
   const router = useRouter()
   const queryClient = useQueryClient()
   const removeFromFigures = useLeadRemoved()
+  const editedInFigures = useLeadEdited()
+  const recordsChanged = useRecordsChanged()
   const [open, setOpen] = useState<Opened | null>(null)
   /** The open record has unsaved changes / the "leave without saving?" popup is showing. */
   const unsaved = useRef(false)
@@ -416,6 +422,9 @@ export function LeadsTable({
               <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
             ) : !detail ? (
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" aria-busy="true" aria-label="Loading record">
+                <div className="lg:col-span-2">
+                  <LoadingTimeoutNotice onRetry={() => void detailQuery.refetch({ cancelRefetch: true })} />
+                </div>
                 <div className="space-y-2">
                   <Skeleton className="h-4 w-2/3" />
                   <Skeleton className="h-4 w-1/2" />
@@ -477,16 +486,19 @@ export function LeadsTable({
                   )}
                   <div className="space-y-2">
                     <h3 className="text-label font-semibold">Stage history</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {originText(detail.lead.origin)} on {formatDate(detail.lead.origin.at)}
+                    </p>
                     {detail.events.length ? (
                       <ol className="space-y-2 border-l pl-4">
                         {detail.events.map((e, i) => (
                           <li key={i} className="space-y-0.5">
                             <div className="font-medium">{e.stage}</div>
                             <div className="text-xs text-muted-foreground">
-                              {stageEventText(e).when}
+                              {stageEventText(e, { entry: i === 0 && !detail.lead.origin.imported }).when}
                             </div>
                             <Badge variant={e.source === "confirmed" ? "secondary" : "outline"}>
-                              {stageEventText(e).badge}
+                              {stageEventText(e, { entry: i === 0 && !detail.lead.origin.imported }).badge}
                             </Badge>
                           </li>
                         ))}
@@ -534,15 +546,49 @@ export function LeadsTable({
                           return { error: result.error, fields: result.fields }
                         }
                         forgetLead(detail.lead.id)
-                        const stageLabel = detail.stages.find((x) => String(x.id) === form.get("stageId"))?.label
-                        setRowOverrides((o) => ({
-                          ...o,
-                          [detail.lead.id]: {
-                            name: String(form.get("name") ?? detail.lead.name),
-                            ...(stageLabel ? { stage: stageLabel } : {}),
-                            nextFollowUp: String(form.get("followUpDate") ?? "") || null,
-                          },
-                        }))
+                        const typed = (name: string) => String(form.get(name) ?? "").trim()
+                        const stage = detail.stages.find((x) => String(x.id) === form.get("stageId"))
+                        const source = detail.sources.find((x) => String(x.id) === form.get("sourceId"))
+                        const followUp = typed("followUpDate") || null
+                        // The figures above the list move in the same moment as the row.
+                        const fact = editedInFigures(detail.lead.id, {
+                          enquiryDate: typed("enquiryDate") || detail.lead.enquiryDate,
+                          platform: source?.platform ?? null,
+                          category: stage?.category ?? null,
+                          stageChangedOn: stage && stage.id !== detail.lead.stageId ? typed("stageDate") || today() : null,
+                          followUp,
+                        })
+                        // Every column of the list, not only name and stage: the others kept their old value until the page was read again.
+                        const row: Partial<LeadRow> = {
+                          name: typed("name") || detail.lead.name,
+                          enquiryDate: typed("enquiryDate") || detail.lead.enquiryDate,
+                          ...(stage ? { stage: stage.label, stageCategory: stage.category } : {}),
+                          ...(source ? { source: source.name, platform: PLATFORM_LABEL[source.platform as Platform] ?? source.platform } : {}),
+                          assignedTo: typed("assignedTo") || null,
+                          location: typed("location") || null,
+                          nextFollowUp: followUp,
+                          ...(fact
+                            ? { overdue: fact.overdue, overdueDays: fact.overdue && followUp ? daysBetween(followUp, today()) : null }
+                            : {}),
+                          extra1:
+                            type === "candidate"
+                              ? typed("jobRole") || null
+                              : type === "employer"
+                                ? typed("positionsRequired")
+                                  ? Number(typed("positionsRequired"))
+                                  : null
+                                : typed("serviceType") || null,
+                          ...(type === "hr_service" ? { extra2: typed("conversionStatus") || null } : {}),
+                        }
+                        setRowOverrides((o) => ({ ...o, [detail.lead.id]: row }))
+                        setTimeout(
+                          () =>
+                            setRowOverrides((o) =>
+                              o[detail.lead.id] === row ? Object.fromEntries(Object.entries(o).filter(([id]) => id !== detail.lead.id)) : o,
+                            ),
+                          45_000,
+                        )
+                        recordsChanged()
                         toast.success("Record updated.", { id: "lead-record", description: "Your changes are saved." })
                         closeSheet(true)
                       }}
@@ -773,6 +819,7 @@ export function LeadsTable({
                       forgetLead(detail.lead.id)
                       setHiddenIds((h) => new Set(h).add(detail.lead.id))
                       removeFromFigures(detail.lead.id)
+                      recordsChanged()
                       toast.success("Record archived.", {
                         id: "lead-record",
                         description: "An admin can restore it from Archived records.",

@@ -59,12 +59,12 @@ export async function getLeadDetail(id: string) {
         db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
         db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
         db
-          .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label })
+          .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label, category: s.stageDefinitions.category })
           .from(s.stageDefinitions)
           .where(and(eq(s.stageDefinitions.leadType, lead.leadType), eq(s.stageDefinitions.isActive, true)))
           .orderBy(asc(s.stageDefinitions.sortOrder)),
         db
-          .select({ id: s.leadSources.id, name: s.leadSources.name })
+          .select({ id: s.leadSources.id, name: s.leadSources.name, platform: s.leadSources.platform })
           .from(s.leadSources)
           .where(eq(s.leadSources.isActive, true))
           .orderBy(asc(s.leadSources.sortOrder)),
@@ -91,6 +91,8 @@ export async function getLeadDetail(id: string) {
         lead: {
           id: lead.id,
           leadType: lead.leadType,
+          /** How the record came to exist (stage-history.ts). */
+          origin: { imported: lead.createdBatchId !== null, at: lead.createdAt.toISOString() },
           externalId: lead.externalId,
           name: lead.name,
           enquiryDate: lead.enquiryDate,
@@ -606,7 +608,7 @@ export async function restoreLead(input: { id: string }) {
 
 const ARCHIVED_PAGE_SIZE = 50
 
-/** Admin only: archived recruitment records, newest first, keyset-paged on (archived at, id). */
+/** Admin only: archived recruitment records, newest first, keyset-paged on (archived at, id), with how many there are on all pages. */
 export async function listArchivedLeads(cursor?: string | null) {
   return runAction(async () => {
     await requirePermission("records:archive")
@@ -639,8 +641,13 @@ export async function listArchivedLeads(cursor?: string | null) {
       (r) => r.ck,
       (r) => r.id,
     )
+    const everyPage = !cur && !page.nextCursor
+    const [all] = everyPage
+      ? [{ n: page.rows.length }]
+      : await getDb().select({ n: sql<number>`count(*)::int` }).from(s.leads).where(isNotNull(s.leads.archivedAt))
     return {
       ...page,
+      total: all.n,
       rows: page.rows.map((r) => {
         const { ck, ...row } = r
         void ck

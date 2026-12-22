@@ -46,6 +46,8 @@ const ACTION_LABEL: Record<string, string> = {
   "lead.delete_permanent": "Permanently deleted an archived record",
   "candidate.create.manual": "Added a candidate",
   "candidate.update.manual": "Edited a candidate",
+  "hr_service.create.manual": "Added an HR service enquiry",
+  "hr_service.update.manual": "Edited an HR service enquiry",
   "employer.create.manual": "Added an employer",
   "employer.update.manual": "Edited an employer",
   "candidate_submission.create": "Submitted a candidate",
