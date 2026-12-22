@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import { toast } from "sonner"
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -53,6 +54,8 @@ import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { cn } from "@/lib/utils"
+import { useRecordsChanged } from "@/lib/query/records-changed"
+import { savedOnThisPage } from "@/lib/saved-message"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
@@ -215,6 +218,7 @@ export function ValidatedForm({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
+  const recordsChanged = useRecordsChanged()
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
   const [store] = useState(createValueStore)
@@ -412,7 +416,12 @@ export function ValidatedForm({
         // The action saved and returned where to go instead of redirect()ing server-side, so its response
         // did not have to render the destination page before the form could stop showing "Saving..."
         // (TEST12 quotation create). Navigate now that success is known.
-        router.push(result.redirectTo)
+        const message = savedOnThisPage(result.redirectTo, window.location)
+        if (message) {
+          // Already on that page, and the save's answer brought its new content: say so now instead of loading it a second time.
+          toast.success(message)
+          recordsChanged()
+        } else router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         startFresh()
       }

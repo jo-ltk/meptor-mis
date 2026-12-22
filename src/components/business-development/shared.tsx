@@ -9,6 +9,7 @@ import { PlusIcon } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { SavedBanner } from "@/components/business-development/saved-banner"
+import { SAVED } from "@/lib/saved-message"
 
 export function BdPage({
   title,
@@ -83,24 +84,6 @@ export const secondaryButtonClass =
 export const labelClass = "grid gap-1.5 text-sm font-medium"
 export const tableClass =
   "w-full text-left text-sm [&_td]:border-t [&_td]:border-row-border [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:text-table-head-foreground"
-
-const SAVED: Record<string, string> = {
-  created: "Saved. The record was created.",
-  updated: "Changes saved and recorded in the history.",
-  unchanged: "No changes to save.",
-  followup: "Follow-up recorded.",
-  reopened: "Enquiry reopened.",
-  status: "Work status saved.",
-  note: "Progress note added.",
-  sent: "Quotation marked as sent.",
-  rejected: "Quotation rejected.",
-  expired: "Quotation marked as expired.",
-  recorded: "Payment recorded.",
-  allocated: "Payment allocated.",
-  reversed: "Payment reversed. A correcting entry was recorded.",
-  added: "Setting added.",
-  archived: "Record archived. It no longer appears in lists, totals or reports.",
-}
 
 /** Success feedback after a server action redirect (?saved=…); route-scoped, see SavedBanner. */
 export function BdSaved({ saved }: { saved?: string | string[] }) {
