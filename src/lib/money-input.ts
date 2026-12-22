@@ -17,6 +17,12 @@ export function moneyTypingProblem(text: string): string | null {
   return /^-?[\d,]*\.\d{3,}$/.test(t) ? MONEY_DECIMALS_MESSAGE : MONEY_DIGITS_MESSAGE
 }
 
+/** A field's own check, asked only once the text is an amount at all: 1.005 is refused as typed and never reaches a save. */
+export const withMoneyCheck =
+  <A>(validate?: (v: string, all: A) => string | null | undefined) =>
+  (v: string, all: A): string | null =>
+    moneyTypingProblem(v) ?? validate?.(v, all) ?? null
+
 /** The amount in the box, or why there is none. Never rounds or cuts: what is saved is exactly what was typed. */
 export function parseMoney(text: string): { ok: true; amount: number } | { ok: false; error: string } {
   const t = text.trim()

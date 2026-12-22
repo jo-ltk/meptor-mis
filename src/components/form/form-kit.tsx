@@ -56,7 +56,7 @@ import { cn } from "@/lib/utils"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
-import { MONEY_TYPING, moneyTypingProblem } from "@/lib/money-input"
+import { MONEY_TYPING, moneyTypingProblem, withMoneyCheck } from "@/lib/money-input"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
@@ -660,7 +660,11 @@ export function TextField({
   // Characters `allow` refuses (letters in a phone number, say) are explained, not silently swallowed:
   // the value stays as it was and the field says why, using the validator's own wording when it has one.
   const [rejected, setRejected] = useState<string | null>(null)
-  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate, extra: rejected }, controlledValue)
+  // An amount is never cut: 1.005 stays on screen as typed and the form cannot be saved until it is corrected. (Refusing the last digit left
+  // 1.00 in the box, which the next press of Save would have stored.)
+  const money = allow === MONEY_TYPING
+  const check = money ? withMoneyCheck(validate) : validate
+  const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate: check, extra: rejected }, controlledValue)
   const inputRef = useRef<HTMLInputElement>(null)
   useAdoptTypedValue(inputRef, f.value)
   return (
@@ -686,16 +690,15 @@ export function TextField({
           required={required}
           value={f.value}
           onValueChange={(v, details) => {
-            if (allow && !allow.test(v)) {
+            if (allow && !money && !allow.test(v)) {
               setRejected(
-                (allow === MONEY_TYPING ? moneyTypingProblem(v) : null) ??
-                  allowMessage ??
+                allowMessage ??
                   validate?.(v, {}) ??
                   `${label}: remove the unsupported characters and try again.`,
               )
               return details.cancel()
             }
-            setRejected(null)
+            setRejected(money ? moneyTypingProblem(v) : null)
             f.change(v)
             onTextChange?.(v)
           }}
