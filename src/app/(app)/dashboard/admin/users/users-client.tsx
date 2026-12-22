@@ -32,7 +32,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
-import { createUser, resetPassword, setMemberActive } from "./actions"
+import { createUser, resetPassword, setMemberActive, updateMemberDetails } from "./actions"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 
@@ -223,7 +223,7 @@ export type TeamRow = {
 }
 
 type Viewer = { role: string; userId: string }
-type Dialog_ = { type: "role" | "remove" | "deactivate" | "activate" | "revoke" | "resend" | "password"; row: TeamRow } | null
+type Dialog_ = { type: "details" | "role" | "remove" | "deactivate" | "activate" | "revoke" | "resend" | "password"; row: TeamRow } | null
 
 const STATUS_TONE: Record<TeamStatus, "success" | "destructive" | "warning" | "neutral"> = {
   active: "success",
@@ -251,6 +251,14 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
 function RowActions({ row, viewer, onOpen }: { row: TeamRow; viewer: Viewer; onOpen: (d: Dialog_) => void }) {
   const canTouch = row.role !== "owner" || viewer.role === "owner"
   const items: React.ReactNode[] = []
+  if (row.kind === "member" && (row.isMe || canTouch)) {
+    // Your own row has this too, so the actions menu never disappears from a one-person list.
+    items.push(
+      <DropdownMenuItem key="details" onClick={() => onOpen({ type: "details", row })}>
+        Edit details…
+      </DropdownMenuItem>,
+    )
+  }
   if (row.kind === "member" && !row.isMe && canTouch) {
     items.push(
       <DropdownMenuItem key="role" onClick={() => onOpen({ type: "role", row })}>
@@ -391,6 +399,9 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     hidden.size > 0 || Object.keys(roleOverride).length > 0 || Object.keys(statusOverride).length > 0,
   )
   const [pw, setPw] = useState("")
+  const [name, setName] = useState("")
+  // A saved name shows at once; fresh server rows carry it from then on.
+  const [nameOverride, setNameOverride] = useState<Record<string, string>>({})
   const [link, setLink] = useState<string | null>(null)
   const assignable = assignableOrgRoles(viewer.role)
   const row = dialog?.row
@@ -403,6 +414,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     if (d?.type === "role")
       setNewRole(isOrgRole(roleOverride[d.row.id] ?? d.row.role) ? ((roleOverride[d.row.id] ?? d.row.role) as OrgRole) : null)
     if (d?.type === "password") setPw(randomPassword())
+    if (d?.type === "details") setName(nameOverride[d.row.id] ?? d.row.name)
     setDialog(d)
   }
   async function run(
@@ -437,11 +449,12 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
       out.push({
         ...r,
         ...(roleOverride[r.id] ? { role: roleOverride[r.id] } : {}),
+        ...(nameOverride[r.id] ? { name: nameOverride[r.id] } : {}),
         ...(statusOverride[r.id] ? { status: statusOverride[r.id] } : {}),
       })
     }
     return out
-  }, [data, hidden, roleOverride, statusOverride])
+  }, [data, hidden, roleOverride, statusOverride, nameOverride])
   const hide = (id: string) => setHidden((prev) => new Set(prev).add(id))
 
   const columns: ColumnDef<TeamRow, unknown>[] = [
@@ -526,6 +539,32 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
           </div>
         )}
       />
+
+      <Confirm
+        open={dialog?.type === "details"}
+        title="Edit details"
+        description={row ? `The name shown for ${row.email}. The email address is their sign-in and cannot be changed here.` : ""}
+        confirmLabel="Save details"
+        busy={busy}
+        onClose={close}
+        confirmDisabled={name.trim().length < 2}
+        onConfirm={() => {
+          if (!row) return
+          const target = row.id
+          const next = name.trim()
+          run(
+            updateMemberDetails({ memberId: target, name: next }).then((r) => ({ ok: r.ok, error: r.ok ? undefined : r.error })),
+            "Details saved.",
+            undefined,
+            { onSuccess: () => setNameOverride((prev) => ({ ...prev, [target]: next })) },
+          )
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor="member-name">Name</FieldLabel>
+          <Input id="member-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        </Field>
+      </Confirm>
 
       <Confirm
         open={dialog?.type === "role"}

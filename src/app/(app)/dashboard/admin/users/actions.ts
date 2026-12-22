@@ -1,6 +1,6 @@
 "use server"
 
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { z } from "zod"
@@ -91,6 +91,51 @@ export async function setMemberActive(input: { memberId: string; active: boolean
       entity: "organisation_member",
       entityId: v.memberId,
       details: { targetUserId: outcome.userId, role: outcome.role },
+    })
+    revalidateTeamPages()
+    return { ok: true, data: true }
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) }
+  }
+}
+
+const detailsSchema = z.object({ memberId: z.string().uuid(), name: z.string().trim().min(2, "Enter a name.").max(100) })
+
+/**
+ * Correct a member's name (or your own). The person is found through their membership of this organisation, never by bare
+ * user id; for someone else the same database checks as deactivation apply (this organisation only, owners protected).
+ * The e-mail address is their sign-in and is not edited here.
+ */
+export async function updateMemberDetails(input: { memberId: string; name: string }): Promise<ActionResult<true>> {
+  try {
+    const { user: me, membership } = await requireOrganisationPermission("org:members:manage")
+    const v = detailsSchema.parse(input)
+    const userId = await withActiveOrganisationContext(me.id, membership.organisationId, async (tx) => {
+      const [own] = await tx
+        .select({ id: s.organisationMembers.id })
+        .from(s.organisationMembers)
+        .where(
+          and(
+            eq(s.organisationMembers.id, v.memberId),
+            eq(s.organisationMembers.organisationId, membership.organisationId),
+            eq(s.organisationMembers.userId, me.id),
+          ),
+        )
+      if (own) return me.id
+      // A validation only: nothing is written by it.
+      const outcome = await prepareActivation(tx, v.memberId, true)
+      if (!outcome.ok) throw new PermissionError(outcome.error)
+      return outcome.userId
+    })
+    await getAuthDb().update(s.user).set({ name: v.name, updatedAt: new Date() }).where(eq(s.user.id, userId))
+    await audit({
+      userId: me.id,
+      userEmail: me.email,
+      organisationId: membership.organisationId,
+      action: "organisation.member_updated",
+      entity: "organisation_member",
+      entityId: v.memberId,
+      details: { targetUserId: userId, name: v.name },
     })
     revalidateTeamPages()
     return { ok: true, data: true }
