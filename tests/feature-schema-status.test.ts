@@ -91,7 +91,7 @@ describe("per-feature schema status (0052-0055 applied, 0056 absent)", () => {
   it("APPLY-0056.sql alone restores BD archive, is idempotent, and records the journal", async () => {
     const apply = fs.readFileSync(path.join(process.cwd(), "docs/production/APPLY-0056.sql"), "utf8")
     const hash = createHash("sha256")
-      .update(fs.readFileSync(path.join(process.cwd(), "drizzle", "0056_bd_archive.sql")))
+      .update(fs.readFileSync(path.join(process.cwd(), "drizzle", "0056_bd_archive.sql"), "utf8").replace(/\r\n/g, "\n"))
       .digest("hex")
     expect(apply).toContain(hash)
     // The 0052-0055 file must no longer claim 0056 is required for vacancies/team.

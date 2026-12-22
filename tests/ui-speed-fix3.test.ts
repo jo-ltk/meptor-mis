@@ -55,9 +55,9 @@ describe("UI misc + speed fix round 3", () => {
     expect(sidebar).toContain("warmOnHover(item.href)")
   })
 
-  it("candidate add: parallel gates, stages+sources only, hero not blocked by the form load", () => {
+  it("candidate add: gates one after another, stages+sources only, hero not blocked by the form load", () => {
     const src = read("src/app/(app)/dashboard/candidates/new/page.tsx")
-    expect(src).toContain('Promise.all([requirePage("imports:manage"), requireModulePage("recruitment"), requirePartPage("candidates")])')
+    expect(src).toMatch(/await requirePage\("imports:manage"\)\s+await requireModulePage\("recruitment"\)\s+await requirePartPage\("candidates"\)/)
     expect(src).not.toContain("getConfig(")
     expect(src.indexOf("<PageHero")).toBeLessThan(src.indexOf("<Suspense"))
   })

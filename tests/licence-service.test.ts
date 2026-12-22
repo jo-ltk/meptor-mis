@@ -44,6 +44,7 @@ vi.mock("@/db/rls", async () => {
   return {
     getCurrentOrgId: () => who.orgId,
     hasVerifiedContext: () => false,
+    ensureIdentityKeyProvisioned: async () => true,
     getUserDb: () => db(),
     requireCurrentOrgId: () => who.orgId,
     withUserContext: async (_u: string, a: unknown, b?: unknown) =>

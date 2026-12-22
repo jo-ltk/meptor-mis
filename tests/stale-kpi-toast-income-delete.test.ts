@@ -73,7 +73,7 @@ describe("first-click feedback and sidebar highlight", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
     expect(sidebar).toContain("setPendingHref(item.href)")
     expect(sidebar).toContain("aria-busy={pending || undefined}")
-    expect(sidebar).toContain("isActive={!pendingHref && item.href === activeHref}")
+    expect(sidebar).toContain("isActive={!effectivePendingHref && item.href === activeHref}")
     // Most specific match wins.
     expect(sidebar).toContain(".sort((a, b) => b.href.length - a.href.length)[0]?.href")
   })

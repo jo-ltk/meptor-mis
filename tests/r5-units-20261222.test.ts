@@ -175,7 +175,7 @@ describe("R5-12 archived records", () => {
   })
   it("with more pages on the server only the server's pager counts, and this page is shown whole", () => {
     const html = page(50, "next")
-    expect(labels(html).map((l) => l.trim())).toEqual(["Showing 1–50 of 60"])
+    expect(labels(html).map((l) => l.trim())).toEqual(["Showing 1–50 of 60 records"])
     expect(html.match(/Permanently delete/g)).toHaveLength(50)
   })
 })

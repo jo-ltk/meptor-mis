@@ -38,12 +38,12 @@ describe("TEST5 section B", () => {
     expect(ui).toContain("render: !showTooltip ? render : <TooltipTrigger render={render} />")
   })
 
-  it("speed: parallel gates, light loading shell, chart placeholders sized like ChartCard", () => {
+  it("speed: grouped gates, light loading shell, chart placeholders sized like ChartCard", () => {
     const session = read("src/lib/session.ts")
     expect(session).toContain("const [hasOrganisation, enrolmentRequired, moduleEnabled] = await Promise.all([")
     expect(read("src/app/(app)/dashboard/layout.tsx")).toMatch(/await Promise\.all\(\[\s*enabledModulesFor\(user\),\s*disabledPartsFor\(user\)/)
-    expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain(
-      'Promise.all([requirePage("reports:view"), requireModulePage("recruitment")])',
+    expect(read("src/app/(app)/dashboard/vacancies/page.tsx").replace(/\r\n/g, "\n")).toMatch(
+      /await requirePage\("reports:view"\)\n\s*await requireModulePage\("recruitment"\)/,
     )
     // The boundary wrapping every sub-route is not a full fake dashboard any more.
     const loading = read("src/app/(app)/dashboard/loading.tsx")

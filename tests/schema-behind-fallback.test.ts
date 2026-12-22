@@ -121,7 +121,7 @@ describe("database behind migrations 0052/0053", () => {
       "0055_organisation_settings_write_rls.sql",
     ]) {
       const hash = createHash("sha256")
-        .update(fs.readFileSync(path.join(process.cwd(), "drizzle", file)))
+        .update(fs.readFileSync(path.join(process.cwd(), "drizzle", file), "utf8").replace(/\r\n/g, "\n"))
         .digest("hex")
       expect(apply).toContain(hash)
     }

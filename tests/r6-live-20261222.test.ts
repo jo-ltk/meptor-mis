@@ -445,6 +445,6 @@ describe("R6-12 one count, one wording", () => {
 
   it("a later page with an unknown offset names both numbers", () => {
     const t = text(markup(BdCursorPager, { shown: 10, total: 60, prevCursor: "p", nextCursor: null, params: {}, path: "/x" }))
-    expect(t).toMatch(/Showing 10 on this page, 60 in total/)
+    expect(t).toMatch(/Showing 10 records on this page of 60 records/)
   })
 })

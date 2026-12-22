@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { greeting } from "@/components/fun/greeting"
 
-const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n")
 
 describe("greeting time zone", () => {
   it("greets by IST, not server UTC (01:30 IST is morning while UTC is still evening)", () => {

@@ -92,14 +92,14 @@ describe("requestMemo", () => {
 })
 
 describe("requestMemoSeed", () => {
-  it("serves a seeded value within the same request only, and never overrides an existing entry", async () => {
+  it("serves a seeded value within the same request only, and a later seed replaces an earlier one", async () => {
     current = new Headers({ [REQUEST_ID_HEADER]: "r6", cookie: "c" })
     await requestMemoSeed("x", ["k"], 7)
     const c = counter()
     expect(await requestMemo("x", ["k"], c.fn)).toBe(7)
     expect(c.calls).toBe(0)
     await requestMemoSeed("x", ["k"], 9)
-    expect(await requestMemo("x", ["k"], c.fn)).toBe(7)
+    expect(await requestMemo("x", ["k"], c.fn)).toBe(9)
     current = new Headers({ [REQUEST_ID_HEADER]: "r7", cookie: "c" })
     expect(await requestMemo("x", ["k"], c.fn)).toBe(1)
   })

@@ -389,6 +389,8 @@ describe("BD Quotations - CRUD and Financial Calculations", () => {
   it("decides quotation: Accepted creates work order", async () => {
     actAs("manager")
     const draft = seed.quotations.find((q) => q.status === "Draft")!
+    // The seeded validity date is fixed, so it passes one day; an expired quotation cannot be accepted.
+    await db.update(s.bdQuotations).set({ validUntil: "2099-12-31" }).where(eq(s.bdQuotations.id, draft.id))
     await decideQuotation({ quotationId: draft.id, status: "Sent" })
     const result = await decideQuotation({ quotationId: draft.id, status: "Accepted" })
     expect(result.order).toBeDefined()

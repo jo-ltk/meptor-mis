@@ -12,6 +12,7 @@ vi.mock("@/lib/rate-limit", () => ({ rateLimitedResponse: async () => null }))
 vi.mock("@/lib/organisation-context", () => ({
   withActiveOrganisationContext: async (_u: string, _o: string, fn: (tx: unknown) => unknown) => fn({}),
 }))
+vi.mock("@/lib/licence/enforcement", () => ({ assertSeatAvailable: async () => undefined }))
 vi.mock("@/lib/email", () => ({ EmailNotConfiguredError: class extends Error {}, sendEmail: async () => undefined }))
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }))
 vi.mock("@/lib/session", () => ({ PermissionError: class extends Error {}, SessionEndedError: class extends Error {} }))

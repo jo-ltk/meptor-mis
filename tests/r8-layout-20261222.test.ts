@@ -20,7 +20,7 @@ describe("layers and clipping", () => {
 
   it("messages start below the top bar and stay above an open dialog", () => {
     const src = read("src/components/ui/sonner.tsx")
-    expect(src).toContain('top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 8px)"')
+    expect(src).toContain('top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 16px)"')
     expect(css).toContain("--app-header-h:")
     expect(src).toContain("bindPersistentLayer(el)")
     expect(src).toContain("zIndex: 70")

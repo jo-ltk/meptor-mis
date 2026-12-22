@@ -104,15 +104,11 @@ function form(values: Record<string, string>) {
   for (const [k, v] of Object.entries(values)) f.set(k, v)
   return f
 }
-async function redirectOf(p: Promise<unknown>): Promise<string> {
-  try {
-    await p
-  } catch (e) {
-    const m = String((e as Error)?.message ?? e).match(/^REDIRECT:(.*)$/)
-    if (m) return m[1]
-    throw e
-  }
-  throw new Error("Expected the action to redirect.")
+/** A successful save returns where to go; the form opens it (the action itself no longer redirects). */
+async function redirectOf(p: Promise<{ redirectTo?: string; error?: string } | undefined>): Promise<string> {
+  const result = await p
+  if (!result?.redirectTo) throw new Error(`Expected the save to succeed: ${result?.error ?? "no result"}`)
+  return result.redirectTo
 }
 const candidateForm = (extra: Record<string, string> = {}) =>
   form({
@@ -291,7 +287,7 @@ describe("candidate entry", () => {
       createCandidateAction(candidateForm({ name, phone })),
       createCandidateAction(candidateForm({ name, phone })),
     ])
-    const saved = settled.filter((r) => r.status === "rejected" && /^REDIRECT:/.test(String((r.reason as Error).message)))
+    const saved = settled.filter((r) => r.status === "fulfilled" && !!r.value?.redirectTo)
     const warned = settled.filter((r) => r.status === "fulfilled" && /possible duplicate/.test(r.value?.fields?.confirmDuplicate ?? ""))
     expect(saved).toHaveLength(1)
     expect(warned).toHaveLength(1)
@@ -450,7 +446,7 @@ describe("income and target entry", () => {
     }
   })
 
-  it("edit: proposed -> cancelled saves, keeps inner spaces in notes, and is audited", async () => {
+  it("edit: proposed -> cancelled saves, tidies the spaces in notes, and is audited", async () => {
     actAs(admin)
     const input = income({ status: "proposed", notes: "" })
     expect((await saveIncomeRecord(input)).ok).toBe(true)
@@ -459,7 +455,7 @@ describe("income and target entry", () => {
     expect(res.ok).toBe(true)
     const [after] = await db.select().from(s.incomeEntries).where(eq(s.incomeEntries.id, row.id))
     expect(after.status).toBe("cancelled")
-    expect(after.notes).toBe("Client  withdrew the  offer")
+    expect(after.notes).toBe("Client withdrew the offer")
     const logs = await db
       .select()
       .from(s.auditLogs)

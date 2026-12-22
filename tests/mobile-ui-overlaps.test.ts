@@ -36,7 +36,7 @@ describe("mobile UI overlap fixes (2026-12-19)", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain('presentation="auto"')
     expect(kit).toContain("label={o.label}")
-    expect(kit).toContain("<SelectValue placeholder={placeholder}")
+    expect(kit).toMatch(/<SelectValue\s+placeholder=\{placeholder\}/)
   })
 
   it("dialogs and tables can shrink instead of clipping on phones", () => {
@@ -52,7 +52,7 @@ describe("mobile UI overlap fixes (2026-12-19)", () => {
   })
 
   it("validation toasts are replaced/dismissed, not left stale", () => {
-    expect(read("src/components/ui/sonner.tsx")).toContain("duration={3500}")
+    expect(read("src/components/ui/sonner.tsx")).toContain("duration={TOAST_MS}")
     expect(read("src/app/(app)/dashboard/ad-spend-editor.tsx")).toContain('toast.dismiss("ad-spend-validation")')
   })
 })

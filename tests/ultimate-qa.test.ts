@@ -40,7 +40,7 @@ describe("ultimate QA fixes", () => {
     // In-app popup, not window.confirm (auto-answered in iOS in-app browsers); dirty from real input.
     expect(kit).toContain("confirmDialog")
     expect(kit).not.toContain("window.confirm(")
-    expect(kit).toContain("onInput={() => setDirty(true)}")
+    expect(kit).toContain("e.nativeEvent.isTrusted && !(e.target as HTMLElement).closest(")
     // The capture phase re-rendered the field before it read the keystroke: the first typed character was lost.
     expect(kit).not.toMatch(/on(Input|Change)Capture=/)
   })

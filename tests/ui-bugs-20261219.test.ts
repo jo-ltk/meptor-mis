@@ -67,7 +67,7 @@ describe("pagination labels after a filter change", () => {
   })
 
   it("cursor pagers do not claim rows 1–N on later pages when the offset is unknown", () => {
-    expect(read("src/components/business-development/shared.tsx")).toContain("on this page, ${formatInt(total)} in total")
+    expect(read("src/components/business-development/shared.tsx")).toContain("pagerLabel({ shown, total, start, laterPage: !!prevCursor })")
     expect(read("src/app/(app)/dashboard/follow-ups/page.tsx")).toContain("start={page.offset}")
   })
 })

@@ -71,10 +71,10 @@ describe("income KPI stale after save/delete", () => {
   it("refreshes until server data confirms the saved/deleted row (KPI rides the same payload)", () => {
     const client = read("src/app/(app)/dashboard/income/income-client.tsx")
     expect(client).toContain("useRefreshUntilConfirmed")
-    expect(client).toContain("useRefreshUntilConfirmed(router, unconfirmed)")
-    expect(client).toContain("useRefreshUntilConfirmed(router, unconfirmedTarget)")
+    expect(client).toContain("useRefreshUntilConfirmed(router, unconfirmed, SAVED_ROW_MS)")
+    expect(client).toContain("useRefreshUntilConfirmed(router, unconfirmedTarget, SAVED_ROW_MS)")
     // Bounded: stops after SAVED_ROW_MS, never an endless refresh loop.
-    expect(client).toContain("Date.now() - startedAt.current > SAVED_ROW_MS")
+    expect(read("src/lib/use-refresh-until-confirmed.ts")).toContain("Date.now() - startedAt.current > maxMs")
   })
 
   it("record-payment refreshes until the record shows the payment", () => {
