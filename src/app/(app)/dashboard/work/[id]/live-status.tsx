@@ -17,6 +17,23 @@ export function WorkStatusProvider({ status, children }: { status: string; child
 
 export const useWorkStatus = () => useContext(StatusContext)
 
+/** What the invoice part says for a status. null: the invoice form is shown. */
+export function invoiceStepText(status: string, { finance, canStart, fullyInvoiced }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean }): string | null {
+  if (fullyInvoiced) return "The full agreed amount has been invoiced."
+  if (status === "Cancelled") return "This work order is cancelled, so no more invoices can be created."
+  if (status === "Not Started")
+    return canStart
+      ? "The work has not started. Set its status to In Progress above to create an invoice."
+      : "The work has not started. An invoice can be created once it is In Progress."
+  return finance ? null : "Creating an invoice needs the finance role. Ask an administrator or finance user."
+}
+
+/** Follows the status just saved, not the one the page was loaded with: it kept asking for In Progress while the header already said so. */
+export function InvoiceStep({ children, ...can }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean; children: React.ReactNode }) {
+  const text = invoiceStepText(useContext(StatusContext)?.status ?? "", can)
+  return text ? <p className="mt-4 text-sm text-muted-foreground">{text}</p> : <>{children}</>
+}
+
 export function LiveWorkStatus() {
   return <>{useContext(StatusContext)?.status}</>
 }

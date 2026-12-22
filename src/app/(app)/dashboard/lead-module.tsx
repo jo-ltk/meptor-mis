@@ -34,7 +34,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
 import { contactSearchKeys } from "@/lib/contact-search"
-import { withActiveOrganisationContextForRender } from "@/lib/organisation-context"
+import { organisationPageData } from "@/lib/organisation-context"
 import { requireCurrentOrgId } from "@/db/rls"
 
 /** One page of the lead list: the server pages and the table shows the same 50 rows, so there is one truthful pager. */
@@ -51,7 +51,7 @@ async function contactMatches(
 ): Promise<Set<string>> {
   const { email, phone } = contactSearchKeys(search)
   if (!email && !phone) return new Set()
-  const rows = await withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
+  const rows = await organisationPageData("lead-contact", user, [type, search], (tx) =>
     tx
       .select({ id: s.leads.id })
       .from(s.leads)
@@ -76,7 +76,7 @@ async function contactMatches(
 const ARCHIVED_MATCH_LIMIT = 50
 async function archivedMatches(user: { id: string; activeOrganisationId?: string | null }, type: LeadType, search: string) {
   const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`
-  return withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
+  return organisationPageData("lead-archived", user, [type, search], (tx) =>
     tx
       .select({
         id: s.leads.id,
@@ -296,6 +296,11 @@ export async function LeadModule({
   const wonIds = new Set(won ? m.reached(r, won, { platform }).map((l) => l.id) : [])
   const lostIds = new Set(m.entered(r, ["lost"], { type, platform: platform ?? null }).map((l) => l.id))
   const openIds = new Set(m.openLeads({ type, platform: platform ?? null }).map((l) => l.id))
+  const standing = { open: 0, on_hold: 0, won: 0, lost: 0 }
+  for (const l of m.leadsOf({ type, platform: platform ?? null })) {
+    const c = m.currentStage(l)?.category
+    if (c && c in standing) standing[c as keyof typeof standing]++
+  }
   const focusId = first(ctx.sp.lead)
   const shownIds = new Set(rows.map((x) => x.id))
   const facts: LeadFact[] = leads
@@ -309,6 +314,7 @@ export async function LeadModule({
       lost: lostIds.has(l.id),
       open: openIds.has(l.id),
       overdue: overdue.has(l.id),
+      category: m.currentStage(l)?.category ?? null,
       charted: {
         enquiryDate: l.enquiryDate,
         stage: m.currentStage(l)?.label ?? null,
@@ -376,7 +382,9 @@ export async function LeadModule({
               lost: f.lost,
               open: f.open,
               overdue: overdue.size,
+              standing,
             }}
+            plural={meta.plural}
             adsLabel={adsLabel}
             wonLabel={won?.label ?? null}
             periodName={periodName}

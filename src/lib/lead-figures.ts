@@ -1,5 +1,7 @@
 /** Headline figures of a lead page, and how one archived record changes them (see dashboard/lead-figures.tsx). */
-export type LeadFigureNumbers = { total: number; google: number; meta: number; won: number; lost: number; open: number; overdue: number }
+/** Where every record stands now, whatever its enquiry date. */
+export type LeadStanding = { open: number; on_hold: number; won: number; lost: number }
+export type LeadFigureNumbers = { standing?: LeadStanding; total: number; google: number; meta: number; won: number; lost: number; open: number; overdue: number }
 
 /** What one listed record contributes to each figure. */
 export type LeadFact = {
@@ -12,6 +14,8 @@ export type LeadFact = {
   lost: boolean
   open: boolean
   overdue: boolean
+  /** Category of its current stage. Only read when the figures carry `standing`. */
+  category?: string | null
   /** Not in the headline figures, only in the charts and breakdowns: a move between two open stages or two sources of one platform. */
   charted?: LeadCharted
 }
@@ -43,7 +47,7 @@ export function factAfterEdit(before: LeadFact, e: LeadEdit, b: LeadFigureBasis)
   const platform = e.platform ?? before.platform
   if (before.charted) before = { ...before, charted: { ...before.charted, enquiryDate: e.enquiryDate, ...e.charted } }
   if (b.platform && platform !== b.platform)
-    return { ...before, platform, inPeriod: false, won: false, lost: false, open: false, overdue: false }
+    return { ...before, platform, inPeriod: false, won: false, lost: false, open: false, overdue: false, ...(before.category !== undefined && { category: null }) }
   const within = (d: string) => d >= b.from && d <= b.to
   const moved = e.stageChangedOn !== null && within(e.stageChangedOn)
   const closed = e.category === "won" || e.category === "lost"
@@ -55,11 +59,12 @@ export function factAfterEdit(before: LeadFact, e: LeadEdit, b: LeadFigureBasis)
     won: before.won || (moved && e.category === "won"),
     lost: before.lost || (moved && e.category === "lost"),
     open: e.category === null ? before.open : e.category === "open",
+    ...(before.category !== undefined && { category: e.category ?? before.category }),
     overdue: !closed && !!e.followUp && e.followUp < b.today && (e.category !== "on_hold" || before.overdue),
   }
 }
 
-const COUNTED = ["inPeriod", "platform", "won", "lost", "open", "overdue"] as const
+const COUNTED = ["inPeriod", "platform", "won", "lost", "open", "overdue", "category"] as const
 const CHARTED = ["enquiryDate", "stage", "source", "extra1", "extra2"] as const
 const sameFact = (a: LeadFact, b: LeadFact) =>
   COUNTED.every((k) => a[k] === b[k]) && CHARTED.every((k) => (a.charted?.[k] ?? null) === (b.charted?.[k] ?? null))
@@ -71,8 +76,18 @@ export const pendingEdits = (edits: readonly { before: LeadFact; after: LeadFact
     return !!now && sameFact(now, e.before) && !sameFact(e.before, e.after)
   })
 
+const STANDINGS = ["open", "on_hold", "won", "lost"] as const
+/** The standing with these records added (1) or taken out (-1); nothing when the figures carry none. */
+const standingWith = (s: LeadStanding | undefined, facts: readonly LeadFact[], sign: 1 | -1) =>
+  s && {
+    standing: Object.fromEntries(
+      STANDINGS.map((k) => [k, Math.max(0, s[k] + sign * facts.filter((f) => f.category === k).length)]),
+    ) as LeadStanding,
+  }
+
 export function applyLeadEdits(base: LeadFigureNumbers, edits: readonly { before: LeadFact; after: LeadFact }[]): LeadFigureNumbers {
-  const add = (n: LeadFigureNumbers, f: LeadFact) => ({
+  const add = (n: LeadFigureNumbers, f: LeadFact): LeadFigureNumbers => ({
+    ...standingWith(n.standing, [f], 1),
     total: n.total + (f.inPeriod ? 1 : 0),
     google: n.google + (f.inPeriod && f.platform === "google" ? 1 : 0),
     meta: n.meta + (f.inPeriod && f.platform === "meta" ? 1 : 0),
@@ -88,6 +103,7 @@ export function adjustFigures(base: LeadFigureNumbers, removed: readonly LeadFac
   const count = (has: (f: LeadFact) => boolean) => removed.filter(has).length
   const less = (n: number, has: (f: LeadFact) => boolean) => Math.max(0, n - count(has))
   return {
+    ...standingWith(base.standing, removed, -1),
     total: less(base.total, (f) => f.inPeriod),
     google: less(base.google, (f) => f.inPeriod && f.platform === "google"),
     meta: less(base.meta, (f) => f.inPeriod && f.platform === "meta"),

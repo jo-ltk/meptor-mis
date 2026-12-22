@@ -8,7 +8,7 @@ import { BdArchiveAction } from "@/components/business-development/archive-actio
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
-import { LiveWorkStatus, WorkStatusProvider } from "./live-status"
+import { InvoiceStep, LiveWorkStatus, WorkStatusProvider } from "./live-status"
 import { CreateInvoiceForm, WorkNoteForm, WorkOrderEditForm, WorkStatusForm } from "./work-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -30,7 +30,6 @@ async function Content({ params, searchParams }: Props) {
   const w = item.work,
     closed = ["Completed", "Cancelled"].includes(w.status)
   const canUpdate = can(user.role, "bd:assigned:write") && !closed
-  const canInvoice = can(user.role, "bd:finance") && !["Not Started", "Cancelled"].includes(w.status)
   const invoiced = item.invoices.reduce((s, i) => s + i.amountMinor, 0),
     remaining = w.agreedAmountMinor - invoiced
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
@@ -177,20 +176,10 @@ async function Content({ params, searchParams }: Props) {
               </tbody>
             </table>
           </div>
-          {canInvoice && remaining > 0 && (
-            <>
-              <h3 className="mt-4 text-sm font-semibold">Create invoice</h3>
-              <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
-            </>
-          )}
-          {!canInvoice && remaining > 0 && (
-            <p className="mt-4 text-sm text-muted-foreground">
-              {w.status === "Not Started"
-                ? "To create an invoice, first set the work order status to In Progress above."
-                : "Creating an invoice needs the finance role. Ask an administrator or finance user."}
-            </p>
-          )}
-          {canInvoice && remaining <= 0 && <p className="mt-4 text-sm text-muted-foreground">The full agreed amount has been invoiced.</p>}
+          <InvoiceStep finance={can(user.role, "bd:finance")} canStart={can(user.role, "bd:assigned:write")} fullyInvoiced={remaining <= 0}>
+            <h3 className="mt-4 text-sm font-semibold">Create invoice</h3>
+            <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
+          </InvoiceStep>
         </BdCard>
       </div>
       {(can(user.role, "records:archive") || item.archive.archivedAt) && (

@@ -93,7 +93,9 @@ export function LeadKpis({
   adsLabel,
   wonLabel,
   periodName,
+  plural,
 }: {
+  plural: string
   numbers: LeadFigureNumbers
   adsLabel: string | null
   wonLabel: string | null
@@ -103,10 +105,12 @@ export function LeadKpis({
   const n = applyLeadEdits(adjustFigures(numbers, pending), edits)
   const conversions = wonLabel ? `${wonLabel} in period` : "Conversions"
   const lostOpen = [
-    { label: "Lost", value: formatInt(n.lost) },
-    { label: "Open now", value: formatInt(n.open) },
+    { label: "Lost in period", value: formatInt(n.lost) },
+    { label: "Open now (all dates)", value: formatInt(n.open) },
   ]
+  const s = n.standing
   return (
+    <>
     <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       {adsLabel ? (
         <>
@@ -149,6 +153,16 @@ export function LeadKpis({
         </>
       )}
     </section>
+    {s && (
+      // "Total 5" counts one period and "Open 4" every date, so without this line the two could not be brought together.
+      <p className="-mt-2 text-caption text-muted-foreground">
+        All {adsLabel ? `${adsLabel} ` : ""}
+        {plural} now: <b>{formatInt(s.open + s.on_hold + s.won + s.lost)}</b> = {formatInt(s.open)} open + {formatInt(s.on_hold)} on hold +{" "}
+        {formatInt(s.won)} {(wonLabel ?? "converted").toLowerCase()} + {formatInt(s.lost)} lost, whatever their enquiry date. Archived records are
+        not counted.
+      </p>
+    )}
+    </>
   )
 }
 
