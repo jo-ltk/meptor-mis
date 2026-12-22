@@ -4,6 +4,8 @@
  * 1. Check the session and the reports:view permission (same rule as every report page).
  * 2. Validate the request (size, history length) and apply a per-user rate limit.
  * 3. Greetings / small talk get a conversational reply (no database access).
+ * 3b. Questions about figures ("candidates in total and today, quotes sent") are read and answered here, each figure from the function its own
+ *    page uses, and sent word for word (assistant/figures.ts). No AI model plans or phrases them.
  * 4. Help guide: "how do I…" questions that match the built-in guide (knowledge-base.json) are answered
  *    from it directly – no AI model needed, so this works when the AI is offline.
  * 5. Plan: the model turns the question into a small, Zod-validated JSON plan (keyword fallback).
@@ -51,6 +53,8 @@ import {
   parsePlan,
   plannerPrompt,
 } from "@/lib/assistant/planner"
+import { figureQuestion } from "@/lib/assistant/figure-question"
+import { answerFigures } from "@/lib/assistant/figures"
 import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
@@ -67,7 +71,9 @@ import {
   type StreamEvent,
 } from "@/lib/assistant/schema"
 import { clientProfile } from "@/lib/client-profile"
-import { isModuleEnabledFor } from "@/lib/modules/access"
+import { enabledModulesFor, isModuleEnabledFor } from "@/lib/modules/access"
+import { today } from "@/lib/dates"
+import { LEAD_TYPES } from "@/lib/domain"
 import { can } from "@/lib/permissions"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
 import { requirePermission, withRequestUser } from "@/lib/session"
@@ -245,6 +251,38 @@ export async function POST(req: Request) {
         if (isSmallTalk(question)) {
           if (!stopAi() && (await answer(chatMessages(history, question, [], scope), 200, CHAT_TIMEOUT_MS))) return send({ t: "done" })
           send({ t: "delta", text: smallTalkReply(question) })
+          send({ t: "done" })
+          return
+        }
+
+        // ── figures first: read from the question's own words, never planned or phrased by a model
+        const figures = figureQuestion(question, previousQuestion, today())
+        if (figures) {
+          const engine = await getEngine()
+          const [modules, organisationId] = await withActiveOrganisationContext(user.id, user.activeOrganisationId, async () => [
+            await enabledModulesFor(user),
+            getCurrentOrgId()!,
+          ])
+          const result = await withRequestUser(user, () =>
+            answerFigures(
+              figures,
+              engine,
+              {
+                organisationId,
+                recruitment: modules.includes("recruitment"),
+                leadTypes: LEAD_TYPES.filter((t) => modules.includes(t === "hr_service" ? "hr-services" : "recruitment")),
+                bdBlocked: !bdInScope
+                  ? "Business Development is not available to you."
+                  : modules.includes("business-development")
+                    ? null
+                    : "the Business Development module is switched off for your organisation.",
+                employee: user.role === "employee",
+              },
+              (run) => withActiveOrganisationContext(user.id, user.activeOrganisationId, () => run(getDb())),
+            ),
+          )
+          send({ t: "meta", records: [], links: result.links.filter((l) => LinkSchema.safeParse(l).success) })
+          send({ t: "delta", text: result.summary })
           send({ t: "done" })
           return
         }
