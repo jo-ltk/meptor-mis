@@ -154,7 +154,7 @@ export function clientSheets(
           { key: "suggestion", header: "Suggestion for facing the barrier", width: 44 },
         ],
         rows: cb.targets.map((t) => ({
-          period: t.periodStart,
+          period: formatDate(t.periodStart),
           type: t.incomeLabel,
           currency: t.currency,
           target: t.target,

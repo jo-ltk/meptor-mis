@@ -100,6 +100,7 @@ export const INCOME_STATUS_LABEL: Record<IncomeStatus, string> = {
 }
 
 export const TARGET_PERIOD_TYPES = ["month", "quarter", "year"] as const
+export const TARGET_PERIOD_LABEL: Record<string, string> = { month: "Month", quarter: "Quarter", year: "Financial year" }
 export type TargetPeriodType = (typeof TARGET_PERIOD_TYPES)[number]
 
 export const EVENT_SOURCES = ["confirmed", "observed", "baseline"] as const
