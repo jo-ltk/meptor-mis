@@ -1,5 +1,6 @@
 "use client"
 
+import { heldDetail } from "@/lib/held-detail"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -112,9 +113,6 @@ export function LeadsTable({
   /** The open record has unsaved changes / the "leave without saving?" popup is showing. */
   const unsaved = useRef(false)
   const askingToLeave = useRef(false)
-  const onDirtyChange = useCallback((dirty: boolean) => {
-    unsaved.current = dirty
-  }, [])
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [archiving, setArchiving] = useState(false)
   // Rows archived or edited in this dialog update at once; the server refresh then confirms the same state
@@ -188,7 +186,18 @@ export function LeadsTable({
     refetchOnWindowFocus: false,
   })
   const current = openId && detailQuery.isSuccess ? detailQuery : null
-  const detail = current?.data ?? null
+  // The copy being edited. While there is unsaved typing it is not replaced by a newer one read in the background: that remounted the
+  // form in the middle of a word, so the start was undone and the rest landed after the old text ("QA 1A 1 (Edited)"). Saving from an
+  // older copy is still refused by its version token.
+  const [held, setHeld] = useState<Detail | null>(null)
+  const detail = heldDetail(held, current?.data ?? null, openId)
+  const onDirtyChange = useCallback(
+    (dirty: boolean) => {
+      unsaved.current = dirty
+      setHeld(dirty ? detail : null)
+    },
+    [detail],
+  )
   const forgetLead = (id: string) => queryClient.removeQueries({ queryKey: leadDetailKey(id) })
   // New table data from the server (a save, an import, a refresh) may mean changed records: re-check cached details on next open.
   useEffect(() => {
@@ -214,6 +223,7 @@ export function LeadsTable({
   // (stale KPIs/rows) and reset the scroll.
   function closeSheet(refresh = false) {
     unsaved.current = false
+    setHeld(null)
     setOpen(null)
     const url = new URL(window.location.href)
     if (url.searchParams.has("lead")) {
