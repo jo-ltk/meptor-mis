@@ -1,5 +1,6 @@
 "use client"
 
+import { recordSearchMessage, recordSearchState } from "@/lib/palette-state"
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -431,6 +432,8 @@ function SearchPalette({
   }, [searchable, q])
   const answered = searchable && found.q === q
   const records = answered ? found.records : []
+  const searchState = recordSearchState({ searchable, answered, records: records.length, failed: found.failed })
+  const searchMessage = recordSearchMessage(searchState, q)
   const firstTarget = targets[0]
   useEffect(() => {
     if (!open || q.length < 2 || !firstTarget) return
@@ -524,14 +527,9 @@ function SearchPalette({
                 ))}
               </CommandGroup>
             )}
-            {searchable && !answered && (
+            {searchMessage && (
               <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
-                Searching records…
-              </p>
-            )}
-            {answered && !records.length && (
-              <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
-                {found.failed ? "Records could not be searched. Check your connection and try again." : `No records match “${q}”.`}
+                {searchMessage}
               </p>
             )}
             {pageMatch && <PageGroups pages={pages} />}
@@ -602,9 +600,12 @@ function SearchPalette({
             )}
             {!q && <PageGroups pages={pages} />}
           </CommandList>
-          <CommandEmpty className="px-4 pt-2 pb-8 text-center text-sm text-muted-foreground">
-            {targets.length ? "No results." : "No matching actions."}
-          </CommandEmpty>
+          {/* Only when no record search speaks for itself: it used to add "No results." under "Searching records…". */}
+          {searchState === "off" && (
+            <CommandEmpty className="px-4 pt-2 pb-8 text-center text-sm text-muted-foreground">
+              {targets.length ? "No results." : "No matching actions."}
+            </CommandEmpty>
+          )}
         </Command>
         <div className="flex items-center gap-4 border-t border-border bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">
