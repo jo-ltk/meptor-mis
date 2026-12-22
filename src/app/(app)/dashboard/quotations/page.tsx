@@ -112,7 +112,7 @@ async function Content({ searchParams }: Props) {
               <div className="mt-2">{actions(quote)}</div>
             </li>
           ))}
-          {!result.rows.length && <li className="py-8 text-center text-muted-foreground">No quotations match this filter.</li>}
+          {!result.rows.length && <li className="py-8 text-center text-muted-foreground">{status || str(sp.cursor) ? "No quotations match this filter." : "No quotations yet. Open an enquiry to create one."}</li>}
         </ul>
         <div className="hidden overflow-x-auto sm:block">
           <table className={tableClass}>
@@ -151,7 +151,7 @@ async function Content({ searchParams }: Props) {
               {!result.rows.length && (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                    No quotations match this filter.
+                    {status || str(sp.cursor) ? "No quotations match this filter." : "No quotations yet. Open an enquiry to create one."}
                   </td>
                 </tr>
               )}

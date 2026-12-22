@@ -157,7 +157,7 @@ async function Content({ searchParams }: Props) {
               {!result.rows.length && (
                 <tr>
                   <td colSpan={finance ? 10 : 9} className="py-8 text-center text-muted-foreground">
-                    No payments recorded.
+                    No payments yet. Open an unpaid invoice and choose Record payment.
                   </td>
                 </tr>
               )}

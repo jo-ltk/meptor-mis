@@ -114,7 +114,7 @@ async function Content({ searchParams }: Props) {
             </li>
           ))}
           {!result.rows.length && (
-            <li className="py-8 text-center text-muted-foreground">{status ? "No invoices with this status." : "No invoices yet."}</li>
+            <li className="py-8 text-center text-muted-foreground">{status ? "No invoices with this status." : "No invoices yet. Open a work order to create one."}</li>
           )}
         </ul>
         <div className="hidden overflow-x-auto sm:block">
@@ -155,7 +155,7 @@ async function Content({ searchParams }: Props) {
               {!result.rows.length && (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-muted-foreground">
-                    {status ? "No invoices with this status." : "No invoices yet."}
+                    {status ? "No invoices with this status." : "No invoices yet. Open a work order to create one."}
                   </td>
                 </tr>
               )}

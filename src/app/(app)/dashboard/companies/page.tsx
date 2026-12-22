@@ -59,7 +59,7 @@ async function Content({ searchParams }: Props) {
             <button className={buttonClass}>Search</button>
           </form>
           {!result.rows.length ? (
-            <p className="py-8 text-center text-muted-foreground">No companies found.</p>
+            <p className="py-8 text-center text-muted-foreground">{str(sp.q) || str(sp.search) ? "No companies match this search." : "No companies yet. Add your first company, then record its enquiry."}</p>
           ) : (
             <>
               <ul className="divide-y divide-border sm:hidden" aria-label="Companies">

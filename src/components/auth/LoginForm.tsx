@@ -293,7 +293,7 @@ export function LoginForm() {
       )}
       <p className="invite" data-in="">
         New here? <a href={siteConfig.routes.getStarted}>Get Started</a> for a demo workspace. Joining your company&apos;s workspace?
-        Your administrator sends invitations, so ask them to invite you.
+        Ask your administrator to create your sign-in or send you an invitation.
       </p>
     </form>
   )

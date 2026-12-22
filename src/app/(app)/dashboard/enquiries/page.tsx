@@ -206,7 +206,7 @@ async function Content({ searchParams }: Props) {
               {x.enquiry.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{x.enquiry.description}</p>}
             </li>
           ))}
-          {!result.rows.length && <li className="py-8 text-center text-muted-foreground">No enquiries match these filters.</li>}
+          {!result.rows.length && <li className="py-8 text-center text-muted-foreground">{str(sp.q) || status || assignee || queueKey || str(sp.cursor) ? "No enquiries match these filters." : "No enquiries yet. Open a company and choose Add enquiry."}</li>}
         </ul>
         <div className="hidden overflow-x-auto sm:block">
           <table className={tableClass}>
@@ -254,7 +254,7 @@ async function Content({ searchParams }: Props) {
               {!result.rows.length && (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-muted-foreground">
-                    No enquiries match these filters.
+                    {str(sp.q) || status || assignee || queueKey || str(sp.cursor) ? "No enquiries match these filters." : "No enquiries yet. Open a company and choose Add enquiry."}
                   </td>
                 </tr>
               )}
