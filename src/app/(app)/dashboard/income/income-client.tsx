@@ -34,6 +34,7 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
+import { useTargetLive } from "./target-live"
 import {
   DateField,
   SelectField,
@@ -533,7 +534,8 @@ export function IncomeTable({
                     className="sm:col-span-2"
                   />
                   <TextareaField name="notes" label="Notes" maxLength={4000} defaultValue={record?.notes ?? ""} className="sm:col-span-2" />
-                  <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
+                  {/* Stays in view while the form scrolls (short, narrow windows cut it off below the fold). */}
+                  <div className="sticky -bottom-4 z-10 -mx-1 flex flex-col-reverse gap-2 border-t border-border bg-card px-1 py-3 sm:col-span-2 sm:flex-row sm:justify-end">
                     <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
                     <SubmitButton>{record ? "Save changes" : "Create record"}</SubmitButton>
                   </div>
@@ -582,6 +584,7 @@ export function TargetsCard({
   // reconciles when the refreshed data matches (at most SAVED_ROW_MS, then the server row wins).
   const [savedTargets, setSavedTargets] = useState<Record<string, TargetRow>>({})
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
+  const { publish } = useTargetLive()
   const shownTargets = useMemo(() => {
     const inData = new Set(data.map((t) => t.id))
     const created = Object.values(savedTargets).filter((t) => !inData.has(t.id) && !deletedIds.has(t.id))
@@ -609,6 +612,7 @@ export function TargetsCard({
   useRefreshUntilConfirmed(router, unconfirmedTarget, SAVED_ROW_MS)
   const rememberTarget = (row: TargetRow) => {
     setSavedTargets((prev) => ({ ...prev, [row.id]: row }))
+    publish(row.id, row)
     setTimeout(
       () =>
         setSavedTargets((prev) => {
@@ -710,6 +714,7 @@ export function TargetsCard({
                       if (r.ok) {
                         toast.success("Target deleted.", { id: "target", description: "Progress is no longer measured against it." })
                         setDeletedIds((prev) => new Set(prev).add(row.original.id))
+                        publish(row.original.id, null)
                         router.refresh()
                       } else toast.error(r.error, { id: "target" })
                     } catch {

@@ -12,14 +12,21 @@ import {
 } from "@/components/form/form-kit"
 import { WORK_STATUSES } from "@/lib/business-development/rules"
 import { addWorkNoteAction, createInvoiceAction, updateWorkAction, updateWorkOrderAction } from "../../business-development/actions"
+import { useWorkStatus } from "./live-status"
 import { buttonClass } from "@/components/business-development/shared"
 import { useSubmissionKey } from "@/components/form/submission-key"
 
 type Employee = { id: string; name: string }
 
 export function WorkStatusForm({ id, status, today }: { id: string; status: string; today: string }) {
+  const header = useWorkStatus()
+  async function save(form: FormData) {
+    const result = await updateWorkAction(form)
+    if (!result?.error) header?.saved(String(form.get("status") ?? status))
+    return result
+  }
   return (
-    <ValidatedForm action={updateWorkAction} errorTitle="Work status not saved" className="mt-5 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+    <ValidatedForm action={save} errorTitle="Work status not saved" className="mt-5 grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="workOrderId" value={id} />
       <SelectField
         name="status"

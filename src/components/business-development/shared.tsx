@@ -15,7 +15,7 @@ export function BdPage({
   children,
 }: {
   title: string
-  subtitle?: string
+  subtitle?: React.ReactNode
   action?: React.ReactNode
   children: React.ReactNode
 }) {

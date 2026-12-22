@@ -32,6 +32,7 @@ import { orgRenderContext } from "@/lib/org-render-context"
 import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
+import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
 export const metadata: Metadata = { title: "Income and targets" }
@@ -311,6 +312,16 @@ async function Content({ searchParams }: Props) {
   const periodName = formatRangeShort(ctx.range)
   const periodLabel = PRESETS.find((p) => p.value === ctx.preset)?.label ?? "Custom dates"
 
+  const shownTargetData = targetRows.map((t) => ({
+    id: t.id,
+    periodType: t.periodType,
+    periodStart: t.periodStart,
+    incomeType: t.incomeType,
+    currency: t.currency,
+    amount: Number(t.targetAmount),
+    notes: t.notes,
+  }))
+
   return (
     <PageContainer>
       <PageHero
@@ -335,6 +346,7 @@ async function Content({ searchParams }: Props) {
           ) : undefined
         }
       />
+      <TargetLiveProvider data={shownTargetData}>
       {!hasData ? (
         <>
           {bdPaidCard}
@@ -389,36 +401,47 @@ async function Content({ searchParams }: Props) {
           )}
           {sum.byCurrency.map((c) => (
             <section key={c.currency} aria-label={`Income in ${c.currency}`} className="grid gap-4 *:min-w-0 xl:grid-cols-3">
-              <KpiCard
-                label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
-                icon={WalletIcon}
-                meta="By payment date · excludes BD payments (below)"
-                value={formatMoney(c.collected, c.currency)}
-                comparison={
-                  c.target ? (
-                    <>
-                      <b>{formatPct(c.achievement)}</b> of target (basis: collected by payment date)
-                      {c.shortfall ? (
-                        <>
-                          {" "}
-                          · shortfall <b>{formatMoney(c.shortfall, c.currency)}</b>
-                        </>
-                      ) : null}
-                    </>
-                  ) : (
-                    "No target set for this period"
-                  )
+              <WhileTargetsPending
+                fallback={
+                  <KpiCard
+                    label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
+                    icon={WalletIcon}
+                    value={formatMoney(c.collected, c.currency)}
+                    comparison="Updating target progress…"
+                  />
                 }
-                target={
-                  c.target ? { actual: c.collected, target: c.target, format: (n) => formatMoney(n, c.currency, { compact: true }) } : null
-                }
-                footer={[
-                  { label: "Outstanding", value: formatMoney(c.outstanding, c.currency) },
-                  { label: "Proposed", value: formatMoney(c.proposed, c.currency) },
-                  { label: "Expected", value: formatMoney(c.expected, c.currency) },
-                ]}
-                footerInset
-              />
+              >
+                <KpiCard
+                  label={`Collected income — ${section === "hr" ? "HR services" : "recruitment"} only (${c.currency})`}
+                  icon={WalletIcon}
+                  meta="By payment date · excludes BD payments (below)"
+                  value={formatMoney(c.collected, c.currency)}
+                  comparison={
+                    c.target ? (
+                      <>
+                        <b>{formatPct(c.achievement)}</b> of target (basis: collected by payment date)
+                        {c.shortfall ? (
+                          <>
+                            {" "}
+                            · shortfall <b>{formatMoney(c.shortfall, c.currency)}</b>
+                          </>
+                        ) : null}
+                      </>
+                    ) : (
+                      "No target set for this period"
+                    )
+                  }
+                  target={
+                    c.target ? { actual: c.collected, target: c.target, format: (n) => formatMoney(n, c.currency, { compact: true }) } : null
+                  }
+                  footer={[
+                    { label: "Outstanding", value: formatMoney(c.outstanding, c.currency) },
+                    { label: "Proposed", value: formatMoney(c.proposed, c.currency) },
+                    { label: "Expected", value: formatMoney(c.expected, c.currency) },
+                  ]}
+                  footerInset
+                />
+              </WhileTargetsPending>
               <Card className="xl:col-span-2">
                 <CardHeader>
                   <CardTitle>Income by type ({c.currency})</CardTitle>
@@ -445,9 +468,13 @@ async function Content({ searchParams }: Props) {
                           <TableCell className="text-right font-semibold">{formatMoney(t.collected, c.currency)}</TableCell>
                           <TableCell className="text-right">{formatMoney(t.invoiced, c.currency)}</TableCell>
                           <TableCell className="text-right">
-                            {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
+                            <WhileTargetsPending fallback="…">
+                              {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
+                            </WhileTargetsPending>
                           </TableCell>
-                          <TableCell className="text-right">{formatPct(t.achievement)}</TableCell>
+                          <TableCell className="text-right">
+                            <WhileTargetsPending fallback="…">{formatPct(t.achievement)}</WhileTargetsPending>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -499,18 +526,11 @@ async function Content({ searchParams }: Props) {
             canManage={can(ctx.user.role, "targets:manage")}
             currencies={ctx.settings.currencies}
             today={ctx.today}
-            data={targetRows.map((t) => ({
-              id: t.id,
-              periodType: t.periodType,
-              periodStart: t.periodStart,
-              incomeType: t.incomeType,
-              currency: t.currency,
-              amount: Number(t.targetAmount),
-              notes: t.notes,
-            }))}
+            data={shownTargetData}
           />
         </>
       )}
+      </TargetLiveProvider>
     </PageContainer>
   )
 }

@@ -7,6 +7,7 @@ import { BdArchiveAction } from "@/components/business-development/archive-actio
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
 import { requireAreaPage } from "@/lib/session"
+import { LiveWorkStatus, WorkStatusProvider } from "./live-status"
 import { CreateInvoiceForm, WorkNoteForm, WorkOrderEditForm, WorkStatusForm } from "./work-forms"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
@@ -33,7 +34,15 @@ async function Content({ params, searchParams }: Props) {
     remaining = w.agreedAmountMinor - invoiced
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
   return (
-    <BdPage title={w.orderNumber} subtitle={`${item.company.name} · ${w.status}`}>
+    <WorkStatusProvider status={w.status}>
+    <BdPage
+      title={w.orderNumber}
+      subtitle={
+        <>
+          {item.company.name} · <LiveWorkStatus />
+        </>
+      }
+    >
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
       <div className="flex flex-wrap gap-3">
@@ -197,5 +206,6 @@ async function Content({ params, searchParams }: Props) {
         </BdCard>
       )}
     </BdPage>
+    </WorkStatusProvider>
   )
 }

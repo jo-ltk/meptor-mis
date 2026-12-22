@@ -243,7 +243,9 @@ export async function decideQuotationFormAction(form: FormData): Promise<{ error
   return decideQuotation(form, true)
 }
 
-export async function updateWorkAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function updateWorkAction(
+  form: FormData,
+): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string } | undefined> {
   const id = value(form, "workOrderId"),
     path = `/dashboard/work/${id}`,
     status = value(form, "status")
@@ -261,7 +263,7 @@ export async function updateWorkAction(form: FormData): Promise<{ error?: string
   revalidatePath(path)
   revalidatePath("/dashboard/work")
   revalidatePath("/dashboard/business-development")
-  redirect(`${path}?saved=status`)
+  return { redirectTo: `${path}?saved=status` }
 }
 
 export async function updateWorkOrderAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {

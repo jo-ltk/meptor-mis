@@ -17,6 +17,8 @@ import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
+import { applyTargetChanges } from "@/lib/target-changes"
+import { useTargetLive } from "./target-live"
 
 const SELECT = controlClass
 
@@ -133,6 +135,7 @@ export type TargetProgressRow = {
   id: string
   periodType: string
   periodStart: string
+  incomeType: string
   incomeLabel: string
   currency: string
   target: number
@@ -144,7 +147,9 @@ export type TargetProgressRow = {
   closed: boolean
 }
 
-export function TargetReasonsCard({ rows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
+export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
+  const { pending } = useTargetLive()
+  const rows = applyTargetChanges(serverRows, pending)
   const router = useRouter()
   const [edit, setEdit] = useState<TargetProgressRow | null>(null)
   const [busy, setBusy] = useState(false)
