@@ -32,7 +32,7 @@ describe("stale KPIs/counts after mutations", () => {
   it("user create/activate/deactivate/password-reset revalidate users, organisation and audit", () => {
     const users = read("src/app/(app)/dashboard/admin/users/actions.ts")
     expect(users).toContain('for (const path of ["/dashboard/admin/users", "/dashboard/admin/organisation", "/dashboard/admin/audit"])')
-    expect(users.match(/revalidateTeamPages\(\)/g)?.length).toBe(4) // definition + create + activate/deactivate + password reset
+    expect(users.match(/revalidateTeamPages\(\)/g)?.length).toBe(5) // definition + create + activate/deactivate + edit details + password reset
   })
 
   it("users client refreshes after every mutation and shows status/revoke changes at once", () => {

@@ -28,7 +28,9 @@ describe("perf / stale / search / 2FA fixes", () => {
 
   it("vacancies search is live (debounced), not Enter-only", () => {
     const src = read("src/app/(app)/dashboard/vacancies/page.tsx")
-    expect(src).toContain("<LiveSearchInput")
+    // The page's box also narrows the cards on screen while typing, and is the same live input underneath.
+    expect(src).toContain("<VacancySearchInput")
+    expect(read("src/app/(app)/dashboard/vacancies/vacancy-search.tsx")).toContain("<LiveSearchInput")
     expect(read("src/components/business-development/live-search-input.tsx")).toContain("delay = 300")
   })
 
