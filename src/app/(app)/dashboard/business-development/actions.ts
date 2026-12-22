@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { friendlyError, runAction } from "@/lib/api"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
+import { withSaveDeadline } from "@/lib/save-deadline"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { getCurrentUser, withRequestUser } from "@/lib/session"
 import * as bd from "@/lib/business-development/service"
@@ -468,17 +469,25 @@ export async function archiveBdAction(form: FormData): Promise<{ error?: string;
   // "already archived", which is the goal state, so report success instead of a false failure. The
   // archive button is hidden for archived records, so this cannot mask a deliberate second archive.
   try {
-    const user = await getCurrentUser()
-    if (!user) return { error: "Your session has ended. Please sign in again, then archive the record." }
-    await withStaleConnectionRetry(
-      () =>
-        withRequestUser(user, () =>
-          withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
-            bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
-          ),
-        ),
-      "BD archive",
+    // The whole archive answers within 7 s (save-deadline.ts): repeating it is safe, so staff can simply try again.
+    const signedIn = await withSaveDeadline(
+      async () => {
+        const user = await getCurrentUser()
+        if (!user) return false
+        await withStaleConnectionRetry(
+          () =>
+            withRequestUser(user, () =>
+              withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+                bd.archiveBdRecord({ kind: kind as Parameters<typeof bd.archiveBdRecord>[0]["kind"], id, reason: value(form, "reason") }),
+              ),
+            ),
+          "BD archive",
+        )
+        return true
+      },
+      { ms: 7_000, message: "Archiving took too long, so it was stopped. Try again: archiving the same record twice is safe." },
     )
+    if (!signedIn) return { error: "Your session has ended. Please sign in again, then archive the record." }
   } catch (e) {
     const error = friendlyError(e)
     if (!/already archived/i.test(error)) return { error }

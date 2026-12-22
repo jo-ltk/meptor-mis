@@ -1,5 +1,4 @@
 import { PageSkeleton } from "@/components/page-skeleton"
-import { LoadingTimeoutNotice } from "./loading-timeout"
 
 /**
  * Instant loading skeleton for dashboard navigation (Next.js loading UI). This boundary wraps every
@@ -9,11 +8,6 @@ import { LoadingTimeoutNotice } from "./loading-timeout"
  */
 export default function DashboardLoading() {
   return (
-    <>
-      {/* If the page behind this skeleton is stuck (database outage), the notice appears after a timeout
-          with a reload action instead of an infinite skeleton. error.tsx covers thrown errors. */}
-      <LoadingTimeoutNotice />
-      <PageSkeleton cards={4} charts={2} />
-    </>
+    <PageSkeleton cards={4} charts={2} />
   )
 }

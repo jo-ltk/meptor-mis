@@ -1,4 +1,5 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
+import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -33,6 +34,8 @@ export function PageSkeleton({
       <p className="loading-line text-center text-body-sm text-muted-foreground" role="status">
         Loading…
       </p>
+      {/* A page that is stuck (database outage) offers a reload instead of an endless skeleton. error.tsx covers thrown errors. */}
+      <LoadingTimeoutNotice />
       {variant === "table" && <TableSkeleton rows={rows} />}
       {variant === "detail" && <DetailSkeleton />}
       {variant === "form" && <FormSkeleton />}
