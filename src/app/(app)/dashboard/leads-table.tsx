@@ -1,5 +1,6 @@
 "use client"
 
+import { stageEventText } from "@/lib/stage-history"
 import { heldDetail } from "@/lib/held-detail"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -18,12 +19,10 @@ import { formatDate } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import {
-  EVENT_SOURCE_LABEL,
   HR_CONSULTATION_STATUSES,
   HR_CONVERSION_STATUSES,
   HR_FOLLOW_UP_STATUSES,
   HR_PROPOSAL_AGREEMENT_STATUSES,
-  type EventSource,
   type LeadType,
 } from "@/lib/domain"
 import { confirmWithReason } from "@/components/confirm-dialog"
@@ -484,14 +483,10 @@ export function LeadsTable({
                           <li key={i} className="space-y-0.5">
                             <div className="font-medium">{e.stage}</div>
                             <div className="text-xs text-muted-foreground">
-                              {e.source === "observed" && e.from
-                                ? `Between ${formatDate(e.from)} and ${formatDate(e.date)}`
-                                : e.source === "baseline"
-                                  ? `Already at this stage on ${formatDate(e.date)} (first import)`
-                                  : formatDate(e.date)}
+                              {stageEventText(e).when}
                             </div>
                             <Badge variant={e.source === "confirmed" ? "secondary" : "outline"}>
-                              {EVENT_SOURCE_LABEL[e.source as EventSource]}
+                              {stageEventText(e).badge}
                             </Badge>
                           </li>
                         ))}

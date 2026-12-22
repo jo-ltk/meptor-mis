@@ -73,6 +73,7 @@ export async function getLeadDetail(id: string) {
             date: s.leadStageEvents.eventDate,
             from: s.leadStageEvents.observedFrom,
             source: s.leadStageEvents.eventSource,
+            imported: sql<boolean>`${s.leadStageEvents.batchId} IS NOT NULL`,
             stage: s.stageDefinitions.label,
           })
           .from(s.leadStageEvents)
