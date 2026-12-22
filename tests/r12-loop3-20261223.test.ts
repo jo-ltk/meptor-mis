@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { figureQuestion } from "@/lib/assistant/figure-question"
 import { stageEventText } from "@/lib/stage-history"
 
-const read = (p: string) => readFileSync(p, "utf8")
+const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n")
 
 describe("B7 AI multi-part combined", () => {
   it("candidate-typed income with BD still asks both ledgers and candidates", () => {
@@ -45,7 +45,7 @@ describe("N1/N2 CV sharing", () => {
     const service = read("src/lib/recruitment/service.ts")
     expect(service).toContain("isNull(candidateLead.archivedAt)")
     expect(service).toContain("isNull(employerLead.archivedAt)")
-    expect(service).toContain("isNull(s.leads.archivedAt),\n          isNull(employerLead.archivedAt)")
+    expect(service).toContain("isNull(candidateLead.archivedAt),\n          isNull(employerLead.archivedAt)")
   })
 })
 
@@ -94,7 +94,7 @@ describe("N8 audit trail and enquiry status", () => {
   it("invoice history keeps archived payments, balance excludes them", () => {
     const invoices = read("src/lib/business-development/invoices.ts")
     expect(invoices).toContain("History keeps archived payments")
-    expect(invoices).toContain("!x.payment.archivedAt && x.payment.paymentDate <= todayDate")
+    expect(invoices).toContain("!payment.archivedAt && payment.paymentDate <= asOf")
     expect(read("src/app/(app)/dashboard/invoices/[id]/page.tsx")).toContain("(archived)")
   })
   it("second quotation / follow-up never drags Work Confirmed back", () => {

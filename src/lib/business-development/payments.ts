@@ -29,6 +29,7 @@ import {
   assertActive,
   insertBdRow,
 } from "./shared"
+import { inTurn } from "@/lib/in-turn"
 
 const paymentInput = z.object({
   companyId: z.uuid(),
@@ -136,7 +137,7 @@ async function _recordPayment(input: {
       if (!invoice || invoice.companyId !== company.id || invoice.currency !== currency)
         throw new BusinessRuleError("Each allocation must match this company and currency.")
       await assertActive("invoice", invoice.id)
-      const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
+      const [paymentNet, invoiceNet] = await inTurn(() => netAllocated(tx, "payment", payment.id), () => netAllocated(tx, "invoice", invoice.id))
       validateAllocation(allocation.amountMinor, amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
         organisationId: getCurrentOrgId()!,
@@ -300,7 +301,7 @@ async function _allocatePayment(input: z.input<typeof allocateInput>) {
       if (!invoice || invoice.companyId !== payment.companyId || invoice.currency !== payment.currency)
         throw new BusinessRuleError("Each allocation must match the payment's company and currency.")
       await assertActive("invoice", invoice.id)
-      const [paymentNet, invoiceNet] = await Promise.all([netAllocated(tx, "payment", payment.id), netAllocated(tx, "invoice", invoice.id)])
+      const [paymentNet, invoiceNet] = await inTurn(() => netAllocated(tx, "payment", payment.id), () => netAllocated(tx, "invoice", invoice.id))
       validateAllocation(allocation.amountMinor, payment.amountMinor - paymentNet, invoice.amountMinor - invoiceNet)
       await tx.insert(s.bdPaymentAllocations).values({
         organisationId: getCurrentOrgId()!,
@@ -337,9 +338,13 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
     sql`${s.bdPayments.reversesPaymentId} is null`,
     opts.companyId ? eq(s.bdPayments.companyId, z.uuid().parse(opts.companyId)) : undefined,
   )
-  const [[{ total }], fetched] = await Promise.all([
-    db.select({ total: count() }).from(s.bdPayments).where(where),
-    db
+  const [[{ total }], fetched] = await inTurn(
+    () => db
+      .select({ total: count() })
+      .from(s.bdPayments)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+      .where(and(where, notArchived(s.bdCompanies.archivedAt))),
+    () => db
       .select({ payment: paymentCols, company: companyCols })
       .from(s.bdPayments)
       .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
@@ -349,7 +354,7 @@ async function _paymentRegister(opts: { page?: number; companyId?: string; all?:
         queryDescending(true, dir) ? desc(s.bdPayments.id) : asc(s.bdPayments.id),
       )
       .limit(opts.all ? EXPORT_LIMIT : size + 1),
-  ])
+  )
   const pg = finishKeysetPage(
     fetched,
     opts.all ? Number.MAX_SAFE_INTEGER : size,

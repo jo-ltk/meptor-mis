@@ -247,6 +247,9 @@ async function _invoiceRegister(companyId?: string) {
   })
 }
 
+/** A payment is part of an invoice's paid amount once it is dated today or earlier, and not while it is archived. */
+const countsTowardBalance = (payment: { archivedAt: Date | null; paymentDate: string }, asOf: string) => !payment.archivedAt && payment.paymentDate <= asOf
+
 async function _invoiceDetail(invoiceId: string) {
   const me = await requirePermission("bd:view")
   invoiceId = z.uuid().parse(invoiceId)
@@ -276,7 +279,7 @@ async function _invoiceDetail(invoiceId: string) {
   // As of today, like the register/list/assistant: a future-dated payment does not make the
   // invoice "Paid" here while every list still shows it outstanding (and vice versa).
   const allocatedMinor = allocations
-    .filter((x) => !x.payment.archivedAt && x.payment.paymentDate <= todayDate)
+    .filter((x) => countsTowardBalance(x.payment, todayDate))
     .reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
   const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
   const status = invoiceDisplayStatus(row.invoice.amountMinor, allocatedMinor, row.invoice.dueDate, todayDate)
@@ -295,6 +298,8 @@ async function _invoiceDocument(invoiceId: string) {
   const settings = await getSettings(db)
   return buildInvoiceDocument({
     ...detail,
+    // The client's copy lists exactly the payments its balance is made of; the archived ones stay in the page's own history.
+    allocations: detail.allocations.filter((x) => countsTowardBalance(x.payment, isoToday())),
     quote: quote ?? null,
     items,
     issuer: { ...settings.invoiceIssuer, logo: settings.invoiceIssuer.logo || builtInInvoiceLogo() },
