@@ -20,6 +20,12 @@ import { PAYMENT_METHODS } from "@/lib/business-development/rules"
 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
 
+/** Inside the form's fields, so a payment entered after a saved one gets its own key instead of being taken for a retry. */
+function IdempotencyKeyInput() {
+  const [idempotencyKey] = useState<string>(() => crypto.randomUUID())
+  return <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+}
+
 export function PaymentForm({
   companyId,
   currencies,
@@ -33,7 +39,6 @@ export function PaymentForm({
   invoices: Option[]
   preselect: string
 }) {
-  const [idempotencyKey] = useState<string>(() => crypto.randomUUID())
   const [paymentDate] = useState<string>(() => today())
   const currencyOptions: Option[] = currencies.map((value) => ({ value, label: value }))
   return (
@@ -42,7 +47,7 @@ export function PaymentForm({
       errorTitle="Payment not saved"
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
     >
-      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+      <IdempotencyKeyInput />
       <input type="hidden" name="companyId" value={companyId} />
       <div className="grid min-w-0 gap-4">
         <FormSection icon={CreditCardIcon} title="Payment" description="Enter the payment received and its reference details.">

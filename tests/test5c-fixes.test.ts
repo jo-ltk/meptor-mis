@@ -47,7 +47,7 @@ describe("duplicate warning placement (TEST5 C)", () => {
     }
   })
   it("messages say not saved yet, name the match and point at the box below", () => {
-    for (const f of ["src/app/(app)/dashboard/candidate-actions.ts", "src/app/(app)/dashboard/business-development/actions.ts"]) {
+    for (const f of ["src/app/(app)/dashboard/candidate-actions.ts", "src/lib/business-development/rules.ts"]) {
       const src = read(f)
       expect(src, f).toContain("Not saved yet — possible duplicate")
       expect(src, f).toContain("tick the box below")

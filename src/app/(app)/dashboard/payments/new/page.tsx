@@ -64,7 +64,10 @@ async function Content({ searchParams }: Props) {
   return (
     <BdPage title="Record payment" subtitle={`${detail.company.name} · only allocated amounts count as collected income`}>
       <BdCard title="Payment details">
+        {/* Keyed by what it was opened for: Next keeps this page mounted between visits, and the form would otherwise
+            still hold the previously opened invoice (and amounts) when another invoice's link is used. */}
         <PaymentForm
+          key={`${companyId}:${preselect}`}
           companyId={companyId}
           currencies={settings.currencies}
           baseCurrency={settings.baseCurrency}

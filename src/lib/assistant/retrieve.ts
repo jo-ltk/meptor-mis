@@ -403,7 +403,14 @@ function pipeline(m: MisEngine, plan: Plan): Retrieval {
     ].slice(0, 4),
     summary: highlight.length
       ? highlight.map((h) => `${h.type}: ${formatInt(h.total)} reached ${h.stage} in ${period.label}.`).join(" ")
-      : funnels.map((f) => `${f.type}: ${formatInt(f.enquiries.total)} enquiries in ${period.label}.`).join(" "),
+      : funnels
+          .map((f, i) => {
+            // The list page can show more than the period holds; give both figures so the answer never looks out of date.
+            const all = m.leadsOf({ type: types[i], platform: plan.platform ?? null }).length
+            const rest = all > f.enquiries.total ? ` (${formatInt(all)} in total, any enquiry date)` : ""
+            return `${f.type}: ${formatInt(f.enquiries.total)} enquiries in ${period.label}${rest}.`
+          })
+          .join(" "),
   }
 }
 

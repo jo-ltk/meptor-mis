@@ -16,7 +16,8 @@ describe("daily test 2026-12-22 fixes", () => {
   })
   it("payments success clears submitted errors and returns redirectTo", () => {
     const form = read("src/components/form/form-kit.tsx")
-    expect(form).toContain("if (!result?.error && !result?.fields) setSubmitted(false)")
+    expect(form).toContain("const succeeded = !result?.error && !result?.fields")
+    expect(form).toContain("if (succeeded) setSubmitted(false)")
     const actions = read("src/app/(app)/dashboard/business-development/actions.ts")
     expect(actions).toContain("return { redirectTo: `/dashboard/payments?saved=recorded` }")
     expect(actions).toContain("return { redirectTo: `${path}?saved=allocated` }")

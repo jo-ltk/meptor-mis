@@ -38,7 +38,8 @@ export default async function NewLeadPage({ searchParams }: { searchParams: Prom
           </Button>
         }
       />
-      <RecruitmentLeadForm type={type} stages={stages} sources={sources} today={today("Asia/Kolkata")} />
+      {/* Keyed: employer and HR service share this route, and one must not open with the other's half-typed draft. */}
+      <RecruitmentLeadForm key={type} type={type} stages={stages} sources={sources} today={today("Asia/Kolkata")} />
     </PageContainer>
   )
 }

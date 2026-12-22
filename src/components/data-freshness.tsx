@@ -1,4 +1,5 @@
 import { HeroChip } from "@/components/page-hero"
+import { RefreshOnReturn } from "@/components/refresh-on-return"
 import { Hint } from "@/components/sdk/hint"
 import { daysBetween, formatDate, type ISODate } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
@@ -10,7 +11,16 @@ export type Freshness = { dataType: string; reportingDate: string; committedAt: 
  * latest dated activity (manual entries made today count, even when the last import is old). Turns to a
  * warning only when that date is older than 8 days. The tooltip lists the last import per data type.
  */
-export function DataFreshness({
+export function DataFreshness(props: Parameters<typeof FreshnessChip>[0]) {
+  return (
+    <>
+      <RefreshOnReturn />
+      <FreshnessChip {...props} />
+    </>
+  )
+}
+
+function FreshnessChip({
   imports,
   today,
   activityDate,

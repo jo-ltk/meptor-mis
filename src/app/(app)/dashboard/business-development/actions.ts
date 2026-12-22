@@ -7,7 +7,7 @@ import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { getCurrentUser, withRequestUser } from "@/lib/session"
 import * as bd from "@/lib/business-development/service"
-import { FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMethod } from "@/lib/business-development/rules"
+import { DuplicateCompanyError, FOLLOW_UP_OUTCOMES, PAYMENT_METHODS, WORK_STATUSES, normalisePaymentMethod } from "@/lib/business-development/rules"
 
 function value(form: FormData, key: string) {
   return String(form.get(key) ?? "").trim()
@@ -28,17 +28,17 @@ const companyValues = (form: FormData) =>
 export async function createCompanyAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
   const path = "/dashboard/companies"
   const input = companyValues(form)
-  // Duplicate gate: an exact name, phone or email match must be confirmed explicitly before a second record is created.
-  if (value(form, "confirmDuplicate") !== "yes") {
-    const dupes = await runAction(() => bd.findCompanyDuplicates({ name: input.name, phone: input.phone, email: input.email }))
-    if (!dupes.ok) return { error: dupes.error }
-    if (dupes.data.length) {
-      const message = `Not saved yet — possible duplicate company: ${dupes.data.map((d) => `“${d.name}”`).join(", ")} (same name, phone or email). Check that company first. If this is a different company, tick the box below and create again.`
-      return { error: message, fields: { confirmDuplicate: message } }
+  // Duplicate gate: a company with the same name, phone or email must be confirmed explicitly before a second is created.
+  let duplicate = false
+  const result = await runAction(async () => {
+    try {
+      return await bd.createCompany({ ...input, confirmDuplicate: value(form, "confirmDuplicate") === "yes" })
+    } catch (e) {
+      duplicate = e instanceof DuplicateCompanyError
+      throw e
     }
-  }
-  const result = await runAction(() => bd.createCompany(input))
-  if (!result.ok) return { error: result.error }
+  })
+  if (!result.ok) return duplicate ? { error: result.error, fields: { confirmDuplicate: result.error } } : { error: result.error }
   revalidatePath("/dashboard/business-development")
   revalidatePath(path)
   redirect(

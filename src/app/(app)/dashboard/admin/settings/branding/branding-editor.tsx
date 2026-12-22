@@ -56,7 +56,9 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   }, [])
 
   const errors = useMemo(() => validate(draft), [draft])
-  const hasErrors = Object.keys(errors).length > 0 || !!assetError.logo || !!assetError.favicon
+  // A refused image is not part of the draft (the earlier one stays), so its message must not block saving the rest.
+  const hasErrors = Object.keys(errors).length > 0
+  const root = useRef<HTMLDivElement>(null)
   const baseInput = useMemo(() => brandingToInput(base), [base])
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseInput) || !!logo.file || !!favicon.file || logo.remove || favicon.remove
 
@@ -113,7 +115,12 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
   }
 
   function save() {
-    if (hasErrors) return toast.error("Fix the highlighted fields first.", { description: "Nothing was saved." })
+    if (hasErrors) {
+      const field = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView({ block: "center", behavior: "smooth" })
+      return toast.error("Fix the highlighted fields first.", { description: "Nothing was saved." })
+    }
     const form = new FormData()
     form.set("settings", JSON.stringify(draft))
     if (logo.file) form.set("logo", logo.file)
@@ -130,12 +137,13 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
       setDraft(brandingToInput(r.data))
       setLogo(NO_ASSET)
       setFavicon(NO_ASSET)
+      setAssetError({})
       toast.success("Branding saved.", { description: "Your colours and logo now apply across the app." })
     })
   }
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+    <div ref={root} className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
       <div className="space-y-4">
         <Section
           title="Company identity"
@@ -339,7 +347,13 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
 
       <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 py-3 pr-20 pl-4 sm:pr-24 shadow-pop backdrop-blur xl:col-span-2 print:hidden">
         <p role="status" className="mr-auto text-body-sm text-muted-foreground">
-          {pending ? "Saving…" : dirty ? "You have unsaved changes." : "All changes saved."}
+          {pending
+            ? "Saving…"
+            : dirty
+              ? hasErrors
+                ? "You have unsaved changes. Fix the highlighted fields to save them."
+                : "You have unsaved changes."
+              : "All changes saved."}
         </p>
         <Button type="button" variant="ghost" onClick={resetToDefaults} disabled={pending}>
           <RotateCcwIcon data-icon="inline-start" /> Reset to defaults
@@ -347,7 +361,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
         <Button type="button" variant="outline" onClick={discard} disabled={!dirty || pending}>
           Discard
         </Button>
-        <Button type="button" onClick={save} disabled={!dirty || pending || hasErrors}>
+        <Button type="button" onClick={save} disabled={!dirty || pending}>
           Save changes
         </Button>
       </div>

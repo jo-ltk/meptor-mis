@@ -1,11 +1,16 @@
 import { controlClass } from "@/components/ui/control"
 import * as React from "react"
 import { Input as InputPrimitive } from "@base-ui/react/input"
+import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { cn } from "@/lib/utils"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
+  const own = React.useRef<HTMLInputElement>(null)
+  React.useImperativeHandle(ref, () => own.current as HTMLInputElement, [])
+  useAdoptTypedValue(own, type === "file" ? undefined : props.value)
   return (
     <InputPrimitive
+      ref={own}
       type={type}
       data-slot="input"
       className={cn(

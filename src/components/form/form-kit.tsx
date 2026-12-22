@@ -12,6 +12,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -52,6 +53,7 @@ import { Textarea } from "@ui-sdk/react/textarea"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { cn } from "@/lib/utils"
+import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 import { hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
@@ -138,6 +140,10 @@ type FormCtx = {
   register: (name: string, check: () => string | null) => () => void
   submitted: boolean
   pending: boolean
+  /** Saved; waiting for the next page to open. Nothing on this form may be saved again or "cancelled" any more. */
+  leaving: boolean
+  /** The user chose to leave without saving: the form starts empty the next time it is opened. */
+  discard: () => void
   serverErrors: Record<string, string>
   clearServerError: (name: string) => void
 }
@@ -172,6 +178,11 @@ export function useFormValues() {
 
 export function useServerError(name: string) {
   return useFormCtx().serverErrors[name] ?? null
+}
+
+/** Where a server action's redirect() goes, from the error Next throws in the browser. */
+function redirectTarget(digest: string): string | null {
+  return digest.startsWith("NEXT_REDIRECT") ? digest.split(";").slice(2, -2).join(";") : null
 }
 
 export function ValidatedForm({
@@ -217,12 +228,45 @@ export function ValidatedForm({
   }, [])
   const [formKey, setFormKey] = useState(0)
   const [dirty, setDirty] = useState(false)
+  // Saved, next page still loading. The form used to unlock here, so Cancel asked "Leave without saving?" about a
+  // record that already existed, and Save could create it a second time.
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => {
+    if (!leaving) return
+    // The page change hides or unmounts this form; if it never arrives, do not stay locked for good.
+    const timer = setTimeout(() => setLeaving(false), SAVE_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+  const startFresh = useCallback(() => {
+    store.reset()
+    fill.set({})
+    setDirty(false)
+    setSubmitted(false)
+    setLeaving(false)
+    setFormError(null)
+    setServerErrors({})
+    setFormKey((k) => k + 1)
+  }, [store, fill])
+  // Next keeps a visited page mounted but hidden (cacheComponents), with everything typed in it. A form that was saved
+  // or cancelled must not reappear filled in, so it is emptied when hidden; an unfinished draft is kept.
+  const freshOnHide = useRef(false)
+  const discard = useCallback(() => {
+    freshOnHide.current = true
+  }, [])
+  useLayoutEffect(
+    () => () => {
+      if (!freshOnHide.current) return
+      freshOnHide.current = false
+      startFresh()
+    },
+    [startFresh],
+  )
   // Dirty = staff actually changed something, not "some field is non-empty": candidate enquiry date defaults
   // to today and edit forms are pre-filled, so non-empty marked untouched forms dirty — while the store
   // subscription missed the fields' initial writes (child effects run before this parent subscribes).
-  // Real typing/selection bubbles input/change through the <form> (see onInputCapture below); a CV
+  // Real typing/selection bubbles input/change through the <form> (see onInput below); a CV
   // auto-fill is the one programmatic change staff would lose, so it marks dirty too.
-  useEffect(() => fill.subscribe(() => setDirty(true)), [fill])
+  useEffect(() => fill.subscribe(() => Object.keys(fill.get().values).length > 0 && setDirty(true)), [fill])
   // Refresh/close with unsaved typing warns instead of silently losing it.
   useEffect(() => {
     if (!dirty || pending) return
@@ -267,7 +311,7 @@ export function ValidatedForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (pending) return
+    if (pending || leaving) return
     setSubmitted(true)
     setFormError(null)
     const firstInvalid = [...checks.current].find(([, check]) => check())?.[0]
@@ -289,6 +333,14 @@ export function ValidatedForm({
     const data = new FormData(event.currentTarget)
     const startPath = pathname
     const alive = () => mounted.current && window.location.pathname === startPath
+    // Saved, and `to` is opening. A redirect back to this same page keeps the form in use.
+    const savedAndOpening = (to: string | null) => {
+      setDirty(false)
+      if (!to || new URL(to, window.location.href).pathname === startPath) return
+      if (!alive()) return startFresh() // already hidden behind the next page
+      freshOnHide.current = true
+      setLeaving(true)
+    }
     setPending(true)
     void (async () => {
       let result
@@ -311,11 +363,12 @@ export function ValidatedForm({
           SAVE_TIMEOUT_MS,
         )
       } catch (e) {
+        const digest = (e as { digest?: string } | null)?.digest
+        if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) savedAndOpening(redirectTarget(digest))
         // Cancelled/navigated away mid-save: swallow everything, including the redirect digest — rethrowing it
         // after the route changed is what crashed the app.
         if (!alive()) return
         // Next.js redirect/notFound control flow must pass through.
-        const digest = (e as { digest?: string } | null)?.digest
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
         // A failure must not lose everything staff typed, and must not blame the connection for a server
         // refusal (see saveFailureMessage).
@@ -323,11 +376,13 @@ export function ValidatedForm({
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
+      const succeeded = !result?.error && !result?.fields
+      if (succeeded) savedAndOpening(result?.redirectTo ?? null)
       if (!alive()) return
       // A successful save clears the submitted flag and any field errors: the allocate-payment
       // form stays on /dashboard/payments after success, and "Enter an amount above 0." from an
       // earlier attempt stayed on screen next to the saved payment.
-      if (!result?.error && !result?.fields) setSubmitted(false)
+      if (succeeded) setSubmitted(false)
       setFormError(result?.error ?? null)
       setServerErrors(result?.fields ?? {})
       if (result?.error || result?.fields) {
@@ -340,10 +395,7 @@ export function ValidatedForm({
         // (TEST12 quotation create). Navigate now that success is known.
         router.push(result.redirectTo)
       } else if (resetOnSuccess) {
-        store.reset()
-        setDirty(false)
-        setSubmitted(false)
-        setFormKey((k) => k + 1)
+        startFresh()
       }
     })().finally(() => {
       // Unlock even on timeout/redirect: the timeout message says entries are still
@@ -353,8 +405,8 @@ export function ValidatedForm({
   }
 
   const ctx = useMemo<FormCtx>(
-    () => ({ dirty, store, fill, setValue, register, submitted, pending, serverErrors, clearServerError }),
-    [dirty, store, fill, setValue, register, submitted, pending, serverErrors, clearServerError],
+    () => ({ dirty, store, fill, setValue, register, submitted, pending, leaving, discard, serverErrors, clearServerError }),
+    [dirty, store, fill, setValue, register, submitted, pending, leaving, discard, serverErrors, clearServerError],
   )
 
   return (
@@ -363,9 +415,11 @@ export function ValidatedForm({
         ref={formRef}
         noValidate
         onSubmit={onSubmit}
-        onInputCapture={() => setDirty(true)}
-        onChangeCapture={() => setDirty(true)}
-        aria-busy={pending}
+        // Bubble phase on purpose. In the capture phase React re-rendered the form BEFORE the field had read the
+        // keystroke, put the old value back, and the first character typed into every form was lost.
+        onInput={() => setDirty(true)}
+        onChange={() => setDirty(true)}
+        aria-busy={pending || leaving}
         className={cn("min-w-0", className)}
       >
         {formError && (
@@ -390,7 +444,7 @@ export function ValidatedForm({
         )}
         {/* While saving, every control (inputs, Cancel/Close dialog buttons) is disabled, so staff cannot
             cancel, close or edit mid-save. Links are not form controls — page forms use <CancelButton>. */}
-        <fieldset key={formKey} disabled={pending} className="contents">
+        <fieldset key={formKey} disabled={pending || leaving} className="contents">
           {children}
         </fieldset>
       </form>
@@ -584,6 +638,8 @@ export function TextField({
   // the value stays as it was and the field says why, using the validator's own wording when it has one.
   const [rejected, setRejected] = useState<string | null>(null)
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate, extra: rejected }, controlledValue)
+  const inputRef = useRef<HTMLInputElement>(null)
+  useAdoptTypedValue(inputRef, f.value)
   return (
     <FieldShell
       name={name}
@@ -601,6 +657,7 @@ export function TextField({
       <div className="relative">
         <Input
           {...input}
+          ref={inputRef}
           type={type}
           name={name}
           required={required}
@@ -647,6 +704,8 @@ export function TextareaField({
 }) {
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate })
   const near = maxLength && f.value.length > maxLength * 0.9
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  useAdoptTypedValue(inputRef, f.value)
   return (
     <FieldShell
       name={name}
@@ -664,6 +723,7 @@ export function TextareaField({
       }
     >
       <Textarea
+        ref={inputRef}
         name={name}
         required={required}
         rows={rows}
@@ -982,11 +1042,12 @@ export function SubmitButton({
   /** Extra disable condition, e.g. required fields still empty/invalid. */
   disabled?: boolean
 }) {
-  const { pending } = useFormCtx()
+  const { pending, leaving } = useFormCtx()
+  const busy = pending || leaving
   return (
-    <Button type="submit" size="lg" variant={variant} disabled={pending || disabled} aria-busy={pending} className={className}>
-      {pending && <Loader2Icon aria-hidden className="animate-spin" />}
-      {pending ? pendingText : children}
+    <Button type="submit" size="lg" variant={variant} disabled={busy || disabled} aria-busy={busy} className={className}>
+      {busy && <Loader2Icon aria-hidden className="animate-spin" />}
+      {pending ? pendingText : leaving ? "Saved. Opening…" : children}
     </Button>
   )
 }
@@ -1001,10 +1062,10 @@ export function CancelButton({
   children?: ReactNode
   className?: string
 }) {
-  const { pending, dirty } = useFormCtx()
+  const { pending, leaving, dirty, discard } = useFormCtx()
   const router = useRouter()
   const [asking, setAsking] = useState(false)
-  if (pending)
+  if (pending || leaving)
     return (
       <Button type="button" variant="outline" size="lg" disabled aria-disabled className={className}>
         {children}
@@ -1031,6 +1092,7 @@ export function CancelButton({
           })
           setAsking(false)
           if (!leave) return
+          discard()
         }
         router.push(href)
       }}

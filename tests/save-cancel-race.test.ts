@@ -5,7 +5,8 @@ const kit = readFileSync("src/components/form/form-kit.tsx", "utf8")
 
 describe("save-then-cancel race", () => {
   it("disables every form control while saving", () => {
-    expect(kit).toContain('<fieldset key={formKey} disabled={pending} className="contents">')
+    // …and until the next page has opened, so a saved record cannot be saved again or "cancelled".
+    expect(kit).toContain('<fieldset key={formKey} disabled={pending || leaving} className="contents">')
   })
   it("ignores late save results after unmount or navigation", () => {
     expect(kit).toContain("const alive = () => mounted.current && window.location.pathname === startPath")

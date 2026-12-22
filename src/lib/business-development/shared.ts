@@ -172,7 +172,7 @@ export function diff(before: Record<string, unknown>, after: Record<string, unkn
 export const opt = <T>(v: string | undefined, f: (x: string) => T) => (v === undefined ? undefined : f(v))
 
 export const phoneMatch = (phone: string) =>
-  sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\s()-]+', '', 'g') = ${phone}`
+  sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[[:space:]()-]+', '', 'g') = ${phone}`
 
 export function addDays(isoDay: string, days: number) {
   const d = new Date(`${isoDay}T00:00:00Z`)

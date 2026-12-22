@@ -40,7 +40,9 @@ describe("ultimate QA fixes", () => {
     // In-app popup, not window.confirm (auto-answered in iOS in-app browsers); dirty from real input.
     expect(kit).toContain("confirmDialog")
     expect(kit).not.toContain("window.confirm(")
-    expect(kit).toContain("onInputCapture")
+    expect(kit).toContain("onInput={() => setDirty(true)}")
+    // The capture phase re-rendered the field before it read the keystroke: the first typed character was lost.
+    expect(kit).not.toMatch(/on(Input|Change)Capture=/)
   })
   it("mobile header brand never shrinks or crops", () => {
     const nav = read("src/components/app-navbar.tsx")

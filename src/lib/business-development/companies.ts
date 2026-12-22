@@ -14,7 +14,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
-import { BusinessRuleError, normaliseContact } from "./rules"
+import { BusinessRuleError, COMPANY_NAME_RULE, companyNameKey, DuplicateCompanyError, normaliseContact } from "./rules"
 import {
   clean,
   phoneField,
@@ -40,6 +40,21 @@ import {
   withoutKey,
 } from "./shared"
 import { assignableEmployees, bdLookups } from "./settings"
+
+const companyNameKeySql = sql`regexp_replace(btrim(regexp_replace(regexp_replace(lower(${s.bdCompanies.name}), ${COMPANY_NAME_RULE.drop}, '', 'g'), ${COMPANY_NAME_RULE.space}, ' ', 'g')), ${COMPANY_NAME_RULE.suffix}, '')`
+
+/** Same name, phone or e-mail as an existing company (undefined when there is nothing to compare). */
+function sameCompany(input: { name?: string | null; phone?: string | null; email?: string | null }): SQL | undefined {
+  const name = companyNameKey(input.name),
+    phone = normaliseContact(input.phone),
+    email = input.email?.trim().toLowerCase()
+  const conds = [
+    name ? sql`${companyNameKeySql} = ${name}` : undefined,
+    phone ? phoneMatch(phone) : undefined,
+    email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
+  ].filter((x): x is SQL => Boolean(x))
+  return conds.length ? or(...conds) : undefined
+}
 
 const companyInput = z.object({
   name: z.string().trim().min(1, "Company name is required.").max(180),
@@ -100,7 +115,13 @@ async function _companyDetail(companyId: string) {
   return { company, enquiries, archive }
 }
 
+/**
+ * `confirmDuplicate: false` refuses a company that already exists (DuplicateCompanyError); omit it to save and only
+ * report the match. The check runs in the saving transaction behind a per-organisation lock, so two people (or two
+ * clicks) saving the same company at once cannot both pass it.
+ */
 async function _createCompany(input: {
+  confirmDuplicate?: boolean
   name: string
   industry?: string
   contact?: string
@@ -110,6 +131,7 @@ async function _createCompany(input: {
   notes?: string
 }) {
   const me = await manage()
+  const refuseDuplicate = input.confirmDuplicate === false
   input = companyInput.parse(input)
   const name = input.name.trim().slice(0, 180)
   if (!name) throw new BusinessRuleError("Company name is required.")
@@ -117,28 +139,16 @@ async function _createCompany(input: {
   const email = clean(input.email, 180)?.toLowerCase() ?? null
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BusinessRuleError("Enter a valid email address.")
   const db = getUserDb()
-  const normalizedPhone = normaliseContact(phone)
-  // Only look for a duplicate when there is a phone or e-mail to match on: with neither, the
-  // or() below has no conditions and would match the first company in the list (false warning).
-  const [duplicates] =
-    normalizedPhone || email
-      ? await db
-          .select({ id: s.bdCompanies.id })
-          .from(s.bdCompanies)
-          .where(
-            and(
-              notArchived(s.bdCompanies.archivedAt),
-              or(
-                normalizedPhone
-                  ? sql`regexp_replace(lower(coalesce(${s.bdCompanies.phone}, '')), '[\\s()-]+', '', 'g') = ${normalizedPhone}`
-                  : undefined,
-                email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
-              ),
-            ),
-          )
-          .limit(1)
-      : []
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`bd-company:${getCurrentOrgId()}`}, 0))`)
+    const matches = await tx
+      .select({ id: s.bdCompanies.id, name: s.bdCompanies.name })
+      .from(s.bdCompanies)
+      .where(and(notArchived(s.bdCompanies.archivedAt), sameCompany({ name, phone, email })))
+      .orderBy(asc(s.bdCompanies.createdAt), asc(s.bdCompanies.id))
+      .limit(10)
+    if (refuseDuplicate && matches.length) throw new DuplicateCompanyError(matches.map((d) => d.name))
+    const duplicate = matches[0]?.id ?? null
     const company = await insertBdRow(tx, s.bdCompanies, companyCols, {
       organisationId: getCurrentOrgId()!,
       name,
@@ -150,8 +160,8 @@ async function _createCompany(input: {
       notes: clean(input.notes),
       createdBy: me.id,
     })
-    await audit(tx, me, "company.create", "bd_company", company.id, { name, possibleDuplicateOf: duplicates?.id ?? null })
-    return { company, possibleDuplicate: duplicates?.id ?? null }
+    await audit(tx, me, "company.create", "bd_company", company.id, { name, possibleDuplicateOf: duplicate })
+    return { company, possibleDuplicate: duplicate }
   })
 }
 
@@ -177,7 +187,6 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
     const changes = diff(company as unknown as Record<string, unknown>, next)
     const set = Object.fromEntries(Object.keys(changes).map((k) => [k, next[k as keyof typeof next]]))
     if (!Object.keys(changes).length) return { company, changed: false, possibleDuplicate: null as string | null }
-    const normalizedPhone = normaliseContact(next.phone ?? company.phone)
     const email = next.email === undefined ? company.email : next.email
     const [dup] = await tx
       .select({ id: s.bdCompanies.id })
@@ -186,11 +195,7 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
         and(
           notArchived(s.bdCompanies.archivedAt),
           sql`${s.bdCompanies.id} <> ${company.id}`,
-          or(
-            sql`lower(${s.bdCompanies.name}) = ${next.name.toLowerCase()}`,
-            normalizedPhone ? phoneMatch(normalizedPhone) : undefined,
-            email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
-          ),
+          sameCompany({ name: next.name, phone: next.phone ?? company.phone, email }),
         ),
       )
       .limit(1)
@@ -208,19 +213,12 @@ async function _updateCompany(input: z.input<typeof companyUpdateInput>) {
 /** Duplicate candidates for a company (exact name, normalised phone or email). Used before creation to warn the user. */
 async function _findCompanyDuplicates(input: { name?: string; phone?: string; email?: string }) {
   await requirePermission("bd:view")
-  const name = input.name?.trim().toLowerCase(),
-    phone = normaliseContact(input.phone),
-    email = input.email?.trim().toLowerCase()
-  const conds = [
-    name ? sql`lower(${s.bdCompanies.name}) = ${name}` : undefined,
-    phone ? phoneMatch(phone) : undefined,
-    email ? sql`lower(coalesce(${s.bdCompanies.email}, '')) = ${email}` : undefined,
-  ].filter((x): x is SQL => Boolean(x))
-  if (!conds.length) return []
+  const match = sameCompany(input)
+  if (!match) return []
   return getUserDb()
     .select({ id: s.bdCompanies.id, name: s.bdCompanies.name, phone: s.bdCompanies.phone, email: s.bdCompanies.email })
     .from(s.bdCompanies)
-    .where(and(notArchived(s.bdCompanies.archivedAt), or(...conds)))
+    .where(and(notArchived(s.bdCompanies.archivedAt), match))
     .limit(10)
 }
 

@@ -30,7 +30,7 @@ import { BdCursorPager } from "@/components/business-development/shared"
 import { LeadsTable, type LeadRow } from "./leads-table"
 import { LeadSearchBox, LeadSearchScope } from "./lead-search"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
 import { contactSearchKeys } from "@/lib/contact-search"
@@ -70,8 +70,10 @@ async function contactMatches(
 /**
  * Archived leads matching a search. Global search (⌘K) lands here with ?q=, and an archived
  * candidate/employer simply vanished (or resurfaced unlabelled from a stale payload) — staff
- * could not tell whether the record existed. Search now returns them, labelled Archived.
+ * could not tell whether the record existed. Search returns them under their own "Archived matches" heading: they are
+ * not part of the list, its count, the KPIs or the assistant's figures.
  */
+const ARCHIVED_MATCH_LIMIT = 50
 async function archivedMatches(user: { id: string; activeOrganisationId?: string | null }, type: LeadType, search: string) {
   const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`
   return withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
@@ -100,7 +102,8 @@ async function archivedMatches(user: { id: string; activeOrganisationId?: string
             OR lower(coalesce(${s.leads.jobRole}, '')) LIKE ${like})`,
         ),
       )
-      .limit(50),
+      .orderBy(desc(s.leads.archivedAt), desc(s.leads.id))
+      .limit(ARCHIVED_MATCH_LIMIT + 1),
   )
 }
 
@@ -213,12 +216,11 @@ export async function LeadModule({
     }
   })
 
+  const archivedRows: LeadRow[] = []
   if (search) {
-    const seen = new Set(rows.map((r) => r.id))
     for (const l of await archivedMatches(ctx.user, type, search)) {
-      if (seen.has(l.id)) continue
       const st = m.stageById.get(l.stageId)
-      rows.push({
+      archivedRows.push({
         id: l.id,
         externalId: l.externalId,
         name: l.name,
@@ -287,6 +289,8 @@ export async function LeadModule({
   const periodName = formatRangeShort(r)
   const periodLabel = PRESETS.find((p) => p.value === ctx.preset)?.label ?? "Custom dates"
   const total = f.enquiries.total
+  // "All" lists every enquiry while the figures above count one period: say so, or 4 listed next to a KPI of 3 reads as stale.
+  const outsidePeriod = scope === "all" ? leads.filter((l) => !inRange(l.enquiryDate, r)).length : 0
 
   return (
     <PageContainer>
@@ -495,7 +499,11 @@ export async function LeadModule({
           <Card>
             <CardHeader className="max-sm:grid-cols-1!">
               <CardTitle className="text-section-title">{meta.title}</CardTitle>
-              <CardDescription>Select a name to see its details and stage history.</CardDescription>
+              <CardDescription>
+                Select a name to see its details and stage history.
+                {outsidePeriod > 0 &&
+                  ` ${formatInt(outsidePeriod)} ${outsidePeriod === 1 ? "enquiry" : "enquiries"} outside ${periodName} ${outsidePeriod === 1 ? "is" : "are"} listed here but not counted in the figures above.`}
+              </CardDescription>
               <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:mt-2 max-sm:justify-self-start">
                 <Tabs value={scope}>
                   <TabsList aria-label="Which leads to list">
@@ -542,6 +550,24 @@ export async function LeadModule({
                 path={path}
                 cursorParam="lcursor"
               />
+              {archivedRows.length > 0 && (
+                <section aria-label="Archived matches" className="mt-6 border-t border-border pt-4">
+                  <h3 className="text-label font-semibold">Archived matches</h3>
+                  <p className="mb-3 text-caption text-muted-foreground">
+                    {archivedRows.length > ARCHIVED_MATCH_LIMIT
+                      ? `The ${ARCHIVED_MATCH_LIMIT} most recently archived matches. Refine the search to see others.`
+                      : "Not in the list, counts or reports."}{" "}
+                    An administrator can restore them from Archived records.
+                  </p>
+                  <LeadsTable
+                    key={`archived|${search}`}
+                    data={archivedRows.slice(0, ARCHIVED_MATCH_LIMIT)}
+                    type={type}
+                    search={search}
+                    pageSize={ARCHIVED_MATCH_LIMIT}
+                  />
+                </section>
+              )}
             </CardContent>
           </Card>
         </>

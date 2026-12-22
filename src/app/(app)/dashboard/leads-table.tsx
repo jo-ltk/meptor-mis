@@ -63,7 +63,7 @@ export type LeadRow = {
   overdueDays: number | null
   extra1: string | number | null
   extra2: string | null
-  /** Search results include archived records, labelled as such (never in the plain list). */
+  /** Archived search matches, shown in their own table and labelled as such (never in the plain list). */
   archived?: boolean
 }
 

@@ -220,6 +220,32 @@ export function validateInvoiceTotal(amountMinor: number, invoicedMinor: number,
   if (amountMinor > agreedMinor - invoicedMinor) throw new BusinessRuleError("Total invoices cannot exceed the work order amount.")
 }
 
+/** A company with the same name, phone or e-mail exists and the user has not confirmed that this is another one. */
+export class DuplicateCompanyError extends BusinessRuleError {
+  constructor(readonly names: string[]) {
+    super(
+      `Not saved yet — possible duplicate company: ${names.map((n) => `“${n}”`).join(", ")} (same name, phone or email). Check that company first. If this is a different company, tick the box below and create again.`,
+    )
+    this.name = "DuplicateCompanyError"
+  }
+}
+
+const COMPANY_SUFFIX = "( (pvt|private|ltd|limited|llp|inc|co|company))+$"
+/**
+ * Company name for duplicate checks: letter case, spacing, punctuation and a legal ending do not make another company
+ * ("HARK  TRADERS" = "Hark Traders Pvt. Ltd."). Only ASCII punctuation is dropped, so names in other scripts stay whole.
+ * `companyNameKeySql` in companies.ts is the same rule in SQL.
+ */
+export const COMPANY_NAME_RULE = { drop: "[.,'\"()]", space: "[-/&_[:space:]]+", suffix: COMPANY_SUFFIX }
+export function companyNameKey(name: string | null | undefined): string {
+  return (name ?? "")
+    .toLowerCase()
+    .replace(/[.,'"()]/g, "")
+    .replace(/[-/&_\s]+/g, " ")
+    .trim()
+    .replace(new RegExp(COMPANY_SUFFIX), "")
+}
+
 export function normaliseContact(value: string | null | undefined) {
   return (
     value
