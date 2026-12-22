@@ -107,6 +107,7 @@ async function TopNavbar() {
       <QueryScope scope={[user.id, user.activeOrganisationId ?? "", user.role, user.impersonatedBy ?? ""].join("|")} />
       <AppNavbar
         user={{ name: user.name, email: user.email, role: user.role }}
+        organisationId={user.activeOrganisationId ?? undefined}
         demoRole={demoRole}
         profile={clientProfile()}
         enabledModules={enabledModules}

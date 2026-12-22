@@ -248,6 +248,7 @@ const noSubscribe = () => () => {}
 
 export function AppNavbar({
   user,
+  organisationId,
   demoRole = null,
   profile = "full",
   enabledModules,
@@ -257,6 +258,8 @@ export function AppNavbar({
   brand,
 }: {
   user: NavbarUser
+  /** The active organisation: the bell remembers its last list per organisation. */
+  organisationId?: string
   demoRole?: Role | null
   profile?: ClientProfile
   enabledModules?: readonly ModuleId[]
@@ -307,7 +310,7 @@ export function AppNavbar({
         <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
-          <NotificationBell email={user.email} />
+          <NotificationBell email={user.email} organisationId={organisationId} />
           <ThemeToggle />
           <ProfileMenu user={user} demoRole={demoRole} />
         </div>

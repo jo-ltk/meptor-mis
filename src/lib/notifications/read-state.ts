@@ -61,6 +61,33 @@ export function markKnown(key: string, ids: readonly string[]): ReadonlySet<stri
   return before
 }
 
+const lastLists = new Map<string, readonly string[] | null>()
+export const lastListKey = (email: string, organisationId: string) => `meptor-mis:notifications-last:${email.toLowerCase()}:${organisationId}`
+
+/** The notifications this browser was given last in that organisation, so the badge has its number before the first answer. Null: never. */
+export function lastList(key: string): readonly string[] | null {
+  if (!lastLists.has(key)) {
+    let ids: readonly string[] | null = null
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(key) ?? "null") as unknown
+      if (Array.isArray(raw)) ids = raw.filter((x): x is string => typeof x === "string")
+    } catch {
+      /* storage refused or not ours */
+    }
+    lastLists.set(key, ids)
+  }
+  return lastLists.get(key) ?? null
+}
+
+export function rememberList(key: string, ids: readonly string[]) {
+  lastLists.set(key, ids)
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids.slice(0, KEEP)))
+  } catch {
+    /* storage refused: the badge waits for the first answer again next time */
+  }
+}
+
 export function onReadStateChange(listener: () => void) {
   listeners.add(listener)
   // Read in another tab.

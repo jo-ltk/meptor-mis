@@ -11,7 +11,17 @@ import { Mascot } from "@/components/fun/mascot"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
-import { markKnown, markRead, NOTHING_READ, onReadStateChange, readState, readStateKey } from "@/lib/notifications/read-state"
+import {
+  lastList,
+  lastListKey,
+  markKnown,
+  markRead,
+  NOTHING_READ,
+  onReadStateChange,
+  readState,
+  readStateKey,
+  rememberList,
+} from "@/lib/notifications/read-state"
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { cn } from "@/lib/utils"
 
@@ -52,14 +62,22 @@ function timeAgo(iso: string) {
 /**
  * The bell in the top bar: a list of recent events and due work, an unread count, and a pop-up (with its animation)
  * when something new arrives while the app is open. Polls ~every 90 s (jittered), only while the tab is visible.
+ * What is read is known only to the browser, so the server cannot render the number: until the first answer the badge counts the last
+ * list this browser was given, or is a placeholder, so it does not pop up on an empty bell.
  */
-export function NotificationBell({ email }: { email: string }) {
+export function NotificationBell({ email, organisationId = "" }: { email: string; organisationId?: string }) {
   const router = useRouter()
   const key = readStateKey(email)
   const { seen } = useSyncExternalStore(
     onReadStateChange,
     () => readState(key),
     () => NOTHING_READ,
+  )
+  const lastKey = lastListKey(email, organisationId)
+  const last = useSyncExternalStore(
+    onReadStateChange,
+    () => lastList(lastKey),
+    () => null,
   )
   /** The list is on screen: whatever arrives now is being read. */
   const isOpen = useRef(false)
@@ -94,10 +112,14 @@ export function NotificationBell({ email }: { email: string }) {
   // One shared query: polled ~every 90 s (jittered) while the tab is visible, re-checked on return
   // to the tab and on opening the bell, and stopped for good after a sign-in or permission refusal.
   // Each fresh answer pops up what is new since last time and is remembered in this browser (once per fetch, as before).
-  const { data: items = [], dataUpdatedAt, refetch } = useQuery({
+  const { data, isPending, fetchStatus, dataUpdatedAt, refetch } = useQuery({
     queryKey: apiKey("/notifications"),
     queryFn: async (ctx) => {
       const next = await fetchNotifications(ctx)
+      rememberList(
+        lastKey,
+        next.map((n) => n.id),
+      )
       // Opening the bell also asks for newer items; those that come in while it is open are read too, or the badge returned on its own.
       const fresh = isOpen.current ? unreadOf(next, readState(key).seen).map((i) => i.id) : []
       if (fresh.length) {
@@ -122,7 +144,11 @@ export function NotificationBell({ email }: { email: string }) {
     retry: false,
   })
 
+  const items = data ?? []
   const unread = unreadOf(items, seen)
+  const count = data ? unread.length : (last ?? []).filter((id) => !seen.has(id)).length
+  /** Nothing to show yet, and an answer is on its way (not when the check failed or the browser is offline). */
+  const checking = !data && isPending && fetchStatus !== "paused"
 
   return (
     <Menu
@@ -142,23 +168,30 @@ export function NotificationBell({ email }: { email: string }) {
       }}
     >
       <MenuTrigger
-        aria-label={unread.length ? `Notifications, ${unread.length} new` : "Notifications"}
+        aria-label={count ? `Notifications, ${count} new` : "Notifications"}
         className={cn(
           buttonVariants({
             variant: "ghost",
             size: "icon-sm",
             className: "relative size-9 shrink-0 text-muted-foreground hover:text-foreground",
           }),
-          unread.length && "bell-ring",
+          count > 0 && "bell-ring",
         )}
       >
         <BellIcon aria-hidden />
-        {unread.length > 0 && (
+        {checking && !last && (
+          <span
+            aria-hidden
+            data-slot="badge-placeholder"
+            className="absolute top-0 right-0 size-4 animate-pulse rounded-full bg-muted-foreground/25 ring-2 ring-background motion-reduce:animate-none"
+          />
+        )}
+        {count > 0 && (
           <span
             aria-hidden
             className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground ring-2 ring-background"
           >
-            {unread.length > 9 ? "9+" : unread.length}
+            {count > 9 ? "9+" : count}
           </span>
         )}
       </MenuTrigger>
@@ -173,7 +206,12 @@ export function NotificationBell({ email }: { email: string }) {
               </span>
             )}
           </MenuGroupLabel>
-          {items.length === 0 && (
+          {checking && (
+            <p role="status" className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">
+              Loading notifications…
+            </p>
+          )}
+          {!checking && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <Mascot name="curious-ghost" size={72} plain decorative />
               <p className="m-0 text-sm font-medium text-foreground">All caught up ✨</p>
