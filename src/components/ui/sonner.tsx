@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
-import { createToastClock, leftOnScreen, TOAST_MS } from "@/lib/toast-lifetime"
+import { createToastClock, leftOnScreen, TOAST_MS, type LiveToast } from "@/lib/toast-lifetime"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
-/** Toast ids with this prefix survive navigation (messages about the whole session, not one page). */
-export const PERSISTENT_TOAST_PREFIX = "persist:"
+/** How often toasts are checked against their time while any is alive or drawn. */
+const TICK_MS = 500
 
-export const isPersistentToast = (id: string | number | undefined) => typeof id === "string" && id.startsWith(PERSISTENT_TOAST_PREFIX)
+const dismissAll = () => {
+  for (const t of toast.getToasts()) toast.dismiss(t.id)
+}
 
 /**
  * Query parameters that make a URL a different page, not just a different view of it: lead type
@@ -40,10 +42,11 @@ function pageIdentity(pathname: string, params: URLSearchParams) {
  * - a toast that arrives after a navigation but before the user has pressed, typed or submitted anything on the new
  *   page is a late answer to something done on the previous page (a slow save that finished after the user moved
  *   on), so it is dropped too.
- * Same-page refreshes keep their toast; ids starting with `persist:` are never dismissed here.
+ * Same-page refreshes keep their toast. No toast is exempt, whatever its type, id or duration.
  *
  * Returns a number that changes when the toaster must be drawn afresh: in a background tab sonner cannot take a toast off the screen (its
  * removal waits for an animation frame), so an expired or left-behind toast was still there, on another page, when the user came back.
+ * It used to be redrawn only once and only when no other toast was alive, so an error next to any other message stayed.
  */
 function useRouteScopedToasts() {
   const pathname = usePathname()
@@ -55,27 +58,43 @@ function useRouteScopedToasts() {
   useEffect(() => {
     if (shownResults.current === results) return
     shownResults.current = results
-    for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+    dismissAll()
   }, [results])
   const currentPath = useRef(page)
   const interactionPath = useRef(page)
   const seen = useRef(new Set<string | number>())
   const [generation, setGeneration] = useState(0)
+  // Looks again every tick, so nothing depends on one check at the right moment. A closing animation gets a moment to finish first.
+  const leftSince = useRef<number | null>(null)
   const redrawIfLeft = useCallback(() => {
-    // In a visible tab the toaster gets a moment to play its closing animation; a hidden one never plays it.
-    const wait = document.visibilityState === "visible" ? 700 : 0
-    setTimeout(() => {
-      if (leftOnScreen(document.querySelectorAll("[data-sonner-toast]").length, toast.getToasts().length)) setGeneration((n) => n + 1)
-    }, wait)
+    const drawn = document.querySelectorAll("[data-sonner-toast]").length
+    if (!leftOnScreen(drawn, toast.getToasts().length)) return void (leftSince.current = null)
+    const now = Date.now()
+    leftSince.current ??= now
+    if (document.visibilityState === "visible" && now - leftSince.current < 700) return
+    leftSince.current = null
+    setGeneration((n) => n + 1)
   }, [])
-  const [clock] = useState(() =>
-    createToastClock((id) => {
-      toast.dismiss(id)
-      redrawIfLeft()
-    }),
-  )
-  useEffect(() => clock.sync(toasts), [clock, toasts])
-  useEffect(() => () => clock.clear(), [clock])
+  const [clock] = useState(() => createToastClock((id) => toast.dismiss(id)))
+  const tick = useCallback(() => {
+    // The list of live toasts itself, not React's copy of it: that copy is late in a background tab.
+    clock.sweep(toast.getToasts() as LiveToast[])
+    redrawIfLeft()
+  }, [clock, redrawIfLeft])
+  useEffect(() => {
+    tick()
+    const timer = setInterval(tick, TICK_MS)
+    // A background tab runs its timers late: judge what is on screen the moment the user is back.
+    const events = ["focus", "pageshow"] as const
+    document.addEventListener("visibilitychange", tick)
+    for (const e of events) window.addEventListener(e, tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", tick)
+      for (const e of events) window.removeEventListener(e, tick)
+    }
+  }, [tick])
+  useEffect(tick, [tick, toasts])
 
   useEffect(() => {
     const dismissOnNavigate = (e: MouseEvent) => {
@@ -86,13 +105,13 @@ function useRouteScopedToasts() {
       if (url.origin !== window.location.origin) return
       const from = pageIdentity(window.location.pathname, new URLSearchParams(window.location.search))
       if (pageIdentity(url.pathname, url.searchParams) === from) return
-      for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+      dismissAll()
     }
     document.addEventListener("click", dismissOnNavigate, true)
     // Back/forward has no link click to catch: dismiss as soon as the history entry changes, instead of
     // waiting for the new route to render (the toast visibly lingered on the previous page's name).
     const dismissOnPopState = () => {
-      for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+      dismissAll()
     }
     window.addEventListener("popstate", dismissOnPopState)
     return () => {
@@ -122,7 +141,7 @@ function useRouteScopedToasts() {
     // Ids are judged afresh on the new page: a toast reusing an id from the previous page (for example
     // "income-record") must not inherit the old toast's "already seen" pass.
     seen.current.clear()
-    for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
+    dismissAll()
     redrawIfLeft()
   }, [page, redrawIfLeft])
 
@@ -130,7 +149,7 @@ function useRouteScopedToasts() {
     for (const t of toasts) {
       if (seen.current.has(t.id)) continue
       seen.current.add(t.id)
-      if (!isPersistentToast(t.id) && interactionPath.current !== currentPath.current) toast.dismiss(t.id)
+      if (interactionPath.current !== currentPath.current) toast.dismiss(t.id)
     }
     // Forget ids that are gone, so a reused id (for example "vacancy-validation") is judged afresh next time.
     const live = new Set(toasts.map((t) => t.id))
