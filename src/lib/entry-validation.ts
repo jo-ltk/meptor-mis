@@ -159,6 +159,8 @@ export const leadCreateSchema = z.object({
 
 export const incomeRecordSchema = z.object({
   id: z.uuid().optional(),
+  /** One per opened form: the same entry sent twice is stored once. */
+  submissionKey: z.string().max(100).optional(),
   consultantId: z
     .string()
     .trim()

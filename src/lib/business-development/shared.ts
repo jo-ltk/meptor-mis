@@ -270,6 +270,9 @@ export type WorkOrderRow = BdRow<typeof s.bdWorkOrders.$inferSelect>
 export type InvoiceRow = BdRow<typeof s.bdInvoices.$inferSelect>
 export type PaymentRow = BdRow<typeof s.bdPayments.$inferSelect>
 
+/** Name of the person a `created_by` column points at, in the same statement; null when unknown or no longer a member. */
+export const creatorName = (createdBy: AnyColumn) => sql<string | null>`(select u.name from "user" u where u.id = ${createdBy})`
+
 export const companyCols = {
   organisationId: s.bdCompanies.organisationId,
   id: s.bdCompanies.id,

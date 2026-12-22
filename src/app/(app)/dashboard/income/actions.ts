@@ -6,8 +6,9 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { runAction } from "@/lib/api"
+import { runAction, runCreateAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
+import { submissionRecordId } from "@/lib/submission-id"
 import { fiscalYearStart, isISODate, monthStart, quarterRange, today } from "@/lib/dates"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -29,7 +30,8 @@ function revalidateIncomePages() {
 
 export async function saveTarget(input: z.input<typeof targetSchema>) {
   const timer = entryTimer("target")
-  return runAction(async (tx) => {
+  // Creating is an upsert and editing writes the same values: both are safe to repeat.
+  return runCreateAction("target", async (tx) => {
     const user = await requirePermission("targets:manage")
     const t = parseEntry(targetSchema, input)
     const organisationId = requireCurrentOrgId()
@@ -157,11 +159,19 @@ export async function deleteTarget(id: string) {
 /** Create or edit a recruitment income record. Receipts remain append-only in the import/payment ledger. */
 export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>) {
   const timer = entryTimer("income")
-  return runAction(async (tx) => {
+  return runCreateAction(input?.id || input?.submissionKey, async (tx) => {
     const user = await requirePermission("imports:manage")
     const p = parseEntry(incomeRecordSchema, input)
     const organisationId = requireCurrentOrgId()
     const db = tx
+    const submissionId = p.id ? null : submissionRecordId(organisationId, user.id, p.submissionKey)
+    if (submissionId) {
+      const [saved] = await db
+        .select({ id: s.incomeEntries.id })
+        .from(s.incomeEntries)
+        .where(and(eq(s.incomeEntries.id, submissionId), eq(s.incomeEntries.organisationId, organisationId)))
+      if (saved) return saved
+    }
     const settings = await getSettings(tx)
     if (!settings.currencies.includes(p.currency))
       throw new EntryFieldError("Choose a currency enabled in Settings.", { currency: "Choose a currency enabled in Settings." })
@@ -266,8 +276,11 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
       // settings was already read above; this used to read it a second time on every create.
       const [created] = await db
         .insert(s.incomeEntries)
-        .values({ ...values, organisationId, isDemo: settings.dataMode === "demo", extra: {} })
+        .values({ ...values, ...(submissionId ? { id: submissionId } : {}), organisationId, isDemo: settings.dataMode === "demo", extra: {} })
+        .onConflictDoNothing({ target: s.incomeEntries.id })
         .returning({ id: s.incomeEntries.id })
+      // The first send of this form committed between the check above and this insert.
+      if (!created) return { id: submissionId! }
       savedId = created.id
       await audit(
         {
@@ -322,7 +335,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
  */
 export async function recordIncomePayment(input: z.input<typeof paymentSchema>) {
   const timer = entryTimer("income-payment")
-  return runAction(async (tx) => {
+  return runCreateAction(input?.submissionKey, async (tx) => {
     const user = await requirePermission("imports:manage")
     const p = parseEntry(paymentSchema, input)
     const organisationId = requireCurrentOrgId()

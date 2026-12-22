@@ -14,6 +14,7 @@ import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { today, formatDate } from "@/lib/dates"
+import { submissionRecordId } from "@/lib/submission-id"
 import {
   skillsTextFromExtra,
   submissionInputSchema,
@@ -249,10 +250,20 @@ export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Act
     )
     return row
   }
+  // The same form sent again (double click, slow server) returns the vacancy it already created.
+  const submissionId = submissionRecordId(organisationId, actor.id, (input as { submissionKey?: string }).submissionKey)
   const [row] = await db
     .insert(s.vacancies)
-    .values({ ...values, createdBy: actor.id })
+    .values({ ...values, ...(submissionId ? { id: submissionId } : {}), createdBy: actor.id })
+    .onConflictDoNothing({ target: s.vacancies.id })
     .returning()
+  if (!row && submissionId) {
+    const [saved] = await db
+      .select()
+      .from(s.vacancies)
+      .where(and(eq(s.vacancies.id, submissionId), eq(s.vacancies.organisationId, organisationId)))
+    if (saved) return saved
+  }
   if (!row) throw new BusinessRuleError("The record could not be saved.")
   await audit(
     {

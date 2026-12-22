@@ -44,6 +44,7 @@ import {
   assertActive,
   insertBdRow,
   withoutKey,
+  creatorName,
 } from "./shared"
 import { assignableEmployees, bdLookups } from "./settings"
 
@@ -103,7 +104,10 @@ async function _enquiryDetail(enquiryId: string) {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(enquiryId).success) return null
   const db = getUserDb()
-  const [enquiry] = await db.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, enquiryId))
+  const [enquiry] = await db
+    .select({ ...enquiryCols, createdByName: creatorName(s.bdEnquiries.createdBy) })
+    .from(s.bdEnquiries)
+    .where(eq(s.bdEnquiries.id, enquiryId))
   if (!enquiry) return null
   if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
   // NOTE pool max is 1 on Vercel: Promise.all serialises on the one socket there (overlaps only

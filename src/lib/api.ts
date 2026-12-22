@@ -12,6 +12,7 @@ import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
 import { errorRef, logDbError, newRequestId } from "@/lib/db-errors"
+import { withRepeatableSave } from "@/lib/save-deadline"
 
 /** Zod's built-in wording ("Too small: expected string to have >=1 characters"); messages a schema author wrote never match. */
 const ZOD_DEFAULT_MESSAGE = /^(Too small|Too big|Invalid input|Invalid (string|option|format|UUID|email|number|date|key|value))/i
@@ -108,13 +109,36 @@ export function apiError(e: unknown) {
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string; fields?: FieldErrors }
 
+/**
+ * runAction for a create: answers within 10 seconds, and a first run that got no answer is repeated once (withRepeatableSave). Only for
+ * work that finds the record its first run stored: a submission key, a payment key, or an id the form chose.
+ */
+export async function runCreateAction<T>(key: string | null | undefined, fn: (tx: Tx) => Promise<T>): Promise<ActionResult<T>> {
+  if (!key) return runAction(fn)
+  try {
+    return { ok: true, data: await withRepeatableSave(() => asSignedInUser(fn)) }
+  } catch (e) {
+    return failedAction(e)
+  }
+}
+
+async function asSignedInUser<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const user = await getCurrentUser()
+  if (!user) throw new SessionEndedError()
+  return withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, fn))
+}
+
+// Field errors ride along so entry forms can mark the exact field instead of only showing a banner.
+const failedAction = (e: unknown): { ok: false; error: string; fields?: FieldErrors } => ({
+  ok: false,
+  error: friendlyError(e),
+  ...(e instanceof EntryFieldError ? { fields: e.fields } : {}),
+})
+
 export async function runAction<T>(fn: (tx: Tx) => Promise<T>): Promise<ActionResult<T>> {
   try {
-    const user = await getCurrentUser()
-    if (!user) throw new SessionEndedError()
-    return { ok: true, data: await withRequestUser(user, () => withActiveOrganisationContext(user.id, user.activeOrganisationId, fn)) }
+    return { ok: true, data: await asSignedInUser(fn) }
   } catch (e) {
-    // Field errors ride along so entry forms can mark the exact field instead of only showing a banner.
-    return { ok: false, error: friendlyError(e), ...(e instanceof EntryFieldError ? { fields: e.fields } : {}) }
+    return failedAction(e)
   }
 }

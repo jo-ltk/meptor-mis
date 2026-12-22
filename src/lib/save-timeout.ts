@@ -13,6 +13,13 @@ export const SAVE_TIMEOUT_MESSAGE =
 export const FAST_SAVE_TIMEOUT_MS = 9_500
 export const FAST_SAVE_TIMEOUT_MESSAGE =
   "The server did not answer in time. Your entries are still here. Press Save again: the same entry is never saved twice."
+/** The server's own version of the same: it could not confirm the save within its limit (save-deadline.ts). */
+export const SAVE_UNCONFIRMED_MESSAGE =
+  "The server is slow right now and did not confirm this save. Your entries are still here. Press Save again: the same entry is never saved twice."
+/** Heading for both: "not saved" would be a claim nobody has checked. */
+export const SAVE_UNCONFIRMED_TITLE = "Save not confirmed yet"
+export const isUnconfirmedSave = (message: string | null | undefined) =>
+  message === SAVE_UNCONFIRMED_MESSAGE || message === FAST_SAVE_TIMEOUT_MESSAGE || message === SAVE_TIMEOUT_MESSAGE
 
 export class SaveTimeoutError extends Error {
   constructor() {

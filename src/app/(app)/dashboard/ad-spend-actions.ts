@@ -2,11 +2,11 @@
 
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { and, eq } from "drizzle-orm"
-import { revalidatePath } from "next/cache"
+import { revalidateFigures } from "@/lib/revalidate-figures"
 import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { runAction } from "@/lib/api"
+import { runAction, runCreateAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { isISODate, monthStart } from "@/lib/dates"
 import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
@@ -28,7 +28,8 @@ const spendSchema = z.object({
 
 /** Saves the spend of one platform for one month in the base currency (entering the same month again replaces it). */
 export async function saveAdSpend(input: z.input<typeof spendSchema>) {
-  return runAction(async (tx) => {
+  // An upsert per platform and month: safe to repeat.
+  return runCreateAction("ad-spend", async (tx) => {
     const user = await requirePermission("targets:manage")
     const p = spendSchema.parse(input)
     const organisationId = requireCurrentOrgId()
@@ -50,7 +51,7 @@ export async function saveAdSpend(input: z.input<typeof spendSchema>) {
         set: { amount: values.amount, notes: values.notes, updatedBy: user.id, updatedAt: new Date() },
       })
     await audit({ userId: user.id, userEmail: user.email, action: "ad_spend.save", entity: "ad_spend", details: values }, tx)
-    revalidatePath(PATHS[p.platform])
+    revalidateFigures(PATHS[p.platform])
     return true
   })
 }
@@ -76,7 +77,7 @@ export async function deleteAdSpend(id: string) {
       },
       tx,
     )
-    revalidatePath(PATHS[old.platform as keyof typeof PATHS] ?? "/dashboard")
+    revalidateFigures(PATHS[old.platform as keyof typeof PATHS] ?? "/dashboard")
     return true
   })
 }

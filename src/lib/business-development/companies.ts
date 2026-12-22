@@ -38,7 +38,10 @@ import {
   assertActive,
   insertBdRow,
   withoutKey,
+  creatorName,
 } from "./shared"
+import { submissionRecordId } from "@/lib/submission-id"
+import type { SubmissionInput } from "./submission-retry"
 import { assignableEmployees, bdLookups } from "./settings"
 
 const companyNameKeySql = sql`regexp_replace(btrim(regexp_replace(regexp_replace(lower(${s.bdCompanies.name}), ${COMPANY_NAME_RULE.drop}, '', 'g'), ${COMPANY_NAME_RULE.space}, ' ', 'g')), ${COMPANY_NAME_RULE.suffix}, '')`
@@ -93,7 +96,10 @@ async function _companyDetail(companyId: string) {
   const me = await requirePermission("bd:view")
   if (!z.uuid().safeParse(companyId).success) return null
   const db = getUserDb()
-  const [company] = await db.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, companyId))
+  const [company] = await db
+    .select({ ...companyCols, createdByName: creatorName(s.bdCompanies.createdBy) })
+    .from(s.bdCompanies)
+    .where(eq(s.bdCompanies.id, companyId))
   if (!company) return null
   // Employee scope in SQL (was: load every enquiry of the company, filter in JS). Archive state rides
   // along in the same Promise.all — still serialised on the production pool (max 1), overlapped locally.
@@ -129,8 +135,10 @@ async function _createCompany(input: {
   email?: string
   address?: string
   notes?: string
-}) {
+} & SubmissionInput) {
   const me = await manage()
+  // The same form sent again finds the company it already created by this id, instead of a "duplicate" warning about it.
+  const submissionId = submissionRecordId(getCurrentOrgId()!, me.id, input.submissionKey)
   const refuseDuplicate = input.confirmDuplicate === false
   input = companyInput.parse(input)
   const name = input.name.trim().slice(0, 180)
@@ -141,6 +149,10 @@ async function _createCompany(input: {
   const db = getUserDb()
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`bd-company:${getCurrentOrgId()}`}, 0))`)
+    if (submissionId) {
+      const [saved] = await tx.select(companyCols).from(s.bdCompanies).where(eq(s.bdCompanies.id, submissionId))
+      if (saved) return { company: saved, possibleDuplicate: null }
+    }
     const matches = await tx
       .select({ id: s.bdCompanies.id, name: s.bdCompanies.name })
       .from(s.bdCompanies)
@@ -150,6 +162,7 @@ async function _createCompany(input: {
     if (refuseDuplicate && matches.length) throw new DuplicateCompanyError(matches.map((d) => d.name))
     const duplicate = matches[0]?.id ?? null
     const company = await insertBdRow(tx, s.bdCompanies, companyCols, {
+      id: submissionId ?? undefined,
       organisationId: getCurrentOrgId()!,
       name,
       industry: clean(input.industry, 120),

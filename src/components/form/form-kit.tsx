@@ -58,7 +58,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
 import { MONEY_TYPING, moneyTypingProblem, withMoneyCheck } from "@/lib/money-input"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
-import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
+import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, isUnconfirmedSave, SAVE_UNCONFIRMED_TITLE, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -202,7 +202,6 @@ export function ValidatedForm({
   beforeSubmit,
   resetOnSuccess,
   onDirtyChange,
-  fastSave = false,
 }: {
   action: (form: FormData) => Promise<FormActionResult>
   children: ReactNode
@@ -214,8 +213,6 @@ export function ValidatedForm({
   resetOnSuccess?: boolean
   /** Told when the form starts or stops having unsaved changes. Pass a stable function. */
   onDirtyChange?: (dirty: boolean) => void
-  /** The action has a server-side deadline and a submission key: stop waiting after 9.5 s with an error that can be retried. */
-  fastSave?: boolean
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
@@ -374,15 +371,15 @@ export function ValidatedForm({
         // the FormData when the action is invoked), so checking hasIdempotentSaveKey(data) BEFORE starting
         // the action always saw no key and the verify retry never ran — quotation create timed out at 45 s
         // with a false failure while the record existed. Start the first attempt first (the wrapper sets
-        // the key synchronously), then decide. Idempotent saves verify after 15 s instead of 45 s (the
-        // retry is safe and returns the saved record); the retry itself keeps the full budget.
+        // the key synchronously), then decide. The server answers an idempotent create within 9 s (runCreateAction), so
+        // after 9.5 s the answer itself was lost: ask once more. The retry is safe and returns the saved record.
         const first = action(data)
         const idempotent = hasIdempotentSaveKey(data)
         result = await withVerifiedSaveTimeout(
           () => first,
-          idempotent && !fastSave ? () => action(data) : null,
-          fastSave ? FAST_SAVE_TIMEOUT_MS : idempotent ? 15_000 : SAVE_TIMEOUT_MS,
-          SAVE_TIMEOUT_MS,
+          idempotent ? () => action(data) : null,
+          idempotent ? FAST_SAVE_TIMEOUT_MS : SAVE_TIMEOUT_MS,
+          FAST_SAVE_TIMEOUT_MS,
         )
       } catch (e) {
         const digest = (e as { digest?: string } | null)?.digest
@@ -394,7 +391,7 @@ export function ValidatedForm({
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
         // A failure must not lose everything staff typed, and must not blame the connection for a server
         // refusal (see saveFailureMessage).
-        setFormError(e instanceof SaveTimeoutError ? (fastSave ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e))
+        setFormError(e instanceof SaveTimeoutError ? (hasIdempotentSaveKey(data) ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e))
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
@@ -452,7 +449,7 @@ export function ValidatedForm({
           >
             <AlertCircleIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div className="grid flex-1 gap-0.5">
-              <p className="font-medium text-destructive">{errorTitle}</p>
+              <p className="font-medium text-destructive">{isUnconfirmedSave(formError) ? SAVE_UNCONFIRMED_TITLE : errorTitle}</p>
               <p className="break-words text-foreground/90">{formError}</p>
             </div>
             <button

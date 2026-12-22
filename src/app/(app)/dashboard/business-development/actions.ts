@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { friendlyError, runAction } from "@/lib/api"
+import { revalidateFigures } from "@/lib/revalidate-figures"
+import { friendlyError, runAction, runCreateAction } from "@/lib/api"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { withSaveDeadline } from "@/lib/save-deadline"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -31,17 +32,16 @@ export async function createCompanyAction(form: FormData): Promise<{ error?: str
   const input = companyValues(form)
   // Duplicate gate: a company with the same name, phone or email must be confirmed explicitly before a second is created.
   let duplicate = false
-  const result = await runAction(async () => {
+  const result = await runCreateAction(value(form, "submissionKey"), async () => {
     try {
-      return await bd.createCompany({ ...input, confirmDuplicate: value(form, "confirmDuplicate") === "yes" })
+      return await bd.createCompany({ ...input, ...submission(form), confirmDuplicate: value(form, "confirmDuplicate") === "yes" })
     } catch (e) {
       duplicate = e instanceof DuplicateCompanyError
       throw e
     }
   })
   if (!result.ok) return duplicate ? { error: result.error, fields: { confirmDuplicate: result.error } } : { error: result.error }
-  revalidatePath("/dashboard/business-development")
-  revalidatePath(path)
+  revalidateFigures(path)
   redirect(
     `/dashboard/companies/${result.data.company.id}?saved=created${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}`,
   )
@@ -52,8 +52,7 @@ export async function updateCompanyAction(form: FormData): Promise<{ error?: str
     path = `/dashboard/companies/${companyId}`
   const result = await runAction(() => bd.updateCompany({ companyId, ...companyValues(form) }))
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/companies")
+  revalidateFigures(path, "/dashboard/companies")
   redirect(
     `${path}?saved=${result.data.changed ? "updated" : "unchanged"}${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}`,
   )
@@ -62,7 +61,7 @@ export async function updateCompanyAction(form: FormData): Promise<{ error?: str
 export async function createEnquiryAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
   const companyId = value(form, "companyId"),
     path = `/dashboard/companies/${companyId}`
-  const result = await runAction(() =>
+  const result = await runCreateAction(value(form, "submissionKey"), () =>
     bd.createEnquiry({
       companyId,
       enquiryDate: value(form, "enquiryDate"),
@@ -79,8 +78,7 @@ export async function createEnquiryAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path)
   redirect(`/dashboard/enquiries/${result.data.id}?saved=created`)
 }
 
@@ -107,9 +105,7 @@ export async function updateEnquiryAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/enquiries")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path, "/dashboard/enquiries")
   redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
 }
 
@@ -118,7 +114,7 @@ export async function addFollowUpAction(form: FormData): Promise<{ error?: strin
     path = `/dashboard/enquiries/${enquiryId}`
   const outcome = value(form, "outcome")
   if (!(FOLLOW_UP_OUTCOMES as readonly string[]).includes(outcome)) return { error: "Choose a valid follow-up outcome." }
-  const result = await runAction(() =>
+  const result = await runCreateAction(value(form, "submissionKey"), () =>
     bd.addFollowUp({
       enquiryId,
       scheduledDate: value(form, "scheduledDate"),
@@ -131,8 +127,7 @@ export async function addFollowUpAction(form: FormData): Promise<{ error?: strin
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path)
   redirect(`${path}?saved=followup`)
 }
 
@@ -141,7 +136,7 @@ export async function reopenEnquiryAction(form: FormData): Promise<{ error?: str
     path = `/dashboard/enquiries/${id}`
   const result = await runAction(() => bd.reopenEnquiry(id, value(form, "reason")))
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
+  revalidateFigures(path)
   redirect(`${path}?saved=reopened`)
 }
 
@@ -163,7 +158,7 @@ export async function createQuotationAction(
     discount: discounts[i] ?? "",
     taxRate: taxes[i] ?? "",
   }))
-  const result = await runAction(() =>
+  const result = await runCreateAction(value(form, "submissionKey"), () =>
     bd.createQuotation({
       enquiryId: id,
       quoteDate: value(form, "quoteDate"),
@@ -177,8 +172,7 @@ export async function createQuotationAction(
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/quotations")
+  revalidateFigures(path, "/dashboard/quotations")
   // Return where to go instead of redirect(): a server-side redirect makes the action response render
   // the quotation detail page (layout + detail queries on the single pooled socket) before the form
   // stops showing "Saving..." — in TEST12 that render, not the insert, pushed create past 60 s and the
@@ -205,10 +199,7 @@ async function decideQuotation(
     if (returnError) return { error: result.error }
     fail(back, result.error)
   }
-  revalidatePath(path)
-  revalidatePath(`/dashboard/quotations/${quotationId}`)
-  revalidatePath("/dashboard/work")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path, `/dashboard/quotations/${quotationId}`, "/dashboard/work")
   redirect(result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}`)
 }
 
@@ -222,9 +213,7 @@ export async function markQuotationSentAction(quotationId: string): Promise<{ ok
   const id = String(quotationId ?? "")
   const result = await runAction(() => bd.decideQuotation({ quotationId: id, status: "Sent" }))
   if (!result.ok) return { ok: false, error: result.error }
-  revalidatePath("/dashboard/quotations")
-  revalidatePath(`/dashboard/quotations/${id}`)
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures("/dashboard/quotations", `/dashboard/quotations/${id}`)
   return { ok: true, status: "Sent" }
 }
 
@@ -261,9 +250,7 @@ export async function updateWorkAction(
     if (note) await bd.addWorkNote(id, note)
   })
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/work")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path, "/dashboard/work")
   return { redirectTo: `${path}?saved=status` }
 }
 
@@ -280,8 +267,7 @@ export async function updateWorkOrderAction(form: FormData): Promise<{ error?: s
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/work")
+  revalidateFigures(path, "/dashboard/work")
   redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
 }
 
@@ -290,13 +276,13 @@ export async function addWorkNoteAction(form: FormData): Promise<{ error?: strin
     path = `/dashboard/work/${id}`
   const result = await runAction(() => bd.addWorkNote(id, value(form, "note")))
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
+  revalidateFigures(path)
 }
 
 export async function createInvoiceAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
   const id = value(form, "workOrderId"),
     path = `/dashboard/work/${id}`
-  const result = await runAction(() =>
+  const result = await runCreateAction(value(form, "submissionKey"), () =>
     bd.createInvoice({
       workOrderId: id,
       invoiceNumber: value(form, "invoiceNumber"),
@@ -307,8 +293,7 @@ export async function createInvoiceAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath("/dashboard/invoices")
-  revalidatePath(path)
+  revalidateFigures("/dashboard/invoices", path)
   redirect(`/dashboard/invoices/${result.data.id}?saved=created`)
 }
 
@@ -325,10 +310,7 @@ export async function updateInvoiceAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath("/dashboard/invoices")
-  revalidatePath(path)
-  revalidatePath(`/dashboard/work/${result.data.invoice.workOrderId}`)
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures("/dashboard/invoices", path, `/dashboard/work/${result.data.invoice.workOrderId}`)
   redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
 }
 
@@ -341,7 +323,7 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
   const companyId = value(form, "companyId")
   const invoiceIds = form.getAll("invoiceId").map(String),
     amounts = form.getAll("allocationAmount").map(String)
-  const result = await runAction(() =>
+  const result = await runCreateAction(value(form, "idempotencyKey"), () =>
     bd.recordPayment({
       companyId,
       paymentDate: value(form, "paymentDate"),
@@ -357,9 +339,7 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidatePath("/dashboard/payments")
-  revalidatePath("/dashboard/invoices")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures("/dashboard/payments", "/dashboard/invoices")
   return { redirectTo: `/dashboard/payments?saved=recorded` }
 }
 
@@ -367,9 +347,7 @@ export async function reversePaymentAction(form: FormData): Promise<{ error?: st
   const id = value(form, "paymentId"),
     result = await runAction(() => bd.reversePayment(id, value(form, "reason")))
   if (!result.ok) return { error: result.error }
-  revalidatePath("/dashboard/payments")
-  revalidatePath("/dashboard/invoices")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures("/dashboard/payments", "/dashboard/invoices")
   redirect("/dashboard/payments?saved=reversed")
 }
 
@@ -384,9 +362,7 @@ export async function allocatePaymentAction(form: FormData): Promise<{ error?: s
   if (!allocations.length) return { error: "Choose an invoice and an amount to allocate." }
   const result = await runAction(() => bd.allocatePayment({ paymentId, allocations }))
   if (!result.ok) return { error: result.error }
-  revalidatePath(path)
-  revalidatePath("/dashboard/invoices")
-  revalidatePath("/dashboard/business-development")
+  revalidateFigures(path, "/dashboard/invoices")
   return { redirectTo: `${path}?saved=allocated` }
 }
 
@@ -414,6 +390,9 @@ const revalidateBdLists = () => {
     ...Object.values(ARCHIVE_LIST_PATH),
     "/dashboard/business-development",
     "/dashboard/follow-ups",
+    "/dashboard/weekly",
+    "/dashboard/monthly",
+    "/dashboard/reports",
     "/dashboard/admin/archived",
     "/dashboard/admin/audit",
     "/dashboard",

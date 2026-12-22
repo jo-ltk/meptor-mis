@@ -3,12 +3,14 @@
 import { DuplicateConfirmField, SubmitButton, TextField, TextareaField, ValidatedForm, validators } from "@/components/form/form-kit"
 import { BD_PHONE_TYPING, bdPhoneProblem } from "@/lib/phone"
 import { MailIcon, PhoneIcon } from "lucide-react"
+import { useSubmissionKey } from "@/components/form/submission-key"
 import { createCompanyAction } from "../business-development/actions"
 import { buttonClass } from "@/components/business-development/shared"
 
 export function CompanyCreateForm({ initial }: { initial: Record<string, string> }) {
+  const createCompany = useSubmissionKey(createCompanyAction)
   return (
-    <ValidatedForm action={createCompanyAction} errorTitle="Company not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+    <ValidatedForm action={createCompany} errorTitle="Company not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <TextField
         name="name"
         label="Company name"

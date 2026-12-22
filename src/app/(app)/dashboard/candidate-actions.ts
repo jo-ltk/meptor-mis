@@ -17,7 +17,7 @@ import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, t
 import { entryTimer } from "@/lib/entry-timing"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { classifyDbError, errorRef, logDbError, newRequestId } from "@/lib/db-errors"
-import { SaveDeadlineError, saveTimeLeft, withSaveDeadline } from "@/lib/save-deadline"
+import { SaveDeadlineError, saveTimeLeft, withRepeatableSave } from "@/lib/save-deadline"
 import { submissionRecordId } from "@/lib/submission-id"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
@@ -457,7 +457,7 @@ function isUnexplained(error: unknown): boolean {
  */
 async function asFormResult(form: FormData, create: (form: FormData) => Promise<CandidateFormResult | undefined>): Promise<CandidateFormResult | undefined> {
   try {
-    return await withSaveDeadline(() => create(form).catch(async (error: unknown) => {
+    return await withRepeatableSave(() => create(form).catch(async (error: unknown) => {
       // Known short outages were already retried where they happened. A failure nobody can name gets one more try, which is only safe
       // because the submission key makes a repeated save return the first one's record.
       if (!formValue(form, "submissionKey") || !isUnexplained(error) || (saveTimeLeft() ?? 0) < 1_000) throw error

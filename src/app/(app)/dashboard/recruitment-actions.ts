@@ -8,7 +8,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireCurrentOrgId } from "@/db/rls"
-import { runAction } from "@/lib/api"
+import { runAction, runCreateAction } from "@/lib/api"
 import {
   candidateRecruitment,
   createSubmission,
@@ -50,7 +50,9 @@ export async function getEmployerRecruitment(employerLeadId: string) {
 }
 
 export async function saveVacancyAction(input: unknown) {
-  return runAction(async (tx) => {
+  // An edit writes the same values again; a create carries its form's submission key: both are safe to repeat.
+  const { id, submissionKey } = (input ?? {}) as { id?: string; submissionKey?: string }
+  return runCreateAction(id || submissionKey, async (tx) => {
     const user = await requirePermission("imports:manage")
     await requireModule("recruitment")
     const row = await saveVacancy(tx, requireCurrentOrgId(), user, input)

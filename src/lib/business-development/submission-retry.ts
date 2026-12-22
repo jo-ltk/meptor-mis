@@ -14,6 +14,7 @@
  */
 import "server-only"
 import { and, eq, gt, sql, type AnyColumn, type SQL } from "drizzle-orm"
+import { isRepeatedSave } from "@/lib/save-deadline"
 import { notArchived } from "./shared"
 
 export const RETRY_WINDOW_MINUTES = 30
@@ -23,7 +24,7 @@ export type SubmissionInput = { submissionKey?: string; submissionAttempt?: stri
 export function submissionInfo(input: SubmissionInput) {
   const key = String(input.submissionKey ?? "").trim().slice(0, 100) || null
   const attempt = Number(input.submissionAttempt)
-  return { key, retry: key !== null && Number.isInteger(attempt) && attempt > 1 }
+  return { key, retry: key !== null && ((Number.isInteger(attempt) && attempt > 1) || isRepeatedSave()) }
 }
 
 /** Null-safe equality (`a IS NOT DISTINCT FROM b`), so blank optional fields match each other. */
