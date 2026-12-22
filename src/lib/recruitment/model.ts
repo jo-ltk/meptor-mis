@@ -151,6 +151,30 @@ export function matchTokens(text: string | null | undefined): Set<string> {
 
 const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).sort()
 
+const UNKNOWN_PLACE = /^(n\/?a|nil|none|null|unknown|any|anywhere|tbd|not (known|given|specified|available|applicable)|[-–—.?]+)$/
+/** Words that say what kind of place it is, or which state/country: sharing one of them is not being in the same city. */
+const PLACE_KIND = /\b(city|town|village|district|dist|dt|taluk|state|area|near|po|pin|kerala|tamil ?nadu|karnataka|andhra pradesh|telangana|maharashtra|goa|india|bharat|uae|united arab emirates)\b/g
+
+/** "Kakkanad, Kochi City, Kerala - 682030" -> kakkanad, kochi. */
+function places(location: string | null | undefined): Set<string> {
+  const whole = normaliseKey(location)
+  if (!whole || UNKNOWN_PLACE.test(whole)) return new Set()
+  const parts = whole
+    .split(/[,;|/()\n]+|\s[-–—]\s/)
+    .map((p) => p.replace(/[^\p{L}\p{M}\s]+/gu, " ").replace(PLACE_KIND, " ").replace(/\s+/g, " ").trim())
+    .filter((p) => p.length > 1)
+  return new Set(parts)
+}
+
+/** True only when both locations are known and name the same place. Empty or unknown is never "same". */
+export function sameLocation(a: string | null | undefined, b: string | null | undefined): boolean {
+  const [x, y] = [places(a), places(b)]
+  if ([...x].some((p) => y.has(p))) return true
+  // Both only name a state or country ("Kerala"): the same text is still the same place.
+  const [wholeA, wholeB] = [normaliseKey(a), normaliseKey(b)]
+  return !!wholeA && wholeA === wholeB && !UNKNOWN_PLACE.test(wholeA)
+}
+
 /**
  * Score one candidate against one vacancy, 0-100. Role words in the vacancy title count most,
  * then skill words in the requirement details, then the same location. Closed vacancies and
@@ -183,14 +207,9 @@ export function matchScore(candidate: MatchCandidate, vacancy: MatchVacancy): Ma
     reasons.push(`Skills mentioned: ${skillHits.slice(0, 6).join(", ")}`)
   }
 
-  const candidatePlace = normaliseKey(candidate.location)
-  const vacancyPlace = normaliseKey(vacancy.location)
-  if (candidatePlace && vacancyPlace) {
-    const placeWords = overlap(matchTokens(candidate.location), matchTokens(vacancy.location))
-    if (candidatePlace === vacancyPlace || placeWords.length) {
-      score += 10
-      reasons.push(`Same location: ${vacancy.location?.trim()}`)
-    }
+  if (sameLocation(candidate.location, vacancy.location)) {
+    score += 10
+    reasons.push(`Same location: ${vacancy.location?.trim()}`)
   }
 
   return { score: Math.min(100, score), reasons }

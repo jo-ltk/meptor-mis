@@ -1,8 +1,7 @@
 /** Fix round 5 of 2026-12-22, pure logic and static rendering. */
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { attemptArchive } from "@/lib/archive-attempt"
+import { sameLocation } from "@/lib/recruitment/model"
 import { LOADING_TIMEOUT_MS, skeletonGone, skeletonShown } from "@/components/loading-timeout"
 
 afterEach(() => vi.useRealTimers())
@@ -50,3 +49,13 @@ describe("R5-03 nothing waits for ever", () => {
   })
 })
 
+
+describe("R5-10 same location", () => {
+  it.each([
+    ["Test City", "Alappuzha"], ["Test City", "Alappuzha City"], ["Kochi, Kerala", "Alappuzha, Kerala"], ["", ""], [null, "Kochi"],
+    ["Unknown", "Unknown"], ["N/A", "N/A"], ["-", "-"], ["Not specified", "not specified"], ["Kerala", "Kochi, Kerala"],
+  ])("%s and %s are not the same", (a, b) => expect(sameLocation(a, b)).toBe(false))
+  it.each([
+    ["Kochi", " kochi "], ["Kochi City", "Kochi"], ["Kakkanad, Kochi", "Kochi, Kerala 682030"], ["Kochi (Kerala)", "Kochi - India"], ["Kerala", "kerala"],
+  ])("%s and %s are the same", (a, b) => expect(sameLocation(a, b)).toBe(true))
+})

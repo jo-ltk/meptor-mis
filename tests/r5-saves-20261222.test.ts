@@ -46,6 +46,8 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT:${url}`)
   },
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/dashboard/follow-ups",
 }))
 vi.mock("server-only", () => ({}))
 const modules = vi.hoisted(() => ({ bd: true }))
@@ -67,7 +69,14 @@ vi.mock("@/components/data-freshness", () => ({ DataFreshness: () => null }))
 import { renderToStaticMarkup } from "react-dom/server"
 import FollowUpsPage from "@/app/(app)/dashboard/follow-ups/page"
 import { createCandidateAction, createRecruitmentLeadAction } from "@/app/(app)/dashboard/candidate-actions"
+import { completeBdFollowUpAction, completeLeadFollowUpAction } from "@/app/(app)/dashboard/follow-ups/actions"
+import { getLeadDetail, updateRecruitmentLead } from "@/app/(app)/dashboard/leads-actions"
+import { loadEngine } from "@/lib/reporting/load"
+import { weekly } from "@/lib/reporting/reports"
+import { saveVacancy, setVacancyStatus, vacanciesPageData } from "@/lib/recruitment/service"
+import { withUserContext } from "@/db/rls"
 import { createSubmissionSender } from "@/components/form/submission-sender"
+import { mergeVacancies, openFigures, unconfirmedChanges, withVacancyStatus } from "@/app/(app)/dashboard/vacancies/vacancy-live-state"
 import { transactionLimits } from "@/db/rls"
 import { withTransientDbRetry } from "@/lib/db-retry"
 import { withSaveDeadline } from "@/lib/save-deadline"
@@ -186,5 +195,139 @@ describe("R5-01 candidate double save", () => {
   it("inside a deadline PostgreSQL is told to stop by then; elsewhere the usual limits hold", () => {
     expect(transactionLimits(3_000)).toEqual({ statement: "3000ms", lock: "3000ms" })
     expect(transactionLimits(null)).toEqual({ statement: "25000ms", lock: "10000ms" })
+  })
+})
+
+async function followUpsPage(params: Record<string, string> = {}) {
+  // The page is <Suspense><Content/></Suspense>: run the async part, then render what it returns.
+  const content = (FollowUpsPage({ searchParams: Promise.resolve(params) }) as React.ReactElement<{ children: React.ReactElement }>).props
+    .children
+  return renderToStaticMarkup(await (content.type as (p: unknown) => Promise<React.ReactElement>)(content.props))
+}
+const idOf = (r: { redirectTo?: string } | undefined) => r!.redirectTo!.split("lead=")[1]
+const fd = (values: Record<string, string>) => {
+  const f = new FormData()
+  for (const [k, v] of Object.entries(values)) f.set(k, v)
+  return f
+}
+const tomorrow = addDays(today(), 1)
+const range = { from: addDays(today(), -3), to: addDays(today(), 5) }
+
+describe("R5-06 recruitment follow-ups can be set, completed and counted", () => {
+  const dueInWeekly = async () => {
+    const report = weekly(await loadEngine(db, { today: today(), money: false }), range)
+    const row = report.sections.find((x) => x.id === "followups")!.rows.find((r) => r.label === "Follow-ups due in period")!
+    return (row as { total: number }).total
+  }
+
+  it.each(["candidate", "employer", "hr_service"] as const)("%s: add with tomorrow's date, listed, completed from the list", async (type) => {
+    const before = await dueInWeekly()
+    const name = `Follow ${type}`
+    const create = type === "candidate" ? createCandidateAction : createRecruitmentLeadAction
+    const id = idOf(await create(await entryForm(type, name, { followUpDate: tomorrow })))
+    expect(await dueInWeekly()).toBe(before + 1)
+    const html = await followUpsPage()
+    expect(html).toContain(name)
+    expect(html).toContain(`Complete follow-up for ${name}`)
+
+    expect(await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: "" }))).toEqual({})
+    expect(await followUpsPage()).not.toContain(name)
+    expect(await dueInWeekly()).toBe(before)
+    // A second click, or a list opened before, cannot complete it again.
+    expect((await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: "" }))).error).toMatch(/already completed/)
+    const audits = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, id))
+    expect(audits.filter((a) => a.action === "lead.follow_up.complete")).toHaveLength(1)
+  })
+
+  it("the edit form sets, moves and clears the date, and a form without the field leaves it alone", async () => {
+    const id = idOf(await createCandidateAction(await entryForm("candidate", "Edit Follow Up")))
+    const save = async (patch: Record<string, string>) => {
+      const d = await getLeadDetail(id)
+      if (!d.ok) throw new Error(d.error)
+      const l = d.data.lead
+      const r = await updateRecruitmentLead(
+        fd({ id, leadType: "candidate", name: l.name, enquiryDate: l.enquiryDate, sourceId: String(l.sourceId), stageId: String(l.stageId), version: l.version, ...patch }),
+      )
+      expect(r).toEqual({ ok: true, data: true })
+      const after = await getLeadDetail(id)
+      return after.ok ? after.data.lead.nextFollowUp : undefined
+    }
+    expect(await save({ followUpDate: tomorrow })).toBe(tomorrow)
+    expect(await save({ notes: "x" })).toBe(tomorrow)
+    expect(await save({ followUpDate: "" })).toBeNull()
+  })
+
+  it("completing with a next date moves the follow-up; a past date and a viewer are refused", async () => {
+    const id = idOf(await createCandidateAction(await entryForm("candidate", "Next Date", { followUpDate: tomorrow })))
+    expect((await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: addDays(today(), -1) }))).error).toMatch(/past/)
+    auth.user.role = "viewer"
+    expect((await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: "" }))).error).toMatch(/permission/)
+    auth.user.role = "admin"
+    expect(await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: addDays(today(), 3) }))).toEqual({})
+    expect((await named("Next Date"))[0].nextFollowUpDate).toBe(addDays(today(), 3))
+  })
+
+  it("Business Development: tomorrow's task is due (not overdue) in this week's report, and completes from the list", async () => {
+    const start = (await bdReport(range.from, range.to)).followUps
+    const { company } = await createCompany({ name: "BD Follow Co" })
+    const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: today(), description: "Hiring" })
+    await addFollowUp({ enquiryId: enquiry.id, actualDate: today(), scheduledDate: tomorrow, outcome: "Connected" })
+    expect((await bdReport(range.from, range.to)).followUps).toMatchObject({ due: start.due + 1, overdue: start.overdue })
+    const [task] = await db.select().from(s.bdFollowUpTasks).where(eq(s.bdFollowUpTasks.enquiryId, enquiry.id))
+    expect(await followUpsPage()).toContain("Complete follow-up for BD Follow Co")
+    expect(await completeBdFollowUpAction(fd({ enquiryId: enquiry.id, taskId: task.id, outcome: "Connected" }))).toEqual({})
+    expect(await followUpsPage()).not.toContain("BD Follow Co")
+    expect((await bdReport(range.from, range.to)).followUps).toMatchObject({ due: start.due, overdue: start.overdue, completed: start.completed + 2 })
+  })
+})
+
+describe("R5-09 / R5-10 vacancies", () => {
+  const actor = { id: auth.user.id, email: auth.user.email }
+  const inOrg = <T,>(fn: (tx: Db) => Promise<T>) => withUserContext(auth.user.id, TEST_ORG_ID, (tx) => fn(tx as unknown as Db))
+  const summary = (v: Awaited<ReturnType<typeof vacanciesPageData>>["vacancies"][number]) => ({
+    ...v,
+    location: v.location ?? "",
+    requirements: v.requirements ?? "",
+    closedDate: v.closedDate ?? "",
+  })
+
+  it("a saved vacancy is listed and counted before the refresh, and the refreshed page confirms it", async () => {
+    const employerLeadId = idOf(await createRecruitmentLeadAction(await entryForm("employer", "Vacancy Employer")))
+    const before = (await inOrg((tx) => vacanciesPageData(tx, TEST_ORG_ID))).vacancies.map(summary)
+    const input = {
+      employerLeadId, title: "Staff Nurse", positions: 3, location: "Test City", status: "open", requirements: "", openedDate: today(), closedDate: "",
+    }
+    const { id } = await inOrg((tx) => saveVacancy(tx, TEST_ORG_ID, actor as never, input))
+    const change = { ...input, id, employerName: "Vacancy Employer" }
+    // The old page plus the change: what the screen shows at once.
+    const shown = openFigures(mergeVacancies(before, [change]))
+    expect(shown.open).toBe(openFigures(before).open + 1)
+    expect(unconfirmedChanges(before, [change])).toHaveLength(1)
+    const fresh = (await inOrg((tx) => vacanciesPageData(tx, TEST_ORG_ID))).vacancies.map(summary)
+    expect(openFigures(fresh)).toEqual(shown)
+    expect(unconfirmedChanges(fresh, [change])).toEqual([])
+
+    // Close: badge and count at once, then confirmed.
+    const closed = { ...change, status: "closed", closedDate: today() }
+    expect(openFigures(mergeVacancies(fresh, [closed])).open).toBe(openFigures(before).open)
+    await inOrg((tx) => setVacancyStatus(tx, TEST_ORG_ID, actor as never, { id, status: "closed" }))
+    const after = (await inOrg((tx) => vacanciesPageData(tx, TEST_ORG_ID))).vacancies.map(summary)
+    expect(unconfirmedChanges(after, [closed])).toEqual([])
+    expect(withVacancyStatus({ vacancies: fresh }, id, "closed", today()).vacancies.find((v) => v.id === id)).toMatchObject({ status: "closed" })
+  })
+
+  it("a candidate in another city is not labelled as the same location; one in the same city is", async () => {
+    const employerLeadId = idOf(await createRecruitmentLeadAction(await entryForm("employer", "Place Employer")))
+    await createCandidateAction(await entryForm("candidate", "Far Nurse", { jobRole: "Theatre Nurse", location: "Alappuzha City, Kerala" }))
+    await createCandidateAction(await entryForm("candidate", "Near Nurse", { jobRole: "Theatre Nurse", location: "test city" }))
+    const { id } = await inOrg((tx) =>
+      saveVacancy(tx, TEST_ORG_ID, actor as never, {
+        employerLeadId, title: "Theatre Nurse", positions: 1, location: "Test City, Kerala", status: "open", requirements: "", openedDate: today(), closedDate: "",
+      }),
+    )
+    const vacancy = (await inOrg((tx) => vacanciesPageData(tx, TEST_ORG_ID))).vacancies.find((v) => v.id === id)!
+    const reasons = (name: string) => vacancy.suggestions.find((x) => x.name === name)!.reasons.join(" ")
+    expect(reasons("Far Nurse")).not.toContain("Same location")
+    expect(reasons("Near Nurse")).toContain("Same location")
   })
 })
