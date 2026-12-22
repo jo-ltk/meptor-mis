@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useTheme } from "next-themes"
+import { SidebarScroll } from "@/components/sidebar-scroll"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -52,7 +53,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
@@ -130,7 +130,7 @@ export function AppSidebar({
           <SidebarTrigger className="hidden text-muted-foreground lg:inline-flex" />
         </div>
       </SidebarHeader>
-      <SidebarContent>{nav}</SidebarContent>
+      <SidebarScroll>{nav}</SidebarScroll>
       {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the organisation switcher. */}
       <SidebarFooter className="border-t border-border/70 pt-2.5">
         <SidebarGlassWidget />
