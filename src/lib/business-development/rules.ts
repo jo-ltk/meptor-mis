@@ -17,6 +17,19 @@ export const ENQUIRY_STATUSES = [
 ] as const
 export const FOLLOW_UP_OUTCOMES = ["No Response", "Connected", "Callback Requested", "Interested", "Not Interested", "Other"] as const
 export const QUOTATION_STATUSES = ["Draft", "Sent", "Accepted", "Rejected", "Expired"] as const
+export type QuotationStatus = (typeof QUOTATION_STATUSES)[number]
+/** Where a quotation may go from each status. The server refuses anything else, and the decision panel offers exactly these. */
+export const QUOTATION_TRANSITIONS: Record<QuotationStatus, readonly QuotationStatus[]> = {
+  Draft: ["Sent", "Rejected", "Expired"],
+  Sent: ["Accepted", "Rejected", "Expired"],
+  Accepted: [],
+  Rejected: [],
+  Expired: [],
+}
+/** Ways to close a quotation without work, each with a required reason: what "Reject or expire" offers for this status. */
+export const quotationClosings = (status: string) =>
+  (QUOTATION_TRANSITIONS[status as QuotationStatus] ?? []).filter((x): x is "Rejected" | "Expired" => x === "Rejected" || x === "Expired")
+
 export const WORK_STATUSES = ["Not Started", "In Progress", "On Hold", "Completed", "Cancelled"] as const
 export const INVOICE_DISPLAY_STATUSES = ["Paid", "Partially paid", "Overdue", "Outstanding"] as const
 export type InvoiceDisplayStatus = (typeof INVOICE_DISPLAY_STATUSES)[number]

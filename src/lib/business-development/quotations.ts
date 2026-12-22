@@ -15,7 +15,16 @@ import {
   splitCursorPage,
 } from "@/lib/pagination"
 import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
-import { BusinessRuleError, computeQuoteTotals, parseMinorAmount, parseNonNegativeMinorAmount, parseQuantity, parseTaxRate } from "./rules"
+import {
+  BusinessRuleError,
+  computeQuoteTotals,
+  parseMinorAmount,
+  parseNonNegativeMinorAmount,
+  parseQuantity,
+  parseTaxRate,
+  QUOTATION_TRANSITIONS,
+  type QuotationStatus,
+} from "./rules"
 import {
   isoToday,
   currencyCode,
@@ -303,8 +312,12 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
           : []
       return { quote: { ...quote, status: input.status }, order }
     }
-    if (quote.status !== "Draft" && quote.status !== "Sent") throw new BusinessRuleError("This quotation has already been decided.")
-    if (input.status === "Accepted" && quote.status !== "Sent") throw new BusinessRuleError("Send the quotation before accepting it.")
+    const allowed = QUOTATION_TRANSITIONS[quote.status as QuotationStatus] ?? []
+    if (!allowed.length) throw new BusinessRuleError("This quotation has already been decided.")
+    if (!allowed.includes(input.status))
+      throw new BusinessRuleError(
+        input.status === "Accepted" ? "Send the quotation before accepting it." : `A ${quote.status} quotation cannot become ${input.status}.`,
+      )
     if (input.status === "Accepted" && quote.validUntil && quote.validUntil < isoToday())
       throw new BusinessRuleError("This quotation's validity date has passed. Mark it Expired and issue a new quotation.")
     if ((input.status === "Rejected" || input.status === "Expired") && !input.reason?.trim())

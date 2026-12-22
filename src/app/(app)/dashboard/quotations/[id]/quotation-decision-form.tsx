@@ -1,10 +1,15 @@
 "use client"
 
 import { SelectField, SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { quotationClosings } from "@/lib/business-development/rules"
 import { decideQuotationFormAction } from "../../business-development/actions"
 
-export function QuotationDecisionForm({ id, canExpire }: { id: string; canExpire: boolean }) {
-  const statuses = [{ value: "Rejected", label: "Reject" }, ...(canExpire ? [{ value: "Expired", label: "Mark expired" }] : [])]
+const LABEL = { Rejected: "Reject", Expired: "Mark as expired" } as const
+
+/** Closes an open quotation without work. Offers what the server allows from this status (rules.ts); both need a reason. */
+export function QuotationDecisionForm({ id, status }: { id: string; status: string }) {
+  const statuses = quotationClosings(status).map((value) => ({ value, label: LABEL[value] }))
+  if (!statuses.length) return null
   return (
     <details>
       <summary className="cursor-pointer text-sm font-medium">Reject or expire instead</summary>

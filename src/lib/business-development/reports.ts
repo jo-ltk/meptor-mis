@@ -67,6 +67,10 @@ async function _dashboardData() {
   return data
 }
 
+/** A draft closed without ever being sent. It left Draft, but it must not count as a sent quotation. `id` names the quotation's id column. */
+const neverSent = (id: string) =>
+  sql<boolean>`EXISTS (SELECT 1 FROM bd_quotation_history h WHERE h.quotation_id = ${sql.raw(id)} AND h.from_status = 'Draft' AND h.to_status IN ('Rejected', 'Expired'))`
+
 async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermission>>, db: ReturnType<typeof getUserDb>) {
   // ONE statement for every slim, SQL-scoped row set the aggregation reads. This used to be 7 selects
   // (enquiries/work/follow-ups/quotes/invoices/allocations/lookups) serialised on the single pooled
@@ -80,7 +84,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
     enquiries: { id: string; status: string; enquiryDate: string; leadSourceId: string | null; serviceTypeId: string | null; assigneeId: string | null }[]
     work: { id: string; status: string; assigneeId: string | null }[]
     followups: { enquiryId: string; scheduledDate: string }[]
-    quotes: { enquiryId: string; status: string; currency: string }[]
+    quotes: { enquiryId: string; status: string; currency: string; neverSent: boolean }[]
     invoices: { id: string; workOrderId: string; currency: string; amountMinor: number; invoiceDate: string }[]
     allocations: {
       allocation: { invoiceId: string; amountMinor: number; allocatedAt: string; reversesAllocationId: string | null }
@@ -107,7 +111,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
         WHERE f.status = 'Pending' ${notArchivedSql("e")} ${mineEnquiry}
       ) t) AS followups,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
-        SELECT q.enquiry_id AS "enquiryId", q.status, q.currency
+        SELECT q.enquiry_id AS "enquiryId", q.status, q.currency, ${neverSent("q.id")} AS "neverSent"
         FROM bd_quotations q
         JOIN bd_enquiries e ON e.id = q.enquiry_id
         WHERE true ${notArchivedSql("q")} ${notArchivedSql("e")} ${mineEnquiry}
@@ -194,7 +198,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
     }
     return row
   })
-  const nonDraftQuotes = quotes.filter((x) => x.status !== "Draft")
+  const nonDraftQuotes = quotes.filter((x) => x.status !== "Draft" && !x.neverSent)
   const pipeline = [
     ["Enquiries", enquiries.length],
     ["Interested or later", enquiries.filter((x) => ["Interested", "Quoted", "Work Confirmed"].includes(x.status)).length],
@@ -299,6 +303,7 @@ async function _bdReport(from: string, to: string) {
           status: s.bdQuotations.status,
           currency: s.bdQuotations.currency,
           amountMinor: s.bdQuotations.amountMinor,
+          neverSent: neverSent('"bd_quotations"."id"'),
         })
         .from(s.bdQuotations)
         .where(notArchived(s.bdQuotations.archivedAt)),

@@ -122,7 +122,7 @@ async function Content({ params, searchParams }: Props) {
                   {d.history.map(({ h, actor }) => (
                     <tr key={h.id}>
                       <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
-                      <td>{h.fromStatus ?? "—"}</td>
+                      <td>{h.fromStatus ?? "Created manually"}</td>
                       <td>{h.toStatus}</td>
                       <td>{actor ?? "—"}</td>
                       <td>{h.reason ?? "—"}</td>

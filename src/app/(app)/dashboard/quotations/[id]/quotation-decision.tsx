@@ -27,7 +27,7 @@ export function QuotationDecision({ id, quoteNumber, status }: { id: string; quo
           </SubmitButton>
         </form>
       )}
-      <QuotationDecisionForm id={id} canExpire={shown === "Sent"} />
+      <QuotationDecisionForm id={id} status={shown} />
     </div>
   )
 }
