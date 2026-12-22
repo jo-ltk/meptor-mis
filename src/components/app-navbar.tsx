@@ -1,7 +1,7 @@
 "use client"
 
 import { recordSearchMessage, recordSearchState } from "@/lib/palette-state"
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Fragment, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
@@ -61,7 +61,9 @@ import type { SearchRecord } from "@/lib/global-search"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
 import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
-import { buttonVariants } from "@/components/ui/button"
+import { useNavigationPending } from "@/components/navigation-progress"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
 import { authClient } from "@/lib/auth-client"
 import type { ClientProfile } from "@/lib/client-profile"
 import {
@@ -79,6 +81,7 @@ import {
 } from "@/lib/nav"
 import { MODULE_IDS, type ModuleId, type PartId } from "@/lib/modules/registry"
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/permissions"
+import { answerOf } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand-mark"
 import { FrostedCard } from "@/components/frosted-card"
@@ -249,6 +252,7 @@ const noSubscribe = () => () => {}
 export function AppNavbar({
   user,
   organisationId,
+  initialUnread = null,
   demoRole = null,
   profile = "full",
   enabledModules,
@@ -260,6 +264,8 @@ export function AppNavbar({
   user: NavbarUser
   /** The active organisation: the bell remembers its last list per organisation. */
   organisationId?: string
+  /** The bell's number as this browser last showed it, for the first paint. */
+  initialUnread?: number | null
   demoRole?: Role | null
   profile?: ClientProfile
   enabledModules?: readonly ModuleId[]
@@ -289,8 +295,8 @@ export function AppNavbar({
       data-hydrated={hydrated ? "" : undefined}
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
-      {/* Full-width frosted glass bar (CSS backdrop blur, mostly opaque). */}
-      <FrostedCard tint={0.88} blur={12} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-2 rounded-none px-4 md:px-5">
+      {/* Opaque: the page scrolls under this bar, and at 88% tint its text stayed readable through the header. */}
+      <FrostedCard tint={1} blur={0} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-2 rounded-none px-4 md:px-5">
         <div className="flex shrink-0 items-center gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
           {brand ? <div className="flex shrink-0 items-center lg:hidden">{brand}</div> : <Logo />}
@@ -310,7 +316,7 @@ export function AppNavbar({
         <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
-          <NotificationBell email={user.email} organisationId={organisationId} />
+          <NotificationBell email={user.email} organisationId={organisationId} initialUnread={initialUnread} />
           <ThemeToggle />
           <ProfileMenu user={user} demoRole={demoRole} />
         </div>
@@ -409,6 +415,8 @@ function SearchPalette({
   const router = useRouter()
   const [open, setOpenState] = useState(false)
   const [query, setQuery] = useState("")
+  const [navigating, startNavigation] = useTransition()
+  useNavigationPending(navigating)
   // Closing always starts the next search empty (a kept query re-filtered the list and hid the pages on reopen).
   const setOpen = (next: boolean) => {
     setOpenState(next)
@@ -418,21 +426,25 @@ function SearchPalette({
   const q = query.trim()
   // The records for what is typed; `found.q` says which query they answer.
   const [found, setFound] = useState<{ q: string; records: SearchRecord[]; failed?: boolean }>({ q: "", records: [] })
+  const [attempt, setAttempt] = useState(0)
   const searchable = open && q.length >= 2 && targets.length > 0
   useEffect(() => {
     if (!searchable) return
     const abort = new AbortController()
     const timer = window.setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: abort.signal })
+      // Without a limit an unanswered request left the popup on "Searching records…" for good.
+      const limit = timeoutSignal(READ_TIMEOUT_MS, abort.signal)
+      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: limit.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error("search failed"))))
         .then((body: { records: SearchRecord[] }) => setFound({ q, records: body.records }))
         .catch(() => !abort.signal.aborted && setFound({ q, records: [], failed: true }))
+        .finally(limit.done)
     }, 250)
     return () => {
       abort.abort()
       window.clearTimeout(timer)
     }
-  }, [searchable, q])
+  }, [searchable, q, attempt])
   const answered = searchable && found.q === q
   const records = answered ? found.records : []
   const searchState = recordSearchState({ searchable, answered, records: records.length, failed: found.failed })
@@ -462,7 +474,7 @@ function SearchPalette({
               : undefined
     if (!href) return
     setOpen(false)
-    router.push(href)
+    startNavigation(() => router.push(href))
   }
   const pageMatch = !!q && pages.some((g) => g.items.some((i) => paletteScore(pageItem(i), q) >= 40))
 
@@ -524,8 +536,8 @@ function SearchPalette({
                     <CommandItemIcon className="text-primary">
                       <SearchIcon />
                     </CommandItemIcon>
-                    <span className="truncate">{r.title}</span>
-                    <span className="ml-auto shrink-0 truncate text-xs text-muted-foreground">{r.subtitle}</span>
+                    <span className="min-w-0 truncate">{r.title}</span>
+                    <span className="ml-auto max-w-1/2 min-w-0 shrink-0 truncate text-xs text-muted-foreground">{r.subtitle}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -533,6 +545,19 @@ function SearchPalette({
             {searchMessage && (
               <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
                 {searchMessage}
+                {searchState === "failed" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-3"
+                    onClick={() => {
+                      setFound({ q: "", records: [] })
+                      setAttempt((n) => n + 1)
+                    }}
+                  >
+                    Retry
+                  </Button>
+                )}
               </p>
             )}
             {pageMatch && <PageGroups pages={pages} />}
@@ -794,8 +819,8 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
     if (!demoRole || role === demoRole || switching) return
     setSwitching(true)
     // From one preview to another: go back to the administrator first, then start the new preview.
-    const left = demoRole === "admin" ? null : await leaveDemoRole()
-    const result = left && !left.ok ? left : role === "admin" ? null : await viewAsDemoRole({ role })
+    const left = demoRole === "admin" ? null : await answerOf(() => leaveDemoRole())
+    const result = left && !left.ok ? left : role === "admin" ? null : await answerOf(() => viewAsDemoRole({ role }))
     if (result && !result.ok) {
       toast.error(result.error)
       setSwitching(false)

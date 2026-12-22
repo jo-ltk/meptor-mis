@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { formatDate } from "@/lib/dates"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
-import { headers } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
@@ -30,6 +30,7 @@ import { can } from "@/lib/permissions"
 import { getCurrentUser } from "@/lib/session"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
 import { TrialBanner } from "@/components/trial-banner"
+import { BELL_COOKIE, bellCookieCount } from "@/lib/notifications/badge-cookie"
 import { PATHNAME_HEADER } from "@/lib/request-id"
 import { TWO_FACTOR_ENROLMENT_PATH, isTwoFactorExemptPath } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -108,6 +109,7 @@ async function TopNavbar() {
       <AppNavbar
         user={{ name: user.name, email: user.email, role: user.role }}
         organisationId={user.activeOrganisationId ?? undefined}
+        initialUnread={bellCookieCount((await cookies()).get(BELL_COOKIE)?.value, user.email, user.activeOrganisationId ?? "")}
         demoRole={demoRole}
         profile={clientProfile()}
         enabledModules={enabledModules}
@@ -122,7 +124,7 @@ async function TopNavbar() {
 
 /** Same height as the navbar so the page does not jump when it streams in. */
 function NavbarFallback() {
-  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-background/85 print:hidden" />
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-white print:hidden dark:bg-black" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */

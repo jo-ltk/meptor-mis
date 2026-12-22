@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -9,7 +9,8 @@ import { toast } from "sonner"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { Mascot } from "@/components/fun/mascot"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { BELL_COOKIE, bellCookieValue } from "@/lib/notifications/badge-cookie"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
 import {
   lastList,
@@ -23,6 +24,7 @@ import {
   rememberList,
 } from "@/lib/notifications/read-state"
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
+import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
 import { cn } from "@/lib/utils"
 
 /**
@@ -44,9 +46,17 @@ const FOCUS_STALE_MS = 15_000
 const isStale = (updatedAt: number) => Date.now() - updatedAt > FOCUS_STALE_MS
 
 async function fetchNotifications({ signal }: { signal: AbortSignal }) {
-  const res = await fetch("/api/notifications", { cache: "no-store", signal })
-  if (!res.ok) throw new ApiError("Notifications unavailable.", res.status)
-  return ((await res.json()) as { items: NotificationItem[] }).items
+  const limit = timeoutSignal(READ_TIMEOUT_MS, signal)
+  try {
+    const res = await fetch("/api/notifications", { cache: "no-store", signal: limit.signal })
+    if (!res.ok) throw new ApiError("Notifications unavailable.", res.status)
+    return ((await res.json()) as { items: NotificationItem[] }).items
+  } catch (error) {
+    if (limit.timedOut()) throw new ApiError("Notifications unavailable.", 0)
+    throw error
+  } finally {
+    limit.done()
+  }
 }
 
 function timeAgo(iso: string) {
@@ -62,10 +72,18 @@ function timeAgo(iso: string) {
 /**
  * The bell in the top bar: a list of recent events and due work, an unread count, and a pop-up (with its animation)
  * when something new arrives while the app is open. Polls ~every 90 s (jittered), only while the tab is visible.
- * What is read is known only to the browser, so the server cannot render the number: until the first answer the badge counts the last
- * list this browser was given, or is a placeholder, so it does not pop up on an empty bell.
+ * What is read is known only to the browser. `initialUnread` is the number it last showed (badge-cookie.ts), so the badge is in the page's
+ * first paint; then it counts the last list this browser was given, until the first answer. The placeholder is only for a first visit.
  */
-export function NotificationBell({ email, organisationId = "" }: { email: string; organisationId?: string }) {
+export function NotificationBell({
+  email,
+  organisationId = "",
+  initialUnread = null,
+}: {
+  email: string
+  organisationId?: string
+  initialUnread?: number | null
+}) {
   const router = useRouter()
   const key = readStateKey(email)
   const { seen } = useSyncExternalStore(
@@ -112,7 +130,7 @@ export function NotificationBell({ email, organisationId = "" }: { email: string
   // One shared query: polled ~every 90 s (jittered) while the tab is visible, re-checked on return
   // to the tab and on opening the bell, and stopped for good after a sign-in or permission refusal.
   // Each fresh answer pops up what is new since last time and is remembered in this browser (once per fetch, as before).
-  const { data, isPending, fetchStatus, dataUpdatedAt, refetch } = useQuery({
+  const { data, isPending, isError, fetchStatus, dataUpdatedAt, refetch } = useQuery({
     queryKey: apiKey("/notifications"),
     queryFn: async (ctx) => {
       const next = await fetchNotifications(ctx)
@@ -146,9 +164,15 @@ export function NotificationBell({ email, organisationId = "" }: { email: string
 
   const items = data ?? []
   const unread = unreadOf(items, seen)
-  const count = data ? unread.length : (last ?? []).filter((id) => !seen.has(id)).length
+  const count = data ? unread.length : last ? last.filter((id) => !seen.has(id)).length : (initialUnread ?? 0)
+  const known = !!data || !!last
+  useEffect(() => {
+    if (!known) return
+    const secure = window.location.protocol === "https:" ? "; secure" : ""
+    document.cookie = `${BELL_COOKIE}=${bellCookieValue(email, organisationId, count)}; path=/; max-age=2592000; samesite=lax${secure}`
+  }, [known, count, email, organisationId])
   /** Nothing to show yet, and an answer is on its way (not when the check failed or the browser is offline). */
-  const checking = !data && isPending && fetchStatus !== "paused"
+  const checking = !data && fetchStatus !== "paused" && (isPending || fetchStatus === "fetching")
 
   return (
     <Menu
@@ -179,7 +203,7 @@ export function NotificationBell({ email, organisationId = "" }: { email: string
         )}
       >
         <BellIcon aria-hidden />
-        {checking && !last && (
+        {checking && !last && initialUnread === null && (
           <span
             aria-hidden
             data-slot="badge-placeholder"
@@ -211,7 +235,16 @@ export function NotificationBell({ email, organisationId = "" }: { email: string
               Loading notifications…
             </p>
           )}
-          {!checking && items.length === 0 && (
+          {/* A failed check is not "all caught up". */}
+          {!checking && isError && !data && (
+            <div role="alert" className="flex flex-col items-center gap-3 px-3 py-6 text-center text-sm text-muted-foreground">
+              Notifications could not be loaded.
+              <Button size="sm" variant="outline" onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {!checking && !isError && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <Mascot name="curious-ghost" size={72} plain decorative />
               <p className="m-0 text-sm font-medium text-foreground">All caught up ✨</p>
