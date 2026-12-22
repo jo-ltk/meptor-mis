@@ -1,7 +1,7 @@
 /** Fix round 5 of 2026-12-22, database side. Every fixture goes through the same actions and services the app uses. */
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
-import { and, eq } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 const { auth, fault } = vi.hoisted(() => ({
@@ -90,9 +90,18 @@ import {
   createEnquiry,
   createQuotation,
   decideQuotation,
-  followUpsOverview,
 } from "@/lib/business-development/service"
-import { addDays, today } from "@/lib/dates"
+import { addDays, today, weekRange } from "@/lib/dates"
+import { readFileSync } from "node:fs"
+import { deleteIncomeRecord, saveIncomeRecord } from "@/app/(app)/dashboard/income/actions"
+import { finalPlan, heuristicPlan, isDeterministicCountQuestion } from "@/lib/assistant/planner"
+import { quotationActivity } from "@/lib/assistant/quotation-activity"
+import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
+import type { Plan } from "@/lib/assistant/schema"
+import { applyIncomeChanges, paidParts, paidPartsAfterSave, pendingIncomeChanges, type LiveIncome } from "@/lib/income-live"
+import { presetRange } from "@/lib/period"
+import { dashboardSummary, incomeSummary } from "@/lib/reporting/reports"
+import { stageEventText } from "@/lib/stage-history"
 import { ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 let client: PGlite
@@ -257,6 +266,12 @@ describe("R5-06 recruitment follow-ups can be set, completed and counted", () =>
     expect(await save({ followUpDate: "" })).toBeNull()
   })
 
+  it("a form opened before the field existed still saves", async () => {
+    const f = await entryForm("candidate", "Old Open Tab")
+    expect(f.has("followUpDate")).toBe(false)
+    idOf(await createCandidateAction(f))
+  })
+
   it("completing with a next date moves the follow-up; a past date and a viewer are refused", async () => {
     const id = idOf(await createCandidateAction(await entryForm("candidate", "Next Date", { followUpDate: tomorrow })))
     expect((await completeLeadFollowUpAction(fd({ id, date: tomorrow, nextDate: addDays(today(), -1) }))).error).toMatch(/past/)
@@ -329,5 +344,150 @@ describe("R5-09 / R5-10 vacancies", () => {
     const reasons = (name: string) => vacancy.suggestions.find((x) => x.name === name)!.reasons.join(" ")
     expect(reasons("Far Nurse")).not.toContain("Same location")
     expect(reasons("Near Nurse")).toContain("Same location")
+  })
+})
+
+describe("R5-02 the assistant gives the dashboard's and the Weekly MIS's numbers", () => {
+  /** The route's own steps after the model has (or has not) returned a plan. */
+  async function ask(question: string, model?: Plan) {
+    const engine = await loadEngine(db, { today: today() })
+    const plan = finalPlan(question, model ?? heuristicPlan([{ role: "user", content: question }], stageLabels(engine)), engine.today)
+    const result = plan.bdActivity
+      ? await quotationActivity(engine, plan, false)
+      : await retrieve(db, engine, plan, { id: auth.user.id, role: "admin", bdAllowed: true })
+    return { answer: result.summary, plan, engine, verbatim: isDeterministicCountQuestion(question, plan) }
+  }
+  const MODELS: (Plan | undefined)[] = [
+    undefined,
+    { intent: "overview" },
+    { intent: "find", search: "employers" },
+    { intent: "bd", bdKind: "company" },
+    { intent: "bd", bdKind: "quotation", search: "sent", period: "this_week" },
+  ]
+
+  it("total employers, however it is put", async () => {
+    for (const name of ["Golden Employer A", "Golden Employer B"]) idOf(await createRecruitmentLeadAction(await entryForm("employer", name)))
+    for (const q of ["Total employers", "How many employers are there on the dashboard?", "total number of employers registered", "What is the total employer count"])
+      for (const model of MODELS) {
+        const r = await ask(q, model)
+        const kpi = dashboardSummary(r.engine, presetRange("fytd", r.engine.today, 1, 4)).kpis.employerEnquiries.value
+        const all = r.engine.leadsOf({ type: "employer" }).length
+        expect(kpi).toBeGreaterThanOrEqual(2)
+        expect(r.answer, `${q} ${JSON.stringify(model)}`).toContain(`${all} employer enquiries in total`)
+        expect(r.answer).toContain(`${kpi} in the financial year to date, as on the dashboard`)
+        expect(r.verbatim).toBe(true)
+      }
+  })
+
+  it("quotes sent and accepted in a week equal the Weekly report, with the scope named", async () => {
+    const { company } = await createCompany({ name: "Golden Quotes Co" })
+    const enquiry = await createEnquiry({ companyId: company.id, enquiryDate: today(), description: "Golden" })
+    const ids: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const q = await createQuotation({ enquiryId: enquiry.id, quoteDate: today(), currency: "INR", items: [{ description: "Fee", quantity: "1", unitPrice: "1000" }] })
+      ids.push(q.id)
+      await decideQuotation({ quotationId: q.id, status: "Sent" })
+    }
+    await decideQuotation({ quotationId: ids[0], status: "Accepted" })
+    const week = weekRange(today())
+    const weeklyFigures = (await bdReport(week.from, week.to)).quotations
+    expect(weeklyFigures.sent).toBeGreaterThanOrEqual(3)
+    const day = (iso: string) => `${Number(iso.slice(8))} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
+    const dates = `${day(week.from)} – ${day(week.to)}`
+    for (const model of MODELS) {
+      for (const q of [`Quotes sent ${dates}`, "How many quotations were sent this week?", `how many quotes were sent from ${day(week.from)} to ${day(week.to)}`]) {
+        const r = await ask(q, model)
+        expect(r.answer, `${q} ${JSON.stringify(model)}`).toMatch(new RegExp(`^${weeklyFigures.sent} quotations sent in `))
+        expect(r.answer).toContain("Business Development only")
+        expect(r.verbatim).toBe(true)
+      }
+      expect((await ask("How many quotations were accepted this week?", model)).answer).toMatch(new RegExp(`^${weeklyFigures.accepted} quotations? accepted in `))
+    }
+  })
+
+  it("a named company, a list or an amount is not turned into a count", async () => {
+    const plan = (q: string) => finalPlan(q, heuristicPlan([{ role: "user", content: q }], {}), today())
+    for (const q of ["Quotes sent to Golden Quotes Co", "pending quotations", "Show quotation QT-0001", "new quotations this week"]) expect(plan(q).bdActivity, q).toBeUndefined()
+  })
+})
+
+describe("R5-08 income figures follow the list", () => {
+  it("save, paid save and delete give the figures the server then reports", async () => {
+    const range = weekRange(today())
+    const load = async () => {
+      const m = await loadEngine(db, { today: today() })
+      const basis = { range, asOf: m.refDate(range) }
+      const rows: LiveIncome[] = m.income.map((i) => ({ ...i, ...paidParts(m.paymentsOf(i.id), basis) }))
+      const c = incomeSummary(m, range, ["candidate", "employer"]).byCurrency.find((x) => x.currency === "INR")
+      return { basis, rows, figures: { proposed: c?.proposed ?? 0, expected: c?.expected ?? 0, outstanding: c?.outstanding ?? 0, collected: c?.collected ?? 0 } }
+    }
+    const input = { incomeDate: today(), incomeType: "candidate" as const, currency: "INR", invoiceDate: "", relatedExternalId: "", consultantId: "", notes: "" }
+    const ids: string[] = []
+    for (const [externalId, status, amount] of [["R5-INC-1", "proposed", 0.01], ["R5-INC-2", "proposed", 1.5], ["R5-INC-3", "invoiced", 200], ["R5-INC-4", "paid", 75.25]] as const) {
+      const before = await load()
+      const r = await saveIncomeRecord({ ...input, externalId, status, amount })
+      if (!r.ok) throw new Error(r.error)
+      const id = r.data.id!
+      ids.push(id)
+      const row = { id, currency: "INR", status, amount, incomeDate: today(), invoiceDate: null, ...paidPartsAfterSave({ status, amount, incomeDate: today(), invoiceDate: null }, null, today(), before.basis) }
+      const changes = new Map([[id, { row, created: true }]])
+      const after = await load()
+      expect(applyIncomeChanges(before.figures, "INR", changes, before.rows, before.basis), status).toEqual(after.figures)
+      expect(pendingIncomeChanges(changes, after.rows, range).size).toBe(0)
+    }
+    for (const id of ids) {
+      const before = await load()
+      expect((await deleteIncomeRecord(id)).ok).toBe(true)
+      const changes = new Map([[id, { row: null, created: false }]])
+      expect(pendingIncomeChanges(changes, before.rows, range).size).toBe(1)
+      const after = await load()
+      expect(applyIncomeChanges(before.figures, "INR", changes, before.rows, before.basis)).toEqual(after.figures)
+      expect(pendingIncomeChanges(changes, after.rows, range).size).toBe(0)
+    }
+    expect((await load()).figures).toMatchObject({ proposed: 0, outstanding: 0 })
+  })
+})
+
+describe("R5-16 / R5-17 records typed in by staff", () => {
+  it("a manual employer entered at a later stage says created manually, never first import", async () => {
+    const id = idOf(await createRecruitmentLeadAction(await entryForm("employer", "Manual History", {}, 3)))
+    const d = await getLeadDetail(id)
+    if (!d.ok) throw new Error(d.error)
+    const texts = d.data.events.map((e) => stageEventText(e).when).join(" | ")
+    expect(texts).toContain("record created manually")
+    expect(texts).not.toContain("import")
+  })
+
+  it.each(["candidate", "employer"] as const)("editing a %s name twice stores exactly the last name", async (type) => {
+    const form = await entryForm(type, "QA-HARK Twice 1")
+    const id = idOf(type === "candidate" ? await createCandidateAction(form) : await createRecruitmentLeadAction(form))
+    for (const name of ["QA-HARK Twice 1 (Edited)", "QA-HARK Twice 1 (Edited again)"]) {
+      const d = await getLeadDetail(id)
+      if (!d.ok) throw new Error(d.error)
+      const l = d.data.lead
+      const edit = { id, leadType: type, name, enquiryDate: l.enquiryDate, sourceId: String(l.sourceId), stageId: String(l.stageId), version: l.version }
+      expect(await updateRecruitmentLead(fd(edit))).toEqual({ ok: true, data: true })
+      const [row] = await db.select({ name: s.leads.name }).from(s.leads).where(eq(s.leads.id, id))
+      expect(row.name).toBe(name)
+    }
+  })
+
+  it("the one-time repair fixes only names stored twice, and changes nothing the second time", async () => {
+    const cases: [string, string][] = [
+      ["QA-HARK Candidate 1A-HARK Candidate 1 (Edited)", "QA-HARK Candidate 1 (Edited)"],
+      ["QA-HARK Employer 1QA-HARK Employer 1 (Edited)", "QA-HARK Employer 1 (Edited)"],
+      ["QA-HARK Candidate 1 (Edited)", "QA-HARK Candidate 1 (Edited)"],
+      ["QA-HARK Candidate 1A-HARK Candidate 2", "QA-HARK Candidate 1A-HARK Candidate 2"],
+      ["Anna Anna", "Anna Anna"],
+      ["Ravi KumarRavi Kumar", "Ravi KumarRavi Kumar"],
+    ]
+    const ids: string[] = []
+    for (const [stored] of cases) ids.push(idOf(await createCandidateAction(await entryForm("candidate", stored))))
+    const names = async () => Promise.all(ids.map(async (id) => (await db.select({ name: s.leads.name }).from(s.leads).where(eq(s.leads.id, id)))[0].name))
+    const repair = readFileSync("drizzle/0063_qa_hark_name_repair.sql", "utf8")
+    await client.exec(repair)
+    expect(await names()).toEqual(cases.map(([, fixed]) => fixed))
+    await client.exec(repair)
+    expect(await names()).toEqual(cases.map(([, fixed]) => fixed))
   })
 })

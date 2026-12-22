@@ -114,7 +114,8 @@ describe("vacancies employer filter scope", () => {
   it("an employer in the URL always scopes the list and counts, even when unknown or archived", () => {
     const pageSrc = read("src/app/(app)/dashboard/vacancies/page.tsx")
     expect(pageSrc).toContain("const employerFilter = presetEmployer")
-    expect(pageSrc).toContain("const openCount = scoped.filter")
+    expect(pageSrc).toContain("const scoped = employerFilter ? data.vacancies.filter")
+    expect(pageSrc).toContain("const summaries = scoped.map")
     expect(pageSrc).not.toContain("data.employers.some((e) => e.id === presetEmployer) ||")
   })
 
