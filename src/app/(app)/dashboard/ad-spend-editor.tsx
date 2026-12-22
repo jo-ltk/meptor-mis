@@ -71,6 +71,8 @@ export function AdSpendEditor({
     run(async () => {
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
+      toast.dismiss("ad-spend-validation")
+      if (rows.length === 1) setOpen(false) // nothing left to edit
       toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
     })
   }

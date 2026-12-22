@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -37,6 +37,7 @@ import {
   TextField,
   ValidatedForm,
   validators,
+  confirmDiscard,
 } from "@/components/form/form-kit"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { archiveLead, getLeadDetail, updateRecruitmentLead } from "./leads-actions"
@@ -106,6 +107,12 @@ export function LeadsTable({
   const router = useRouter()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState<Opened | null>(null)
+  /** The open record has unsaved changes / the "leave without saving?" popup is showing. */
+  const unsaved = useRef(false)
+  const askingToLeave = useRef(false)
+  const onDirtyChange = useCallback((dirty: boolean) => {
+    unsaved.current = dirty
+  }, [])
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [archiving, setArchiving] = useState(false)
   // Rows archived or edited in this dialog update at once; the server refresh then confirms the same state
@@ -204,6 +211,7 @@ export function LeadsTable({
   // data; the old router.replace() to the param-less URL could serve that URL's cached payload
   // (stale KPIs/rows) and reset the scroll.
   function closeSheet(refresh = false) {
+    unsaved.current = false
     setOpen(null)
     const url = new URL(window.location.href)
     if (url.searchParams.has("lead")) {
@@ -214,6 +222,17 @@ export function LeadsTable({
       // that lands, seenFocus still equals the old id, so the sheet cannot reopen by itself.
       router.refresh()
     } else if (refresh) router.refresh()
+  }
+
+  /** Cancel, the X, Escape and a press outside: typed changes are not dropped without asking. */
+  async function requestClose() {
+    if (askingToLeave.current) return
+    if (unsaved.current) {
+      askingToLeave.current = true
+      const leave = await confirmDiscard().finally(() => (askingToLeave.current = false))
+      if (!leave) return
+    }
+    closeSheet()
   }
 
   const extra1 = type === "candidate" ? "Job role" : type === "employer" ? "Positions" : "Service"
@@ -345,7 +364,7 @@ export function LeadsTable({
   return (
     <>
       {table}
-      <Dialog open={!!open} onOpenChange={(o) => !o && closeSheet()}>
+      <Dialog open={!!open} onOpenChange={(o) => !o && void requestClose()}>
         <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <DialogContent
           className={cn(
@@ -520,6 +539,7 @@ export function LeadsTable({
                         closeSheet(true)
                       }}
                       errorTitle="Record not saved"
+                      onDirtyChange={onDirtyChange}
                       className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
                     >
                       <input type="hidden" name="id" value={detail.lead.id} />

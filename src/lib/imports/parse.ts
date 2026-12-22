@@ -9,6 +9,7 @@
  */
 import ExcelJS from "exceljs"
 import Papa from "papaparse"
+import { repairXlsx } from "./xlsx-repair"
 
 export type FileKind = "xlsx" | "csv"
 
@@ -195,11 +196,17 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
 
 export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {
   checkXlsxUnpackedSize(buf)
-  const wb = new ExcelJS.Workbook()
+  let wb = new ExcelJS.Workbook()
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer)
   } catch {
-    throw new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
+    // Often a sound workbook written by another tool than Excel: read it again without the parts ExcelJS trips over.
+    try {
+      wb = new ExcelJS.Workbook()
+      await wb.xlsx.load(repairXlsx(buf, XLSX_MAX_UNPACKED_BYTES) as unknown as ArrayBuffer)
+    } catch {
+      throw new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
+    }
   }
   const sheets: ParsedSheet[] = []
   wb.eachSheet((ws) => {

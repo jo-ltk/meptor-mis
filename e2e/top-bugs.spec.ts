@@ -267,3 +267,33 @@ test("8. the same company is not saved twice without a confirmation", async ({ p
   await page.getByRole("button", { name: "Create company" }).click()
   await page.waitForURL(/\/companies\/[0-9a-f-]{36}/)
 })
+
+test("QA report: a negative amount is refused, and an edited record is not closed without asking", async ({ page }) => {
+  await page.goto("/dashboard/income")
+  await page.getByRole("button", { name: "Add income record" }).click()
+  await field(page, "amount").click()
+  await page.keyboard.type("-1")
+  await page.keyboard.press("Tab")
+  await expect(field(page, "amount")).toHaveValue("-1")
+  await expect(page.getByText("Enter an amount above 0.")).toBeVisible()
+
+  const name = `Keep Me ${run}`
+  await addLead(page, "/dashboard/candidates/new", name, /\/candidates\?/)
+  await page.goto(`/dashboard/candidates?scope=all&q=${encodeURIComponent(name)}`)
+  const row = page.getByRole("button", { name }).filter({ visible: true }).first()
+  await row.click()
+  await typeOver(page, "name", "Half typed")
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("You have unsaved changes.")).toBeVisible()
+  await page.getByRole("button", { name: "Keep editing" }).click()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(field(page, "name")).toHaveValue("Half typed")
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await page.getByRole("button", { name: "Leave", exact: true }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  // Nothing changed: closes without a question.
+  await row.click()
+  await expect(field(page, "name")).toHaveValue(name)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+})

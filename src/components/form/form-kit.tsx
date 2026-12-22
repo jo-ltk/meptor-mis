@@ -192,6 +192,7 @@ export function ValidatedForm({
   errorTitle = "Not saved",
   beforeSubmit,
   resetOnSuccess,
+  onDirtyChange,
 }: {
   action: (form: FormData) => Promise<FormActionResult>
   children: ReactNode
@@ -201,6 +202,8 @@ export function ValidatedForm({
   beforeSubmit?: (data: FormData) => boolean | Promise<boolean>
   /** Clear the fields after a save that stays on the same page. */
   resetOnSuccess?: boolean
+  /** Told when the form starts or stops having unsaved changes. Pass a stable function. */
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
@@ -269,11 +272,13 @@ export function ValidatedForm({
   useEffect(() => fill.subscribe(() => Object.keys(fill.get().values).length > 0 && setDirty(true)), [fill])
   // Refresh/close with unsaved typing warns instead of silently losing it.
   useEffect(() => {
-    if (!dirty || pending) return
+    if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty, pending])
+  }, [dirty])
+  // For a form in a popup: its owner asks before closing it with unsaved changes.
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
   // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
   // cache / sheet), the old alert must not follow staff onto the next page.
   const pathname = usePathname()
@@ -1053,6 +1058,16 @@ export function SubmitButton({
 }
 
 /** Page-form Cancel link that cannot be tapped while a save is in flight (save-then-cancel crash). */
+/** Asks before unsaved typing is thrown away. The app popup, not window.confirm: see CancelButton. */
+export const confirmDiscard = () =>
+  confirmDialog({
+    title: "You have unsaved changes.",
+    description: "Leave without saving? What you typed will be lost.",
+    confirmLabel: "Leave",
+    cancelLabel: "Keep editing",
+    destructive: true,
+  })
+
 export function CancelButton({
   href,
   children = "Cancel",
@@ -1083,13 +1098,7 @@ export function CancelButton({
         // window.confirm, so the unsaved-changes prompt never appeared on phones.
         if (dirty) {
           setAsking(true)
-          const leave = await confirmDialog({
-            title: "You have unsaved changes.",
-            description: "Leave without saving? What you typed will be lost.",
-            confirmLabel: "Leave",
-            cancelLabel: "Keep editing",
-            destructive: true,
-          })
+          const leave = await confirmDiscard()
           setAsking(false)
           if (!leave) return
           discard()
@@ -1103,7 +1112,11 @@ export function CancelButton({
 }
 
 /** Amounts may be typed with thousands separators ("1,000.50"); the server strips them too. */
-export const MONEY_TYPING = /^[\d,]*\.?\d{0,2}$/
+/**
+ * What may be typed in an amount. A leading minus is let in so the "above 0" check can refuse it: when it was swallowed,
+ * typing -1 quietly became 1.
+ */
+export const MONEY_TYPING = /^-?[\d,]*\.?\d{0,2}$/
 export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
 
 export const validators = {

@@ -7,6 +7,7 @@ import { readBranding, saveBranding } from "@/lib/branding/service"
 import { setSetting } from "@/lib/settings"
 import {
   companyInputSchema,
+  companyProfileSchema,
   isTimeZone,
   LAST_STEP,
   normaliseCompany,
@@ -93,7 +94,8 @@ export async function saveCompanyStep(db: DbOrTx, p: Who & { input: unknown }) {
  * never touched.
  */
 export async function saveCompanyProfile(db: DbOrTx, p: Who & { input: unknown }) {
-  return writeCompany(db, p, companyInputSchema.parse(p.input))
+  const saved = await readBranding(db, p.organisationId)
+  return writeCompany(db, p, companyProfileSchema(saved.identity.contactEmail).parse(p.input))
 }
 
 async function writeCompany(db: DbOrTx, p: Who, input: CompanyInput) {

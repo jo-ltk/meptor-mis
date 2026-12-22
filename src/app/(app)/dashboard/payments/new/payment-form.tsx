@@ -87,7 +87,14 @@ export function PaymentForm({
                   defaultValue={i === 0 ? preselect : ""}
                   placeholder="Unallocated"
                 />
-                <TextField name="allocationAmount" label="Allocation amount" inputMode="decimal" allow={MONEY_TYPING} placeholder="0.00" />
+                <TextField
+                  name="allocationAmount"
+                  label="Allocation amount"
+                  inputMode="decimal"
+                  allow={MONEY_TYPING}
+                  validate={(v) => (!v || moneyNumber(v) > 0 ? null : "Enter an amount above 0.")}
+                  placeholder="0.00"
+                />
               </div>
             ))
           ) : (

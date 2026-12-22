@@ -25,6 +25,8 @@ import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import { companyNameKey, DuplicateCompanyError } from "@/lib/business-development/rules"
 import { createCompany, findCompanyDuplicates } from "@/lib/business-development/service"
+import { MONEY_TYPING, moneyNumber } from "@/components/form/form-kit"
+import { companyProfileSchema } from "@/lib/onboarding/model"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 const read = (p: string) => readFileSync(p, "utf8")
@@ -104,5 +106,30 @@ describe("form fixes stay in place", () => {
   })
   it("bug 7: pages that show how fresh the data is also refresh when returned to", () => {
     expect(read("src/components/data-freshness.tsx")).toContain("<RefreshOnReturn />")
+  })
+})
+
+describe("QA report 2026-12-22", () => {
+  it("a minus sign may be typed in an amount, so the check for amounts above 0 refuses it instead of reading -1 as 1", () => {
+    for (const v of ["-", "-1", "1,000.50", ""]) expect(MONEY_TYPING.test(v), v).toBe(true)
+    for (const v of ["1-", "--1", "abc", "1.234"]) expect(MONEY_TYPING.test(v), v).toBe(false)
+    expect(moneyNumber("-1") > 0).toBe(false)
+    expect(moneyNumber("-") > 0).toBe(false)
+  })
+  it("a missing contact email does not block the other organisation details; a saved one cannot be blanked", () => {
+    const input = {
+      companyName: "Acme",
+      businessType: "Recruitment agency",
+      industry: "",
+      contactEmail: "",
+      phone: "",
+      website: "https://acme.example",
+      address: "",
+      country: "IN",
+      timeZone: "Asia/Kolkata",
+    }
+    expect(companyProfileSchema("").safeParse(input).success).toBe(true)
+    expect(companyProfileSchema("").safeParse({ ...input, contactEmail: "nope" }).success).toBe(false)
+    expect(companyProfileSchema("hello@acme.example").safeParse(input).success).toBe(false)
   })
 })

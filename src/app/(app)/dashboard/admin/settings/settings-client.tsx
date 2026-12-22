@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DEFAULT_INVOICE_ISSUER, type AppSettings, type InvoiceIssuer } from "@/lib/config/defaults"
 import { formatDate } from "@/lib/dates"
-import { BUSINESS_TYPES, COUNTRIES, companyInputSchema, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
+import { BUSINESS_TYPES, COUNTRIES, companyProfileSchema, timeZoneList, type CompanyInput } from "@/lib/onboarding/model"
 import {
   DATA_TYPE_LABEL,
   LEAD_TYPE_LABEL,
@@ -1045,7 +1045,7 @@ function OrganisationProfileTab({ profile }: { profile: OrganisationProfileState
     setV((prev) => ({ ...prev, [k]: value }))
   }
   async function save() {
-    const parsed = companyInputSchema.safeParse(v)
+    const parsed = companyProfileSchema(initial.contactEmail).safeParse(v)
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check the highlighted details.")
       return

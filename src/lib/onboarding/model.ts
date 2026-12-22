@@ -93,6 +93,13 @@ export const companyInputSchema = z
   .strict()
 export type CompanyInput = z.output<typeof companyInputSchema>
 
+/**
+ * Settings > General: the same details, but an organisation that never had a contact email can save its other details
+ * without one (a missing email blocked every other change). One that is there cannot be blanked.
+ */
+export const companyProfileSchema = (savedEmail: string) =>
+  savedEmail ? companyInputSchema : companyInputSchema.extend({ contactEmail: identity.contactEmail })
+
 /** The part of the company step stored in the `company` row (the rest lives in branding identity and the time zone setting). */
 export type CompanyProfile = Pick<CompanyInput, "businessType" | "industry" | "phone" | "address" | "country">
 export const DEFAULT_COMPANY: CompanyProfile = { businessType: "Recruitment agency", industry: "", phone: "", address: "", country: "IN" }

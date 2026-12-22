@@ -175,6 +175,17 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                 </Button>
               </div>
               <DialogFooter className="sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => {
+                    setOpen(false)
+                    reset()
+                  }}
+                >
+                  Cancel
+                </Button>
                 <SubmitButton disabled={!canCreate}>Create user</SubmitButton>
               </DialogFooter>
             </ValidatedForm>
