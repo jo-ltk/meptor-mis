@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -11,6 +11,7 @@ import { Mascot } from "@/components/fun/mascot"
 import { MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { buttonVariants } from "@/components/ui/button"
 import { NOTIFICATION_MASCOT, NOTIFICATION_TONE, toAnnounce, unreadOf, type NotificationItem } from "@/lib/notifications/model"
+import { markKnown, markRead, NOTHING_READ, onReadStateChange, readState, readStateKey } from "@/lib/notifications/read-state"
 import { ApiError, apiKey, isDenied } from "@/lib/query/api"
 import { cn } from "@/lib/utils"
 
@@ -31,31 +32,11 @@ function pollIntervalMs(email: string) {
 /** Coming back to the tab / opening the bell re-checks only when the list is older than this. */
 const FOCUS_STALE_MS = 15_000
 const isStale = (updatedAt: number) => Date.now() - updatedAt > FOCUS_STALE_MS
-const KEEP = 200
 
 async function fetchNotifications({ signal }: { signal: AbortSignal }) {
   const res = await fetch("/api/notifications", { cache: "no-store", signal })
   if (!res.ok) throw new ApiError("Notifications unavailable.", res.status)
   return ((await res.json()) as { items: NotificationItem[] }).items
-}
-
-/* Read state lives in this browser, per signed-in email: `seen` (bell opened on them) and `known` (already popped up). */
-type Store = { seen: string[]; known: string[] | null }
-const storeKey = (email: string) => `meptor-mis:notifications:${email.toLowerCase()}`
-function readStore(key: string): Store {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(key) ?? "null") as Partial<Store> | null
-    return { seen: Array.isArray(raw?.seen) ? raw.seen : [], known: Array.isArray(raw?.known) ? raw.known : null }
-  } catch {
-    return { seen: [], known: null }
-  }
-}
-function writeStore(key: string, store: Store) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify({ seen: store.seen.slice(-KEEP), known: store.known?.slice(-KEEP) ?? [] }))
-  } catch {
-    /* private mode: read state is not remembered */
-  }
 }
 
 function timeAgo(iso: string) {
@@ -74,8 +55,14 @@ function timeAgo(iso: string) {
  */
 export function NotificationBell({ email }: { email: string }) {
   const router = useRouter()
-  const key = storeKey(email)
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
+  const key = readStateKey(email)
+  const { seen } = useSyncExternalStore(
+    onReadStateChange,
+    () => readState(key),
+    () => NOTHING_READ,
+  )
+  /** The list is on screen: whatever arrives now is being read. */
+  const isOpen = useRef(false)
   const [openUnread, setOpenUnread] = useState<ReadonlySet<string>>(new Set())
 
   const announce = useCallback(
@@ -86,7 +73,14 @@ export function NotificationBell({ email }: { email: string }) {
         show(n.title, {
           description: n.body,
           icon: <Mascot name={NOTIFICATION_MASCOT[n.kind]} size={40} plain decorative className="toast-mascot" />,
-          action: { label: "Open", onClick: () => router.push(n.href) },
+          action: {
+            label: "Open",
+            onClick: () => {
+              // Opened from the pop-up: read, exactly as from the bell.
+              markRead(key, [n.id])
+              router.push(n.href)
+            },
+          },
           duration: 4000,
           // An ordinary toast: gone within 6 s and on the next page. "Quotation accepted" used to follow the user around for minutes; the
           // bell keeps the news.
@@ -94,7 +88,7 @@ export function NotificationBell({ email }: { email: string }) {
         })
       }
     },
-    [router],
+    [router, key],
   )
 
   // One shared query: polled ~every 90 s (jittered) while the tab is visible, re-checked on return
@@ -104,11 +98,21 @@ export function NotificationBell({ email }: { email: string }) {
     queryKey: apiKey("/notifications"),
     queryFn: async (ctx) => {
       const next = await fetchNotifications(ctx)
-      const store = readStore(key)
-      const known = store.known ? new Set(store.known) : null
-      announce(toAnnounce(next, known))
-      writeStore(key, { seen: store.seen, known: [...(store.known ?? []), ...next.map((n) => n.id).filter((id) => !known?.has(id))] })
-      setSeen(new Set(store.seen))
+      // Opening the bell also asks for newer items; those that come in while it is open are read too, or the badge returned on its own.
+      const fresh = isOpen.current ? unreadOf(next, readState(key).seen).map((i) => i.id) : []
+      if (fresh.length) {
+        setOpenUnread((ids) => new Set([...ids, ...fresh]))
+        markRead(key, fresh)
+      }
+      announce(
+        toAnnounce(
+          next,
+          markKnown(
+            key,
+            next.map((n) => n.id),
+          ),
+        ),
+      )
       return next
     },
     staleTime: FOCUS_STALE_MS,
@@ -119,21 +123,19 @@ export function NotificationBell({ email }: { email: string }) {
   })
 
   const unread = unreadOf(items, seen)
-  const markAllRead = () => {
-    const store = readStore(key)
-    const all = [...new Set([...store.seen, ...items.map((i) => i.id)])]
-    writeStore(key, { ...store, seen: all })
-    setSeen(new Set(all))
-  }
 
   return (
     <Menu
       modal={false}
       onOpenChange={(open) => {
         // Opening the bell reads everything; the dots stay on this time's new items until it closes.
+        isOpen.current = open
         if (open) {
           setOpenUnread(new Set(unread.map((i) => i.id)))
-          markAllRead()
+          markRead(
+            key,
+            items.map((i) => i.id),
+          )
           // The slower background poll must not make the opened list feel stale.
           if (isStale(dataUpdatedAt)) void refetch()
         }
