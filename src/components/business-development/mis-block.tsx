@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 
 type Report = Awaited<ReturnType<typeof bdReport>>
-type Stat = readonly [label: string, value: number, alert?: boolean]
+type Stat = readonly [label: string, value: number, alert?: boolean, meaning?: string]
 
 /**
  * Business Development inside the Weekly / Monthly MIS: secondary to the Google / Meta lead story, so it is
@@ -40,7 +40,7 @@ export function BdMISBlock({ report }: { report: Report }) {
       title: "Quotations",
       stats: [
         ["Quotes created", quotations.created],
-        ["Quotes sent", quotations.sent],
+        ["Quotes sent", quotations.sent, false, "marked as sent in this period, even if since accepted or rejected"],
         ["Quotes accepted", quotations.accepted],
         ["Quotes rejected", quotations.rejected],
       ],
@@ -78,9 +78,12 @@ export function BdMISBlock({ report }: { report: Report }) {
           <section key={g.title} className="rounded-xl border bg-card p-4 text-sm shadow-card">
             <h3 className="mb-3 text-overline text-muted-foreground uppercase">{g.title}</h3>
             <dl className="grid gap-2">
-              {g.stats.map(([label, value, alert]) => (
+              {g.stats.map(([label, value, alert, meaning]) => (
                 <div key={label} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">{label}</dt>
+                  <dt className="text-muted-foreground">
+                    {label}
+                    {meaning && <span className="block text-caption">{meaning}</span>}
+                  </dt>
                   <dd className={alert ? "font-semibold text-destructive tabular-nums" : "font-semibold tabular-nums"}>
                     {formatInt(value)}
                   </dd>

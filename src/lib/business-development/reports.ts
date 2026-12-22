@@ -302,7 +302,7 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdQuotations)
         .where(notArchived(s.bdQuotations.archivedAt)),
-      // Only Accepted events in the period are ever read.
+      // Sent and Accepted events in the period: "Quotes sent" and "Quotes accepted" below count distinct quotations from these.
       db
         .select({
           quotationId: s.bdQuotationHistory.quotationId,
@@ -312,7 +312,7 @@ async function _bdReport(from: string, to: string) {
         .from(s.bdQuotationHistory)
         .where(
           and(
-            eq(s.bdQuotationHistory.toStatus, "Accepted"),
+            inArray(s.bdQuotationHistory.toStatus, ["Sent", "Accepted"]),
             gte(s.bdQuotationHistory.changedAt, eventFrom),
             lt(s.bdQuotationHistory.changedAt, eventTo),
           ),
