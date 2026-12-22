@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { revalidateFigures } from "@/lib/revalidate-figures"
+import { FIGURE_PATHS, revalidateFigures } from "@/lib/revalidate-figures"
 import { friendlyError, runAction, runCreateAction } from "@/lib/api"
 import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { withSaveDeadline } from "@/lib/save-deadline"
@@ -23,11 +23,17 @@ function fail(path: string, error: string): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}`)
 }
 
+/**
+ * Saves return where to go next instead of calling redirect(): a server-side redirect draws the whole next page inside the save's own
+ * answer, so the form said "Saving…" for as long as that page took and a slow page read as a failed save.
+ */
+type BdFormResult = { error?: string; fields?: Record<string, string>; redirectTo?: string } | undefined
+
 const companyFields = ["name", "industry", "contact", "phone", "email", "address", "notes"] as const
 const companyValues = (form: FormData) =>
   Object.fromEntries(companyFields.map((k) => [k, value(form, k)])) as Record<(typeof companyFields)[number], string>
 
-export async function createCompanyAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function createCompanyAction(form: FormData): Promise<BdFormResult> {
   const path = "/dashboard/companies"
   const input = companyValues(form)
   // Duplicate gate: a company with the same name, phone or email must be confirmed explicitly before a second is created.
@@ -42,23 +48,19 @@ export async function createCompanyAction(form: FormData): Promise<{ error?: str
   })
   if (!result.ok) return duplicate ? { error: result.error, fields: { confirmDuplicate: result.error } } : { error: result.error }
   revalidateFigures(path)
-  redirect(
-    `/dashboard/companies/${result.data.company.id}?saved=created${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}`,
-  )
+  return { redirectTo: `/dashboard/companies/${result.data.company.id}?saved=created${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}` }
 }
 
-export async function updateCompanyAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function updateCompanyAction(form: FormData): Promise<BdFormResult> {
   const companyId = value(form, "companyId"),
     path = `/dashboard/companies/${companyId}`
   const result = await runAction(() => bd.updateCompany({ companyId, ...companyValues(form) }))
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/companies")
-  redirect(
-    `${path}?saved=${result.data.changed ? "updated" : "unchanged"}${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}`,
-  )
+  return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}${result.data.possibleDuplicate ? `&duplicateOf=${result.data.possibleDuplicate}` : ""}` }
 }
 
-export async function createEnquiryAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function createEnquiryAction(form: FormData): Promise<BdFormResult> {
   const companyId = value(form, "companyId"),
     path = `/dashboard/companies/${companyId}`
   const result = await runCreateAction(value(form, "submissionKey"), () =>
@@ -78,11 +80,11 @@ export async function createEnquiryAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidateFigures(path)
-  redirect(`/dashboard/enquiries/${result.data.id}?saved=created`)
+  revalidateFigures(path, "/dashboard/enquiries")
+  return { redirectTo: `/dashboard/enquiries/${result.data.id}?saved=created` }
 }
 
-export async function updateEnquiryAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function updateEnquiryAction(form: FormData): Promise<BdFormResult> {
   const enquiryId = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${enquiryId}`
   const opt = (k: string) => (form.has(k) ? value(form, k) : undefined)
@@ -106,10 +108,10 @@ export async function updateEnquiryAction(form: FormData): Promise<{ error?: str
   )
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/enquiries")
-  redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
+  return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}` }
 }
 
-export async function addFollowUpAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function addFollowUpAction(form: FormData): Promise<BdFormResult> {
   const enquiryId = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${enquiryId}`
   const outcome = value(form, "outcome")
@@ -128,16 +130,16 @@ export async function addFollowUpAction(form: FormData): Promise<{ error?: strin
   )
   if (!result.ok) return { error: result.error }
   revalidateFigures(path)
-  redirect(`${path}?saved=followup`)
+  return { redirectTo: `${path}?saved=followup` }
 }
 
-export async function reopenEnquiryAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function reopenEnquiryAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "enquiryId"),
     path = `/dashboard/enquiries/${id}`
   const result = await runAction(() => bd.reopenEnquiry(id, value(form, "reason")))
   if (!result.ok) return { error: result.error }
   revalidateFigures(path)
-  redirect(`${path}?saved=reopened`)
+  return { redirectTo: `${path}?saved=reopened` }
 }
 
 export async function createQuotationAction(
@@ -183,7 +185,7 @@ export async function createQuotationAction(
 async function decideQuotation(
   form: FormData,
   returnError: boolean,
-): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+): Promise<BdFormResult> {
   const path = "/dashboard/quotations",
     status = value(form, "status")
   const quotationId = value(form, "quotationId"),
@@ -200,7 +202,9 @@ async function decideQuotation(
     fail(back, result.error)
   }
   revalidateFigures(path, `/dashboard/quotations/${quotationId}`, "/dashboard/work")
-  redirect(result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}`)
+  const next = result.data.order ? `/dashboard/work/${result.data.order.id}?saved=created` : `${back}?saved=${status.toLowerCase()}`
+  if (returnError) return { redirectTo: next }
+  redirect(next)
 }
 
 /**
@@ -229,7 +233,7 @@ export async function quotationStatusAction(
 export async function decideQuotationAction(form: FormData): Promise<void> {
   await decideQuotation(form, false)
 }
-export async function decideQuotationFormAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function decideQuotationFormAction(form: FormData): Promise<BdFormResult> {
   return decideQuotation(form, true)
 }
 
@@ -254,7 +258,7 @@ export async function updateWorkAction(
   return { redirectTo: `${path}?saved=status` }
 }
 
-export async function updateWorkOrderAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function updateWorkOrderAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "workOrderId"),
     path = `/dashboard/work/${id}`
   const result = await runAction(() =>
@@ -268,7 +272,7 @@ export async function updateWorkOrderAction(form: FormData): Promise<{ error?: s
   )
   if (!result.ok) return { error: result.error }
   revalidateFigures(path, "/dashboard/work")
-  redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
+  return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}` }
 }
 
 export async function addWorkNoteAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
@@ -279,7 +283,7 @@ export async function addWorkNoteAction(form: FormData): Promise<{ error?: strin
   revalidateFigures(path)
 }
 
-export async function createInvoiceAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function createInvoiceAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "workOrderId"),
     path = `/dashboard/work/${id}`
   const result = await runCreateAction(value(form, "submissionKey"), () =>
@@ -294,10 +298,10 @@ export async function createInvoiceAction(form: FormData): Promise<{ error?: str
   )
   if (!result.ok) return { error: result.error }
   revalidateFigures("/dashboard/invoices", path)
-  redirect(`/dashboard/invoices/${result.data.id}?saved=created`)
+  return { redirectTo: `/dashboard/invoices/${result.data.id}?saved=created` }
 }
 
-export async function updateInvoiceAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function updateInvoiceAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "invoiceId"),
     path = `/dashboard/invoices/${id}`
   const result = await runAction(() =>
@@ -311,7 +315,7 @@ export async function updateInvoiceAction(form: FormData): Promise<{ error?: str
   )
   if (!result.ok) return { error: result.error }
   revalidateFigures("/dashboard/invoices", path, `/dashboard/work/${result.data.invoice.workOrderId}`)
-  redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
+  return { redirectTo: `${path}?saved=${result.data.changed ? "updated" : "unchanged"}` }
 }
 
 export async function createPaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string }> {
@@ -339,16 +343,16 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
     }),
   )
   if (!result.ok) return { error: result.error }
-  revalidateFigures("/dashboard/payments", "/dashboard/invoices")
+  revalidateFigures("/dashboard/payments", "/dashboard/invoices", "/dashboard/income")
   return { redirectTo: `/dashboard/payments?saved=recorded` }
 }
 
-export async function reversePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function reversePaymentAction(form: FormData): Promise<BdFormResult> {
   const id = value(form, "paymentId"),
     result = await runAction(() => bd.reversePayment(id, value(form, "reason")))
   if (!result.ok) return { error: result.error }
-  revalidateFigures("/dashboard/payments", "/dashboard/invoices")
-  redirect("/dashboard/payments?saved=reversed")
+  revalidateFigures("/dashboard/payments", "/dashboard/invoices", "/dashboard/income")
+  return { redirectTo: "/dashboard/payments?saved=reversed" }
 }
 
 export async function allocatePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string }> {
@@ -366,14 +370,14 @@ export async function allocatePaymentAction(form: FormData): Promise<{ error?: s
   return { redirectTo: `${path}?saved=allocated` }
 }
 
-export async function addSettingAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function addSettingAction(form: FormData): Promise<BdFormResult> {
   const type = value(form, "type"),
     name = value(form, "name")
   if (type !== "service" && type !== "source") return { error: "Choose a valid setting type." }
   const result = await runAction(() => bd.addSetting(type, name))
   if (!result.ok) return { error: result.error }
   revalidatePath("/dashboard/business-development/settings")
-  redirect("/dashboard/business-development/settings?saved=added")
+  return { redirectTo: "/dashboard/business-development/settings?saved=added" }
 }
 
 const ARCHIVE_LIST_PATH: Record<string, string> = {
@@ -393,6 +397,7 @@ const revalidateBdLists = () => {
     "/dashboard/weekly",
     "/dashboard/monthly",
     "/dashboard/reports",
+    "/dashboard/income",
     "/dashboard/admin/archived",
     "/dashboard/admin/audit",
     "/dashboard",
@@ -424,10 +429,11 @@ const ARCHIVE_REVALIDATE: Record<string, string[]> = {
 const revalidateArchive = (kind: string) => {
   for (const path of [
     ...(ARCHIVE_REVALIDATE[kind] ?? Object.values(ARCHIVE_LIST_PATH)),
-    "/dashboard/business-development",
+    // An archived record leaves every figure too: Weekly, Monthly and Reports kept counting it until they were reloaded.
+    ...FIGURE_PATHS,
+    "/dashboard/income",
     "/dashboard/admin/archived",
     "/dashboard/admin/audit",
-    "/dashboard",
   ])
     revalidatePath(path)
 }

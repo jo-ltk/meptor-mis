@@ -1,12 +1,14 @@
 /** Business Development: dashboard, MIS report and notification feed. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql, type AnyColumn } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import * as s from "@/db/schema"
 import { can } from "@/lib/permissions"
 import { ENQUIRY_STATUSES, outstandingAsOf } from "./rules"
-import { isoToday, bd, bdRead, requirePermission, lastMonths, localDate, notArchived, notArchivedSql } from "./shared"
+import { archiveSchemaReady, isoToday, bd, bdRead, requirePermission, lastMonths, localDate, notArchived, notArchivedSql } from "./shared"
 import { bdMoneyExtras } from "./money-summary"
+import { bdReceived } from "./received"
+import type { Range } from "@/lib/dates"
 import { bdLookupRows } from "./settings"
 
 /*
@@ -21,6 +23,7 @@ import { bdLookupRows } from "./settings"
  * MIS_ENGINE_CACHE=off disables it together with the engine cache. Callers get a clone, never the stored object.
  */
 const BD_DASHBOARD_TABLES = [
+  "bd_companies",
   "bd_enquiries",
   "bd_work_orders",
   "bd_followup_tasks",
@@ -71,6 +74,14 @@ async function _dashboardData() {
 const neverSent = (id: string) =>
   sql<boolean>`EXISTS (SELECT 1 FROM bd_quotation_history h WHERE h.quotation_id = ${sql.raw(id)} AND h.from_status = 'Draft' AND h.to_status IN ('Rejected', 'Expired'))`
 
+/** Nothing of an archived company is counted: the lists leave it out, so a figure that kept it could never be explained. `alias` has company_id. */
+const companyLive = (alias: string) =>
+  archiveSchemaReady()
+    ? sql` AND NOT EXISTS (SELECT 1 FROM bd_companies c WHERE c.id = ${sql.identifier(alias)}.company_id AND c.archived_at IS NOT NULL)`
+    : sql``
+const liveCompany = (companyId: AnyColumn) =>
+  archiveSchemaReady() ? sql`NOT EXISTS (SELECT 1 FROM bd_companies c WHERE c.id = ${companyId} AND c.archived_at IS NOT NULL)` : undefined
+
 async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermission>>, db: ReturnType<typeof getUserDb>) {
   // ONE statement for every slim, SQL-scoped row set the aggregation reads. This used to be 7 selects
   // (enquiries/work/follow-ups/quotes/invoices/allocations/lookups) serialised on the single pooled
@@ -98,29 +109,29 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT e.id, e.status, e.enquiry_date AS "enquiryDate", e.lead_source_id AS "leadSourceId",
                e.service_type_id AS "serviceTypeId", e.assignee_id AS "assigneeId"
-        FROM bd_enquiries e WHERE true ${notArchivedSql("e")} ${mineEnquiry}
+        FROM bd_enquiries e WHERE true ${notArchivedSql("e")} ${companyLive("e")} ${mineEnquiry}
       ) t) AS enquiries,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT w.id, w.status, w.assignee_id AS "assigneeId"
-        FROM bd_work_orders w WHERE true ${notArchivedSql("w")} ${mineWork}
+        FROM bd_work_orders w WHERE true ${notArchivedSql("w")} ${companyLive("w")} ${mineWork}
       ) t) AS work,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT f.enquiry_id AS "enquiryId", f.scheduled_date AS "scheduledDate"
         FROM bd_followup_tasks f
         JOIN bd_enquiries e ON e.id = f.enquiry_id
-        WHERE f.status = 'Pending' ${notArchivedSql("e")} ${mineEnquiry}
+        WHERE f.status = 'Pending' ${notArchivedSql("e")} ${companyLive("e")} ${mineEnquiry}
       ) t) AS followups,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT q.enquiry_id AS "enquiryId", q.status, q.currency, ${neverSent("q.id")} AS "neverSent"
         FROM bd_quotations q
         JOIN bd_enquiries e ON e.id = q.enquiry_id
-        WHERE true ${notArchivedSql("q")} ${notArchivedSql("e")} ${mineEnquiry}
+        WHERE true ${notArchivedSql("q")} ${notArchivedSql("e")} ${companyLive("e")} ${mineEnquiry}
       ) t) AS quotes,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT i.id, i.work_order_id AS "workOrderId", i.currency, i.amount_minor AS "amountMinor", i.invoice_date AS "invoiceDate"
         FROM bd_invoices i
         JOIN bd_work_orders w ON w.id = i.work_order_id
-        WHERE true ${notArchivedSql("i")} ${notArchivedSql("w")} ${mineWork}
+        WHERE true ${notArchivedSql("i")} ${notArchivedSql("w")} ${companyLive("w")} ${mineWork}
       ) t) AS invoices,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT json_build_object(
@@ -134,7 +145,7 @@ async function computeDashboardData(me: Awaited<ReturnType<typeof requirePermiss
         JOIN bd_payments p ON p.id = a.payment_id
         JOIN bd_invoices i ON i.id = a.invoice_id
         JOIN bd_work_orders w ON w.id = i.work_order_id
-        WHERE true ${notArchivedSql("p")} ${notArchivedSql("i")} ${notArchivedSql("w")} ${mineWork}
+        WHERE true ${notArchivedSql("p")} ${notArchivedSql("i")} ${notArchivedSql("w")} ${companyLive("w")} ${mineWork}
       ) t) AS allocations,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, organisation_id AS "organisationId", name, active, sort_order AS "sortOrder"
@@ -282,7 +293,7 @@ async function _bdReport(from: string, to: string) {
           assigneeId: s.bdEnquiries.assigneeId,
         })
         .from(s.bdEnquiries)
-        .where(and(notArchived(s.bdEnquiries.archivedAt), mineEnquiry)),
+        .where(and(notArchived(s.bdEnquiries.archivedAt), liveCompany(s.bdEnquiries.companyId), mineEnquiry)),
       db
         .select({ enquiryId: s.bdFollowUps.enquiryId, actualDate: s.bdFollowUps.actualDate, outcome: s.bdFollowUps.outcome })
         .from(s.bdFollowUps)
@@ -307,7 +318,7 @@ async function _bdReport(from: string, to: string) {
         })
         .from(s.bdQuotations)
         .where(notArchived(s.bdQuotations.archivedAt)),
-      // Sent and Accepted events in the period: "Quotes sent" and "Quotes accepted" below count distinct quotations from these.
+      // Sent, Accepted and Rejected events in the period: the quotation counts below count distinct quotations from these.
       db
         .select({
           quotationId: s.bdQuotationHistory.quotationId,
@@ -317,7 +328,7 @@ async function _bdReport(from: string, to: string) {
         .from(s.bdQuotationHistory)
         .where(
           and(
-            inArray(s.bdQuotationHistory.toStatus, ["Sent", "Accepted"]),
+            inArray(s.bdQuotationHistory.toStatus, ["Sent", "Accepted", "Rejected"]),
             gte(s.bdQuotationHistory.changedAt, eventFrom),
             lt(s.bdQuotationHistory.changedAt, eventTo),
           ),
@@ -330,7 +341,7 @@ async function _bdReport(from: string, to: string) {
           status: s.bdWorkOrders.status,
         })
         .from(s.bdWorkOrders)
-        .where(and(notArchived(s.bdWorkOrders.archivedAt), mineWork)),
+        .where(and(notArchived(s.bdWorkOrders.archivedAt), liveCompany(s.bdWorkOrders.companyId), mineWork)),
       db
         .select({ workOrderId: s.bdWorkHistory.workOrderId, toStatus: s.bdWorkHistory.toStatus, changedAt: s.bdWorkHistory.changedAt })
         .from(s.bdWorkHistory)
@@ -369,7 +380,7 @@ async function _bdReport(from: string, to: string) {
           reversesPaymentId: s.bdPayments.reversesPaymentId,
         })
         .from(s.bdPayments)
-        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt))),
+        .where(and(lte(s.bdPayments.paymentDate, to), notArchived(s.bdPayments.archivedAt), liveCompany(s.bdPayments.companyId))),
       bdLookupRows(false),
       db.select({ id: s.user.id, name: s.user.name }).from(s.user),
     ])
@@ -507,7 +518,12 @@ async function _bdReport(from: string, to: string) {
           .map((x) => x.quotationId),
       ).size,
       accepted: accepted.length,
-      rejected: periodQuotes.filter((x) => x.status === "Rejected").length,
+      // By the date it was rejected, like sent and accepted: by quotation date, last week's quotation rejected today was in no count of today.
+      rejected: new Set(
+        quoteHistory
+          .filter((x) => quoteIds.has(x.quotationId) && x.toStatus === "Rejected" && selectedEvents(x.changedAt))
+          .map((x) => x.quotationId),
+      ).size,
     },
     work: {
       started: periodWorkHistory.filter((x) => x.toStatus === "In Progress").length,
@@ -520,6 +536,17 @@ async function _bdReport(from: string, to: string) {
     byService: groupCount("serviceTypeId"),
     byEmployee: groupCount("assigneeId"),
   }
+}
+
+/** BD payments received in each range (see bdReceived), limited like bdReport: an employee only sees the companies of their own records. */
+async function _bdPaymentsReceived(ranges: Range[]) {
+  const me = await requirePermission("bd:view")
+  const own =
+    me.role === "employee"
+      ? sql`AND (EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = p.company_id AND e.assignee_id = ${me.id} AND e.archived_at IS NULL)
+          OR EXISTS (SELECT 1 FROM bd_work_orders w WHERE w.company_id = p.company_id AND w.assignee_id = ${me.id} AND w.archived_at IS NULL))`
+      : undefined
+  return bdReceived(getUserDb(), ranges, own)
 }
 
 /**
@@ -570,6 +597,7 @@ async function _notificationFeed(days = 7) {
     .where(
       and(
         notArchived(s.bdEnquiries.archivedAt),
+        liveCompany(s.bdEnquiries.companyId),
         eq(s.bdFollowUpTasks.status, "Pending"),
         lte(s.bdFollowUpTasks.scheduledDate, todayDate),
         mine,
@@ -626,4 +654,5 @@ async function _notificationFeed(days = 7) {
 
 export const dashboardData = bdRead("dashboardData", _dashboardData)
 export const bdReport = bdRead("bdReport", _bdReport)
+export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
 export const notificationFeed = bd(_notificationFeed)

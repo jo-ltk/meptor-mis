@@ -59,6 +59,8 @@ async function _updateWorkStatus(input: {
     if (me.role === "employee" && order.assigneeId !== me.id) throw new PermissionError()
     if (order.status === "Cancelled" || order.status === "Completed")
       throw new BusinessRuleError("Completed or cancelled work cannot be changed.")
+    // Nothing changes (a repeated save, or only a note was added): no "In Progress → In Progress" line in the history.
+    if (order.status === input.status) return true
     const actualEndDate = input.status === "Completed" ? input.actualEndDate || isoToday() : null
     await tx
       .update(s.bdWorkOrders)
