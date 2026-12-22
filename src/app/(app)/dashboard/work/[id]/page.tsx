@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -80,15 +81,15 @@ async function Content({ params, searchParams }: Props) {
               </div>
               <div>
                 <dt className="text-muted-foreground">Start</dt>
-                <dd>{w.startDate ?? "—"}</dd>
+                <dd>{formatDate(w.startDate)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Expected end</dt>
-                <dd>{w.expectedEndDate ?? "—"}</dd>
+                <dd>{formatDate(w.expectedEndDate)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Actual end</dt>
-                <dd>{w.actualEndDate ?? "—"}</dd>
+                <dd>{formatDate(w.actualEndDate)}</dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="text-muted-foreground">Description</dt>
@@ -112,7 +113,7 @@ async function Content({ params, searchParams }: Props) {
                 <tbody>
                   {history.rows.map(({ h, actor }) => (
                     <tr key={h.id}>
-                      <td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T", " ").slice(0, 16)} UTC</td>
+                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
                       <td>
                         {h.fromStatus && h.fromStatus !== h.toStatus ? `${h.fromStatus} → ` : ""}
                         {h.toStatus}
@@ -161,8 +162,8 @@ async function Content({ params, searchParams }: Props) {
                         {i.invoiceNumber}
                       </Link>
                     </td>
-                    <td>{i.invoiceDate}</td>
-                    <td>{i.dueDate ?? "—"}</td>
+                    <td>{formatDate(i.invoiceDate)}</td>
+                    <td>{formatDate(i.dueDate)}</td>
                     <td>{money(i.amountMinor, i.currency)}</td>
                   </tr>
                 ))}

@@ -76,11 +76,11 @@ async function Content({ params, searchParams }: Props) {
           <dl className="grid gap-2 text-sm">
             <div className="flex justify-between">
               <dt>Invoice date</dt>
-              <dd>{i.invoiceDate}</dd>
+              <dd>{formatDate(i.invoiceDate)}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Due date</dt>
-              <dd>{i.dueDate ?? "—"}</dd>
+              <dd>{formatDate(i.dueDate)}</dd>
             </div>
             <div className="flex justify-between">
               <dt>Invoiced</dt>

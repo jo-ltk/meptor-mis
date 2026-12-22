@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -102,11 +103,11 @@ async function Content({ searchParams }: Props) {
                 Total {money(x.invoice.amountMinor, x.invoice.currency)} · Paid {money(x.allocatedMinor, x.invoice.currency)}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                <span className="whitespace-nowrap">{x.invoice.invoiceDate}</span>
+                <span className="whitespace-nowrap">{formatDate(x.invoice.invoiceDate)}</span>
                 {x.invoice.dueDate && (
                   <>
                     {" "}
-                    · due <span className="whitespace-nowrap">{x.invoice.dueDate}</span>
+                    · due <span className="whitespace-nowrap">{formatDate(x.invoice.dueDate)}</span>
                   </>
                 )}
               </p>
@@ -143,8 +144,8 @@ async function Content({ searchParams }: Props) {
                       {x.company.name}
                     </Link>
                   </td>
-                  <td>{x.invoice.invoiceDate}</td>
-                  <td>{x.invoice.dueDate ?? "—"}</td>
+                  <td>{formatDate(x.invoice.invoiceDate)}</td>
+                  <td>{formatDate(x.invoice.dueDate)}</td>
                   <td>{money(x.invoice.amountMinor, x.invoice.currency)}</td>
                   <td>{money(x.allocatedMinor, x.invoice.currency)}</td>
                   <td className="font-semibold">{money(x.outstandingMinor, x.invoice.currency)}</td>

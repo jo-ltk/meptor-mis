@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { requireAreaPage } from "@/lib/session"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -99,8 +100,8 @@ async function Content({ params, searchParams }: Props) {
               {own.map((x) => (
                 <tr key={x.invoice.id}>
                   <td>{x.invoice.invoiceNumber}</td>
-                  <td>{x.invoice.invoiceDate}</td>
-                  <td>{x.invoice.dueDate ?? "—"}</td>
+                  <td>{formatDate(x.invoice.invoiceDate)}</td>
+                  <td>{formatDate(x.invoice.dueDate)}</td>
                   <td>{x.invoice.currency}</td>
                   <td>{formatMinorAmount(x.invoice.amountMinor, x.invoice.currency)}</td>
                   <td>{formatMinorAmount(x.allocatedMinor, x.invoice.currency)}</td>
@@ -132,7 +133,7 @@ async function Content({ params, searchParams }: Props) {
           <ul className="grid gap-2 text-sm">
             {ownUnapplied.map((x) => (
               <li key={x.payment.id}>
-                {x.payment.paymentDate} · {x.payment.reference ?? "No reference"} ·{" "}
+                {formatDate(x.payment.paymentDate)} · {x.payment.reference ?? "No reference"} ·{" "}
                 {formatMinorAmount(x.unallocatedMinor, x.payment.currency)}
               </li>
             ))}

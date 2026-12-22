@@ -1,5 +1,6 @@
 "use client"
 
+import { DayInput } from "@/components/form/day-input"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { AlertTriangleIcon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
@@ -345,7 +346,7 @@ export function ImportWizard({
               </FieldSet>
               <Field className="max-w-xs">
                 <FieldLabel htmlFor="asof">2. Date of the export (data &quot;as of&quot;)</FieldLabel>
-                <Input id="asof" type="date" max={today} value={reportingDate} onChange={(e) => setReportingDate(e.target.value)} />
+                <DayInput id="asof" max={today} value={reportingDate} onChange={setReportingDate} />
                 <FieldDescription>Usually today. Used to work out which stage changes happened between two uploads.</FieldDescription>
               </Field>
               <Field>

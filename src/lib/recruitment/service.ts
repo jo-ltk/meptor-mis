@@ -13,7 +13,7 @@ import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requi
 import * as s from "@/db/schema"
 import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
-import { today } from "@/lib/dates"
+import { today, formatDate } from "@/lib/dates"
 import {
   skillsTextFromExtra,
   submissionInputSchema,
@@ -326,7 +326,7 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     .limit(1)
   if (existing)
     throw new BusinessRuleError(
-      `This candidate's CV was already shared with this ${vacancyId ? "vacancy" : "employer"} on ${existing.sharedDate}. Update that record instead of adding a duplicate.`,
+      `This candidate's CV was already shared with this ${vacancyId ? "vacancy" : "employer"} on ${formatDate(existing.sharedDate)}. Update that record instead of adding a duplicate.`,
     )
   const [row] = await db
     .insert(s.candidateSubmissions)

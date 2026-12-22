@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -88,7 +89,7 @@ async function Content({ searchParams }: Props) {
                       queue === "overdue" ? "shrink-0 text-sm font-semibold text-destructive" : "shrink-0 text-sm text-muted-foreground"
                     }
                   >
-                    {t.task.scheduledDate}
+                    {formatDate(t.task.scheduledDate)}
                   </span>
                 </div>
                 <p className="mt-0.5 text-sm">{t.task.nextAction}</p>
@@ -113,7 +114,7 @@ async function Content({ searchParams }: Props) {
               <tbody>
                 {tasks.rows.map((t) => (
                   <tr key={t.task.id}>
-                    <td className={queue === "overdue" ? "font-semibold text-destructive" : ""}>{t.task.scheduledDate}</td>
+                    <td className={queue === "overdue" ? "font-semibold text-destructive" : ""}>{formatDate(t.task.scheduledDate)}</td>
                     <td>
                       <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${t.enquiry.id}`}>
                         {t.company.name}
@@ -200,7 +201,7 @@ async function Content({ searchParams }: Props) {
               </div>
               <p className="mt-0.5 text-sm">{[x.service?.name, x.source?.name].filter(Boolean).join(" · ") || "—"}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {x.enquiry.enquiryDate} · {x.assignee ?? "Unassigned"} · <span className="capitalize">{x.enquiry.priority}</span>
+                {formatDate(x.enquiry.enquiryDate)} · {x.assignee ?? "Unassigned"} · <span className="capitalize">{x.enquiry.priority}</span>
               </p>
               {x.enquiry.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{x.enquiry.description}</p>}
             </li>
@@ -224,7 +225,7 @@ async function Content({ searchParams }: Props) {
             <tbody>
               {result.rows.map((x) => (
                 <tr key={x.enquiry.id}>
-                  <td>{x.enquiry.enquiryDate}</td>
+                  <td>{formatDate(x.enquiry.enquiryDate)}</td>
                   <td>
                     <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${x.enquiry.id}`}>
                       {x.company.name}

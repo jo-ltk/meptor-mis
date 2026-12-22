@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -76,8 +77,8 @@ async function Content({ searchParams }: Props) {
                 </div>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {assignee ?? "Unassigned"} · <span className="whitespace-nowrap">{work.startDate ?? "—"}</span> →{" "}
-                <span className="whitespace-nowrap">{work.expectedEndDate ?? "—"}</span>
+                {assignee ?? "Unassigned"} · <span className="whitespace-nowrap">{formatDate(work.startDate)}</span> →{" "}
+                <span className="whitespace-nowrap">{formatDate(work.expectedEndDate)}</span>
               </p>
             </li>
           ))}
@@ -114,8 +115,8 @@ async function Content({ searchParams }: Props) {
                     </Link>
                   </td>
                   <td>{assignee ?? "Unassigned"}</td>
-                  <td>{work.startDate ?? "—"}</td>
-                  <td>{work.expectedEndDate ?? "—"}</td>
+                  <td>{formatDate(work.startDate)}</td>
+                  <td>{formatDate(work.expectedEndDate)}</td>
                   <td>{money(work.agreedAmountMinor, work.currency)}</td>
                   <td>{work.status}</td>
                 </tr>

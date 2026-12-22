@@ -1,5 +1,6 @@
 "use client"
 
+import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
@@ -153,7 +154,7 @@ function TermsFields({ t, set }: { t: Terms; set: (t: Terms) => void }) {
         </label>
         <label className="block space-y-1">
           <span className="text-label">Expires (blank = never)</span>
-          <Input type="date" value={t.expiresAt ?? ""} onChange={(e) => set({ ...t, expiresAt: e.target.value || null })} />
+          <DayInput value={t.expiresAt ?? ""} onChange={(iso) => set({ ...t, expiresAt: iso || null })} />
         </label>
       </div>
     </div>
@@ -267,7 +268,7 @@ function ManageDialog({ row, onClose }: { row: PlatformLicenceView; onClose: () 
           {row.status === "expired" && (
             <label className="block space-y-1">
               <span className="text-caption text-muted-foreground">New expiry date (blank = never)</span>
-              <Input type="date" value={renew} onChange={(e) => setRenew(e.target.value)} />
+              <DayInput value={renew} onChange={setRenew} />
             </label>
           )}
           <div className="flex flex-wrap gap-2">

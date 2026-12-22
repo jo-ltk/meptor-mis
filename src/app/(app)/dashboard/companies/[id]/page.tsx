@@ -92,7 +92,7 @@ async function Content({ params, searchParams }: Props) {
                     <tr key={e.id}>
                       <td>
                         <Link className="text-primary hover:underline" href={`/dashboard/enquiries/${e.id}`}>
-                          {e.enquiryDate}
+                          {formatDate(e.enquiryDate)}
                         </Link>
                       </td>
                       <td>{services.find((x) => x.id === e.serviceTypeId)?.name ?? "—"}</td>

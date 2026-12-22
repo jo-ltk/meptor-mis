@@ -5,7 +5,7 @@
  * confirmed stage event, exactly like an import that carries that date column. Dates are never guessed and a blank field
  * never clears or overwrites a date that is already recorded.
  */
-import { isISODate, type ISODate } from "@/lib/dates"
+import { isISODate, type ISODate, formatDate } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 
 export type LeadDateField = { key: string; label: string }
@@ -56,8 +56,8 @@ export function checkLeadDatesDetailed(
     const label = `${f.label} date`
     if (!isISODate(value)) return { message: `${label} is not a valid date.`, field: dateInputName(f.key) }
     if (value < enquiryDate)
-      return { message: `${label} (${value}) cannot be before the enquiry date (${enquiryDate}).`, field: dateInputName(f.key) }
-    if (value > today) return { message: `${label} (${value}) cannot be in the future.`, field: dateInputName(f.key) }
+      return { message: `${label} (${formatDate(value)}) cannot be before the enquiry date (${formatDate(enquiryDate)}).`, field: dateInputName(f.key) }
+    if (value > today) return { message: `${label} (${formatDate(value)}) cannot be in the future.`, field: dateInputName(f.key) }
   }
   return null
 }
@@ -76,8 +76,8 @@ export function checkLeadDates(
   ]
   for (const { label, value } of all) {
     if (!isISODate(value)) return `${label} is not a valid date.`
-    if (value < enquiryDate) return `${label} (${value}) cannot be before the enquiry date (${enquiryDate}).`
-    if (value > today) return `${label} (${value}) cannot be in the future.`
+    if (value < enquiryDate) return `${label} (${formatDate(value)}) cannot be before the enquiry date (${formatDate(enquiryDate)}).`
+    if (value > today) return `${label} (${formatDate(value)}) cannot be in the future.`
   }
   return null
 }

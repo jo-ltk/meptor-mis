@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -50,7 +51,7 @@ async function Content({ params, searchParams }: Props) {
   const staff = can(user.role, "bd:manage"),
     writer = can(user.role, "bd:assigned:write")
   return (
-    <BdPage title={detail.company.name} subtitle={`Enquiry · ${e.enquiryDate} · ${e.status}`}>
+    <BdPage title={detail.company.name} subtitle={`Enquiry · ${formatDate(e.enquiryDate)} · ${e.status}`}>
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
       <div className="flex flex-wrap gap-3">
@@ -115,8 +116,8 @@ async function Content({ params, searchParams }: Props) {
                   {detail.followUps.map((f) => (
                     <tr key={f.id}>
                       <td>{f.attemptNumber}</td>
-                      <td>{f.scheduledDate ?? "—"}</td>
-                      <td>{f.actualDate}</td>
+                      <td>{formatDate(f.scheduledDate)}</td>
+                      <td>{formatDate(f.actualDate)}</td>
                       <td>{f.outcome}</td>
                       <td>{[f.nextAction, f.notes].filter(Boolean).join(" · ") || "—"}</td>
                     </tr>
@@ -139,7 +140,7 @@ async function Content({ params, searchParams }: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" key={task.id}>
                     <div>
                       <strong className={task.scheduledDate < today ? "text-destructive" : ""}>
-                        {task.scheduledDate}
+                        {formatDate(task.scheduledDate)}
                         {task.scheduledDate < today ? " · overdue" : task.scheduledDate === today ? " · due today" : ""}
                       </strong>
                       <div className="text-sm text-muted-foreground">{task.nextAction}</div>
@@ -172,7 +173,7 @@ async function Content({ params, searchParams }: Props) {
                             {q.quoteNumber}
                           </Link>
                         </td>
-                        <td>{q.quoteDate}</td>
+                        <td>{formatDate(q.quoteDate)}</td>
                         <td>{money(q.amountMinor, q.currency)}</td>
                         <td>{q.status}</td>
                         <td>
@@ -211,7 +212,7 @@ async function Content({ params, searchParams }: Props) {
                 <tbody>
                   {history.rows.map(({ h, actor }) => (
                     <tr key={h.id}>
-                      <td className="whitespace-nowrap">{h.changedAt.toISOString().replace("T", " ").slice(0, 16)} UTC</td>
+                      <td className="whitespace-nowrap">{formatDateTime(h.changedAt)}</td>
                       <td>{actor ?? "—"}</td>
                       <td>
                         <ChangeList changes={h.changes} />

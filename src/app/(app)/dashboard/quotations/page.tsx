@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
@@ -105,8 +106,8 @@ async function Content({ searchParams }: Props) {
                 </div>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {quote.quoteDate}
-                {quote.validUntil && ` · valid until ${quote.validUntil}`}
+                {formatDate(quote.quoteDate)}
+                {quote.validUntil && ` · valid until ${formatDate(quote.validUntil)}`}
               </p>
               <div className="mt-2">{actions(quote)}</div>
             </li>
@@ -139,8 +140,8 @@ async function Content({ searchParams }: Props) {
                     </Link>
                   </td>
                   <td>
-                    {quote.quoteDate}
-                    {quote.validUntil && <small className="block text-muted-foreground">Valid until {quote.validUntil}</small>}
+                    {formatDate(quote.quoteDate)}
+                    {quote.validUntil && <small className="block text-muted-foreground">Valid until {formatDate(quote.validUntil)}</small>}
                   </td>
                   <td>{money(quote.amountMinor, quote.currency)}</td>
                   <td><QuotationStatus quotationId={quote.id} status={quote.status} /></td>

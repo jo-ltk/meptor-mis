@@ -17,7 +17,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, sql } from "drizzl
 import type { Db, DbOrTx, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { today as todayFn, type DateFormat, type ISODate } from "@/lib/dates"
+import { today as todayFn, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
 import { audit } from "@/lib/audit"
@@ -381,12 +381,12 @@ export async function classifyRows(
         }
         const ch = first ? {} : diff(entry, prev)
         const newPayment = !!pk && !payKeys.has(`${match.id}|${pk}`)
-        if (newPayment) ch.payment = { from: null, to: `${n.paid_amount} on ${n.paid_date}` }
+        if (newPayment) ch.payment = { from: null, to: `${n.paid_amount} on ${formatDate(String(n.paid_date))}` }
         r.changes = Object.keys(ch).length ? ch : null
         r.status = r.changes ? "update" : "unchanged"
       } else if (first) {
         r.status = "new"
-        r.changes = { payment: { from: null, to: `${n.paid_amount} on ${n.paid_date}` } }
+        r.changes = { payment: { from: null, to: `${n.paid_amount} on ${formatDate(String(n.paid_date))}` } }
       }
     }
   } else if (dt === "targets") {

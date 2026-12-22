@@ -3,7 +3,7 @@
  * Produces a normalised record and a list of human-readable issues per row.
  * Errors block the row; warnings are shown but the row can be imported.
  */
-import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate } from "@/lib/dates"
+import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import {
   isLeadType,
   normaliseKey,
@@ -404,7 +404,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         null,
         "error",
         "future_payment",
-        `Payment date ${paidDate} is in the future. Collected income is counted only on actual payment dates.`,
+        `Payment date ${formatDate(paidDate)} is in the future. Collected income is counted only on actual payment dates.`,
         paidDate,
       )
     if (paid !== null && amount !== null && paid > amount)

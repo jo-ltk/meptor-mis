@@ -1,4 +1,5 @@
 /** Business Development: archiving (soft delete, migration 0056). Public entry point remains ./service (barrel). */
+import { formatDate } from "@/lib/dates"
 import "server-only"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type AnyColumn } from "drizzle-orm"
 import { getUserDb } from "@/db/rls"
@@ -660,7 +661,7 @@ async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPag
       .where(k.where)
       .orderBy(...k.order)
       .limit(size + 1)
-    out.push(...rows.map((r) => ({ ...r, kind: "enquiry" as const, title: r.company, detail: `Enquiry of ${r.enquiryDate}` })))
+    out.push(...rows.map((r) => ({ ...r, kind: "enquiry" as const, title: r.company, detail: `Enquiry of ${formatDate(r.enquiryDate)}` })))
   }
   {
     const k = keyed(s.bdQuotations)
@@ -719,7 +720,7 @@ async function _listArchivedBdRecords(cursor?: string | null): Promise<KeysetPag
         ...r,
         kind: "payment" as const,
         title: r.company,
-        detail: `Payment of ${formatMinorAmount(r.amountMinor, r.currency)} on ${r.paymentDate}`,
+        detail: `Payment of ${formatMinorAmount(r.amountMinor, r.currency)} on ${formatDate(r.paymentDate)}`,
       })),
     )
   }

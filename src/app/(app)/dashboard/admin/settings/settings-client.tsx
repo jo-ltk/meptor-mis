@@ -1,5 +1,6 @@
 "use client"
 
+import { DayInput } from "@/components/form/day-input"
 import { useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -555,7 +556,7 @@ function CurrencyTab({ settings, fx }: { settings: AppSettings; fx: Fx[] }) {
           </Field>
           <Field className="w-40">
             <FieldLabel htmlFor="fx-date">Applies from</FieldLabel>
-            <Input id="fx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <DayInput id="fx-date" value={date} onChange={setDate} />
           </Field>
           <Field className="w-56">
             <FieldLabel htmlFor="fx-src">Source</FieldLabel>
