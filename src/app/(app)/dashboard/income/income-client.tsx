@@ -116,15 +116,15 @@ export function IncomeCharts({
   return (
     <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
       <IncomeVsTargetChart
-        title="Income versus target"
-        description={`Monthly collected income against target (${cur}). Hatched = remaining to target.`}
+        title="Recruitment and HR income versus target"
+        description={`Monthly recruitment and HR services income collected against target (${cur}). Hatched = remaining to target.`}
         action={<CurrencyPicker value={cur} options={currencies} onChange={setCur} />}
         data={monthly}
         currency={cur}
       />
       <BarsChart
-        title="Weekly collections"
-        description={`Payments received per week (${cur}), last 26 weeks of the period`}
+        title="Weekly recruitment and HR collections"
+        description={`Payments received on recruitment and HR services income per week (${cur}), last 26 weeks of the period`}
         data={weekly}
         currency={cur}
         series={[{ key: `collected_${cur}`, label: "Collected", color: 1 }]}

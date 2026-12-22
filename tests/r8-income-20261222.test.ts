@@ -39,7 +39,9 @@ vi.mock("@/lib/session", async () => {
   }
 })
 
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { DashboardCharts } from "@/app/(app)/dashboard/dashboard-charts"
 import { CombinedIncome } from "@/app/(app)/dashboard/combined-income"
 import { GET } from "@/app/api/exports/[report]/route"
 import { setDbForTests, type Db } from "@/db"
@@ -52,7 +54,7 @@ import {
 import { addDays, monthRange, today, weekRange } from "@/lib/dates"
 import { bdReceived } from "@/lib/assistant/bd-money"
 import { loadEngine } from "@/lib/reporting/load"
-import { dashboardSummary, INCOME_BASIS, monthly, monthlyRanges, weekly } from "@/lib/reporting/reports"
+import { dashboardCharts, dashboardIncomeWithBd, dashboardSummary, INCOME_BASIS, incomeTrendMonths, monthly, monthlyRanges, weekly } from "@/lib/reporting/reports"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 let client: PGlite
@@ -121,6 +123,33 @@ describe("R8-02 combined income", () => {
     // The parts are named, so the total can be followed.
     const labels = x.w.sections.find((s) => s.id === "income")!.rows.map((r) => r.label)
     expect(labels).toContain(`${INCOME_BASIS.bd} (INR)`)
+  })
+
+  it("the Dashboard's Income tab adds up to the same total, in its table and in this month's bar (R9-01)", async () => {
+    const m = await engine()
+    const months = incomeTrendMonths(month)
+    const [period, ...perMonth] = await bdPaymentsReceived([month, ...months])
+    const charts = dashboardCharts(m, month)
+    const bd = dashboardIncomeWithBd(m, month, charts.incomeTrend, { period, months: perMonth })
+    expect(bd.period).toEqual([{ currency: "INR", bd: 501, all: 502.01 }])
+    expect(bd.trend).toHaveLength(charts.incomeTrend.length)
+    const bar = bd.trend.at(-1) as Record<string, number>
+    expect(bar.candidate_INR + bar.employer_INR + bar.hr_service_INR + bar.bd_INR).toBeCloseTo(502.01, 2)
+    expect((bd.trend[0] as Record<string, number>).bd_INR).toBe(0)
+    // What the card on the same page says.
+    expect((await everywhere()).card).toContain("₹502.01")
+
+    const d = { ...dashboardSummary(m, month), ...charts }
+    const overview = renderToStaticMarkup(createElement(DashboardCharts, { d, bd }))
+    expect(overview).toContain("Recruitment and HR income versus target")
+  })
+
+  it("a currency only Business Development was paid in is on the Income tab too", async () => {
+    const m = await engine()
+    const usd = [{ currency: "USD", minor: 1_000 }]
+    const bd = dashboardIncomeWithBd(m, month, dashboardCharts(m, month).incomeTrend, { period: usd, months: incomeTrendMonths(month).map(() => usd) })
+    expect(bd.currencies).toEqual(expect.arrayContaining(["INR", "USD"]))
+    expect(bd.period.find((x) => x.currency === "USD")).toEqual({ currency: "USD", bd: 10, all: 10 })
   })
 
   it("the assistant's BD figure is the same number", async () => {

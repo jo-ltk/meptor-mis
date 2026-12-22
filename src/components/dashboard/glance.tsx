@@ -59,7 +59,7 @@ export function glanceItems(d: DashboardSummary): Item[] {
       tone: a >= 100 ? "up" : a >= 75 ? "flat" : "down",
       text: (
         <>
-          Income at <b>{formatPct(a)}</b> of the {withTarget.currency} target
+          Recruitment and HR income at <b>{formatPct(a)}</b> of the {withTarget.currency} target
         </>
       ),
     })
@@ -70,7 +70,7 @@ export function glanceItems(d: DashboardSummary): Item[] {
       tone: toneOf(c),
       text: (
         <>
-          <b>{formatMoney(base.collected, base.currency)}</b> collected
+          <b>{formatMoney(base.collected, base.currency)}</b> recruitment and HR income collected
           {c !== null && `, ${c >= 0 ? "up" : "down"} ${formatPct(Math.abs(c))}`}
         </>
       ),

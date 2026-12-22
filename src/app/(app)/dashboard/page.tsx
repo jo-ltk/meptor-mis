@@ -27,6 +27,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatLongDate, formatRangeShort } from "@/lib/dates"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
+import { bdPaymentsReceived } from "@/lib/business-development/service"
 import { enabledModulesFor } from "@/lib/modules/access"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
@@ -37,7 +38,7 @@ import { canOrg } from "@/lib/organisation-permissions"
 import { reportContext } from "@/lib/page-context"
 import { periodQuery, type SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
-import { basisNote, dashboardCharts, dashboardSummary } from "@/lib/reporting/reports"
+import { basisNote, dashboardCharts, dashboardIncomeWithBd, dashboardSummary, incomeTrendMonths } from "@/lib/reporting/reports"
 import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
 import { availableWidgets, normaliseDashboard, resolveDashboard, widgetById, type WidgetId } from "@/lib/dashboard/registry"
 import { orgRenderContext } from "@/lib/org-render-context"
@@ -132,13 +133,25 @@ async function AnalysisSection({
   ctx,
   summary,
   periodName,
+  withBd,
 }: {
   ctx: Awaited<ReturnType<typeof reportContext>>
   summary: ReturnType<typeof dashboardSummary>
   periodName: string
+  /** Business Development is on and this user may see it: its payments are part of the Income tab. */
+  withBd: boolean
 }) {
   await new Promise<void>((resolve) => setImmediate(resolve))
-  return <DashboardCharts d={{ ...summary, ...dashboardCharts(ctx.engine, ctx.range) }} periodName={periodName} />
+  const charts = dashboardCharts(ctx.engine, ctx.range)
+  // null: could not be read. The tab then says it shows recruitment and HR services only, instead of passing that off as all income.
+  const received = withBd
+    ? await bdPaymentsReceived([ctx.range, ...incomeTrendMonths(ctx.range)]).catch((e: unknown) => {
+        console.error("[dashboard] income charts:", e instanceof Error ? e.message : e)
+        return null
+      })
+    : undefined
+  const bd = received && dashboardIncomeWithBd(ctx.engine, ctx.range, charts.incomeTrend, { period: received[0], months: received.slice(1) })
+  return <DashboardCharts d={{ ...summary, ...charts }} bd={bd} periodName={periodName} />
 }
 
 async function Dashboard({ searchParams }: Props) {
@@ -172,6 +185,7 @@ async function Dashboard({ searchParams }: Props) {
   // Organisation modules: lead widgets of a switched-off module are left out (shared metrics, charts and income stay).
   const recruitmentOn = enabled.includes("recruitment")
   const hrOn = enabled.includes("hr-services")
+  const bdOn = can(ctx.user.role, "bd:view") && enabled.includes("business-development")
 
   // Money is shown per currency – never combined. The base currency leads; others go to the footer.
   const base = d.money.find((m) => m.currency === d.baseCurrency) ?? d.money[0]
@@ -391,7 +405,7 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </div>
-        {can(ctx.user.role, "bd:view") && enabled.includes("business-development") && (
+        {bdOn && (
           <AllIncomeCard range={ctx.range} own={d.money} base={d.baseCurrency} />
         )}
       </section>
@@ -405,7 +419,7 @@ async function Dashboard({ searchParams }: Props) {
           </div>
         }
       >
-        <AnalysisSection ctx={ctx} summary={d} periodName={periodName} />
+        <AnalysisSection ctx={ctx} summary={d} periodName={periodName} withBd={bdOn} />
       </Suspense>
     ) : null,
     "latest-imports": <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />,

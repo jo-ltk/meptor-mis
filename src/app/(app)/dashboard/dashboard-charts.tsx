@@ -13,7 +13,7 @@ import { PlatformLabel, platformColor } from "@/components/sdk/platform"
 import type { Platform } from "@/lib/domain"
 import { cn } from "@/lib/utils"
 import { formatInt, formatMoney, formatPct } from "@/lib/format"
-import type { DashboardData } from "@/lib/reporting/reports"
+import type { DashboardBdIncome, DashboardData } from "@/lib/reporting/reports"
 
 const SOURCE_SERIES = [
   { key: "google", label: "Google", color: SERIES.google },
@@ -32,8 +32,18 @@ const TABS: { value: TabKey; label: string; icon: LucideIcon }[] = [
 
 const GRID = "grid gap-4 *:min-w-0 lg:grid-cols-2"
 
-export function DashboardCharts({ d, periodName }: { d: DashboardData; periodName?: string }) {
-  const initial = d.currencies.includes(d.baseCurrency) ? d.baseCurrency : d.currencies[0]
+export function DashboardCharts({
+  d,
+  bd,
+  periodName,
+}: {
+  d: DashboardData
+  /** Business Development payments for the money charts; null when they could not be read, left out when this user has none. */
+  bd?: DashboardBdIncome | null
+  periodName?: string
+}) {
+  const currencies = [...new Set([...d.currencies, ...(bd?.currencies ?? [])])]
+  const initial = currencies.includes(d.baseCurrency) ? d.baseCurrency : currencies[0]
   // One currency for every money chart on the page - currencies are never combined.
   const [cur, setCur] = useState(initial)
   const totalEnquiries = d.platformTotals.reduce((a, p) => a + p.enquiries, 0)
@@ -64,10 +74,10 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
               </TabsTab>
             ))}
           </TabsList>
-          {d.currencies.length > 1 && (
+          {currencies.length > 1 && (
             <label className="inline-flex items-center gap-2 text-label text-muted-foreground">
               Currency
-              <CurrencySelect value={cur} options={d.currencies} onChange={setCur} label="Currency for income charts" />
+              <CurrencySelect value={cur} options={currencies} onChange={setCur} label="Currency for income charts" />
             </label>
           )}
         </div>
@@ -75,8 +85,8 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
         <TabsPanel value="overview" className={GRID}>
           <IncomeVsTargetChart
             className="lg:col-span-2"
-            title="Income versus target"
-            description={`Collected income against monthly targets (${cur}). Hatched = remaining to target. Currencies are never combined.`}
+            title="Recruitment and HR income versus target"
+            description={`Collected against monthly targets (${cur}). Targets are set for recruitment and HR services only${bd ? "; Business Development payments are on the Income tab" : ""}. Hatched = remaining to target.`}
             data={d.incomeTrend as Record<string, string | number>[]}
             currency={cur}
             periodName={periodName}
@@ -140,19 +150,24 @@ export function DashboardCharts({ d, periodName }: { d: DashboardData; periodNam
         <TabsPanel value="income" className={GRID}>
           <BarsChart
             className="lg:col-span-2"
-            title="Monthly income"
-            description={`Collected by payment date, per income type (${cur})`}
+            title={bd ? "Monthly income, all sources" : "Monthly recruitment and HR income"}
+            description={
+              bd
+                ? `Collected by payment date (${cur}): recruitment, HR services and Business Development, reversals taken off`
+                : `Collected by payment date, per income type (${cur}). ${bd === null ? BD_UNREAD : "Recruitment and HR services only."}`
+            }
             stacked
             currency={cur}
-            data={d.incomeTrend as Record<string, string | number>[]}
+            data={(bd?.trend ?? d.incomeTrend) as Record<string, string | number>[]}
             series={[
               { key: `candidate_${cur}`, label: "Candidate", color: 1 },
               { key: `employer_${cur}`, label: "Employer", color: 2 },
               { key: `hr_service_${cur}`, label: "HR services", color: 4 },
+              ...(bd ? [{ key: `bd_${cur}`, label: "Business Development", color: 5 as const }] : []),
             ]}
             periodName={periodName}
           />
-          <MoneySummaryCard money={d.money} className="lg:col-span-2" />
+          <MoneySummaryCard money={d.money} bd={bd} className="lg:col-span-2" />
         </TabsPanel>
       </Tabs>
     </section>
@@ -308,32 +323,49 @@ function SourceConversionCard({
   )
 }
 
-function MoneySummaryCard({ money, className }: { money: DashboardData["money"]; className?: string }) {
+/** Business Development should be in the figure but could not be read. */
+const BD_UNREAD = "Business Development payments could not be loaded, so this is recruitment and HR services only. Reload the page to try again."
+
+function MoneySummaryCard({ money, bd, className }: { money: DashboardData["money"]; bd?: DashboardBdIncome | null; className?: string }) {
+  // A currency only Business Development was paid in has a row too.
+  const rows = [
+    ...money,
+    ...(bd?.period ?? [])
+      .filter((x) => x.all !== 0 && !money.some((m) => m.currency === x.currency))
+      .map((x) => ({ currency: x.currency, collected: 0, target: 0, achievement: null, outstanding: 0 })),
+  ]
+  const inBd = (currency: string) => bd?.period.find((x) => x.currency === currency)
   return (
     <SurfaceCard className={className}>
       <CardHeader>
         <CardTitle>Income by currency</CardTitle>
         <CardDescription>
-          Collected in the period by payment date, target, achievement and invoiced amounts still unpaid at period end
+          {bd
+            ? "Collected in the period by payment date. All income is the same total as Income, Weekly and Monthly MIS. Target, achievement and outstanding are for recruitment and HR services."
+            : `${bd === null ? BD_UNREAD : "Recruitment and HR services only."} Collected in the period by payment date, target, achievement and invoiced amounts still unpaid at period end.`}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {money.length ? (
+        {rows.length ? (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Currency</TableHead>
-                <TableHead className="text-right">Collected</TableHead>
+                <TableHead className="text-right">{bd ? "Recruitment and HR" : "Collected"}</TableHead>
+                {bd && <TableHead className="text-right">Business Development</TableHead>}
+                {bd && <TableHead className="text-right">All income</TableHead>}
                 <TableHead className="hidden text-right sm:table-cell">Target</TableHead>
                 <TableHead className="text-right">Achievement</TableHead>
                 <TableHead className="text-right">Outstanding</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {money.map((m) => (
+              {rows.map((m) => (
                 <TableRow key={m.currency}>
                   <TableCell className="font-medium">{m.currency}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(m.collected, m.currency)}</TableCell>
+                  {bd && <TableCell className="text-right tabular-nums">{formatMoney(inBd(m.currency)?.bd ?? 0, m.currency)}</TableCell>}
+                  {bd && <TableCell className="text-right font-medium tabular-nums">{formatMoney(inBd(m.currency)?.all ?? m.collected, m.currency)}</TableCell>}
                   <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
                     {m.target ? formatMoney(m.target, m.currency) : "No target"}
                   </TableCell>

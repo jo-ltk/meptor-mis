@@ -219,11 +219,8 @@ export function dashboardCharts(m: MisEngine, r: Range) {
 
   const services = hrServicePerformance(m, r)
 
-  // Income trend: always monthly, covering the selected range (at least 6 months for context).
-  const months = monthsBetween(daysBetween(r.from, r.to) < 150 ? addDays(r.to, -155) : r.from, r.to)
-  const incomeTrend = months.map((ms) => {
-    const mr = monthRange(ms)
-    const row: Record<string, number | string> = { label: formatMonth(ms) }
+  const incomeTrend = incomeTrendMonths(r).map((mr) => {
+    const row: Record<string, number | string> = { label: formatMonth(mr.from) }
     for (const cur of m.currencies()) {
       row[`collected_${cur}`] = m.collected(mr, null, cur)
       row[`target_${cur}`] = m.target(mr, null, cur)
@@ -245,6 +242,25 @@ export function dashboardCharts(m: MisEngine, r: Range) {
     incomeTrend,
   }
 }
+
+/** Months of the income trend: always monthly, covering the selected range (at least 6 months for context). */
+export const incomeTrendMonths = (r: Range): Range[] =>
+  monthsBetween(daysBetween(r.from, r.to) < 150 ? addDays(r.to, -155) : r.from, r.to).map((ms) => monthRange(ms))
+
+/**
+ * Business Development payments for the dashboard's Income tab: `bd_<currency>` per month next to the recruitment and HR income types, and
+ * the period's combined total per currency (INCOME_BASIS.all), so the tab adds up to the same figure as All income collected.
+ * `months` follows incomeTrendMonths(r).
+ */
+export function dashboardIncomeWithBd(m: MisEngine, r: Range, trend: Record<string, number | string>[], bd: { period: BdIncome; months: readonly BdIncome[] }) {
+  const currencies = [...new Set([bd.period, ...bd.months].flatMap((x) => withBdCurrencies(m, x)))]
+  return {
+    currencies,
+    trend: trend.map((row, i) => ({ ...row, ...Object.fromEntries(currencies.map((c) => [`bd_${c}`, bdAmount(bd.months[i], c)])) })),
+    period: currencies.map((currency) => ({ currency, bd: bdAmount(bd.period, currency), all: allIncome(m, r, currency, bd.period) })),
+  }
+}
+export type DashboardBdIncome = ReturnType<typeof dashboardIncomeWithBd>
 
 /** Every dashboard figure (summary + charts). Used by the assistant and tests; the page computes the charts only when shown. */
 export function dashboard(m: MisEngine, r: Range) {
