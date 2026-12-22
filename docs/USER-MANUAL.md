@@ -213,7 +213,8 @@ on the form. Select a name in the list to inspect its details and history.
 
 **Recruitment -> Vacancies** holds one record per employer requirement: title/role, positions,
 location, open or closed, requirement details (skills, experience, salary) and dates. Add or edit
-them there, or open an employer lead to see its vacancies and the CVs it received.
+them there, or open an employer lead to see its vacancies and the CVs it received. An administrator
+can delete a closed vacancy with **Delete vacancy**; one that CVs were shared for is kept.
 
 Open a candidate to see **suitable open vacancies** (matched on job role, skills and location —
 a shortlist aid only; nothing is sent automatically) and **CV sharing & interviews**: record each

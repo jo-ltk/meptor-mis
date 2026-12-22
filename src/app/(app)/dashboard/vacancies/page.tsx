@@ -23,7 +23,7 @@ import { vacanciesPageData } from "@/lib/recruitment/service"
 import { requireModulePage, requirePage } from "@/lib/session"
 import { VacancySearchInput, VacancySearchScope } from "./vacancy-search"
 import { SetupPendingCard } from "@/components/setup-pending-card"
-import { VacancyForm, VacancyStatusButton } from "./vacancy-forms"
+import { VacancyDeleteButton, VacancyForm, VacancyStatusButton } from "./vacancy-forms"
 import {
   VacancyCardHeader,
   VacancyCounts,
@@ -59,6 +59,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     vacanciesPageData(tx, requireCurrentOrgId()),
   )
   const canEdit = can(user.role, "imports:manage")
+  const canDelete = can(user.role, "records:archive")
   // An employer in the URL always scopes the page to that employer — even one with no vacancies yet, an
   // archived employer, or a stale/unknown id. Falling back to every employer's vacancies (the old behaviour
   // for unknown ids) made other companies' requirements look like the selected employer's.
@@ -277,11 +278,12 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                         This employer is archived, so its vacancies stay closed. Restore the employer from Archived records to reopen them.
                       </p>
                     )}
-                    {canEdit && !v.employerArchived && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <VacancyStatusButton id={v.id} status={v.status} title={v.title} />
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 empty:hidden">
+                      {canEdit && !v.employerArchived && <VacancyStatusButton id={v.id} status={v.status} title={v.title} />}
+                      {canDelete && (
+                        <VacancyDeleteButton id={v.id} status={v.status} title={v.title} sharedCvs={v.submissions.length} />
+                      )}
+                    </div>
                     {canEdit && !v.employerArchived && (
                       <details>
                         <summary className="cursor-pointer text-body-sm font-medium">Edit vacancy</summary>

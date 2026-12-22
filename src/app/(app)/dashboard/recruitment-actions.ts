@@ -12,6 +12,7 @@ import { runAction, runCreateAction } from "@/lib/api"
 import {
   candidateRecruitment,
   createSubmission,
+  deleteVacancy,
   employerRecruitment,
   saveVacancy,
   setVacancyStatus,
@@ -67,6 +68,17 @@ export async function setVacancyStatusAction(input: unknown) {
     const user = await requirePermission("imports:manage")
     await requireModule("recruitment")
     const row = await setVacancyStatus(tx, requireCurrentOrgId(), user, input)
+    revalidateRecruitment()
+    return { id: row.id }
+  })
+}
+
+/** Delete a closed vacancy for good. Administrators only, like every other permanent delete. */
+export async function deleteVacancyAction(input: unknown) {
+  return runAction(async (tx) => {
+    const user = await requirePermission("records:archive")
+    await requireModule("recruitment")
+    const row = await deleteVacancy(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id }
   })

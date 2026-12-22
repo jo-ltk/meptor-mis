@@ -124,6 +124,59 @@ export async function setVacancyStatus(db: DbOrTx, organisationId: string, actor
 }
 
 /**
+ * Deletes one closed vacancy for good. An open vacancy has to be closed first, and one that CVs were shared for is kept: those CVs
+ * (stages, outcomes) belong to it and would lose their vacancy. The row lock holds back a CV being shared for it meanwhile.
+ */
+export async function deleteVacancy(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
+  const { id } = vacancyStatusSchema.pick({ id: true }).parse(input)
+  const [before] = await db
+    .select()
+    .from(s.vacancies)
+    .where(and(eq(s.vacancies.id, id), eq(s.vacancies.organisationId, organisationId)))
+    .for("update")
+  if (!before) throw new BusinessRuleError("This vacancy could not be found.")
+  const [employer] = await db
+    .select({ name: s.leads.name, archivedAt: s.leads.archivedAt })
+    .from(s.leads)
+    .where(and(eq(s.leads.id, before.employerLeadId), eq(s.leads.organisationId, organisationId)))
+  // An archived employer's vacancies are shown as closed whatever is stored (effectiveStatus).
+  if (before.status !== "closed" && !employer?.archivedAt) throw new BusinessRuleError("Close the vacancy before deleting it.")
+  const [shared] = await db
+    .select({ id: s.candidateSubmissions.id })
+    .from(s.candidateSubmissions)
+    .where(and(eq(s.candidateSubmissions.vacancyId, id), eq(s.candidateSubmissions.organisationId, organisationId)))
+    .limit(1)
+  if (shared) throw new BusinessRuleError("CVs were shared for this vacancy, so it is kept with their history.")
+  const [row] = await db
+    .delete(s.vacancies)
+    .where(and(eq(s.vacancies.id, id), eq(s.vacancies.organisationId, organisationId)))
+    .returning({ id: s.vacancies.id })
+  if (!row) throw new BusinessRuleError("The vacancy could not be deleted.")
+  await audit(
+    {
+      organisationId,
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "vacancy.delete",
+      entity: "vacancy",
+      entityId: row.id,
+      details: {
+        title: before.title,
+        employer: employer?.name ?? null,
+        employerLeadId: before.employerLeadId,
+        positions: before.positions,
+        location: before.location,
+        requirements: before.requirements,
+        openedDate: before.openedDate,
+        closedDate: before.closedDate,
+      },
+    },
+    db,
+  )
+  return row
+}
+
+/**
  * Employer archive cascade: closes every open vacancy of the employer in the caller's transaction (one audit row per
  * vacancy) and returns the closed ids, which the archive audit keeps so a restore can reopen exactly those vacancies.
  * Without the vacancies tables (migration 0052 not applied / not granted) there is nothing to close.

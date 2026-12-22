@@ -29,6 +29,12 @@ const same = (a: VacancySummary, b: VacancySummary) => COMPARED.every((k) => Str
 export const unconfirmedChanges = (server: readonly VacancySummary[], changes: readonly VacancySummary[]) =>
   changes.filter((c) => !server.some((v) => v.id === c.id && same(v, c)))
 
+/** An employer record's own copy of its vacancies, without the one just deleted. */
+export const withoutVacancy = <V extends { id: string }, D extends { vacancies: V[] }>(data: D, id: string): D => ({
+  ...data,
+  vacancies: data.vacancies.filter((v) => v.id !== id),
+})
+
 /** An employer record's own copy of its vacancies, with one status changed. */
 export const withVacancyStatus = <V extends { id: string; status: string; closedDate: string | null }, D extends { vacancies: V[] }>(
   data: D,

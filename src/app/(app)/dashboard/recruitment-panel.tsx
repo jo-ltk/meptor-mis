@@ -29,8 +29,8 @@ import {
   type VacancyStatus,
 } from "@/lib/domain"
 import { createSubmissionAction, getCandidateRecruitment, getEmployerRecruitment, updateSubmissionAction } from "./recruitment-actions"
-import { VacancyStatusButton } from "./vacancies/vacancy-forms"
-import { withVacancyStatus } from "./vacancies/vacancy-live-state"
+import { VacancyDeleteButton, VacancyStatusButton } from "./vacancies/vacancy-forms"
+import { withoutVacancy, withVacancyStatus } from "./vacancies/vacancy-live-state"
 
 type CandidateData = Extract<Awaited<ReturnType<typeof getCandidateRecruitment>>, { ok: true }>["data"]
 type EmployerData = Extract<Awaited<ReturnType<typeof getEmployerRecruitment>>, { ok: true }>["data"]
@@ -303,7 +303,16 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
   )
 }
 
-export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: string; canEdit: boolean }) {
+export function EmployerRecruitmentPanel({
+  employerId,
+  canEdit,
+  canDelete = false,
+}: {
+  employerId: string
+  canEdit: boolean
+  /** Administrators: a closed vacancy can be deleted. */
+  canDelete?: boolean
+}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const query = useQuery({
@@ -375,8 +384,20 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
                 </div>
                 {v.requirements && <p className="mt-1 text-xs text-muted-foreground">{v.requirements}</p>}
                 {canEdit && (
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
                     <VacancyStatusButton id={v.id} status={v.status} title={v.title} onDone={(status) => statusChanged(v.id, status)} />
+                    {canDelete && (
+                      <VacancyDeleteButton
+                        id={v.id}
+                        status={v.status}
+                        title={v.title}
+                        sharedCvs={data.submissions.filter((x) => x.vacancyId === v.id).length}
+                        onDone={() => {
+                          queryClient.setQueryData<EmployerData | null>(["employer-recruitment", employerId], (d) => (d ? withoutVacancy(d, v.id) : d))
+                          refresh()
+                        }}
+                      />
+                    )}
                   </div>
                 )}
               </li>

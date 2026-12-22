@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatDate } from "@/lib/dates"
 import { VACANCY_STATUS_LABEL, type VacancyStatus } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
-import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { VacancySearchItem } from "./vacancy-search"
 import { mergeVacancies, openFigures, unconfirmedChanges, type VacancySummary } from "./vacancy-live-state"
 
@@ -18,6 +18,9 @@ type Live = {
   saved: (v: VacancySummary) => void
   /** Show a new status now. */
   statusChanged: (id: string, status: string, closedDate: string) => void
+  /** Deleted here: off the list and out of the counts now. */
+  deletedIds: ReadonlySet<string>
+  deleted: (id: string) => void
 }
 const Ctx = createContext<Live | null>(null)
 /** Null outside the Vacancies page (the employer record keeps its own copy). */
@@ -29,17 +32,22 @@ const KEEP_MS = 45_000
 export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary[]; children: React.ReactNode }) {
   const router = useRouter()
   const [changes, setChanges] = useState<VacancySummary[]>([])
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set())
   const [seen, setSeen] = useState(vacancies)
   if (seen !== vacancies) {
     setSeen(vacancies)
     setChanges((c) => unconfirmedChanges(vacancies, c))
+    setDeletedIds((ids) => unconfirmedHides(ids, vacancies))
   }
-  useRefreshUntilConfirmed(router, changes.length > 0)
+  useRefreshUntilConfirmed(router, changes.length > 0 || deletedIds.size > 0)
   useEffect(() => {
-    if (!changes.length) return
-    const timer = setTimeout(() => setChanges([]), KEEP_MS)
+    if (!changes.length && !deletedIds.size) return
+    const timer = setTimeout(() => {
+      setChanges([])
+      setDeletedIds(new Set())
+    }, KEEP_MS)
     return () => clearTimeout(timer)
-  }, [changes])
+  }, [changes, deletedIds])
   const saved = useCallback(
     (sent: VacancySummary) => {
       // An open vacancy has no closing date; the server clears it too.
@@ -49,18 +57,28 @@ export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary
     },
     [router],
   )
+  const deleted = useCallback(
+    (id: string) => {
+      setChanges((c) => c.filter((x) => x.id !== id))
+      setDeletedIds((ids) => new Set([...ids, id]))
+      router.refresh()
+    },
+    [router],
+  )
   const live = useMemo<Live>(() => {
-    const list = mergeVacancies(vacancies, changes)
+    const list = mergeVacancies(vacancies, changes).filter((v) => !deletedIds.has(v.id))
     return {
       list,
       added: changes.filter((c) => !vacancies.some((v) => v.id === c.id)),
       saved,
+      deletedIds,
+      deleted,
       statusChanged: (id, status, closedDate) => {
         const current = list.find((v) => v.id === id)
         if (current) saved({ ...current, status, closedDate: closedDate < current.openedDate ? current.openedDate : closedDate })
       },
     }
-  }, [vacancies, changes, saved])
+  }, [vacancies, changes, saved, deletedIds, deleted])
   return <Ctx.Provider value={live}>{children}</Ctx.Provider>
 }
 
@@ -93,6 +111,7 @@ export function VacancyGate({
   children: React.ReactNode
 }) {
   const now = useVacancyNow(id)
+  if (useVacancyLive()?.deletedIds.has(id)) return null
   return now && (!inFilter(now.status, filter) || (employerId && now.employerLeadId !== employerId)) ? null : children
 }
 
@@ -149,6 +168,7 @@ export function VacancyListTop({
   const live = useVacancyLive()
   const added = (live?.added ?? []).filter((v) => inFilter(v.status, filter) && (!employerId || v.employerLeadId === employerId))
   const listed = shownIds.filter((id) => {
+    if (live?.deletedIds.has(id)) return false
     const now = live?.list.find((v) => v.id === id)
     return !now || (inFilter(now.status, filter) && (!employerId || now.employerLeadId === employerId))
   })

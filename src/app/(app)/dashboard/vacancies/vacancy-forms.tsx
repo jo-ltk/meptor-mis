@@ -4,11 +4,12 @@
 import { useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { confirmDialog } from "@/components/confirm-dialog"
 import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
 import { useRecordsChanged } from "@/lib/query/records-changed"
-import { saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
+import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
 import { useVacancyLive } from "./vacancy-live"
@@ -53,6 +54,63 @@ export function VacancyStatusButton({
       }
     >
       {pending ? "Saving…" : next === "closed" ? "Close vacancy" : "Reopen vacancy"}
+    </Button>
+  )
+}
+
+/**
+ * Permanent delete for a closed vacancy (administrators). Nothing is offered while it is open; one that CVs were shared for says why it
+ * stays. The server checks both again.
+ */
+export function VacancyDeleteButton({
+  id,
+  status,
+  title,
+  sharedCvs,
+  onDone,
+}: {
+  id: string
+  status: string
+  title: string
+  sharedCvs: number
+  onDone?: () => void
+}) {
+  const [pending, run] = useTransition()
+  const live = useVacancyLive()
+  const recordsChanged = useRecordsChanged()
+  if ((live?.list.find((v) => v.id === id)?.status ?? status) !== "closed") return null
+  if (sharedCvs)
+    return <span className="text-xs text-muted-foreground">Cannot be deleted: it is kept with the CVs shared for it.</span>
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="text-destructive hover:bg-destructive/10"
+      disabled={pending}
+      aria-label={`Delete vacancy ${title}`}
+      onClick={() =>
+        run(async () => {
+          const ok = await confirmDialog({
+            title: `Delete the vacancy ${title}?`,
+            description: "This closed vacancy is deleted for good. This cannot be undone. The audit log keeps a record of this deletion.",
+            confirmLabel: "Delete vacancy",
+            destructive: true,
+          })
+          if (!ok) return
+          const r = await deleteVacancyAction({ id }).catch(() => ({
+            ok: false as const,
+            error: "Deleting could not be confirmed. Check your connection, then reload the page and try again.",
+          }))
+          if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
+          toast.success("Vacancy deleted.", { id: `vacancy-status-${id}` })
+          live?.deleted(id)
+          onDone?.()
+          recordsChanged()
+        })
+      }
+    >
+      {pending ? "Deleting…" : "Delete vacancy"}
     </Button>
   )
 }
