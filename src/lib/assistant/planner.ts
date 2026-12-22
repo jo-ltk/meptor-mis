@@ -3,7 +3,9 @@
  * The model only fills in this small JSON shape (validated with Zod); it never writes SQL or URLs.
  * `heuristicPlan` is the keyword fallback used when the AI service is unavailable or returns junk.
  */
-import type { ChatMessage, Plan } from "./schema"
+import { today as todayFn } from "@/lib/dates"
+import { datesInQuestion } from "./date-range"
+import type { BdActivity, ChatMessage, Plan } from "./schema"
 import { PlanSchema } from "./schema"
 import { questionKind } from "./knowledge"
 import { hasPlaceholderLeak } from "./placeholder"
@@ -228,6 +230,7 @@ const COUNT_WORDING = /\b(how many|count|number of|total|joined|joining)\b/i
 const LEAD_WORDING = /\b(candidate|job seeker|applicant|employer|hr service|lead)s?\b/i
 
 export function isDeterministicCountQuestion(raw: string, plan: Plan): boolean {
+  if (plan.bdActivity) return true
   if (plan.intent !== "pipeline" && plan.intent !== "list" && plan.intent !== "overview") return false
   if (!plan.leadType && !LEAD_WORDING.test(raw)) return false
   return COUNT_WORDING.test(raw) || Boolean(plan.stage)
@@ -240,8 +243,11 @@ export function isDeterministicCountQuestion(raw: string, plan: Plan): boolean {
  * keeps the pipeline plan when a stage is asked for (its summary states the reached-in-period figure); without one the list gives the
  * number dated in that period next to the total. Either way the question's own words decide the scope, not the model's guess.
  */
-export function reconcileCountPlan(question: string, plan: Plan): Plan {
-  const q = question.toLowerCase()
+export function reconcileCountPlan(question: string, plan: Plan, today = todayFn()): Plan {
+  if (plan.bdActivity) return plan
+  // Exact dates are read here, not by the model, and are not part of what is counted.
+  const dates = datesInQuestion(question, today)
+  const q = (dates ? question.replace(dates.text, " ") : question).toLowerCase()
   const plain = isPlainLeadCount(q)
   if (!plain && !isDeterministicCountQuestion(question, plan)) return plan
   const leadType: Plan["leadType"] = /\bhr service/.test(q)
@@ -260,7 +266,8 @@ export function reconcileCountPlan(question: string, plan: Plan): Plan {
   const base = { ...plan, leadType, stage, platform }
   const named = [...DAY_WORDS, ...PERIOD_WORDS].find(([re]) => re.test(q))?.[1]
   // The words decide the period; a date range is the model's only for dates it had to work out ("in November", "since Monday").
-  if (named) Object.assign(base, { period: named, from: undefined, to: undefined })
+  if (dates) Object.assign(base, { period: undefined, from: dates.from, to: dates.to })
+  else if (named) Object.assign(base, { period: named, from: undefined, to: undefined })
   else if (!((plan.from || plan.to) && DATE_WORDS.test(q))) Object.assign(base, { period: "all_time", from: undefined, to: undefined })
   // Count wording about rates and funnels ("total conversion this month") stays with the report that has them.
   if (base.period === "all_time" || (!stage && !REPORT_WORDS.test(q))) return { ...base, intent: "list", search: undefined }
@@ -276,11 +283,13 @@ const DATE_WORDS =
 const REPORT_WORDS = /\b(conversion|converted|funnel|performance|rate|percent(age)?|%)/
 /** Words that ask for the number of leads without narrowing which ones. */
 const PLAIN_COUNT_FILLER =
-  /\b(how many|hw many|what is|what's|whats|count|number|numbers|total|overall|altogether|in all|all time|all|ever|so far|of|the|a|an|our|my|we|i|you|do|does|did|have|has|had|got|get|gotten|received|receive|came|come|in|on|for|from|is|are|was|were|there|there's|exist|added|new|current|currently|now|please|tell|me|show|give|and|system|mis|database|today|yesterday|dated|candidates?|job seekers?|applicants?|employers?|hr services?|leads?|enquir(y|ies)|inquir(y|ies)|records?|entries|only|just)\b/g
+  /\b(how many|hw many|what is|what's|whats|count|number|numbers|total|overall|altogether|in all|all time|all|ever|so far|of|the|a|an|our|my|we|i|you|do|does|did|have|has|had|got|get|gotten|received|receive|came|come|in|on|for|from|is|are|was|were|there|there's|exist|added|new|current|currently|now|please|tell|me|show|give|and|system|mis|database|today|yesterday|dated|candidates?|job seekers?|applicants?|employers?|hr services?|leads?|enquir(y|ies)|inquir(y|ies)|records?|entries|only|just|dashboard|page|screen|report|app|software|figures?|kpis?|values?|registered|recorded|entered|saved|within|at the moment|to date|till|until|now|exactly|say|know|want|need|would|like|to|see|can|could|be|been|us|many|much|and|companies|company|clients?|period|between|week|month|year)\b/g
 
 /** "How many candidate enquiries in total?", "total leads today": a count of leads and nothing else in the question. */
 function isPlainLeadCount(q: string): boolean {
-  if (!/\b(how many|count|number of|total)\b/.test(q) || !LEAD_WORDING.test(q) || /\b(bd|business development|compan\w*)\b/.test(q)) return false
+  if (!/\b(how many|count|number of|total)\b/.test(q) || !LEAD_WORDING.test(q) || /\b(bd|business development)\b/.test(q)) return false
+  // "Employer companies" are employers; any other company is a Business Development one.
+  if (/\bcompan/.test(q) && !/\bemployers?\b/.test(q)) return false
   let rest = q
   for (const [re] of PERIOD_WORDS) rest = rest.replace(new RegExp(re.source, "g"), " ")
   return !rest.replace(PLAIN_COUNT_FILLER, " ").replace(/[^a-z0-9]+/g, "")
@@ -368,4 +377,44 @@ export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<strin
     .trim()
   if (search && search.length <= 60) return { intent: "find", ...base, search }
   return { intent: "overview", ...base }
+}
+
+const ACTIVITY_WORDS: [RegExp, BdActivity][] = [
+  [/\b(sent|send|issued|shared)\b/, "sent"],
+  [/\b(accepted|approved|won)\b/, "accepted"],
+  [/\b(rejected|declined|lost|refused)\b/, "rejected"],
+  [/\b(created|made|raised|prepared|drafted|new|added)\b/, "created"],
+]
+/** Everything such a question may contain besides the activity and the dates. A word left over is a name or a filter: not a plain count. */
+const ACTIVITY_FILLER =
+  /\b(how many|how much|what is|what's|whats|what|were|was|are|is|have|has|had|been|be|did|do|does|we|us|you|our|the|a|an|of|in|on|for|from|to|by|during|within|between|dated|marked as|marked|as|count|number|numbers|no|total|overall|altogether|all|all time|ever|so far|please|tell|me|show|give|list|and|bd|business development|quotations?|quotes?|clients?|period|week|weekly|month|monthly|report|mis|today|yesterday|already|out|sent|send|issued|shared|accepted|approved|won|rejected|declined|lost|refused|created|made|raised|prepared|drafted|new|added)\b/g
+
+/**
+ * "Quotes sent 21–27 Dec", "how many quotations were accepted this week?": a count from the quotations' status history, the one the Weekly
+ * and Monthly MIS print. It used to look for a quotation called "sent 21–27 Dec" and answered 0.
+ */
+export function reconcileQuotationActivity(question: string, plan: Plan, today = todayFn()): Plan {
+  const dates = datesInQuestion(question, today)
+  const q = (dates ? question.replace(dates.text, " ") : question).toLowerCase()
+  if (!/\b(quotation|quote)s?\b/.test(q) || /\b(amount|value|worth|money|pending|awaiting|open)\b/.test(q)) return plan
+  const named = [...DAY_WORDS, ...PERIOD_WORDS].find(([re]) => re.test(q))?.[1]
+  const period = named ?? (/\bweekly\b/.test(q) ? "this_week" : /\bmonthly\b/.test(q) ? "this_month" : undefined)
+  const said = ACTIVITY_WORDS.find(([re]) => re.test(q))?.[1]
+  const counted = /\b(how many|count|number of|total)\b/.test(q)
+  // "New quotations" or "quotations this week" on their own ask for the list.
+  if (said ? said === "created" && !counted : !(counted && (dates || period))) return plan
+  let rest = q
+  for (const [re] of [...DAY_WORDS, ...PERIOD_WORDS]) rest = rest.replace(new RegExp(re.source, "g"), " ")
+  if (rest.replace(ACTIVITY_FILLER, " ").replace(/[^a-z0-9]+/g, "")) return plan
+  return {
+    intent: "bd",
+    bdKind: "quotation",
+    bdActivity: said ?? "created",
+    ...(dates ? { from: dates.from, to: dates.to } : { period: period ?? "all_time" }),
+  }
+}
+
+/** The plan that is run: the model's (or the keyword planner's), corrected by the question's own words. */
+export function finalPlan(question: string, plan: Plan, today = todayFn()): Plan {
+  return reconcileCountPlan(question, reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today), today)
 }

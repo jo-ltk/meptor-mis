@@ -66,7 +66,12 @@ export const PlanSchema = z.object({
   bdFilter: opt(z.enum(["unpaid", "overdue", "pending"])),
 })
 type PlanOut = z.infer<typeof PlanSchema>
-export type Plan = Pick<PlanOut, "intent"> & { [K in Exclude<keyof PlanOut, "intent">]?: PlanOut[K] }
+export type Plan = Pick<PlanOut, "intent"> & { [K in Exclude<keyof PlanOut, "intent">]?: PlanOut[K] } & {
+  /** Quotation counts of the Weekly/Monthly MIS. Set from the question's own words only; a model's plan cannot carry it. */
+  bdActivity?: BdActivity
+}
+/** "created" by quotation date, "sent" and "accepted" by the date the status changed, "rejected" by quotation date. */
+export type BdActivity = "created" | "sent" | "accepted" | "rejected"
 
 // ───────────────────────────── response (records + links + streamed text)
 export const LinkSchema = z.object({

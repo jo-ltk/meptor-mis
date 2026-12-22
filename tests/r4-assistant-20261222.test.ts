@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { heuristicPlan, isDeterministicCountQuestion, reconcileBdPlan, reconcileCountPlan } from "@/lib/assistant/planner"
+import { finalPlan, heuristicPlan, isDeterministicCountQuestion, reconcileCountPlan } from "@/lib/assistant/planner"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
 import type { Plan } from "@/lib/assistant/schema"
 import { loadEngine } from "@/lib/reporting/load"
@@ -55,15 +55,16 @@ afterAll(async () => {
 /** The route's own steps after the model has (or has not) returned a plan. */
 async function ask(question: string, model?: Plan) {
   const engine = await loadEngine(db, { today: TODAY })
-  const plan = reconcileCountPlan(
+  const plan = finalPlan(
     question,
-    reconcileBdPlan(question, model ?? heuristicPlan([{ role: "user", content: question }], stageLabels(engine))),
+    (model ?? heuristicPlan([{ role: "user", content: question }], stageLabels(engine))),
+    TODAY,
   )
   const result = await retrieve(db, engine, plan)
   return { answer: result.summary, facts: result.facts, verbatim: isDeterministicCountQuestion(question, plan) }
 }
 
-const TOTAL = "4 candidate enquiries in total (any enquiry date). 2 dated today (22 Dec 2026)."
+const TOTAL = "4 candidate enquiries in total (any enquiry date). 2 dated today (22 Dec 2026). 4 in the financial year to date, as on the dashboard."
 const FOR_TODAY = "2 candidate enquiries dated today (22 Dec 2026). 4 in total (any enquiry date)."
 /** Plans a model has been seen to return, or plausibly returns, for these questions. */
 const MODEL_PLANS: Plan[] = [

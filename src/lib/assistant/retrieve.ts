@@ -305,6 +305,9 @@ function enquiryCounts(m: MisEngine, types: readonly LeadType[], platform: RLead
   const noun = (n: number) =>
     `${types.length === 1 ? { candidate: "candidate", employer: "employer", hr_service: "HR service" }[types[0]] : "lead"} ${n === 1 ? "enquiry" : "enquiries"}${platform ? ` from ${PLATFORM_LABEL[platform]}` : ""}`
   const all = `${formatInt(total)} ${noun(total)} in total (any enquiry date).`
+  // The number on the dashboard as it opens (its default period), so the two can be compared.
+  const onDashboard = presetRange("fytd", m.today, m.settings.weekStartDay, m.settings.fyStartMonth)
+  const forDashboard = platform ? "" : ` ${formatInt(dated(onDashboard))} in the financial year to date, as on the dashboard.`
   const isToday = period?.range.from === m.today && period.range.to === m.today
   const forToday = `${formatInt(today)} dated today (${formatDate(m.today)}).`
   return {
@@ -317,7 +320,7 @@ function enquiryCounts(m: MisEngine, types: readonly LeadType[], platform: RLead
     },
     summary:
       period === null
-        ? `${all} ${forToday}`
+        ? `${all} ${forToday}${forDashboard}`
         : isToday
           ? `${formatInt(today)} ${noun(today)} dated today (${formatDate(m.today)}). ${formatInt(total)} in total (any enquiry date).`
           : `${formatInt(inPeriod)} ${noun(inPeriod!)} dated in ${period.label}. ${formatInt(total)} in total (any enquiry date).`,
@@ -640,7 +643,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     enquiry: sql`x.priority`,
     quotation: sql`x.description`,
     work_order: sql`x.description`,
-    invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || x.due_date::text END`,
+    invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || to_char(x.due_date, 'DD Mon YYYY') END`,
     payment: sql`x.method`,
   }[kind]
   const allocated =

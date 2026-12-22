@@ -56,7 +56,8 @@ describe("AI candidate counts are deterministic", () => {
   })
   it("route sends count summaries verbatim, model never re-phrases", () => {
     const route = read("src/app/api/assistant/route.ts")
-    expect(route).toContain("reconcileCountPlan(question, reconcileBdPlan(question, plan))")
+    expect(route).toContain("plan = finalPlan(question, plan, engine.today)")
+    expect(read("src/lib/assistant/planner.ts")).toContain("reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today)")
     expect(route).toContain("isDeterministicMoneyQuestion(question, plan) || isDeterministicCountQuestion(question, plan)")
   })
 })

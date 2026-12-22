@@ -44,17 +44,17 @@ import {
 } from "@/lib/assistant/knowledge"
 import { aiGateMessage, canManageAiAssistant, evaluateAiGate, type AiGateBlock } from "@/lib/assistant/gate"
 import {
+  finalPlan,
   heuristicPlan,
   isDeterministicCountQuestion,
   isDeterministicMoneyQuestion,
   parsePlan,
   plannerPrompt,
-  reconcileBdPlan,
-  reconcileCountPlan,
 } from "@/lib/assistant/planner"
 import { hasPlaceholderLeak } from "@/lib/assistant/placeholder"
 import { answerMessages, chatMessages } from "@/lib/assistant/prompts"
 import { dbRateLimit, rateLimit } from "@/lib/assistant/rate-limit"
+import { quotationActivity } from "@/lib/assistant/quotation-activity"
 import { retrieve, stageLabels } from "@/lib/assistant/retrieve"
 import { isSmallTalk, smallTalkReply } from "@/lib/assistant/smalltalk"
 import {
@@ -70,7 +70,7 @@ import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { can } from "@/lib/permissions"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
-import { requirePermission } from "@/lib/session"
+import { requirePermission, withRequestUser } from "@/lib/session"
 
 const MAX_BODY_BYTES = 32 * 1024
 
@@ -308,7 +308,7 @@ export async function POST(req: Request) {
         // answered from that BD entity, even if the model planner routed it to leads/income —
         // and a BD outstanding/awaiting total from unpaid invoices, even if the model routed
         // it to BD companies/payments or searched the literal word "BD" (no figure retrieved).
-        plan = reconcileCountPlan(question, reconcileBdPlan(question, plan))
+        plan = finalPlan(question, plan, engine.today)
 
         if (plan.intent === "help") {
           await converse()
@@ -323,9 +323,12 @@ export async function POST(req: Request) {
           (plan.intent === "income" || plan.intent === "bd") &&
           bdInScope &&
           (await isModuleEnabledFor(user, "business-development").catch(() => false))
-        const result = await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
-          retrieve(getDb(), engine, plan!, { id: user.id, role: user.role, bdAllowed }),
-        )
+        const result =
+          plan.bdActivity && bdAllowed
+            ? await withRequestUser(user, () => quotationActivity(engine, plan!, user.role === "employee"))
+            : await withActiveOrganisationContext(user.id, user.activeOrganisationId, () =>
+                retrieve(getDb(), engine, plan!, { id: user.id, role: user.role, bdAllowed }),
+              )
 
         // Model busy/unavailable is never a dead end: the deterministic summary from the retrieved
         // data is sent below (with the busy notice), whether or not records matched.
