@@ -13,9 +13,17 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
 import { getDb, withScopedTransaction, type Tx } from "./index"
+import { saveTimeLeft } from "@/lib/save-deadline"
 
 type Store = { tx: Tx; userId: string; orgId: string | null }
-const TX_STATEMENT_TIMEOUT = "25s"
+const TX_STATEMENT_TIMEOUT_MS = 25_000
+const TX_LOCK_TIMEOUT_MS = 10_000
+
+/** A save with a deadline (save-deadline.ts) must not keep running, or keep waiting for a lock, after its form was answered. */
+export function transactionLimits(left: number | null = saveTimeLeft()) {
+  const cap = (ms: number) => `${left === null ? ms : Math.min(ms, Math.max(1, Math.round(left)))}ms`
+  return { statement: cap(TX_STATEMENT_TIMEOUT_MS), lock: cap(left === null ? TX_LOCK_TIMEOUT_MS : 4_000) }
+}
 const TX_IDLE_TIMEOUT = "30s"
 /**
  * Session-level (not transaction-local) idle limit for the pooled connection, Vercel only. A suspended serverless instance
@@ -136,12 +144,13 @@ export async function withUserContext<T>(
   }
   const token = await createIdentityToken(userId, orgId)
   return getDb().transaction(async (tx) => {
+    const limits = transactionLimits()
     // Transaction-local (third argument true, including idle_session_timeout — session-level state would leak
     // to the next client when the transaction pooler returns this backend to its pool): identity plus guard rails. If a serverless function is frozen or a query
     // runs away mid-transaction, PostgreSQL ends it instead of holding row locks (invoices/payments FOR UPDATE) and the
     // pinned pooler connection indefinitely. Works with any pooler mode and needs no role-level setting.
     await tx.execute(
-      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${TX_STATEMENT_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true)`,
+      sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${limits.statement}, true), set_config('lock_timeout', ${limits.lock}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true)`,
     )
     return withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
   })

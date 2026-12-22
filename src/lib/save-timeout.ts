@@ -9,6 +9,11 @@ export const SAVE_TIMEOUT_MS = 45_000
 export const SAVE_TIMEOUT_MESSAGE =
   "Saving is taking much longer than usual, so this screen stopped waiting. The change may still have been saved: refresh the page to check before trying again."
 
+/** For saves whose server side always answers within 8 s (save-deadline.ts): the browser gives up shortly after. */
+export const FAST_SAVE_TIMEOUT_MS = 9_500
+export const FAST_SAVE_TIMEOUT_MESSAGE =
+  "The server did not answer in time. Your entries are still here. Press Save again: the same entry is never saved twice."
+
 export class SaveTimeoutError extends Error {
   constructor() {
     super(SAVE_TIMEOUT_MESSAGE)

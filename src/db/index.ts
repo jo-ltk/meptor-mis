@@ -19,7 +19,7 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 export type DbOrTx = Db | Tx
 
-type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; ready: Promise<void> }
+type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; discard?: () => void; ready: Promise<void> }
 
 const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __misWebhookDb?: Holder }
 const scopedTransaction = new AsyncLocalStorage<Tx>()
@@ -203,7 +203,7 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
   const urlKey = kind === "auth" ? "AUTH_DATABASE_URL" : kind === "webhook" ? "WEBHOOK_DATABASE_URL" : "DATABASE_URL"
   const sql = postgres(url, postgresPoolOptions(kind, { ...process.env, [urlKey]: url }))
   const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db
-  return { db, kind: "postgres", close: () => sql.end(), ready: Promise.resolve() }
+  return { db, kind: "postgres", close: () => sql.end(), discard: () => void sql.end({ timeout: 5 }).catch(() => {}), ready: Promise.resolve() }
 }
 
 function holder(): Holder {
@@ -265,6 +265,17 @@ export function getDb(): Db {
 
 export function databaseKind() {
   return holder().kind
+}
+
+/**
+ * Give up on the app connection of this instance: the next query opens a new one. Work still running on the old socket gets 5
+ * seconds to finish; closing it makes PostgreSQL roll back whatever hung there and release its locks. No-op for PGlite.
+ */
+export function discardDbConnection() {
+  const h = g.__misDb
+  if (!h?.discard) return
+  g.__misDb = undefined
+  h.discard()
 }
 
 export async function closeDb() {

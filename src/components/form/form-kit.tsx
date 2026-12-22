@@ -58,7 +58,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
 import { MONEY_TYPING, moneyTypingProblem } from "@/lib/money-input"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
-import { hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
+import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
 export type Validator = (value: string, values: FormValues) => string | null | undefined
@@ -202,6 +202,7 @@ export function ValidatedForm({
   beforeSubmit,
   resetOnSuccess,
   onDirtyChange,
+  fastSave = false,
 }: {
   action: (form: FormData) => Promise<FormActionResult>
   children: ReactNode
@@ -213,6 +214,8 @@ export function ValidatedForm({
   resetOnSuccess?: boolean
   /** Told when the form starts or stops having unsaved changes. Pass a stable function. */
   onDirtyChange?: (dirty: boolean) => void
+  /** The action has a server-side deadline and a submission key: stop waiting after 9.5 s with an error that can be retried. */
+  fastSave?: boolean
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
@@ -227,6 +230,8 @@ export function ValidatedForm({
   // locked on "Saving..." (fieldset disabled) long after the save itself finished or
   // timed out. Manual pending always clears in finally below.
   const [pending, setPending] = useState(false)
+  // Set in the submit event itself: the `pending` state only blocks a second click after the next render.
+  const sending = useRef(false)
   // Save-then-Cancel race: staff tap Save, then Cancel/back before the action returns. The form unmounts (or the
   // route changes) while the save is in flight; when it lands, its setState/router.push/NEXT_REDIRECT must not
   // fire from the dead form — that crashed the app ("Application error"). Late results are ignored: the record
@@ -323,7 +328,7 @@ export function ValidatedForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (pending || leaving) return
+    if (sending.current || pending || leaving) return
     setSubmitted(true)
     setFormError(null)
     const firstInvalid = [...checks.current].find(([, check]) => check())?.[0]
@@ -357,6 +362,7 @@ export function ValidatedForm({
       freshOnHide.current = true
       setLeaving(true)
     }
+    sending.current = true
     setPending(true)
     void (async () => {
       let result
@@ -374,8 +380,8 @@ export function ValidatedForm({
         const idempotent = hasIdempotentSaveKey(data)
         result = await withVerifiedSaveTimeout(
           () => first,
-          idempotent ? () => action(data) : null,
-          idempotent ? 15_000 : SAVE_TIMEOUT_MS,
+          idempotent && !fastSave ? () => action(data) : null,
+          fastSave ? FAST_SAVE_TIMEOUT_MS : idempotent ? 15_000 : SAVE_TIMEOUT_MS,
           SAVE_TIMEOUT_MS,
         )
       } catch (e) {
@@ -388,7 +394,7 @@ export function ValidatedForm({
         if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) throw e
         // A failure must not lose everything staff typed, and must not blame the connection for a server
         // refusal (see saveFailureMessage).
-        setFormError(e instanceof SaveTimeoutError ? e.message : saveFailureMessage(e))
+        setFormError(e instanceof SaveTimeoutError ? (fastSave ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e))
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
@@ -416,6 +422,7 @@ export function ValidatedForm({
     })().finally(() => {
       // Unlock even on timeout/redirect: the timeout message says entries are still
       // here to retry, so the fieldset must not stay disabled.
+      sending.current = false
       if (mounted.current) setPending(false)
     })
   }

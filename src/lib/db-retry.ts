@@ -18,6 +18,7 @@
  */
 
 import { transientKind } from "@/lib/db-transient"
+import { saveTimeLeft } from "@/lib/save-deadline"
 
 /** True when re-running the same save after a short pause can plausibly succeed (which failures count: db-transient.ts). */
 export function isTransientDbError(error: unknown): boolean {
@@ -38,6 +39,9 @@ export async function withTransientDbRetry<T>(run: () => Promise<T>, label = "sa
       lastError = error
       if (!isTransientDbError(error) || attempt === delaysMs.length) throw error
       const wait = delaysMs[attempt] + Math.floor(Math.random() * 200)
+      // Nested retries multiply; a save with a deadline stops retrying once there is no time left for another try.
+      const left = saveTimeLeft()
+      if (left !== null && left < wait + 500) throw error
       console.warn(`[db] transient database failure on ${label} (attempt ${attempt + 1}); retrying in ${wait}ms`)
       await sleep(wait)
     }

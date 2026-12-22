@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useRef } from "react"
+import { useCallback, useState } from "react"
+import { createSubmissionSender } from "./submission-sender"
 
 /**
  * Wraps a "create" server action so every submit from this form mount carries the same random `submissionKey` and a
@@ -10,32 +11,6 @@ import { useCallback, useRef } from "react"
  * stay mounted (hidden) after it, and the next record entered there is a new one, not a retry.
  */
 export function useSubmissionKey<R>(action: (form: FormData) => Promise<R>): (form: FormData) => Promise<R> {
-  const key = useRef("")
-  const attempts = useRef(0)
-  return useCallback(
-    (form: FormData) => {
-      key.current ||= crypto.randomUUID()
-      attempts.current += 1
-      form.set("submissionKey", key.current)
-      form.set("submissionAttempt", String(attempts.current))
-      const sent = key.current
-      const saved = () => {
-        if (key.current !== sent) return
-        key.current = ""
-        attempts.current = 0
-      }
-      const result = action(form)
-      result.then(
-        (r) => {
-          const refused = r as { error?: string; fields?: unknown } | null | undefined
-          if (!refused?.error && !refused?.fields) saved()
-        },
-        (e: { digest?: unknown } | null) => {
-          if (typeof e?.digest === "string" && e.digest.startsWith("NEXT_REDIRECT")) saved()
-        },
-      )
-      return result
-    },
-    [action],
-  )
+  const [send] = useState(() => createSubmissionSender<R>())
+  return useCallback((form: FormData) => send(action, form), [send, action])
 }

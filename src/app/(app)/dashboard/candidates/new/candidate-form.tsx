@@ -58,6 +58,7 @@ export function CandidateForm({
     <ValidatedForm
       action={action}
       errorTitle="Candidate not saved"
+      fastSave
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
     >
       <div className="grid min-w-0 gap-4">
