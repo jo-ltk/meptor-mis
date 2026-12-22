@@ -53,7 +53,8 @@ export function OrganisationSwitcher({
     <div className="flex flex-col gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="inline-flex h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-left text-sm font-normal hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-left text-sm font-normal group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
+          aria-label={`Organisation: ${active ? active.name : "none"}`}
           data-testid="org-switcher-trigger"
           disabled={switchingId !== null}
         >
@@ -63,11 +64,11 @@ export function OrganisationSwitcher({
             ) : (
               <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             )}
-            <span className="truncate font-medium">{active ? active.name : "No organisation"}</span>
+            <span className="truncate font-medium group-data-[collapsible=icon]:hidden">{active ? active.name : "No organisation"}</span>
           </span>
           {/* No role chip here: the same role is shown under the user's name directly below, and in
               the dropdown list. Two chips for one fact only crowded the footer. */}
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Organisations</div>

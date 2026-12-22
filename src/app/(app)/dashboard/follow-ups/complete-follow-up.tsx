@@ -62,7 +62,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
               <ValidatedForm
                 errorTitle="Follow-up not completed"
-                className="grid gap-4"
+                className="grid grid-cols-[minmax(0,1fr)] gap-4"
                 action={async (form) => {
                   const r = await (target.kind === "lead" ? completeLeadFollowUpAction(form) : completeBdFollowUpAction(form))
                   if (r.error) return r
@@ -102,7 +102,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
                   </>
                 )}
                 <DateField name="nextDate" label="Next follow-up date" min={today} />
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
                   <SubmitButton>Complete follow-up</SubmitButton>
                 </div>

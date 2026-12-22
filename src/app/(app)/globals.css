@@ -795,6 +795,16 @@
    dark (the icon chip and leading stripe use currentColor, so they follow too). Warning/error keep their semantic
    tokens, so a warning never looks like a success just because the brand colour changed. --accent is deliberately
    not used here: it keeps the built-in teal tint when only the primary colour is customised. */
+/* The toaster is a popover while it shows something (sonner.tsx). Undo the browser's popover box; no specificity, so sonner's own position wins. */
+:where([data-sonner-toaster][popover]) {
+  left: auto;
+  bottom: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
 html [data-sonner-toaster] {
   --success-bg: color-mix(in oklab, var(--primary) 14%, var(--card));
   --success-border: color-mix(in oklab, var(--primary-strong) 45%, var(--border));
@@ -1003,6 +1013,23 @@ html {
      wider than the phone (and body overflow-x:clip then cut it off). Base layer: any min-w-* utility still wins. */
   [data-slot="sidebar-inset"] .grid > * {
     min-width: 0;
+  }
+  /* Forms wrap their fields in <fieldset class="contents">, so the fields are the grid's items without being its children. The same two rules
+     hold in dialogs, which ui-sdk draws wherever their button is and Base UI in the body. */
+  [data-slot="sidebar-inset"] .grid > fieldset.contents > *,
+  :is([role="dialog"], [role="alertdialog"]) :is(.grid > *, .grid > fieldset.contents > *) {
+    min-width: 0;
+  }
+  :is([role="dialog"], [role="alertdialog"]) :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* A ui-sdk dialog keeps the text style of the place its button is in. "Complete" sits in a table cell (white-space: nowrap), so the whole
+     dialog was written on single lines and cut off at the right edge of a phone. */
+  :is([role="dialog"], [role="alertdialog"]) {
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: break-word;
   }
   /* Native date/month/week/time boxes have a large intrinsic width on phones and spilled out of their column. */
   input:is([type="date"], [type="month"], [type="week"], [type="time"], [type="datetime-local"]) {

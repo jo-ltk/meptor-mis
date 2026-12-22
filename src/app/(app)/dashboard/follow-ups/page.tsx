@@ -183,7 +183,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   Follow-up date
                 </TableHead>
                 {canComplete && (
-                  <TableHead scope="col" className="px-2 sm:px-4">
+                  // Stays at the right edge on a phone, where the button was off the screen until the table was scrolled sideways.
+                  <TableHead scope="col" className="px-2 sm:px-4 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-card max-sm:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)]">
                     Action
                   </TableHead>
                 )}
@@ -239,7 +240,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                       </TableCell>
                       <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{formatDate(date)}</TableCell>
                       {canComplete && (
-                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5">
+                        <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-card max-sm:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)]">
                           <CompleteFollowUp key={date} target={{ kind: "lead", id: l.id, date }} name={l.name} today={ctx.today} />
                         </TableCell>
                       )}

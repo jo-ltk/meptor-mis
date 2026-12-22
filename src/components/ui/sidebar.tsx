@@ -344,7 +344,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-2 [scrollbar-width:thin] group-data-[collapsible=icon]:overflow-hidden",
+        "flex min-h-0 flex-1 flex-col gap-0 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-3 pb-4 [scrollbar-width:thin] group-data-[collapsible=icon]:[scrollbar-width:none]",
         className,
       )}
       {...props}

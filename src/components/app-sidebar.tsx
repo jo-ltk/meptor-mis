@@ -131,7 +131,8 @@ export function AppSidebar({
         </div>
       </SidebarHeader>
       <SidebarContent>{nav}</SidebarContent>
-      <SidebarFooter>
+      {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the organisation switcher. */}
+      <SidebarFooter className="border-t border-border/70 pt-2.5">
         <SidebarGlassWidget />
         {footer}
       </SidebarFooter>

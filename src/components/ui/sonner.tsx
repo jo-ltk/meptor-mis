@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
+import { bindPersistentLayer } from "@ui-sdk/core"
 import { createToastClock, leftOnScreen, TOAST_MS, type LiveToast } from "@/lib/toast-lifetime"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
@@ -158,9 +159,27 @@ function useRouteScopedToasts() {
   return generation
 }
 
+/**
+ * ui-sdk dialogs open in the browser's top layer, above every z-index: an error raised from inside one (sharing a CV, deleting a vacancy from
+ * the employer's record) was drawn behind its backdrop and looked like no answer at all. A message that comes while such a dialog is open
+ * takes the toaster into the top layer too, and a press on it does not count as a press outside the dialog.
+ */
+function useToastsAboveDialogs(generation: number) {
+  const count = useSonner().toasts.length
+  useEffect(() => {
+    const el = count ? document.querySelector<HTMLElement>("[data-sonner-toaster]") : null
+    if (!el?.showPopover) return
+    if (!el.matches(":popover-open") && !document.querySelector(':is([role="dialog"], [role="alertdialog"]):popover-open')) return
+    el.setAttribute("popover", "manual")
+    if (!el.matches(":popover-open")) el.showPopover()
+    return bindPersistentLayer(el)
+  }, [count, generation])
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
   const generation = useRouteScopedToasts()
+  useToastsAboveDialogs(generation)
 
   return (
     <Sonner
@@ -198,11 +217,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
         ),
       }}
       offset={{ top: 72, right: 24 }}
-      mobileOffset={{ top: 16, left: 16, right: 16 }}
+      // Below the top bar on phones too: at 16px a message lay over the menu, search and bell.
+      mobileOffset={{ top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 8px)", left: 16, right: 16 }}
       style={
         {
-          // Above dialogs (z-50/60) so error feedback is never dimmed, below menus/popovers (z-[80])
-          // so a toast can never cover an open dropdown. Sonner's default is 999999999.
+          // Order: page < table parts (10) < sidebar (10/20) < header (40) < dialogs (50/60) < toasts (70) < menus (80), so error feedback is
+          // never dimmed and a toast never covers an open dropdown. Sonner's default is 999999999.
           zIndex: 70,
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
