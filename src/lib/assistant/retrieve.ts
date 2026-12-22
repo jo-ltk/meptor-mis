@@ -779,6 +779,18 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   }
 }
 
+/** BD payments received in a period, as on the Income page and the Weekly / Monthly MIS. Employees see their own work only, so not here. */
+async function bdReceived(db: DbOrTx, range: { from: string; to: string }, viewer?: AssistantViewer) {
+  if (!viewer || viewer.role === "employee" || !can(viewer.role, "bd:view") || viewer.bdAllowed === false) return null
+  const res = await db.execute(sql`
+    SELECT currency, coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor END), 0)::bigint AS received
+    FROM bd_payments
+    WHERE archived_at IS NULL AND payment_date BETWEEN ${range.from} AND ${range.to}
+    GROUP BY currency ORDER BY currency`)
+  const rows = (Array.isArray(res) ? res : (res as { rows: unknown[] }).rows) as { currency: string; received: string | number }[]
+  return rows.map((x) => ({ currency: x.currency, received: formatMoney(Number(x.received) / 100, x.currency) }))
+}
+
 async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
   const r = period.range
@@ -853,6 +865,9 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
     }
   })
   const bdOutstanding = await bdInvoiceOutstanding(db, m, viewer).catch(() => null)
+  // Money of one lead type is recruitment income only.
+  const bdPayments = types ? null : await bdReceived(db, r, viewer).catch(() => null)
+  const scope = types ? `${types.map((t) => INCOME_TYPE_LABEL[t]).join(", ")} income` : "Recruitment income"
   const outstandingAsOf = formatDate(m.refDate(r))
   // An empty ledger still gets its figure (₹0 in the base currency), so a deterministic
   // outstanding answer always states both ledgers instead of dropping one.
@@ -862,7 +877,9 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
   return {
     facts: {
       period: period.label,
+      scope: "byCurrency is recruitment income (Income and targets: candidates, employers and HR services). Business Development payments are a separate ledger: name the scope of every amount and never call one of them just \"income\".",
       byCurrency,
+      businessDevelopmentPaymentsReceived: bdPayments,
       incomeEntriesInPeriod: entries.length,
       outstanding: {
         asOf: outstandingAsOf,
@@ -881,8 +898,11 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
     total: entries.length,
     summary:
       (byCurrency.length
-        ? `Collected income for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`
-        : `No income was recorded for ${period.label}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`) +
+        ? `${scope} collected for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`
+        : `No ${scope.replace(/^Recruitment/, "recruitment")} was recorded for ${period.label}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`) +
+      (bdPayments?.length
+        ? ` Business Development payments received for ${period.label} (separate ledger): ${bdPayments.map((c) => c.received).join(", ")}.`
+        : "") +
       (bdOutstanding?.length
         ? ` Business Development invoice outstanding (separate ledger): ${bdOutstanding.map((c) => c.outstanding).join(", ")}.`
         : ""),
@@ -995,6 +1015,7 @@ function overview(m: MisEngine, plan: Plan): Retrieval {
     facts: {
       period: period.label,
       kpis: Object.fromEntries(Object.entries(d.kpis).map(([k, v]) => [k, { value: v.value, previousPeriod: v.previous }])),
+      incomeScope: "Recruitment income only (Income and targets); Business Development payments are a separate ledger.",
       income: d.money.map((x) => ({
         currency: x.currency,
         collected: formatMoney(x.collected, x.currency),

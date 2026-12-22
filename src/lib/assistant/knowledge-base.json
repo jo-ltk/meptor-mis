@@ -543,7 +543,7 @@
       "category": "Finance",
       "keywords": ["income", "add income", "income records", "collected income", "invoiced income", "income page", "revenue"],
       "questions": ["How do I add income?", "Where can I see income?", "How to record recruitment income?"],
-      "answer": "Recruitment income is shown on **Finance → Income and targets**: totals per currency, income by type, income versus target, weekly collections and the **Income records** table (search and filter by status or income type).\n\n**To add income:** there is no manual form – import it with **Data → Excel imports → Income & Payments**. Required columns: Record ID, Income date, Income type, Status, Amount and Currency.\n\n(Business Development invoices and payments are handled separately under Business Development.) To get figures, just ask me, e.g. \"Show this month's collected income\".",
+      "answer": "Recruitment income is shown on **Finance → Income and targets**: totals per currency, income by type, income versus target, weekly collections and the **Income records** table (search and filter by status or income type).\n\n**To add income:** use **Add income record** on that page, or import many at once with **Data → Excel imports → Income & Payments**. Required columns: Record ID, Income date, Income type, Status, Amount and Currency.\n\nThe collected income there is recruitment income only. Business Development payments are a separate ledger: the same page lists them in their own table, with a combined total per currency. To get figures, just ask me, e.g. \"Show this month's collected income\".",
       "links": [
         { "label": "Income and targets", "href": "/dashboard/income" },
         { "label": "Excel imports", "href": "/dashboard/imports" }

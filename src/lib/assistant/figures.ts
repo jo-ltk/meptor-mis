@@ -58,9 +58,10 @@ const TITLE: Partial<Record<FigureMetric, string>> = {
   joined: "Candidates joined",
   placements: "Employer placements",
   conversion: "Conversion rate",
-  income: "Income collected",
-  invoiced: "Income invoiced",
-  outstanding: "Income outstanding",
+  // Never plain "income": the Weekly MIS shows the BD payments as collected too, and the two were read as one figure.
+  income: "Recruitment income collected",
+  invoiced: "Recruitment income invoiced",
+  outstanding: "Recruitment income outstanding",
   target: "Target achievement",
   ad_spend: "Ad spend",
   vacancies: "Vacancies",
@@ -181,7 +182,8 @@ export async function answerFigures(
     p ? (i: { relatedLeadId: string | null }) => !!i.relatedLeadId && m.leadById.get(i.relatedLeadId)?.platform === p : undefined
 
   const run = async (a: AskedFigure, scopes: readonly FigureScope[]) => {
-    const title = (a.leadType ? `${INCOME_TYPE_LABEL[a.leadType]} – ` : "") + (TITLE[a.metric] ?? "Follow-ups")
+    const name = TITLE[a.metric] ?? "Follow-ups"
+    const title = a.leadType ? `${INCOME_TYPE_LABEL[a.leadType]} – ${name.replace(/^Recruitment income/, "income")}` : name
     const say = (text: string, label = title) => lines.push({ title: label, text })
     const each = async (list: When[], make: (w: When) => Promise<string> | string) => {
       const parts: string[] = []
@@ -270,6 +272,10 @@ export async function answerFigures(
           }),
         )
         link("Open Income and targets", links.income(null))
+        // "Income" can mean the money from Business Development too: both are given, each under its own name.
+        const bdAsked = asked.groups.some((g) => g.asked.some((x) => x.metric === "payments"))
+        if (a.metric === "income" && !type && !platform && !bdAsked)
+          await run({ metric: "payments", extra: true }, scopes.length ? scopes : [{ kind: "preset", preset: "fytd" }, { kind: "preset", preset: "this_month" }])
         return
       }
       case "outstanding": {

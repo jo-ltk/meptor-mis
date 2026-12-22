@@ -201,7 +201,7 @@ describe("R6-02 the assistant's figures are the pages' figures", () => {
       `${d.kpis.candidateEnquiries.value} in the financial year to date`,
       new RegExp(`Quotes sent:\\*\\* ${bd.sent} `),
       new RegExp(`Quotes accepted:\\*\\* ${bd.accepted} `),
-      new RegExp(`Income collected:\\*\\* .*${formatMoney(d.money[0].collected, "INR").replace(/[₹$]/g, ".")}`),
+      new RegExp(`Recruitment income collected:\\*\\* .*${formatMoney(d.money[0].collected, "INR").replace(/[₹$]/g, ".")}`),
     )
   })
 
@@ -250,10 +250,15 @@ describe("R6-02 the assistant's figures are the pages' figures", () => {
 
   it("income, outstanding and target", async () => {
     const d = kpi("this_month")
-    await always("What is the total income?", "**Income collected:** ₹0 in total", "₹0 in the financial year to date")
-    await always("how much income this month", `**Income collected:** ${formatMoney(d.money[0].collected, "INR")} this month`)
+    await always("What is the total income?", "**Recruitment income collected:** ₹0 in total", "₹0 in the financial year to date", /\*\*BD payments:\*\* ₹\S+ received in \d+ payments? in total.*separate ledger from recruitment income/)
+    await always("how much income this month", `**Recruitment income collected:** ${formatMoney(d.money[0].collected, "INR")} this month`, /\*\*BD payments:\*\* .* this month/)
+    // One lead type's money, or a question that already asks for the payments, gets no second figure.
+    h.plan = null
+    expect(await ask("candidate income this month")).toMatch(/Candidate recruitment – income collected/)
+    expect(await ask("candidate income this month")).not.toContain("BD payments")
+    expect((await ask("income and payments this month")).match(/BD payments/g)).toHaveLength(1)
     await always("What is our target achievement this month?", `**Target achievement:** 0.0% (₹0 of ${formatMoney(d.money[0].target, "INR")}) this month`)
-    await always("how much is outstanding?", /Income outstanding:\*\* ₹0 as of/, /BD invoices outstanding:\*\* ₹0 as of/)
+    await always("how much is outstanding?", /Recruitment income outstanding:\*\* ₹0 as of/, /BD invoices outstanding:\*\* ₹0 as of/)
   })
 
   it("follow-ups and vacancies equal their pages", async () => {
