@@ -189,7 +189,15 @@ const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRo
 ]
 
 /** Archived Business Development records with Restore and admin-only permanent Delete (confirmed, audited). */
-export function BdArchivedTable({ data, onRemoved }: { data: ArchivedBdRow[]; onRemoved?: (ids: string[]) => void }) {
+export function BdArchivedTable({
+  data,
+  onRemoved,
+  onFilteredCount,
+}: {
+  data: ArchivedBdRow[]
+  onRemoved?: (ids: string[]) => void
+  onFilteredCount?: (count: number) => void
+}) {
   const router = useRouter()
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   // Keep the optimistic hide until fresh rows confirm it (the id is gone); a stale refresh
@@ -208,6 +216,7 @@ export function BdArchivedTable({ data, onRemoved }: { data: ArchivedBdRow[]; on
         onRemoved?.(ids)
       })}
       data={data.filter((r) => !hiddenIds.has(r.id))}
+      onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived business records…"
       emptyMessage="No archived business development records."
       initialSorting={[{ id: "archivedAt", desc: true }]}

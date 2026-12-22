@@ -1,7 +1,7 @@
 "use client"
 
 /** shadcn Data Table pattern (TanStack Table v8): sorting, search, facets, column visibility, pagination. */
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   flexRender,
   getCoreRowModel,
@@ -85,6 +85,7 @@ export function DataTable<T>({
   initialSearch = "",
   rowAccent,
   showCount = true,
+  onFilteredCount,
 }: {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -112,6 +113,8 @@ export function DataTable<T>({
    * contradicting count unless a facet filter narrows the page.
    */
   showCount?: boolean
+  /** Told how many rows match the search and filters, for a count shown outside the table. Pass a stable function. */
+  onFilteredCount?: (count: number) => void
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
   const [globalFilter, setGlobalFilter] = useState(initialSearch)
@@ -174,6 +177,7 @@ export function DataTable<T>({
   }, [facets, data])
 
   const filtered = table.getFilteredRowModel().rows.length
+  useEffect(() => onFilteredCount?.(filtered), [filtered, onFilteredCount])
   const { pageIndex, pageSize: size } = table.getState().pagination
   const lastPage = Math.max(0, Math.ceil(filtered / size) - 1)
   // Clamp during render, not in an effect: when a filter outside the table (or a refresh) shrinks the data

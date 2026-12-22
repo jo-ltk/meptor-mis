@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
+import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 
 const SELECT = controlClass
@@ -39,6 +40,9 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
   // Same key for every Save press in this dialog, new one after a payment is recorded (see recordIncomePayment).
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID())
   const picked = entries.find((e) => e.id === entryId)
+  // The collected figures arrive with `entries`: refresh until this record shows the payment (or has left the open list).
+  const [paidEntry, setPaidEntry] = useState<{ id: string; before: number } | null>(null)
+  useRefreshUntilConfirmed(router, !!paidEntry && entries.some((e) => e.id === paidEntry.id && e.paid === paidEntry.before))
   const due = picked ? Math.max(Math.round((picked.amount - picked.paid) * 100) / 100, 0) : null
   async function submit(form: FormData) {
     if (busy) return
@@ -55,9 +59,7 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
       toast.success("Payment recorded.", { description: "The amount still due is updated." })
       setOpen(false)
       router.refresh()
-      // The collected KPI is server-rendered; if the first refresh serves the pre-payment
-      // payload, this second one (after the save has settled) brings the KPI up to date.
-      setTimeout(() => router.refresh(), 3_000)
+      if (picked) setPaidEntry({ id: picked.id, before: picked.paid })
       setEntryId("")
       setSubmissionKey(crypto.randomUUID())
     } else toast.error(res.error)

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
@@ -12,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatMoney } from "@/lib/format"
 import { today } from "@/lib/dates"
+import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 
 type Row = { id: string; periodStart: string; amount: number; notes: string | null }
@@ -37,6 +39,11 @@ export function AdSpendEditor({
   const [amount, setAmount] = useState("")
   const [notes, setNotes] = useState("")
   const [pending, run] = useTransition()
+  // The figures beside this button come from the same page data as `rows`: refresh until the last change is in it.
+  const router = useRouter()
+  const [last, setLast] = useState<{ month: string; amount: number | null } | null>(null)
+  const shown = last && (rows.find((r) => r.periodStart.slice(0, 7) === last.month)?.amount ?? null)
+  useRefreshUntilConfirmed(router, !!last && shown !== last.amount)
 
   const edit = (row: Row) => {
     setMonth(row.periodStart.slice(0, 7))
@@ -53,9 +60,10 @@ export function AdSpendEditor({
       if (!r.ok) return void toast.error(r.error)
       toast.dismiss("ad-spend-validation")
       toast.success(`${label} spend for ${monthLabel(`${month}-01`)} saved.`)
+      setLast({ month, amount: Math.round(Number(amount) * 100) / 100 })
       setAmount("")
       setNotes("")
-      // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response.
+      // The action's revalidatePath normally sends this page's fresh content back with its response; see `last`.
     })
 
   const remove = async (row: Row) => {
@@ -72,6 +80,7 @@ export function AdSpendEditor({
       const r = await deleteAdSpend(row.id)
       if (!r.ok) return void toast.error(r.error)
       toast.dismiss("ad-spend-validation")
+      setLast({ month: row.periodStart.slice(0, 7), amount: null })
       if (rows.length === 1) setOpen(false) // nothing left to edit
       toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
     })

@@ -15,7 +15,7 @@ import {
   queryDescending,
   splitCursorPage,
 } from "@/lib/pagination"
-import { createdRecentlyBy, same, submissionInfo, type SubmissionInput } from "./submission-retry"
+import { createdRecentlyBy, RETRY_WINDOW_MINUTES, same, submissionInfo, type SubmissionInput } from "./submission-retry"
 import { BusinessRuleError, ENQUIRY_STATUSES, statusAfterFollowUp, validateFollowUp, type FollowUpOutcome } from "./rules"
 import {
   isoToday,
@@ -146,6 +146,7 @@ async function _createEnquiry(
   const submission = submissionInfo(input)
   input = enquiryInput.parse(input)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.enquiryDate)) throw new BusinessRuleError("Choose a valid enquiry date.")
+  if (input.enquiryDate > isoToday()) throw new BusinessRuleError("Enquiry date can't be in the future.")
   if (!input.description?.trim()) throw new BusinessRuleError("Enquiry description is required.")
   const db = getUserDb()
   return db.transaction(async (tx) => {
@@ -219,8 +220,9 @@ async function _addFollowUp(input: {
   notes?: string
   nextAction?: string
   taskId?: string
-}) {
+} & SubmissionInput) {
   const me = await requirePermission("bd:assigned:write")
+  const submission = submissionInfo(input)
   input = followUpInput.parse(input)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.actualDate)) throw new BusinessRuleError("Choose a valid actual follow-up date.")
   if (input.actualDate > isoToday())
@@ -231,6 +233,29 @@ async function _addFollowUp(input: {
     if (!enquiry) throw new BusinessRuleError("Enquiry not found.")
     await assertActive("enquiry", enquiry.id)
     if (me.role === "employee" && enquiry.assigneeId !== me.id) throw new PermissionError()
+    if (submission.retry) {
+      // Same form sent again after a slow save (see submission-retry.ts): return the attempt the first one recorded. The
+      // enquiry row lock above makes an overlapping retry wait for it. Before the rules below: the first save may already
+      // have completed the task or changed the status.
+      const [saved] = await tx
+        .select()
+        .from(s.bdFollowUps)
+        .where(
+          and(
+            eq(s.bdFollowUps.enquiryId, enquiry.id),
+            eq(s.bdFollowUps.performedBy, me.id),
+            eq(s.bdFollowUps.actualDate, input.actualDate),
+            eq(s.bdFollowUps.outcome, input.outcome),
+            same(s.bdFollowUps.scheduledDate, input.scheduledDate || null),
+            same(s.bdFollowUps.notes, clean(input.notes)),
+            same(s.bdFollowUps.nextAction, clean(input.nextAction, 500)),
+            gt(s.bdFollowUps.createdAt, sql`now() - interval '${sql.raw(String(RETRY_WINDOW_MINUTES))} minutes'`),
+          ),
+        )
+        .orderBy(desc(s.bdFollowUps.attemptNumber))
+        .limit(1)
+      if (saved) return saved
+    }
     validateFollowUp(input.outcome, input.nextAction, enquiry.status)
     const [count] = await tx
       .select({ n: sql<number>`count(*)::int` })

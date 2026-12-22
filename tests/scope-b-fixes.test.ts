@@ -77,8 +77,8 @@ describe("income KPI stale after save/delete", () => {
     expect(client).toContain("Date.now() - startedAt.current > SAVED_ROW_MS")
   })
 
-  it("record-payment refreshes again after the save settles", () => {
-    expect(read("src/app/(app)/dashboard/income/income-extras-client.tsx")).toContain("setTimeout(() => router.refresh(), 3_000)")
+  it("record-payment refreshes until the record shows the payment", () => {
+    expect(read("src/app/(app)/dashboard/income/income-extras-client.tsx")).toContain("useRefreshUntilConfirmed(router, !!paidEntry")
   })
 })
 

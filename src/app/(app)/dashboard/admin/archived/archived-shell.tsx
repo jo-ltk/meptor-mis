@@ -40,6 +40,8 @@ export function ArchivedShell(props: Props) {
   }
   useRefreshUntilConfirmed(router, removedIds.size > 0)
   const visible = props.data.filter((r) => !removedIds.has(r.id)).length
+  // The pager count follows the table's search box: it said "Showing 18" under one matching row.
+  const [matching, setMatching] = useState<number | null>(null)
   const onRemoved = (ids: string[]) => setRemovedIds((h) => new Set([...h, ...ids]))
   return (
     <>
@@ -51,12 +53,12 @@ export function ArchivedShell(props: Props) {
       {props.tabs}
       {props.intro}
       {props.variant === "business" ? (
-        <BdArchivedTable data={props.data} onRemoved={onRemoved} />
+        <BdArchivedTable data={props.data} onRemoved={onRemoved} onFilteredCount={setMatching} />
       ) : (
-        <ArchivedTable data={props.data} onRemoved={onRemoved} />
+        <ArchivedTable data={props.data} onRemoved={onRemoved} onFilteredCount={setMatching} />
       )}
       <BdCursorPager
-        shown={visible}
+        shown={matching ?? visible}
         prevCursor={props.pager.prevCursor}
         nextCursor={props.pager.nextCursor}
         params={props.pager.params}

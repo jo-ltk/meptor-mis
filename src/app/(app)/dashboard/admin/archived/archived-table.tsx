@@ -63,7 +63,7 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
     cell: ({ row }) => (
       <div className="min-w-40">
         <div className="font-medium">{row.original.name}</div>
-        {row.original.externalId && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
+        {row.original.externalId && row.original.externalId !== row.original.name && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
       </div>
     ),
     meta: { label: "Record" },
@@ -92,7 +92,15 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
   },
 ]
 
-export function ArchivedTable({ data, onRemoved }: { data: ArchivedRow[]; onRemoved?: (ids: string[]) => void }) {
+export function ArchivedTable({
+  data,
+  onRemoved,
+  onFilteredCount,
+}: {
+  data: ArchivedRow[]
+  onRemoved?: (ids: string[]) => void
+  onFilteredCount?: (count: number) => void
+}) {
   const router = useRouter()
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   // Keep the optimistic hide until fresh rows confirm it (the id is gone); a stale refresh
@@ -111,6 +119,7 @@ export function ArchivedTable({ data, onRemoved }: { data: ArchivedRow[]; onRemo
         onRemoved?.(ids)
       })}
       data={data.filter((r) => !hiddenIds.has(r.id))}
+      onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived records…"
       initialSorting={[{ id: "archivedAt", desc: true }]}
     />

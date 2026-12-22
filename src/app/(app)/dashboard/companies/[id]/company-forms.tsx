@@ -36,7 +36,7 @@ export function CompanyForms({
     <>
       <ValidatedForm action={createEnquiry} errorTitle="Enquiry not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         <input type="hidden" name="companyId" value={company.id} />
-        <DateField name="enquiryDate" label="Enquiry date" required defaultValue={today} />
+        <DateField name="enquiryDate" label="Enquiry date" required defaultValue={today} max={today} />
         <TextField name="contact" label="Contact" defaultValue={company.contact ?? ""} />
         <TextField
           name="phone"

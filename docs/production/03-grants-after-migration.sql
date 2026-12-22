@@ -15,6 +15,9 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO me
 -- gives it no policy on user-secrets tables.
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO meptor_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO meptor_app;
+-- 0062: of an organisation's own row, the app may change the name only (never its status).
+REVOKE UPDATE ON TABLE public.organisations FROM meptor_app;
+GRANT UPDATE (name, updated_at) ON TABLE public.organisations TO meptor_app;
 
 -- 0051: Team reads and mutations cross self-only membership RLS only through functions that verify
 -- the signed actor, active organisation, administrator role, and membership safety rules.

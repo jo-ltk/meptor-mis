@@ -21,7 +21,7 @@ const INTL_PHONE = /\+\d{1,3}[\s\-]?\(?\d{2,4}\)?[\s\-]?\d{3,4}[\s\-]?\d{3,4}\b/
 const SECTION_RE =
   /^(summary|profile|objective|about|experience|work experience|employment|education|qualifications?|skills?|technical skills|key skills|core competencies|certifications?|languages?|projects?|achievements?|references?|personal details|contact)\b[:\-]?$/i
 const TITLE_WORDS =
-  /\b(nurse|doctor|engineer|developer|manager|executive|accountant|teacher|driver|technician|supervisor|assistant|analyst|designer|consultant|officer|operator|sales|marketing|hr|human resources|receptionist|pharmacist|electrician|plumber|welder|cook|chef|waiter|cashier|clerk|administrator|coordinator|specialist|lead|head|director|fresher|trainee|intern|caregiver|housekeeping|security guard|data entry|telecaller|customer support|business development)\b/i
+  /\b(nurse|doctor|engineer|developer|manager|executive|accountant|teacher|driver|technician|supervisor|assistant|analyst|designer|consultant|officer|operator|sales|marketing|hr|human resources|receptionist|pharmacist|electrician|plumber|welder|cook|chef|waiter|cashier|clerk|administrator|coordinator|specialist|lead|head|director|fresher|trainee|intern|caregiver|housekeeping|security guard|data entry|telecaller|customer support|business development|tester|programmer|recruiter|architect|carpenter|mason|painter|mechanic|fitter|helper|packer|storekeeper|surveyor|foreman|lecturer|librarian|physiotherapist|radiographer|counsellor|content writer|graphic artist)\b/i
 const DEGREE_RE =
   /\b(b\.?\s?sc|m\.?\s?sc|b\.?\s?tech|m\.?\s?tech|b\.?\s?com|m\.?\s?com|bba|mba|bca|mca|b\.?\s?a\b|m\.?\s?a\b|diploma|iti|gnm|anm|b\.?\s?pharm|mbbs|bds|ph\.?\s?d|higher secondary|plus two|sslc|hsc|degree|bachelor|master)\b/i
 const PLACES =
@@ -41,6 +41,15 @@ function isNameLine(l: string) {
   const words = l.split(/\s+/)
   return words.length >= 2 && words.length <= 5 && words.every((w) => /^[A-Za-z][A-Za-z.'-]*$/.test(w))
 }
+
+/** The text after "<label>:" at the start of a line, tidied; null when there is none or it is too long to be a value. */
+function labelled(text: string, label: string, max: number): string | null {
+  const value = new RegExp(`(?:^|\\n)[ \\t|•·*-]*(?:${label})\\s*(?::|\\s[-–]\\s)[ \\t]*([^\\n]+)`, "i").exec(text)?.[1]
+  const clean = value ? cleanLine(value.split(/\s+\|\s+|\t/)[0]).replace(/[,;.]+$/, "") : ""
+  return clean.length >= 2 && clean.length <= max ? clean : null
+}
+const labelledLine = (lines: string[], label: string) =>
+  lines.find((l) => new RegExp(`^(?:${label})\\s*:\\s*\\S`, "i").test(l) && l.length <= 200)
 
 function findPhone(text: string): string | null {
   const candidates = [LABELLED_PHONE.exec(text)?.[1], INDIAN_MOBILE.exec(text)?.[0], INTL_PHONE.exec(text)?.[0]]
@@ -80,17 +89,26 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   fields.phone = findPhone(cvText)
 
   // Name: a labelled name wins, else the first name-shaped line near the top.
-  const labelledName = /(?:^|\n)\s*(?:name|candidate)\s*[:\-]\s*([A-Za-z][A-Za-z.'\- ]{2,60})/i.exec(cvText)?.[1]
-  if (labelledName && isNameLine(cleanLine(labelledName))) fields.name = titleCase(cleanLine(labelledName))
+  // What a label names is taken as written: it need not look like a dictionary name, job or town.
+  const labelledName = labelled(cvText, "(?:full |candidate(?:'s)? |applicant )?name|name of (?:the )?(?:candidate|applicant)|candidate", 60)
+  if (labelledName && /\p{L}{2}/u.test(labelledName) && !labelledName.includes("@")) fields.name = titleCase(labelledName)
   else {
-    const idx = lines.slice(0, 8).findIndex(isNameLine)
-    if (idx >= 0) fields.name = titleCase(lines[idx])
+    // "Asha Nair - Staff Nurse" / "Asha Nair, Kochi": the name is the first part of the line.
+    const heads = lines.slice(0, 8).map((l) => l.split(/\s+[-–—]\s+|,\s+/)[0])
+    const idx = heads.findIndex(isNameLine)
+    if (idx >= 0) fields.name = titleCase(heads[idx])
   }
 
   // Job role: labelled, else a title-shaped line right under the name, else "experience as X".
+  const statedRole = labelled(
+    cvText,
+    "(?:post |position |role |job )?(?:applying|applied) for|(?:current |desired |preferred |target )?(?:job )?(?:role|title|position)|designation|occupation|profession",
+    80,
+  )
+  if (statedRole) fields.jobRole = stripRoleSectionPrefix(statedRole).slice(0, 180) || null
   const labelledRole =
     /(?:applying for|applied for|objective|current role|designation|job title|position)\s*[:\-]\s*([^\n]{3,80})/i.exec(cvText)?.[1]
-  if (labelledRole && TITLE_WORDS.test(labelledRole)) fields.jobRole = stripRoleSectionPrefix(cleanLine(labelledRole)).slice(0, 180)
+  if (!fields.jobRole && labelledRole && TITLE_WORDS.test(labelledRole)) fields.jobRole = stripRoleSectionPrefix(cleanLine(labelledRole)).slice(0, 180)
   if (!fields.jobRole) {
     const nameIdx = fields.name ? lines.findIndex((l) => titleCase(l) === fields.name) : -1
     const near = lines.slice(Math.max(0, nameIdx), Math.max(0, nameIdx) + 5)
@@ -108,8 +126,9 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   }
 
   // Location: labelled address/location, else a short line naming a known place.
+  fields.location = labelled(cvText, "(?:current |present |permanent |home |preferred )?(?:address|location|city)|place|residence", 120)
   const labelledLoc = /(?:address|location|city|place)\s*[:\-]\s*([^\n]{3,120})/i.exec(cvText)?.[1]
-  if (labelledLoc && PLACES.test(labelledLoc)) fields.location = cleanLine(labelledLoc).slice(0, 180)
+  if (!fields.location && labelledLoc && PLACES.test(labelledLoc)) fields.location = cleanLine(labelledLoc).slice(0, 180)
   if (!fields.location) {
     const loc = lines.slice(0, 12).find((l) => l.length <= 80 && PLACES.test(l) && !/@|phone|mobile/i.test(l) && !TITLE_WORDS.test(l))
     if (loc)
@@ -126,6 +145,11 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   const degree = lines.find((l) => DEGREE_RE.test(l) && l.length <= 160 && l !== exp)
   if (degree) noteLines.push(degree)
   const skills = sectionLines(lines, /skills|competencies/i, 2).filter((l) => l.length <= 200)
+  // "Skills: Excel, Tally" on one line has no heading of its own.
+  for (const label of ["(?:total |work )?experience", "(?:highest )?(?:qualifications?|education)", "(?:key |technical )?skills"]) {
+    const line = labelledLine(lines, label)
+    if (line && noteLines.length < 3 && !noteLines.includes(line)) noteLines.push(line)
+  }
   for (const s of skills) if (noteLines.length < 3 && !noteLines.includes(s)) noteLines.push(s)
   if (noteLines.length) fields.notes = noteLines.slice(0, 3).join("\n").slice(0, 4000)
 

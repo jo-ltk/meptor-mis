@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache"
 import { eq } from "drizzle-orm"
 import { organisations, organisationSettings } from "@/db/schema"
 import { audit } from "@/lib/audit"
-import { withOrganisationContext } from "@/lib/organisation-context"
+import { RENAME_PENDING, renameOrganisation, withOrganisationContext } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, SessionEndedError } from "@/lib/session"
 import { readJsonBody } from "@/lib/json-body"
@@ -112,12 +112,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     await withOrganisationContext(user.id, membership.organisationId, async (tx) => {
-      if (typeof body.name === "string") {
-        await tx
-          .update(organisations)
-          .set({ name: body.name.trim(), updatedAt: now })
-          .where(eq(organisations.id, membership.organisationId))
-      }
+      // A refused rename must be an error, not a silent "ok" (it rolls the other changes back too).
+      if (typeof body.name === "string" && !(await renameOrganisation(tx, membership.organisationId, body.name.trim())))
+        throw new PermissionError(RENAME_PENDING)
 
       if (Object.keys(settingsPatch).length > 1) {
         // Upsert, not update-only: an organisation without a settings row yet must still get the

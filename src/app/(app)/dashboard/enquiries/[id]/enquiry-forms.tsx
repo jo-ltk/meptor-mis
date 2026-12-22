@@ -25,8 +25,9 @@ type Enquiry = {
 }
 
 export function CompleteTaskForm({ enquiryId, taskId, today }: { enquiryId: string; taskId: string; today: string }) {
+  const addFollowUp = useSubmissionKey(addFollowUpAction)
   return (
-    <ValidatedForm action={addFollowUpAction} errorTitle="Follow-up not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+    <ValidatedForm action={addFollowUp} errorTitle="Follow-up not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="enquiryId" value={enquiryId} />
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="actualDate" value={today} />
@@ -37,8 +38,10 @@ export function CompleteTaskForm({ enquiryId, taskId, today }: { enquiryId: stri
 }
 
 export function FollowUpForm({ enquiryId, today }: { enquiryId: string; today: string }) {
+  const addFollowUp = useSubmissionKey(addFollowUpAction)
   return (
-    <ValidatedForm action={addFollowUpAction} errorTitle="Follow-up not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+    // Saving returns to this same page: the form is emptied, so a second press cannot record the same attempt again.
+    <ValidatedForm action={addFollowUp} resetOnSuccess errorTitle="Follow-up not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       <input type="hidden" name="enquiryId" value={enquiryId} />
       <DateField name="actualDate" label="Actual date" required defaultValue={today} max={today} />
       <SelectField name="outcome" label="Outcome" required options={FOLLOW_UP_OUTCOMES.map((value) => ({ value, label: value }))} />

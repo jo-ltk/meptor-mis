@@ -82,7 +82,10 @@ export function MarkSentButton({
 
   async function onClick() {
     if (phase !== "idle") return
-    if (!(await confirmDialog({ title: `Mark quotation ${quoteNumber} as sent?` }))) return
+    if (!(await confirmDialog({
+        title: `Mark quotation ${quoteNumber} as sent?`,
+        description: "This only changes the status. Meptor does not email the quotation: send it to the client yourself.",
+      }))) return
     settled.current = false
     setPhase("sending") // optimistic: the row reads as in-flight/sent from the click, not from the server reply
     const work = markQuotationSentAction(quotationId)

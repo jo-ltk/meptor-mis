@@ -194,6 +194,24 @@ export async function withActiveOrganisationContextForRender<T>(
 /**
  * Lists all active organisations the user belongs to, ordered by default first then name.
  */
+/**
+ * Keeps the organisation's own name (header, organisation switcher) in step with the company name. An unchanged name is
+ * not written. Before migration 0062 the runtime role has no UPDATE policy on `organisations`, so the write matches no
+ * row: returns false then, and the caller decides whether the rest of the save may still go through.
+ */
+export async function renameOrganisation(tx: Tx, organisationId: string, name: string): Promise<boolean> {
+  const [current] = await tx.select({ name: organisations.name }).from(organisations).where(eq(organisations.id, organisationId))
+  if (current?.name === name) return true
+  const renamed = await tx
+    .update(organisations)
+    .set({ name, updatedAt: new Date() })
+    .where(eq(organisations.id, organisationId))
+    .returning({ id: organisations.id })
+  return renamed.length > 0
+}
+export const RENAME_PENDING =
+  "The organisation name can't be changed yet: a database update (migration 0062) is still pending. Keep the current name to save your other changes."
+
 export async function listUserOrganisations(userId: string): Promise<ValidatedMembership[]> {
   if (!userId?.trim()) return []
   const rows = await withUserContext(userId, (tx) =>

@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit"
 import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { isISODate } from "@/lib/dates"
 import { LEAD_TYPES, LOOKUP_LISTS, normaliseKey, PLATFORMS, STAGE_CATEGORIES } from "@/lib/domain"
+import { RENAME_PENDING, renameOrganisation } from "@/lib/organisation-context"
 import { requireOrganisationPermission } from "@/lib/organisation-permissions"
 import { PermissionError, requirePermission } from "@/lib/session"
 import { getSettings, setSetting } from "@/lib/settings"
@@ -461,12 +462,9 @@ export async function saveOrganisationProfile(input: unknown) {
     const organisationId = membership.organisationId
     const before = await readCompany(tx, organisationId)
     const { company } = await saveCompanyProfile(tx, { organisationId, userId: me.id, input })
-    const renamed = await tx
-      .update(s.organisations)
-      .set({ name: company.companyName, updatedAt: new Date() })
-      .where(eq(s.organisations.id, organisationId))
-      .returning({ id: s.organisations.id })
-    if (!renamed.length) throw new PermissionError("The organisation name could not be saved. Please try again.")
+    // Only a name the user really changed may stop the save: editing just the industry must not fail because of it.
+    const renamed = await renameOrganisation(tx, organisationId, company.companyName)
+    if (!renamed && company.companyName !== before.companyName) throw new PermissionError(RENAME_PENDING)
     await audit(
       {
         userId: me.id,

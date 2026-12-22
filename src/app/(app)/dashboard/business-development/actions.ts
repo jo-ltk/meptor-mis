@@ -126,6 +126,7 @@ export async function addFollowUpAction(form: FormData): Promise<{ error?: strin
       notes: value(form, "notes"),
       nextAction: value(form, "nextAction"),
       taskId: value(form, "taskId"),
+      ...submission(form),
     }),
   )
   if (!result.ok) return { error: result.error }

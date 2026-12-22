@@ -55,6 +55,7 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { today } from "@/lib/dates"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 import { hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
@@ -341,7 +342,11 @@ export function ValidatedForm({
     // Saved, and `to` is opening. A redirect back to this same page keeps the form in use.
     const savedAndOpening = (to: string | null) => {
       setDirty(false)
-      if (!to || new URL(to, window.location.href).pathname === startPath) return
+      if (!to || new URL(to, window.location.href).pathname === startPath) {
+        // A redirect ends the save here (see below), so the same-page reset has to happen now.
+        if (to && resetOnSuccess && alive()) startFresh()
+        return
+      }
       if (!alive()) return startFresh() // already hidden behind the next page
       freshOnHide.current = true
       setLeaving(true)
@@ -771,7 +776,7 @@ export function SelectField({
   const f = useValidatedField(name, defaultValue, {
     label,
     required,
-    requiredMessage: requiredMessage ?? `Choose a ${label.toLowerCase()}.`,
+    requiredMessage: requiredMessage ?? `Choose ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}.`,
     validate,
   })
   const known = options.map((o) => (o.value === "" ? { ...o, value: NONE } : o))
@@ -843,6 +848,22 @@ export function SelectField({
 const NAV_BUTTON =
   "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
+/** dd/mm/yyyy text (any separator, or digits alone) as an ISO date; null when it is not a real date. */
+function typedDate(text: string): string | null {
+  const [, d, m, y] = /^\s*(\d{1,2})[\s./-]*(\d{1,2})[\s./-]*(\d{4})\s*$/.exec(text) ?? []
+  const iso = y ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : ""
+  return iso && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso ? iso : null
+}
+
+/** Why the picker refused the typed text: outside min/max, or not a date it can read. */
+export function dateProblem(text: string, label: string, min?: string, max?: string): string {
+  const iso = typedDate(text)
+  const show = (v: string) => v.split("-").reverse().join("/")
+  if (iso && max && iso > max) return max === today() ? `${label} can't be in the future.` : `${label} can't be after ${show(max)}.`
+  if (iso && min && iso < min) return min === today() ? `${label} can't be in the past.` : `${label} can't be before ${show(min)}.`
+  return "Enter a complete date, like 15/12/2026."
+}
+
 export function DateField({
   name,
   label,
@@ -855,14 +876,27 @@ export function DateField({
   hint,
   className,
 }: FieldRules & { name: string; defaultValue?: string; min?: string; max?: string; hint?: ReactNode; className?: string }) {
-  const [draftBad, setDraftBad] = useState(false)
+  const [draftProblem, setDraftProblem] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Refused text stays in the box while the accepted value does not change, so the two are compared once the picker has
+  // judged the text. Not from onValueChange alone (typing the date it already had reports no change) nor from the input's
+  // invalid mark (it also mirrors this field's own error): both left a corrected date marked wrong, and Save blocked.
+  const accepted = useRef(defaultValue)
+  const check = () =>
+    void setTimeout(() => {
+      const text = inputRef.current?.value.trim() ?? ""
+      setDraftProblem(!text || typedDate(text) === accepted.current ? null : dateProblem(text, label, min, max))
+    }, 0)
   const f = useValidatedField(name, defaultValue, {
     label,
     required,
     requiredMessage: requiredMessage ?? `Enter the ${label.toLowerCase()}.`,
     validate,
-    extra: draftBad ? "Enter a complete date, like 15/12/2026." : null,
+    extra: draftProblem,
   })
+  useEffect(() => {
+    accepted.current = f.value
+  }, [f.value])
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} className={className}>
       <DatePicker
@@ -872,20 +906,24 @@ export function DateField({
         min={min}
         max={max}
         value={f.value || null}
+        // Picking the date it already had from the calendar also replaces refused text without a value change.
+        onOpenChange={check}
         onValueChange={(v) => {
-          setDraftBad(false)
-          f.change(typeof v === "string" ? v : "")
+          accepted.current = typeof v === "string" ? v : ""
+          setDraftProblem(null)
+          f.change(accepted.current)
           f.blur()
         }}
       >
         <div className="relative">
           <DatePickerInput
+            ref={inputRef}
             placeholder="dd/mm/yyyy"
-            onBlur={(e) => {
+            onBlur={() => {
               f.blur()
-              const input = e.currentTarget
-              setTimeout(() => setDraftBad(input.hasAttribute("data-invalid")), 0)
+              check()
             }}
+            onKeyDown={(e) => e.key === "Enter" && check()}
             className={cn(CONTROL, "pe-11 tabular-nums")}
           />
           <DatePickerTrigger
