@@ -80,11 +80,11 @@ function SlowNotice({ onRetry, className = "" }: { onRetry: () => void; classNam
 }
 
 /** For a placeholder drawn by the browser itself (a dialog or panel that is reading its data): offers `onRetry` once the wait is too long. */
-export function LoadingTimeoutNotice({ onRetry }: { onRetry: () => void }) {
+export function LoadingTimeoutNotice({ onRetry, className = "" }: { onRetry: () => void; className?: string }) {
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setStuck(true), LOADING_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [])
-  return stuck ? <SlowNotice onRetry={onRetry} /> : null
+  return stuck ? <SlowNotice onRetry={onRetry} className={className} /> : null
 }

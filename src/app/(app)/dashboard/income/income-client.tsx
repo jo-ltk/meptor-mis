@@ -824,6 +824,8 @@ export function TargetsCard({
                       toast.error("Target not saved.", { id: "target", description: r.error })
                       return
                     }
+                    // Close first: a slow refresh behind must not leave the dialog looking unsaved/open.
+                    setOpen(false)
                     toast.success(editing ? "Target updated." : "Target saved.", {
                       id: "target",
                       description: "Progress is now measured against it.",
@@ -838,7 +840,6 @@ export function TargetsCard({
                         amount: moneyNumber(v.targetAmount),
                         notes: v.notes || null,
                       })
-                    setOpen(false)
                     setEditing(null)
                     form.reset(blank)
                     router.refresh()
@@ -957,6 +958,9 @@ export function TargetsCard({
                   </FieldGroup>
                 </form>
                 <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={form.formState.isSubmitting}>
+                    Cancel
+                  </Button>
                   <Button type="submit" form="target-form" disabled={form.formState.isSubmitting}>
                     {form.formState.isSubmitting && <Spinner />}
                     {form.formState.isSubmitting ? "Saving…" : editing ? "Save changes" : "Save target"}

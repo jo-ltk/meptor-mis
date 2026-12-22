@@ -418,9 +418,12 @@ export function ValidatedForm({
         // (TEST12 quotation create). Navigate now that success is known.
         const message = savedOnThisPage(result.redirectTo, window.location)
         if (message) {
-          // Already on that page, and the save's answer brought its new content: say so now instead of loading it a second time.
+          // Already on that page. The save's answer does NOT carry this page freshly drawn (server
+          // components keep the pre-save render), so refresh in place: header, history and actions
+          // must show the new status without a manual reload (quotation Reject/Expire stayed "Sent").
           toast.success(message)
           recordsChanged()
+          router.refresh()
         } else router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         startFresh()
@@ -830,7 +833,7 @@ export function SelectField({
             CONTROL,
             // Explicit hex, not tokens: inside hero-scope (or a dialog opened from it) --foreground is
             // near-white while the control stays white, so text-foreground rendered "Viewer" invisible.
-            "relative flex cursor-pointer items-center justify-between gap-2 bg-white text-start text-[#0c2328] data-open:border-ring data-open:ring-3 data-open:ring-ring/20 dark:bg-[#0a1b1f] dark:text-[#e8f0ef]",
+            "group relative flex cursor-pointer items-center justify-between gap-2 bg-white text-start text-[#0c2328] data-open:border-ring data-open:ring-3 data-open:ring-ring/20 dark:bg-[#0a1b1f] dark:text-[#e8f0ef]",
             icon && "ps-9",
           )}
         >
@@ -840,7 +843,7 @@ export function SelectField({
             placeholder={placeholder}
             className="min-w-0 truncate font-medium text-[#0c2328] data-placeholder:font-normal data-placeholder:text-[#4f5f62] dark:text-[#e8f0ef] dark:data-placeholder:text-[#9db1b3]"
           />
-          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-[#4f5f62] transition-transform in-data-open:rotate-180 dark:text-[#9db1b3]" />
+          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-[#4f5f62] transition-transform group-data-open:rotate-180 dark:text-[#9db1b3]" />
         </SelectTrigger>
         <SelectContent
           sideOffset={6}

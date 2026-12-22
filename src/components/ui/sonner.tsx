@@ -229,7 +229,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius-lg)",
           // One standard toast size everywhere (sonner falls back to full width on phones).
-          "--width": "380px",
+          "--width": "min(380px, calc(100vw - 32px))",
         } as React.CSSProperties
       }
       toastOptions={{

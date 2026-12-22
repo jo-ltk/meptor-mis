@@ -1136,3 +1136,31 @@ html {
     background: var(--border);
   }
 }
+
+/* Round 10 phone fixes (QA 23/12): raw tables (BD pages) clipped instead of scrolling, toasts
+   overflowed the phone width with the close button off-screen, and popovers/menus could show
+   page text through them. */
+@layer base {
+  @media (max-width: 767px) {
+    [data-slot="sidebar-inset"] table:not([data-slot="table"]) {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"] {
+    background-color: var(--popover);
+    opacity: 1;
+  }
+  .cn-toast [data-close-button] {
+    left: auto;
+    right: 6px;
+    top: 6px;
+    transform: none;
+  }
+}

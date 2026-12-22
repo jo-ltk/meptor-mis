@@ -332,6 +332,26 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
       actorId: me.id,
     })
     let order: WorkOrderRow | undefined
+    if (input.status === "Rejected" || input.status === "Expired") {
+      // The enquiry was "Quoted" because of this quotation. With no other live quotation it is
+      // not quoted any more: it needs a follow-up (new quote or chase), not a stale "Quoted".
+      const others = await tx
+        .select({ id: s.bdQuotations.id })
+        .from(s.bdQuotations)
+        .where(
+          and(
+            eq(s.bdQuotations.enquiryId, quote.enquiryId),
+            inArray(s.bdQuotations.status, ["Draft", "Sent", "Accepted"]),
+            notArchived(s.bdQuotations.archivedAt),
+          ),
+        )
+        .limit(1)
+      if (!others.length)
+        await tx
+          .update(s.bdEnquiries)
+          .set({ status: "Follow-up Required", updatedAt: new Date() })
+          .where(and(eq(s.bdEnquiries.id, quote.enquiryId), eq(s.bdEnquiries.status, "Quoted")))
+    }
     if (input.status === "Accepted") {
       const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
       if (!enquiry) throw new BusinessRuleError("Enquiry not found.")

@@ -536,10 +536,11 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
     employers,
     openVacancies: vacancies
       .filter((v) => v.status === "open")
-      .map((v) => ({ id: v.id, title: v.title, employerName: v.employerName, location: v.location, positions: v.positions })),
+      .map((v) => ({ id: v.id, title: v.title, employerLeadId: v.employerLeadId, employerName: v.employerName, location: v.location, positions: v.positions })),
     suggestions: suggestedVacancies(matchCandidate(candidate), vacancies, alreadySubmitted).map((x) => ({
       vacancyId: x.vacancy.id,
       title: x.vacancy.title,
+      employerLeadId: x.vacancy.employerLeadId,
       employerName: x.vacancy.employerName,
       location: x.vacancy.location,
       positions: x.vacancy.positions,

@@ -426,9 +426,8 @@ export function LeadsTable({
               <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
             ) : !detail ? (
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" aria-busy="true" aria-label="Loading record">
-                <div className="lg:col-span-2">
-                  <LoadingTimeoutNotice onRetry={() => void detailQuery.refetch({ cancelRefetch: true })} />
-                </div>
+                {/* No wrapper: an empty grid row left a blank gap at the top of the dialog. */}
+                <LoadingTimeoutNotice className="lg:col-span-2" onRetry={() => void detailQuery.refetch({ cancelRefetch: true })} />
                 <div className="space-y-2">
                   <Skeleton className="h-4 w-2/3" />
                   <Skeleton className="h-4 w-1/2" />

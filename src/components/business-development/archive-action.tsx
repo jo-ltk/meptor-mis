@@ -77,7 +77,11 @@ export function BdArchiveAction({
             form.set("reason", reason)
             setError(null)
             setPending(true)
-            const open = (to?: string) => router.push(to ?? "/dashboard/business-development?saved=archived")
+            const open = (to?: string) => {
+              // An archived record must not linger in Recently viewed (app-navbar listens).
+              window.dispatchEvent(new CustomEvent("meptor:record-archived", { detail: window.location.pathname }))
+              router.push(to ?? "/dashboard/business-development?saved=archived")
+            }
             // Always answers within 9 s, with an error staff can act on (archive-attempt.ts).
             const outcome = await attemptArchive(
               () => archiveBdAction(form),

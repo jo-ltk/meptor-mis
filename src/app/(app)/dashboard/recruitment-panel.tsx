@@ -6,7 +6,7 @@
  * and a simple "share CV" form. Employer: its vacancies and CVs received.
  * Staff simplicity first: one form, plain selects, outcome updated in place.
  */
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -123,6 +123,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
   const [vacancyId, setVacancyId] = useState("")
   const [employerId, setEmployerId] = useState("")
   const [sharedDate, setSharedDate] = useState(() => today())
+  const shareFormRef = useRef<HTMLFormElement>(null)
   const query = useQuery({
     queryKey: ["candidate-recruitment", candidateId],
     queryFn: async (): Promise<CandidateData | null> => {
@@ -180,7 +181,9 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                     className="mt-2"
                     onClick={() => {
                       setVacancyId(x.vacancyId)
-                      setEmployerId("")
+                      setEmployerId(x.employerLeadId)
+                      // The form sits below the submissions list, off-screen on a phone: bring it into view.
+                      requestAnimationFrame(() => shareFormRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }))
                     }}
                   >
                     Share CV for this vacancy
@@ -221,6 +224,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
         )}
         {canEdit && (
           <form
+            ref={shareFormRef}
             className="grid gap-2 rounded-lg border border-border p-3"
             onSubmit={(e) => {
               e.preventDefault()
@@ -253,7 +257,9 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                 value={vacancyId}
                 onChange={(e) => {
                   setVacancyId(e.target.value)
-                  if (e.target.value) setEmployerId("")
+                  // A vacancy belongs to one employer: fill it in, never silently clear it.
+                  const v = data.openVacancies.find((x) => x.id === e.target.value)
+                  if (v) setEmployerId(v.employerLeadId)
                 }}
               >
                 <option value="">No specific vacancy</option>
@@ -265,16 +271,16 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                 ))}
               </select>
             </label>
-            {!vacancyId && (
-              <label className="grid gap-1 text-xs text-muted-foreground">
-                Employer
-                <select
-                  aria-label="Employer"
-                  className={controlClass}
-                  value={employerId}
-                  onChange={(e) => setEmployerId(e.target.value)}
-                  required
-                >
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Employer{vacancyId ? " (from the vacancy)" : ""}
+              <select
+                aria-label="Employer"
+                className={controlClass}
+                value={employerId}
+                onChange={(e) => setEmployerId(e.target.value)}
+                disabled={Boolean(vacancyId)}
+                required={!vacancyId}
+              >
                   <option value="">Choose employer</option>
                   {data.employers.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -283,14 +289,14 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                         ? ` (${[v.contactPerson, v.location].filter(Boolean).join(" · ")})`
                         : ""}
                     </option>
-                  ))}
-                </select>
-              </label>
-            )}
+                ))}
+              </select>
+            </label>
             <label className="grid gap-1 text-xs text-muted-foreground">
               Date shared
               <DayInput aria-label="Date shared" value={sharedDate} onChange={setSharedDate} required />
             </label>
+            {!vacancyId && !employerId && <p className="text-xs text-muted-foreground">Choose a vacancy or an employer to record this CV share.</p>}
             <Button type="submit" size="sm" disabled={pending || (!vacancyId && !employerId)} aria-busy={pending}>
               {pending ? "Recording…" : "Record CV shared"}
             </Button>

@@ -50,8 +50,12 @@ export default function GlobalNotFound() {
             <a href="/login" style={{ color: "#26565d", marginRight: 16 }}>
               Login
             </a>
-            <a href="/dashboard" style={{ color: "#26565d" }}>
+            <a href="/dashboard" style={{ color: "#26565d", marginRight: 16 }}>
               Open dashboard
+            </a>
+            {/* Empty href reloads the current URL: Try again without client JS. */}
+            <a href="" style={{ color: "#26565d" }}>
+              Try again
             </a>
           </div>
         </main>

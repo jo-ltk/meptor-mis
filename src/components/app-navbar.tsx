@@ -182,6 +182,14 @@ function subscribeRecent(onChange: () => void) {
 }
 
 function useRecentPages(key: string) {
+  useEffect(() => {
+    const drop = (e: Event) => {
+      const href = (e as CustomEvent<string>).detail
+      if (typeof href === "string") writeRecent(key, readRecent(key).filter((r) => r.href !== href))
+    }
+    window.addEventListener("meptor:record-archived", drop)
+    return () => window.removeEventListener("meptor:record-archived", drop)
+  }, [key])
   const list = useSyncExternalStore(
     subscribeRecent,
     () => readRecent(key),
@@ -536,8 +544,8 @@ function SearchPalette({
                     <CommandItemIcon className="text-primary">
                       <SearchIcon />
                     </CommandItemIcon>
-                    <span className="min-w-0 truncate">{r.title}</span>
-                    <span className="ml-auto max-w-1/2 min-w-0 shrink-0 truncate text-xs text-muted-foreground">{r.subtitle}</span>
+                    <span className="min-w-0 break-words">{r.title}</span>
+                    <span className="ml-auto min-w-0 text-right text-xs break-all text-muted-foreground">{r.subtitle}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -859,7 +867,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
           <UserAvatar name={user.name} className="size-9" />
           <div className="grid min-w-0 flex-1 leading-tight">
             <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="text-xs break-all text-muted-foreground">{user.email}</span>
           </div>
           <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
             {ROLE_LABEL[user.role]}

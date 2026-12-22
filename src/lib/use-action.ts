@@ -48,7 +48,8 @@ export function useAction(ms = ACTION_TIMEOUT_MS) {
         await settleAction(work, (message) => mounted.current && toast.error(message, { id: "action-not-confirmed" }), ms)
       } finally {
         sending.current = false
-        if (mounted.current) setPending(false)
+        // Always reset: guarding on mounted left pending stuck when the panel remounted mid-save.
+        setPending(false)
       }
     },
     [ms],

@@ -158,7 +158,7 @@ export function OrganisationIntegrationsClient() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Button size="sm" onClick={() => handleSave(p.id)} disabled={saving === p.id}>
-                    {saving === p.id ? "Saving..." : existing ? "Rotate secret" : "Save"}
+                    {saving === p.id ? "Saving…" : existing ? "Rotate secret" : "Save"}
                   </Button>
                   {existing && (
                     <Button
