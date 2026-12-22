@@ -1,4 +1,5 @@
 /** Shared form fields of the lead forms (create and edit). Plain inputs: usable from server and client components. */
+import { DayInput } from "@/components/form/day-input"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import {
   HR_CONSULTATION_STATUSES,
@@ -48,14 +49,7 @@ export function LeadDateInputs({
       {LEAD_DATE_FIELDS[type].map((f) => (
         <label key={f.key} className="grid gap-1 text-sm">
           {f.label} date
-          <input
-            type="date"
-            name={dateInputName(f.key)}
-            defaultValue={values?.[f.key] ?? ""}
-            max={max}
-            data-not-before="enquiryDate"
-            className={CONTROL}
-          />
+          <DayInput name={dateInputName(f.key)} defaultValue={values?.[f.key] ?? ""} max={max} className={CONTROL} />
         </label>
       ))}
     </fieldset>

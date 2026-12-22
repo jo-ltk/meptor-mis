@@ -299,7 +299,7 @@ export function parseDate(value: unknown, format: DateFormat = "DMY"): ISODate |
   return null
 }
 
-const MONTHS_LONG = [
+export const MONTHS_LONG = [
   "January",
   "February",
   "March",
@@ -350,4 +350,20 @@ export function typedDay(text: string): ISODate | null {
 /** An ISO date the way it is typed in a form: 05/12/2026. */
 export function showTypedDay(iso: string): string {
   return isISODate(iso) ? iso.split("-").reverse().join("/") : ""
+}
+
+/** Reads a typed month: "12/2026", "12-2026", "Dec 2026", "2026-12". The value is YYYY-MM; null when it is not a complete month. */
+export function typedMonth(text: string): string | null {
+  const t = text.trim()
+  const iso = /^(\d{4})-(\d{1,2})$/.exec(t)
+  const numeric = /^(\d{1,2})[\s./-]*(\d{4})$/.exec(t)
+  const named = /^([a-z]{3,9})[\s./,-]*(\d{4})$/i.exec(t)
+  const at = named ? MONTHS_LONG.findIndex((n) => n.toLowerCase().startsWith(named[1].toLowerCase())) + 1 : 0
+  const [y, m] = iso ? [iso[1], +iso[2]] : numeric ? [numeric[2], +numeric[1]] : named ? [named[2], at] : ["", 0]
+  return m >= 1 && m <= 12 ? `${y}-${String(m).padStart(2, "0")}` : null
+}
+
+/** A YYYY-MM month the way it is typed in a form: 12/2026. */
+export function showTypedMonth(month: string): string {
+  return /^\d{4}-\d{2}$/.test(month) ? month.split("-").reverse().join("/") : ""
 }

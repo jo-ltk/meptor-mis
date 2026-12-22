@@ -14,6 +14,7 @@ import {
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { DayInput, MonthInput } from "@/components/form/day-input"
 import { Spinner } from "@/components/ui/spinner"
 import { INPUT, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { cn } from "@/lib/utils"
@@ -43,18 +44,22 @@ export function PeriodStepper({
     start(() => router.push(`${pathname}?${q}`))
   }
   const unit = kind === "month" ? "month" : "week"
+  const PeriodInput = kind === "month" ? MonthInput : DayInput
   return (
     <div className="flex max-w-full min-w-0 items-center gap-1.5" role="group" aria-label={`Choose ${unit}`}>
       <Button type="button" variant="outline" size="icon" aria-label={`Previous ${unit}`} onClick={() => go(prev)}>
         <ChevronLeftIcon />
       </Button>
-      <input
-        type={kind}
-        className={cn(INPUT, "w-[10.5rem] min-w-0 rounded-full px-4 tabular-nums max-md:flex-1")}
-        value={value}
-        onChange={(e) => e.target.value && go(e.target.value)}
-        aria-label={kind === "month" ? "Month" : "Any date in the week"}
-      />
+      {/* Our own box, not the browser's: that one follows the computer's language (12/21/2026). */}
+      <div className="w-[10.5rem] min-w-0 max-md:flex-1">
+        <PeriodInput
+          commitOnBlur
+          className={cn(INPUT, "min-w-0 rounded-full ps-4 pe-10 tabular-nums")}
+          value={value}
+          onChange={(v) => v && go(v)}
+          aria-label={kind === "month" ? "Month" : "Any date in the week"}
+        />
+      </div>
       <Button type="button" variant="outline" size="icon" aria-label={`Next ${unit}`} disabled={!next} onClick={() => next && go(next)}>
         <ChevronRightIcon />
       </Button>

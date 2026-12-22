@@ -6,7 +6,7 @@ import { and, asc, count, eq, gte, inArray, isNull, lte, or, type SQL } from "dr
 import * as s from "@/db/schema"
 import { apiError } from "@/lib/api"
 import { audit } from "@/lib/audit"
-import { formatDate, formatMonth, monthRange, today as todayFn } from "@/lib/dates"
+import { formatDate, formatMonth, formatRangeShort, monthRange, today as todayFn } from "@/lib/dates"
 import {
   INCOME_STATUS_LABEL,
   INCOME_TYPE_LABEL,
@@ -80,7 +80,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             stamp,
             bd,
             client
-              ? clientSheets(clientBlocks(engine, w.range, prevWeek), { current: `${w.range.from}`, previous: `${prevWeek.from}` }, { ads })
+              ? clientSheets(clientBlocks(engine, w.range, prevWeek), { current: formatRangeShort(w.range), previous: formatRangeShort(prevWeek) }, { ads })
               : undefined,
           )
           name = `Meptor Weekly MIS ${w.range.from}`
@@ -336,7 +336,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
               ],
               rows: rows.map((t) => ({
                 periodType: t.periodType,
-                periodStart: t.periodStart,
+                periodStart: formatDate(t.periodStart),
                 incomeType: t.incomeType,
                 currency: t.currency,
                 target: Number(t.targetAmount),

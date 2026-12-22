@@ -1,5 +1,5 @@
 /** Turn report objects into export sheets – the SAME objects the screens render. */
-import { formatMonth, formatRange } from "@/lib/dates"
+import { formatDate, formatMonth, formatRange } from "@/lib/dates"
 import { LEAD_TYPE_LABEL } from "@/lib/domain"
 import type { Column, SheetSpec } from "@/lib/export"
 import type { ClientBlocks } from "./client"
@@ -36,7 +36,7 @@ function bdSheets(report: BDReport): SheetSpec[] {
   return [
     {
       name: "Business Development",
-      title: `BD MIS ${report.period.from} to ${report.period.to}`,
+      title: `BD MIS ${formatRange(report.period)}`,
       notes: [
         "Separate from recruitment. Collection is based on allocated payments by payment date. Outstanding is as of period end; later corrections do not rewrite prior balances.",
       ],
@@ -229,7 +229,7 @@ export function weeklySheets(rep: WeeklyReport, generatedFor: string, bd?: BDRep
         { key: "conversion", header: "Conversion" },
         { key: "reason", header: "Non-conversion reason", width: 30 },
       ],
-      rows: rep.hrDetails,
+      rows: rep.hrDetails.map((r) => ({ ...r, date: formatDate(r.date) })),
     },
     {
       name: "Non-conversion",

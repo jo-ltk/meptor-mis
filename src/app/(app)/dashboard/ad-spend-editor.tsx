@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
+import { MonthInput } from "@/components/form/day-input"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -124,13 +125,12 @@ export function AdSpendEditor({
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="spend-month">Month</FieldLabel>
-              <Input
+              <MonthInput
                 id="spend-month"
-                type="month"
                 className="min-w-0"
                 value={month}
-                onChange={(e) => {
-                  setMonth(e.target.value)
+                onChange={(v) => {
+                  setMonth(v)
                   toast.dismiss("ad-spend-validation")
                 }}
               />
