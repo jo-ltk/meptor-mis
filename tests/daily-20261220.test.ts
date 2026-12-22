@@ -32,7 +32,7 @@ describe("daily test 2026-12-20 fixes", () => {
   })
   it("slow AI planner does not block the answer step", () => {
     const route = read("src/app/api/assistant/route.ts")
-    expect(route).toContain("const PLANNER_TIMEOUT_MS = 8_000")
+    expect(route).toContain("const PLANNER_TIMEOUT_MS = 4_000")
     expect(route).toContain('e.kind !== "timeout" && e.kind !== "unavailable"')
   })
   it("error auto-retry is per path, not once per session", () => {

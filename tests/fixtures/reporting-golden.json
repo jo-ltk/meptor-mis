@@ -1715,7 +1715,7 @@
             { "label": "Outstanding invoices at period end (USD)", "total": 11200.2, "fmt": "money" },
             { "label": "Proposed this period (USD)", "total": 0, "fmt": "money", "indent": 1 },
             { "label": "Expected this period (USD)", "total": 0, "fmt": "money", "indent": 1 },
-            { "label": "All income collected, combined (Not combined – no verified USD→INR exchange rate.)", "total": null, "fmt": "money" }
+            { "label": "Recruitment and HR services income collected, combined (Not combined – no verified USD→INR exchange rate.)", "total": null, "fmt": "money" }
           ]
         },
         {
@@ -1900,7 +1900,7 @@
           "ytd": 0
         },
         {
-          "label": "Income collected (INR)",
+          "label": "Recruitment and HR services income collected (INR)",
           "fmt": "money",
           "indent": 1,
           "current": 6426.93,
@@ -1933,7 +1933,7 @@
           "ytd": 5.6
         },
         {
-          "label": "Income collected (USD)",
+          "label": "Recruitment and HR services income collected (USD)",
           "fmt": "money",
           "indent": 1,
           "current": 632.24,
@@ -3051,7 +3051,7 @@
           "ytd": null
         },
         {
-          "label": "Current month income, all currencies combined",
+          "label": "Recruitment and HR services income collected, this month, currencies combined",
           "fmt": "money",
           "indent": 1,
           "current": null,
@@ -3171,7 +3171,7 @@
           "ytd": 0
         },
         {
-          "label": "Income collected (INR)",
+          "label": "Recruitment and HR services income collected (INR)",
           "fmt": "money",
           "indent": 1,
           "current": 2728.6,
@@ -3204,7 +3204,7 @@
           "ytd": 5.7
         },
         {
-          "label": "Income collected (USD)",
+          "label": "Recruitment and HR services income collected (USD)",
           "fmt": "money",
           "indent": 1,
           "current": 472.13,
@@ -4322,7 +4322,7 @@
           "ytd": null
         },
         {
-          "label": "Current month income, all currencies combined",
+          "label": "Recruitment and HR services income collected, this month, currencies combined",
           "fmt": "money",
           "indent": 1,
           "current": null,

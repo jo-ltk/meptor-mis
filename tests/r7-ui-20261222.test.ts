@@ -68,8 +68,8 @@ describe("F2 archived records on phones", () => {
     }
     const bd = { id: "2", kind: "invoice", title: "INV-1", detail: "Acme", archivedAt: "2026-12-20T05:00:00.000Z", archiveReason: "Test", archivedBy: "Asha" }
     for (const [card, row, words] of [
-      [ArchivedCard, lead, ["A Very Long Candidate Name", "Interview", "20 Dec 2026", "Duplicate", "by Asha"]],
-      [BdArchivedCard, bd, ["INV-1", "Acme", "Invoice", "20 Dec 2026", "Test", "by Asha"]],
+      [ArchivedCard, lead, ["A Very Long Candidate Name", "Interview", "20/12/2026", "Duplicate", "by Asha"]],
+      [BdArchivedCard, bd, ["INV-1", "Acme", "Invoice", "20/12/2026", "Test", "by Asha"]],
     ] as const) {
       const html = markup(card, { row, onRemoved: () => {} })
       for (const w of words) expect(text(html)).toContain(w)

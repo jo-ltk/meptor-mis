@@ -108,7 +108,7 @@ describe("F6 deleting a closed vacancy", () => {
     expect(audits[0].details).toMatchObject({ title: "QA leftover", employer: "Delete Hospital", positions: 2 })
     expect(auditActionLabel("vacancy.delete")).toBe("Deleted a closed vacancy")
     // Sent twice (two tabs): the second says it is gone.
-    expect(await deleteVacancyAction({ id })).toMatchObject({ ok: false, error: "This vacancy could not be found." })
+    expect(await deleteVacancyAction({ id })).toMatchObject({ ok: false, error: "This vacancy could not be found. It may already have been deleted." })
   })
 
   it("one that CVs were shared for is kept, with its CVs", async () => {

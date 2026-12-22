@@ -55,7 +55,7 @@ describe("BD paid payments reflected in Income KPI area", () => {
     expect(page).toContain("FROM bd_payments")
     expect(page).toContain("Business Development payments received")
     expect(read("src/app/(app)/dashboard/income/income-live.tsx")).toContain("excludes BD payments")
-    expect(page).toContain("Combined collected (income + BD)")
+    expect(page).toContain("Combined collected (recruitment + HR + BD)")
     expect(page).toContain("reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor")
   })
 })
@@ -77,7 +77,8 @@ describe("AI BD outstanding/awaiting answers are deterministic", () => {
       isDeterministicMoneyQuestion("invoices awaiting payment", { intent: "bd", bdKind: "invoice", bdFilter: "unpaid" }),
     ).toBe(true)
     expect(isDeterministicMoneyQuestion("total outstanding?", { intent: "income" })).toBe(true)
-    expect(isDeterministicMoneyQuestion("collected this month?", { intent: "income" })).toBe(false)
+    expect(isDeterministicMoneyQuestion("collected this month?", { intent: "income" })).toBe(true)
+    expect(isDeterministicMoneyQuestion("why did income fall?", { intent: "income" })).toBe(false)
     const route = read("src/app/api/assistant/route.ts")
     expect(route).toContain("isDeterministicMoneyQuestion(question, plan)")
     expect(route).toContain("!deterministic && !stopAi()")
@@ -107,8 +108,8 @@ describe("IST / en-IN dates and greeting everywhere", () => {
   })
 
   it("timestamps render en-IN in Asia/Kolkata, never UTC/US", () => {
-    expect(formatDate("2026-12-19T20:00:00Z")).toBe("20 Dec 2026") // already 20th in IST
-    expect(formatDateTime("2026-12-19T20:00:00Z")).toMatch(/20 Dec 2026.*1:30.*IST/i)
+    expect(formatDate("2026-12-19T20:00:00Z")).toBe("20/12/2026") // already 20th in IST
+    expect(formatDateTime("2026-12-19T20:00:00Z")).toMatch(/20\/12\/2026, 1:30.*IST/i)
     expect(read("src/components/dashboard/latest-imports.tsx")).not.toContain("en-US")
     expect(read("src/app/(app)/dashboard/companies/[id]/page.tsx")).not.toContain("} UTC")
     expect(read("src/lib/dates.ts")).not.toContain('"en-GB"')

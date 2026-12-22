@@ -906,21 +906,16 @@ describe("POST /api/assistant", () => {
     expect(text).not.toContain(KEY)
   })
 
-  it("greetings get a conversational AI reply and never search the database", async () => {
+  it("greetings get their built-in reply: no AI model, no database search", async () => {
     configure()
     for (const greeting of ["Hi", "Hello", "Hey", "How are you?", "Thanks", "Good morning"]) {
-      const fetchMock = vi.fn(async (_u: string, init: RequestInit) => {
-        const body = bodyOf(init)
-        expect(body.stream).toBe(true)
-        expect(JSON.stringify(body.messages)).not.toContain("mis_data")
-        return sse(["Hello! How can I help with the MIS today?"])
-      })
+      const fetchMock = vi.fn(async () => sse(["never used"]))
       vi.stubGlobal("fetch", fetchMock)
       const { events, answer, model } = await ask(greeting)
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock).not.toHaveBeenCalled()
       expect(events.some((e) => e.t === "meta")).toBe(false)
-      expect(answer).toBe("Hello! How can I help with the MIS today?")
-      expect(model).toBe(PRIMARY)
+      expect(answer).toBe(smallTalkReply(greeting))
+      expect(model).toBeUndefined()
     }
   })
 

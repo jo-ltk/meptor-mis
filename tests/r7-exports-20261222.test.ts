@@ -1,6 +1,6 @@
 /**
  * F9, polish round 7 of 2026-12-22: what is inside the exported files. Every export route runs as in the app; dates must read as on the
- * pages ("22 Dec 2026"), codes as their labels, and the amounts and counts must equal what the pages' own functions give.
+ * pages ("22/12/2026"), codes as their labels, and the amounts and counts must equal what the pages' own functions give.
  */
 import { PGlite } from "@electric-sql/pglite"
 import { and, eq } from "drizzle-orm"
@@ -37,11 +37,11 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
-  bdReport, createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoicePage, paymentRegister, recordPayment, updateWorkStatus,
+  bdPaymentsReceived, bdReport, createCompany, createEnquiry, createInvoice, createQuotation, decideQuotation, invoicePage, paymentRegister, recordPayment, updateWorkStatus,
 } from "@/lib/business-development/service"
 import { addDays, formatDate, monthRange, today, weekRange } from "@/lib/dates"
 import { loadEngine } from "@/lib/reporting/load"
-import { incomeSummary, monthly, weekly } from "@/lib/reporting/reports"
+import { incomeSummary, monthly, monthlyRanges, weekly } from "@/lib/reporting/reports"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 /** The organisation that ensureDefaults gives its stages and sources. */
@@ -146,7 +146,7 @@ describe("F9 dates and labels", () => {
     expect(income["Income date"]).toBe(formatDate(T))
     expect(await csv("targets")).toEqual(expect.arrayContaining([
       expect.objectContaining({ "Period type": "Month", "Period start": formatDate(monthRange(T).from), "Income type": "All income" }),
-      expect.objectContaining({ "Period type": "Quarter", "Period start": "01 Oct 2026", "Income type": "Other HR services" }),
+      expect.objectContaining({ "Period type": "Quarter", "Period start": "01/10/2026", "Income type": "Other HR services" }),
     ]))
     profile.value = "recruitment"
     const sheets = await xlsx("monthly").finally(() => (profile.value = "full"))
@@ -175,11 +175,13 @@ describe("F9 the figures equal the pages", () => {
 
   it("Weekly and Monthly MIS: every row and total, with the Business Development part", async () => {
     const m = await engine()
-    const week = weekly(m, weekRange(T, m.settings.weekStartDay))
+    const paid = (r: Awaited<ReturnType<typeof bdReport>>) => r.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor }))
+    const wr = weekRange(T, m.settings.weekStartDay)
+    const week = weekly(m, wr, paid(await bdReport(wr.from, wr.to)))
     const rows = await csv("weekly", `week=${T}`)
     expect(rows.map((r) => [r["Metric"].trim(), Number(r["Total"])])).toEqual(week.sections.flatMap((x) => x.rows.map((r) => [r.label, Number(r.total ?? 0)])))
 
-    const month = monthly(m, monthRange(T).from)
+    const month = monthly(m, monthRange(T).from, await bdPaymentsReceived(monthlyRanges(monthRange(T).from, m.settings.fyStartMonth)))
     const sheets = await xlsx("monthly", `month=${T.slice(0, 7)}`)
     const flat = sheets["Monthly MIS"].map((r) => r.map((c) => String(c ?? "").trim()))
     // The same label can stand in more than one section, so the rows are compared in order.

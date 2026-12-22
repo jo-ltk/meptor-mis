@@ -223,7 +223,7 @@ describe("R5-15 search popup", () => {
 describe("R5-16 stage history wording", () => {
   it("says created manually or first import, by where the record came from", () => {
     const e = { source: "baseline", date: "2026-12-22", from: null }
-    expect(stageEventText({ ...e, imported: false })).toEqual({ when: "Already at this stage on 22 Dec 2026 (record created manually)", badge: "Created manually" })
+    expect(stageEventText({ ...e, imported: false })).toEqual({ when: "Already at this stage on 22/12/2026 (record created manually)", badge: "Created manually" })
     expect(stageEventText({ ...e, imported: true }).when).toContain("(first import)")
   })
 })

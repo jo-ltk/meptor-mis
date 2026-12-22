@@ -89,16 +89,16 @@ describe("spreadsheet date parsing", () => {
 describe("IST display of stored UTC timestamps", () => {
   it("formatDate converts timestamps to the IST day, plain dates stay as-is", () => {
     // 2026-12-18 20:00 UTC = 19 Dec 01:30 IST: slicing the UTC string showed 18 Dec.
-    expect(formatDate("2026-12-18T20:00:00.000Z")).toBe("19 Dec 2026")
-    expect(formatDate(new Date("2026-12-18T20:00:00Z"))).toBe("19 Dec 2026")
-    expect(formatDate("2026-12-18T18:29:00.000Z")).toBe("18 Dec 2026") // 23:59 IST
-    expect(formatDate("2026-12-18")).toBe("18 Dec 2026")
+    expect(formatDate("2026-12-18T20:00:00.000Z")).toBe("19/12/2026")
+    expect(formatDate(new Date("2026-12-18T20:00:00Z"))).toBe("19/12/2026")
+    expect(formatDate("2026-12-18T18:29:00.000Z")).toBe("18/12/2026") // 23:59 IST
+    expect(formatDate("2026-12-18")).toBe("18/12/2026")
     expect(formatDate(null)).toBe("—")
     expect(formatDate("not-a-date")).toBe("—")
   })
 
   it("formatDateTime shows IST, not UTC or the viewer's zone", () => {
-    expect(formatDateTime("2026-12-18T20:00:00.000Z")).toMatch(/19 Dec 2026.*1:30.*IST/i)
+    expect(formatDateTime("2026-12-18T20:00:00.000Z")).toMatch(/19\/12\/2026, 1:30.*IST/i)
     expect(formatDateTime(null)).toBe("—")
   })
 

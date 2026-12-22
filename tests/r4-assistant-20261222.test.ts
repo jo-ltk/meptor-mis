@@ -64,8 +64,8 @@ async function ask(question: string, model?: Plan) {
   return { answer: result.summary, facts: result.facts, verbatim: isDeterministicCountQuestion(question, plan) }
 }
 
-const TOTAL = "4 candidate enquiries in total (any enquiry date). 2 dated today (22 Dec 2026). 4 in the financial year to date, as on the dashboard."
-const FOR_TODAY = "2 candidate enquiries dated today (22 Dec 2026). 4 in total (any enquiry date)."
+const TOTAL = "4 candidate enquiries in total (any enquiry date). 2 dated today (22/12/2026). 4 in the financial year to date, as on the dashboard."
+const FOR_TODAY = "2 candidate enquiries dated today (22/12/2026). 4 in total (any enquiry date)."
 /** Plans a model has been seen to return, or plausibly returns, for these questions. */
 const MODEL_PLANS: Plan[] = [
   { intent: "pipeline", leadType: "candidate" },

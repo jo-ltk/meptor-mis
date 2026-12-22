@@ -67,7 +67,8 @@ describe("UI misc + speed fix round 3", () => {
     expect(src).toContain("void reportContext(searchParams, { platform }).catch(() => {})")
     expect(src).toContain("void reportContext(searchParams, { platform, leadTypes: [tab.type], money: false }).catch(() => {})")
     const panel = read("src/app/(app)/dashboard/ad-spend-panel.tsx")
-    expect(panel).toContain("const [demo, rows] = await Promise.all([")
+    // One transaction per request (both render passes share it); the data mode comes with the report context.
+    expect(panel).toContain("organisationPageData(\"ad-spend\", ctx.user")
   })
 
   it("vacancies/users pending migration shows the setup card with GitHub link, steps and copy button", () => {
