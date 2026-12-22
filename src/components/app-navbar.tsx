@@ -56,6 +56,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/dashboard/demo-role-actions"
 import { ICONS } from "@/components/app-sidebar"
+import type { SearchRecord } from "@/lib/global-search"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
 import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
@@ -411,6 +412,25 @@ function SearchPalette({
   }
   const targets = searchTargetsForRole(role, profile, enabledModules, disabledParts)
   const q = query.trim()
+  // The records for what is typed; `found.q` says which query they answer.
+  const [found, setFound] = useState<{ q: string; records: SearchRecord[]; failed?: boolean }>({ q: "", records: [] })
+  const searchable = open && q.length >= 2 && targets.length > 0
+  useEffect(() => {
+    if (!searchable) return
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: abort.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("search failed"))))
+        .then((body: { records: SearchRecord[] }) => setFound({ q, records: body.records }))
+        .catch(() => !abort.signal.aborted && setFound({ q, records: [], failed: true }))
+    }, 250)
+    return () => {
+      abort.abort()
+      window.clearTimeout(timer)
+    }
+  }, [searchable, q])
+  const answered = searchable && found.q === q
+  const records = answered ? found.records : []
   const firstTarget = targets[0]
   useEffect(() => {
     if (!open || q.length < 2 || !firstTarget) return
@@ -421,7 +441,9 @@ function SearchPalette({
   const run = (value: string) => {
     const [kind, id] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
     const href =
-      kind === "search"
+      kind === "record"
+        ? id
+        : kind === "search"
         ? q
           ? searchHref(targets.find((t) => t.id === id)!, q)
           : undefined
@@ -488,8 +510,32 @@ function SearchPalette({
             </kbd>
           </div>
           <CommandList className="max-h-[min(60vh,28rem)] overflow-y-auto overscroll-contain p-2">
+            {records.length > 0 && (
+              <CommandGroup>
+                <CommandGroupLabel className={PALETTE_LABEL}>Records</CommandGroupLabel>
+                {records.map((r) => (
+                  <CommandItem key={r.href} value={`record:${r.href}`} label={r.title} className={PALETTE_ITEM}>
+                    <CommandItemIcon className="text-primary">
+                      <SearchIcon />
+                    </CommandItemIcon>
+                    <span className="truncate">{r.title}</span>
+                    <span className="ml-auto shrink-0 truncate text-xs text-muted-foreground">{r.subtitle}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {searchable && !answered && (
+              <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
+                Searching records…
+              </p>
+            )}
+            {answered && !records.length && (
+              <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
+                {found.failed ? "Records could not be searched. Check your connection and try again." : `No records match “${q}”.`}
+              </p>
+            )}
             {pageMatch && <PageGroups pages={pages} />}
-            {q && targets.length > 0 && (
+            {records.length > 0 && targets.length > 0 && (
               <CommandGroup>
                 <CommandGroupLabel className={PALETTE_LABEL}>Search for “{q}” in</CommandGroupLabel>
                 {targets.map((t) => {
@@ -557,7 +603,7 @@ function SearchPalette({
             {!q && <PageGroups pages={pages} />}
           </CommandList>
           <CommandEmpty className="px-4 pt-2 pb-8 text-center text-sm text-muted-foreground">
-            {targets.length ? "Nothing matches yet – keep typing to search records." : "No matching actions."}
+            {targets.length ? "No results." : "No matching actions."}
           </CommandEmpty>
         </Command>
         <div className="flex items-center gap-4 border-t border-border bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
@@ -570,7 +616,7 @@ function SearchPalette({
           <span className="inline-flex items-center gap-1">
             <kbd className="font-sans">Esc</kbd> close
           </span>
-          <span className="ml-auto hidden sm:inline">Searches open the matching list, already filtered.</span>
+          <span className="ml-auto hidden sm:inline">Records open directly.</span>
         </div>
       </DialogContent>
     </Dialog>

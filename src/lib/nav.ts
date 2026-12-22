@@ -579,6 +579,8 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
  */
 export function paletteScore(item: { value: string; label: string; keywords?: string[] }, query: string): number {
   const q = query.trim().toLowerCase()
+  // Records and "Search for … in" rows are only rendered when the server found something: always listed, records first.
+  if (item.value.startsWith("record:")) return q ? 2 : 0
   if (item.value.startsWith("search:")) return q ? 1 : 0
   if (!q) return 1
   const label = item.label.toLowerCase()
