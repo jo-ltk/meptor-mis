@@ -491,7 +491,13 @@ async function _bdReport(from: string, to: string) {
     },
     quotations: {
       created: periodQuotes.length,
-      sent: periodQuotes.filter((x) => x.status === "Sent").length,
+      // Quotations sent in the period, from the status history like "accepted": counting the current status dropped a
+      // quotation from "sent" as soon as the client accepted or rejected it.
+      sent: new Set(
+        quoteHistory
+          .filter((x) => quoteIds.has(x.quotationId) && x.toStatus === "Sent" && selectedEvents(x.changedAt))
+          .map((x) => x.quotationId),
+      ).size,
       accepted: accepted.length,
       rejected: periodQuotes.filter((x) => x.status === "Rejected").length,
     },

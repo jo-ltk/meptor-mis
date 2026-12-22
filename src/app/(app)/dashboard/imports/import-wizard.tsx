@@ -268,13 +268,18 @@ export function ImportWizard({
     // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
   }
 
-  async function onCancel() {
-    if (batchId) {
-      const res = await cancelImport(batchId)
-      if (!res.ok) return setError(res.error)
-      toast("Import cancelled.", { description: "Nothing was saved." })
-    }
+  // Leave the preview at once: waiting for the server first left the screen unchanged (server actions queue behind any
+  // request still running, and a failure was written above the fold), so "Cancel import" looked dead.
+  function onCancel() {
+    const id = batchId
     reset()
+    if (!id) return
+    toast("Import cancelled.", { id: "import-cancel", description: "Nothing was saved." })
+    void cancelImport(id)
+      .then((res) => {
+        if (!res.ok) toast.error(res.error, { id: "import-cancel" })
+      })
+      .catch(() => toast.error("The upload could not be discarded on the server. Nothing was imported.", { id: "import-cancel" }))
   }
 
   const b = review?.batch
@@ -812,7 +817,7 @@ export function ImportWizard({
                         </TableCell>
                         <TableCell className="max-w-56 align-top whitespace-normal">
                           <div className="font-medium">{r.name ?? "—"}</div>
-                          {r.externalId && <div className="font-mono text-xs text-muted-foreground">{r.externalId}</div>}
+                          {r.externalId && r.externalId !== r.name && <div className="font-mono text-xs text-muted-foreground">{r.externalId}</div>}
                         </TableCell>
                         <TableCell className="hidden align-top lg:table-cell">{r.date ? formatDate(r.date) : "—"}</TableCell>
                         <TableCell className="hidden align-top md:table-cell">{r.stage ?? "—"}</TableCell>
@@ -912,7 +917,7 @@ export function ImportWizard({
                   onClick={async () => {
                     const ok = await confirmDialog({
                       title: "Cancel this import?",
-                      description: "Nothing from this file will be saved. The upload stays in Import History as cancelled.",
+                      description: "Nothing from this file will be saved, and no Import History entry is kept.",
                       cancelLabel: "Keep reviewing",
                       confirmLabel: "Cancel import",
                       destructive: true,

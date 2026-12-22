@@ -1096,10 +1096,10 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
   }
 }
 
+/** Discards an upload that is waiting for confirmation: the batch and its preview rows go; the audit log keeps the cancel. */
 export async function cancelBatch(db: Db, batchId: string, userId: string) {
   const res = await db
-    .update(s.importBatches)
-    .set({ status: "cancelled" })
+    .delete(s.importBatches)
     .where(and(eq(s.importBatches.id, batchId), eq(s.importBatches.status, "staged")))
     .returning({ id: s.importBatches.id })
   if (!res.length) throw new ImportError("Only imports that are waiting for confirmation can be cancelled.")
