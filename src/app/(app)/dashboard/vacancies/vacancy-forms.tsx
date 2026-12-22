@@ -10,11 +10,12 @@ import { today } from "@/lib/dates"
 import { saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
+import { useVacancyLive } from "./vacancy-live"
 import { positionsWarning, type VacancyFormValues } from "./vacancy-form-values"
 
 /**
- * Quick close / reopen for one vacancy (no editor needed). The action revalidates the page, so the card, the open count and
- * the employer's record update with its response.
+ * Quick close / reopen for one vacancy (no editor needed). The card and the open count change at once
+ * (vacancy-live.tsx) and the refreshed page confirms them; the employer's record updates its own copy (`onDone`).
  */
 export function VacancyStatusButton({
   id,
@@ -25,9 +26,10 @@ export function VacancyStatusButton({
   id: string
   status: string
   title: string
-  onDone?: () => void
+  onDone?: (status: "open" | "closed") => void
 }) {
   const [pending, run] = useTransition()
+  const live = useVacancyLive()
   const next = status === "open" ? "closed" : "open"
   return (
     <Button
@@ -41,7 +43,8 @@ export function VacancyStatusButton({
           const r = await setVacancyStatusAction({ id, status: next })
           if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
           toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
-          onDone?.()
+          live?.statusChanged(id, next, today())
+          onDone?.(next)
         })
       }
     >
@@ -63,6 +66,7 @@ export function VacancyForm({
   currentEmployerName?: string
 }) {
   const [v, setV] = useState(initial)
+  const live = useVacancyLive()
   // An edited vacancy whose employer is not among the active employers (e.g. archived) still shows its employer instead
   // of a blank "Choose employer".
   const missingEmployer = !!v.employerLeadId && !employers.some((x) => x.id === v.employerLeadId)
@@ -79,12 +83,14 @@ export function VacancyForm({
       onSubmit={(e) => {
         e.preventDefault()
         run(async () => {
-          const r = await saveVacancyAction(v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v)
+          const sent = v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v
+          const r = await saveVacancyAction(sent)
           if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
           toast.dismiss("vacancy-validation")
           toast.success(v.id ? "Vacancy updated." : "Vacancy added.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
-          // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
+          // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
+          live?.saved({ ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" })
         })
       }}
     >

@@ -15,9 +15,7 @@ import {
   VACANCY_STATUS_LABEL,
   type SubmissionOutcome,
   type SubmissionStage,
-  type VacancyStatus,
 } from "@/lib/domain"
-import { formatInt } from "@/lib/format"
 import { withActiveOrganisationContextForRender } from "@/lib/organisation-context"
 import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
@@ -26,6 +24,7 @@ import { requireModulePage, requirePage } from "@/lib/session"
 import { VacancySearchInput, VacancySearchItem, VacancySearchScope } from "./vacancy-search"
 import { SetupPendingCard } from "@/components/setup-pending-card"
 import { VacancyForm, VacancyStatusButton } from "./vacancy-forms"
+import { VacancyCounts, VacancyGate, VacancyListTop, VacancyLive, VacancyStatusBadge } from "./vacancy-live"
 import { emptyVacancy } from "./vacancy-form-values"
 
 export const metadata: Metadata = { title: "Vacancies" }
@@ -66,24 +65,31 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   )
   const statusHref = (x: string) =>
     `/dashboard/vacancies?status=${x}${q ? `&q=${encodeURIComponent(q)}` : ""}${employerFilter ? `&employer=${encodeURIComponent(employerFilter)}` : ""}`
+  const summaries = scoped.map((v) => ({
+    id: v.id,
+    employerLeadId: v.employerLeadId,
+    employerName: v.employerName,
+    title: v.title,
+    positions: v.positions,
+    location: v.location ?? "",
+    status: v.status,
+    requirements: v.requirements ?? "",
+    openedDate: v.openedDate,
+    closedDate: v.closedDate ?? "",
+  }))
   // Header counts follow the same scope as the list; global counts above one employer's list read as theirs.
-  const openCount = scoped.filter((v) => v.status === "open").length
-  const openPositions = scoped.filter((v) => v.status === "open").reduce((n, v) => n + v.positions, 0)
   // While scoped to a known employer, the Add form only offers that employer, so a vacancy added here can
   // never land invisibly under a different employer. Edit forms keep the full list (moving a vacancy stays possible).
   const addEmployers = employerFilter ? data.employers.filter((e) => e.id === employerFilter) : data.employers
 
   return (
     <VacancySearchScope>
+    <VacancyLive vacancies={summaries}>
     <PageContainer>
       <PageHero
         title="Vacancies"
         subtitle="Employer requirements, the CVs shared for each one, and candidates who suit them."
-        chips={
-          <Badge variant="secondary">
-            {formatInt(openCount)} open · {formatInt(openPositions)} positions
-          </Badge>
-        }
+        chips={<VacancyCounts />}
       />
       <div className="flex flex-wrap items-center gap-2">
         {(["open", "closed", "all"] as const).map((x) => (
@@ -174,10 +180,12 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </Card>
       )}
 
-      {!shown.length ? (
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            {data.schemaMissing
+      <VacancyListTop
+        filter={status}
+        employerId={employerFilter}
+        shownIds={shown.map((v) => v.id)}
+        empty={
+          data.schemaMissing
               ? "No vacancies to show until the database update is applied."
               : employerFilter && !scoped.length
                 ? employerFilterName
@@ -185,19 +193,17 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                   : "No vacancies for the selected employer. It may be archived or no longer exist — show all employers to see every vacancy."
                 : scoped.length
                   ? "No vacancies match this filter."
-                  : "No vacancies yet. Add the first employer requirement above."}
-          </CardContent>
-        </Card>
-      ) : (
-        shown.map((v) => (
-          <VacancySearchItem key={v.id} text={[v.title, v.employerName, v.location, v.requirements].join("\n")}>
+                  : "No vacancies yet. Add the first employer requirement above."
+        }
+      />
+      {shown.map((v) => (
+          <VacancyGate key={v.id} id={v.id} filter={status}>
+          <VacancySearchItem text={[v.title, v.employerName, v.location, v.requirements].join("\n")}>
           <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {v.title}
-                <Badge variant={v.status === "open" ? "secondary" : "outline"}>
-                  {VACANCY_STATUS_LABEL[v.status as VacancyStatus] ?? v.status}
-                </Badge>
+                <VacancyStatusBadge id={v.id} status={v.status} />
                 {v.employerArchived && <Badge variant="outline">Employer archived</Badge>}
               </CardTitle>
               <CardDescription>
@@ -291,9 +297,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             </CardContent>
           </Card>
           </VacancySearchItem>
-        ))
-      )}
+          </VacancyGate>
+      ))}
     </PageContainer>
+    </VacancyLive>
     </VacancySearchScope>
   )
 }

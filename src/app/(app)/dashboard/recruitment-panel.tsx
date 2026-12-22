@@ -28,6 +28,7 @@ import {
 } from "@/lib/domain"
 import { createSubmissionAction, getCandidateRecruitment, getEmployerRecruitment, updateSubmissionAction } from "./recruitment-actions"
 import { VacancyStatusButton } from "./vacancies/vacancy-forms"
+import { withVacancyStatus } from "./vacancies/vacancy-live-state"
 
 type CandidateData = Extract<Awaited<ReturnType<typeof getCandidateRecruitment>>, { ok: true }>["data"]
 type EmployerData = Extract<Awaited<ReturnType<typeof getEmployerRecruitment>>, { ok: true }>["data"]
@@ -81,13 +82,8 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">
             Interview date
-            <input
-              aria-label="Interview date"
-              type="date"
-              className={controlClass}
-              value={interviewDate}
-              onChange={(e) => setInterviewDate(e.target.value)}
-            />
+            {/* DayInput, not type="date": the browser's own box follows the computer's language (12/22/2026). */}
+            <DayInput aria-label="Interview date" value={interviewDate} onChange={setInterviewDate} />
           </label>
           <Button
             type="button"
@@ -290,6 +286,11 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
     void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
     router.refresh()
   }
+  // Closed / reopened: the badge and button in this dialog change now, the reload behind them confirms it.
+  const statusChanged = (id: string, status: "open" | "closed") => {
+    queryClient.setQueryData<EmployerData | null>(["employer-recruitment", employerId], (d) => (d ? withVacancyStatus(d, id, status, today()) : d))
+    refresh()
+  }
   // The link to this employer's vacancies stays available while the summary loads or if it cannot be loaded.
   const vacanciesLink = (
     <Button
@@ -334,7 +335,7 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
                 {v.requirements && <p className="mt-1 text-xs text-muted-foreground">{v.requirements}</p>}
                 {canEdit && (
                   <div className="mt-2">
-                    <VacancyStatusButton id={v.id} status={v.status} title={v.title} onDone={refresh} />
+                    <VacancyStatusButton id={v.id} status={v.status} title={v.title} onDone={(status) => statusChanged(v.id, status)} />
                   </div>
                 )}
               </li>
