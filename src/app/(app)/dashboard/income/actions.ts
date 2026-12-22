@@ -229,6 +229,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
       consultantId,
     }
     let savedId = p.id
+    let receivedCents = 0
     if (p.id) {
       const [old] = await db
         .select()
@@ -237,6 +238,7 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
       if (!old) throw new BusinessRuleError("Income record not found.")
       const received = await db.select().from(s.incomePayments).where(eq(s.incomePayments.incomeEntryId, p.id))
       const total = received.reduce((sum, x) => sum + Number(x.amount), 0)
+      receivedCents = Math.round(total * 100)
       if (p.amount + 0.000001 < total)
         throw new EntryFieldError("The total amount cannot be less than payments already received.", {
           amount: "The total amount cannot be less than payments already received.",
@@ -278,6 +280,32 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
         },
         tx,
       )
+    }
+    // Status "Paid" must mean money received: collected/outstanding are computed from payment
+    // rows only, so a Paid record with no payment showed Collected ₹0 / Outstanding = full
+    // amount (daily test 2026-12-22). Record the remainder as a payment in the same save.
+    if (p.status === "partly_paid" && receivedCents <= 0) {
+      const message = "Partly paid needs a recorded payment. Save as Invoiced, then use Record payment for the amount received."
+      throw new EntryFieldError(message, { status: message })
+    }
+    if (p.status === "paid" && savedId) {
+      const remainderCents = Math.round(p.amount * 100) - receivedCents
+      if (remainderCents > 0) {
+        const todayDate = today(settings.timeZone)
+        const wanted = p.invoiceDate && p.invoiceDate >= p.incomeDate ? p.invoiceDate : p.incomeDate
+        await db
+          .insert(s.incomePayments)
+          .values({
+            organisationId,
+            incomeEntryId: savedId,
+            paymentDate: wanted > todayDate ? todayDate : wanted,
+            amount: remainderCents / 100,
+            currency: p.currency,
+            reference: "Marked paid",
+            dedupeKey: `paid-status|${savedId}|${Math.round(p.amount * 100)}`,
+          })
+          .onConflictDoNothing()
+      }
     }
     revalidateIncomePages()
     timer.done("saved")

@@ -104,6 +104,10 @@ export type EngineInput = {
   baselineEventCount?: number
   /** Latest committed import per data type, read in the loader's single batch statement (freshness chips). */
   lastImports?: { dataType: string; reportingDate: string; committedAt: string }[]
+  /** Latest dated activity across ALL lead types, archived included (loader scalar). Scoped loads
+      (employer page = employer leads only) otherwise report an older "Data as of" than the
+      dashboard, and archiving today's QA record moved the date backwards (2026-12-22). */
+  globalLatestActivityDate?: ISODate | null
 }
 
 export type LeadFilter = { type?: LeadType; platform?: Platform | null; pred?: (l: RLead) => boolean }
@@ -134,6 +138,7 @@ export class MisEngine {
   /** Baseline events counted by the loader in SQL (a scoped load does not carry every event). */
   readonly baselineEventCount: number | undefined
   readonly lastImports: { dataType: string; reportingDate: string; committedAt: string }[]
+  private readonly globalLatestActivityDate: ISODate | null
 
   constructor(input: EngineInput) {
     this.stages = [...input.stages].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -149,6 +154,7 @@ export class MisEngine {
     this.allEvents = input.events
     this.baselineEventCount = input.baselineEventCount
     this.lastImports = input.lastImports ?? []
+    this.globalLatestActivityDate = input.globalLatestActivityDate ?? null
     this.payments = new Map()
     for (const p of input.payments) {
       const list = this.payments.get(p.entryId) ?? []
@@ -185,6 +191,7 @@ export class MisEngine {
       see(i.invoiceDate)
     }
     for (const list of this.payments.values()) for (const pay of list) see(pay.date)
+    see(this.globalLatestActivityDate)
     this.latestActivity = latest
     return latest
   }

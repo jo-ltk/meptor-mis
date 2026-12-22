@@ -435,7 +435,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
               <T
                 pdf={pdf}
                 style={{ width: 100, textAlign: "right", color: p.reversal ? C.danger : C.text }}
-              >{`${p.reversal ? "+ " : "− "}${m(p.amountMinor)}`}</T>
+              >{`${p.reversal ? "− " : "+ "}${m(p.amountMinor)}`}</T>
             </V>
           ))}
         </V>

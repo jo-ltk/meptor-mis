@@ -338,7 +338,7 @@ async function Content({ searchParams }: Props) {
       {!hasData ? (
         <>
           {bdPaidCard}
-          <NoDataEmpty canImport={ctx.canImport} what="income records" />
+          {!ctx.canImport && <NoDataEmpty canImport={ctx.canImport} what="income records" />}
           {ctx.canImport && (
             <IncomeTable
               data={[]}

@@ -398,7 +398,7 @@ export function IncomeTable({
             amount: moneyNumber(value("amount")),
             currency: value("currency") || "INR",
             invoiceDate: value("invoiceDate") || null,
-            paid: record?.paid ?? 0,
+            paid: (value("status") || "proposed") === "paid" ? moneyNumber(value("amount")) : (record?.paid ?? 0),
             lastPayment: record?.lastPayment ?? null,
             related: value("relatedExternalId").trim() || null,
             consultantId: value("consultantId") || null,

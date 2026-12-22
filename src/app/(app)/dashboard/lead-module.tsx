@@ -30,7 +30,7 @@ import { BdCursorPager } from "@/components/business-development/shared"
 import { LeadsTable, type LeadRow } from "./leads-table"
 import { LeadSearchBox, LeadSearchScope } from "./lead-search"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import * as s from "@/db/schema"
 import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
 import { contactSearchKeys } from "@/lib/contact-search"
@@ -65,6 +65,43 @@ async function contactMatches(
       ),
   )
   return new Set(rows.map((r) => r.id))
+}
+
+/**
+ * Archived leads matching a search. Global search (⌘K) lands here with ?q=, and an archived
+ * candidate/employer simply vanished (or resurfaced unlabelled from a stale payload) — staff
+ * could not tell whether the record existed. Search now returns them, labelled Archived.
+ */
+async function archivedMatches(user: { id: string; activeOrganisationId?: string | null }, type: LeadType, search: string) {
+  const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`
+  return withActiveOrganisationContextForRender(user.id, user.activeOrganisationId ?? null, (tx) =>
+    tx
+      .select({
+        id: s.leads.id,
+        externalId: s.leads.externalId,
+        name: s.leads.name,
+        enquiryDate: s.leads.enquiryDate,
+        platform: s.leads.platform,
+        sourceRaw: s.leads.sourceRaw,
+        stageId: s.leads.stageId,
+        assignedTo: s.leads.assignedTo,
+        location: s.leads.location,
+        jobRole: s.leads.jobRole,
+        positionsRequired: s.leads.positionsRequired,
+      })
+      .from(s.leads)
+      .where(
+        and(
+          eq(s.leads.organisationId, requireCurrentOrgId()),
+          eq(s.leads.leadType, type),
+          isNotNull(s.leads.archivedAt),
+          sql`(lower(${s.leads.name}) LIKE ${like} OR lower(coalesce(${s.leads.externalId}, '')) LIKE ${like}
+            OR lower(coalesce(${s.leads.location}, '')) LIKE ${like} OR lower(coalesce(${s.leads.assignedTo}, '')) LIKE ${like}
+            OR lower(coalesce(${s.leads.jobRole}, '')) LIKE ${like})`,
+        ),
+      )
+      .limit(50),
+  )
 }
 
 const META: Record<LeadType, { title: string; description: string; plural: string }> = {
@@ -175,6 +212,32 @@ export async function LeadModule({
       extra2: type === "hr_service" ? l.conversionStatus : null,
     }
   })
+
+  if (search) {
+    const seen = new Set(rows.map((r) => r.id))
+    for (const l of await archivedMatches(ctx.user, type, search)) {
+      if (seen.has(l.id)) continue
+      const st = m.stageById.get(l.stageId)
+      rows.push({
+        id: l.id,
+        externalId: l.externalId,
+        name: l.name,
+        enquiryDate: l.enquiryDate,
+        platform: PLATFORM_LABEL[l.platform as Platform] ?? l.platform,
+        source: l.sourceRaw,
+        stage: st?.label ?? "?",
+        stageCategory: st?.category ?? "open",
+        assignedTo: l.assignedTo,
+        location: l.location,
+        nextFollowUp: null,
+        overdue: false,
+        overdueDays: null,
+        extra1: type === "candidate" ? l.jobRole : type === "employer" ? l.positionsRequired : null,
+        extra2: null,
+        archived: true,
+      })
+    }
+  }
 
   // One pass over the period's enquiries, bucketed by date. The old shape re-scanned every lead for each
   // bucket × platform (52 weeks × 3 platforms × all candidates on a year view).

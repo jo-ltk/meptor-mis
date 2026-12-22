@@ -324,6 +324,10 @@ export function ValidatedForm({
         return
       }
       if (!alive()) return
+      // A successful save clears the submitted flag and any field errors: the allocate-payment
+      // form stays on /dashboard/payments after success, and "Enter an amount above 0." from an
+      // earlier attempt stayed on screen next to the saved payment.
+      if (!result?.error && !result?.fields) setSubmitted(false)
       setFormError(result?.error ?? null)
       setServerErrors(result?.fields ?? {})
       if (result?.error || result?.fields) {

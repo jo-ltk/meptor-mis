@@ -63,6 +63,8 @@ export type LeadRow = {
   overdueDays: number | null
   extra1: string | number | null
   extra2: string | null
+  /** Search results include archived records, labelled as such (never in the plain list). */
+  archived?: boolean
 }
 
 type Detail = Extract<Awaited<ReturnType<typeof getLeadDetail>>, { ok: true }>["data"]
@@ -235,6 +237,11 @@ export function LeadsTable({
             >
               {row.original.name}
             </Button>
+            {row.original.archived && (
+              <Badge variant="outline" className="ms-2 align-middle text-muted-foreground">
+                Archived
+              </Badge>
+            )}
             {row.original.externalId && <div className="font-mono text-xs text-muted-foreground">{row.original.externalId}</div>}
           </div>
         ),

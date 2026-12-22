@@ -11,7 +11,7 @@
  * which is assembled from copied lines and still marked "low" for staff to check.
  */
 import { phoneProblem } from "@/lib/phone"
-import { CV_FIELDS, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
+import { CV_FIELDS, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\d[\d\s().\-/]{7,}\d)/i
@@ -90,13 +90,13 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   // Job role: labelled, else a title-shaped line right under the name, else "experience as X".
   const labelledRole =
     /(?:applying for|applied for|objective|current role|designation|job title|position)\s*[:\-]\s*([^\n]{3,80})/i.exec(cvText)?.[1]
-  if (labelledRole && TITLE_WORDS.test(labelledRole)) fields.jobRole = cleanLine(labelledRole).slice(0, 180)
+  if (labelledRole && TITLE_WORDS.test(labelledRole)) fields.jobRole = stripRoleSectionPrefix(cleanLine(labelledRole)).slice(0, 180)
   if (!fields.jobRole) {
     const nameIdx = fields.name ? lines.findIndex((l) => titleCase(l) === fields.name) : -1
     const near = lines.slice(Math.max(0, nameIdx), Math.max(0, nameIdx) + 5)
     const title = near.find((l) => l !== lines[nameIdx] && l.length <= 80 && TITLE_WORDS.test(l) && !/@|\d{5,}/.test(l))
     if (title)
-      fields.jobRole = title
+      fields.jobRole = stripRoleSectionPrefix(title)
         .replace(/\s*[-–|]\s*.*$/, "")
         .replace(new RegExp(`\\s+(${PLACES.source.slice(3, -3)})(,.*)?$`, "i"), "")
         .trim()
@@ -104,7 +104,7 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   }
   if (!fields.jobRole) {
     const asRole = /\b(?:experience|working|worked)\s+as\s+(?:a\s+|an\s+)?([A-Za-z][A-Za-z /&-]{2,60})/i.exec(cvText)?.[1]
-    if (asRole && TITLE_WORDS.test(asRole)) fields.jobRole = titleCase(cleanLine(asRole)).slice(0, 180)
+    if (asRole && TITLE_WORDS.test(asRole)) fields.jobRole = stripRoleSectionPrefix(titleCase(cleanLine(asRole))).slice(0, 180)
   }
 
   // Location: labelled address/location, else a short line naming a known place.

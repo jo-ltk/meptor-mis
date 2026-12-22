@@ -328,7 +328,7 @@ export async function updateInvoiceAction(form: FormData): Promise<{ error?: str
   redirect(`${path}?saved=${result.data.changed ? "updated" : "unchanged"}`)
 }
 
-export async function createPaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function createPaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string }> {
   const method = normalisePaymentMethod(value(form, "method"))
   if (!method) {
     const message = `Choose a payment method: ${PAYMENT_METHODS.join(", ")}.`
@@ -356,7 +356,7 @@ export async function createPaymentAction(form: FormData): Promise<{ error?: str
   revalidatePath("/dashboard/payments")
   revalidatePath("/dashboard/invoices")
   revalidatePath("/dashboard/business-development")
-  redirect(`/dashboard/payments?saved=recorded`)
+  return { redirectTo: `/dashboard/payments?saved=recorded` }
 }
 
 export async function reversePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
@@ -369,7 +369,7 @@ export async function reversePaymentAction(form: FormData): Promise<{ error?: st
   redirect("/dashboard/payments?saved=reversed")
 }
 
-export async function allocatePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {
+export async function allocatePaymentAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string>; redirectTo?: string }> {
   const paymentId = value(form, "paymentId"),
     path = "/dashboard/payments"
   const invoiceIds = form.getAll("invoiceId").map(String),
@@ -383,7 +383,7 @@ export async function allocatePaymentAction(form: FormData): Promise<{ error?: s
   revalidatePath(path)
   revalidatePath("/dashboard/invoices")
   revalidatePath("/dashboard/business-development")
-  redirect(`${path}?saved=allocated`)
+  return { redirectTo: `${path}?saved=allocated` }
 }
 
 export async function addSettingAction(form: FormData): Promise<{ error?: string; fields?: Record<string, string> } | undefined> {

@@ -88,6 +88,13 @@ export function parseModelJson(reply: string): unknown {
   }
 }
 
+/** "Experience Sales Executive" (section heading merged with the title line) is not a job role. */
+export function stripRoleSectionPrefix(role: string) {
+  return role
+    .replace(/^(?:work\s+)?(?:experience|employment(?:\s+history)?|profile|summary|objective|about(?:\s+me)?)\s*[:\-]?\s+/i, "")
+    .trim()
+}
+
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim()
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -117,6 +124,7 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
     fields.phone = phone
 
   for (const key of ["name", "jobRole", "location"] as const) fields[key] = ai[key]
+  if (fields.jobRole) fields.jobRole = stripRoleSectionPrefix(fields.jobRole) || null
   fields.notes = ai.notes
 
   for (const key of CV_FIELDS) {

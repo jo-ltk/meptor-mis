@@ -51,6 +51,7 @@ type BatchRow = {
   targets: (typeof s.targets.$inferSelect)[]
   fx: (typeof s.exchangeRates.$inferSelect)[]
   lastImportDate: string | null
+  latestActivityDate: string | null
   baselineEvents: number
   imports: { dataType: string; reportingDate: string; committedAt: string }[]
 }
@@ -225,6 +226,15 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         FROM exchange_rates
       ) t) AS fx,
       (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate",
+      (SELECT max(d) FROM (
+        SELECT max(enquiry_date) AS d FROM leads WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(event_date) FROM lead_stage_events
+          WHERE lead_id IN (SELECT id FROM leads WHERE is_demo = ${demoFlag})
+        UNION ALL SELECT max(income_date) FROM income_entries WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(invoice_date) FROM income_entries WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(payment_date) FROM income_payments
+          WHERE income_entry_id IN (SELECT id FROM income_entries WHERE is_demo = ${demoFlag})
+      ) activity) AS "latestActivityDate",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT data_type AS "dataType", max(reporting_date) AS "reportingDate", max(committed_at) AS "committedAt"
         FROM import_batches
@@ -234,7 +244,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   `)
     return (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as BatchRow
   })
-  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, baselineEvents, imports } = batch
+  const { stages, leadRows, hrRows, sources, events, income, payments, targets, fx, lastImportDate, latestActivityDate, baselineEvents, imports } = batch
   const last = { d: lastImportDate }
   const hr = new Map(hrRows.map((h) => [h.leadId, h]))
   const srcName = new Map(sources.map((x) => [x.id, x.name]))
@@ -332,6 +342,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
     // Freshness per data type rides this batch (fingerprint covers import_batches), so report pages
     // no longer run lastImports() as a second statement on the single pooled socket.
     lastImports: imports ?? [],
+    globalLatestActivityDate: latestActivityDate ?? null,
   })
 }
 
