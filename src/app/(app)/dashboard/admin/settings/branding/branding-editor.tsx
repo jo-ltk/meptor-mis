@@ -346,7 +346,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
         <p className="text-caption text-muted-foreground">Nothing changes in the app until you save.</p>
       </aside>
 
-      <div className="sticky bottom-3 z-20 -mx-1 mt-2 flex flex-wrap items-center gap-2 rounded-xl border bg-card py-3 pr-20 pl-4 sm:pr-24 shadow-pop xl:col-span-2 print:hidden">
+      <div className={cn("z-20 -mx-1 mt-2 mr-14 flex flex-wrap items-center gap-2 rounded-xl border bg-card py-3 pr-4 pl-4 shadow-pop sm:mr-[4.75rem] md:mr-20 xl:col-span-2 print:hidden", (dirty || pending) && "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5")}>
         <p role="status" className="mr-auto text-body-sm text-muted-foreground">
           {pending
             ? "Saving…"

@@ -218,7 +218,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       offset={{ top: 72, right: 24 }}
       // Below the top bar on phones too: at 16px a message lay over the menu, search and bell.
-      mobileOffset={{ top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 8px)", left: 16, right: 16 }}
+      mobileOffset={{ top: "calc(var(--app-header-h) + env(safe-area-inset-top, 0px) + 16px)", left: 16, right: 16 }}
       style={
         {
           // Order: page < table parts (10) < sidebar (10/20) < header (40) < dialogs (50/60) < toasts (70) < menus (80), so error feedback is

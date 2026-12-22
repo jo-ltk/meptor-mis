@@ -55,14 +55,14 @@ function AcceptInvitationInner() {
           ) : accepted ? (
             <div className="flex items-center gap-2 text-sm text-success">
               <CheckCircle2 className="h-4 w-4" />
-              <span>Invitation accepted. Redirecting...</span>
+              <span>Invitation accepted. Redirecting…</span>
             </div>
           ) : (
             <Button onClick={handleAccept} className="w-full" disabled={submitting}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Accepting...
+                  Accepting…
                 </>
               ) : (
                 "Accept invitation"
@@ -82,7 +82,7 @@ function AcceptInvitationInner() {
 
 export default function AcceptInvitationPage() {
   return (
-    <Suspense fallback={<div {...PAGE_LOADING} className="p-8 text-center text-sm text-muted-foreground">Loading invitation...</div>}>
+    <Suspense fallback={<div {...PAGE_LOADING} className="p-8 text-center text-sm text-muted-foreground">Loading invitation…</div>}>
       <AcceptInvitationInner />
     </Suspense>
   )

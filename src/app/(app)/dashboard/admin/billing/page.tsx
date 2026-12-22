@@ -90,7 +90,7 @@ export default function BillingPage() {
     return (
       <div {...PAGE_LOADING} className="flex items-center justify-center p-12 text-sm text-muted-foreground" role="status">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-        Loading billing information...
+        Loading billing information…
       </div>
     )
   }

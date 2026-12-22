@@ -316,7 +316,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
               <DropdownMenuLabel className="font-normal">
                 <div className="grid text-left text-sm leading-tight">
                   <span className="truncate font-medium text-foreground">{user.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                  <span className="text-xs break-all text-muted-foreground">{user.email}</span>
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>

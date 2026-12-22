@@ -496,7 +496,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
             {r.original.name} {r.original.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
             {r.original.kind === "member" && isLikelyTestAccount(r.original.email) && <TestAccountBadge />}
           </div>
-          <div className="truncate text-xs text-muted-foreground">{r.original.email}</div>
+          <div className="text-xs break-all text-muted-foreground">{r.original.email}</div>
         </div>
       ),
       meta: { label: "Member" },
@@ -558,7 +558,7 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
                 {r.name} {r.isMe && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
                 {r.kind === "member" && isLikelyTestAccount(r.email) && <TestAccountBadge />}
               </div>
-              <div className="truncate text-xs text-muted-foreground">{r.email}</div>
+              <div className="text-xs break-all text-muted-foreground">{r.email}</div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <RoleBadge role={r.role} />
                 <StatusBadge tone={STATUS_TONE[r.status]}>{TEAM_STATUS_LABEL[r.status]}</StatusBadge>

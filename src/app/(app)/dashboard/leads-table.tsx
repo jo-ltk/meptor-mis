@@ -443,7 +443,7 @@ export function LeadsTable({
             ) : (
               <div className={cn("grid gap-6", editable && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]")}>
                 <div className="min-w-0 space-y-6">
-                  <dl className="grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+                  <dl className="grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] gap-x-3 gap-y-1.5 empty:hidden">
                     {(
                       [
                         ["Contact person", detail.lead.contactPerson],

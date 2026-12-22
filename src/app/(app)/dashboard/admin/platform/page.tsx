@@ -71,7 +71,7 @@ export default function PlatformAdminPage() {
     return (
       <div {...PAGE_LOADING} className="flex items-center justify-center p-12 text-sm text-muted-foreground">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        Loading platform administration...
+        Loading platform administration…
       </div>
     )
   }
