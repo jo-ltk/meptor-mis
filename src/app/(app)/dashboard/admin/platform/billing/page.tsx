@@ -160,7 +160,7 @@ export default function PlatformBillingPage() {
                 <DollarSign className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">₹{overview.mrr.toLocaleString()}</div>
+                <div className="text-2xl font-bold">₹{overview.mrr.toLocaleString("en-IN")}</div>
                 <p className="text-xs text-muted-foreground">Monthly Recurring Revenue</p>
               </CardContent>
             </Card>
@@ -171,7 +171,7 @@ export default function PlatformBillingPage() {
                 <DollarSign className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">₹{overview.arr.toLocaleString()}</div>
+                <div className="text-2xl font-bold">₹{overview.arr.toLocaleString("en-IN")}</div>
                 <p className="text-xs text-muted-foreground">Annual Recurring Revenue</p>
               </CardContent>
             </Card>
@@ -256,7 +256,7 @@ export default function PlatformBillingPage() {
                     <div key={payment.id} className="flex items-center justify-between py-3">
                       <div>
                         <p className="font-medium">
-                          ₹{(payment.amountMinor / 100).toLocaleString()} {payment.currency}
+                          ₹{(payment.amountMinor / 100).toLocaleString("en-IN")} {payment.currency}
                         </p>
                         <p className="text-xs text-muted-foreground">{payment.failureReason || "Unknown error"}</p>
                       </div>

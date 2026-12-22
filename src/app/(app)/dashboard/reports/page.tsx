@@ -13,6 +13,7 @@ import { BdMISBlock } from "@/components/business-development/mis-block"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
+import { DayInput } from "@/components/form/day-input"
 import { formatLongDate, isISODate, today as todayFn } from "@/lib/dates"
 import { PLATFORM_LABEL, PLATFORMS } from "@/lib/domain"
 import { formatInt, formatPct } from "@/lib/format"
@@ -171,16 +172,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
           <form method="get" className="flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-xs text-muted-foreground">
               From
-              <input
-                type="date"
-                name="from"
-                defaultValue={from}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              />
+              <DayInput name="from" defaultValue={from} className="h-9 bg-background text-sm" />
             </label>
             <label className="grid gap-1 text-xs text-muted-foreground">
               To
-              <input type="date" name="to" defaultValue={to} className="h-9 rounded-md border border-input bg-background px-3 text-sm" />
+              <DayInput name="to" defaultValue={to} className="h-9 bg-background text-sm" />
             </label>
             <label className="grid gap-1 text-xs text-muted-foreground">
               Lead source

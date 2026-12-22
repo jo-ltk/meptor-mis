@@ -463,7 +463,7 @@ export async function stageImport(db: Db, p: StageParams) {
   if (!sheet.rows.length) throw new ImportError("This worksheet has no data rows under the header row.")
   if (sheet.truncated)
     throw new ImportError(
-      `This worksheet has more than ${settings.maxImportRows.toLocaleString()} rows. Please split it into smaller files.`,
+      `This worksheet has more than ${settings.maxImportRows.toLocaleString("en-IN")} rows. Please split it into smaller files.`,
     )
 
   const fields = FIELDS[p.dataType]

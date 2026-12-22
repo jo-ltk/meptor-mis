@@ -136,7 +136,7 @@ export default function PlatformBillingInvoicesPage() {
                     {invoice.organisationName} ({invoice.organisationSlug})
                   </p>
                   <p className="text-sm">
-                    ₹{(invoice.totalMinor / 100).toLocaleString()} {invoice.currency}
+                    ₹{(invoice.totalMinor / 100).toLocaleString("en-IN")} {invoice.currency}
                   </p>
                   {invoice.dueDate && (
                     <p className="text-xs text-muted-foreground">Due: {formatDate(invoice.dueDate)}</p>

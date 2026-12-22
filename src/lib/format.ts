@@ -53,3 +53,14 @@ export function pctChange(current: number | null | undefined, previous: number |
   if (current === null || current === undefined || previous === null || previous === undefined || previous === 0) return null
   return ((current - previous) / previous) * 100
 }
+
+/** "Showing 6 of 6 batches". One string, so the spaces can never be lost between separately rendered pieces. */
+export function showingLabel(shown: number | string, total: number, noun = "") {
+  return `Showing ${typeof shown === "number" ? formatInt(shown) : shown} of ${formatInt(total)}${noun ? ` ${noun}` : ""}`
+}
+
+/** "Page 1 of 2". `page` starts at 1 and never reads past the last page. */
+export function pageLabel(page: number, pages: number) {
+  const last = Math.max(1, pages)
+  return `Page ${formatInt(Math.min(Math.max(1, page), last))} of ${formatInt(last)}`
+}

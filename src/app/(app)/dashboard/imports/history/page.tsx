@@ -6,6 +6,7 @@ import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
+import { showingLabel } from "@/lib/format"
 import { formatDate, formatLongDate, today as todayFn } from "@/lib/dates"
 import { loadImportHistoryData } from "@/lib/page-data"
 import { can } from "@/lib/permissions"
@@ -77,7 +78,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
       </div>
       <nav aria-label="Import history pages" className="flex items-center justify-between text-sm">
         <span>
-          Showing {rows.length.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} batches
+          {showingLabel(rows.length, total, total === 1 ? "batch" : "batches")}
         </span>
         <div className="flex gap-3">
           {prevCursor && (

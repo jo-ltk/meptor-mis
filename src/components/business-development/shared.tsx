@@ -1,4 +1,5 @@
 import { controlClass } from "@/components/ui/control"
+import { formatInt, pageLabel, showingLabel } from "@/lib/format"
 import Link from "next/link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
@@ -135,7 +136,7 @@ export function BdPager({
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <span>
-        Showing {from}–{to} of {total}
+        {showingLabel(`${formatInt(from)}–${formatInt(to)}`, total)}
       </span>
       <span className="flex gap-2">
         {page > 1 ? (
@@ -146,7 +147,7 @@ export function BdPager({
           <span className={`${secondaryButtonClass} pointer-events-none opacity-50`}>Previous</span>
         )}
         <span className="self-center">
-          Page {Math.min(page, pages)} of {pages}
+          {pageLabel(page, pages)}
         </span>
         {page < pages ? (
           <Link className={secondaryButtonClass} href={href(page + 1)}>
@@ -199,11 +200,11 @@ export function BdCursorPager({
         {total === undefined
           ? `Showing ${shown}`
           : start !== undefined && shown > 0
-            ? `Showing ${start + 1}–${start + shown} of ${total}`
+            ? showingLabel(`${formatInt(start + 1)}–${formatInt(start + shown)}`, total)
             : prevCursor
               ? // Later page, offset unknown (SQL keyset): "Showing 50 of 163" read as rows 1–50 on every page.
                 `${shown} records on this page · ${total} total`
-              : `Showing ${shown} of ${total}`}
+              : showingLabel(shown, total)}
       </span>
       <span className="flex gap-2">
         {prevCursor ? (

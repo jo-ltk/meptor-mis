@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
+import { DayInput } from "@/components/form/day-input"
 import { formatDate, today } from "@/lib/dates"
 import {
   SUBMISSION_OUTCOMES,
@@ -261,14 +262,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
             )}
             <label className="grid gap-1 text-xs text-muted-foreground">
               Date shared
-              <input
-                aria-label="Date shared"
-                type="date"
-                className={controlClass}
-                value={sharedDate}
-                onChange={(e) => setSharedDate(e.target.value)}
-                required
-              />
+              <DayInput aria-label="Date shared" value={sharedDate} onChange={setSharedDate} required />
             </label>
             <Button type="submit" size="sm" disabled={pending || (!vacancyId && !employerId)} aria-busy={pending}>
               {pending ? "Recording…" : "Record CV shared"}

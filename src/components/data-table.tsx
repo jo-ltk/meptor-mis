@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { formatInt } from "@/lib/format"
+import { formatInt, pageLabel } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export function SortHeader<T>({ column, title, className }: { column: Column<T, unknown>; title: string; className?: string }) {
@@ -319,7 +319,7 @@ export function DataTable<T>({
           {table.getPageCount() > 1 && (
             <div className="flex items-center gap-2">
               <span className="hidden tabular-nums sm:inline">
-                Page {effectivePage + 1} of {Math.max(1, table.getPageCount())}
+                {pageLabel(effectivePage + 1, table.getPageCount())}
               </span>
               <Button
                 variant="outline"

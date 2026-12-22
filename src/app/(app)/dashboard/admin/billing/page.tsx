@@ -55,7 +55,7 @@ function formatMoney(amountMinor: number, currency: string) {
   try {
     return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR" }).format(amountMinor / 100)
   } catch {
-    return `${(amountMinor / 100).toLocaleString()} ${currency ?? ""}`.trim()
+    return `${(amountMinor / 100).toLocaleString("en-IN")} ${currency ?? ""}`.trim()
   }
 }
 

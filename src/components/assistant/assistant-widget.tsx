@@ -6,6 +6,7 @@
  * memory only. Answers stream from /api/assistant; record cards and links come from the server and
  * are re-checked against the approved route list before rendering.
  */
+import { showingLabel } from "@/lib/format"
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import Link from "next/link"
 import {
@@ -497,7 +498,7 @@ function AssistantMessage({ m, onRetry, onNavigate }: { m: UiMessage; onRetry: (
           <div className="space-y-2">
             {m.total !== undefined && m.total > records.length && (
               <p className="text-xs text-muted-foreground">
-                Showing {records.length} of {m.total} records.
+                {`${showingLabel(records.length, m.total, "records")}.`}
               </p>
             )}
             {records.map((r) => (

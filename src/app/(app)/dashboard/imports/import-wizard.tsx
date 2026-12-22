@@ -869,7 +869,7 @@ export function ImportWizard({
                 return (
                   <div className="flex items-center justify-between text-sm">
                     <span>
-                      Rows {previewOffset + 1}–{Math.min(previewOffset + rows.length, total)} of {total.toLocaleString("en-IN")}
+                      {`Rows ${previewOffset + 1}–${Math.min(previewOffset + rows.length, total)} of ${total.toLocaleString("en-IN")}`}
                     </span>
                     <div className="flex gap-2">
                       <Button

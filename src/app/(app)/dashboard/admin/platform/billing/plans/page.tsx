@@ -96,7 +96,7 @@ export default function PlatformBillingPlansPage() {
                     </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground mt-1">
-                    <code>{plan.code}</code> {(plan.priceMinor / 100).toLocaleString()} {plan.currency}{" "}
+                    <code>{plan.code}</code> {(plan.priceMinor / 100).toLocaleString("en-IN")} {plan.currency}{" "}
                     {plan.trialDays ? `${plan.trialDays} day trial` : "No trial"}
                   </p>
                   {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}
