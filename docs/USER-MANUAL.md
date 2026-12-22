@@ -255,7 +255,9 @@ The dashboard follows the selected date range. It includes:
 - candidate, employer and HR-service enquiries;
 - overall conversion rate;
 - candidates joined and employer placements;
-- collected recruitment income and target achievement;
+- recruitment and HR income collected, and target achievement;
+- **All income collected**: recruitment and HR services, Business Development payments and the two together, for people who may see
+  Business Development;
 - charts and the latest-import freshness indicator.
 
 Some cards link to the matching lead or income page. If the dashboard says there is no data, first
@@ -269,7 +271,9 @@ HR-service details, non-conversion reasons, team performance and a BD summary wh
 
 Recruitment enquiries are counted by enquiry date. A stage is counted when the lead first reached it
 in the period (or a later stage). Collected income is counted by payment date. Currencies are not
-added together. Team performance uses the imported **Assigned to** text.
+added together. **All income collected** is recruitment, HR services and Business Development payments received (reversals taken
+off). The Dashboard, Income, Weekly MIS, Monthly MIS, exports and the assistant all use this one definition. Without Business
+Development the total says that it is recruitment and HR services only. Archived records and companies are not counted. Team performance uses the imported **Assigned to** text.
 
 If the page warns that the latest import is old, upload a newer CRM export before relying on the
 week's stage-change figures.
@@ -299,8 +303,9 @@ as PDF**. Downloaded spreadsheets protect values that could otherwise be interpr
 
 ## 8. Income and targets
 
-This area is for **recruitment MIS income**. It is separate from the Business Development invoice and
-payment workflow.
+This area is for **recruitment and HR services income**. It is separate from the Business Development invoice and
+payment workflow. Below the income cards, **Business Development payments received** adds those payments to show the combined total, the
+same on both tabs.
 
 - Income can be imported from Excel/CSV or added/edited by a user with permission.
 - A record has an ID, income date, income type, status, amount and currency; it can also include an
