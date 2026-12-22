@@ -101,6 +101,33 @@ function DeleteButton({ row, onDeleted }: { row: ArchivedRow; onDeleted: (ids: s
   )
 }
 
+/** Phones: one card per record, with both actions below the text so neither is cut at the screen edge. */
+export function ArchivedCard({ row, onRemoved }: { row: ArchivedRow; onRemoved: (ids: string[]) => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="min-w-0">
+        <div className="font-medium wrap-break-word">{row.name}</div>
+        {row.externalId && row.externalId !== row.name && (
+          <div className="font-mono text-xs break-all text-muted-foreground">{row.externalId}</div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <TypeBadge type={row.leadType} />
+        <span className="wrap-break-word">{row.stage}</span>
+      </div>
+      <p className="text-xs wrap-break-word text-muted-foreground">
+        Archived {formatDate(row.archivedAt)}
+        {row.archivedBy && ` by ${row.archivedBy}`}
+        {row.archiveReason && ` · ${row.archiveReason}`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <RestoreButton row={row} onRestored={onRemoved} />
+        <DeleteButton row={row} onDeleted={onRemoved} />
+      </div>
+    </div>
+  )
+}
+
 const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow, unknown>[] => [
   {
     accessorKey: "name",
@@ -132,7 +159,7 @@ const makeColumns = (onRestored: (ids: string[]) => void): ColumnDef<ArchivedRow
     id: "restore",
     header: "",
     cell: ({ row }) => (
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-col items-stretch gap-2 lg:flex-row lg:justify-end">
         <RestoreButton row={row.original} onRestored={onRestored} />
         <DeleteButton row={row.original} onDeleted={onRestored} />
       </div>
@@ -166,12 +193,14 @@ export function ArchivedTable({
     if (keep !== hiddenIds) setHiddenIds(keep)
   }
   useRefreshUntilConfirmed(router, hiddenIds.size > 0)
+  const remove = (ids: string[]) => {
+    setHiddenIds((h) => new Set([...h, ...ids]))
+    onRemoved?.(ids)
+  }
   return (
     <DataTable
-      columns={makeColumns((ids) => {
-        setHiddenIds((h) => new Set([...h, ...ids]))
-        onRemoved?.(ids)
-      })}
+      columns={makeColumns(remove)}
+      mobileRow={(row) => <ArchivedCard row={row} onRemoved={remove} />}
       data={data.filter((r) => !hiddenIds.has(r.id))}
       onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived records…"

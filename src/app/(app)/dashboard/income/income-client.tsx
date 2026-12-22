@@ -302,6 +302,7 @@ export function IncomeTable({
             id: "actions",
             header: "",
             enableHiding: false,
+            meta: { label: "Actions", pinned: true },
             cell: ({ row }: { row: { original: IncomeRow } }) => (
               <div className="flex justify-end gap-1">
                 {canManage && (
@@ -720,6 +721,7 @@ export function TargetsCard({
             id: "actions",
             header: "",
             enableHiding: false,
+            meta: { label: "Actions", pinned: true },
             cell: ({ row }: { row: { original: TargetRow } }) => (
               <div className="flex justify-end gap-1">
                 <Button variant="ghost" size="icon-sm" aria-label="Edit target" onClick={() => openEditor(row.original)}>

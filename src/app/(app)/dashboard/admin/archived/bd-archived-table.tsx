@@ -134,6 +134,34 @@ function DeleteButton({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids:
   )
 }
 
+/** Phones: one card per record, with both actions below the text so neither is cut at the screen edge. */
+export function BdArchivedCard({ row, onRemoved }: { row: ArchivedBdRow; onRemoved: (ids: string[]) => void }) {
+  const href = detailHref(row)
+  return (
+    <div className="space-y-2">
+      <div className="min-w-0">
+        {href ? (
+          <Link href={href} className="font-medium wrap-break-word text-primary hover:underline">
+            {row.title}
+          </Link>
+        ) : (
+          <div className="font-medium wrap-break-word">{row.title}</div>
+        )}
+        {row.detail && <div className="text-xs wrap-break-word text-muted-foreground">{row.detail}</div>}
+      </div>
+      <p className="text-xs wrap-break-word text-muted-foreground">
+        {KIND_LABEL[row.kind]} · archived {formatDate(row.archivedAt)}
+        {row.archivedBy && ` by ${row.archivedBy}`}
+        {row.archiveReason && ` · ${row.archiveReason}`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <RestoreButton row={row} onRemoved={onRemoved} />
+        <DeleteButton row={row} onRemoved={onRemoved} />
+      </div>
+    </div>
+  )
+}
+
 const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRow, unknown>[] => [
   {
     accessorKey: "title",
@@ -178,7 +206,7 @@ const makeColumns = (onRemoved: (ids: string[]) => void): ColumnDef<ArchivedBdRo
     id: "restore",
     header: "",
     cell: ({ row }) => (
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-col items-stretch gap-2 lg:flex-row lg:justify-end">
         <RestoreButton row={row.original} onRemoved={onRemoved} />
         <DeleteButton row={row.original} onRemoved={onRemoved} />
       </div>
@@ -213,12 +241,14 @@ export function BdArchivedTable({
     if (keep !== hiddenIds) setHiddenIds(keep)
   }
   useRefreshUntilConfirmed(router, hiddenIds.size > 0)
+  const remove = (ids: string[]) => {
+    setHiddenIds((h) => new Set([...h, ...ids]))
+    onRemoved?.(ids)
+  }
   return (
     <DataTable
-      columns={makeColumns((ids) => {
-        setHiddenIds((h) => new Set([...h, ...ids]))
-        onRemoved?.(ids)
-      })}
+      columns={makeColumns(remove)}
+      mobileRow={(row) => <BdArchivedCard row={row} onRemoved={remove} />}
       data={data.filter((r) => !hiddenIds.has(r.id))}
       onFilteredCount={onFilteredCount}
       searchPlaceholder="Search archived business records…"
