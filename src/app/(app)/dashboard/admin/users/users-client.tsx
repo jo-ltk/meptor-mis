@@ -1,7 +1,7 @@
 "use client"
 
 import { formatDate } from "@/lib/dates"
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { KeyRoundIcon, MoreHorizontalIcon, SendIcon, UserPlusIcon } from "lucide-react"
@@ -33,6 +33,8 @@ import { ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/permissions"
 import { isOrgRole, ORG_ROLE_LABEL, ORG_ROLES, type OrgRole } from "@/lib/organisation-invitations"
 import { assignableOrgRoles, isLikelyTestAccount, isPrivilegedOrgRole, memberActionBlocks, TEAM_STATUS_LABEL, type TeamStatus } from "@/lib/team/rules"
 import { createUser, resetPassword, setMemberActive, updateMemberDetails } from "./actions"
+import { teamCountChange } from "@/lib/team/counts"
+import { useReportTeamCounts } from "./team-counts"
 import { unconfirmedHides, useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { SelectField, SubmitButton, TextField, ValidatedForm, useFormValue, validators } from "@/components/form/form-kit"
 
@@ -414,14 +416,17 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     ) as Record<string, TeamStatus>
     if (Object.keys(keepStatus).length !== Object.keys(statusOverride).length) setStatusOverride(keepStatus)
   }
+  // A saved name is confirmed like the rest: kept for good it hid a later rename by someone else.
+  const [nameOverride, setNameOverride] = useState<Record<string, string>>({})
+  const namesLeft = Object.entries(nameOverride).filter(([id, saved]) => data.some((r) => r.id === id && r.name !== saved))
+  if (namesLeft.length !== Object.keys(nameOverride).length) setNameOverride(Object.fromEntries(namesLeft))
   useRefreshUntilConfirmed(
     router,
-    hidden.size > 0 || Object.keys(roleOverride).length > 0 || Object.keys(statusOverride).length > 0,
+    namesLeft.length > 0 ||
+      hidden.size > 0 || Object.keys(roleOverride).length > 0 || Object.keys(statusOverride).length > 0,
   )
   const [pw, setPw] = useState("")
   const [name, setName] = useState("")
-  // A saved name shows at once; fresh server rows carry it from then on.
-  const [nameOverride, setNameOverride] = useState<Record<string, string>>({})
   const [link, setLink] = useState<string | null>(null)
   const assignable = assignableOrgRoles(viewer.role)
   const row = dialog?.row
@@ -475,6 +480,9 @@ export function TeamTable({ data, viewer }: { data: TeamRow[]; viewer: Viewer })
     }
     return out
   }, [data, hidden, roleOverride, statusOverride, nameOverride])
+  // Before paint, so the chips and the table never show two different counts.
+  const reportCounts = useReportTeamCounts()
+  useLayoutEffect(() => reportCounts(teamCountChange(data, rows)), [reportCounts, data, rows])
   const hide = (id: string) => setHidden((prev) => new Set(prev).add(id))
 
   const columns: ColumnDef<TeamRow, unknown>[] = [

@@ -22,7 +22,7 @@ export const openFigures = (list: readonly VacancySummary[]) => {
   return { open: open.length, positions: open.reduce((n, v) => n + v.positions, 0) }
 }
 
-const COMPARED = ["employerLeadId", "title", "positions", "location", "status", "requirements"] as const
+const COMPARED = ["employerLeadId", "title", "positions", "location", "status", "requirements", "openedDate", "closedDate"] as const
 const same = (a: VacancySummary, b: VacancySummary) => COMPARED.every((k) => String(a[k]).trim() === String(b[k]).trim())
 
 /** Changes the server's rows do not show yet. Pages rendered before the save keep the change on screen. */

@@ -11,11 +11,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { LoadingTimeoutNotice } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
 import { DayInput } from "@/components/form/day-input"
 import { formatDate, today } from "@/lib/dates"
+import { useRecordsChanged } from "@/lib/query/records-changed"
 import {
   SUBMISSION_OUTCOMES,
   SUBMISSION_OUTCOME_LABEL,
@@ -40,7 +42,14 @@ const outcomeVariant = (o: string) =>
     | "destructive"
     | "outline"
 
-function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: () => void }) {
+type SubmissionChange = Pick<Submission, "id" | "interviewStage" | "outcome" | "interviewDate">
+/** The panel's own copy with one CV sharing entry as just saved; the re-read behind it confirms it. */
+const withSubmission = <D extends { submissions: { id: string }[] }>(data: D, now: SubmissionChange): D => ({
+  ...data,
+  submissions: data.submissions.map((x) => (x.id === now.id ? { ...x, ...now } : x)),
+})
+
+function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: (now: SubmissionChange) => void }) {
   const [stage, setStage] = useState(x.interviewStage)
   const [outcome, setOutcome] = useState(x.outcome)
   const [interviewDate, setInterviewDate] = useState(x.interviewDate ?? "")
@@ -96,7 +105,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
                 const r = await updateSubmissionAction({ id: x.id, interviewStage: stage, outcome, interviewDate, notes: x.notes ?? "" })
                 if (!r.ok) return void toast.error(r.error)
                 toast.success("CV submission updated.")
-                onSaved()
+                onSaved({ id: x.id, interviewStage: stage, outcome, interviewDate: interviewDate || null })
               })
             }
           >
@@ -124,14 +133,30 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })
-  // Panel data and the page's KPI headers both move on a CV-sharing change: refresh both.
+  // Panel data, the employer's own copy of it and the page's KPI headers all move on a CV-sharing change.
+  const recordsChanged = useRecordsChanged()
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["candidate-recruitment", candidateId] })
+    recordsChanged()
     router.refresh()
   }
-  if (query.isPending) return <p className="text-muted-foreground">Loading CV sharing…</p>
+  if (query.isPending)
+    return (
+      <div className="space-y-2">
+        <p className="text-muted-foreground">Loading CV sharing…</p>
+        <LoadingTimeoutNotice onRetry={() => void query.refetch({ cancelRefetch: true })} />
+      </div>
+    )
   const data = query.data
-  if (!data) return null
+  // It used to vanish without a word when it could not be read.
+  if (!data)
+    return (
+      <div className="space-y-2">
+        <p className="text-muted-foreground">CV sharing could not be loaded here.</p>
+        <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </div>
+    )
   return (
     <div className="space-y-5">
       <section aria-label="Suitable vacancies" className="space-y-2">
@@ -183,7 +208,15 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
         {data.submissions.length ? (
           <ul className="space-y-2">
             {data.submissions.map((x) => (
-              <SubmissionRow key={`${x.id}-${x.updatedAt}`} x={x} canEdit={canEdit} onSaved={refresh} />
+              <SubmissionRow
+                key={`${x.id}-${x.updatedAt}`}
+                x={x}
+                canEdit={canEdit}
+                onSaved={(now) => {
+                  queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], (d) => (d ? withSubmission(d, now) : d))
+                  refresh()
+                }}
+              />
             ))}
           </ul>
         ) : (
@@ -282,8 +315,9 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })
+  const recordsChanged = useRecordsChanged()
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["employer-recruitment", employerId] })
+    recordsChanged()
     router.refresh()
   }
   // Closed / reopened: the badge and button in this dialog change now, the reload behind them confirms it.
@@ -309,6 +343,13 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
         <p className="text-muted-foreground" role="status">
           {query.isPending ? "Loading vacancies…" : "This employer's vacancies could not be loaded here."}
         </p>
+        {query.isPending ? (
+          <LoadingTimeoutNotice onRetry={() => void query.refetch({ cancelRefetch: true })} />
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+            Try again
+          </Button>
+        )}
         {vacanciesLink}
       </section>
     )
@@ -351,7 +392,15 @@ export function EmployerRecruitmentPanel({ employerId, canEdit }: { employerId: 
         {data.submissions.length ? (
           <ul className="space-y-2">
             {data.submissions.map((x) => (
-              <SubmissionRow key={`${x.id}-${x.updatedAt}`} x={{ ...x, employerName: "" }} canEdit={canEdit} onSaved={refresh} />
+              <SubmissionRow
+                key={`${x.id}-${x.updatedAt}`}
+                x={{ ...x, employerName: "" }}
+                canEdit={canEdit}
+                onSaved={(now) => {
+                  queryClient.setQueryData<EmployerData | null>(["employer-recruitment", employerId], (d) => (d ? withSubmission(d, now) : d))
+                  refresh()
+                }}
+              />
             ))}
           </ul>
         ) : (

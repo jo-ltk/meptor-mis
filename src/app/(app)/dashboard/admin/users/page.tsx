@@ -13,6 +13,7 @@ import { requirePage } from "@/lib/session"
 import { roleMatrix } from "@/lib/team/permission-catalog"
 import { listTeam } from "@/lib/team/service"
 import { countSeats } from "@/lib/licence/enforcement"
+import { TeamCountChips, TeamCountsProvider } from "./team-counts"
 import { AddUserDialog, TeamTable, type TeamRow } from "./users-client"
 
 export const metadata: Metadata = { title: "Team & permissions" }
@@ -68,37 +69,37 @@ async function Content() {
 
   return (
     <PageContainer>
-      <PageHero
-        eyebrow={formatLongDate(todayFn(settings.timeZone))}
-        title="Team & permissions"
-        chips={
-          <>
-            <HeroChip label="Members" value={memberCount.toLocaleString("en-IN")} />
-            {pending > 0 && <HeroChip label="Invited" value={pending.toLocaleString("en-IN")} tone="warning" />}
-            {deactivated > 0 && <HeroChip label="Deactivated" value={deactivated.toLocaleString("en-IN")} />}
-            <HeroChip label={active.name} />
-          </>
-        }
-        action={<AddUserDialog disabled={team.schemaMissing} />}
-      />
-      <SettingsNav current="users" />
-      {team.schemaMissing && (
-        <SetupPendingCard
-          variant={team.schemaStatus === "no_access" ? "no_access" : "missing"}
-          what={
-            team.schemaStatus === "no_access"
-              ? "This team list may be incomplete and team changes are paused, because the team database functions exist but this app's database role cannot run them."
-              : "This team list may be incomplete and team changes are paused, because the team database functions are not installed yet."
+      <TeamCountsProvider>
+        <PageHero
+          eyebrow={formatLongDate(todayFn(settings.timeZone))}
+          title="Team & permissions"
+          chips={
+            <>
+              <TeamCountChips server={{ members: memberCount, invited: pending, deactivated }} />
+              <HeroChip label={active.name} />
+            </>
           }
+          action={<AddUserDialog disabled={team.schemaMissing} />}
         />
-      )}
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to
-        everyone, whatever their role.
-      </p>
-      <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
-        <TeamTable data={rows} viewer={{ role: active.role, userId: me.id }} />
-      </div>
+        <SettingsNav current="users" />
+        {team.schemaMissing && (
+          <SetupPendingCard
+            variant={team.schemaStatus === "no_access" ? "no_access" : "missing"}
+            what={
+              team.schemaStatus === "no_access"
+                ? "This team list may be incomplete and team changes are paused, because the team database functions exist but this app's database role cannot run them."
+                : "This team list may be incomplete and team changes are paused, because the team database functions are not installed yet."
+            }
+          />
+        )}
+        <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
+          People and invitations for {active.name} only. Roles decide what each person can do; a switched-off module stays unavailable to
+          everyone, whatever their role.
+        </p>
+        <div className="min-w-0 rounded-xl border bg-card p-5 shadow-card">
+          <TeamTable data={rows} viewer={{ role: active.role, userId: me.id }} />
+        </div>
+      </TeamCountsProvider>
       <details className="group rounded-xl border bg-card shadow-card">
         <summary className="cursor-pointer select-none rounded-xl p-5 text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
           What each role can do

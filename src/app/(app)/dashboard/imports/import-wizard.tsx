@@ -24,7 +24,7 @@ import { isInstructionsSheet } from "@/lib/imports/fields"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/dates"
-import { formatInt } from "@/lib/format"
+import { formatInt, showingLabel } from "@/lib/format"
 import { DATA_TYPE_DESCRIPTION, DATA_TYPE_LABEL, DATA_TYPES, isLeadType, type DataType } from "@/lib/domain"
 import { FIELDS } from "@/lib/imports/fields"
 import {
@@ -870,7 +870,7 @@ export function ImportWizard({
                 return (
                   <div className="flex items-center justify-between text-sm">
                     <span>
-                      {`Rows ${previewOffset + 1}–${Math.min(previewOffset + rows.length, total)} of ${total.toLocaleString("en-IN")}`}
+                      {showingLabel(`${formatInt(previewOffset + 1)}–${formatInt(Math.min(previewOffset + rows.length, total))}`, total, "rows")}
                     </span>
                     <div className="flex gap-2">
                       <Button

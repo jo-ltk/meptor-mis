@@ -32,7 +32,7 @@ import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { paidParts } from "@/lib/income-live"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
-import { IncomeKpi, IncomeLiveProvider } from "./income-live"
+import { IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
@@ -226,6 +226,14 @@ async function Content({ searchParams }: Props) {
             t.periodStart === p.periodStart && t.periodType === p.periodType && t.incomeType === p.incomeType && t.currency === p.currency,
         )?.id ?? String(i),
     }))
+  /** The date outstanding is counted at (the engine's own). */
+  const asOf = m.refDate(ctx.range)
+  const lastPaymentOf = (id: string) =>
+    m
+      .paymentsOf(id)
+      .map((p) => p.date)
+      .sort()
+      .at(-1) ?? null
   const openIncome = m.income
     .filter((i) => i.status !== "cancelled" && types.includes(i.type))
     .map((i) => ({
@@ -234,12 +242,14 @@ async function Content({ searchParams }: Props) {
       typeLabel: INCOME_TYPE_LABEL[i.type],
       currency: i.currency,
       amount: i.amount,
-      paid: Math.round(m.paymentsOf(i.id).reduce((a, p) => a + p.amount, 0) * 100) / 100,
+      status: i.status,
+      incomeDate: i.incomeDate,
+      invoiceDate: i.invoiceDate,
+      ...paidParts(m.paymentsOf(i.id), { range: ctx.range, asOf }),
+      lastPayment: lastPaymentOf(i.id),
       related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
     }))
     .filter((i) => i.amount - i.paid > 0.004)
-  /** The date outstanding is counted at (the engine's own). */
-  const asOf = m.refDate(ctx.range)
   const rows: IncomeRow[] = m.income
     .filter((i) => types.includes(i.type))
     .filter(
@@ -258,17 +268,16 @@ async function Content({ searchParams }: Props) {
         currency: i.currency,
         invoiceDate: i.invoiceDate,
         ...paidParts(pays, { range: ctx.range, asOf }),
-        lastPayment:
-          pays
-            .map((p) => p.date)
-            .sort()
-            .at(-1) ?? null,
+        lastPayment: lastPaymentOf(i.id),
         related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
         consultantId: consultantOf.get(i.id) ?? null,
         consultant: consultantOf.get(i.id) ? (userName.get(consultantOf.get(i.id)!) ?? null) : null,
         notes: extra.incomeNotes?.[i.id] ?? null,
       }
     })
+  // A payment can be recorded on a record this period does not list; the figures need its row to count it at once.
+  const listedIds = new Set(rows.map((r) => r.id))
+  const liveRows = [...rows, ...openIncome.filter((i) => !listedIds.has(i.id))]
   // BD paid payments are a separate ledger from recruitment income, so they never entered the KPI above
   // and staff read "Collected" as all money in. Show them here, per currency, with the combined total.
   // (Loaded in the main aggregate statement above; bdPaid is empty without bd:view.)
@@ -350,7 +359,7 @@ async function Content({ searchParams }: Props) {
         }
       />
       <TargetLiveProvider data={shownTargetData}>
-      <IncomeLiveProvider key={section} data={rows} basis={{ range: ctx.range, asOf }}>
+      <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
       {!hasData ? (
         <>
           {bdPaidCard}
@@ -434,15 +443,21 @@ async function Content({ searchParams }: Props) {
                       {c.byType.map((t) => (
                         <TableRow key={t.type}>
                           <TableCell className="font-medium">{t.label}</TableCell>
-                          <TableCell className="text-right font-semibold">{formatMoney(t.collected, c.currency)}</TableCell>
-                          <TableCell className="text-right">{formatMoney(t.invoiced, c.currency)}</TableCell>
+                          <TableCell className="text-right font-semibold">
+                            <WhileIncomePending fallback="…">{formatMoney(t.collected, c.currency)}</WhileIncomePending>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <WhileIncomePending fallback="…">{formatMoney(t.invoiced, c.currency)}</WhileIncomePending>
+                          </TableCell>
                           <TableCell className="text-right">
                             <WhileTargetsPending fallback="…">
                               {t.target ? formatMoney(t.target, c.currency) : <span className="text-muted-foreground">Not set</span>}
                             </WhileTargetsPending>
                           </TableCell>
                           <TableCell className="text-right">
-                            <WhileTargetsPending fallback="…">{formatPct(t.achievement)}</WhileTargetsPending>
+                            <WhileTargetsPending fallback="…">
+                              <WhileIncomePending fallback="…">{formatPct(t.achievement)}</WhileIncomePending>
+                            </WhileTargetsPending>
                           </TableCell>
                         </TableRow>
                       ))}

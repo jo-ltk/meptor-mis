@@ -28,8 +28,10 @@ type Ctx = {
   figures: (server: IncomeFigures, currency: string) => IncomeFigures
   /** null outside the income page. */
   basis: IncomeBasis | null
+  /** Changes the server's rows do not show yet. */
+  pending: IncomeChanges
 }
-const IncomeLiveContext = createContext<Ctx>({ publish: () => {}, figures: (server) => server, basis: null })
+const IncomeLiveContext = createContext<Ctx>({ publish: () => {}, figures: (server) => server, basis: null, pending: NONE })
 
 export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome[]; basis: IncomeBasis; children: React.ReactNode }) {
   const [changes, setChanges] = useState<IncomeChanges>(NONE)
@@ -58,6 +60,7 @@ export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome
     return {
       publish,
       basis,
+      pending,
       figures: (server: IncomeFigures, currency: string) => (pending.size ? applyIncomeChanges(server, currency, pending, data, basis) : server),
     }
   }, [changes, data, basis, publish])
@@ -65,6 +68,11 @@ export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome
 }
 
 export const useIncomeLive = () => useContext(IncomeLiveContext)
+
+/** Shows `fallback` instead of a server-rendered income figure that a save on this screen has already changed. */
+export function WhileIncomePending({ fallback, children }: { fallback: React.ReactNode; children: React.ReactNode }) {
+  return <>{useIncomeLive().pending.size ? fallback : children}</>
+}
 
 /** The headline income card of one currency. */
 export function IncomeKpi({ server, currency, target, scope }: { server: IncomeFigures; currency: string; target: number | null; scope: string }) {

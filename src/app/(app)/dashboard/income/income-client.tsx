@@ -36,7 +36,9 @@ import { formatDate, formatMonth, today } from "@/lib/dates"
 import { paidPartsAfterSave } from "@/lib/income-live"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
+import { useSubmissionKey } from "@/components/form/submission-key"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
+import { withPayment } from "@/lib/income-live"
 import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
 import { useTargetLive } from "./target-live"
 import {
@@ -251,8 +253,10 @@ export function IncomeTable({
   const shownData = useMemo(() => {
     const inData = new Set(data.map((r) => r.id))
     const created = Object.values(savedRows).filter((r) => !inData.has(r.id) && !hiddenIds.has(r.id))
-    return [...created, ...data.filter((r) => !hiddenIds.has(r.id)).map((r) => savedRows[r.id] ?? r)]
-  }, [data, savedRows, hiddenIds])
+    return [...created, ...data.filter((r) => !hiddenIds.has(r.id)).map((r) => savedRows[r.id] ?? r)].map((r) =>
+      withPayment(r, live.pending.get(r.id)),
+    )
+  }, [data, savedRows, hiddenIds, live.pending])
   // Refreshed data that matches a saved row confirms it; drop the client's copy (and any hide) then.
   const [seenData, setSeenData] = useState(data)
   if (data !== seenData) {
@@ -359,6 +363,7 @@ export function IncomeTable({
     setCreating(false)
     setRecord(null)
   }
+  const sendOnce = useSubmissionKey(submit)
   async function submit(form: FormData) {
     // Text is sent exactly as typed (inner spaces kept); the server trims only the ends, once, on save.
     const value = (name: string) => {
@@ -369,6 +374,7 @@ export function IncomeTable({
     try {
       res = await saveIncomeRecord({
         id: record?.id,
+        submissionKey: value("submissionKey") || undefined,
         externalId: value("externalId"),
         incomeDate: value("incomeDate"),
         incomeType: (value("incomeType") || "candidate") as IncomeType,
@@ -492,7 +498,7 @@ export function IncomeTable({
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
                 <ValidatedForm
                   key={record?.id ?? "new"}
-                  action={submit}
+                  action={sendOnce}
                   errorTitle="Income record not saved"
                   className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
                 >

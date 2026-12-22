@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/dates"
 import { VACANCY_STATUS_LABEL, type VacancyStatus } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { VacancySearchItem } from "./vacancy-search"
 import { mergeVacancies, openFigures, unconfirmedChanges, type VacancySummary } from "./vacancy-live-state"
 
 type Live = {
@@ -40,7 +41,9 @@ export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary
     return () => clearTimeout(timer)
   }, [changes])
   const saved = useCallback(
-    (v: VacancySummary) => {
+    (sent: VacancySummary) => {
+      // An open vacancy has no closing date; the server clears it too.
+      const v = sent.status === "closed" ? sent : { ...sent, closedDate: "" }
       setChanges((c) => [v, ...c.filter((x) => x.id !== v.id)])
       router.refresh()
     },
@@ -54,7 +57,7 @@ export function VacancyLive({ vacancies, children }: { vacancies: VacancySummary
       saved,
       statusChanged: (id, status, closedDate) => {
         const current = list.find((v) => v.id === id)
-        if (current) saved({ ...current, status, closedDate: status === "closed" ? closedDate : "" })
+        if (current) saved({ ...current, status, closedDate: closedDate < current.openedDate ? current.openedDate : closedDate })
       },
     }
   }, [vacancies, changes, saved])
@@ -72,10 +75,55 @@ export function VacancyCounts() {
 
 const inFilter = (status: string, filter: string) => filter === "all" || status === filter
 
-/** One listed vacancy: leaves the list at once when its new status is not the one being shown. */
-export function VacancyGate({ id, filter, children }: { id: string; filter: string; children: React.ReactNode }) {
-  const now = useVacancyLive()?.list.find((v) => v.id === id)
-  return now && !inFilter(now.status, filter) ? null : children
+/** The vacancy as last saved on this screen, else what the server sent. */
+function useVacancyNow(id: string) {
+  return useVacancyLive()?.list.find((v) => v.id === id)
+}
+
+/** One listed vacancy: leaves the list at once when its new status or employer is not the one being shown. */
+export function VacancyGate({
+  id,
+  filter,
+  employerId = "",
+  children,
+}: {
+  id: string
+  filter: string
+  employerId?: string
+  children: React.ReactNode
+}) {
+  const now = useVacancyNow(id)
+  return now && (!inFilter(now.status, filter) || (employerId && now.employerLeadId !== employerId)) ? null : children
+}
+
+/** Title, status, employer, positions, location and dates. They were server text, so an edit showed only after a reload. */
+export function VacancyCardHeader({ vacancy, children }: { vacancy: VacancySummary; children?: React.ReactNode }) {
+  const v = useVacancyNow(vacancy.id) ?? vacancy
+  return (
+    <CardHeader>
+      <CardTitle className="flex flex-wrap items-center gap-2">
+        {v.title}
+        <VacancyStatusBadge id={v.id} status={v.status} />
+        {children}
+      </CardTitle>
+      <CardDescription>
+        {v.employerName} · {v.positions} position{v.positions === 1 ? "" : "s"}
+        {v.location ? ` · ${v.location}` : ""} · opened {formatDate(v.openedDate)}
+        {v.closedDate ? ` · closed ${formatDate(v.closedDate)}` : ""}
+      </CardDescription>
+    </CardHeader>
+  )
+}
+
+export function VacancyRequirements({ vacancy }: { vacancy: VacancySummary }) {
+  const v = useVacancyNow(vacancy.id) ?? vacancy
+  return v.requirements ? <p className="text-body-sm whitespace-pre-wrap">{v.requirements}</p> : null
+}
+
+/** What the live search looks at, with the saved values. */
+export function VacancyLiveSearchItem({ vacancy, children }: { vacancy: VacancySummary; children: React.ReactNode }) {
+  const v = useVacancyNow(vacancy.id) ?? vacancy
+  return <VacancySearchItem text={[v.title, v.employerName, v.location, v.requirements].join("\n")}>{children}</VacancySearchItem>
 }
 
 export function VacancyStatusBadge({ id, status }: { id: string; status: string }) {
@@ -102,7 +150,7 @@ export function VacancyListTop({
   const added = (live?.added ?? []).filter((v) => inFilter(v.status, filter) && (!employerId || v.employerLeadId === employerId))
   const listed = shownIds.filter((id) => {
     const now = live?.list.find((v) => v.id === id)
-    return !now || inFilter(now.status, filter)
+    return !now || (inFilter(now.status, filter) && (!employerId || now.employerLeadId === employerId))
   })
   if (!added.length)
     return listed.length ? null : (
@@ -114,19 +162,10 @@ export function VacancyListTop({
     )
   return added.map((v) => (
     <Card key={v.id}>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          {v.title}
-          <VacancyStatusBadge id={v.id} status={v.status} />
-        </CardTitle>
-        <CardDescription>
-          {v.employerName} · {v.positions} position{v.positions === 1 ? "" : "s"}
-          {v.location ? ` · ${v.location}` : ""} · opened {formatDate(v.openedDate)}
-        </CardDescription>
-      </CardHeader>
+      <VacancyCardHeader vacancy={v} />
       {v.requirements && (
         <CardContent>
-          <p className="text-body-sm whitespace-pre-wrap">{v.requirements}</p>
+          <VacancyRequirements vacancy={v} />
         </CardContent>
       )}
     </Card>

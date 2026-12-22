@@ -11,33 +11,36 @@ import {
   DialogTitle as SdkDialogTitle,
 } from "@ui-sdk/react/dialog"
 import { toast } from "sonner"
-import { CheckIcon } from "lucide-react"
 import { DateField, SelectField, SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { Button } from "@/components/ui/button"
 import { PortalContainerContext } from "@/components/ui/portal-container"
-import { FOLLOW_UP_OUTCOMES } from "@/lib/business-development/rules"
-import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { FOLLOW_UP_OUTCOMES, statusAfterFollowUp, type FollowUpOutcome } from "@/lib/business-development/rules"
+import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
+import { useRecordsChanged } from "@/lib/query/records-changed"
 import { completeBdFollowUpAction, completeLeadFollowUpAction } from "./actions"
+import { useFollowUpCompleted } from "./follow-ups-live"
 
-type Target = { kind: "lead"; id: string; date: string } | { kind: "bd"; enquiryId: string; taskId: string }
+type Target = { kind: "lead"; id: string; date: string } | { kind: "bd"; enquiryId: string; taskId: string; date: string }
+
+/** The date a completed follow-up is scheduled for next. A Business Development outcome that closes the enquiry queues none without an action. */
+function nextDateOf(target: Target, form: FormData): string | null {
+  const next = String(form.get("nextDate") ?? "") || null
+  if (!next || target.kind === "lead" || String(form.get("nextAction") ?? "").trim()) return next
+  const status = statusAfterFollowUp(String(form.get("outcome")) as FollowUpOutcome, 1)
+  return status === "Not Interested" || status === "Closed - No Response" ? null : next
+}
 
 /**
- * "Complete" on one row of the Follow-ups list. The row says "Completed" at once; it leaves the list (and the counts change)
- * with the refreshed page, which is asked for until it arrives.
+ * "Complete" on one row of the Follow-ups list. The row leaves the list and every count changes at once (follow-ups-live.tsx); the
+ * refreshed page, which is asked for until it arrives, confirms them.
  */
 export function CompleteFollowUp({ target, name, today }: { target: Target; name: string; today: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   // The date and outcome pickers open inside the dialog; in a Base UI dialog a pick counted as a press outside it.
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
-  const [done, setDone] = useState(false)
-  useRefreshUntilConfirmed(router, done)
-  if (done)
-    return (
-      <span role="status" className="inline-flex items-center gap-1 text-body-sm text-muted-foreground">
-        <CheckIcon aria-hidden className="size-4" /> Completed
-      </span>
-    )
+  const completed = useFollowUpCompleted()
+  const recordsChanged = useRecordsChanged()
   return (
     <>
       <Button type="button" size="sm" variant="outline" aria-label={`Complete follow-up for ${name}`} onClick={() => setOpen(true)}>
@@ -64,7 +67,13 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
                   const r = await (target.kind === "lead" ? completeLeadFollowUpAction(form) : completeBdFollowUpAction(form))
                   if (r.error) return r
                   setOpen(false)
-                  setDone(true)
+                  completed({
+                    key: target.kind === "lead" ? leadFollowUpKey(target.id, target.date) : bdFollowUpKey(target.taskId),
+                    kind: target.kind === "lead" ? "leads" : "bd",
+                    date: target.date,
+                    next: nextDateOf(target, form),
+                  })
+                  recordsChanged()
                   toast.success("Follow-up completed.", { id: "follow-up-complete" })
                   router.refresh()
                 }}

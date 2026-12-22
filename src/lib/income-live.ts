@@ -17,7 +17,12 @@ export type LiveIncome = {
   paidToDate: number
 }
 /** `row` null = it left this list (deleted, or moved to the other income section). `created` = the page did not have it yet. */
-export type IncomeChange = { row: LiveIncome | null; created: boolean }
+export type IncomeChange = {
+  row: LiveIncome | null
+  created: boolean
+  /** A payment was recorded: the change stands until the server's row holds the money too, not only the status. */
+  payment?: { paid: number; lastPayment: string }
+}
 export type IncomeChanges = ReadonlyMap<string, IncomeChange>
 export type IncomeBasis = { range: Range; asOf: string }
 export type IncomeFigures = { proposed: number; expected: number; outstanding: number; collected: number }
@@ -72,6 +77,37 @@ const same = (a: LiveIncome, b: LiveIncome) =>
   a.incomeDate === b.incomeDate &&
   (a.invoiceDate ?? "") === (b.invoiceDate ?? "")
 
+const sameMoney = (a: LiveIncome, b: LiveIncome) => a.collected === b.collected && a.paidToDate === b.paidToDate
+
+/** A record after one more payment, exactly as recordIncomePayment stores it. */
+export function incomeAfterPayment(
+  row: LiveIncome & { paid: number; lastPayment: string | null },
+  payment: { date: string; amount: number },
+  { range, asOf }: IncomeBasis,
+): IncomeChange {
+  const paid = round2(row.paid + payment.amount)
+  return {
+    created: false,
+    payment: { paid, lastPayment: row.lastPayment && row.lastPayment > payment.date ? row.lastPayment : payment.date },
+    row: {
+      ...row,
+      status: paid >= row.amount ? "paid" : "partly_paid",
+      collected: round2(row.collected + (inRange(payment.date, range) ? payment.amount : 0)),
+      paidToDate: round2(row.paidToDate + (payment.date <= asOf ? payment.amount : 0)),
+    },
+  }
+}
+
+/** A list row with a payment recorded on this screen. */
+export function withPayment<T extends LiveIncome & { paid: number; lastPayment: string | null }>(
+  row: T,
+  change: IncomeChange | undefined,
+): T {
+  if (!change?.payment || !change.row) return row
+  const { status, collected, paidToDate } = change.row
+  return { ...row, ...change.payment, status, collected, paidToDate }
+}
+
 /** Whether the page would list this record for the period at all; a saved record outside it never "arrives". */
 const listed = (r: LiveIncome, range: Range) => inRange(r.incomeDate, range) || inRange(r.invoiceDate, range) || r.collected !== 0
 
@@ -81,7 +117,7 @@ export function pendingIncomeChanges(changes: IncomeChanges, data: readonly Live
     [...changes].filter(([id, change]) => {
       const now = fresh.get(id)
       if (!change.row) return !!now
-      return now ? !same(now, change.row) : change.created && listed(change.row, range)
+      return now ? !same(now, change.row) || (!!change.payment && !sameMoney(now, change.row)) : change.created && listed(change.row, range)
     }),
   )
 }
@@ -101,7 +137,10 @@ export function applyIncomeChanges(
     for (const k of Object.keys(f) as (keyof IncomeFigures)[]) out[k] += sign * f[k]
   }
   for (const [id, change] of changes) {
-    add(data.find((r) => r.id === id), -1)
+    add(
+      data.find((r) => r.id === id),
+      -1,
+    )
     add(change.row, 1)
   }
   for (const k of Object.keys(out) as (keyof IncomeFigures)[]) out[k] = Math.max(round2(out[k]), 0)

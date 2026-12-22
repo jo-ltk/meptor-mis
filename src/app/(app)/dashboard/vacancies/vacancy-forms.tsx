@@ -1,12 +1,13 @@
 "use client"
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
+import { useRecordsChanged } from "@/lib/query/records-changed"
 import { saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
@@ -30,7 +31,9 @@ export function VacancyStatusButton({
 }) {
   const [pending, run] = useTransition()
   const live = useVacancyLive()
-  const next = status === "open" ? "closed" : "open"
+  const recordsChanged = useRecordsChanged()
+  // The status saved on this screen, so the button changes with the badge and cannot send the same change twice.
+  const next = (live?.list.find((v) => v.id === id)?.status ?? status) === "open" ? "closed" : "open"
   return (
     <Button
       type="button"
@@ -45,6 +48,7 @@ export function VacancyStatusButton({
           toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
           live?.statusChanged(id, next, today())
           onDone?.(next)
+          recordsChanged()
         })
       }
     >
@@ -66,7 +70,9 @@ export function VacancyForm({
   currentEmployerName?: string
 }) {
   const [v, setV] = useState(initial)
+  const submissionKey = useRef<string>(undefined)
   const live = useVacancyLive()
+  const recordsChanged = useRecordsChanged()
   // An edited vacancy whose employer is not among the active employers (e.g. archived) still shows its employer instead
   // of a blank "Choose employer".
   const missingEmployer = !!v.employerLeadId && !employers.some((x) => x.id === v.employerLeadId)
@@ -84,13 +90,15 @@ export function VacancyForm({
         e.preventDefault()
         run(async () => {
           const sent = v.status === "closed" && !v.closedDate ? { ...v, closedDate: today() } : v
-          const r = await saveVacancyAction(sent)
+          const r = await saveVacancyAction({ ...sent, submissionKey: (submissionKey.current ??= crypto.randomUUID()) })
           if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
           toast.dismiss("vacancy-validation")
+          submissionKey.current = undefined // the next vacancy typed here is a new one
           toast.success(v.id ? "Vacancy updated." : "Vacancy added.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
           // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
           live?.saved({ ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" })
+          recordsChanged()
         })
       }}
     >

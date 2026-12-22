@@ -13,10 +13,14 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { DayInput } from "@/components/form/day-input"
+import { DayInput, MonthInput } from "@/components/form/day-input"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
+import { useConfirmedChanges } from "@/lib/use-confirmed-changes"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
+import { incomeAfterPayment, withPayment, type LiveIncome } from "@/lib/income-live"
+import { inRange } from "@/lib/dates"
+import { useIncomeLive, WhileIncomePending } from "./income-live"
 import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
@@ -24,18 +28,19 @@ import { useTargetLive } from "./target-live"
 const SELECT = controlClass
 
 // ───────────────────────────── record a payment received
-export type OpenIncome = {
-  id: string
+export type OpenIncome = LiveIncome & {
   externalId: string
   typeLabel: string
-  currency: string
-  amount: number
   paid: number
+  lastPayment: string | null
   related: string | null
 }
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
-export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today: string }) {
+export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenIncome[]; today: string }) {
+  const live = useIncomeLive()
+  // The amount still due counts payments just recorded here; a record paid in full leaves the list.
+  const entries = serverEntries.map((e) => withPayment(e, live.pending.get(e.id))).filter((e) => e.amount - e.paid > 0.004)
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,16 +50,17 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
   const picked = entries.find((e) => e.id === entryId)
   // The collected figures arrive with `entries`: refresh until this record shows the payment (or has left the open list).
   const [paidEntry, setPaidEntry] = useState<{ id: string; before: number } | null>(null)
-  useRefreshUntilConfirmed(router, !!paidEntry && entries.some((e) => e.id === paidEntry.id && e.paid === paidEntry.before))
+  useRefreshUntilConfirmed(router, !!paidEntry && serverEntries.some((e) => e.id === paidEntry.id && e.paid === paidEntry.before))
   const due = picked ? Math.max(Math.round((picked.amount - picked.paid) * 100) / 100, 0) : null
   async function submit(form: FormData) {
     if (busy) return
     setBusy(true)
+    const payment = { date: String(form.get("paymentDate") ?? ""), amount: Number(form.get("amount")) }
     const res = await recordIncomePayment({
       submissionKey,
       incomeEntryId: entryId,
-      paymentDate: String(form.get("paymentDate") ?? ""),
-      amount: Number(form.get("amount")),
+      paymentDate: payment.date,
+      amount: payment.amount,
       reference: String(form.get("reference") ?? ""),
     })
     setBusy(false)
@@ -62,7 +68,11 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
       toast.success("Payment recorded.", { description: "The amount still due is updated." })
       setOpen(false)
       router.refresh()
-      if (picked) setPaidEntry({ id: picked.id, before: picked.paid })
+      if (picked) {
+        // The figures and the row take the payment in the same moment, not when the refreshed page arrives.
+        if (live.basis) live.publish(picked.id, incomeAfterPayment(picked, payment, live.basis))
+        setPaidEntry({ id: picked.id, before: serverEntries.find((e) => e.id === picked.id)?.paid ?? picked.paid })
+      }
       setEntryId("")
       setSubmissionKey(crypto.randomUUID())
     } else toast.error(res.error)
@@ -150,8 +160,12 @@ export type TargetProgressRow = {
 
 export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: TargetProgressRow[]; canManage: boolean }) {
   const { pending } = useTargetLive()
-  const rows = applyTargetChanges(serverRows, pending)
   const router = useRouter()
+  const texts = useConfirmedChanges<{ reason: string | null; suggestion: string | null }>(router, (id, saved) => {
+    const fresh = serverRows.find((r) => r.id === id)
+    return !fresh || (fresh.reason === saved.reason && fresh.suggestion === saved.suggestion)
+  })
+  const rows = applyTargetChanges(serverRows, pending).map((r) => ({ ...r, ...texts.pending.get(r.id) }))
   const [edit, setEdit] = useState<TargetProgressRow | null>(null)
   const [busy, setBusy] = useState(false)
   async function submit(form: FormData) {
@@ -164,6 +178,10 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
     })
     setBusy(false)
     if (res.ok) {
+      texts.publish(edit.id, {
+        reason: String(form.get("reason") ?? "").trim() || null,
+        suggestion: String(form.get("suggestion") ?? "").trim() || null,
+      })
       toast.success("Saved.", { description: "The shortfall reason and suggestion are updated." })
       setEdit(null)
       router.refresh()
@@ -201,8 +219,12 @@ export function TargetReasonsCard({ rows: serverRows, canManage }: { rows: Targe
                   </TableCell>
                   <TableCell>{r.incomeLabel}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.target, r.currency)}</TableCell>
-                  <TableCell className="text-right">{formatMoney(r.collected, r.currency)}</TableCell>
-                  <TableCell className="text-right font-semibold">{formatPct(r.achievement)}</TableCell>
+                  <TableCell className="text-right">
+                    <WhileIncomePending fallback="…">{formatMoney(r.collected, r.currency)}</WhileIncomePending>
+                  </TableCell>
+                  <TableCell className="text-right font-semibold">
+                    <WhileIncomePending fallback="…">{formatPct(r.achievement)}</WhileIncomePending>
+                  </TableCell>
                   <TableCell className="max-w-64 whitespace-normal">
                     {r.reason ?? (r.shortfall > 0 && r.closed ? <span className="text-muted-foreground">Not recorded</span> : "—")}
                   </TableCell>
@@ -279,9 +301,28 @@ export type ConsultantSummaryRow = {
   budgetUsedPct: number | null
 }
 
+const budgetKey = (b: { consultantId: string; periodStart: string; currency: string }) => `${b.consultantId}|${b.periodStart}|${b.currency}`
+
+/** Entries saved (or deleted: null) on this screen over the server's own; a new month joins the list only when the period shows it. */
+export function withBudgetChanges(
+  budgets: ConsultantBudgetRow[],
+  changes: ReadonlyMap<string, ConsultantBudgetRow | null>,
+  range: { from: string; to: string } | null,
+) {
+  const known = new Set(budgets.map(budgetKey))
+  const added = [...changes].flatMap(([key, b]) => (b && !known.has(key) && range && inRange(b.periodStart, range) ? [b] : []))
+  return [
+    ...added,
+    ...budgets.flatMap((b) => {
+      const change = changes.get(budgetKey(b))
+      return change === undefined ? [b] : change ? [{ ...change, id: b.id }] : []
+    }),
+  ]
+}
+
 export function ConsultantsCard({
   summary,
-  budgets,
+  budgets: serverBudgets,
   consultants,
   currencies,
   defaultMonth,
@@ -295,11 +336,23 @@ export function ConsultantsCard({
   canManage: boolean
 }) {
   const router = useRouter()
+  const range = useIncomeLive().basis?.range ?? null
+  const saved = useConfirmedChanges<ConsultantBudgetRow | null>(router, (key, change) => {
+    const fresh = serverBudgets.find((b) => budgetKey(b) === key)
+    if (!change) return !fresh
+    if (!fresh) return !range || !inRange(change.periodStart, range)
+    return fresh.budget === change.budget && fresh.feedback === change.feedback && fresh.suggestions === change.suggestions
+  })
+  const budgets = withBudgetChanges(serverBudgets, saved.pending, range)
+  /** A budget of this consultant was just changed: the summary's own total is the server's and follows with the refresh. */
+  const budgetChanging = (r: ConsultantSummaryRow) =>
+    [...saved.pending.keys()].some((key) => key.startsWith(`${r.consultantId}|`) && key.endsWith(`|${r.currency}`))
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState<ConsultantBudgetRow | null>(null)
   const [busy, setBusy] = useState(false)
   async function submit(form: FormData) {
     setBusy(true)
+    const typed = (name: string) => String(form.get(name) ?? "").trim() || null
     const res = await saveConsultantBudget({
       consultantId: String(form.get("consultantId") ?? ""),
       periodStart: `${String(form.get("month") ?? "")}-01`,
@@ -310,6 +363,17 @@ export function ConsultantsCard({
     })
     setBusy(false)
     if (res.ok) {
+      const row: ConsultantBudgetRow = {
+        id: "",
+        consultantId: typed("consultantId") ?? "",
+        consultant: consultants.find((c) => c.id === typed("consultantId"))?.name ?? "",
+        periodStart: `${typed("month")}-01`,
+        currency: typed("currency") ?? currencies[0],
+        budget: typed("budgetAmount") === null ? null : Number(typed("budgetAmount")),
+        feedback: typed("feedback"),
+        suggestions: typed("suggestions"),
+      }
+      saved.publish(budgetKey(row), { ...row, id: budgetKey(row) })
       toast.success("Consultant details saved.", { description: "The budget, feedback and suggestions for that month are updated." })
       setOpen(false)
       router.refresh()
@@ -351,9 +415,17 @@ export function ConsultantsCard({
                   <TableCell className="font-medium">{r.consultant}</TableCell>
                   <TableCell className="text-right">{formatMoney(r.collected, r.currency)}</TableCell>
                   <TableCell className="text-right">
-                    {r.budget === null ? <span className="text-muted-foreground">Not set</span> : formatMoney(r.budget, r.currency)}
+                    {budgetChanging(r) ? (
+                      "…"
+                    ) : r.budget === null ? (
+                      <span className="text-muted-foreground">Not set</span>
+                    ) : (
+                      formatMoney(r.budget, r.currency)
+                    )}
                   </TableCell>
-                  <TableCell className="text-right">{r.budgetUsedPct === null ? "—" : formatPct(r.budgetUsedPct)}</TableCell>
+                  <TableCell className="text-right">
+                    {budgetChanging(r) ? "…" : r.budgetUsedPct === null ? "—" : formatPct(r.budgetUsedPct)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -385,6 +457,8 @@ export function ConsultantsCard({
                         <Button
                           size="icon-sm"
                           variant="ghost"
+                          // A new entry's own id arrives with the refresh.
+                          disabled={b.id === budgetKey(b)}
                           aria-label={`Delete ${b.consultant} ${formatMonth(b.periodStart)}`}
                           onClick={async () => {
                             const ok = await confirmDialog({
@@ -396,6 +470,7 @@ export function ConsultantsCard({
                             if (!ok) return
                             const r = await deleteConsultantBudget(b.id)
                             if (r.ok) {
+                              saved.publish(budgetKey(b), null)
                               toast.success("Entry deleted.", {
                                 description: "Its budget, feedback and suggestions for that month are removed.",
                               })
@@ -459,7 +534,7 @@ export function ConsultantsCard({
               </label>
               <label className="grid gap-1 text-sm">
                 Month
-                <Input name="month" type="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
+                <MonthInput name="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
               </label>
               <label className="grid gap-1 text-sm">
                 Currency
