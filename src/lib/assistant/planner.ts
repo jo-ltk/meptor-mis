@@ -7,6 +7,7 @@ import { today as todayFn } from "@/lib/dates"
 import { datesInQuestion } from "./date-range"
 import type { BdActivity, ChatMessage, Plan } from "./schema"
 import { PlanSchema } from "./schema"
+import { nameInIncomeQuestion } from "./figure-question"
 import { questionKind } from "./knowledge"
 import { hasPlaceholderLeak } from "./placeholder"
 import { isSmallTalk } from "./smalltalk"
@@ -22,7 +23,7 @@ export function plannerPrompt(today: string, stageLabels: Record<string, string[
     '- "find": look up specific people or companies by name or CRM ID. Put the name/ID in "search" (without words like show/find/details).',
     '- "list": list leads matching filters (type, source platform, stage, period). E.g. "candidates in interview stage", "employer leads from Google", "candidates who joined last month".',
     '- "pipeline": counts / funnel / recruitment performance / conversion for a period. E.g. "how many candidates joined this month".',
-    '- "income": collected, invoiced, expected income, targets, outstanding totals (recruitment income and BD invoice outstanding are reported separately).',
+    '- "income": collected, invoiced, expected income, targets, outstanding totals, and any question about income, revenue or money collected, also when it names Business Development (recruitment income, BD payments and their combined total are all given).',
     '- "bd": a Business Development record or list. Set "bdKind" to the exact entity asked for (company, enquiry, quotation, work_order, invoice, payment) and "search" to its name/number/company if given. A specific invoice/payment/quotation/work order/company enquiry is ALWAYS "bd", never "find" (recruitment leads) or "income" (recruitment income entries). Natural wording counts too: "how much does Acme owe us / who owes us money / unpaid or pending bills" = bd invoice with "bdFilter":"unpaid" (search = the company if named); "did Acme pay us / money received from Acme" = bd payment; "pending invoices/quotations/enquiries" = that kind with "bdFilter":"pending". A BD money total with no entity noun — "total BD outstanding", "BD awaiting payment", "business development receivables" — is bd invoice with "bdFilter":"unpaid" (or "overdue"), NEVER bd company and never "income": omit "search" unless a company is named (never search "BD" itself) and omit "period" (outstanding is a balance as of today, not this month\'s invoices). Never put a placeholder such as {{company}} or [insert name] in "search" — omit it when no name/number was given.',
     '- "weekly": the Weekly MIS report. "monthly": the Monthly MIS report.',
     '- "sources": source (Google / Meta / Other) performance. "hr_services": HR service-wise performance, non-conversion reasons.',
@@ -216,10 +217,47 @@ const MONEY_WORDING =
   /\b(outstanding|unpaid|overdue|awaiting|waiting|pending|receivables?|dues|owes?|owed|owing|still due|balance due|amount due|total due|yet to (collect|receive|pay)|to be (collected|received)|partial(ly)? paid)\b/i
 
 export function isDeterministicMoneyQuestion(raw: string, plan: Plan): boolean {
+  if (plan.intent === "bd" && plan.bdKind === "payment") return INCOME_WORDING.test(raw) || /\b(how much|total|amount|sum)\b/i.test(raw)
   if (plan.intent === "bd") return plan.bdKind === "invoice" && (Boolean(plan.bdFilter) || MONEY_WORDING.test(raw))
-  if (plan.intent === "income") return MONEY_WORDING.test(raw)
+  // Collected money too: the model said "there is no BD income" about figures that were there.
+  if (plan.intent === "income") return MONEY_WORDING.test(raw) || (INCOME_WORDING.test(raw) && !INCOME_ADVICE.test(raw))
   return false
 }
+
+const INCOME_WORDING = /\b(in?co?mes?|incoms?|revenues?|collections?|coll?e?cted|earnings?|earned|turnover)\b/i
+/** Asks for more than the amounts: the model may phrase these from the same facts. */
+const INCOME_ADVICE = /\b(why|how (can|do|should|could|to)|explain|trend|forecast|predict|advice|suggest|improve|consultants?|expected|proposed|target)\b/i
+
+/** Can be answered word for word whatever the model would plan: asking it first only makes the answer slower. */
+export function isIncomeAmountQuestion(raw: string): boolean {
+  return INCOME_WORDING.test(raw) && !INCOME_ADVICE.test(raw) && !BD_RECORD.test(raw) && questionKind(raw) !== "how_to"
+}
+const BD_RECORD = /\b(quotations?|quotes?|work ?orders?|invoices?|bills?|enquir(y|ies)|inquir(y|ies)|compan(y|ies))\b/i
+
+/**
+ * A question about income is an income question whatever the model made of it. "BD" in it used to make the keyword planner look for a BD
+ * company, and "overview" or "monthly" plans carry recruitment income only.
+ */
+export function reconcileIncomePlan(question: string, plan: Plan, today = todayFn()): Plan {
+  if (!isIncomeAmountQuestion(question) || plan.bdActivity) return plan
+  const q = question.toLowerCase()
+  const name = nameInIncomeQuestion(question)
+  const bd = /\b(bd|business development)\b/.test(q)
+  if (plan.intent === "bd" && plan.bdKind === "payment" && plan.search && !isGenericBdMoneySearch(plan.search) && !/\b(income|revenue)\b/.test(q)) return plan
+  if (name && bd && !/\brecruitment\b/.test(q)) return { intent: "bd", bdKind: "payment", search: name, ...periodOf(plan) }
+  // "Yet to be collected" is a balance; both ledgers' balances are in the income answer as well.
+  if (plan.intent === "bd" && MONEY_WORDING.test(question)) return plan
+  const dates = datesInQuestion(question, today)
+  const named = [...DAY_WORDS, ...PERIOD_WORDS].find(([re]) => re.test(q))?.[1]
+  const types = ([["candidate", /\bcandidates?\b/], ["employer", /\bemployers?\b/], ["hr_service", /\bhr\b/]] as const).filter(([, re]) => re.test(q)).map(([t]) => t)
+  return {
+    intent: "income",
+    ...(types.length === 1 && !bd ? { leadType: types[0] } : {}),
+    ...(name ? { search: name } : {}),
+    ...(dates ? { from: dates.from, to: dates.to } : named ? { period: named } : DATE_WORDS.test(q) ? periodOf(plan) : { period: "all_time" as const }),
+  }
+}
+const periodOf = (plan: Plan): Pick<Plan, "period" | "from" | "to"> => (plan.from && plan.to ? { from: plan.from, to: plan.to } : plan.period ? { period: plan.period } : {})
 
 /**
  * Lead counts must also be answered verbatim from retrieved data: the model re-phrased a plain
@@ -416,5 +454,5 @@ export function reconcileQuotationActivity(question: string, plan: Plan, today =
 
 /** The plan that is run: the model's (or the keyword planner's), corrected by the question's own words. */
 export function finalPlan(question: string, plan: Plan, today = todayFn()): Plan {
-  return reconcileCountPlan(question, reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today), today)
+  return reconcileIncomePlan(question, reconcileCountPlan(question, reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today), today), today)
 }

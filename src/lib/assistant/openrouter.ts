@@ -212,6 +212,11 @@ export type CallOptions = {
   temperature?: number
   signal?: AbortSignal
   timeoutMs?: number
+  /**
+   * The timeout covers the retries too. Without it a request that fails late is paused and sent again with the full timeout: one step
+   * of a chat answer could take twice its limit, and staff waited 20 to 40 seconds.
+   */
+  withinTimeout?: boolean
   models?: string[]
   extra?: Record<string, unknown>
 }
@@ -234,7 +239,11 @@ const RETRYABLE: OpenRouterErrorKind[] = ["rate_limit", "unavailable", "timeout"
 /** A Retry-After longer than this is not waited for: the user gets the busy message with the wait instead. */
 const MAX_RETRY_WAIT_S = 10
 
+/** A retry with less time than this cannot get an answer. */
+const MIN_ATTEMPT_MS = 2_500
+
 async function post(body: Record<string, unknown>, opts: CallOptions, defaultTimeout: number) {
+  const endsAt = opts.withinTimeout ? Date.now() + (opts.timeoutMs ?? defaultTimeout) : null
   try {
     const out = await postWithModelFallback(body, opts, defaultTimeout)
     return out
@@ -249,10 +258,15 @@ async function post(body: Record<string, unknown>, opts: CallOptions, defaultTim
       throw e
     }
     const delay = e.retryAfter ? e.retryAfter * 1000 : Number(process.env.OPENROUTER_RETRY_DELAY_MS ?? 2000)
-    await new Promise((r) => setTimeout(r, delay + Math.random() * delay * 0.5))
+    const wait = delay + Math.random() * delay * 0.5
+    if (endsAt !== null && endsAt - Date.now() - wait < MIN_ATTEMPT_MS) {
+      recordAiOutcome(false, e.kind)
+      throw e
+    }
+    await new Promise((r) => setTimeout(r, wait))
     if (opts.signal?.aborted) throw e
     try {
-      return await postWithModelFallback(body, opts, defaultTimeout)
+      return await postWithModelFallback(body, endsAt === null ? opts : { ...opts, timeoutMs: endsAt - Date.now() }, defaultTimeout)
     } catch (e2) {
       if (e2 instanceof OpenRouterError && e2.kind !== "config") recordAiOutcome(false, e2.kind)
       throw e2

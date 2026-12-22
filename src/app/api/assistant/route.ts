@@ -3,7 +3,7 @@
  *
  * 1. Check the session and the reports:view permission (same rule as every report page).
  * 2. Validate the request (size, history length) and apply a per-user rate limit.
- * 3. Greetings / small talk get a conversational reply (no database access).
+ * 3. Greetings / small talk get a conversational reply (no database access, no AI model).
  * 3b. Questions about figures ("candidates in total and today, quotes sent") are read and answered here, each figure from the function its own
  *    page uses, and sent word for word (assistant/figures.ts). No AI model plans or phrases them.
  * 4. Help guide: "how do I…" questions that match the built-in guide (knowledge-base.json) are answered
@@ -50,6 +50,7 @@ import {
   heuristicPlan,
   isDeterministicCountQuestion,
   isDeterministicMoneyQuestion,
+  isIncomeAmountQuestion,
   parsePlan,
   plannerPrompt,
 } from "@/lib/assistant/planner"
@@ -82,9 +83,13 @@ const MAX_BODY_BYTES = 32 * 1024
 
 /** Planner + answer provider calls are time-boxed below, so the whole request fits this budget. */
 export const maxDuration = 60
-const PLANNER_TIMEOUT_MS = 8_000
-const ANSWER_TIMEOUT_MS = 12_000
-const CHAT_TIMEOUT_MS = 12_000
+const PLANNER_TIMEOUT_MS = 4_000
+const ANSWER_TIMEOUT_MS = 8_000
+const CHAT_TIMEOUT_MS = 8_000
+/** All model calls of one question together, retries included. After that the answer comes from the retrieved figures or the help guide. */
+const AI_BUDGET_MS = 10_000
+/** Less than this is not worth a model call. */
+const AI_MIN_MS = 1_500
 
 function json(status: number, error: string, headers: Record<string, string> = {}) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } })
@@ -198,7 +203,9 @@ export async function POST(req: Request) {
         let aiError: unknown = null
         // After a busy or setup failure, later steps skip the provider (no repeated failing calls). An empty answer
         // (bad_response, e.g. a model that spent its budget "thinking") does not stop the next step from trying.
-        const stopAi = () => !!aiError && (isBusyError(aiError) || isSetupError(aiError))
+        let aiEndsAt: number | null = null
+        const aiTimeLeft = () => (aiEndsAt ??= Date.now() + AI_BUDGET_MS) - Date.now()
+        const stopAi = () => (!!aiError && (isBusyError(aiError) || isSetupError(aiError))) || (aiEndsAt !== null && aiTimeLeft() < AI_MIN_MS)
         const aiNotice = () => (gateBlock ? aiGateMessage(gateBlock, { canManage }) : aiError ? aiErrorMessage(aiError) : null)
 
         /**
@@ -211,8 +218,9 @@ export async function POST(req: Request) {
           let model: string | undefined
           let text = ""
           if (!(await aiOn())) return false // gateBlock says why; aiNotice() words it
+          const limit = Math.min(timeoutMs, aiTimeLeft())
           try {
-            for await (const chunk of stream(llm, { signal, maxTokens, timeoutMs, onModel: (m) => (model = m) })) text += chunk
+            for await (const chunk of stream(llm, { signal, maxTokens, timeoutMs: limit, withinTimeout: true, onModel: (m) => (model = m) })) text += chunk
           } catch (e) {
             if (signal.aborted) throw e
             aiError = e
@@ -248,8 +256,8 @@ export async function POST(req: Request) {
           send({ t: "delta", text: intro + formatKnowledgeAnswer(a, user.role) })
         }
 
+        // "Hi" and "thanks" have their reply here; waiting seconds for a model to word a greeting helps nobody.
         if (isSmallTalk(question)) {
-          if (!stopAi() && (await answer(chatMessages(history, question, [], scope), 200, CHAT_TIMEOUT_MS))) return send({ t: "done" })
           send({ t: "delta", text: smallTalkReply(question) })
           send({ t: "done" })
           return
@@ -328,10 +336,11 @@ export async function POST(req: Request) {
 
         // ── plan (one request; OpenRouter handles model fallback)
         let plan: Plan | null = null
-        if (await aiOn()) {
+        // An income amount is answered word for word from the figures below: the model has nothing to add.
+        if (!isIncomeAmountQuestion(question) && (await aiOn())) {
           try {
             plan = parsePlan(
-              (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal, timeoutMs: PLANNER_TIMEOUT_MS })).text,
+              (await complete(plannerMessages(messages, plannerPrompt(engine.today, labels)), { maxTokens: 300, signal, timeoutMs: Math.min(PLANNER_TIMEOUT_MS, aiTimeLeft()), withinTimeout: true })).text,
             )
           } catch (e) {
             if (signal.aborted) return
@@ -358,7 +367,7 @@ export async function POST(req: Request) {
         // BD invoice outstanding only when BD is actually in scope for this user/organisation
         // (role + profile + module switch); otherwise the income answer must not mention it.
         const bdAllowed =
-          (plan.intent === "income" || plan.intent === "bd") &&
+          ["income", "bd", "overview", "weekly", "monthly"].includes(plan.intent) &&
           bdInScope &&
           (await isModuleEnabledFor(user, "business-development").catch(() => false))
         const result =

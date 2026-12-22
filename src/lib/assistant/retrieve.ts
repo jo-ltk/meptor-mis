@@ -16,8 +16,10 @@ import * as s from "@/db/schema"
 import {
   addDays,
   formatDate,
+  formatMonth,
   formatRangeShort,
   inRange,
+  monthRange,
   monthStart,
   previousMonth,
   previousWeek,
@@ -50,6 +52,7 @@ import {
   weekly,
 } from "@/lib/reporting/reports"
 import { can, type Role } from "@/lib/permissions"
+import { bdReceived, combinedMoney } from "./bd-money"
 import { links } from "./links"
 import { isGenericBdMoneySearch } from "./planner"
 import type { AssistantLink, Plan, RecordCard } from "./schema"
@@ -643,7 +646,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     enquiry: sql`x.priority`,
     quotation: sql`x.description`,
     work_order: sql`x.description`,
-    invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || to_char(x.due_date, 'DD Mon YYYY') END`,
+    invoice: sql`CASE WHEN x.due_date IS NOT NULL THEN 'Due ' || to_char(x.due_date, 'DD/MM/YYYY') END`,
     payment: sql`x.method`,
   }[kind]
   const allocated =
@@ -719,6 +722,16 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
     }
   }
 
+  // "How much did Acme pay?": the sum of every matching payment, not the few listed below; a reversal takes its payment off again.
+  let received = ""
+  if (kind === "payment" && total) {
+    const sum = await db.execute(sql`
+      SELECT x.currency AS currency, coalesce(sum(CASE WHEN x.reverses_payment_id IS NULL THEN x.amount_minor ELSE -x.amount_minor END), 0)::bigint AS minor
+      FROM ${from} WHERE ${where} GROUP BY x.currency ORDER BY x.currency`)
+    const sums = (Array.isArray(sum) ? sum : (sum as { rows: unknown[] }).rows) as { currency: string; minor: string | number }[]
+    received = sums.map((x) => formatMoney(Number(x.minor) / 100, x.currency)).join(" + ")
+  }
+
   const money = (minor: string | number | null, cur: string | null) =>
     minor === null || !cur ? null : formatMoney(Number(minor) / 100, cur)
   const facts = rows.map((r) => ({
@@ -759,6 +772,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
       total,
       records: facts,
       ...(outstandingTotals.length ? { outstandingTotals, asOf: formatDate(m.today) } : {}),
+      ...(received ? { totalReceivedLessReversals: received } : {}),
       note: `These are ${entity.plural} from Business Development only. Do not present them as recruitment leads or recruitment income, and do not substitute another BD entity for the one asked for.`,
     },
     records,
@@ -770,7 +784,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
               .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
               .join(", ")} (as of ${formatDate(m.today)}). This is the BD ledger only, separate from recruitment income.\n`
           : "") +
-        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${textSearch ? ` for "${textSearch}"` : ""}${period ? ` in ${period.label}` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
+        `${formatInt(total)} matching ${total === 1 ? entity.label : entity.plural}${textSearch ? ` for "${textSearch}"` : ""}${period ? ` in ${period.label}` : ""}${received ? `, ${received} received in all (less reversed payments)` : ""}:\n${facts.slice(0, 5).map((f) => `- ${line(f)}`).join("\n")}${total > 5 ? `\n… and ${formatInt(total - 5)} more in ${entity.plural}.` : ""}`
       : outstandingTotals.length
         ? `Business Development invoices ${bdFilter === "overdue" ? "overdue" : "awaiting payment"}${textSearch ? ` for "${textSearch}"` : ""}: ${outstandingTotals
             .map((t) => `${t.outstanding} outstanding across ${formatInt(t.invoices)} invoice${t.invoices === 1 ? "" : "s"}`)
@@ -779,20 +793,46 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
   }
 }
 
-/** BD payments received in a period, as on the Income page and the Weekly / Monthly MIS. Employees see their own work only, so not here. */
-async function bdReceived(db: DbOrTx, range: { from: string; to: string }, viewer?: AssistantViewer) {
-  if (!viewer || viewer.role === "employee" || !can(viewer.role, "bd:view") || viewer.bdAllowed === false) return null
-  const res = await db.execute(sql`
-    SELECT currency, coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount_minor ELSE -amount_minor END), 0)::bigint AS received
-    FROM bd_payments
-    WHERE archived_at IS NULL AND payment_date BETWEEN ${range.from} AND ${range.to}
-    GROUP BY currency ORDER BY currency`)
-  const rows = (Array.isArray(res) ? res : (res as { rows: unknown[] }).rows) as { currency: string; received: string | number }[]
-  return rows.map((x) => ({ currency: x.currency, received: formatMoney(Number(x.received) / 100, x.currency) }))
+const BD_LEFT_OUT = "Business Development payments are not available to this user or organisation, so they are not included and there is no combined total."
+
+/**
+ * All money received in a range: recruitment income, BD payments and their sum per currency, as on the Income page. `null` payments: not
+ * available to this viewer (employees see their own work only), or they could not be read; the sentence then says so instead of a 0.
+ */
+async function moneyIn(db: DbOrTx, m: MisEngine, range: Range, label: string, viewer?: AssistantViewer) {
+  const base = m.settings.baseCurrency || "INR"
+  const recruitment = m.currencies().map((currency) => ({ currency, amount: m.collected(range, null, currency) }))
+  const recruitmentText = recruitment.map((c) => formatMoney(c.amount, c.currency)).join(" + ") || formatMoney(0, base)
+  if (!viewer || viewer.role === "employee" || !can(viewer.role, "bd:view") || viewer.bdAllowed === false)
+    return { facts: { period: label, recruitmentIncomeCollected: recruitmentText, note: BD_LEFT_OUT }, text: "" }
+  const rows = await bdReceived(db, [range]).then((r) => r[0], () => null)
+  if (!rows)
+    return {
+      facts: { period: label, recruitmentIncomeCollected: recruitmentText, note: "Business Development payments could not be read just now. Say so; never report them as 0." },
+      text: " Business Development payments could not be read just now, so they are not included.",
+    }
+  const bd = rows.filter((x) => x.minor).map((x) => formatMoney(x.minor / 100, x.currency)).join(" + ") || formatMoney(0, base)
+  const both = combinedMoney(recruitment, rows, base)
+  return {
+    facts: {
+      period: label,
+      recruitmentIncomeCollected: recruitmentText,
+      businessDevelopmentPaymentsReceived: bd,
+      combined: both,
+      note: "Two ledgers; the combined total is already added up here, per currency. Give all three with the period.",
+    },
+    text: ` Business Development payments received for ${label} (separate ledger, less reversed payments): ${bd}. Combined income (recruitment + BD) for ${label}: ${both}.`,
+  }
 }
 
 async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
-  const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
+  // "In total" is every payment so far, not the last 12 months.
+  const everything = plan.period === "all_time" && !(plan.from && plan.to)
+  const period: Period = (!everything && resolvePeriod(plan, m, "this_month")) || {
+    preset: "custom",
+    range: { from: "1900-01-01", to: m.today },
+    label: `all payment dates up to ${formatDate(m.today)}`,
+  }
   const r = period.range
   const types = plan.leadType ? [plan.leadType] : null
   const sum = incomeSummary(m, r, types ?? undefined)
@@ -825,7 +865,7 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
         (inRange(i.incomeDate, r) || inRange(i.invoiceDate, r) || m.paymentsOf(i.id).some((p) => inRange(p.date, r))),
     )
     .sort((a, b) => (a.incomeDate < b.incomeDate ? 1 : -1))
-  const lp = { preset: period.preset, range: period.range }
+  const lp = everything ? null : { preset: period.preset, range: period.range }
   const records: RecordCard[] = entries.slice(0, 5).map((i) => {
     // Collected means payments received in the asked period (by payment date), not all-time payments.
     const pays = m.paymentsOf(i.id).filter((p) => inRange(p.date, r))
@@ -866,7 +906,7 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
   })
   const bdOutstanding = await bdInvoiceOutstanding(db, m, viewer).catch(() => null)
   // Money of one lead type is recruitment income only.
-  const bdPayments = types ? null : await bdReceived(db, r, viewer).catch(() => null)
+  const all = types ? null : await moneyIn(db, m, r, period.label, viewer)
   const scope = types ? `${types.map((t) => INCOME_TYPE_LABEL[t]).join(", ")} income` : "Recruitment income"
   const outstandingAsOf = formatDate(m.refDate(r))
   // An empty ledger still gets its figure (₹0 in the base currency), so a deterministic
@@ -879,7 +919,7 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
       period: period.label,
       scope: "byCurrency is recruitment income (Income and targets: candidates, employers and HR services). Business Development payments are a separate ledger: name the scope of every amount and never call one of them just \"income\".",
       byCurrency,
-      businessDevelopmentPaymentsReceived: bdPayments,
+      collectedInAll: all?.facts,
       incomeEntriesInPeriod: entries.length,
       outstanding: {
         asOf: outstandingAsOf,
@@ -897,19 +937,21 @@ async function income(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantVi
     ],
     total: entries.length,
     summary:
+      (plan.search ? `Income is not looked up by name here, so this is for the whole organisation and not only for “${clean(plan.search, 80)}”. ` : "") +
       (byCurrency.length
         ? `${scope} collected for ${period.label}: ${byCurrency.map((c) => c.collected).join(", ")}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`
         : `No ${scope.replace(/^Recruitment/, "recruitment")} was recorded for ${period.label}. Recruitment-income outstanding as of ${outstandingAsOf}: ${recruitmentOutstanding.map((c) => c.outstanding).join(", ")}.`) +
-      (bdPayments?.length
-        ? ` Business Development payments received for ${period.label} (separate ledger): ${bdPayments.map((c) => c.received).join(", ")}.`
-        : "") +
+      (all?.text ?? "") +
       (bdOutstanding?.length
         ? ` Business Development invoice outstanding (separate ledger): ${bdOutstanding.map((c) => c.outstanding).join(", ")}.`
         : ""),
   }
 }
 
-function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
+/** The report's own headline rows, for when no model can phrase them. */
+const headline = (rows: readonly { label: string; value: string }[]) => rows.map((x) => `\n- **${x.label}:** ${x.value}`).join("")
+
+async function weeklyReport(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const ws = m.settings.weekStartDay
   const w = plan.from
     ? resolveWeek(plan.from, m.today, ws)
@@ -917,8 +959,10 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
       ? { range: previousWeek(m.today, ws) }
       : { range: weekRange(m.today, ws) }
   const rep = weekly(m, w.range)
+  const all = await moneyIn(db, m, w.range, formatRangeShort(w.range), viewer)
   return {
     facts: {
+      incomeInAll: all.facts,
       week: formatRangeShort(w.range),
       sections: rep.sections.map((sec) => ({
         title: sec.title,
@@ -938,17 +982,21 @@ function weeklyReport(m: MisEngine, plan: Plan): Retrieval {
     },
     records: [],
     links: [{ label: `Open Weekly MIS (${formatRangeShort(w.range)})`, href: links.weekly(w.range.from) }],
-    summary: `Here is the Weekly MIS for ${formatRangeShort(w.range)}.`,
+    summary: `Here is the Weekly MIS for ${formatRangeShort(w.range)}.${headline(
+      rep.sections.filter((x) => ["candidate", "employer", "hr_service"].includes(x.id)).flatMap((x) => x.rows.slice(0, 1).map((r) => ({ label: `${x.title}, ${r.label}`, value: formatInt(r.total) }))),
+    )}\nRecruitment income collected: ${all.facts.recruitmentIncomeCollected}.${all.text}`,
   }
 }
 
-function monthlyReport(m: MisEngine, plan: Plan): Retrieval {
+async function monthlyReport(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const month: ISODate = plan.from
     ? monthStart(plan.from)
     : plan.period === "last_month"
       ? previousMonth(m.today).from
       : monthStart(m.today)
   const rep = monthly(m, month)
+  const range = monthRange(month)
+  const all = await moneyIn(db, m, range, formatMonth(month), viewer)
   const rows = rep.rows.slice(0, 90).map((r) =>
     r.header
       ? { section: r.label }
@@ -963,10 +1011,10 @@ function monthlyReport(m: MisEngine, plan: Plan): Retrieval {
         },
   )
   return {
-    facts: { month: month.slice(0, 7), rows, basis: rep.basis },
+    facts: { month: formatMonth(month), incomeInAll: all.facts, rows, basis: rep.basis },
     records: [],
-    links: [{ label: `Open Monthly MIS (${month.slice(0, 7)})`, href: links.monthly(month) }],
-    summary: `Here is the Monthly MIS for ${month.slice(0, 7)}.`,
+    links: [{ label: `Open Monthly MIS (${formatMonth(month)})`, href: links.monthly(month) }],
+    summary: `Here is the Monthly MIS for ${formatMonth(month)}.${headline(LEAD_TYPES.map((t) => ({ label: `${LEAD_TYPE_LABEL[t]} enquiries`, value: formatInt(m.enquiries(range, { type: t }).length) })))}\nRecruitment income collected: ${all.facts.recruitmentIncomeCollected}.${all.text}`,
   }
 }
 
@@ -981,7 +1029,7 @@ function sources(m: MisEngine, plan: Plan): Retrieval {
       { label: "Open dashboard", href: links.dashboard(lp) },
       { label: "Reports and exports", href: links.reports() },
     ],
-    summary: `Source performance for ${period.label}.`,
+    summary: `Source performance for ${period.label}.${headline(PLATFORMS.map((p) => ({ label: PLATFORM_LABEL[p], value: `${formatInt(m.enquiries(period.range, { platform: p, type: plan.leadType }).length)} enquiries` })))}`,
   }
 }
 
@@ -1003,19 +1051,21 @@ function hrServices(m: MisEngine, plan: Plan): Retrieval {
     },
     records: [],
     links: [{ label: "Open Other HR services", href: links.leadModule("hr_service", lp) }],
-    summary: `HR service performance for ${period.label}.`,
+    summary: `HR service performance for ${period.label}.${headline(hrServicePerformance(m, r).map((x) => ({ label: x.service, value: `${formatInt(x.enquiries)} enquiries, ${formatInt(x.converted)} converted` }))) || " No HR service enquiries in this period."}`,
   }
 }
 
-function overview(m: MisEngine, plan: Plan): Retrieval {
+async function overview(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: AssistantViewer): Promise<Retrieval> {
   const period = resolvePeriod(plan, m, "this_month") ?? allTime(m)
+  const all = await moneyIn(db, m, period.range, period.label, viewer)
   const d = dashboard(m, period.range)
   const lp = { preset: period.preset, range: period.range }
   return {
     facts: {
       period: period.label,
       kpis: Object.fromEntries(Object.entries(d.kpis).map(([k, v]) => [k, { value: v.value, previousPeriod: v.previous }])),
-      incomeScope: "Recruitment income only (Income and targets); Business Development payments are a separate ledger.",
+      incomeInAll: all.facts,
+      incomeScope: "\"income\" is recruitment income only (Income and targets); incomeInAll has the Business Development payments and the combined total.",
       income: d.money.map((x) => ({
         currency: x.currency,
         collected: formatMoney(x.collected, x.currency),
@@ -1026,7 +1076,7 @@ function overview(m: MisEngine, plan: Plan): Retrieval {
     },
     records: [],
     links: [{ label: "Open dashboard", href: links.dashboard(lp) }],
-    summary: `Overview for ${period.label}: ${formatInt(d.kpis.candidateEnquiries.value)} candidate, ${formatInt(d.kpis.employerEnquiries.value)} employer and ${formatInt(d.kpis.hrEnquiries.value)} HR service enquiries.`,
+    summary: `Overview for ${period.label}: ${formatInt(d.kpis.candidateEnquiries.value)} candidate, ${formatInt(d.kpis.employerEnquiries.value)} employer and ${formatInt(d.kpis.hrEnquiries.value)} HR service enquiries. Recruitment income collected: ${all.facts.recruitmentIncomeCollected}.${all.text}`,
   }
 }
 
@@ -1064,15 +1114,15 @@ export async function retrieve(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: As
     case "bd":
       return bdLookup(db, m, plan, viewer)
     case "weekly":
-      return weeklyReport(m, plan)
+      return weeklyReport(db, m, plan, viewer)
     case "monthly":
-      return monthlyReport(m, plan)
+      return monthlyReport(db, m, plan, viewer)
     case "sources":
       return sources(m, plan)
     case "hr_services":
       return hrServices(m, plan)
     case "overview":
-      return overview(m, plan)
+      return overview(db, m, plan, viewer)
     default:
       return help()
   }

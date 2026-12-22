@@ -15,7 +15,6 @@ import {
   enquiryPage,
   followUpsOverview,
   invoicePage,
-  paymentRegister,
   quotePage,
   workPage,
 } from "@/lib/business-development/service"
@@ -27,6 +26,7 @@ import { listVacancies } from "@/lib/recruitment/service"
 import type { MisEngine } from "@/lib/reporting/engine"
 import { pct } from "@/lib/reporting/engine"
 import type { AskedFigure, FigureMetric, FigureQuestion, FigureScope } from "./figure-question"
+import { bdReceived, bdReversed, combinedMoney, type BdReceived } from "./bd-money"
 import { links } from "./links"
 import type { Retrieval } from "./retrieve"
 import type { AssistantLink } from "./schema"
@@ -60,9 +60,13 @@ const TITLE: Partial<Record<FigureMetric, string>> = {
   conversion: "Conversion rate",
   // Never plain "income": the Weekly MIS shows the BD payments as collected too, and the two were read as one figure.
   income: "Recruitment income collected",
+  income_combined: "Combined income (recruitment + BD)",
   invoiced: "Recruitment income invoiced",
+  expected: "Recruitment income expected",
+  proposed: "Recruitment income proposed",
   outstanding: "Recruitment income outstanding",
   target: "Target achievement",
+  bd_target: "BD target",
   ad_spend: "Ad spend",
   vacancies: "Vacancies",
   vacancies_open: "Open vacancies",
@@ -78,11 +82,14 @@ const TITLE: Partial<Record<FigureMetric, string>> = {
   quotes_draft: "Quotes in draft",
   quotes_awaiting: "Quotes awaiting a decision",
   quotes_value: "Quoted value",
+  quotes_accepted_value: "Value of accepted quotations",
   work_orders: "Work orders",
   invoices: "BD invoices",
   invoices_unpaid: "Unpaid BD invoices",
   invoices_overdue: "Overdue BD invoices",
+  invoices_paid: "Paid BD invoices",
   payments: "BD payments",
+  payments_reversed: "BD payments reversed",
   bd_outstanding: "BD invoices outstanding",
 }
 
@@ -122,6 +129,10 @@ export async function answerFigures(
         const day = addDays(today, -1)
         return { id: "yesterday", label: `yesterday (${formatDate(day)})`, range: { from: day, to: day } }
       }
+      case "tomorrow": {
+        const day = addDays(today, 1)
+        return { id: "tomorrow", label: `tomorrow (${formatDate(day)})`, range: { from: day, to: day } }
+      }
       case "preset":
         return preset(x.preset)
       case "last_quarter": {
@@ -140,6 +151,21 @@ export async function answerFigures(
       case "days": {
         const range = { from: addDays(today, 1 - x.days), to: today }
         return { id: `days_${x.days}`, label: `last ${x.days} days (${formatRangeShort(range)})`, range }
+      }
+      case "months": {
+        const range = { from: addDays(addMonths(today, -x.months), 1), to: today }
+        return { id: `months_${x.months}`, label: `last ${x.months} months (${formatRangeShort(range)})`, range }
+      }
+      case "fy": {
+        const start = `${x.start}-${String(fyStartMonth).padStart(2, "0")}-01`
+        const range = { from: start, to: addDays(addMonths(start, 12), -1) }
+        return { id: `fy_${x.start}`, label: `in financial year ${x.start}-${String((x.start + 1) % 100).padStart(2, "0")} (${formatRangeShort(range)})`, range }
+      }
+      case "fy_quarter": {
+        let from = addMonths(fiscalYearStart(today, fyStartMonth), (x.quarter - 1) * 3)
+        if (from > today) from = addMonths(from, -12)
+        const range = quarterRange(from, fyStartMonth)
+        return { id: `q${x.quarter}_${from}`, label: `in quarter ${x.quarter} of the financial year (${formatRangeShort(range)})`, range }
       }
       case "range": {
         const one = x.range.from === x.range.to
@@ -178,8 +204,34 @@ export async function answerFigures(
   }
 
   const money = (value: (currency: string) => number) => m.currencies().map((c) => formatMoney(value(c), c)).join(" + ")
+  /** Every payment ever: the dates it covers are said too, so no amount stands without them. */
+  const ALL_PAYMENTS: When = { id: "total", label: `in total, any payment date up to ${formatDate(today)}`, range: { from: EVER_FROM, to: today } }
+  const paid = new Map<string, BdReceived[]>()
+  const bdPaidIn = async (list: readonly When[]) => {
+    const missing = list.filter((w) => !paid.has(w.id))
+    if (missing.length && access.employee) {
+      for (const w of missing)
+        paid.set(w.id, (await report(w)).finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor, payments: x.paymentsReceivedCount })))
+    } else if (missing.length) {
+      const got = await inOrganisation((db) => bdReceived(db, missing.map((w) => w.range!)))
+      missing.forEach((w, i) => paid.set(w.id, got[i]))
+    }
+    return list.map((w) => ({ w, rows: paid.get(w.id)! }))
+  }
   const fromPlatform = (p: Platform | null) =>
     p ? (i: { relatedLeadId: string | null }) => !!i.relatedLeadId && m.leadById.get(i.relatedLeadId)?.platform === p : undefined
+
+  const sayPayments = async (list: readonly When[]) => {
+    const parts = (await bdPaidIn(list)).map(({ w, rows }) => {
+      const n = rows.reduce((sum, x) => sum + x.payments, 0)
+      const some = rows.filter((x) => x.minor || x.payments)
+      const v = minor((some.length ? some : rows.slice(0, 1)).map((x) => ({ currency: x.currency, value: x.minor })))
+      note({ metric: "payments" }, w.id, v)
+      return `${v} received in ${formatInt(n)} ${n === 1 ? "payment" : "payments"} ${w.id === "fytd" ? FYTD.label : w.label}`
+    })
+    lines.push({ title: TITLE.payments!, text: `${parts.join("; ")} (a separate ledger from recruitment income, less reversed payments)` })
+    link("Open BD invoices", "/dashboard/invoices")
+  }
 
   const run = async (a: AskedFigure, scopes: readonly FigureScope[]) => {
     const name = TITLE[a.metric] ?? "Follow-ups"
@@ -258,24 +310,62 @@ export async function answerFigures(
         link("Open dashboard", links.dashboard(null))
         return
       }
+      case "expected":
+      case "proposed": {
+        const status = a.metric
+        say(
+          (await each(scoped(scopes, [DASHBOARD, MONTH], [{ ...ALL_PAYMENTS, id: "total", label: "in total, any income date", range: { from: EVER_FROM, to: "2999-12-31" } }]), (w) => {
+            const v = money((c) => m.byStatus(status, w.range!, null, c))
+            note(a, w.id, v)
+            return `${v} ${w.label}`
+          })) + ` (entries still marked as ${status}, by income date; not collected yet)`,
+        )
+        link("Open Income and targets", links.income(null))
+        return
+      }
+      case "income_combined":
+        return
       case "income":
       case "invoiced": {
-        const total: When = { id: "total", label: "in total, any payment date", range: { from: EVER_FROM, to: today } }
         const type = a.leadType ?? null
-        const amount = (r: Range, p: Platform | null) =>
-          a.metric === "invoiced" ? money((c) => m.invoiced(r, type, c)) : money((c) => m.collected(r, type, c, fromPlatform(p)))
+        const amount = (r: Range, p: Platform | null, t: LeadType | null = type) =>
+          a.metric === "invoiced" ? money((c) => m.invoiced(r, t, c)) : money((c) => m.collected(r, t, c, fromPlatform(p)))
+        const total = a.metric === "invoiced" ? { ...ALL_PAYMENTS, label: `in total, any invoice date up to ${formatDate(today)}` } : ALL_PAYMENTS
+        const list = scoped(scopes, [DASHBOARD, MONTH], [total, DASHBOARD])
         say(
-          await each(scoped(scopes, [DASHBOARD, MONTH], [total, DASHBOARD]), (w) => {
+          await each(list, (w) => {
             const v = amount(w.range!, platform)
             note(a, w.id, v)
-            return `${v}${a.metric === "income" ? from : ""} ${w.label}${a.metric === "income" ? split((p) => amount(w.range!, p)) : ""}`
+            const types = asked.byType && !type ? ` (${LEAD_TYPES.map((t) => `${INCOME_TYPE_LABEL[t]} ${amount(w.range!, platform, t)}`).join(", ")})` : ""
+            return `${v}${a.metric === "income" ? from : ""} ${w.label}${types}${a.metric === "income" ? split((p) => amount(w.range!, p)) : ""}`
           }),
         )
         link("Open Income and targets", links.income(null))
-        // "Income" can mean the money from Business Development too: both are given, each under its own name.
-        const bdAsked = asked.groups.some((g) => g.asked.some((x) => x.metric === "payments"))
-        if (a.metric === "income" && !type && !platform && !bdAsked)
-          await run({ metric: "payments", extra: true }, scopes.length ? scopes : [{ kind: "preset", preset: "fytd" }, { kind: "preset", preset: "this_month" }])
+        // "Income" means the money from Business Development too: each ledger under its own name, then the sum the Income page shows. An
+        // answer with only one of them was read as "there is no BD income".
+        if (type || asked.ledger === "recruitment") return
+        const bdTitle = "BD payments"
+        if (platform) {
+          if (asked.ledger === "all") say("not recorded by lead source, so they are not included here.", bdTitle)
+          return
+        }
+        if (access.bdBlocked) {
+          if (asked.ledger === "all") say(`${access.bdBlocked} The amounts above are recruitment income only.`, bdTitle)
+          return
+        }
+        if (a.metric === "invoiced") return void (await run({ metric: "invoices", extra: true }, scopes.length ? scopes : [{ kind: "preset", preset: "fytd" }, { kind: "preset", preset: "this_month" }]))
+        await sayPayments(list)
+        const received = await bdPaidIn(list)
+        say(
+          received
+            .map(({ w, rows }) => {
+              const v = combinedMoney(m.currencies().map((c) => ({ currency: c, amount: m.collected(w.range!, null, c) })), rows, baseCurrency)
+              note({ metric: "income_combined" }, w.id, v)
+              return `${v} ${w.id === "fytd" ? FYTD.label : w.label}`
+            })
+            .join("; "),
+          TITLE.income_combined,
+        )
         return
       }
       case "outstanding": {
@@ -292,7 +382,9 @@ export async function answerFigures(
             .join("; "),
         )
         link("Open Income and targets", links.income(null))
+        if (asked.ledger === "recruitment") return
         if (!access.bdBlocked) await run({ metric: "bd_outstanding" }, scopes)
+        else if (asked.ledger === "all") say(`${access.bdBlocked} The balance above is recruitment income only.`, TITLE.bd_outstanding)
         return
       }
       case "bd_outstanding": {
@@ -308,6 +400,8 @@ export async function answerFigures(
         link("Open BD invoices", "/dashboard/invoices")
         return
       }
+      case "bd_target":
+        return void say("no targets are kept for Business Development; the targets in Income and targets measure recruitment income.")
       case "target": {
         const type = a.leadType ?? null
         say(
@@ -361,7 +455,7 @@ export async function answerFigures(
       case "followups_overdue":
       case "followups_due": {
         const f = { platform }
-        const bd = access.bdBlocked || platform ? null : await once("followups", () => followUpsOverview({ today, days: 7 }))
+        const bd = access.bdBlocked || platform || asked.ledger === "recruitment" ? null : await once("followups", () => followUpsOverview({ today, days: 7 }))
         const made = (leads: number, tasks: number) => (bd ? ` (${formatInt(leads)} recruitment, ${formatInt(tasks)} Business Development)` : "")
         const overdue = () => {
           const leads = m.followUpsOverdue({ from: BD_ALL_FROM, to: today }, f).length
@@ -491,6 +585,18 @@ export async function answerFigures(
         link("Open Quotations", "/dashboard/quotations")
         return
       }
+      case "quotes_accepted_value": {
+        say(
+          (await each(scoped(scopes, [TOTAL]), async (w) => {
+            const r = await report(w)
+            const v = minor(r.finance.map((x) => ({ currency: x.currency, value: x.acceptedQuotedMinor })))
+            note(a, w.id, v)
+            return `${v} in ${formatInt(r.quotations.accepted)} accepted ${w.label}`
+          })) + " (by the date it was accepted)",
+        )
+        link("Open Quotations", "/dashboard/quotations")
+        return
+      }
       case "quotes_value": {
         say(
           (await each(scoped(scopes, [TOTAL]), async (w) => {
@@ -512,7 +618,7 @@ export async function answerFigures(
             }
             const n = await once("work", async () => (await workPage()).total)
             note(a, w.id, n)
-            return `${formatInt(n)} in total, ${formatInt(r.work.inProgress)} in progress now`
+            return `${formatInt(n)} in total, ${formatInt(r.work.inProgress)} in progress now, ${formatInt(r.work.completed)} completed`
           }),
         )
         link("Open Work orders", "/dashboard/work")
@@ -538,6 +644,27 @@ export async function answerFigures(
         link("Open BD invoices", "/dashboard/invoices")
         return
       }
+      case "invoices_paid": {
+        const n = await invoicesNow("Paid")
+        note(a, "now", n)
+        say(`${formatInt(n)} fully paid now${scopes.some((x) => x.kind !== "total") ? " (paid invoices are not counted by date; BD payments are)" : ""}`)
+        link("Open BD invoices", "/dashboard/invoices")
+        return
+      }
+      case "payments_reversed": {
+        const list = scoped(scopes, [ALL_PAYMENTS], [ALL_PAYMENTS])
+        if (access.employee) return void say("reversed payments are not shown to your role.")
+        const parts: string[] = []
+        for (const w of list) {
+          const rows = await inOrganisation((db) => bdReversed(db, w.range!))
+          const n = rows.reduce((sum, x) => sum + x.reversals, 0)
+          note(a, w.id, n)
+          parts.push(`${formatInt(n)} worth ${minor(rows.map((x) => ({ currency: x.currency, value: x.minor })))} ${w.label.replace("payment date", "reversal date")}`)
+        }
+        say(`${parts.join("; ")} (by the date of the reversal)`)
+        link("Open Payments", "/dashboard/payments")
+        return
+      }
       case "invoices_overdue": {
         const n = (await report(TODAY)).invoices.overdue
         note(a, "now", n)
@@ -546,18 +673,7 @@ export async function answerFigures(
         return
       }
       case "payments": {
-        say(
-          (await each(scoped(scopes, [TOTAL]), async (w) => {
-            const r = await report(w)
-            const n = w.range || access.employee
-              ? r.finance.reduce((sum, x) => sum + x.paymentsReceivedCount, 0)
-              : await once("payments", async () => (await paymentRegister()).total)
-            const v = minor(r.finance.map((x) => ({ currency: x.currency, value: x.paymentsReceivedMinor })))
-            note(a, w.id, v)
-            return `${v} received in ${formatInt(n)} ${n === 1 ? "payment" : "payments"} ${w.label}`
-          })) + " (a separate ledger from recruitment income)",
-        )
-        link("Open BD invoices", "/dashboard/invoices")
+        await sayPayments(scoped(scopes, [ALL_PAYMENTS], [ALL_PAYMENTS]))
         return
       }
     }
@@ -565,6 +681,9 @@ export async function answerFigures(
 
   for (const g of asked.groups)
     for (const a of g.asked) {
+      // The income answer already holds the payments for these dates.
+      if (a.metric === "payments" && !platform && asked.ledger !== "recruitment")
+        if (asked.groups.some((o) => o.asked.some((x) => x.metric === "income" && !x.leadType) && (!g.scopes.length || JSON.stringify(o.scopes) === JSON.stringify(g.scopes)))) continue
       // A summary without dates covers the dashboard's own period; follow-ups are always as of now.
       const scopes: readonly FigureScope[] = asked.overview && !g.scopes.length && a.metric !== "followups" ? [{ kind: "preset", preset: "fytd" }] : g.scopes
       await run(a, scopes)
@@ -581,6 +700,9 @@ export async function answerFigures(
   }
 
   const unique = lines.filter((l, i) => lines.findIndex((o) => o.title === l.title && o.text === l.text) === i)
+  if (asked.archived) unique.push({ title: "Note", text: "archived records are not counted in any figure; an administrator finds them under Archived records" })
+  if (asked.unused?.length)
+    unique.push({ title: "Note", text: `these amounts are for the whole organisation; not used from your question: ${asked.unused.map((w) => `“${w}”`).join(", ")}` })
   const text =
     unique.length === 1 ? `**${unique[0].title}:** ${unique[0].text}.`.replace(/\.\.$/, ".") : unique.map((l) => `- **${l.title}:** ${l.text}`).join("\n")
   return {

@@ -16,7 +16,7 @@ export const ANSWER_SYSTEM_PROMPT = [
   "- You cannot create, edit or delete anything. If asked to, explain that the assistant is read-only.",
   "- Only include phone numbers or email addresses if they appear in the data.",
   "- Currencies are separate: never add amounts in different currencies together.",
-  "- Style: simple English, short paragraphs, **bold labels**, bullet points for lists. Keep it brief (under about 180 words). Use dates like 12 Aug 2026.",
+  "- Style: simple English, short paragraphs, **bold labels**, bullet points for lists. Keep it brief (under about 180 words). Write every date as dd/mm/yyyy, like 12/08/2026.",
 ].join("\n")
 
 export const CHAT_SYSTEM_PROMPT = [

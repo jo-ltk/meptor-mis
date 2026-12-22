@@ -36,7 +36,13 @@ const ROUTES: Record<string, readonly string[]> = {
   "/dashboard/quotations": [],
   "/dashboard/work": [],
   "/dashboard/invoices": [],
+  "/dashboard/payments": [],
   "/dashboard/payments/new": [],
+  // Linked by the figure answers; left out here they were dropped without a word.
+  "/dashboard/vacancies": [],
+  "/dashboard/follow-ups": [],
+  "/dashboard/google-ads": [],
+  "/dashboard/meta-ads": [],
   "/dashboard/admin/users": [],
   "/dashboard/admin/settings": [],
   "/dashboard/admin/audit": [],
