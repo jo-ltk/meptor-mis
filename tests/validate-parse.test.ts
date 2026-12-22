@@ -67,7 +67,7 @@ describe("source normalisation (frappe test_meta_source_normalised)", () => {
       candidate_name: "A",
       source,
       current_stage: "New Enquiry",
-      phone: "9876543210",
+      phone: "9847043210",
     })
   it("Facebook / Instagram / FB → Meta Ads", () => {
     for (const s of ["Facebook", "instagram", "FB", " Meta "]) expect(row(s).normalized.platform).toBe("meta")
@@ -94,7 +94,7 @@ describe("row validation", () => {
       current_stage: "suitable",
       cv_shared_date: "05/11/2026",
       email: "ASHA@EXAMPLE.COM",
-      phone: "+91 98765-43210",
+      phone: "+91 98470-43210",
       extra_col: "kept",
     })
     expect(r.issues.filter((i) => i.severity === "error")).toEqual([])
@@ -103,7 +103,7 @@ describe("row validation", () => {
       enquiry_date: "2026-11-01",
       cv_shared_date: "2026-11-05",
       email: "asha@example.com",
-      phone: "+919876543210",
+      phone: "+919847043210",
       name: "Asha",
     })
     expect(r.normalized.extra).toEqual({ extra_col: "kept" })
@@ -200,7 +200,7 @@ describe("row validation", () => {
     expect(parseNumber("₹ 5,000")).toBe(5000)
     expect(parseNumber("(300)")).toBe(-300)
     expect(parseNumber("abc")).toBeNull()
-    expect(normalisePhone("+91 98765 43210")).toBe("+919876543210")
+    expect(normalisePhone("+91 98470 43210")).toBe("+919847043210")
     expect(enumValue("Partly Paid", ["partly_paid"])).toBe("partly_paid")
     expect(cleanText("  a   b ")).toBe("a b")
   })

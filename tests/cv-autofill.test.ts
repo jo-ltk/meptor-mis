@@ -153,14 +153,14 @@ const CV_LINES = [
   "Priya Nair",
   "Staff Nurse",
   "Kochi, Kerala, India",
-  "Phone: +91 98765 43210",
+  "Phone: +91 98470 43210",
   "Email: priya.nair@example.com",
   "B.Sc Nursing, 6 years ICU experience, BLS and ACLS certified.",
 ]
 const CV_TEXT = CV_LINES.join("\n")
 const GOOD_REPLY = JSON.stringify({
   name: "Priya Nair",
-  phone: "98765 43210",
+  phone: "98470 43210",
   email: "priya.nair@example.com",
   jobRole: "Staff Nurse",
   location: "Kochi, Kerala, India",
@@ -232,7 +232,7 @@ describe("DOCX text", () => {
 describe("PDF text", () => {
   it("extracts the text of a real PDF", async () => {
     const text = await readPdfText(pdf(CV_LINES))
-    for (const line of ["Priya Nair", "Staff Nurse", "priya.nair@example.com", "+91 98765 43210"]) expect(text).toContain(line)
+    for (const line of ["Priya Nair", "Staff Nurse", "priya.nair@example.com", "+91 98470 43210"]) expect(text).toContain(line)
   })
 
   it("gives a clear error for a scanned / image-only PDF (no text)", async () => {
@@ -262,8 +262,8 @@ describe("AI reply validation", () => {
   })
 
   it("strips unknown keys, trims and bounds values, turns placeholders into null", () => {
-    const out = CvAiOutputSchema.parse({ name: "  Priya   Nair ", phone: 9876543210, email: "N/A", jobRole: "x".repeat(500), dob: "1990-01-01" })
-    expect(out).toEqual({ name: "Priya Nair", phone: "9876543210", email: null, jobRole: "x".repeat(180), location: null, notes: null })
+    const out = CvAiOutputSchema.parse({ name: "  Priya   Nair ", phone: 9847043210, email: "N/A", jobRole: "x".repeat(500), dob: "1990-01-01" })
+    expect(out).toEqual({ name: "Priya Nair", phone: "9847043210", email: null, jobRole: "x".repeat(180), location: null, notes: null })
     expect(out).not.toHaveProperty("dob")
   })
 
@@ -275,7 +275,7 @@ describe("AI reply validation", () => {
 
   it("keeps values found in the CV and marks them high confidence", () => {
     const { fields, confidence } = groundFields(CvAiOutputSchema.parse(JSON.parse(GOOD_REPLY)), CV_TEXT)
-    expect(fields).toMatchObject({ name: "Priya Nair", phone: "98765 43210", email: "priya.nair@example.com", jobRole: "Staff Nurse" })
+    expect(fields).toMatchObject({ name: "Priya Nair", phone: "98470 43210", email: "priya.nair@example.com", jobRole: "Staff Nurse" })
     expect(confidence).toMatchObject({ name: "high", phone: "high", email: "high", jobRole: "high", location: "high", notes: "low" })
   })
 
@@ -289,9 +289,9 @@ describe("AI reply validation", () => {
   })
 
   it("refuses a phone with a country code the CV does not have, or one that is not a phone number", () => {
-    const cv = "Priya Nair\nMobile 98765 43210"
-    expect(groundFields(CvAiOutputSchema.parse({ phone: "+91 98765 43210" }), cv).fields.phone).toBeNull()
-    expect(groundFields(CvAiOutputSchema.parse({ phone: "98765 43210" }), cv).fields.phone).toBe("98765 43210")
+    const cv = "Priya Nair\nMobile 98470 43210"
+    expect(groundFields(CvAiOutputSchema.parse({ phone: "+91 98470 43210" }), cv).fields.phone).toBeNull()
+    expect(groundFields(CvAiOutputSchema.parse({ phone: "98470 43210" }), cv).fields.phone).toBe("98470 43210")
     expect(groundFields(CvAiOutputSchema.parse({ phone: "12" }), "12").fields.phone).toBeNull()
   })
 
@@ -326,7 +326,7 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     expect(result.meta).toMatchObject({ aiUsed: false })
     expect(result.fields).toMatchObject({
       name: "Priya Nair",
-      phone: "+91 98765 43210",
+      phone: "+91 98470 43210",
       email: "priya.nair@example.com",
       jobRole: "Staff Nurse",
       location: "Kochi, Kerala, India",
@@ -381,7 +381,7 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
 })
 
 describe("R4-03 the name comes from the top of the CV, not from its skills", () => {
-  const BODY = ["Test City", "+91 98765 43210", "Skills", "Manual testing", "Test Automation", "Education", "B.Sc Computer Science"]
+  const BODY = ["Test City", "+91 98470 43210", "Skills", "Manual testing", "Test Automation", "Education", "B.Sc Computer Science"]
   const read = async (kind: "docx" | "pdf", lines: string[]) => {
     const bytes = new Uint8Array(kind === "docx" ? docx(lines) : pdf(lines))
     const found = heuristicFields(await extractCvText(kind, bytes))
@@ -405,7 +405,7 @@ describe("R4-03 the name comes from the top of the CV, not from its skills", () 
   })
   it("never takes a skill or a heading for the name", () => {
     for (const line of ["Manual testing", "Test Automation", "Team Management", "Work Experience"])
-      expect(heuristicFields(`+91 98765 43210\n${line}\nSkills\n${line}`).fields.name).toBeNull()
+      expect(heuristicFields(`+91 98470 43210\n${line}\nSkills\n${line}`).fields.name).toBeNull()
     expect(heuristicFields("Skills\nManual testing\nPriya Nair\npriya.nair@example.com").fields.name).toBe("Priya Nair")
     const ai = groundFields(CvAiOutputSchema.parse({ name: "Manual testing" }), "Skills\nManual testing")
     expect(ai.fields.name).toBeNull()
@@ -516,7 +516,7 @@ describe("POST /api/candidates/extract-cv", () => {
     expect(res.headers.get("cache-control")).toBe("no-store")
     const body = await res.json()
     expect(body.sourceName).toBe("Priya Nair CV.pdf")
-    expect(body.fields).toMatchObject({ name: "Priya Nair", email: "priya.nair@example.com", phone: "+91 98765 43210" })
+    expect(body.fields).toMatchObject({ name: "Priya Nair", email: "priya.nair@example.com", phone: "+91 98470 43210" })
 
     const res2 = await POST(upload("cv.docx", docx(CV_LINES)))
     expect(res2.status).toBe(200)

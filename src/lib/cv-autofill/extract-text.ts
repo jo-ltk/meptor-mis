@@ -13,6 +13,7 @@
 import "server-only"
 import { inflateRawSync } from "node:zlib"
 import { checkXlsxUnpackedSize, FileRejectedError } from "@/lib/imports/parse"
+import { plainDigits } from "@/lib/phone"
 
 export class CvFileError extends Error {
   constructor(
@@ -65,7 +66,7 @@ export function detectCvKind(filename: string, buf: Uint8Array): CvKind {
 
 /** Tidy extracted text: one space between words, at most one blank line, capped length. */
 export function normaliseCvText(raw: string, max = CV_MAX_TEXT_CHARS) {
-  return raw
+  return plainDigits(raw)
     .replace(/\r\n?/g, "\n")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
     .split("\n")
@@ -79,10 +80,10 @@ export function normaliseCvText(raw: string, max = CV_MAX_TEXT_CHARS) {
 // ── DOCX ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Text of the page headers (word/header*.xml), where many CV templates put the name and contact line; mammoth reads
- * only the body. Called after the size check, so the archive is known to be small.
+ * Text of the page headers or footers (word/header*.xml, word/footer*.xml), where many CV templates put the contact line;
+ * mammoth reads only the body. Called after the size check, so the archive is known to be small.
  */
-function docxHeaderText(bytes: Uint8Array) {
+function docxMarginText(bytes: Uint8Array, part: "header" | "footer") {
   const buf = Buffer.from(bytes)
   const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
   if (end < 0) return ""
@@ -95,7 +96,7 @@ function docxHeaderText(bytes: Uint8Array) {
     const local = buf.readUInt32LE(at + 42)
     const name = buf.toString("utf8", at + 46, at + 46 + nameLength)
     at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32)
-    if (!/^word\/header\d*\.xml$/.test(name) || (method !== 0 && method !== 8)) continue
+    if (!new RegExp(`^word/${part}\\d*\\.xml$`).test(name) || (method !== 0 && method !== 8)) continue
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
     const data = buf.subarray(start, start + size)
     const xml = (method === 8 ? inflateRawSync(data, { maxOutputLength: 1024 * 1024 }) : data).toString("utf8")
@@ -127,12 +128,14 @@ export async function readDocxText(bytes: Uint8Array) {
   try {
     const body = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value
     let header = ""
+    let footer = ""
     try {
-      header = docxHeaderText(bytes)
+      header = docxMarginText(bytes, "header")
+      footer = docxMarginText(bytes, "footer")
     } catch {
-      // An unreadable header never stops the body from being read.
+      // An unreadable header or footer never stops the body from being read.
     }
-    return header ? `${header}\n\n${body}` : body
+    return [header, body, footer].filter(Boolean).join("\n\n")
   } catch {
     throw new CvFileError("This file is not a readable Word document. Please save the CV as PDF or DOCX and try again.", 422)
   }

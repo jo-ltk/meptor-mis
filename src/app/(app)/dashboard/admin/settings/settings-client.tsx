@@ -1025,7 +1025,7 @@ type ProfileKey = Exclude<keyof CompanyInput, "businessType" | "country" | "time
 const PROFILE_FIELDS: { key: ProfileKey; label: string; placeholder: string; type?: string; wide?: boolean; multiline?: boolean }[] = [
   { key: "companyName", label: "Organisation name", placeholder: "e.g. Meptor Consultants Pvt Ltd", wide: true },
   { key: "contactEmail", label: "Contact email", placeholder: "e.g. hello@yourcompany.com", type: "email" },
-  { key: "phone", label: "Phone", placeholder: "e.g. +91 98765 43210", type: "tel" },
+  { key: "phone", label: "Phone", placeholder: "e.g. +91 98470 12345", type: "tel" },
   { key: "website", label: "Website", placeholder: "e.g. https://yourcompany.com", type: "url" },
   { key: "industry", label: "Industry", placeholder: "e.g. Healthcare recruitment" },
   { key: "address", label: "Address", placeholder: "Street, city, state, PIN code", wide: true, multiline: true },

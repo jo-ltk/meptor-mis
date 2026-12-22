@@ -132,7 +132,7 @@ describe("date field message", () => {
 describe("CV auto-fill without AI", () => {
   it("takes labelled details as written", () => {
     const { fields } = heuristicFields(
-      "CURRICULUM VITAE\nFull Name: QA Candidate 22\nRole applied for: Backend Wizard\nMobile: +91 98765 43210\nEmail: qa22@example.com\nCurrent Location: Aluva\nExperience: 4 years\nSkills: Node.js, SQL",
+      "CURRICULUM VITAE\nFull Name: QA Candidate 22\nRole applied for: Backend Wizard\nMobile: +91 98470 43210\nEmail: qa22@example.com\nCurrent Location: Aluva\nExperience: 4 years\nSkills: Node.js, SQL",
     )
     expect(fields).toMatchObject({ name: "QA Candidate 22", jobRole: "Backend Wizard", location: "Aluva", email: "qa22@example.com" })
     expect(fields.notes).toContain("Experience: 4 years")

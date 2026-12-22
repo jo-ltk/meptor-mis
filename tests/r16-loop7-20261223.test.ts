@@ -47,25 +47,25 @@ describe("M1 CV phone extraction", () => {
   })
 
   it.each([
-    ["Mobile: +91 98765 43210", "+91 98765 43210"],
-    ["WhatsApp +91-98765-43210", "+91 98765 43210"],
-    ["Phone 098765 43210", "098765 43210"],
+    ["Mobile: +91 98470 43210", "+91 98470 43210"],
+    ["WhatsApp +91-98470-43210", "+91 98470 43210"],
+    ["Phone 098470 43210", "098470 43210"],
     ["Tel: (0484) 234 5678", "(0484) 234 5678"],
-    ["98765.43210", "98765.43210"],
-    ["98 7654 3210", "98 7654 3210"],
-    ["+91 (0)98765 43210", "98765 43210"],
+    ["98470.43210", "98470.43210"],
+    ["98 4704 3210", "98 4704 3210"],
+    ["+91 (0)98470 43210", "98470 43210"],
     ["0044 7700 900123", "0044 7700 900123"],
   ])("extracts %s", (line, phone) => {
     expect(heuristicFields(`Asha Verma\n${line}`).fields.phone).toBe(phone)
   })
 
   it("prefers a real number over a placeholder, and AI grounding copies a printed placeholder flagged low", () => {
-    expect(heuristicFields("Asha Verma\nCall 9000000999 or 98765 43210").fields.phone).toBe("98765 43210")
+    expect(heuristicFields("Asha Verma\nCall 9000000999 or 98470 43210").fields.phone).toBe("98470 43210")
     const ai = groundFields(CvAiOutputSchema.parse({ phone: "9999999994" }), "Asha Verma\n9999999994")
     expect(ai.fields.phone).toBe("9999999994")
     expect(ai.confidence.phone).toBe("low")
     // An invented number is still dropped.
-    expect(groundFields(CvAiOutputSchema.parse({ phone: "98765 43210" }), "Asha Verma\n9999999994").fields.phone).toBeNull()
+    expect(groundFields(CvAiOutputSchema.parse({ phone: "98470 43210" }), "Asha Verma\n9999999994").fields.phone).toBeNull()
   })
 })
 

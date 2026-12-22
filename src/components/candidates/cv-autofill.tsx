@@ -20,18 +20,19 @@ import {
   CV_FIELD_MAX,
   CV_FIELDS,
   CV_MAX_BYTES,
-  cvFieldCounts, cvFieldCountText,
+  cvBlockingFields,
+  cvFieldCounts,
+  cvFieldCountText,
+  cvFieldProblem,
   type CvConfidence,
   type CvExtraction,
   type CvFieldKey,
 } from "@/lib/cv-autofill/fields"
-import { isPlaceholderPhone, phoneProblem } from "@/lib/phone"
 import { cn } from "@/lib/utils"
 
 export type CvAutofillAvailability = { enabled: true } | { enabled: false; reason: string }
 
 const BY_HAND = "You can still fill in the details by hand."
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Checks in the browser before anything is sent (the server checks again, by file signature). */
 function fileProblem(file: File) {
@@ -155,6 +156,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
   }
 
   function apply() {
+    if (cvBlockingFields(draft).length) return
     const values: Record<string, string> = {}
     for (const key of CV_FIELDS) {
       const v = draft[key].trim().slice(0, CV_FIELD_MAX[key])
@@ -171,7 +173,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
 
   const busy = busyFile !== null
   const counts = result ? cvFieldCounts(draft, result) : { filled: 0, confident: 0, toCheck: 0 }
-  const draftProblem = phoneProblem(draft.phone) ?? (draft.email.trim() && !EMAIL.test(draft.email.trim()) ? "email" : null)
+  const blocking = cvBlockingFields(draft)
 
   return (
     <div className={className}>
@@ -287,11 +289,20 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
           <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
             <p className="text-caption text-muted-foreground">
               {cvFieldCountText(counts)}
-              {aiPending ? " Checking the missing details…" : " Nothing is saved until you save the candidate."}
+              {blocking.length ? (
+                <span className="text-destructive">
+                  {" "}
+                  Correct or clear {blocking.map((k) => CV_FIELD_LABELS[k].toLowerCase()).join(" and ")} to apply.
+                </span>
+              ) : aiPending ? (
+                " Checking the missing details…"
+              ) : (
+                " Nothing is saved until you save the candidate."
+              )}
             </p>
             <div className="ms-auto flex gap-2">
               <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-              <Button type="button" onClick={apply} disabled={!counts.filled || !!draftProblem} title={draftProblem ? "Fix the highlighted field first" : undefined}>
+              <Button type="button" onClick={apply} disabled={!counts.filled || blocking.length > 0} title={blocking.length ? "Fix the highlighted field first" : undefined}>
                 Apply to form
               </Button>
             </div>
@@ -314,7 +325,7 @@ function VerifyField({
   onChange: (v: string) => void
 }) {
   const id = `cv-verify-${field}`
-  const problem = field === "phone" ? phoneProblem(value) : field === "email" && value.trim() && !EMAIL.test(value.trim()) ? "Not a valid email address." : null
+  const problem = cvFieldProblem(field, value)
   const flag =
     confidence === "missing"
       ? "Not found in the CV"
@@ -323,9 +334,7 @@ function VerifyField({
         : confidence === "low"
           ? field === "name"
             ? "Guessed from the layout – check it"
-            : field === "phone" && isPlaceholderPhone(value)
-              ? "Looks like a placeholder number – check it"
-              : "Not found word for word – check it"
+            : "Not found word for word – check it"
           : null
   const props = {
     id,

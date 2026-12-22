@@ -84,7 +84,7 @@ export const companyInputSchema = z
     phone: z
       .string()
       .trim()
-      .refine((v) => v === "" || /^\+?[0-9][0-9\s().-]{5,23}$/.test(v), "Enter a valid phone number, for example +91 98765 43210."),
+      .refine((v) => v === "" || /^\+?[0-9][0-9\s().-]{5,23}$/.test(v), "Enter a valid phone number, for example +91 98470 12345."),
     website: identity.website,
     address: z.string().trim().max(300, "Address must be 300 characters or fewer."),
     country: z.string().refine((v) => COUNTRY_CODES.includes(v), "Choose a country."),

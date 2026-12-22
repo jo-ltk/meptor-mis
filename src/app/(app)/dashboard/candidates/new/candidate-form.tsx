@@ -114,7 +114,7 @@ export function CandidateForm({
             autoComplete="off"
             icon={PhoneIcon}
             maxLength={80}
-            placeholder="+91 98765 43210"
+            placeholder="+91 98470 12345"
             allow={PHONE_TYPING}
             allowMessage="Use digits, spaces, +, - and brackets only. Letters are not accepted."
             validate={(v) => phoneProblem(v)}

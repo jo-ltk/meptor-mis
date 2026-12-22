@@ -80,8 +80,8 @@ describe("bug 8: the same company cannot be saved twice unnoticed", () => {
   })
 
   it("matches phone and email under another name", async () => {
-    await add("Phone Co One", false, { phone: "+91 98765 43210", email: "Office@one.example" })
-    await expect(add("Another Name", false, { phone: "+919876543210" })).rejects.toBeInstanceOf(DuplicateCompanyError)
+    await add("Phone Co One", false, { phone: "+91 98470 43210", email: "Office@one.example" })
+    await expect(add("Another Name", false, { phone: "+919847043210" })).rejects.toBeInstanceOf(DuplicateCompanyError)
     await expect(add("Third Name", false, { email: "office@ONE.example" })).rejects.toBeInstanceOf(DuplicateCompanyError)
   })
 

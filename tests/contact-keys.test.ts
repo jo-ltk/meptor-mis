@@ -22,9 +22,9 @@ describe("contact keys (one duplicate rule for forms and imports)", () => {
       expect(phoneProblem(bad)).toMatch(/valid phone number/)
   })
   it("a phone number must be complete: 10-digit mobile (+91 / 0 allowed) or + country code", () => {
-    for (const ok of ["9876543210", "+91 98765 43210", "+919876543210", "919876543210", "09876543210", "0091 98765 43210", "+1 555 0100 000", "+971 50 123 4567"])
+    for (const ok of ["9847043210", "+91 98470 43210", "+919847043210", "919847043210", "09847043210", "0091 98470 43210", "+1 555 0100 000", "+971 50 123 4567"])
       expect(phoneProblem(ok)).toBeNull()
-    for (const bad of ["987654321", "98765 4321", "+91 98765 4321", "+91 98765 432100", "+1234567", "0987654321", "98765432101"])
+    for (const bad of ["984704321", "98470 4321", "+91 98470 4321", "+91 98470 432100", "+1234567", "0984704321", "98470432101"])
       expect(phoneProblem(bad)).toMatch(/valid phone number/)
   })
   it("lock keys are scoped by record type and sorted (no lock-order deadlock)", () => {

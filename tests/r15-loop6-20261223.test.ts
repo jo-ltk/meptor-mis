@@ -8,7 +8,7 @@ describe("loop 6 minor fixes", () => {
   it("rejects placeholder phone numbers, keeps real ones", () => {
     for (const bad of ["9000000999", "9999999999", "+91 9000000999", "1234567890"])
       expect(phoneProblem(bad)).toMatch(/valid phone number/)
-    for (const ok of ["98111 22233", "+91 98765 43210", "0484-2345678", "+44 7700 900123"])
+    for (const ok of ["98111 22233", "+91 98470 43210", "0484-2345678", "+44 7700 900123"])
       expect(phoneProblem(ok)).toBeNull()
   })
 

@@ -363,7 +363,7 @@ export function OnboardingWizard(props: WizardProps) {
           value={company.phone}
           onChange={(v) => setC("phone", v)}
           error={errors.phone}
-          placeholder="+91 98765 43210"
+          placeholder="+91 98470 12345"
         />
         <TextField
           label="Website (optional)"

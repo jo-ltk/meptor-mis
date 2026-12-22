@@ -10,7 +10,7 @@
  * check them. This file is shared by the server (route) and the browser (field labels, limits).
  */
 import { z } from "zod"
-import { isPlaceholderPhone, phoneShapeProblem } from "@/lib/phone"
+import { isPlaceholderPhone, phoneProblem, phoneShapeProblem } from "@/lib/phone"
 
 export const CV_FIELDS = ["name", "phone", "email", "jobRole", "location", "notes"] as const
 export type CvFieldKey = (typeof CV_FIELDS)[number]
@@ -115,8 +115,23 @@ export function stripRoleSectionPrefix(role: string) {
     .trim()
 }
 
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** What is wrong with a value in the check popup, in words staff can act on; null when it can go to the form. */
+export function cvFieldProblem(field: CvFieldKey, value: string): string | null {
+  if (field === "phone") {
+    if (value.trim() && isPlaceholderPhone(value))
+      return "This looks like a placeholder, not a real phone number. Enter the candidate's own number, or clear this field."
+    return phoneProblem(value)
+  }
+  if (field === "email" && value.trim() && !EMAIL_SHAPE.test(value.trim())) return "Not a valid email address."
+  return null
+}
+
+/** Fields that stop "Apply to form": a number or address the candidate form would refuse is corrected here, never copied. */
+export const cvBlockingFields = (draft: Record<CvFieldKey, string>) => CV_FIELDS.filter((k) => cvFieldProblem(k, draft[k]))
+
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim()
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Digit runs that look like phone numbers in the CV text (7+ digits, allowing spaces, dashes, dots and brackets). */
 function phoneDigitsInText(text: string) {
@@ -134,7 +149,7 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   const confidence = {} as Record<CvFieldKey, CvConfidence>
 
   const email = ai.email?.replace(/^mailto:/i, "").toLowerCase() ?? null
-  if (email && EMAIL.test(email) && text.includes(email)) fields.email = email
+  if (email && EMAIL_SHAPE.test(email) && text.includes(email)) fields.email = email
 
   // Keep only the characters the phone field accepts, then require the same digits in the CV (the CV may carry a country
   // code or trunk 0 the model left out; a country code the model added is not in the CV and is refused).
@@ -144,9 +159,10 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   const digits = phone.replace(/\D/g, "")
   const national = (d: string) =>
     d.startsWith("0091") && d.length === 14 ? d.slice(4) : d.startsWith("91") && d.length === 12 ? d.slice(2) : d.startsWith("0") && d.length === 11 ? d.slice(1) : d
+  // A number with a digit missing is shown as printed too: dropping it said "no phone" about a CV that has one.
   if (
     phone &&
-    !phoneShapeProblem(phone) &&
+    (!phoneShapeProblem(phone) || (digits.length >= 9 && digits.length <= 15)) &&
     phoneDigitsInText(cvText).some((d) => d.includes(digits) || (digits.length === 10 && national(d) === digits))
   )
     fields.phone = phone
@@ -159,7 +175,7 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   for (const key of CV_FIELDS) {
     const v = fields[key]
     if (!v) confidence[key] = "missing"
-    else if (key === "notes" || (key === "phone" && isPlaceholderPhone(v))) confidence[key] = "low"
+    else if (key === "notes" || (key === "phone" && !!phoneProblem(v))) confidence[key] = "low"
     else confidence[key] = text.includes(squash(v)) ? "high" : "low"
   }
   return { fields, confidence }

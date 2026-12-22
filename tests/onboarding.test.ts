@@ -85,7 +85,7 @@ const COMPANY = {
   businessType: "Recruitment agency",
   industry: "Healthcare",
   contactEmail: "hello@acme.example",
-  phone: "+91 98765 43210",
+  phone: "+91 98470 43210",
   website: "https://acme.example",
   address: "12 MG Road, Pune",
   country: "IN",

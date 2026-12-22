@@ -14,7 +14,7 @@ test.describe("7. Imports & 8. Burst", () => {
     const fixtures = [
       {
         name: "good.csv",
-        content: "Name,Phone,Email,Source\nAudit Candidate,9876543210,audit.cand@example.com,Walk-in\n",
+        content: "Name,Phone,Email,Source\nAudit Candidate,9847043210,audit.cand@example.com,Walk-in\n",
       },
       {
         name: "bad-rows.csv",
@@ -22,7 +22,7 @@ test.describe("7. Imports & 8. Burst", () => {
       },
       {
         name: "formulas.csv",
-        content: "Name,Phone,Email,Source\n=1+1,9876543211,=CMD|' /C calc'!A0,Walk-in\n",
+        content: "Name,Phone,Email,Source\n=1+1,9847043211,=CMD|' /C calc'!A0,Walk-in\n",
       },
       {
         name: "wrong-headers.csv",

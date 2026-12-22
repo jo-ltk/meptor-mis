@@ -524,7 +524,7 @@ function Wizard({ data, step, setStep: changeStep }: { data: DemoSetupData; step
           value={company.phone}
           onChange={(v) => setC("phone", v)}
           error={errors.phone}
-          placeholder="+91 98765 43210"
+          placeholder="+91 98470 12345"
           autoComplete="tel"
         />
         <TextField

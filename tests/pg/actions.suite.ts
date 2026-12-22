@@ -422,14 +422,14 @@ export function actionsSuite() {
 
       it("company edit is recorded in history; duplicates are detected; employees cannot edit companies", async () => {
         act("manager")
-        const { company } = await svc.createCompany({ name: `Edit Co ${run}`, phone: "+91 98765 43210" })
-        const dupes = await svc.findCompanyDuplicates({ name: `edit co ${run}`, phone: "+919876543210" })
+        const { company } = await svc.createCompany({ name: `Edit Co ${run}`, phone: "+91 98470 43210" })
+        const dupes = await svc.findCompanyDuplicates({ name: `edit co ${run}`, phone: "+919847043210" })
         expect(dupes.map((d) => d.id)).toContain(company.id)
         await expect(svc.createCompany({ name: "Bad Phone", phone: "call me maybe" })).rejects.toThrow()
         const res = await svc.updateCompany({
           companyId: company.id,
           name: `Edit Co ${run}`,
-          phone: "+91 98765 43210",
+          phone: "+91 98470 43210",
           email: `edit-${run}@example.com`,
           industry: "Retail",
         })
@@ -453,7 +453,7 @@ export function actionsSuite() {
             await svc.updateCompany({
               companyId: company.id,
               name: `Edit Co ${run}`,
-              phone: "+91 98765 43210",
+              phone: "+91 98470 43210",
               email: `edit-${run}@example.com`,
               industry: "Retail",
             })

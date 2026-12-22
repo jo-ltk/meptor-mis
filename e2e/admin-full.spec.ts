@@ -70,7 +70,7 @@ test("Get Started: sign-up shows Next, then the site-styled setup steps, and onl
   await page.getByRole("button", { name: /^Next/ }).click()
   await expect(page.getByText("Fix the highlighted fields first.")).toBeVisible()
   await page.getByLabel("Contact email").fill(`hello-${RUN}@example.com`)
-  await page.getByLabel("Phone (optional)").fill("+91 98765 43210")
+  await page.getByLabel("Phone (optional)").fill("+91 98470 43210")
   await page.getByRole("button", { name: /^Next/ }).click()
 
   // Branding: a theme and a logo.

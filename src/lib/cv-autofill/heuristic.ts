@@ -11,12 +11,15 @@
  * which is assembled from copied lines and still marked "low" for staff to check, and a name that is
  * only a guess from its position.
  */
-import { isPlaceholderPhone, phoneShapeProblem } from "@/lib/phone"
+import { isPlaceholderPhone, phoneProblem, phoneShapeProblem, plainDigits } from "@/lib/phone"
 import { CV_FIELDS, isSkillOrHeading, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\(?\d[\d\s().\-/]{7,}\d)/gi
-const INDIAN_MOBILE = /(?:\+91[\s\-.]?|91[\s\-.]|0)?[6-9]\d{4}[\s\-.]?\d{5}\b/g
+/** A label followed by any number on the same line, whole or not: "Mobile: 99999 9994" has a digit missing and is still the phone line. */
+const LABELLED_DIGITS = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\(?\d[\d ().\-/]{4,}\d)/gi
+/** Whole numbers only: ten digits out of a longer run would be a different number. */
+const INDIAN_MOBILE = /(?<!\d)(?:\+91[\s\-.]?|91[\s\-.]|0)?[6-9]\d{4}[\s\-.]?\d{5}(?!\d)/g
 const INTL_PHONE = /(?:\+|00)\d{1,3}[\s\-.]?\(?\d{2,4}\)?[\s\-.]?\d{3,4}[\s\-.]?\d{3,4}\b/g
 /** Any digit run with phone separators: dotted/grouped mobiles, "(0484) 234 5678", "+91 (0)98…". */
 const GENERIC_PHONE = /\+?\(?\d[\d\s().\-/]{8,}\d/g
@@ -95,7 +98,15 @@ function findPhone(text: string): string | null {
       candidates.push({ phone, score: rank * 2 + (isPlaceholderPhone(phone) ? 1 : 0) })
     }
   }
-  return candidates.sort((a, b) => a.score - b.score)[0]?.phone ?? null
+  return candidates.sort((a, b) => a.score - b.score)[0]?.phone ?? brokenPhone(text)
+}
+
+/** A number that is on the CV but cannot be right (a digit missing or too many), as printed: staff correct it, "Apply" waits for that. */
+function brokenPhone(text: string): string | null {
+  const tidy = (v: string) => v.replace(/[\s\-/]+/g, " ").trim()
+  for (const m of text.matchAll(LABELLED_DIGITS)) return tidy(m[1])
+  for (const m of text.matchAll(/(?<![\d+])\+?[6-9]\d(?:[ .-]?\d){7,12}(?!\d)/g)) return tidy(m[0])
+  return null
 }
 
 function sectionLines(lines: string[], names: RegExp, max = 4): string[] {
@@ -118,6 +129,7 @@ function sectionLines(lines: string[], names: RegExp, max = 4): string[] {
 
 /** Extract what regex/heuristics can, instantly. Missing fields stay null for the AI pass. */
 export function heuristicFields(cvText: string): { fields: CvFields; confidence: Record<CvFieldKey, CvConfidence> } {
+  cvText = plainDigits(cvText)
   const lines = cvText.split("\n").map(cleanLine).filter(Boolean)
   const fields: CvFields = { name: null, phone: null, email: null, jobRole: null, location: null, notes: null }
 
@@ -209,7 +221,7 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
     confidence[k] =
       !fields[k]
         ? "missing"
-        : k === "notes" || (k === "name" && guessedName) || (k === "phone" && isPlaceholderPhone(fields.phone!))
+        : k === "notes" || (k === "name" && guessedName) || (k === "phone" && !!phoneProblem(fields.phone!))
           ? "low"
           : "high"
   return { fields, confidence }

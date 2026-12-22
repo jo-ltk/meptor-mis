@@ -87,7 +87,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await expect(page.getByText(/full web address/)).toBeVisible()
   await page.getByLabel("Contact email").fill("hello@northwind.example")
   await page.getByLabel("Website (optional)").fill("https://northwind.example")
-  await page.getByLabel("Phone (optional)").fill("+91 98765 43210")
+  await page.getByLabel("Phone (optional)").fill("+91 98470 43210")
   await page.getByLabel("Industry (optional)").fill("Healthcare")
   await page.screenshot({ path: path.join(SHOTS, "step2-desktop.png"), fullPage: true })
   await next(page)

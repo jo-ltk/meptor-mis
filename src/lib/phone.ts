@@ -17,15 +17,39 @@ function phoneDigits(raw: string) {
   return { digits, international }
 }
 
+/** Every digit one more (or one less) than the one before it, 9 being followed by 0: 9876543210, 1234567890, 2345678901. */
+function isSequential(digits: string) {
+  return [1, 9].some((step) => [...digits].every((d, i) => i === 0 || (Number(digits[i - 1]) + step) % 10 === Number(d)))
+}
+
 /**
- * Obvious placeholders (9000000999, 9999999999, 1234567890) are not real numbers staff can call.
+ * Obvious placeholders (9000000999, 9999999999, 1234567890, 9876543210) are not real numbers staff can call.
  * Kept separate from the shape check: a CV that prints one still has a phone field to copy and
  * correct in the verify popup, even though saving that value is refused.
  */
 export function isPlaceholderPhone(raw: string): boolean {
   const { digits } = phoneDigits(raw)
-  const national = digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits
-  return /(\d)\1{5,}/.test(national) || national === "1234567890" || national === "0123456789"
+  const national =
+    (digits.startsWith("91") && digits.length === 12) ? digits.slice(2) : digits.startsWith("0") && digits.length === 11 ? digits.slice(1) : digits
+  return /(\d)\1{5,}/.test(national) || (national.length >= 9 && isSequential(national))
+}
+
+const DIGIT_ZEROS = [0x0660, 0x06f0, 0x0966, 0x0d66, 0xff10] // Arabic-Indic, Persian, Devanagari, Malayalam, full-width
+
+/**
+ * Numbers as documents print them, in the characters a phone field accepts: other scripts' digits, typographic dashes and invisible
+ * characters between digits ("99999\u201199994") made a number that is plainly on the page unreadable.
+ */
+export function plainDigits(text: string): string {
+  return text
+    .replace(/[\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u0d66-\u0d6f\uff10-\uff19]/g, (c) => {
+      const code = c.charCodeAt(0)
+      return String(code - DIGIT_ZEROS.findLast((zero) => zero <= code)!)
+    })
+    .replace(/\uff0b/g, "+")
+    .replace(/(?<=\d)[\u200b-\u200f\u2060\ufeff\u00ad]+(?=\d)/g, "")
+    .replace(/[\u200b\u2060\ufeff]/g, " ")
+    .replace(/(?<=\d\s?)[\u2010-\u2015\u2212](?=\s?\d)/g, "-")
 }
 
 /**
