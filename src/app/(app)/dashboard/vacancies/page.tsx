@@ -23,7 +23,7 @@ import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
 import { requireModulePage, requirePage } from "@/lib/session"
-import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { VacancySearchInput, VacancySearchItem, VacancySearchScope } from "./vacancy-search"
 import { SetupPendingCard } from "@/components/setup-pending-card"
 import { VacancyForm, VacancyStatusButton } from "./vacancy-forms"
 import { emptyVacancy } from "./vacancy-form-values"
@@ -74,6 +74,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const addEmployers = employerFilter ? data.employers.filter((e) => e.id === employerFilter) : data.employers
 
   return (
+    <VacancySearchScope>
     <PageContainer>
       <PageHero
         title="Vacancies"
@@ -125,7 +126,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               </option>
             ))}
           </select>
-          <LiveSearchInput
+          <VacancySearchInput
             defaultValue={first(sp.q) ?? ""}
             placeholder="Search title, employer, location…"
             aria-label="Search vacancies"
@@ -189,7 +190,8 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </Card>
       ) : (
         shown.map((v) => (
-          <Card key={v.id}>
+          <VacancySearchItem key={v.id} text={[v.title, v.employerName, v.location, v.requirements].join("\n")}>
+          <Card>
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {v.title}
@@ -288,8 +290,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               )}
             </CardContent>
           </Card>
+          </VacancySearchItem>
         ))
       )}
     </PageContainer>
+    </VacancySearchScope>
   )
 }

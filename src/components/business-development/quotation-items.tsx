@@ -14,6 +14,9 @@ const blank = (key: number, description = ""): Row => ({ key, description, quant
 const cell =
   "h-9 w-full rounded-md border border-input bg-input-background px-2 text-sm outline-none hover:border-input-hover focus-visible:ring-2 focus-visible:ring-ring"
 
+/** One crore in major units: not a limit, only a prompt to look again. */
+const LARGE_QUOTE_MINOR = 1_000_000_000
+
 /**
  * Quotation line-item editor. Live totals use the same integer minor-unit rules as the server (rules.ts); the server
  * recalculates everything on submit and never trusts these figures.
@@ -190,6 +193,11 @@ export function QuotationItemsEditor({
           <dd data-testid="quote-grand-total">{fmt(sum((l) => l.totalMinor))}</dd>
         </div>
       </dl>
+      {sum((l) => l.totalMinor) >= LARGE_QUOTE_MINOR && (
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+          This quotation is very large ({fmt(sum((l) => l.totalMinor))}). Check the quantities and unit prices before saving.
+        </p>
+      )}
     </div>
   )
 }

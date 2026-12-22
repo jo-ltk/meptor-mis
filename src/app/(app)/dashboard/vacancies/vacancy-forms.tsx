@@ -128,6 +128,11 @@ export function VacancyForm({
           onChange={(e) => set({ positions: Number(e.target.value) })}
           required
         />
+        {v.positions > 1000 && (
+          <span role="status" className="text-destructive">
+            That is a very large number of positions. Check it before saving.
+          </span>
+        )}
       </label>
       <label className="grid gap-1 text-xs text-muted-foreground">
         Location
