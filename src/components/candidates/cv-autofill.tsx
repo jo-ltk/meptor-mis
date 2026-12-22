@@ -20,6 +20,7 @@ import {
   CV_FIELD_MAX,
   CV_FIELDS,
   CV_MAX_BYTES,
+  cvFieldCounts,
   type CvConfidence,
   type CvExtraction,
   type CvFieldKey,
@@ -169,11 +170,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
   }
 
   const busy = busyFile !== null
-  const filled = result ? CV_FIELDS.filter((k) => draft[k].trim()).length : 0
-  // Found but not certain (and not yet corrected by the user): counted apart, so "6 of 6" never hides a guess.
-  const toCheck = result
-    ? CV_FIELDS.filter((k) => draft[k].trim() && result.confidence[k] === "low" && result.fields[k] === draft[k]).length
-    : 0
+  const { found, toCheck } = result ? cvFieldCounts(draft, result) : { found: 0, toCheck: 0 }
   const draftProblem = phoneProblem(draft.phone) ?? (draft.email.trim() && !EMAIL.test(draft.email.trim()) ? "email" : null)
 
   return (
@@ -289,12 +286,12 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
             <p className="text-caption text-muted-foreground">
-              {filled} of {CV_FIELDS.length} fields found{toCheck ? `, ${toCheck} to check` : ""}.
+              {`${found} of ${CV_FIELDS.length} fields found${toCheck ? `, ${toCheck} more to check` : ""}.`}
               {aiPending ? " Checking the missing details…" : " Nothing is saved until you save the candidate."}
             </p>
             <div className="ms-auto flex gap-2">
               <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-              <Button type="button" onClick={apply} disabled={!filled || !!draftProblem} title={draftProblem ? "Fix the highlighted field first" : undefined}>
+              <Button type="button" onClick={apply} disabled={!(found + toCheck) || !!draftProblem} title={draftProblem ? "Fix the highlighted field first" : undefined}>
                 Apply to form
               </Button>
             </div>

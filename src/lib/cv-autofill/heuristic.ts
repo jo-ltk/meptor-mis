@@ -8,10 +8,11 @@
  * asked for fields this pass could not find (see service.ts).
  *
  * Every value is copied from the CV text itself, so confidence is "high" except notes,
- * which is assembled from copied lines and still marked "low" for staff to check.
+ * which is assembled from copied lines and still marked "low" for staff to check, and a name that is
+ * only a guess from its position.
  */
 import { phoneProblem } from "@/lib/phone"
-import { CV_FIELDS, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
+import { CV_FIELDS, isSkillOrHeading, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\d[\d\s().\-/]{7,}\d)/i
@@ -31,16 +32,30 @@ function cleanLine(l: string) {
   return l.replace(/[|•·]/g, " ").replace(/\s+/g, " ").trim()
 }
 function titleCase(s: string) {
-  return s === s.toUpperCase() ? s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : s
+  // A reference such as "QA-HUNT-22" keeps its capitals.
+  return s === s.toUpperCase() && !/\d/.test(s) ? s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : s
 }
 /** Words of a postal address: "Test City" or "Gandhi Nagar" at the top of a CV is where someone lives, not who they are. */
 const ADDRESS_WORDS = /\b(city|town|village|district|state|road|street|lane|avenue|nagar|colony|junction|apartments?|villa|house|post|pin|taluk|county)\b/i
 
+const CV_HEADING = /\b(curriculum vitae|resume|cv|bio-?data)\b/i
+/** The sections a CV body starts with. Names come before them; what follows ("Manual testing" under Skills) is not one. */
+const BODY_SECTION =
+  /^(work |professional |technical |key |core )?(experience|employment|education|qualifications?|skills?|competencies|certifications?|languages?|projects?|achievements?|references?)\b[:\-]?$/i
+const isNotAPerson = (l: string) =>
+  SECTION_RE.test(l) || TITLE_WORDS.test(l) || ADDRESS_WORDS.test(l) || PLACES.test(l) || isSkillOrHeading(l)
+
+/** The line a CV opens with, when it could be how the person is identified even though it is not shaped like a name ("Priya", "QA-22"). */
+function isProminentLine(l: string) {
+  if (l.length < 3 || l.length > 60 || l.split(/\s+/).length > 5) return false
+  if (!/^\p{Lu}/u.test(l) || !/\p{L}{2}/u.test(l) || /[@:]|https?|www\./i.test(l) || /\b(page|confidential|date)\b/i.test(l)) return false
+  return !isNotAPerson(l)
+}
+
 function isNameLine(l: string) {
   if (l.length < 3 || l.length > 60) return false
   if (/@|\d|https?:|www\.|linkedin/i.test(l)) return false
-  if (SECTION_RE.test(l) || TITLE_WORDS.test(l) || ADDRESS_WORDS.test(l) || PLACES.test(l)) return false
-  if (/\b(curriculum vitae|resume|cv|profile)\b/i.test(l)) return false
+  if (isNotAPerson(l) || CV_HEADING.test(l)) return false
   const words = l.split(/\s+/)
   return words.length >= 2 && words.length <= 5 && words.every((w) => /^[A-Za-z][A-Za-z.'-]*$/.test(w))
 }
@@ -100,14 +115,18 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   else {
     // "Asha Nair - Staff Nurse" / "Asha Nair, Kochi": the name is the first part of the line.
     const heads = lines.slice(0, 12).map((l) => l.split(/\s+[-–—]\s+|,\s+/)[0])
-    const names = heads.map((text, at) => ({ text, at })).filter((h) => isNameLine(h.text))
+    const body = lines.findIndex((l) => BODY_SECTION.test(l))
+    const all = heads.map((text, at) => ({ text, at })).filter((h) => isNameLine(h.text))
+    const names = body < 0 ? all : all.filter((h) => h.at < body)
+    const top = heads.findIndex((l) => !CV_HEADING.test(l))
+    const first = top >= 0 && isProminentLine(heads[top]) ? { text: heads[top], at: top } : undefined
     // The e-mail address usually carries the person's name: a line that shares a word with it beats an earlier one.
     const mailbox = fields.email?.split("@")[0].replace(/[^a-z]/g, "") ?? ""
-    const inEmail = names.find((h) => h.text.toLowerCase().split(/[\s.'-]+/).some((w) => w.length >= 3 && mailbox.includes(w)))
-    const pick = inEmail ?? names[0]
+    const inEmail = all.find((h) => h.text.toLowerCase().split(/[\s.'-]+/).some((w) => w.length >= 3 && mailbox.includes(w)))
+    const pick = inEmail ?? first ?? names[0] ?? all[0]
     if (pick) {
       fields.name = titleCase(pick.text)
-      guessedName = !inEmail && pick.at > 0
+      guessedName = !inEmail && (pick.at > top || !isNameLine(pick.text))
     }
   }
 
@@ -143,8 +162,10 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
   if (!fields.location && labelledLoc && PLACES.test(labelledLoc)) fields.location = cleanLine(labelledLoc).slice(0, 180)
   if (!fields.location) {
     const loc = lines.slice(0, 12).find((l) => l.length <= 80 && PLACES.test(l) && !/@|phone|mobile/i.test(l) && !TITLE_WORDS.test(l))
-    if (loc)
-      fields.location = loc
+    // Any other town is only recognisable by what it calls itself: "Test City", "Gandhi Nagar".
+    const town = lines.slice(0, 6).find((l) => /^\p{Lu}[\p{L}.' -]{1,40}\s(city|town|village|nagar|colony|junction)$/iu.test(l) && !isSkillOrHeading(l))
+    if (loc ?? town)
+      fields.location = (loc ?? town)!
         .replace(/^(address|location)\s*[:\-]\s*/i, "")
         .replace(/\s+open to\b.*$/i, "")
         .slice(0, 180)

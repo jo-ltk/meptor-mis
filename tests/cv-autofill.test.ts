@@ -63,7 +63,7 @@ vi.mock("@/lib/assistant/rate-limit", async (importOriginal) => {
   return { ...real, dbRateLimit: vi.fn(async () => ({ ok: true })) }
 })
 
-import { CvAiOutputSchema, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
+import { CV_FIELDS, CvAiOutputSchema, cvFieldCounts, groundFields, parseModelJson } from "@/lib/cv-autofill/fields"
 import { CvFileError, detectCvKind, extractCvText, normaliseCvText, readDocxText, readPdfText } from "@/lib/cv-autofill/extract-text"
 import { CvAiReplyError, cvModels, extractCandidateFields } from "@/lib/cv-autofill/service"
 import { heuristicFields, missingFields } from "@/lib/cv-autofill/heuristic"
@@ -377,6 +377,43 @@ describe("extractCandidateFields (OpenRouter mocked)", () => {
     await expect(extractCandidateFields("lorem ipsum dolor sit amet consectetur adipiscing elit sed do")).rejects.toBeInstanceOf(
       CvAiReplyError,
     )
+  })
+})
+
+describe("R4-03 the name comes from the top of the CV, not from its skills", () => {
+  const BODY = ["Test City", "+91 98765 43210", "Skills", "Manual testing", "Test Automation", "Education", "B.Sc Computer Science"]
+  const read = async (kind: "docx" | "pdf", lines: string[]) => {
+    const bytes = new Uint8Array(kind === "docx" ? docx(lines) : pdf(lines))
+    const found = heuristicFields(await extractCvText(kind, bytes))
+    const draft = Object.fromEntries(CV_FIELDS.map((k) => [k, found.fields[k] ?? ""])) as Record<(typeof CV_FIELDS)[number], string>
+    return { ...found, counts: cvFieldCounts(draft, found) }
+  }
+  it.each(["docx", "pdf"] as const)("%s: a top line that is not shaped like a name is offered as a guess", async (kind) => {
+    const { fields, confidence, counts } = await read(kind, ["QA-HUNT-20261222-CV1", ...BODY, "qa1@example.com"])
+    expect(fields).toMatchObject({ name: "QA-HUNT-20261222-CV1", location: "Test City", jobRole: null })
+    expect(confidence.name).toBe("low")
+    // Phone, email and city are certain; the name and the notes summary are not; there is no job role.
+    expect(counts).toEqual({ found: 3, toCheck: 2 })
+  })
+  it.each(["docx", "pdf"] as const)("%s: a normal name and one with initials are found", async (kind) => {
+    for (const name of ["Priya Nair", "S. K. Nair", "Asha R. Menon"]) {
+      const { fields, confidence, counts } = await read(kind, [name, ...BODY])
+      expect(fields).toMatchObject({ name, location: "Test City" })
+      expect(confidence.name).toBe("high")
+      expect(counts).toEqual({ found: 3, toCheck: 1 })
+    }
+  })
+  it("never takes a skill or a heading for the name", () => {
+    for (const line of ["Manual testing", "Test Automation", "Team Management", "Work Experience"])
+      expect(heuristicFields(`+91 98765 43210\n${line}\nSkills\n${line}`).fields.name).toBeNull()
+    expect(heuristicFields("Skills\nManual testing\nPriya Nair\npriya.nair@example.com").fields.name).toBe("Priya Nair")
+    const ai = groundFields(CvAiOutputSchema.parse({ name: "Manual testing" }), "Skills\nManual testing")
+    expect(ai.fields.name).toBeNull()
+  })
+  it("a corrected value counts as found", () => {
+    const { fields, confidence } = heuristicFields("QA-22\nTest City")
+    const draft = { name: "Asha", phone: "", email: "", jobRole: "", location: "Test City", notes: "" }
+    expect(cvFieldCounts(draft, { fields, confidence })).toEqual({ found: 2, toCheck: 0 })
   })
 })
 

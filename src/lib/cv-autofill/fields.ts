@@ -88,6 +88,21 @@ export function parseModelJson(reply: string): unknown {
   }
 }
 
+/** Words of a skills list or a section heading. A line holding one ("Manual testing", "Team Management") is never someone's name. */
+const SKILL_OR_HEADING =
+  /\b(testing|automation|regression|selenium|cypress|playwright|postman|jira|agile|scrum|javascript|typescript|python|java|react|angular|node|html|css|php|sql|excel|tally|word|powerpoint|photoshop|autocad|communication|management|leadership|team ?work|team player|problem solving|analysis|development|programming|support|services?|skills?|tools?|software|hardware|networking|databases?|maintenance|planning|accounting|billing|nursing|quality|assurance|training|technical|computer|microsoft|office|data|api|web|test cases?|bug tracking|reporting|experience|employment|education|qualifications?|declaration|references?|strengths?|hobbies|interests|personal|details|contact|career|objective|summary|profile|professional|history|gender|marital|nationality|languages?|certifications?|projects?|achievements?|competencies)\b/i
+export const isSkillOrHeading = (line: string) => SKILL_OR_HEADING.test(line)
+
+/**
+ * What the popup may claim: "found" is what was read with certainty or corrected by staff, "toCheck" is a guess or a summary nobody has
+ * confirmed. A guessed value never counts as found.
+ */
+export function cvFieldCounts(draft: Record<CvFieldKey, string>, result: Pick<CvExtraction, "fields" | "confidence">) {
+  const filled = CV_FIELDS.filter((k) => draft[k].trim())
+  const toCheck = filled.filter((k) => result.confidence[k] === "low" && result.fields[k] === draft[k]).length
+  return { found: filled.length - toCheck, toCheck }
+}
+
 /** "Experience Sales Executive" (section heading merged with the title line) is not a job role. */
 export function stripRoleSectionPrefix(role: string) {
   return role
@@ -124,6 +139,7 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
     fields.phone = phone
 
   for (const key of ["name", "jobRole", "location"] as const) fields[key] = ai[key]
+  if (fields.name && isSkillOrHeading(fields.name)) fields.name = null
   if (fields.jobRole) fields.jobRole = stripRoleSectionPrefix(fields.jobRole) || null
   fields.notes = ai.notes
 
