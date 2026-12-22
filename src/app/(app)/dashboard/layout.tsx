@@ -11,6 +11,7 @@ import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
 import { FunFx } from "@/components/fun/fx"
+import { LoadingWatch } from "@/components/loading-timeout"
 import { NavigationProgressProvider } from "@/components/navigation-progress"
 import { QueryProvider } from "@/lib/query/provider"
 import { QueryScope } from "@/lib/query/scope"
@@ -235,6 +236,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <Suspense fallback={null}>
             <Assistant />
           </Suspense>
+          <LoadingWatch />
           <FunFx />
         </SidebarProvider>
       </NavigationProgressProvider>

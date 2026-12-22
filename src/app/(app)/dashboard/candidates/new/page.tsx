@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PageContainer } from "@/components/page-header"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { PageHero } from "@/components/page-hero"
 import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
@@ -45,6 +46,7 @@ export default function NewCandidatePage() {
 function CandidateFormSkeleton() {
   return (
     <div
+      {...PAGE_LOADING}
       role="status"
       aria-label="Loading the candidate form"
       className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"

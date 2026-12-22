@@ -7,6 +7,7 @@ import { cache } from "react"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
+import { firstAnswer } from "@/db"
 import { ensureDatabase } from "@/db/bootstrap"
 import { ensureIdentityKeyProvisioned } from "@/db/rls"
 import { getAuth } from "@/lib/auth"
@@ -14,6 +15,7 @@ import { REQUEST_ID_HEADER } from "@/lib/request-id"
 import { can, isRole, type Permission, type Role } from "@/lib/permissions"
 import { ensureUserOrganisation, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { withTransientDbRetry } from "@/lib/db-retry"
+import { answerLimit } from "@/lib/save-deadline"
 import { appRoleForOrgRole, isOrgRole, type OrgRole } from "@/lib/organisation-invitations"
 import { TWO_FACTOR_ENROLMENT_PATH, TWO_FACTOR_REQUIRED_MESSAGE } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
@@ -138,7 +140,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
 
 async function lookupUser(hdrs: Awaited<ReturnType<typeof headers>>): Promise<CurrentUser | null> {
   await ensureDatabase()
-  const session = await getAuth().api.getSession({ headers: hdrs })
+  const session = await firstAnswer("auth", () => getAuth().api.getSession({ headers: hdrs }), answerLimit())
   if (!session?.user) return null
   const u = session.user as typeof session.user & { role?: string | null; banned?: boolean | null; twoFactorEnabled?: boolean }
   if (u.banned) return null

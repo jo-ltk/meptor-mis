@@ -3,51 +3,80 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 
-/** After this long the skeleton is no longer "loading", it is stuck (slow database / saturated pooler). */
+/** After this long a loading placeholder is no longer "loading", it is stuck (slow database, lost connection). */
 export const LOADING_TIMEOUT_MS = 8_000
 
 /**
- * One wait can show several skeletons in a row (the dashboard's loading.tsx, then the page's own fallback). The clock starts
- * with the first of them, so the notice comes after LOADING_TIMEOUT_MS of waiting, not of the last skeleton.
+ * One wait can show several placeholders in a row (the dashboard's loading.tsx, then the page's own fallback). A gap shorter than this
+ * between them is still the same wait.
  */
-const HANDOVER_MS = 1_000
-let waitingSince = 0
-let lastGone = -Infinity
-export function skeletonShown(now: number): number {
-  if (now - lastGone > HANDOVER_MS) waitingSince = now
-  lastGone = Infinity
-  return Math.max(0, LOADING_TIMEOUT_MS - (now - waitingSince))
+export const HANDOVER_MS = 1_000
+
+/** Told every so often whether a placeholder is on screen; answers whether the wait has become too long. Pure, unit-tested. */
+export function createLoadingClock() {
+  let since: number | null = null
+  let lastSeen = 0
+  return (loading: boolean, now: number): boolean => {
+    if (loading) {
+      if (since === null || now - lastSeen > HANDOVER_MS) since = now
+      lastSeen = now
+      return now - since >= LOADING_TIMEOUT_MS
+    }
+    if (since !== null && now - lastSeen > HANDOVER_MS) since = null
+    return false
+  }
 }
-export function skeletonGone(now: number) {
-  lastGone = now
+
+/** Put on the outermost element of every page-level placeholder; LoadingWatch looks for it. */
+export const PAGE_LOADING = { "data-page-loading": "" } as const
+
+/** On screen, not in a page that Next keeps mounted but hidden. */
+export function pageIsLoading(root: ParentNode = document): boolean {
+  return [...root.querySelectorAll<HTMLElement>("[data-page-loading]")].some((el) =>
+    typeof el.checkVisibility === "function" ? el.checkVisibility() : el.offsetParent !== null,
+  )
 }
 
 /**
- * Escape hatch for every page skeleton (PageSkeleton renders it): if the server component behind it has not streamed in
- * after LOADING_TIMEOUT_MS, say so and offer a reload instead of leaving an infinite skeleton on screen.
- * Renders nothing while loading is still within a normal budget.
+ * The way out of an endless skeleton, mounted once in the dashboard layout. The notice used to live inside the skeleton itself, where it
+ * never ran after a full page load: React does not hydrate a server-rendered Suspense fallback while its content is still pending, so
+ * no effect, no timer and no button. The layout is hydrated at once and only has to look whether a placeholder is on screen.
  */
-export function LoadingTimeoutNotice() {
+export function LoadingWatch() {
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(() => setStuck(true), skeletonShown(Date.now()))
-    return () => {
-      clearTimeout(timer)
-      skeletonGone(Date.now())
-    }
+    const clock = createLoadingClock()
+    const timer = setInterval(() => setStuck(clock(pageIsLoading(), Date.now())), 500)
+    return () => clearInterval(timer)
   }, [])
   if (!stuck) return null
   return (
-    <div
-      role="alert"
-      className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-center gap-3 px-4 pt-4 text-center md:px-5"
-    >
-      <p className="text-sm text-muted-foreground">
-        This is taking longer than usual — the server may be busy. Wait a moment, or reload the page.
-      </p>
-      <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
-        Reload page
+    <div className="pointer-events-none fixed inset-x-0 top-18 z-[60] flex justify-center px-4 print:hidden">
+      <SlowNotice
+        className="pointer-events-auto rounded-xl border border-border bg-card px-4 py-3 shadow-pop"
+        onRetry={() => window.location.reload()}
+      />
+    </div>
+  )
+}
+
+function SlowNotice({ onRetry, className = "" }: { onRetry: () => void; className?: string }) {
+  return (
+    <div role="alert" className={`flex flex-wrap items-center justify-center gap-3 text-center ${className}`}>
+      <p className="text-sm text-muted-foreground">This is taking longer than usual. The server may be busy.</p>
+      <Button size="sm" variant="outline" onClick={onRetry}>
+        Retry
       </Button>
     </div>
   )
+}
+
+/** For a placeholder drawn by the browser itself (a dialog or panel that is reading its data): offers `onRetry` once the wait is too long. */
+export function LoadingTimeoutNotice({ onRetry }: { onRetry: () => void }) {
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setStuck(true), LOADING_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return stuck ? <SlowNotice onRetry={onRetry} /> : null
 }

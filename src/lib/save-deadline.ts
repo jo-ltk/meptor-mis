@@ -9,16 +9,17 @@
  * Only for saves that are safe to repeat (submission key, "already archived"): work that was abandoned here may still commit.
  */
 import { AsyncLocalStorage } from "node:async_hooks"
-import { discardDbConnection } from "@/db"
+import { ConnectionStalledError, discardDbConnection, FIRST_ANSWER_MS } from "@/db"
 import { BusinessRuleError } from "@/lib/business-development/rules"
+import { SAVE_UNCONFIRMED_MESSAGE } from "@/lib/save-timeout"
 
 /** Below the 10 seconds staff are asked to wait at most, with room for the request itself. */
 export const SAVE_DEADLINE_MS = 8_000
 
-const store = new AsyncLocalStorage<{ endsAt: number }>()
+const store = new AsyncLocalStorage<{ endsAt: number; repeat?: boolean }>()
 
 export class SaveDeadlineError extends BusinessRuleError {
-  constructor(message = "Saving took too long, so it was stopped. Your entries are still here. Press Save again: the same entry is never saved twice.") {
+  constructor(message = SAVE_UNCONFIRMED_MESSAGE) {
     super(message)
     this.name = "SaveDeadlineError"
   }
@@ -30,9 +31,48 @@ export function saveTimeLeft(): number | null {
   return current ? current.endsAt - Date.now() : null
 }
 
-export async function withSaveDeadline<T>(run: () => Promise<T>, { ms = SAVE_DEADLINE_MS, message }: { ms?: number; message?: string } = {}): Promise<T> {
+/**
+ * Called when a save transaction starts and just before it commits (db/rls.ts). Work that outlived its deadline is rolled back, so
+ * "not saved" stays true: a candidate used to appear in the list right after the form had said it was not saved.
+ */
+export function assertSaveInTime() {
+  const left = saveTimeLeft()
+  if (left !== null && left <= 0) throw new SaveDeadlineError()
+}
+
+/** How long to wait for a connection's first answer: shorter in a save, so that one lost connection still leaves time to save on the next. */
+export const answerLimit = () => (saveTimeLeft() === null ? FIRST_ANSWER_MS : 2_000)
+
+/** True while a save runs for the second time: it must first look for the record the first run may have stored. */
+export function isRepeatedSave(): boolean {
+  return store.getStore()?.repeat === true
+}
+
+/** Each of the two attempts of a repeatable save. Both together stay below the 10 seconds staff are asked to wait at most. */
+export const SAVE_ATTEMPT_MS = 4_500
+
+/**
+ * For saves that find their own earlier record (submission key): one that got no answer in time is run once more on a new connection. If
+ * the first run did commit, the second returns its record, so the form hears "saved"; if not, it is saved now.
+ */
+export async function withRepeatableSave<T>(run: () => Promise<T>, { ms = SAVE_ATTEMPT_MS }: { ms?: number } = {}): Promise<T> {
+  try {
+    return await withSaveDeadline(run, { ms })
+  } catch (error) {
+    // No answer in time, or a dead connection with no time left for the retry inside the first run.
+    if (!(error instanceof SaveDeadlineError) && !(error instanceof ConnectionStalledError)) throw error
+    console.warn("[db] a save got no answer in time; running it again on a new connection")
+    return withSaveDeadline(run, { ms, repeat: true })
+  }
+}
+
+export async function withSaveDeadline<T>(
+  run: () => Promise<T>,
+  { ms = SAVE_DEADLINE_MS, message, repeat = false }: { ms?: number; message?: string; repeat?: boolean } = {},
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const work = store.run({ endsAt: Date.now() + ms }, run)
+  const work = store.run({ endsAt: Date.now() + ms, repeat }, run)
+  work.catch(() => {}) // after the deadline nobody is listening any more
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       // The instance has one database socket. If it is the thing that hangs, the next attempt must not queue behind it.

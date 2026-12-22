@@ -4,6 +4,7 @@ import { Suspense, useState } from "react"
 import { apiRequest } from "@/lib/api-client"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle2, Loader2, MailCheck } from "lucide-react"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
@@ -81,7 +82,7 @@ function AcceptInvitationInner() {
 
 export default function AcceptInvitationPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading invitation...</div>}>
+    <Suspense fallback={<div {...PAGE_LOADING} className="p-8 text-center text-sm text-muted-foreground">Loading invitation...</div>}>
       <AcceptInvitationInner />
     </Suspense>
   )

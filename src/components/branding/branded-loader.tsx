@@ -1,4 +1,5 @@
 import { LoaderCircleIcon } from "lucide-react"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { BrandMark } from "@/components/brand-mark"
 
 /**
@@ -7,7 +8,7 @@ import { BrandMark } from "@/components/brand-mark"
  */
 export function BrandedLoader({ message, logoUrl, name }: { message: string; logoUrl?: string | null; name?: string | null }) {
   return (
-    <div role="status" aria-live="polite" className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-6 text-center">
+    <div {...PAGE_LOADING} role="status" aria-live="polite" className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-6 text-center">
       <div className="flex items-center gap-2">
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- private, same-origin image

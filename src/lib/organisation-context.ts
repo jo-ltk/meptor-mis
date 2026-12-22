@@ -1,7 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { and, eq, sql } from "drizzle-orm"
-import { getAuthDb, getDb, type Tx } from "@/db"
+import { firstAnswer, getAuthDb, getDb, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { leadSources, organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from "@/lib/config/defaults"
 import { requestMemo, requestMemoDelete, requestMemoSeed } from "@/lib/request-memo"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { withTransientDbRetry } from "@/lib/db-retry"
+import { answerLimit } from "@/lib/save-deadline"
 
 export class OrganisationAccessError extends Error {
   constructor(message = "You do not have access to this organisation.") {
@@ -32,8 +33,13 @@ export type ValidatedMembership = {
 async function queryUserOrg(userId: string, orgId: string | null): Promise<ValidatedMembership | null> {
   const res = await withTransientDbRetry(
     () =>
-      getDb().execute(
-        sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
+      firstAnswer(
+        "app",
+        () =>
+          getDb().execute(
+            sql`SELECT organisation_id, slug, name, role, is_default FROM public.app_resolve_user_org(${userId}, ${orgId}::uuid)`,
+          ),
+        answerLimit(),
       ),
     "resolve-user-org",
   )

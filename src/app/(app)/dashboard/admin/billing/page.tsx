@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiQuery, BILLING_FRESH_MS } from "@/lib/query/api"
 import { CreditCard, Loader2, CheckCircle, Clock, Info } from "lucide-react"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -86,7 +87,7 @@ export default function BillingPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 text-sm text-muted-foreground" role="status">
+      <div {...PAGE_LOADING} className="flex items-center justify-center p-12 text-sm text-muted-foreground" role="status">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
         Loading billing information...
       </div>

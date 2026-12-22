@@ -1,5 +1,5 @@
 import { KpiCardSkeleton } from "@/components/dashboard/kpi-card"
-import { LoadingTimeoutNotice } from "@/components/loading-timeout"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -25,6 +25,7 @@ export function PageSkeleton({
 }) {
   return (
     <div
+      {...PAGE_LOADING}
       className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-4 p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:gap-5 md:p-5 md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] [&>*]:max-w-full [&>*]:min-w-0"
       aria-busy="true"
       aria-label="Loading"
@@ -34,8 +35,6 @@ export function PageSkeleton({
       <p className="loading-line text-center text-body-sm text-muted-foreground" role="status">
         Loading…
       </p>
-      {/* A page that is stuck (database outage) offers a reload instead of an endless skeleton. error.tsx covers thrown errors. */}
-      <LoadingTimeoutNotice />
       {variant === "table" && <TableSkeleton rows={rows} />}
       {variant === "detail" && <DetailSkeleton />}
       {variant === "form" && <FormSkeleton />}

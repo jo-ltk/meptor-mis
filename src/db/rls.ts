@@ -12,8 +12,8 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { SignJWT } from "jose"
 import { sql } from "drizzle-orm"
-import { getDb, withScopedTransaction, type Tx } from "./index"
-import { saveTimeLeft } from "@/lib/save-deadline"
+import { ConnectionStalledError, firstAnswer, getDb, withScopedTransaction, type Tx } from "./index"
+import { answerLimit, assertSaveInTime, saveTimeLeft } from "@/lib/save-deadline"
 
 type Store = { tx: Tx; userId: string; orgId: string | null }
 const TX_STATEMENT_TIMEOUT_MS = 25_000
@@ -143,7 +143,12 @@ export async function withUserContext<T>(
     return fn(current.tx)
   }
   const token = await createIdentityToken(userId, orgId)
-  return getDb().transaction(async (tx) => {
+  // Nothing may start, or commit, after the form was told that the save did not go through.
+  assertSaveInTime()
+  let abandoned = false
+  let started!: () => void
+  const answered = new Promise<void>((resolve) => (started = resolve))
+  const open = () => getDb().transaction(async (tx) => {
     const limits = transactionLimits()
     // Transaction-local (third argument true, including idle_session_timeout — session-level state would leak
     // to the next client when the transaction pooler returns this backend to its pool): identity plus guard rails. If a serverless function is frozen or a query
@@ -152,8 +157,21 @@ export async function withUserContext<T>(
     await tx.execute(
       sql`select set_config('app.identity_token', ${token}, true), set_config('statement_timeout', ${limits.statement}, true), set_config('lock_timeout', ${limits.lock}, true), set_config('idle_in_transaction_session_timeout', ${TX_IDLE_TIMEOUT}, true), set_config('idle_session_timeout', ${sessionIdleTimeout()}, true)`,
     )
-    return withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
+    // The caller gave up on this connection and runs the work again on another one: it must not run twice.
+    if (abandoned) throw new ConnectionStalledError()
+    started()
+    const result = await withScopedTransaction(tx, () => als.run({ tx, userId, orgId }, () => fn(tx)))
+    assertSaveInTime()
+    return result
   })
+  let work!: Promise<T>
+  try {
+    await firstAnswer("app", () => Promise.race([answered, (work = open())]), answerLimit())
+  } catch (error) {
+    abandoned = true
+    throw error
+  }
+  return work
 }
 
 /** Active organisation ID in the current verified database context, or null when not bound to an org. */

@@ -1,3 +1,4 @@
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import { canOrg, requireOrganisationPage } from "@/lib/organisation-permissions"
@@ -21,7 +22,7 @@ function first(value: string | string[] | undefined) {
 
 export default function OrganisationPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-6xl p-6 text-sm text-muted-foreground">Loading organisation…</div>}>
+    <Suspense fallback={<div {...PAGE_LOADING} className="mx-auto max-w-6xl p-6 text-sm text-muted-foreground">Loading organisation…</div>}>
       <OrganisationContent searchParams={searchParams} />
     </Suspense>
   )

@@ -19,9 +19,28 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 export type DbOrTx = Db | Tx
 
-type Holder = { db: Db; kind: "pglite" | "postgres"; close: () => Promise<void>; discard?: () => void; ready: Promise<void> }
+type Holder = {
+  db: Db
+  kind: "pglite" | "postgres"
+  close: () => Promise<void>
+  /** Stop using this client: running work gets `graceSeconds` to finish, then its socket is closed. */
+  discard?: (graceSeconds?: number) => void
+  ready: Promise<void>
+  /** Wall-clock time of the last statement sent, and how long an unused socket may be trusted. */
+  lastUsed: number
+  staleAfterMs: number
+}
 
-const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __misWebhookDb?: Holder }
+type OutsideRequest = <T>(fn: () => T) => T
+const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __misWebhookDb?: Holder; __misOutside?: OutsideRequest }
+/**
+ * The wall clock, for deciding whether a socket is still good. Read outside the render: Next.js counts a Date.now() inside one as page
+ * content that changes, and gives up prerendering that page's shell. This module is first loaded when the server starts
+ * (instrumentation.ts), before any request, and that context is kept for every bundle. performance.now() is no substitute: it may stand
+ * still while the instance is suspended, and that gap is the thing to be measured.
+ */
+g.__misOutside ??= AsyncLocalStorage.snapshot() as OutsideRequest
+const wallClock = () => g.__misOutside!(() => Date.now())
 const scopedTransaction = new AsyncLocalStorage<Tx>()
 
 /** Run all getDb() calls in the callback on the already-authenticated transaction. */
@@ -170,10 +189,9 @@ export function postgresPoolOptions(kind: "app" | "auth" | "webhook", env: Recor
  * Opt-in SQL trace for performance work (MIS_QUERY_LOG=1): one "[sql]" line per statement, so the queries a page runs can be
  * counted. Off by default; statement text only, never parameter values.
  */
-const queryLogger =
-  process.env.MIS_QUERY_LOG === "1"
-    ? { logQuery: (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) }
-    : undefined
+const traceQuery =
+  process.env.MIS_QUERY_LOG === "1" ? (query: string) => console.log(`[sql] ${query.replace(/\s+/g, " ").slice(0, 160)}`) : undefined
+const queryLogger = traceQuery ? { logQuery: traceQuery } : undefined
 
 function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"): Holder {
   const url = runtimeDatabaseUrl(rawUrl) ?? rawUrl
@@ -193,7 +211,7 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
       client = new PGlite(dir)
     }
     const db = drizzle({ client, schema, logger: queryLogger }) as unknown as Db
-    return { db, kind: "pglite", close: () => client.close(), ready: client.waitReady }
+    return { db, kind: "pglite", close: () => client.close(), ready: client.waitReady, lastUsed: 0, staleAfterMs: Infinity }
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const postgres = require("postgres") as typeof import("postgres")
@@ -201,14 +219,98 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
   const { drizzle } = require("drizzle-orm/postgres-js") as typeof import("drizzle-orm/postgres-js")
   // Detect the pooler mode from the URL actually being opened, not from whichever env var happens to be set.
   const urlKey = kind === "auth" ? "AUTH_DATABASE_URL" : kind === "webhook" ? "WEBHOOK_DATABASE_URL" : "DATABASE_URL"
-  const sql = postgres(url, postgresPoolOptions(kind, { ...process.env, [urlKey]: url }))
-  const db = drizzle({ client: sql, schema, logger: queryLogger }) as unknown as Db
-  return { db, kind: "postgres", close: () => sql.end(), discard: () => void sql.end({ timeout: 5 }).catch(() => {}), ready: Promise.resolve() }
+  const options = postgresPoolOptions(kind, { ...process.env, [urlKey]: url })
+  const sql = postgres(url, options)
+  const h: Holder = {
+    db: undefined as unknown as Db,
+    kind: "postgres",
+    close: () => sql.end(),
+    discard: (graceSeconds = 5) => void sql.end({ timeout: graceSeconds }).catch(() => {}),
+    ready: Promise.resolve(),
+    lastUsed: wallClock(),
+    staleAfterMs: (options.idle_timeout + 1) * 1000,
+  }
+  h.db = drizzle({
+    client: sql,
+    schema,
+    logger: {
+      logQuery: (query: string) => {
+        h.lastUsed = wallClock()
+        traceQuery?.(query)
+      },
+    },
+  }) as unknown as Db
+  return h
+}
+
+type HolderKey = "__misDb" | "__misAuthDb" | "__misWebhookDb"
+/** Running work on a replaced client may finish; only what never answers is cut off. */
+const REPLACED_GRACE_SECONDS = 30
+
+/**
+ * The client to use now. A suspended serverless instance does not run its idle timer, and its clock-based timers do not catch up when it
+ * wakes: the socket it kept was closed by the pooler long ago, nothing told the driver, and the first statement written to it was never
+ * answered (saves over 10 s, endless skeletons). The wall clock does show the gap, so a client unused for longer than its own idle limit
+ * is replaced before use. On an instance that stayed awake its socket is already closed by then, so nothing is lost.
+ */
+function live(key: HolderKey, create: () => Holder): Holder {
+  const h = g[key]
+  if (h && wallClock() - h.lastUsed <= h.staleAfterMs) return h
+  if (h && !h.discard) return h
+  const next = create()
+  // In use from now on: a second caller in the same moment must not replace it again.
+  next.lastUsed = wallClock()
+  g[key] = next
+  h?.discard?.(REPLACED_GRACE_SECONDS)
+  return next
 }
 
 function holder(): Holder {
-  if (!g.__misDb) g.__misDb = createHolder(databaseUrl())
-  return g.__misDb
+  return live("__misDb", () => createHolder(databaseUrl()))
+}
+
+/** A connection that gave no answer at all. Its code makes every caller treat it like any other lost connection: retry on a new one. */
+export class ConnectionStalledError extends Error {
+  code = "CONNECT_TIMEOUT"
+  constructor() {
+    super("The database connection did not answer.")
+    this.name = "ConnectionStalledError"
+  }
+}
+
+/** The first answer of a connection takes milliseconds. Longer means a dead socket, or a queue behind work that holds the only one. */
+export const FIRST_ANSWER_MS = 4_000
+
+/**
+ * Waits for `answer` at most `ms`. Without one, the instance gets a new client (work running on the old one may still finish) and the
+ * caller gets a retryable error. PGlite and work inside an open transaction are never cut off.
+ */
+export async function firstAnswer<T>(kind: "app" | "auth", start: () => Promise<T>, ms = FIRST_ANSWER_MS): Promise<T> {
+  if (kind === "app" && scopedTransaction.getStore()) return start()
+  // getDb()/getAuthDb() first: they replace a stale client, so the one watched here is the one that will be used.
+  if (kind === "auth") getAuthDb()
+  else holder()
+  const key: HolderKey = kind === "auth" && g.__misAuthDb ? "__misAuthDb" : "__misDb"
+  const used = g[key]
+  const work = start()
+  if (!used?.discard) return work
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      if (g[key] === used) {
+        g[key] = undefined
+        used.discard?.(REPLACED_GRACE_SECONDS)
+      }
+      console.warn(`[db] no answer on the ${kind} connection within ${ms}ms; replaced`)
+      reject(new ConnectionStalledError())
+    }, ms)
+  })
+  work.catch(() => {})
+  try {
+    return await Promise.race([work, stalled])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -233,8 +335,18 @@ export function getAuthDb(): Db {
   const url = runtimeDatabaseUrl(process.env.AUTH_DATABASE_URL)
   if (!url || url === databaseUrl()) return getDb()
   if (url.startsWith("pglite:")) throw new Error("AUTH_DATABASE_URL must be a postgres:// URL.")
-  if (!g.__misAuthDb) g.__misAuthDb = createHolder(url, "auth")
-  return g.__misAuthDb.db
+  return live("__misAuthDb", () => createHolder(url, "auth")).db
+}
+
+/** getAuthDb() for code that keeps the client for the life of the process (Better Auth): always forwards to the current one. */
+export function currentAuthDb(): Db {
+  return new Proxy(getAuthDb(), {
+    get(_, prop) {
+      const db = getAuthDb()
+      const value = Reflect.get(db, prop, db)
+      return typeof value === "function" ? value.bind(db) : value
+    },
+  })
 }
 
 /**
@@ -252,8 +364,7 @@ export function getWebhookDb(): Db {
     return getDb()
   }
   if (url.startsWith("pglite:")) throw new Error("WEBHOOK_DATABASE_URL must be a postgres:// URL.")
-  if (!g.__misWebhookDb) g.__misWebhookDb = createHolder(url, "webhook")
-  return g.__misWebhookDb.db
+  return live("__misWebhookDb", () => createHolder(url, "webhook")).db
 }
 
 /** The shared database instance. */
@@ -298,7 +409,9 @@ export async function closeDb() {
 
 /** Replace the singleton (tests). */
 export function setDbForTests(db: Db | undefined) {
-  g.__misDb = db ? { db, kind: "pglite", close: async () => {}, ready: Promise.resolve() } : undefined
+  g.__misDb = db
+    ? { db, kind: "pglite", close: async () => {}, ready: Promise.resolve(), lastUsed: 0, staleAfterMs: Infinity }
+    : undefined
 }
 
 export { schema }

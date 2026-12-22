@@ -20,7 +20,7 @@ import { nextCookies } from "better-auth/next-js"
 import { admin, twoFactor } from "better-auth/plugins"
 import { createAccessControl } from "better-auth/plugins/access"
 import { adminAc, defaultStatements } from "better-auth/plugins/admin/access"
-import { getAuthDb } from "@/db"
+import { currentAuthDb } from "@/db"
 import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
@@ -178,7 +178,7 @@ function createAuth() {
     },
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
-    database: drizzleAdapter(getAuthDb(), {
+    database: drizzleAdapter(currentAuthDb(), {
       provider: "pg",
       schema: {
         user: schema.user,

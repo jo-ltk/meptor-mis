@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiQuery, isDenied } from "@/lib/query/api"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
+import { PAGE_LOADING } from "@/components/loading-timeout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -32,7 +33,7 @@ export default function PlatformBillingPlansPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
+      <div {...PAGE_LOADING} className="flex items-center justify-center p-12 text-sm text-muted-foreground">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         Loading plans...
       </div>
