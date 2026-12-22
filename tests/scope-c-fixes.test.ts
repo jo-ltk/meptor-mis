@@ -19,7 +19,7 @@ describe("greeting time zone", () => {
 describe("archived restore/delete counts are not stale", () => {
   it("the shell owns chip + pager counts and tables report every removed cascade id", () => {
     const shell = read("src/app/(app)/dashboard/admin/archived/archived-shell.tsx")
-    expect(shell).toContain('label="Archived on this page" value={visible.toLocaleString("en-IN")}')
+    expect(shell).toContain('label="Archived records" value={total.toLocaleString("en-IN")}')
     expect(shell).toContain("shown={matching ?? visible}")
     expect(shell).toContain("onRemoved={onRemoved}")
     const page = read("src/app/(app)/dashboard/admin/archived/page.tsx")

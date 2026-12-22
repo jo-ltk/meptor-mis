@@ -183,7 +183,7 @@ describe("R5-01 candidate double save", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
     let answer: Awaited<ReturnType<typeof createCandidateAction>>
     const pending = createCandidateAction(form).then((r) => (answer = r))
-    await vi.advanceTimersByTimeAsync(8_100)
+    await vi.advanceTimersByTimeAsync(9_100)
     vi.useRealTimers()
     await pending
     expect(answer!).toMatchObject({ error: expect.stringContaining("Press Save again") })

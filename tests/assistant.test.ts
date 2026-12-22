@@ -692,13 +692,13 @@ describe("POST /api/assistant", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_u: string, init: RequestInit) =>
-        bodyOf(init).stream ? sse(["Here is the Weekly MIS."], served) : planReply({ intent: "weekly" }, served),
+        bodyOf(init).stream ? sse(["John Mathew is a candidate."], served) : planReply({ intent: "find", search: "John Mathew" }, served),
       ),
     )
-    const { model, events } = await ask("Show me the weekly MIS report")
+    const { model, events } = await ask("Show me John Mathew")
     expect(model).toBe(served)
     const meta = events.find((e) => e.t === "meta")
-    expect(meta && meta.t === "meta" && meta.links[0].href).toMatch(/^\/dashboard\/weekly\?week=/)
+    expect(meta && meta.t === "meta" && meta.records.length).toBeGreaterThan(0)
   })
 
   it("all models busy on a search: deterministic fallback from retrieved data, not a dead end", async () => {

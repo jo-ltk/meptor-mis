@@ -125,35 +125,29 @@ describe("R4-08 toasts and warnings do not outlive their cause", () => {
   it("every finished toast expires on its own clock, once", () => {
     const expired: (string | number)[] = []
     const clock = createToastClock((id) => expired.push(id))
-    clock.sync([
-      { id: 1, title: "Saved" },
-      { id: 2, type: "loading" },
-      { id: 3, duration: Infinity },
-    ])
+    const saved = { id: 1, title: "Saved" }
+    const working = { id: 2, type: "loading" }
+    const later = { id: 4, title: "Later" }
+    clock.sweep([saved, working], 0)
     // Another toast arriving does not give the first one more time.
-    vi.advanceTimersByTime(TOAST_MS)
-    clock.sync([
-      { id: 1, title: "Saved" },
-      { id: 2, type: "loading" },
-      { id: 3, duration: Infinity },
-      { id: 4, title: "Later" },
-    ])
-    vi.advanceTimersByTime(TOAST_GRACE_MS)
+    clock.sweep([saved, working, later], TOAST_MS)
+    clock.sweep([saved, working, later], TOAST_MS + TOAST_GRACE_MS)
     expect(expired).toEqual([1])
-    vi.advanceTimersByTime(TOAST_MS)
+    clock.sweep([working, later], 2 * TOAST_MS + TOAST_GRACE_MS)
     expect(expired).toEqual([1, 4])
-    // The loading toast turned into its result: now it has a lifetime too.
-    clock.sync([{ id: 2, type: "success", title: "Done" }])
-    vi.advanceTimersByTime(toastLifetime({ id: 2 })!)
+    // The loading toast turned into its result: now it has a short lifetime too.
+    const done = { id: 2, type: "success", title: "Done" }
+    clock.sweep([done], 20_000)
+    clock.sweep([done], 20_000 + toastLifetime(done))
     expect(expired).toEqual([1, 4, 2])
   })
   it("a toast closed by the user, or a page being left, stops the clock", () => {
     const expire = vi.fn()
     const clock = createToastClock(expire)
-    clock.sync([{ id: 1 }, { id: 2 }])
-    clock.sync([{ id: 2 }])
-    clock.clear()
-    vi.advanceTimersByTime(60_000)
+    clock.sweep([{ id: 1 }, { id: 2 }], 0)
+    clock.sweep([{ id: 2 }], 1_000)
+    clock.sweep([], 2_000)
+    clock.sweep([], 60_000)
     expect(expire).not.toHaveBeenCalled()
   })
   it("the positions note follows the number in the box", () => {
@@ -215,7 +209,8 @@ describe("R4-11 spacing and dates", () => {
     for (const typed of ["12/25/2026", "31/02/2026", "05/12", ""]) expect(typedDay(typed)).toBeNull()
     const html = renderToStaticMarkup(h(DayInput, { name: "d", defaultValue: "2026-12-05" }))
     expect(html).toMatch(/type="text"[^>]*value="05\/12\/2026"/)
-    expect(html).toMatch(/type="date"[^>]*name="d"[^>]*value="2026-12-05"/)
+    expect(html).toMatch(/type="hidden"[^>]*name="d"[^>]*value="2026-12-05"/)
+    expect(html).not.toContain('type="date"')
   })
 })
 

@@ -35,7 +35,7 @@ import { stageEventText } from "@/lib/stage-history"
 import { createToastClock, leftOnScreen, TOAST_MAX_MS, toastLifetime } from "@/lib/toast-lifetime"
 import { attemptArchive } from "@/lib/archive-attempt"
 import { sameLocation } from "@/lib/recruitment/model"
-import { LOADING_TIMEOUT_MS, skeletonGone, skeletonShown } from "@/components/loading-timeout"
+import { createLoadingClock, LOADING_TIMEOUT_MS } from "@/components/loading-timeout"
 
 afterEach(() => vi.useRealTimers())
 const never = () => new Promise<never>(() => {})
@@ -73,12 +73,19 @@ describe("R5-03 nothing waits for ever", () => {
 
   it("skeletons that follow each other share one clock, so the reload notice comes within 10 s of waiting", () => {
     expect(LOADING_TIMEOUT_MS).toBeLessThan(10_000)
-    expect(skeletonShown(1_000_000)).toBe(LOADING_TIMEOUT_MS)
-    skeletonGone(1_003_000)
-    expect(skeletonShown(1_003_050)).toBe(LOADING_TIMEOUT_MS - 3_050)
-    skeletonGone(1_004_000)
-    expect(skeletonShown(1_060_000)).toBe(LOADING_TIMEOUT_MS)
-    skeletonGone(1_060_500)
+    const clock = createLoadingClock()
+    let t = 1_000_000
+    const watch = (loading: boolean, ms: number) => {
+      let stuck = false
+      for (const end = t + ms; t < end; t += 500) stuck = clock(loading, t)
+      return stuck
+    }
+    expect(watch(true, 3_000)).toBe(false)
+    expect(watch(false, 500)).toBe(false) // the next skeleton takes over
+    expect(watch(true, 5_500)).toBe(true)
+    // Loaded, then a new wait a while later: the clock starts again.
+    expect(watch(false, 5_000)).toBe(false)
+    expect(watch(true, 7_500)).toBe(false)
   })
 })
 
@@ -132,18 +139,19 @@ describe("R5-11 toasts", () => {
     for (const duration of [undefined, 2_500, 4_000, 7_000, 60_000]) expect(toastLifetime({ id: 1, duration })).toBeLessThanOrEqual(6_000)
   })
   it("'Quotation accepted' from the bell is closed by 6 s and is an ordinary toast that a page change clears", () => {
-    vi.useFakeTimers()
     const bell = readFileSync("src/components/notifications/notification-bell.tsx", "utf8")
     expect(bell).not.toMatch(/persist|PERSISTENT/)
     const closed: unknown[] = []
     const clock = createToastClock((id) => closed.push(id))
-    clock.sync([{ id: "notification:quotation-accepted", title: "Quotation accepted", duration: 4_000 }])
-    vi.advanceTimersByTime(6_000)
+    const news = [{ id: "notification:quotation-accepted", title: "Quotation accepted", duration: 4_000 }]
+    clock.sweep(news, 0)
+    clock.sweep(news, 6_000)
     expect(closed).toEqual(["notification:quotation-accepted"])
   })
-  it("a message the toaster could not remove is redrawn away, but never while another one is alive", () => {
+  it("a message the toaster could not remove is redrawn away, also while another one is alive", () => {
     expect(leftOnScreen(1, 0)).toBe(true)
-    expect(leftOnScreen(2, 1)).toBe(false)
+    expect(leftOnScreen(2, 1)).toBe(true)
+    expect(leftOnScreen(1, 1)).toBe(false)
     expect(leftOnScreen(0, 0)).toBe(false)
   })
 })
@@ -156,18 +164,18 @@ describe("R5-12 archived records", () => {
   const page = (count: number, nextCursor: string | null) =>
     markup(ArchivedShell, {
       variant: "recruitment", data: Array.from({ length: count }, (_, i) => row(i)), tabs: null, intro: null,
-      pager: { prevCursor: null, nextCursor, params: {} },
+      pager: { total: nextCursor ? 60 : count, prevCursor: null, nextCursor, params: {} },
     })
-  const labels = (html: string) => html.replace(/<[^>]+>/g, " ").match(/Showing \d+|\d+–\d+ of \d+ [a-z ]*/g) ?? []
+  const labels = (html: string) => html.replace(/<[^>]+>/g, " ").match(/Showing \d+(?:–\d+)? of \d+(?: records)?/g) ?? []
   it("37 records have one label, and every row's Delete is in the pinned column", () => {
     const html = page(37, null)
-    expect(labels(html).map((l) => l.trim())).toEqual(["1–20 of 37 records"])
+    expect(labels(html).map((l) => l.trim())).toEqual(["Showing 1–20 of 37 records"])
     expect(html).toContain("Page 1 of 2")
     expect(html.match(/<td[^>]*sticky right-0[^>]*>(?:(?!<\/td>).)*Permanently delete/g)).toHaveLength(20)
   })
   it("with more pages on the server only the server's pager counts, and this page is shown whole", () => {
     const html = page(50, "next")
-    expect(labels(html)).toEqual(["Showing 50"])
+    expect(labels(html).map((l) => l.trim())).toEqual(["Showing 1–50 of 60"])
     expect(html.match(/Permanently delete/g)).toHaveLength(50)
   })
 })
@@ -181,8 +189,6 @@ describe("R5-13 one date format", () => {
   it("no page prints a stored date, a UTC time or a browser-language date box", () => {
     const wrong: string[] = []
     for (const f of [...files("src/app/(app)"), ...files("src/components")]) {
-      // The date boxes themselves hold a hidden native picker; lead-form-fields is not used by any page.
-      if (/day-input\.tsx$|lead-form-fields\.tsx$/.test(f)) continue
       readFileSync(f, "utf8").split("\n").forEach((line, i) => {
         const text = line.replace(/\/\/.*$|\{\/\*.*\*\/\}/g, "")
         const raw = /(?:>|·|\s|^)\$?\{(?:\w+\.)*\w*(?:invoice|due|payment|enquiry|scheduled|actual|quote|start|End)Date(?: \?\? "—")?\}/.test(text) && !/=\{/.test(text)

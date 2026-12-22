@@ -55,8 +55,8 @@ describe("stale quotation toast across pages", () => {
     const sonner = read("src/components/ui/sonner.tsx")
     expect(sonner).toContain("dismissOnNavigate")
     expect(sonner).toContain('document.addEventListener("click", dismissOnNavigate, true)')
-    // Route-change dismissal and the persist: exemption stay.
-    expect(sonner).toMatch(/for \(const t of toast\.getToasts\(\)\) if \(!isPersistentToast\(t\.id\)\) toast\.dismiss\(t\.id\)/)
+    // Route-change dismissal stays, without exemptions.
+    expect(sonner).toContain("for (const t of toast.getToasts()) toast.dismiss(t.id)")
   })
 
   it("the ?saved= success banner strips its param and hides on route change", () => {

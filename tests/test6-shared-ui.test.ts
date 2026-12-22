@@ -8,10 +8,10 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
 describe("TEST6 #9 stale toasts", () => {
   const sonner = read("src/components/ui/sonner.tsx")
 
-  it("dismisses toasts per id when the pathname changes, keeping persist: toasts", () => {
+  it("dismisses every toast when the pathname changes; none is exempt", () => {
     expect(sonner).toContain("usePathname()")
-    expect(sonner).toContain('PERSISTENT_TOAST_PREFIX = "persist:"')
-    expect(sonner).toMatch(/for \(const t of toast\.getToasts\(\)\) if \(!isPersistentToast\(t\.id\)\) toast\.dismiss\(t\.id\)/)
+    expect(sonner).toContain("for (const t of toast.getToasts()) toast.dismiss(t.id)")
+    expect(sonner).not.toMatch(/persist:/)
   })
 
   it("drops a late toast that arrives on a new page before the user touched it", () => {
@@ -68,7 +68,7 @@ describe("TEST6 #9 dialogs stuck on Saving", () => {
   it("the form kit, PendingSubmit and the BD SubmitButton all end the pending state", () => {
     const kit = read("src/components/form/form-kit.tsx")
     expect(kit).toContain("result = await withVerifiedSaveTimeout(")
-    expect(kit).toContain("e instanceof SaveTimeoutError ? (fastSave ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e)")
+    expect(kit).toContain("e instanceof SaveTimeoutError ? (hasIdempotentSaveKey(data) ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e)")
     const pending = read("src/components/pending-submit.tsx")
     expect(pending).toContain("export function usePendingStall")
     expect(pending).toContain("const busy = pending && !stalled")
@@ -116,7 +116,7 @@ describe("TEST6 #12 mobile overflow and sticky offsets", () => {
     const toolbar = read("src/components/filter-toolbar.tsx")
     expect(toolbar).toContain("ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2")
     expect(toolbar).toContain('className="max-h-[85dvh] gap-2 overflow-y-auto rounded-t-2xl')
-    expect(read("src/components/report-actions.tsx")).toContain("min-w-0 rounded-full px-4 tabular-nums max-md:flex-1")
+    expect(read("src/components/report-actions.tsx")).toContain("w-[10.5rem] min-w-0 max-md:flex-1")
     const hero = read("src/components/page-hero.tsx")
     expect(hero).toContain("min-w-0 flex-[1_1_14rem]")
     expect(hero).toContain("relative z-10 flex flex-wrap items-start gap-3")
