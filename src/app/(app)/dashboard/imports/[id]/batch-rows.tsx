@@ -1,5 +1,6 @@
 "use client"
 
+import { answerOf } from "@/lib/use-action"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { ROW_RESULT_TONE, ROW_STATUS_TONE, StatusBadge } from "@/components/status-badge"
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { formatDate } from "@/lib/dates"
+import { formatDate, showValue } from "@/lib/dates"
 import { cancelImport, getPreviewRows, resumeImport, type PreviewRow } from "../actions"
 
 const TABS: [string, string][] = [
@@ -35,7 +36,7 @@ export function ResumeImportButton({ batchId }: { batchId: string }) {
       disabled={busy}
       onClick={async () => {
         setBusy(true)
-        const r = await resumeImport(batchId)
+        const r = await answerOf(() => resumeImport(batchId), 5 * 60_000)
         setBusy(false)
         if (r.ok) {
           toast.success(
@@ -55,10 +56,14 @@ export function ResumeImportButton({ batchId }: { batchId: string }) {
 export function BatchRows({ batchId }: { batchId: string }) {
   const [tab, setTab] = useState("all")
   const [rows, setRows] = useState<PreviewRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    getPreviewRows({ batchId, status: tab === "all" ? null : tab }).then((r) => {
-      if (live) setRows(r.ok ? r.data : [])
+    answerOf(() => getPreviewRows({ batchId, status: tab === "all" ? null : tab })).then((r) => {
+      if (!live) return
+      // A failed read is not an empty group: "No rows in this group" was shown for both, and a lost answer loaded for ever.
+      setError(r.ok ? null : r.error)
+      setRows(r.ok ? r.data : [])
     })
     return () => {
       live = false
@@ -117,8 +122,8 @@ export function BatchRows({ batchId }: { batchId: string }) {
                     {r.changes &&
                       Object.entries(r.changes).map(([k, c]) => (
                         <div key={k}>
-                          <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {String(c.from ?? "empty")} →{" "}
-                          {String(c.to ?? "empty")}
+                          <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {showValue(c.from ?? "empty")} →{" "}
+                          {showValue(c.to ?? "empty")}
                         </div>
                       ))}
                     {r.issues.map((i, j) => (
@@ -132,7 +137,7 @@ export function BatchRows({ batchId }: { batchId: string }) {
             ) : (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                  No rows in this group.
+                  {error ? <span role="alert">{error}</span> : "No rows in this group."}
                 </TableCell>
               </TableRow>
             )}
@@ -152,7 +157,7 @@ export function CancelBatchButton({ batchId }: { batchId: string }) {
       disabled={busy}
       onClick={async () => {
         setBusy(true)
-        const r = await cancelImport(batchId)
+        const r = await answerOf(() => cancelImport(batchId))
         setBusy(false)
         if (r.ok) {
           toast("Import cancelled.", { description: "Nothing was saved." })

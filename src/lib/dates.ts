@@ -130,7 +130,7 @@ export function inRange(d: ISODate | null | undefined, r: Range): boolean {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 /**
- * "19 Dec 2026". A plain ISO calendar date is shown as-is; a timestamp (Date or ISO datetime string, stored in
+ * "19/12/2026", the one way a calendar date is shown anywhere (pages, messages, exports, PDFs). A plain ISO date is that day; a timestamp (Date or ISO datetime string, stored in
  * UTC) is first converted to the IST calendar day — slicing the UTC string showed the previous day for anything
  * between 00:00 and 05:30 IST (archived/created dates were a day behind every morning).
  */
@@ -140,7 +140,21 @@ export function formatDate(d: ISODate | Date | null | undefined, timeZone: strin
   if (at && Number.isNaN(at.getTime())) return "—"
   const iso = at ? today(timeZone, at) : (d as ISODate)
   if (!isISODate(iso)) return "—"
-  return `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
+  return iso.split("-").reverse().join("/")
+}
+
+/** A stored value for reading: calendar dates and timestamps as dd/mm/yyyy, everything else as it is. For before/after lists of any field. */
+export function showValue(v: unknown): string {
+  if (v instanceof Date || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(v))) {
+    const shown = formatDate(v)
+    if (shown !== "—") return shown
+  }
+  return String(v)
+}
+
+/** Chart axis only, where the year has no room: "19 Dec". */
+export function formatDayTick(d: ISODate): string {
+  return `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]}`
 }
 
 /** Hour (0–23) of an instant in a zone; IST when the zone is empty/unknown. Some engines report midnight as 24. */
@@ -155,22 +169,19 @@ export function hourInTimeZone(timeZone: string, now: Date): number {
   }
 }
 
-/** "19 Dec 2026, 1:45 pm IST" for a stored UTC timestamp; IST unless a zone is passed. */
+/** "19/12/2026, 1:45 pm IST" for a stored UTC timestamp; IST unless a zone is passed. */
 export function formatDateTime(v: Date | string | null | undefined, timeZone: string = DEFAULT_TIME_ZONE): string {
   if (!v) return "—"
   const d = v instanceof Date ? v : new Date(v)
   if (Number.isNaN(d.getTime())) return "—"
   const fmt = (tz: string) =>
-    new Intl.DateTimeFormat("en-IN", {
+    `${formatDate(d, tz)}, ${new Intl.DateTimeFormat("en-IN", {
       timeZone: tz,
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
       timeZoneName: "short",
-    }).format(d)
+    }).format(d)}`
   try {
     return fmt(timeZone || DEFAULT_TIME_ZONE)
   } catch {
@@ -315,19 +326,14 @@ export const MONTHS_LONG = [
 ]
 const WEEKDAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
-/** Display only (hero eyebrow): "Wednesday, 18 November 2026". */
+/** Display only (hero eyebrow): "Wednesday, 18/11/2026". */
 export function formatLongDate(d: ISODate): string {
-  return `${WEEKDAYS_LONG[isoWeekday(d) - 1]}, ${Number(d.slice(8, 10))} ${MONTHS_LONG[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
+  return `${WEEKDAYS_LONG[isoWeekday(d) - 1]}, ${formatDate(d)}`
 }
 
-/** Display only, design-system range style: "1–31 Oct 2026" · "28 Oct – 3 Nov 2026" · "1 Apr 2026 – 31 Mar 2027". */
+/** Display only: "01/10/2026 – 31/10/2026", or the one day "01/10/2026". */
 export function formatRangeShort(r: Range): string {
-  const [fy, fm, fd] = [r.from.slice(0, 4), Number(r.from.slice(5, 7)), Number(r.from.slice(8, 10))]
-  const [ty, tm, td] = [r.to.slice(0, 4), Number(r.to.slice(5, 7)), Number(r.to.slice(8, 10))]
-  if (r.from === r.to) return `${fd} ${MONTHS[fm - 1]} ${fy}`
-  if (fy !== ty) return `${fd} ${MONTHS[fm - 1]} ${fy} – ${td} ${MONTHS[tm - 1]} ${ty}`
-  if (fm !== tm) return `${fd} ${MONTHS[fm - 1]} – ${td} ${MONTHS[tm - 1]} ${ty}`
-  return `${fd}–${td} ${MONTHS[tm - 1]} ${ty}`
+  return r.from === r.to ? formatDate(r.from) : formatRange(r)
 }
 
 /** ISO-8601 week number of a date (display only). */

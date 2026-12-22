@@ -1,9 +1,10 @@
 /** Records for the Ctrl+K palette: recruitment leads, BD companies and enquiries, matched by name, ID, phone or e-mail. */
-import { and, desc, eq, inArray, or, sql, type AnyColumn } from "drizzle-orm"
+import { and, desc, eq, inArray, lte, or, sql, type AnyColumn } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { contactSearchKeys } from "@/lib/contact-search"
 import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
+import { formatDate } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
 
 export type SearchRecord = { kind: LeadType | "company" | "enquiry"; id: string; title: string; subtitle: string; href: string }
@@ -36,10 +37,13 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
   const live = (table: typeof s.bdCompanies | typeof s.bdEnquiries) => sql`to_jsonb(${table}) ->> 'archived_at' IS NULL`
   const found: SearchRecord[] = []
 
-  for (const type of scope.leadTypes) {
-    const rows = await tx
+  if (scope.leadTypes.length) {
+    // One statement for all types, five of each: active records first, newest first.
+    const ranked = tx
       .select({
         id: s.leads.id,
+        leadType: s.leads.leadType,
+        rank: sql<number>`row_number() over (partition by ${s.leads.leadType} order by ${s.leads.archivedAt} IS NOT NULL, ${s.leads.enquiryDate} desc)`.as("rank"),
         name: s.leads.name,
         externalId: s.leads.externalId,
         location: s.leads.location,
@@ -49,7 +53,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
       .where(
         and(
           eq(s.leads.organisationId, scope.organisationId),
-          inArray(s.leads.leadType, [type]),
+          inArray(s.leads.leadType, scope.leadTypes),
           or(
             text(s.leads.name),
             text(s.leads.externalId),
@@ -59,17 +63,17 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
           ),
         ),
       )
-      // Active records first, newest first.
-      .orderBy(sql`${s.leads.archivedAt} IS NOT NULL`, desc(s.leads.enquiryDate))
-      .limit(PER_GROUP)
-    for (const r of rows)
-      found.push({
-        kind: type,
-        id: r.id,
-        title: r.name,
-        subtitle: [LEAD_KIND[type], r.externalId, r.location, r.archivedAt ? "Archived" : null].filter(Boolean).join(" · "),
-        href: `${LEAD_PATH[type]}?scope=all&lead=${r.id}`,
-      })
+      .as("ranked")
+    const rows = await tx.select().from(ranked).where(lte(ranked.rank, PER_GROUP)).orderBy(ranked.rank)
+    for (const type of scope.leadTypes)
+      for (const r of rows.filter((x) => x.leadType === type))
+        found.push({
+          kind: type,
+          id: r.id,
+          title: r.name,
+          subtitle: [LEAD_KIND[type], r.externalId, r.location, r.archivedAt ? "Archived" : null].filter(Boolean).join(" · "),
+          href: `${LEAD_PATH[type]}?scope=all&lead=${r.id}`,
+        })
   }
 
   if (scope.bd && scope.bd.companies) {
@@ -126,7 +130,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         kind: "enquiry",
         id: r.id,
         title: `Enquiry — ${r.company}`,
-        subtitle: ["Enquiry", r.date, r.status].filter(Boolean).join(" · "),
+        subtitle: ["Enquiry", formatDate(r.date), r.status].filter(Boolean).join(" · "),
         href: `/dashboard/enquiries/${r.id}`,
       })
   }

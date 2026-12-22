@@ -3,6 +3,7 @@ import { and, eq, lt, or, sql } from "drizzle-orm"
 import { getDb } from "@/db"
 import { demoRequests } from "@/db/schema"
 import { CONTACT_MESSAGE_PREFIX, DEMO_REQUEST_KIND_LABEL, demoRequestKind } from "@/lib/demo-request-kind"
+import { formatDateTime } from "@/lib/dates"
 import { demoEmailSettings, EmailDeliveryError, EmailNotConfiguredError, sendEmail } from "@/lib/email"
 
 export type DemoRequestEmailStatus = "pending" | "sending" | "sent" | "failed"
@@ -68,7 +69,7 @@ export async function deliverDemoRequestEmail(requestId: string): Promise<DemoRe
           .join(", ") || "—",
       ],
       ["Message", text(message)],
-      ["Submitted", record.createdAt.toISOString()],
+      ["Submitted", formatDateTime(record.createdAt)],
       ["Request ID", record.id],
     ] as const
     const htmlRows = lines

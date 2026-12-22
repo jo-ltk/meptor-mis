@@ -2,6 +2,7 @@
  * Readable audit log: turns stored action codes, entity types and JSON details into plain language for the Audit logs page.
  * Pure (no database, no React) so it is shared by the page and tests. The raw values stay in the database untouched.
  */
+import { formatDate, formatDateTime, isISODate } from "@/lib/dates"
 
 const ACTION_LABEL: Record<string, string> = {
   "user.create": "Added a user",
@@ -183,15 +184,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
  * server's zone (UTC in production), so audit times read 5:30 behind IST.
  */
 export function auditTimestampLabel(at: Date, timeZone = "Asia/Kolkata"): string {
-  return at.toLocaleString("en-IN", {
-    timeZone,
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  })
+  return formatDateTime(at, timeZone)
 }
 
 /** One value as short readable text (dates, booleans, lists, ids; nested objects flattened as "key: value"). */
@@ -204,6 +197,7 @@ export function formatAuditValue(v: unknown, depth = 0, timeZone = "Asia/Kolkata
       const d = new Date(v)
       if (!Number.isNaN(d.getTime())) return auditTimestampLabel(d, timeZone)
     }
+    if (isISODate(v as unknown)) return formatDate(v)
     if (UUID.test(v)) return `#${v.slice(0, 8)}`
     return v.length > 160 ? `${v.slice(0, 157)}…` : v
   }

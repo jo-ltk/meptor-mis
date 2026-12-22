@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { localBackupsOffered } from "@/lib/feature-availability"
+import { formatDateTime } from "@/lib/dates"
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
@@ -22,7 +23,7 @@ export default function BackupsPage() {
 }
 
 const size = (n: number) => (n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
-const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })
+const when = (iso: string) => formatDateTime(iso)
 
 async function Content() {
   await requirePage("settings:manage")

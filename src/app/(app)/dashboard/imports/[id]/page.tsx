@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import * as s from "@/db/schema"
-import { formatDate, today as todayFn } from "@/lib/dates"
+import { formatDate, formatDateTime, today as todayFn } from "@/lib/dates"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 import { FIELDS } from "@/lib/imports/fields"
 import { can } from "@/lib/permissions"
@@ -55,20 +55,11 @@ async function Content({ params }: Props) {
     ["Data as of", formatDate(b.reportingDate)],
     [
       "Uploaded",
-      `${b.uploadedAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })} by ${row.by ?? "unknown"}`,
+      `${formatDateTime(b.uploadedAt)} by ${row.by ?? "unknown"}`,
     ],
     [
       "Saved",
-      b.committedAt
-        ? b.committedAt.toLocaleString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-          })
-        : "—",
+      formatDateTime(b.committedAt),
     ],
     ["Worksheet", b.sheetName ?? "—"],
     ["File size", `${(b.fileSize / 1024).toFixed(1)} KB`],

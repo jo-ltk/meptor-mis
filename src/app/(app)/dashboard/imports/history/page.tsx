@@ -7,7 +7,7 @@ import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
 import { showingLabel } from "@/lib/format"
-import { formatDate, formatLongDate, today as todayFn } from "@/lib/dates"
+import { formatDate, formatDateTime, formatLongDate, today as todayFn } from "@/lib/dates"
 import { loadImportHistoryData } from "@/lib/page-data"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
@@ -26,7 +26,7 @@ export default function HistoryPage({ searchParams }: { searchParams: Promise<{ 
 async function Content({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const query = await searchParams
   const user = await requirePage("reports:view")
-  const { settings, rows, total, nextCursor, prevCursor } = await loadImportHistoryData(user.id, query.cursor)
+  const { settings, rows, total, nextCursor, prevCursor } = await loadImportHistoryData(user.id, query.cursor, user.activeOrganisationId)
   return (
     <PageContainer>
       <PageHero
@@ -59,14 +59,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
             status: b.status,
             reportingDate: b.reportingDate,
             uploadedAt: b.uploadedAt.toISOString(),
-            uploadedLabel: b.uploadedAt.toLocaleString("en-IN", {
-              timeZone: settings.timeZone,
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-            }),
+            uploadedLabel: formatDateTime(b.uploadedAt, settings.timeZone),
             uploadedBy: by,
             total: b.totalRows,
             new: b.newRows,

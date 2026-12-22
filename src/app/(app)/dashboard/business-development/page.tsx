@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/dates"
 import { can } from "@/lib/permissions"
 import { isPartEnabledFor } from "@/lib/modules/access"
 import { requirePage } from "@/lib/session"
@@ -43,7 +44,7 @@ async function Content() {
   return (
     <BdPage
       title="Business Development"
-      subtitle={`Live pipeline and financial balances · ${data.today}`}
+      subtitle={`Live pipeline and financial balances · ${formatDate(data.today)}`}
       action={canAdd ? <BdAddAction href="/dashboard/companies#add-company">Add company</BdAddAction> : undefined}
     >
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>a]:shrink-0 [&>a]:whitespace-nowrap max-sm:[&>a]:min-h-9 max-sm:[&>a]:px-3.5">

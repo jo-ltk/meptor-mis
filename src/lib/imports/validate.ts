@@ -361,7 +361,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       )
     const enq = out.enquiry_date as ISODate | null
     if (enq && enq > addDays(ctx.today, 1))
-      add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${enq} is in the future.`, enq)
+      add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${formatDate(enq)} is in the future.`, enq)
     if (!out.external_id)
       add(
         null,
@@ -379,7 +379,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
           fields.find((f) => f.key === st.dateField) ?? null,
           "warning",
           "date_before_enquiry",
-          `${st.label} date ${d} is before the enquiry date ${enq}.`,
+          `${st.label} date ${formatDate(d)} is before the enquiry date ${formatDate(enq)}.`,
           d,
         )
       if (d && d > addDays(ctx.today, 1))
@@ -387,7 +387,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
           fields.find((f) => f.key === st.dateField) ?? null,
           "warning",
           "future_date",
-          `${st.label} date ${d} is in the future; it will not be used as stage history.`,
+          `${st.label} date ${formatDate(d)} is in the future; it will not be used as stage history.`,
           d,
         )
     }

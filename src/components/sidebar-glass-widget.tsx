@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react"
 import { FrostedCard } from "@/components/frosted-card"
 import { Mascot } from "@/components/fun/mascot"
-import { DEFAULT_TIME_ZONE, hourInTimeZone } from "@/lib/dates"
+import { DEFAULT_TIME_ZONE, formatDate, hourInTimeZone } from "@/lib/dates"
 
 /* A live clock: re-renders every 15 s; the server renders placeholders (the time is only known in the browser). */
 function subscribeClock(onChange: () => void) {
@@ -27,7 +27,7 @@ export function SidebarGlassWidget() {
   // IST, like every other date/time in the app — the browser zone made this clock disagree with the greeting.
   const time = now ? now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: DEFAULT_TIME_ZONE }) : "--:--"
   const date = now
-    ? now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: DEFAULT_TIME_ZONE })
+    ? `${now.toLocaleDateString("en-IN", { weekday: "short", timeZone: DEFAULT_TIME_ZONE })}, ${formatDate(now)}`
     : "\u00a0"
 
   const pane = useRef<HTMLDivElement>(null)
