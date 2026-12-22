@@ -60,3 +60,25 @@ export async function submitSpend(
   ui.close()
   return true
 }
+
+/**
+ * One confirmed press of "Delete" on a month: the figures lose it, then the popup closes, whatever other months it lists. Nothing waits for
+ * the page to refresh; the popup used to stay open on the old rows. On a refusal it stays open and says why.
+ */
+export async function deleteSpend(
+  row: SpendEntry,
+  ui: {
+    remove: (id: string) => Promise<SaveResult>
+    failed: (message: string) => void
+    deleted: (month: string) => void
+    close: () => void
+  },
+): Promise<boolean> {
+  const result = await ui
+    .remove(row.id)
+    .catch((): SaveResult => ({ ok: false, error: "The spend was not deleted. Check your connection and try again." }))
+  if (!result.ok) return (ui.failed(result.error), false)
+  ui.deleted(monthOf(row))
+  ui.close()
+  return true
+}

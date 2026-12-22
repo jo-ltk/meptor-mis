@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatMoney } from "@/lib/format"
 import { today } from "@/lib/dates"
-import { submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
+import { deleteSpend, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { deleteAdSpend, saveAdSpend } from "./ad-spend-actions"
 
 const monthLabel = (iso: string) =>
@@ -93,14 +93,15 @@ export function AdSpendEditor({
       return
     setPending(true)
     try {
-      const r = await deleteAdSpend(row.id)
-      if (!r.ok) return refused(r.error)
-      toast.dismiss("ad-spend-validation")
-      onChanged(row.periodStart.slice(0, 7), null)
-      if (rows.length === 1) changeOpen(false) // nothing left to edit
-      toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
-    } catch {
-      refused("The spend was not deleted. Check your connection and try again.")
+      await deleteSpend(row, {
+        remove: deleteAdSpend,
+        failed: refused,
+        deleted: (month) => {
+          onChanged(month, null)
+          toast.success("Spend deleted.", { description: "It no longer counts towards that month." })
+        },
+        close: () => changeOpen(false),
+      })
     } finally {
       setPending(false)
     }
