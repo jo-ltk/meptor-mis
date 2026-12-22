@@ -26,7 +26,7 @@ export function BrandedLoader({ message, logoUrl, name }: { message: string; log
         <span className="text-lg font-semibold tracking-tight">
           {name || (
             <>
-              <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground">MIS</span>
+              <span className="font-bold">Meptor</span>{" "}<span className="font-normal text-muted-foreground">MIS</span>
             </>
           )}
         </span>

@@ -12,7 +12,7 @@ export function DefaultSidebarBrand() {
     <Link href="/dashboard" className={LINK}>
       <BrandMark />
       <span>
-        <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
+        <span className="font-bold">Meptor</span>{" "}<span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
       </span>
     </Link>
   )
@@ -44,7 +44,7 @@ export function BrandedSidebarBrand({ branding: b, fallbackName }: { branding: B
           <span data-brand-name className="max-w-[9rem] truncate font-semibold sm:max-w-none">{name}</span>
         ) : (
           <span>
-            <span className="font-bold">Meptor</span> <span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
+            <span className="font-bold">Meptor</span>{" "}<span className="font-normal text-muted-foreground max-[359px]:hidden">MIS</span>
           </span>
         ))}
     </Link>

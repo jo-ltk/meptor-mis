@@ -28,7 +28,7 @@ export function SubmitButton({
   value?: string
 }) {
   const { pending: formPending } = useFormStatus()
-  // Never stuck on "Saving...": after the save timeout the button is usable again (see usePendingStall).
+  // Never stuck on "Saving…": after the save timeout the button is usable again (see usePendingStall).
   const stalled = usePendingStall(formPending)
   const pending = formPending && !stalled
   return (

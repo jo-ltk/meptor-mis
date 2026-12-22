@@ -161,7 +161,7 @@ export function SidebarNav({
   const groups = pagesForRole(role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
   const routePathname = usePathname()
   const searchParams = useSearchParams()
-  const pathname = navPathFor(routePathname, searchParams.get("type"))
+  const pathname = navPathFor(routePathname, searchParams.get("type"), searchParams.get("intent"))
   // Full location (path + query): some menu links differ only by query (?type=employer / ?type=hr_service),
   // so the drawer must also close when only the query changes.
   const search = searchParams.toString()
@@ -255,7 +255,7 @@ export function SidebarNav({
                           href={item.href}
                           prefetch={false}
                           aria-label={item.title}
-                          aria-current={item.href === activeHref ? "page" : undefined}
+                          aria-current={!pendingHref && item.href === activeHref ? "page" : undefined}
                           onMouseEnter={() => warmOnHover(item.href)}
                           onMouseLeave={cancelWarm}
                           onFocus={() => warm(item.href)}

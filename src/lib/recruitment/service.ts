@@ -15,6 +15,7 @@ import { audit } from "@/lib/audit"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { today, formatDate } from "@/lib/dates"
 import { submissionRecordId } from "@/lib/submission-id"
+import { advanceLeadStage } from "@/lib/lead-milestones-db"
 import {
   skillsTextFromExtra,
   submissionInputSchema,
@@ -412,6 +413,8 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     })
     .returning()
   if (!row) throw new BusinessRuleError("The record could not be saved.")
+  // Sharing the CV is the candidate reaching CV Shared: the lead stage moves with it (forward only).
+  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", "cv_shared", row.sharedDate)
   await audit(
     {
       organisationId,
@@ -455,6 +458,10 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
     .where(and(eq(s.candidateSubmissions.id, p.id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .returning()
   if (!row) throw new BusinessRuleError("The record could not be saved.")
+  // Interview/selection/joining recorded here move the candidate stage too (forward only).
+  const stageKey =
+    row.outcome === "joined" ? "joined" : row.outcome === "selected" ? "selected" : row.interviewStage === "cv_shared" ? "cv_shared" : "interview"
+  await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, row.interviewDate ?? today())
   await audit(
     {
       organisationId,

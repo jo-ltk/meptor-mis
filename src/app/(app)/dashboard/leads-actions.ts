@@ -75,11 +75,13 @@ export async function getLeadDetail(id: string) {
             source: s.leadStageEvents.eventSource,
             imported: sql<boolean>`${s.leadStageEvents.batchId} IS NOT NULL`,
             stage: s.stageDefinitions.label,
+            rank: s.stageDefinitions.rank,
+            sortOrder: s.stageDefinitions.sortOrder,
           })
           .from(s.leadStageEvents)
           .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
           .where(eq(s.leadStageEvents.leadId, leadId))
-          .orderBy(asc(s.leadStageEvents.eventDate), asc(s.leadStageEvents.id)),
+          .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id)),
         db
           .select({ asOf: s.leadSnapshots.asOf, stage: s.stageDefinitions.label })
           .from(s.leadSnapshots)

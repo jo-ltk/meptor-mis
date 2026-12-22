@@ -67,6 +67,17 @@ export const audit = (
     details,
   })
 
+/** Every enquiry status move belongs in its Change history, not only manual edits (follow-up, reopen, quotation). */
+export async function recordEnquiryStatus(tx: Tx, enquiryId: string, from: string, to: string, actorId: string, reason?: string | null) {
+  if (from === to) return
+  await tx.insert(s.bdEnquiryHistory).values({
+    organisationId: getCurrentOrgId()!,
+    enquiryId,
+    changes: { status: { from, to }, ...(reason?.trim() ? { reason: { from: null, to: reason.trim().slice(0, 500) } } : {}) },
+    actorId,
+  })
+}
+
 /**
  * Runs a Business Development operation inside a transaction carrying the verified user's RLS context (fail closed).
  * The user verified here is reused for the permission checks inside the operation, so no second session lookup runs

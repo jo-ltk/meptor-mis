@@ -155,7 +155,14 @@ function readRecent(key: string): RecentPage[] {
     const raw = window.localStorage.getItem(key)
     if (recentCache && recentCache.key === key && recentCache.raw === raw) return recentCache.list
     const parsed: unknown = raw ? JSON.parse(raw) : []
-    const list = Array.isArray(parsed) ? (parsed as RecentPage[]).filter((r) => typeof r?.href === "string" && r.href.startsWith("/")) : []
+    const list = Array.isArray(parsed)
+      ? (parsed as RecentPage[])
+          .filter((r) => typeof r?.href === "string" && r.href.startsWith("/"))
+          .map((r) => {
+            const loc = locationForPath(r.href.split("?")[0])
+            return loc ? { ...r, section: loc.section, area: loc.module } : r
+          })
+      : []
     recentCache = { key, raw, list }
     return list
   } catch {
@@ -207,6 +214,8 @@ function useRecentPages(key: string) {
     if (!loc) return
     let lastHeading: string | undefined
     const write = () => {
+      // A mutation from the previous page must not label this page with that page's section.
+      if (window.location.pathname !== pathname) return
       const heading = document.getElementById("page-hero-title")?.firstChild?.textContent?.trim()
       if (heading === lastHeading) return
       lastHeading = heading

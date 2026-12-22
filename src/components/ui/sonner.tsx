@@ -187,6 +187,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       duration={TOAST_MS}
       closeButton
+      expand
+      gap={12}
       visibleToasts={3}
       className="toaster group"
       icons={{

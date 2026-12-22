@@ -48,6 +48,7 @@ import {
   archiveSchemaReady,
   BD_ARCHIVE_LABEL,
   insertBdRow,
+  recordEnquiryStatus,
   withoutKey,
 } from "./shared"
 
@@ -231,8 +232,10 @@ async function _createQuotation(
       actorId: me.id,
       reason: "Created",
     })
-    if (enquiry.status !== "Work Confirmed")
+    if (enquiry.status !== "Work Confirmed") {
       await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+      await recordEnquiryStatus(tx, enquiry.id, enquiry.status, "Quoted", me.id, `Quotation ${quoteNumber} created`)
+    }
     await audit(tx, me, "quotation.create", "bd_quotation", quote.id, {
       quoteNumber,
       companyId: enquiry.companyId,
@@ -346,11 +349,14 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
           ),
         )
         .limit(1)
-      if (!others.length)
-        await tx
+      if (!others.length) {
+        const [moved] = await tx
           .update(s.bdEnquiries)
           .set({ status: "Follow-up Required", updatedAt: new Date() })
           .where(and(eq(s.bdEnquiries.id, quote.enquiryId), eq(s.bdEnquiries.status, "Quoted")))
+          .returning({ id: s.bdEnquiries.id })
+        if (moved) await recordEnquiryStatus(tx, quote.enquiryId, "Quoted", "Follow-up Required", me.id, input.reason)
+      }
     }
     if (input.status === "Accepted") {
       const [enquiry] = await tx.select(enquiryCols).from(s.bdEnquiries).where(eq(s.bdEnquiries.id, quote.enquiryId)).for("update")
@@ -373,6 +379,7 @@ async function _decideQuotation(input: { quotationId: string; status: "Sent" | "
         .insert(s.bdWorkHistory)
         .values({ organisationId: getCurrentOrgId()!, workOrderId: order.id, fromStatus: null, toStatus: "Not Started", actorId: me.id })
       await tx.update(s.bdEnquiries).set({ status: "Work Confirmed", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+      await recordEnquiryStatus(tx, enquiry.id, enquiry.status, "Work Confirmed", me.id, `Quotation ${quote.quoteNumber} accepted`)
     }
     await audit(tx, me, "quotation.decision", "bd_quotation", quote.id, {
       from: quote.status,

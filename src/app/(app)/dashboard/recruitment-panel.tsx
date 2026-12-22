@@ -56,9 +56,9 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
   const [pending, run] = useAction()
   const dirty = stage !== x.interviewStage || outcome !== x.outcome || interviewDate !== (x.interviewDate ?? "")
   return (
-    <li className="rounded-lg border border-border p-3">
+    <li className="min-w-0 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{x.candidateName ?? x.employerName}</span>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{x.candidateName ?? x.employerName}</span>
         {x.vacancyTitle && <span className="text-muted-foreground">· {x.vacancyTitle}</span>}
         <Badge variant={outcomeVariant(x.outcome)}>{SUBMISSION_OUTCOME_LABEL[x.outcome as SubmissionOutcome] ?? x.outcome}</Badge>
       </div>
@@ -68,8 +68,8 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
         {x.notes ? ` · ${x.notes}` : ""}
       </p>
       {canEdit && (
-        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
-          <label className="grid gap-1 text-xs text-muted-foreground">
+        <div className="mt-2 grid min-w-0 gap-2 min-[560px]:grid-cols-2">
+          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Interview stage
             <select aria-label="Interview stage" className={controlClass} value={stage} onChange={(e) => setStage(e.target.value)}>
               {SUBMISSION_STAGES.map((v) => (
@@ -79,7 +79,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
+          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Outcome
             <select aria-label="Outcome" className={controlClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
               {SUBMISSION_OUTCOMES.map((v) => (
@@ -89,7 +89,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
+          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Interview date
             {/* DayInput, not type="date": the browser's own box follows the computer's language (12/22/2026). */}
             <DayInput aria-label="Interview date" value={interviewDate} onChange={setInterviewDate} />
@@ -97,7 +97,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
           <Button
             type="button"
             size="sm"
-            className="self-end"
+            className="self-end justify-self-start min-[560px]:justify-self-end"
             disabled={!dirty || pending}
             aria-busy={pending}
             onClick={() =>

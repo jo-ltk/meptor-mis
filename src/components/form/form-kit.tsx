@@ -61,6 +61,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { showTypedDay, today, typedDay } from "@/lib/dates"
 import { MONEY_TYPING, moneyTypingProblem, withMoneyCheck } from "@/lib/money-input"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
+import { isStaleServerAction, reloadForStaleAction, clearFormDraft, peekFormDraft, storeFormDraft } from "@/lib/stale-action"
 import { FAST_SAVE_TIMEOUT_MESSAGE, FAST_SAVE_TIMEOUT_MS, hasIdempotentSaveKey, isUnconfirmedSave, SAVE_UNCONFIRMED_TITLE, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
 export type FormValues = Record<string, string>
@@ -228,7 +229,7 @@ export function ValidatedForm({
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   // Pending is our own state, not useTransition: a transition stays pending while the
   // navigation it triggered renders, so a slow/crashing destination page left this form
-  // locked on "Saving..." (fieldset disabled) long after the save itself finished or
+  // locked on "Saving…" (fieldset disabled) long after the save itself finished or
   // timed out. Manual pending always clears in finally below.
   const [pending, setPending] = useState(false)
   // Set in the submit event itself: the `pending` state only blocks a second click after the next render.
@@ -297,6 +298,31 @@ export function ValidatedForm({
   // A validation alert belongs to this page only: if the form stays mounted across a navigation (router
   // cache / sheet), the old alert must not follow staff onto the next page.
   const pathname = usePathname()
+  // Entries carried over the one reload a stale server action forces (stale-action.ts): put them back
+  // through the fill store (kit fields) and directly into plain controls, once, on this page only.
+  useEffect(() => {
+    const draft = peekFormDraft(pathname)
+    if (!draft || !Object.keys(draft).length) return
+    // Only the form that owns most of these fields claims the draft (a sheet can hold several forms).
+    const names = new Set([...(formRef.current?.elements ?? [])].map((el) => (el as HTMLInputElement).name).filter(Boolean))
+    const owned = Object.keys(draft).filter((k) => names.has(k)).length
+    if (!owned || owned < Object.keys(draft).length / 2) return
+    clearFormDraft()
+    fill.set(draft) // the fill subscription marks the form dirty
+    const timer = setTimeout(() => {
+      for (const el of formRef.current?.elements ?? []) {
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue
+        if (el.closest("[data-form-field]") || !(el.name in draft)) continue
+        if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) el.checked = el.value === draft[el.name]
+        else el.value = draft[el.name]
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+        el.dispatchEvent(new Event("change", { bubbles: true }))
+      }
+    }, 0)
+    return () => clearTimeout(timer)
+    // Once on mount: a later navigation must not resurrect a draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [alertPath, setAlertPath] = useState(pathname)
   if (pathname !== alertPath) {
     setAlertPath(pathname)
@@ -369,7 +395,7 @@ export function ValidatedForm({
       let result
       try {
         if (beforeSubmit && !(await beforeSubmit(data))) return
-        // Never stuck on "Saving...", and never a false failure: on timeout an idempotent save (BD create /
+        // Never stuck on "Saving…", and never a false failure: on timeout an idempotent save (BD create /
         // payment forms carry a dedupe key) is re-sent once to verify whether it landed before any error shows.
         // TEST12 root cause: the dedupe key is injected by the action wrapper (useSubmissionKey sets it on
         // the FormData when the action is invoked), so checking hasIdempotentSaveKey(data) BEFORE starting
@@ -396,6 +422,11 @@ export function ValidatedForm({
         // A failure must not lose everything staff typed, and must not blame the connection for a server
         // refusal (see saveFailureMessage).
         setFormError(e instanceof SaveTimeoutError ? (hasIdempotentSaveKey(data) ? FAST_SAVE_TIMEOUT_MESSAGE : e.message) : saveFailureMessage(e))
+        // Deploy replaced the action id: keep every entry, reload onto the new build once, staff press Save again.
+        if (isStaleServerAction(e)) {
+          storeFormDraft(startPath, data)
+          reloadForStaleAction()
+        }
         formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
         return
       }
@@ -414,14 +445,18 @@ export function ValidatedForm({
         else formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
       } else if (result?.redirectTo) {
         // The action saved and returned where to go instead of redirect()ing server-side, so its response
-        // did not have to render the destination page before the form could stop showing "Saving..."
+        // did not have to render the destination page before the form could stop showing "Saving…"
         // (TEST12 quotation create). Navigate now that success is known.
         const message = savedOnThisPage(result.redirectTo, window.location)
-        if (message) {
+        const samePage = new URL(result.redirectTo, window.location.href).pathname === startPath
+        if (message || samePage) {
           // Already on that page. The save's answer does NOT carry this page freshly drawn (server
           // components keep the pre-save render), so refresh in place: header, history and actions
           // must show the new status without a manual reload (quotation Reject/Expire stayed "Sent").
-          toast.success(message)
+          if (message) toast.success(message)
+          // Carry the ?saved=… (or drop a stale cursor) without a second full navigation, then redraw now:
+          // a reversed payment row kept its pre-reversal actions until a manual reload.
+          if (!message) router.replace(result.redirectTo)
           recordsChanged()
           router.refresh()
         } else router.push(result.redirectTo)

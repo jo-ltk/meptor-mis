@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
+import { isStaleServerAction, reloadForStaleAction, STALE_ACTION_MESSAGE } from "@/lib/stale-action"
 
 /** The server ends an action by itself after ACTION_DEADLINE_MS (lib/api.ts); the browser stops waiting shortly after that. */
 export const ACTION_TIMEOUT_MS = 15_000
@@ -17,6 +18,12 @@ export async function settleAction(work: () => Promise<unknown>, failed: (messag
   } catch (error) {
     // Next.js redirects travel as errors and must reach the router.
     if (String((error as { digest?: unknown } | null)?.digest ?? "").startsWith("NEXT_")) throw error
+    // A deploy replaced this action's id: reload onto the new build once instead of a dead button.
+    if (isStaleServerAction(error)) {
+      failed(STALE_ACTION_MESSAGE)
+      reloadForStaleAction()
+      return
+    }
     failed(error instanceof SaveTimeoutError ? ACTION_TIMEOUT_MESSAGE : ACTION_LOST_MESSAGE)
   }
 }

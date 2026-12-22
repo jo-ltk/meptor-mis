@@ -12,6 +12,7 @@ import { isISODate, today } from "@/lib/dates"
 import { HR_CONSULTATION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
 import { phoneProblem } from "@/lib/phone"
+import { isStaleServerAction, STALE_ACTION_MESSAGE } from "@/lib/stale-action"
 
 export type FieldErrors = Record<string, string>
 
@@ -255,6 +256,7 @@ export function entryDbErrorMessage(error: unknown, ref = ""): string | null {
  * connection problem by default.
  */
 export function saveFailureMessage(error: unknown, ref = ""): string {
+  if (isStaleServerAction(error)) return STALE_ACTION_MESSAGE
   if (error instanceof TypeError)
     return "Saving failed — the connection dropped. Your entries are still here; check your connection and try again."
   const message = error instanceof Error ? error.message.trim() : ""

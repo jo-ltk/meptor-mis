@@ -70,6 +70,7 @@ export async function recordIntermediateStages(
   eventSource: "baseline" | "observed",
   eventDate: string,
   observedFrom?: string,
+  organisationId?: string,
 ) {
   if (toRank - fromRank < 2) return
   const stages = await db
@@ -86,7 +87,7 @@ export async function recordIntermediateStages(
   const inserts = between
     .filter((x) => !seen.has(x.id))
     .map((x) => ({
-      organisationId: requireCurrentOrgId(),
+      organisationId: organisationId ?? requireCurrentOrgId(),
       leadId,
       stageId: x.id,
       eventSource,
@@ -94,4 +95,54 @@ export async function recordIntermediateStages(
       observedFrom: eventSource === "observed" ? (observedFrom ?? null) : null,
     }))
   if (inserts.length) await db.insert(s.leadStageEvents).values(inserts).onConflictDoNothing()
+}
+
+/**
+ * Move a lead forward to the stage an action proves it reached (CV shared, interview, selected, joined).
+ * Forward only, and never out of a side/won stage: sharing a CV for a candidate already at Interview
+ * must not drag them back, and a Joined/Lost record stays where staff put it. The milestone date and
+ * stage history move with it, intermediates included, in the caller's transaction.
+ */
+export async function advanceLeadStage(
+  db: DbOrTx,
+  organisationId: string,
+  leadId: string,
+  leadType: LeadType,
+  stageKey: string,
+  eventDate: string,
+): Promise<boolean> {
+  const [lead] = await db
+    .select({ stageId: s.leads.stageId, enquiryDate: s.leads.enquiryDate, milestoneDates: s.leads.milestoneDates })
+    .from(s.leads)
+    .where(and(eq(s.leads.id, leadId), eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, leadType)))
+  if (!lead) return false
+  const stages = await db
+    .select({
+      id: s.stageDefinitions.id,
+      key: s.stageDefinitions.key,
+      rank: s.stageDefinitions.rank,
+      category: s.stageDefinitions.category,
+      dateField: s.stageDefinitions.dateField,
+      isActive: s.stageDefinitions.isActive,
+    })
+    .from(s.stageDefinitions)
+    .where(and(eq(s.stageDefinitions.leadType, leadType), eq(s.stageDefinitions.organisationId, organisationId)))
+  const current = stages.find((x) => x.id === lead.stageId)
+  const target = stages.find((x) => x.key === stageKey && x.isActive)
+  if (!current || !target || current.rank === null || target.rank === null) return false
+  if (current.category !== "open" || target.rank <= current.rank) return false
+  const date = eventDate < lead.enquiryDate ? lead.enquiryDate : eventDate
+  const milestoneDates = { ...(lead.milestoneDates ?? {}) }
+  if (target.dateField && (!milestoneDates[target.dateField] || date < milestoneDates[target.dateField]))
+    milestoneDates[target.dateField] = date
+  await db
+    .update(s.leads)
+    .set({ stageId: target.id, milestoneDates, updatedAt: new Date() })
+    .where(and(eq(s.leads.id, leadId), eq(s.leads.organisationId, organisationId)))
+  await recordIntermediateStages(db, leadId, leadType, current.rank, target.rank, "observed", date, lead.enquiryDate, organisationId)
+  await db
+    .insert(s.leadStageEvents)
+    .values({ organisationId, leadId, stageId: target.id, eventSource: "confirmed", eventDate: date })
+    .onConflictDoNothing()
+  return true
 }

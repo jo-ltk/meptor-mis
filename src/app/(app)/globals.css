@@ -857,6 +857,15 @@ html [data-sonner-toaster] {
   box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
   animation: toast-icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s backwards;
 }
+/* Stacked toasts are expanded (sonner.tsx): each close button stays inside its own toast, never under the next. */
+.cn-toast { padding-right: 44px !important; }
+html [data-sonner-toast] [data-close-button] {
+  right: 10px !important;
+  left: auto !important;
+  top: 10px !important;
+  transform: none !important;
+  z-index: 2;
+}
 .cn-toast [data-title] {
   font-weight: 600;
   font-size: 13.5px;

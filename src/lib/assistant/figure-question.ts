@@ -312,7 +312,7 @@ function severalFigures(read: NonNullable<ReturnType<typeof readQuestion>>, ques
   if (parts.length < 2 || subjects.size < 2) return null
   // With only two subjects a word such as "most", "without" or "by consultant" probably turns them into one other question.
   if (subjects.size === 2 && read.left.some((w) => NOT_A_PLAIN_AMOUNT.test(w) || /[\d§]/.test(w) || namesSomeone(question, w))) return null
-  const unused = [...new Set(read.left.map((w) => w.replace(/[^a-z0-9'-]/g, "")).filter((w) => w.length > 1))].slice(0, 12)
+  const unused = [...new Set(read.left.map((w) => w.replace(/[^a-z0-9'-]/g, "")).filter((w) => w.length > 1 && !FILLER.has(w) && !INCOME_FILLER.has(w)))].slice(0, 12)
   return { groups: read.groups, platform: read.platform, byPlatform: read.byPlatform, overview: false, ...read.money, ...(unused.length ? { unused, partial: true } : {}) }
 }
 
@@ -563,11 +563,11 @@ function readQuestion(question: string, today: string) {
   let left = pieces.flatMap((p) => p.left)
   const askedMoney = pieces.flatMap((p) => p.asked)
   let unused: string[] = []
-  if (left.length && aboutMoney && askedMoney.some((a) => a.metric === "income") && askedMoney.every((a) => MONEY.has(a.metric))) {
+  if (left.length && aboutMoney && askedMoney.some((a) => a.metric === "income")) {
     left = left.filter((w) => !INCOME_FILLER.has(w))
     // A plain amount is asked for: any further word that names nobody and asks nothing else is left out, and the answer says so. A question
     // about income never goes to the model for a word this file has not heard of.
-    if (left.every((w) => !NOT_A_PLAIN_AMOUNT.test(w) && !/[\d§]/.test(w) && !namesSomeone(question, w))) {
+    if (askedMoney.every((a) => MONEY.has(a.metric)) && left.every((w) => !NOT_A_PLAIN_AMOUNT.test(w) && !/[\d§]/.test(w) && !namesSomeone(question, w))) {
       unused = [...new Set(left.map((w) => w.replace(/[^a-z'-]/g, "")).filter((w) => w.length > 1))]
       left = []
     }

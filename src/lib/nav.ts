@@ -510,9 +510,16 @@ export function titleForPath(pathname: string): { group?: string; title: string 
 }
 
 /** Pages that are not menu entries but belong to one: the shared "add lead" page highlights the list it adds to. */
-export function navPathFor(pathname: string, leadType?: string | null): string {
+export function navPathFor(pathname: string, leadType?: string | null, intent?: string | null): string {
   if (pathname === "/dashboard/leads/new") return leadType === "hr_service" ? "/dashboard/hr-services" : "/dashboard/employers"
-  return pathname
+  // "+ New" intent flows: the menu highlights where the new record will live, not the list it was started from.
+  const intentHome: Record<string, Record<string, string>> = {
+    "/dashboard/companies": { enquiry: "/dashboard/enquiries" },
+    "/dashboard/enquiries": { quotation: "/dashboard/quotations" },
+    "/dashboard/quotations": { work: "/dashboard/work" },
+    "/dashboard/work": { invoice: "/dashboard/invoices" },
+  }
+  return (intent && intentHome[pathname]?.[intent]) || pathname
 }
 
 /** Shown to every signed-in user at the end of the sidebar, whatever their role or modules: their own sign-in and 2FA settings. */

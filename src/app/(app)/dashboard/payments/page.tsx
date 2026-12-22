@@ -112,7 +112,19 @@ async function Content({ searchParams }: Props) {
                     </td>
                     {finance && (
                       <td className="min-w-64">
-                        {!x.reversal && (
+                        {x.reversal ? (
+                          canArchive && (
+                            <BdArchiveAction
+                              kind="payment"
+                              id={x.payment.id}
+                              title={`Archive this payment from ${x.company.name}?`}
+                              description="This archives the payment and its reversal. It leaves the register, totals and reports, and its allocations stop counting toward invoice balances. Nothing is deleted."
+                              schemaReady={archiveReady}
+                              archivedAt={null}
+                              archiveReason={null}
+                            />
+                          )
+                        ) : (
                           <PaymentRegisterForms
                             key={`${x.payment.id}-${x.unallocatedMinor}`}
                             paymentId={x.payment.id}

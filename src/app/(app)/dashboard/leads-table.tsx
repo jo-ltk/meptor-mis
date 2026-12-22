@@ -396,7 +396,7 @@ export function LeadsTable({
           <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate text-section-title">
-                {detail?.lead.name ?? open?.name ?? (current ? "Record not found" : "Loading…")}
+                <span className="[overflow-wrap:anywhere]">{detail?.lead.name ?? open?.name ?? (current ? "Record not found" : "Loading…")}</span>
               </DialogTitle>
               <DialogDescription className="mt-0.5 text-body-sm text-muted-foreground">
                 {(detail?.lead.externalId ?? open?.externalId) ? `CRM ID ${detail?.lead.externalId ?? open?.externalId} · ` : ""}
@@ -442,7 +442,7 @@ export function LeadsTable({
               </div>
             ) : (
               <div className={cn("grid gap-6", editable && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]")}>
-                <div className="min-w-0 space-y-6">
+                <div className="min-w-0 space-y-6 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-12rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
                   <dl className="grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] gap-x-3 gap-y-1.5 empty:hidden">
                     {(
                       [

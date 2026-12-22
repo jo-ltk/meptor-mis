@@ -9,7 +9,7 @@ import { SAVE_TIMEOUT_MESSAGE, SAVE_TIMEOUT_MS } from "@/lib/save-timeout"
 
 /**
  * True once a save has been pending for longer than `ms`. The form's own pending flag (useFormStatus) cannot be
- * cleared from outside, so a server action that never answers left the button on "Saving..." for good. After the
+ * cleared from outside, so a server action that never answers left the button on "Saving…" for good. After the
  * timeout the button says so (one toast) and becomes usable again; the server still refuses a duplicate save.
  */
 export function usePendingStall(pending: boolean, ms: number = SAVE_TIMEOUT_MS) {

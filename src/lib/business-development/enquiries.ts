@@ -43,6 +43,7 @@ import {
   archiveInfo,
   assertActive,
   insertBdRow,
+  recordEnquiryStatus,
   withoutKey,
   creatorName,
 } from "./shared"
@@ -310,6 +311,7 @@ async function _addFollowUp(input: {
         createdBy: me.id,
       })
     await tx.update(s.bdEnquiries).set({ status, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
+    await recordEnquiryStatus(tx, enquiry.id, enquiry.status, status, me.id, input.outcome)
     await audit(tx, me, "followup.record", "bd_enquiry", enquiry.id, {
       from: enquiry.status,
       to: status,
@@ -333,6 +335,7 @@ async function _reopenEnquiry(enquiryId: string, reason: string) {
     if (!enquiry || !["Closed - No Response", "Not Interested"].includes(enquiry.status))
       throw new BusinessRuleError("Only closed enquiries can be reopened.")
     await tx.update(s.bdEnquiries).set({ status: "Follow-up Required", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiryId))
+    await recordEnquiryStatus(tx, enquiryId, enquiry.status, "Follow-up Required", me.id, reason)
     await audit(tx, me, "enquiry.reopen", "bd_enquiry", enquiryId, {
       from: enquiry.status,
       to: "Follow-up Required",
