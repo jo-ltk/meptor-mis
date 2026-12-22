@@ -4,12 +4,13 @@
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { DayInput } from "@/components/form/day-input"
 import { controlClass } from "@/components/ui/control"
 import { today } from "@/lib/dates"
 import { saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
-import type { VacancyFormValues } from "./vacancy-form-values"
+import { positionsWarning, type VacancyFormValues } from "./vacancy-form-values"
 
 /**
  * Quick close / reopen for one vacancy (no editor needed). The action revalidates the page, so the card, the open count and
@@ -66,7 +67,12 @@ export function VacancyForm({
   // of a blank "Choose employer".
   const missingEmployer = !!v.employerLeadId && !employers.some((x) => x.id === v.employerLeadId)
   const [pending, run] = useTransition()
-  const set = (patch: Partial<VacancyFormValues>) => setV((x) => ({ ...x, ...patch }))
+  const set = (patch: Partial<VacancyFormValues>) => {
+    setV((x) => ({ ...x, ...patch }))
+    // The refusal was about the values before this change.
+    toast.dismiss("vacancy-validation")
+  }
+  const positionsNote = positionsWarning(v.positions)
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -128,9 +134,9 @@ export function VacancyForm({
           onChange={(e) => set({ positions: Number(e.target.value) })}
           required
         />
-        {v.positions > 1000 && (
+        {positionsNote && (
           <span role="status" className="text-destructive">
-            That is a very large number of positions. Check it before saving.
+            {positionsNote}
           </span>
         )}
       </label>
@@ -155,25 +161,12 @@ export function VacancyForm({
       </label>
       <label className="grid gap-1 text-xs text-muted-foreground">
         Opened date
-        <input
-          aria-label="Opened date"
-          type="date"
-          className={controlClass}
-          value={v.openedDate}
-          onChange={(e) => set({ openedDate: e.target.value })}
-          required
-        />
+        <DayInput aria-label="Opened date" value={v.openedDate} onChange={(openedDate) => set({ openedDate })} required />
       </label>
       {v.status === "closed" && (
         <label className="grid gap-1 text-xs text-muted-foreground">
           Closed date
-          <input
-            aria-label="Closed date"
-            type="date"
-            className={controlClass}
-            value={v.closedDate}
-            onChange={(e) => set({ closedDate: e.target.value })}
-          />
+          <DayInput aria-label="Closed date" value={v.closedDate} onChange={(closedDate) => set({ closedDate })} />
         </label>
       )}
       <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">

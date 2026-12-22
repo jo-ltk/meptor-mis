@@ -30,6 +30,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PortalContainerContext } from "@/components/ui/portal-container"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { parseMoney } from "@/lib/money-input"
+import { DayInput } from "@/components/form/day-input"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney, formatPct } from "@/lib/format"
@@ -554,7 +556,11 @@ const targetForm = z.object({
   periodStart: z.string().min(1, "Choose the start date."),
   incomeType: z.enum(["candidate", "employer", "hr_service", "all"]),
   currency: z.string().min(3),
-  targetAmount: z.string().refine((v) => v !== "" && Number(v) >= 0, "Enter a target amount (0 or more)."),
+  targetAmount: z.string().superRefine((v, ctx) => {
+    const money = parseMoney(v)
+    const message = !v.trim() || (money.ok && money.amount < 0) ? "Enter a target amount (0 or more)." : money.ok ? null : money.error
+    if (message) ctx.addIssue({ code: "custom", message })
+  }),
   notes: z.string().optional(),
 })
 type TargetForm = z.infer<typeof targetForm>
@@ -771,7 +777,7 @@ export function TargetsCard({
                       r = await saveTarget({
                         ...v,
                         id: editing?.id,
-                        targetAmount: Number(v.targetAmount),
+                        targetAmount: moneyNumber(v.targetAmount),
                         notes: v.notes || null,
                       })
                     } catch {
@@ -798,7 +804,7 @@ export function TargetsCard({
                         periodStart: r.data.periodStart,
                         incomeType: v.incomeType,
                         currency: v.currency,
-                        amount: Number(v.targetAmount),
+                        amount: moneyNumber(v.targetAmount),
                         notes: v.notes || null,
                       })
                     setOpen(false)
@@ -842,7 +848,13 @@ export function TargetsCard({
                         render={({ field, fieldState }) => (
                           <Field data-invalid={fieldState.invalid}>
                             <FieldLabel htmlFor="ps">Any date in the period</FieldLabel>
-                            <Input id="ps" type="date" {...field} aria-invalid={fieldState.invalid} />
+                            <DayInput
+                              id="ps"
+                              value={field.value}
+                              onChange={field.onChange}
+                              onBlur={field.onBlur}
+                              aria-invalid={fieldState.invalid}
+                            />
                             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                           </Field>
                         )}

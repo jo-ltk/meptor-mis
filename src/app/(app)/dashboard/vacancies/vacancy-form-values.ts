@@ -25,3 +25,7 @@ export const emptyVacancy = (employerLeadId = ""): VacancyFormValues => ({
   openedDate: today(),
   closedDate: "",
 })
+
+/** The note under Positions, for the number in the box right now; null when there is nothing to check. */
+export const positionsWarning = (positions: number) =>
+  positions > 1000 ? "That is a very large number of positions. Check it before saving." : null

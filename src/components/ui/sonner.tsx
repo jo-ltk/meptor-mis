@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useTheme } from "next-themes"
 import { toast, Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
+import { createToastClock } from "@/lib/toast-lifetime"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /** Toast ids with this prefix survive navigation (messages about the whole session, not one page). */
@@ -40,6 +41,9 @@ function pageIdentity(pathname: string, params: URLSearchParams) {
  *   page is a late answer to something done on the previous page (a slow save that finished after the user moved
  *   on), so it is dropped too.
  * Same-page refreshes keep their toast; ids starting with `persist:` are never dismissed here.
+ *
+ * Returns a number that changes when the toaster must be drawn afresh: in a background tab sonner cannot take a toast off the screen (its
+ * removal waits for an animation frame), so an expired or left-behind toast was still there, on another page, when the user came back.
  */
 function useRouteScopedToasts() {
   const pathname = usePathname()
@@ -56,6 +60,19 @@ function useRouteScopedToasts() {
   const currentPath = useRef(page)
   const interactionPath = useRef(page)
   const seen = useRef(new Set<string | number>())
+  const [generation, setGeneration] = useState(0)
+  const redrawIfHidden = useCallback(() => {
+    if (document.visibilityState === "visible" || toast.getToasts().some((t) => isPersistentToast(t.id))) return
+    setGeneration((n) => n + 1)
+  }, [])
+  const [clock] = useState(() =>
+    createToastClock((id) => {
+      toast.dismiss(id)
+      redrawIfHidden()
+    }),
+  )
+  useEffect(() => clock.sync(toasts), [clock, toasts])
+  useEffect(() => () => clock.clear(), [clock])
 
   useEffect(() => {
     const dismissOnNavigate = (e: MouseEvent) => {
@@ -103,7 +120,8 @@ function useRouteScopedToasts() {
     // "income-record") must not inherit the old toast's "already seen" pass.
     seen.current.clear()
     for (const t of toast.getToasts()) if (!isPersistentToast(t.id)) toast.dismiss(t.id)
-  }, [page])
+    redrawIfHidden()
+  }, [page, redrawIfHidden])
 
   useEffect(() => {
     for (const t of toasts) {
@@ -115,14 +133,16 @@ function useRouteScopedToasts() {
     const live = new Set(toasts.map((t) => t.id))
     for (const id of seen.current) if (!live.has(id)) seen.current.delete(id)
   }, [toasts])
+  return generation
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
-  useRouteScopedToasts()
+  const generation = useRouteScopedToasts()
 
   return (
     <Sonner
+      key={generation}
       theme={theme as ToasterProps["theme"]}
       duration={2500}
       closeButton

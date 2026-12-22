@@ -55,7 +55,8 @@ import { confirmDialog } from "@/components/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { useAdoptTypedValue } from "@/components/form/adopt-typed-value"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { today } from "@/lib/dates"
+import { showTypedDay, today, typedDay } from "@/lib/dates"
+import { MONEY_TYPING, moneyTypingProblem } from "@/lib/money-input"
 import { emailProblem, saveFailureMessage } from "@/lib/entry-validation"
 import { hasIdempotentSaveKey, SaveTimeoutError, SAVE_TIMEOUT_MS, withVerifiedSaveTimeout } from "@/lib/save-timeout"
 
@@ -181,6 +182,13 @@ export function useServerError(name: string) {
   return useFormCtx().serverErrors[name] ?? null
 }
 
+/** The server's field messages that still hold after `name` was edited. A duplicate warning is about the contact details. */
+export function withoutStaleErrors(errors: Record<string, string>, name: string) {
+  const stale = [name, ...(["name", "phone", "email"].includes(name) ? ["confirmDuplicate", "duplicateHref"] : [])].filter((k) => k in errors)
+  if (!stale.length) return errors
+  return Object.fromEntries(Object.entries(errors).filter(([k]) => !stale.includes(k)))
+}
+
 /** Where a server action's redirect() goes, from the error Next throws in the browser. */
 function redirectTarget(digest: string): string | null {
   return digest.startsWith("NEXT_REDIRECT") ? digest.split(";").slice(2, -2).join(";") : null
@@ -297,13 +305,11 @@ export function ValidatedForm({
     return () => void checks.current.delete(name)
   }, [])
   const clearServerError = useCallback(
-    (name: string) =>
-      setServerErrors((e) => {
-        if (!(name in e)) return e
-        const rest = { ...e }
-        delete rest[name]
-        return rest
-      }),
+    (name: string) => {
+      // The server refused the values as they were: its message is out of date as soon as one of them is corrected.
+      setFormError(null)
+      setServerErrors((e) => withoutStaleErrors(e, name))
+    },
     [],
   )
 
@@ -674,7 +680,12 @@ export function TextField({
           value={f.value}
           onValueChange={(v, details) => {
             if (allow && !allow.test(v)) {
-              setRejected(allowMessage ?? validate?.(v, {}) ?? `${label}: remove the unsupported characters and try again.`)
+              setRejected(
+                (allow === MONEY_TYPING ? moneyTypingProblem(v) : null) ??
+                  allowMessage ??
+                  validate?.(v, {}) ??
+                  `${label}: remove the unsupported characters and try again.`,
+              )
               return details.cancel()
             }
             setRejected(null)
@@ -848,17 +859,10 @@ export function SelectField({
 const NAV_BUTTON =
   "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-30 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
-/** dd/mm/yyyy text (any separator, or digits alone) as an ISO date; null when it is not a real date. */
-function typedDate(text: string): string | null {
-  const [, d, m, y] = /^\s*(\d{1,2})[\s./-]*(\d{1,2})[\s./-]*(\d{4})\s*$/.exec(text) ?? []
-  const iso = y ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : ""
-  return iso && !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso ? iso : null
-}
-
 /** Why the picker refused the typed text: outside min/max, or not a date it can read. */
 export function dateProblem(text: string, label: string, min?: string, max?: string): string {
-  const iso = typedDate(text)
-  const show = (v: string) => v.split("-").reverse().join("/")
+  const iso = typedDay(text)
+  const show = showTypedDay
   if (iso && max && iso > max) return max === today() ? `${label} can't be in the future.` : `${label} can't be after ${show(max)}.`
   if (iso && min && iso < min) return min === today() ? `${label} can't be in the past.` : `${label} can't be before ${show(min)}.`
   return "Enter a complete date, like 15/12/2026."
@@ -885,7 +889,7 @@ export function DateField({
   const check = () =>
     void setTimeout(() => {
       const text = inputRef.current?.value.trim() ?? ""
-      setDraftProblem(!text || typedDate(text) === accepted.current ? null : dateProblem(text, label, min, max))
+      setDraftProblem(!text || typedDay(text) === accepted.current ? null : dateProblem(text, label, min, max))
     }, 0)
   const f = useValidatedField(name, defaultValue, {
     label,
@@ -1161,13 +1165,7 @@ export function CancelButton({
   )
 }
 
-/** Amounts may be typed with thousands separators ("1,000.50"); the server strips them too. */
-/**
- * What may be typed in an amount. A leading minus is let in so the "above 0" check can refuse it: when it was swallowed,
- * typing -1 quietly became 1.
- */
-export const MONEY_TYPING = /^-?[\d,]*\.?\d{0,2}$/
-export const moneyNumber = (v: string) => Number(v.replace(/,/g, ""))
+export { MONEY_TYPING, moneyNumber } from "@/lib/money-input"
 
 export const validators = {
   // Same check the server runs (entry-validation), so the form never accepts what the server rejects.

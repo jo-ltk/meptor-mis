@@ -338,3 +338,16 @@ export function isoWeekNumber(d: ISODate): number {
   const yearStart = Date.UTC(t.getUTCFullYear(), 0, 1)
   return Math.ceil(((t.getTime() - yearStart) / 86400000 + 1) / 7)
 }
+
+/** dd/mm/yyyy text (any separator, or digits alone; also an ISO date) as an ISO date; null when it is not a real date. */
+export function typedDay(text: string): ISODate | null {
+  if (isISODate(text.trim())) return text.trim()
+  const [, d, m, y] = /^\s*(\d{1,2})[\s./-]*(\d{1,2})[\s./-]*(\d{4})\s*$/.exec(text) ?? []
+  const iso = y ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : ""
+  return iso && isISODate(iso) ? iso : null
+}
+
+/** An ISO date the way it is typed in a form: 05/12/2026. */
+export function showTypedDay(iso: string): string {
+  return isISODate(iso) ? iso.split("-").reverse().join("/") : ""
+}

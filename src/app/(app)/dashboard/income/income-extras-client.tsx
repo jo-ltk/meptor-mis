@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { DayInput } from "@/components/form/day-input"
 import { formatDate, formatMonth } from "@/lib/dates"
 import { formatMoney, formatPct } from "@/lib/format"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
@@ -104,7 +105,7 @@ export function PaymentsCard({ entries, today }: { entries: OpenIncome[]; today:
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 Payment date
-                <Input name="paymentDate" type="date" required max={today} defaultValue={today} />
+                <DayInput name="paymentDate" required max={today} defaultValue={today} />
               </label>
               <label className="grid gap-1 text-sm">
                 Amount received{picked ? ` (${picked.currency})` : ""}
