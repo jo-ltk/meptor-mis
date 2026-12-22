@@ -74,6 +74,11 @@ export function WhileIncomePending({ fallback, children }: { fallback: React.Rea
   return <>{useIncomeLive().pending.size ? fallback : children}</>
 }
 
+/** Income plus BD payments of one currency: the same live figure as the headline card, so both change in the same moment. */
+export function CombinedCollected({ server, currency, bdPaid }: { server: IncomeFigures; currency: string; bdPaid: number }) {
+  return <>{formatMoney(useIncomeLive().figures(server, currency).collected + bdPaid, currency)}</>
+}
+
 /** The headline income card of one currency. */
 export function IncomeKpi({ server, currency, target, scope }: { server: IncomeFigures; currency: string; target: number | null; scope: string }) {
   const c = useIncomeLive().figures(server, currency)

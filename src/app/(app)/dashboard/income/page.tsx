@@ -32,7 +32,7 @@ import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { paidParts } from "@/lib/income-live"
 import { IncomeCharts, IncomeTable, TargetsCard, type IncomeRow } from "./income-client"
-import { IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
+import { CombinedCollected, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
 
@@ -302,14 +302,23 @@ async function Content({ searchParams }: Props) {
           </TableHeader>
           <TableBody>
             {bdPaid.map((b) => {
-              const incomeCollected = sum.byCurrency.find((c) => c.currency === b.currency)?.collected ?? 0
+              const c = sum.byCurrency.find((x) => x.currency === b.currency)
               return (
                 <TableRow key={b.currency}>
                   <TableCell className="font-medium">{b.currency}</TableCell>
                   <TableCell className="text-right font-semibold">{formatMoney(b.paidMinor / 100, b.currency)}</TableCell>
                   <TableCell className="text-right">{b.payments.toLocaleString("en-IN")}</TableCell>
                   <TableCell className="text-right font-semibold">
-                    {formatMoney(incomeCollected + b.paidMinor / 100, b.currency)}
+                    <CombinedCollected
+                      server={{
+                        proposed: c?.proposed ?? 0,
+                        expected: c?.expected ?? 0,
+                        outstanding: c?.outstanding ?? 0,
+                        collected: c?.collected ?? 0,
+                      }}
+                      currency={b.currency}
+                      bdPaid={b.paidMinor / 100}
+                    />
                   </TableCell>
                 </TableRow>
               )
