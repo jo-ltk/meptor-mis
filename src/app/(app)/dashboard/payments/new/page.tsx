@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
-import { BdCard, BdError, BdPage, buttonClass, inputClass, money, str } from "@/components/business-development/shared"
+import { BdArchivedNotice, BdCard, BdError, BdPage, buttonClass, inputClass, money, str } from "@/components/business-development/shared"
 import { companyDetail, invoicePage, listCompanies } from "@/lib/business-development/service"
 import { getSettings } from "@/lib/settings"
 import { requireAreaPage } from "@/lib/session"
@@ -59,6 +59,15 @@ async function Content({ searchParams }: Props) {
     return (
       <BdPage title="Record payment">
         <BdError message="Company not found." />
+      </BdPage>
+    )
+  if (detail.archive.archivedAt)
+    return (
+      <BdPage title="Record payment" subtitle={detail.company.name}>
+        <BdArchivedNotice archivedAt={detail.archive.archivedAt} label="company" />
+        <Link className="text-primary hover:underline" href={`/dashboard/companies/${companyId}`}>
+          ← Company
+        </Link>
       </BdPage>
     )
   return (

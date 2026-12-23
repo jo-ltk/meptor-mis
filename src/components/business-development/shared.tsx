@@ -1,6 +1,6 @@
 import { controlClass } from "@/components/ui/control"
 import { formatDateTime } from "@/lib/dates"
-import { formatInt, pageLabel, showingLabel } from "@/lib/format"
+import { pageLabel, pagerLabel } from "@/lib/format"
 import Link from "next/link"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
@@ -45,6 +45,21 @@ export function BdIntentHint({ children }: { children: React.ReactNode }) {
   return (
     <Alert>
       <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  )
+}
+
+/**
+ * An archived record is read-only: the server refuses every mutation (assertActive), so detail pages
+ * must not offer Record payment / edit / decision actions that can only fail. They say so instead.
+ */
+export function BdArchivedNotice({ archivedAt, label }: { archivedAt: string | null; label: string }) {
+  if (!archivedAt) return null
+  return (
+    <Alert>
+      <AlertDescription>
+        This {label} is archived, so it cannot be changed. An administrator can restore it from Archived records.
+      </AlertDescription>
     </Alert>
   )
 }
@@ -120,7 +135,7 @@ export function BdPager({
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <span>
-        {showingLabel(`${formatInt(from)}–${formatInt(to)}`, total)}
+        {pagerLabel({ shown: Math.max(0, to - from + (total ? 1 : 0)), total, start: total ? from - 1 : 0 })}
       </span>
       <span className="flex gap-2">
         {page > 1 ? (
@@ -183,14 +198,7 @@ export function BdCursorPager({
   return (
     <nav aria-label="Pagination" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <span className="tabular-nums">
-        {total === undefined
-          ? `Showing ${formatInt(shown)}`
-          : start !== undefined && shown > 0
-            ? showingLabel(`${formatInt(start + 1)}–${formatInt(start + shown)}`, total)
-            : prevCursor
-              ? // Later page, offset unknown (SQL keyset): "Showing 50 of 163" read as rows 1–50 on every page.
-                `Showing ${formatInt(shown)} on this page, ${formatInt(total)} in total`
-              : showingLabel(shown, total)}
+        {pagerLabel({ shown, total, start, laterPage: !!prevCursor })}
       </span>
       <span className="flex gap-2">
         {prevCursor ? (

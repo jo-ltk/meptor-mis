@@ -4,6 +4,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
+  BdArchivedNotice,
   BdCard,
   BdCursorPager,
   BdError,
@@ -55,6 +56,7 @@ async function Content({ params, searchParams }: Props) {
     <BdPage title={detail.company.name} subtitle={`Enquiry · ${formatDate(e.enquiryDate)} · ${e.status}`}>
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
+      <BdArchivedNotice archivedAt={detail.archive.archivedAt} label="enquiry" />
       <div className="flex flex-wrap gap-3">
         <BdLink href="/dashboard/enquiries">← Enquiries</BdLink>
         <BdLink href={`/dashboard/companies/${detail.company.id}`}>Company profile</BdLink>
@@ -146,7 +148,7 @@ async function Content({ params, searchParams }: Props) {
                       </strong>
                       <div className="text-sm text-muted-foreground">{task.nextAction}</div>
                     </div>
-                    {writer && !closed && <CompleteTaskForm enquiryId={id} taskId={task.id} today={today} />}
+                    {writer && !closed && !detail.archive.archivedAt && <CompleteTaskForm enquiryId={id} taskId={task.id} today={today} />}
                   </div>
                 ))}
               {!detail.tasks.some((t) => t.status === "Pending") && <p className="text-sm text-muted-foreground">No pending follow-ups.</p>}
@@ -235,12 +237,12 @@ async function Content({ params, searchParams }: Props) {
           </BdCard>
         </div>
         <div className="grid content-start gap-4">
-          {writer && !closed && (
+          {writer && !closed && !detail.archive.archivedAt && (
             <BdCard title="Record follow-up">
               <FollowUpForm enquiryId={id} today={today} />
             </BdCard>
           )}
-          {staff && !closed && (
+          {staff && !closed && !detail.archive.archivedAt && (
             <BdCard title="Create quotation">
               <CreateQuotationForm
                 enquiryId={id}
@@ -252,7 +254,7 @@ async function Content({ params, searchParams }: Props) {
               />
             </BdCard>
           )}
-          {writer && (staff || e.assigneeId === user.id) && (
+          {writer && !detail.archive.archivedAt && (staff || e.assigneeId === user.id) && (
             <BdCard title="Edit enquiry">
               <details>
                 <summary className="cursor-pointer text-sm font-medium text-primary">
@@ -262,7 +264,7 @@ async function Content({ params, searchParams }: Props) {
               </details>
             </BdCard>
           )}
-          {closed && can(user.role, "bd:reopen") && (
+          {closed && !detail.archive.archivedAt && can(user.role, "bd:reopen") && (
             <BdCard title="Reopen enquiry">
               <ReopenEnquiryForm enquiryId={id} />
             </BdCard>

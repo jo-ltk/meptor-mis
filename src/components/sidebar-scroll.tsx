@@ -70,7 +70,7 @@ export function SidebarScroll({ children }: { children: ReactNode }) {
     if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= 8)
   }
   const Icon = atEnd ? ChevronUpIcon : ChevronDownIcon
-  const label = atEnd ? "Back to the first pages" : "More pages"
+  const label = atEnd ? "Show first pages" : "Show more pages"
   return (
     <div ref={frame} data-slot="sidebar-scroll" className="flex min-h-0 flex-1 flex-col max-lg:min-h-48">
       <SidebarContent ref={list} onScroll={onScroll} className={cn(height !== null && "flex-none")} style={height === null ? undefined : { height }}>

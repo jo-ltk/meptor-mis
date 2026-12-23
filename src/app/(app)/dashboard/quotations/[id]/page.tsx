@@ -3,7 +3,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdError, BdLink, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
+import { BdArchivedNotice, BdCard, BdError, BdLink, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { quotationDetail } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
@@ -42,6 +42,7 @@ async function Content({ params, searchParams }: Props) {
     >
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
+      <BdArchivedNotice archivedAt={d.archive.archivedAt} label="quotation" />
       <div className="flex flex-wrap gap-3">
         <BdLink href="/dashboard/quotations">← Quotations</BdLink>
         <BdLink href={`/dashboard/enquiries/${q.enquiryId}`}>Enquiry</BdLink>
@@ -154,7 +155,7 @@ async function Content({ params, searchParams }: Props) {
               </div>
             </dl>
           </BdCard>
-          {manage && open && (
+          {manage && open && !d.archive.archivedAt && (
             <BdCard title="Decision">
               <QuotationDecision id={q.id} quoteNumber={q.quoteNumber} status={q.status} />
             </BdCard>

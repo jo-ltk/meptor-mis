@@ -1,7 +1,7 @@
 /** What a Business Development save says when it is done, by the `saved` key of the address it returns. */
 export const SAVED: Record<string, string> = {
-  created: "Saved. The record was created.",
-  updated: "Changes saved and recorded in the history.",
+  created: "Record created.",
+  updated: "Record updated. Changes are recorded in the history.",
   unchanged: "No changes to save.",
   followup: "Follow-up recorded.",
   reopened: "Enquiry reopened.",

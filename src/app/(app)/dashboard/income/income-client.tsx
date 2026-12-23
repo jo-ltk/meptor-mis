@@ -826,7 +826,7 @@ export function TargetsCard({
                     }
                     // Close first: a slow refresh behind must not leave the dialog looking unsaved/open.
                     setOpen(false)
-                    toast.success(editing ? "Target updated." : "Target saved.", {
+                    toast.success(editing ? "Target updated." : "Target created.", {
                       id: "target",
                       description: "Progress is now measured against it.",
                     })

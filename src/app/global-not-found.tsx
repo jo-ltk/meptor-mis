@@ -47,9 +47,6 @@ export default function GlobalNotFound() {
             <a href="/" style={{ color: "#26565d", marginRight: 16 }}>
               Home
             </a>
-            <a href="/login" style={{ color: "#26565d", marginRight: 16 }}>
-              Login
-            </a>
             <a href="/dashboard" style={{ color: "#26565d", marginRight: 16 }}>
               Open dashboard
             </a>

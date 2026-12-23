@@ -18,7 +18,8 @@ import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES, HR_PROPOSAL_AGREEMENT_STATUSES } from "@/lib/domain"
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
-import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
+import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
+import { dedupeStageEvents } from "@/lib/stage-history"
 import { closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
@@ -129,7 +130,7 @@ export async function getLeadDetail(id: string) {
         },
         stages,
         sources,
-        events,
+        events: dedupeStageEvents(events),
         snapshots: snaps,
       }
     })
@@ -232,7 +233,7 @@ export async function updateRecruitmentLead(form: FormData) {
       const phoneMessage = p.phone !== (lead.phone ?? "").trim() ? phoneProblem(p.phone) : null
       if (phoneMessage) throw new EntryFieldError("Some fields need attention.", { phone: phoneMessage })
       // Independent validation reads in parallel (was 3 sequential round trips on every save).
-      const [[stage], [source], [hrBefore], [oldStage]] = await Promise.all([
+      const [[chosenStage], [source], [hrBefore], [oldStage]] = await Promise.all([
         db
           .select()
           .from(s.stageDefinitions)
@@ -254,7 +255,8 @@ export async function updateRecruitmentLead(form: FormData) {
           .from(s.stageDefinitions)
           .where(eq(s.stageDefinitions.id, lead.stageId)),
       ])
-      if (!stage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
+      if (!chosenStage || !source) throw new BusinessRuleError("Choose an active source and stage for this record type.")
+      let stage = chosenStage
       // The form pre-fills the dates already on the record. Only dates the user actually changed are validated and recorded, so
       // an older or imported record with an unusual date can still be edited for something else.
       const recorded = recordedDates(p.leadType, lead.milestoneDates, hrBefore)
@@ -263,6 +265,7 @@ export async function updateRecruitmentLead(form: FormData) {
       )
       const dateProblem = checkLeadDates(p.leadType, dates, p.enquiryDate, today(), [{ label: "Stage change date", value: p.stageDate }])
       if (dateProblem) throw new BusinessRuleError(dateProblem)
+      stage = await stageForMilestones(db, orgId, p.leadType, stage, dates)
       if (p.leadType === "hr_service") {
         checkStatus("Consultation status", p.consultationStatus, HR_CONSULTATION_STATUSES, hrBefore?.consultationStatus)
         checkStatus(

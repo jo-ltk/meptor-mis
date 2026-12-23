@@ -154,7 +154,7 @@ export function VacancyForm({
           if (!r.ok) return void toast.error(r.error, { id: "vacancy-validation" })
           toast.dismiss("vacancy-validation")
           submissionKey.current = undefined // the next vacancy typed here is a new one
-          toast.success(v.id ? "Vacancy updated." : "Vacancy added.")
+          toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
           // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
           live?.saved({ ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" })

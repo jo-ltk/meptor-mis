@@ -2,6 +2,7 @@
 
 import { SelectField, SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
 import { quotationClosings } from "@/lib/business-development/rules"
+import { quotationStatusChanged } from "@/lib/quotation-sent"
 import { decideQuotationFormAction } from "../../business-development/actions"
 
 const LABEL = { Rejected: "Reject", Expired: "Mark as expired" } as const
@@ -15,7 +16,14 @@ export function QuotationDecisionForm({ id, status }: { id: string; status: stri
       <summary className="cursor-pointer text-sm font-medium">Reject or expire instead</summary>
       <div className="pt-3">
     <ValidatedForm
-      action={decideQuotationFormAction}
+      action={async (form) => {
+        const result = await decideQuotationFormAction(form)
+        // Header, history and actions follow the decision at once (Expire used to stay "Sent" in-page
+        // until a manual reload, while Reject refreshed in time); the page then refreshes until the
+        // server status confirms it. See lib/quotation-sent.ts.
+        if (result && !result.error && result.redirectTo) quotationStatusChanged(id, String(form.get("status") ?? ""))
+        return result
+      }}
       errorTitle="Quotation decision not saved"
       className="grid gap-x-4 gap-y-3 sm:grid-cols-2"
     >

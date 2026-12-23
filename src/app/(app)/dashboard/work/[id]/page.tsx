@@ -3,7 +3,7 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { BdCard, BdCursorPager, BdError, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
+import { BdArchivedNotice, BdCard, BdCursorPager, BdError, BdPage, BdSaved, money, str, tableClass } from "@/components/business-development/shared"
 import { BdArchiveAction } from "@/components/business-development/archive-action"
 import { assignableEmployees, workDetail, workHistory } from "@/lib/business-development/service"
 import { can } from "@/lib/permissions"
@@ -29,7 +29,7 @@ async function Content({ params, searchParams }: Props) {
   const [employees, history] = await Promise.all([assignableEmployees(), workHistory(id, str(sp.hcursor) || undefined)])
   const w = item.work,
     closed = ["Completed", "Cancelled"].includes(w.status)
-  const canUpdate = can(user.role, "bd:assigned:write") && !closed
+  const canUpdate = can(user.role, "bd:assigned:write") && !closed && !item.archive.archivedAt
   const invoiced = item.invoices.reduce((s, i) => s + i.amountMinor, 0),
     remaining = w.agreedAmountMinor - invoiced
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
@@ -45,6 +45,7 @@ async function Content({ params, searchParams }: Props) {
     >
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
+      <BdArchivedNotice archivedAt={item.archive.archivedAt} label="work order" />
       <div className="flex flex-wrap gap-3">
         <Link className="text-primary hover:underline" href="/dashboard/work">
           ← Work orders
@@ -133,7 +134,7 @@ async function Content({ params, searchParams }: Props) {
               cursorParam="hcursor"
             />
           </BdCard>
-          {can(user.role, "bd:manage") && (
+          {can(user.role, "bd:manage") && !item.archive.archivedAt && (
             <BdCard title="Edit work order">
               <details>
                 <summary className="cursor-pointer text-sm font-medium text-primary">Assignment and schedule</summary>
@@ -176,7 +177,7 @@ async function Content({ params, searchParams }: Props) {
               </tbody>
             </table>
           </div>
-          <InvoiceStep finance={can(user.role, "bd:finance")} canStart={can(user.role, "bd:assigned:write")} fullyInvoiced={remaining <= 0}>
+          <InvoiceStep finance={can(user.role, "bd:finance") && !item.archive.archivedAt} canStart={can(user.role, "bd:assigned:write") && !item.archive.archivedAt} fullyInvoiced={remaining <= 0}>
             <h3 className="mt-4 text-sm font-semibold">Create invoice</h3>
             <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
           </InvoiceStep>

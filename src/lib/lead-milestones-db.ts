@@ -4,6 +4,36 @@ import * as s from "@/db/schema"
 import type { DbOrTx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import type { LeadType } from "@/lib/domain"
+import { highestMilestoneStage } from "@/lib/lead-milestones"
+
+/**
+ * The stage a save should land on: the chosen stage, advanced to the furthest milestone date entered
+ * when that is ahead of it (a joining date with stage Selected must not leave a Joined history row on
+ * a candidate who still shows as Selected).
+ */
+export async function stageForMilestones<T extends { id: number; rank: number | null; label: string }>(
+  db: DbOrTx,
+  organisationId: string,
+  leadType: LeadType,
+  chosen: T,
+  dates: Record<string, string>,
+): Promise<T> {
+  if (!Object.keys(dates).length) return chosen
+  const stages = await db
+    .select()
+    .from(s.stageDefinitions)
+    .where(
+      and(
+        eq(s.stageDefinitions.leadType, leadType),
+        eq(s.stageDefinitions.isActive, true),
+        eq(s.stageDefinitions.organisationId, organisationId),
+      ),
+    )
+  const furthest = highestMilestoneStage(stages, dates)
+  return furthest && furthest.rank !== null && (chosen.rank === null || furthest.rank > chosen.rank)
+    ? (furthest as T)
+    : chosen
+}
 
 /**
  * Stores milestone dates entered by hand as confirmed stage events (the same history an import with date columns writes).
@@ -47,6 +77,15 @@ export async function recordMilestoneEvents(
         ),
       )
     }
+    // A real date for this stage replaces any inferred "passed through" row for it: keeping both
+    // showed the same arrival twice in the history.
+    deletions.push(
+      and(
+        eq(s.leadStageEvents.leadId, leadId),
+        eq(s.leadStageEvents.stageId, stage.id),
+        eq(s.leadStageEvents.eventSource, "inferred"),
+      ),
+    )
     inserts.push({ organisationId: requireCurrentOrgId(), leadId, stageId: stage.id, eventSource: "confirmed", eventDate: date })
     touched.add(stage.id)
   }

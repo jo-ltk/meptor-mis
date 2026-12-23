@@ -11,7 +11,7 @@ import { audit } from "@/lib/audit"
 import { getCurrentOrgId } from "@/db/rls"
 import { HR_CONVERSION_STATUSES } from "@/lib/domain"
 import { checkLeadDatesDetailed, readLeadDates } from "@/lib/lead-milestones"
-import { recordIntermediateStages, recordMilestoneEvents } from "@/lib/lead-milestones-db"
+import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { contactLockKeys, duplicateContactCondition, emailKey, lockContacts, phoneKey } from "@/lib/contact-keys"
 import { candidateInput, entryDbErrorMessage, fieldsFromZod, leadCreateSchema, type FieldErrors } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
@@ -156,10 +156,11 @@ async function createCandidate(form: FormData): Promise<CandidateFormResult | un
     user.activeOrganisationId,
     async (tx): Promise<{ id: string } | CandidateFormResult> => {
       const orgId = getCurrentOrgId()!
-      const { stage, source, isDemo } = await loadStageSourceMode(tx, orgId, parsed.data.stageId, parsed.data.sourceId)
-      if (!stage?.isActive || stage.leadType !== "candidate")
+      const { stage: chosenStage, source, isDemo } = await loadStageSourceMode(tx, orgId, parsed.data.stageId, parsed.data.sourceId)
+      if (!chosenStage?.isActive || chosenStage.leadType !== "candidate")
         return { error: "Choose an active candidate stage.", fields: { stageId: "Choose an active candidate stage." } }
       if (!source?.isActive) return { error: "Choose an active lead source.", fields: { sourceId: "Choose an active lead source." } }
+      const stage = await stageForMilestones(tx, orgId, "candidate", chosenStage, dates)
 
       // Duplicate gate: same phone (last 10 digits) or e-mail as an existing candidate needs an explicit confirmation.
       // The advisory lock (held until this transaction commits) makes check-then-insert atomic for identical
@@ -322,10 +323,11 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
     user.activeOrganisationId,
     async (tx): Promise<{ id: string } | CandidateFormResult> => {
       const orgId = getCurrentOrgId()!
-      const { stage, source, isDemo } = await loadStageSourceMode(tx, orgId, p.data.stageId, p.data.sourceId)
-      if (!stage?.isActive || stage.leadType !== p.data.leadType)
+      const { stage: chosenStage, source, isDemo } = await loadStageSourceMode(tx, orgId, p.data.stageId, p.data.sourceId)
+      if (!chosenStage?.isActive || chosenStage.leadType !== p.data.leadType)
         return { error: "Choose an active stage.", fields: { stageId: "Choose an active stage." } }
       if (!source?.isActive) return { error: "Choose an active source.", fields: { sourceId: "Choose an active source." } }
+      const stage = await stageForMilestones(tx, orgId, p.data.leadType, chosenStage, dates)
       const phone = phoneKey(p.data.phone)
       const email = emailKey(p.data.email)
       const submissionId = submissionRecordId(orgId, user.id, formValue(form, "submissionKey"))

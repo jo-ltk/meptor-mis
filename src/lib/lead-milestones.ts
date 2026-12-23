@@ -30,6 +30,23 @@ export const LEAD_DATE_FIELDS: Record<LeadType, LeadDateField[]> = {
   ],
 }
 
+/**
+ * The furthest stage a set of milestone dates proves was reached. Entering a joining date while the
+ * stage still says Selected wrote a Joined history row for a candidate who had not joined on screen;
+ * the stage must move with the date (callers advance to this stage when it is ahead of the chosen one).
+ */
+export function highestMilestoneStage<T extends { dateField: string | null; rank: number | null }>(
+  stages: readonly T[],
+  dates: Record<string, string>,
+): T | null {
+  let best: T | null = null
+  for (const stage of stages) {
+    if (!stage.dateField || !dates[stage.dateField] || stage.rank === null) continue
+    if (!best || stage.rank > (best.rank ?? -1)) best = stage
+  }
+  return best
+}
+
 /** Form input name of a milestone date. */
 export const dateInputName = (key: string) => `date_${key}`
 

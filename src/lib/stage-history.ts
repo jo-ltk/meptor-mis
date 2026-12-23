@@ -27,3 +27,25 @@ export function stageEventText(e: StageEvent, { entry = false }: { entry?: boole
 }
 
 const observedBadge = (e: StageEvent) => (e.imported ? EVENT_SOURCE_LABEL.observed : "Moved in an edit")
+
+const SOURCE_STRENGTH: Record<string, number> = { confirmed: 3, observed: 2, baseline: 1, inferred: 0 }
+
+/**
+ * One history row per stage reached. The same stage could be written by several paths — a milestone date
+ * (confirmed), a stage move (observed/baseline) and the intermediates of a later jump (inferred) — and
+ * showed as duplicate/orphan rows for one arrival. Keep the strongest record of each stage+date, and drop
+ * an inferred row whenever the stage has a real record at any date. Genuine re-entries (same stage,
+ * different dates, real sources) are kept.
+ */
+export function dedupeStageEvents<T extends StageEvent & { stage: string }>(events: readonly T[]): T[] {
+  const realStages = new Set(events.filter((e) => e.source !== "inferred").map((e) => e.stage))
+  const byStageDate = new Map<string, T>()
+  for (const e of events) {
+    if (e.source === "inferred" && realStages.has(e.stage)) continue
+    const key = `${e.stage}\n${e.date}`
+    const kept = byStageDate.get(key)
+    if (!kept || (SOURCE_STRENGTH[e.source] ?? 0) > (SOURCE_STRENGTH[kept.source] ?? 0)) byStageDate.set(key, e)
+  }
+  const keep = new Set(byStageDate.values())
+  return events.filter((e) => keep.has(e))
+}

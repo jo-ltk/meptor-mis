@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { DownloadIcon, ExternalLinkIcon } from "lucide-react"
 import {
+  BdArchivedNotice,
   BdCard,
   BdError,
   BdLink,
@@ -42,6 +43,7 @@ async function Content({ params, searchParams }: Props) {
   return (
     <BdPage title={`Invoice ${i.invoiceNumber}`} subtitle={`${d.company.name} · ${d.status}`}>
       <BdSaved saved={sp.saved} />
+      <BdArchivedNotice archivedAt={d.archive.archivedAt} label="invoice" />
       <BdError message={str(sp.error) || undefined} />
       <div className="flex flex-wrap items-center gap-3">
         <BdLink href="/dashboard/invoices">← Invoices</BdLink>
@@ -65,7 +67,7 @@ async function Content({ params, searchParams }: Props) {
           <DownloadIcon className="size-4" aria-hidden />
           Download PDF
         </a>
-        {can(user.role, "bd:finance") && d.outstandingMinor > 0 && (
+        {can(user.role, "bd:finance") && !d.archive.archivedAt && d.outstandingMinor > 0 && (
           <Link className={buttonClass} href={`/dashboard/payments/new?company=${d.company.id}&invoice=${i.id}`}>
             Record payment
           </Link>
@@ -142,7 +144,7 @@ async function Content({ params, searchParams }: Props) {
           </div>
         </BdCard>
       </div>
-      {can(user.role, "bd:finance") && !d.allocations.length && (
+      {can(user.role, "bd:finance") && !d.archive.archivedAt && !d.allocations.length && (
         <BdCard title="Edit invoice">
           <details>
             <summary className="cursor-pointer text-sm font-medium text-primary">Correct number, dates or amount</summary>

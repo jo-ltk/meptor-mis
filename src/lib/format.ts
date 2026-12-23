@@ -59,6 +59,35 @@ export function showingLabel(shown: number | string, total: number, noun = "") {
   return `Showing ${typeof shown === "number" ? formatInt(shown) : shown} of ${formatInt(total)}${noun ? ` ${noun}` : ""}`
 }
 
+/**
+ * The one pagination label, everywhere: "Showing 1–50 of 163 records".
+ * Pagers used to mix "Showing 50", "Showing 50 on this page, 163 in total" and "Showing 1–50 of 163"
+ * (with and without the noun), so the same list read three ways. `start` is the 0-based position of
+ * the first row when known; without it a later keyset page says how many are on this page, in the
+ * same words. Without a total (history panels) the range still shows when the page starts the list.
+ */
+export function pagerLabel({
+  shown,
+  total,
+  start,
+  laterPage = false,
+}: {
+  shown: number
+  total?: number
+  start?: number
+  laterPage?: boolean
+}): string {
+  const noun = (n: number) => (n === 1 ? "record" : "records")
+  if (total !== undefined) {
+    if (start !== undefined && shown > 0)
+      return showingLabel(`${formatInt(start + 1)}–${formatInt(start + shown)}`, total, noun(total))
+    if (laterPage) return `Showing ${formatInt(shown)} ${noun(shown)} on this page of ${formatInt(total)} ${noun(total)}`
+    return showingLabel(shown, total, noun(total))
+  }
+  if (!laterPage && shown > 0) return `Showing ${formatInt(1)}–${formatInt(shown)} ${noun(shown)}`
+  return `Showing ${formatInt(shown)} ${noun(shown)} on this page`
+}
+
 /** "Page 1 of 2". `page` starts at 1 and never reads past the last page. */
 export function pageLabel(page: number, pages: number) {
   const last = Math.max(1, pages)

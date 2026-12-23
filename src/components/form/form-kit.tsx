@@ -247,6 +247,22 @@ export function ValidatedForm({
   }, [])
   const [formKey, setFormKey] = useState(0)
   const [dirty, setDirty] = useState(false)
+  // The values the form opened with. Dirty means "differs from these", never merely "an input/change
+  // event bubbled through": opening a candidate fired programmatic events (adopt-typed-value, select and
+  // date controls settling), so Cancel warned about unsaved changes when nothing had been edited.
+  const baseline = useRef<FormValues | null>(null)
+  const plainDirty = useRef(false)
+  const recomputeDirty = useCallback(() => {
+    const values = store.get()
+    baseline.current ??= { ...values }
+    for (const [k, v] of Object.entries(values)) if (!(k in baseline.current)) baseline.current[k] = v
+    setDirty(plainDirty.current || Object.entries(baseline.current).some(([k, v]) => (values[k] ?? "") !== v))
+  }, [store])
+  const markClean = useCallback(() => {
+    baseline.current = { ...store.get() }
+    plainDirty.current = false
+    setDirty(false)
+  }, [store])
   // Saved, next page still loading. The form used to unlock here, so Cancel asked "Leave without saving?" about a
   // record that already existed, and Save could create it a second time.
   const [leaving, setLeaving] = useState(false)
@@ -257,6 +273,8 @@ export function ValidatedForm({
     return () => clearTimeout(timer)
   }, [leaving])
   const startFresh = useCallback(() => {
+    baseline.current = null
+    plainDirty.current = false
     store.reset()
     fill.set({})
     setDirty(false)
@@ -280,12 +298,14 @@ export function ValidatedForm({
     },
     [startFresh],
   )
-  // Dirty = staff actually changed something, not "some field is non-empty": candidate enquiry date defaults
-  // to today and edit forms are pre-filled, so non-empty marked untouched forms dirty — while the store
-  // subscription missed the fields' initial writes (child effects run before this parent subscribes).
-  // Real typing/selection bubbles input/change through the <form> (see onInput below); a CV
-  // auto-fill is the one programmatic change staff would lose, so it marks dirty too.
-  useEffect(() => fill.subscribe(() => Object.keys(fill.get().values).length > 0 && setDirty(true)), [fill])
+  // Dirty = a value differs from the baseline the form opened with (see baseline above). Child effects
+  // write the initial values before this parent effect subscribes, so the first snapshot is the opening
+  // state; a field that mounts later joins the baseline at its first value. A CV auto-fill or a restored
+  // draft changes values away from the baseline, so it counts; typing a value back to what it was clears it.
+  useEffect(() => {
+    recomputeDirty()
+    return store.subscribe(recomputeDirty)
+  }, [store, recomputeDirty])
   // Refresh/close with unsaved typing warns instead of silently losing it.
   useEffect(() => {
     if (!dirty) return
@@ -379,7 +399,7 @@ export function ValidatedForm({
     const alive = () => mounted.current && window.location.pathname === startPath
     // Saved, and `to` is opening. A redirect back to this same page keeps the form in use.
     const savedAndOpening = (to: string | null) => {
-      setDirty(false)
+      markClean()
       if (!to || new URL(to, window.location.href).pathname === startPath) {
         // A redirect ends the save here (see below), so the same-page reset has to happen now.
         if (to && resetOnSuccess && alive()) startFresh()
@@ -459,6 +479,12 @@ export function ValidatedForm({
           if (!message) router.replace(result.redirectTo)
           recordsChanged()
           router.refresh()
+          // That refresh can still land with the pre-save payload on the pooled connection (Expire and
+          // Mark-as-sent stayed stale in-page while Reject refreshed in time). One more redraw a moment
+          // later, if staff are still on this page, settles header/history/actions without a reload.
+          setTimeout(() => {
+            if (mounted.current && window.location.pathname === startPath) router.refresh()
+          }, 2_500)
         } else router.push(result.redirectTo)
       } else if (resetOnSuccess) {
         startFresh()
@@ -484,8 +510,21 @@ export function ValidatedForm({
         onSubmit={onSubmit}
         // Bubble phase on purpose. In the capture phase React re-rendered the form BEFORE the field had read the
         // keystroke, put the old value back, and the first character typed into every form was lost.
-        onInput={() => setDirty(true)}
-        onChange={() => setDirty(true)}
+        // Kit fields report through the value store (baseline comparison above). Only plain controls
+        // outside the kit (quotation item rows) mark dirty here, and only from a real user event:
+        // programmatic input/change dispatched while a form opens must not warn on Cancel.
+        onInput={(e) => {
+          if (e.nativeEvent.isTrusted && !(e.target as HTMLElement).closest("[data-form-field]")) {
+            plainDirty.current = true
+            recomputeDirty()
+          }
+        }}
+        onChange={(e) => {
+          if (e.nativeEvent.isTrusted && !(e.target as HTMLElement).closest("[data-form-field]")) {
+            plainDirty.current = true
+            recomputeDirty()
+          }
+        }}
         aria-busy={pending || leaving}
         className={cn("min-w-0", className)}
       >

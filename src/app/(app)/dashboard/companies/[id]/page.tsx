@@ -3,6 +3,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
+  BdArchivedNotice,
   BdCard,
   BdCursorPager,
   BdError,
@@ -43,6 +44,7 @@ async function Content({ params, searchParams }: Props) {
     <BdPage title={c.name} subtitle={`${c.industry ?? "Company"} · created ${formatDate(c.createdAt)}`}>
       <BdError message={str(sp.error) || undefined} />
       <BdSaved saved={sp.saved} />
+      <BdArchivedNotice archivedAt={detail.archive.archivedAt} label="company" />
       {str(sp.duplicateOf) && (
         <div className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
           Possible duplicate based on name or contact information.{" "}
@@ -54,7 +56,7 @@ async function Content({ params, searchParams }: Props) {
       <div className="flex flex-wrap gap-3">
         <BdLink href="/dashboard/companies">← Companies</BdLink>
         <BdLink href={`/dashboard/companies/${id}/balance`}>Company balance</BdLink>
-        {can(user.role, "bd:finance") && <BdLink href={`/dashboard/payments/new?company=${id}`}>Record payment</BdLink>}
+        {can(user.role, "bd:finance") && !detail.archive.archivedAt && <BdLink href={`/dashboard/payments/new?company=${id}`}>Record payment</BdLink>}
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <div className="grid content-start gap-4">
@@ -147,7 +149,7 @@ async function Content({ params, searchParams }: Props) {
           </BdCard>
         </div>
         <div className="grid content-start gap-4">
-          {manageable && (
+          {manageable && !detail.archive.archivedAt && (
             <BdCard title="Create enquiry">
               <CompanyForms company={c} services={services} sources={sources} employees={employees} today={today("Asia/Kolkata")} />
             </BdCard>
