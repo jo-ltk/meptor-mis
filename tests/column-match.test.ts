@@ -18,6 +18,8 @@ const input = (over: Partial<MatchInput> = {}): MatchInput => ({
 const reply = (columns: unknown[]) => vi.fn(async () => JSON.stringify({ columns }))
 const col = (c: number, field: string, confidence = 0.9) => ({ c, field, confidence })
 const base = { candidate_name: "Name" }
+// Phone-shaped column is matched by value shape even if the model reply is unusable.
+const baseWithPhone = { ...base, phone: "Mob No" }
 
 describe("matchColumns", () => {
   it("maps unfamiliar headers", async () => {
@@ -76,7 +78,7 @@ describe("matchColumns", () => {
     ["low confidence", [col(1, "phone", 0.5)]],
     ["wrong value shape", [col(2, "phone", 1)]],
   ])("rejects %s", async (_name, columns) => {
-    expect((await matchColumns(input(), reply(columns))).mapping).toEqual(base)
+    expect((await matchColumns(input(), reply(columns))).mapping).toEqual(baseWithPhone)
   })
 
   it("gives a contested field to the higher confidence", async () => {
@@ -92,6 +94,6 @@ describe("matchColumns", () => {
       async () => "not json",
       () => new Promise<string>(() => {}),
     ]
-    for (const ask of asks) expect((await matchColumns(input(), ask, 10)).mapping).toEqual(base)
+    for (const ask of asks) expect((await matchColumns(input(), ask, 10)).mapping).toEqual(baseWithPhone)
   })
 })

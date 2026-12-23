@@ -17,7 +17,7 @@ import { matchColumns, MATCH_TIMEOUT_MS } from "@/lib/imports/column-match"
 import { FIELDS } from "@/lib/imports/fields"
 import { requirePermission } from "@/lib/session"
 
-export const maxDuration = 15
+export const maxDuration = 20
 
 const bodySchema = z.object({
   dataType: z.enum(DATA_TYPES),
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
           { role: "system", content: system },
           { role: "user", content: prompt },
         ],
-        { maxTokens: 500, temperature: 0, timeoutMs: MATCH_TIMEOUT_MS, withinTimeout: true, signal },
+        { maxTokens: 800, temperature: 0, timeoutMs: MATCH_TIMEOUT_MS, withinTimeout: true, signal },
       )
       return text
     },

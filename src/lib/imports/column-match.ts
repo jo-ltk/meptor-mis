@@ -14,7 +14,7 @@
  */
 
 export const MIN_COLUMN_CONFIDENCE = 0.75
-export const MATCH_TIMEOUT_MS = 8_000
+export const MATCH_TIMEOUT_MS = 12_000
 const MAX_COLUMNS = 60
 const PROFILE_ROWS = 50
 
@@ -158,8 +158,20 @@ function applyReply(raw: string, input: MatchInput, profiles: ReturnType<typeof 
 export async function matchColumns(input: MatchInput, ask: Ask, timeoutMs = MATCH_TIMEOUT_MS): Promise<MatchResult> {
   const fallback = { mapping: input.base, matched: 0 }
   const profiles = input.headers.map((_, c) => profileColumn(input.rows.map((r) => r[c])))
-  const prompt = buildPrompt(input, profiles)
-  if (!prompt) return fallback
+  // Value-shape fallback: a unique phone/email-shaped column is that field whatever its header says.
+  const shaped: Mapping = { ...input.base }
+  let shapedCount = 0
+  for (const field of ["phone", "email"]) {
+    if (shaped[field] || !input.fields.some((f) => f.key === field)) continue
+    const cols = input.headers.filter((h, c) => profiles[c].kind === field && !Object.values(shaped).includes(h))
+    if (cols.length === 1) {
+      shaped[field] = cols[0]
+      shapedCount++
+    }
+  }
+  const effective = shapedCount ? { ...input, base: shaped } : input
+  const prompt = buildPrompt(effective, profiles)
+  if (!prompt) return { mapping: shaped, matched: shapedCount }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -170,9 +182,10 @@ export async function matchColumns(input: MatchInput, ask: Ask, timeoutMs = MATC
       }, timeoutMs)
     })
     const raw = await Promise.race([ask({ system: prompt.system, user: prompt.user }, controller.signal), timeout])
-    return applyReply(raw, input, profiles, prompt.sent)
+    const res = applyReply(raw, effective, profiles, prompt.sent)
+    return { mapping: res.mapping, matched: res.matched + shapedCount }
   } catch {
-    return fallback // deliberately not logged: the prompt carries client headers
+    return { mapping: shaped, matched: shapedCount } // deliberately not logged: the prompt carries client headers
   } finally {
     clearTimeout(timer)
   }
