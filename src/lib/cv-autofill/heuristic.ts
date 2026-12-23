@@ -11,13 +11,15 @@
  * which is assembled from copied lines and still marked "low" for staff to check, and a name that is
  * only a guess from its position.
  */
-import { phoneProblem } from "@/lib/phone"
+import { isPlaceholderPhone, phoneShapeProblem } from "@/lib/phone"
 import { CV_FIELDS, isSkillOrHeading, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
-const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\d[\d\s().\-/]{7,}\d)/i
-const INDIAN_MOBILE = /(?:\+91[\s\-]?|91[\s\-]|0)?[6-9]\d{4}[\s\-]?\d{5}\b/
-const INTL_PHONE = /\+\d{1,3}[\s\-]?\(?\d{2,4}\)?[\s\-]?\d{3,4}[\s\-]?\d{3,4}\b/
+const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\(?\d[\d\s().\-/]{7,}\d)/gi
+const INDIAN_MOBILE = /(?:\+91[\s\-.]?|91[\s\-.]|0)?[6-9]\d{4}[\s\-.]?\d{5}\b/g
+const INTL_PHONE = /(?:\+|00)\d{1,3}[\s\-.]?\(?\d{2,4}\)?[\s\-.]?\d{3,4}[\s\-.]?\d{3,4}\b/g
+/** Any digit run with phone separators: dotted/grouped mobiles, "(0484) 234 5678", "+91 (0)98…". */
+const GENERIC_PHONE = /\+?\(?\d[\d\s().\-/]{8,}\d/g
 
 const SECTION_RE =
   /^(summary|profile|objective|about|experience|work experience|employment|education|qualifications?|skills?|technical skills|key skills|core competencies|certifications?|languages?|projects?|achievements?|references?|personal details|contact)\b[:\-]?$/i
@@ -70,14 +72,30 @@ const labelledLine = (lines: string[], label: string) =>
   lines.find((l) => new RegExp(`^(?:${label})\\s*:\\s*\\S`, "i").test(l) && l.length <= 200)
 
 function findPhone(text: string): string | null {
-  const candidates = [LABELLED_PHONE.exec(text)?.[1], INDIAN_MOBILE.exec(text)?.[0], INTL_PHONE.exec(text)?.[0]]
-  for (const c of candidates) {
-    if (!c) continue
-    const phone = c.replace(/[\s\-/]+/g, " ").trim()
-    const digits = phone.replace(/\D/g, "")
-    if (digits.length >= 10 && digits.length <= 15 && !phoneProblem(phone)) return phone
+  // Every match of every pattern, best first: a labelled number beats a bare one, and a real
+  // number beats a placeholder-shaped one. A placeholder printed on the CV (9999999994) is
+  // still copied — staff see and correct it in the verify popup, where saving it is refused —
+  // instead of the field silently counting as missing. Shape is checked, not placeholder-ness.
+  const seen = new Set<string>()
+  const candidates: { phone: string; score: number }[] = []
+  const patterns: [RegExp, number][] = [
+    [LABELLED_PHONE, 0],
+    [INDIAN_MOBILE, 1],
+    [INTL_PHONE, 2],
+    [GENERIC_PHONE, 3],
+  ]
+  for (const [re, rank] of patterns) {
+    for (const m of text.matchAll(re)) {
+      // "+91 (0)98765 43210": the bracketed trunk 0 is not part of the number.
+      const phone = (m[1] ?? m[0]).replace(/\(0\)/g, " ").replace(/[\s\-/]+/g, " ").trim()
+      const digits = phone.replace(/\D/g, "")
+      if (digits.length < 10 || digits.length > 15 || phoneShapeProblem(phone)) continue
+      if (seen.has(digits)) continue
+      seen.add(digits)
+      candidates.push({ phone, score: rank * 2 + (isPlaceholderPhone(phone) ? 1 : 0) })
+    }
   }
-  return null
+  return candidates.sort((a, b) => a.score - b.score)[0]?.phone ?? null
 }
 
 function sectionLines(lines: string[], names: RegExp, max = 4): string[] {
@@ -188,7 +206,12 @@ export function heuristicFields(cvText: string): { fields: CvFields; confidence:
 
   const confidence = {} as Record<CvFieldKey, CvConfidence>
   for (const k of CV_FIELDS)
-    confidence[k] = !fields[k] ? "missing" : k === "notes" || (k === "name" && guessedName) ? "low" : "high"
+    confidence[k] =
+      !fields[k]
+        ? "missing"
+        : k === "notes" || (k === "name" && guessedName) || (k === "phone" && isPlaceholderPhone(fields.phone!))
+          ? "low"
+          : "high"
   return { fields, confidence }
 }
 

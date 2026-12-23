@@ -66,6 +66,7 @@ type UiMessage = {
 const SUGGESTIONS = [
   { label: "Find a candidate", prompt: "Find candidate " },
   { label: "Find an employer", prompt: "Find employer " },
+  { label: "Find an invoice", prompt: "Show invoice " },
   { label: "This month's recruitment performance", prompt: "Show this month's recruitment performance." },
   { label: "Show collected income", prompt: "Show this month's collected income." },
   { label: "Open Weekly MIS", prompt: "Show me the weekly MIS report." },
@@ -236,6 +237,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
   const panel = (
     <ChatPanel
       userName={userName}
+      profile={profile}
       messages={messages}
       input={input}
       busy={busy}
@@ -304,6 +306,7 @@ export function AssistantWidget({ userName, role, profile = "full" }: { userName
 
 type PanelProps = {
   userName: string
+  profile: ClientProfile
   messages: UiMessage[]
   input: string
   busy: boolean
@@ -383,12 +386,14 @@ function ChatPanel({ inputRef, ...p }: PanelProps) {
               <div className="space-y-1">
                 <p className="font-medium">Hello{p.userName ? `, ${p.userName.split(" ")[0]}` : ""}.</p>
                 <p className="text-muted-foreground">
-                  I can look up candidates, employers and HR service enquiries, summarise recruitment, income and the Weekly / Monthly MIS,
+                  I can look up candidates, employers and HR service enquiries by name
+                  {p.profile !== "recruitment" ? ", and BD quotations, work orders, invoices and payments by number or company" : ""}. I can also
+                  summarise recruitment, income and the Weekly / Monthly MIS,
                   and explain step by step how to do anything in Meptor MIS. I only read data – I never change it.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {SUGGESTIONS.map((s) => (
+                {SUGGESTIONS.filter((s) => p.profile !== "recruitment" || !s.prompt.startsWith("Show invoice")).map((s) => (
                   <Button
                     key={s.label}
                     type="button"

@@ -357,10 +357,72 @@ export function reconcileBdPlan(question: string, plan: Plan): Plan {
   }
 }
 
+
+/**
+ * A named-record lookup ("Show candidate Arun Kumar", "Tell me about candidate Arun Kumar",
+ * "details of employer Acme", "Find invoice INV-1") is answered from that record. The keyword
+ * planner used to read "show + candidate" as a list and "tell me about" as a concept question,
+ * and a model plan could do the same, so the assistant claimed lookup was unavailable while
+ * advertising it. Lists/counts/how-tos keep their own routing: plural entity words, filter
+ * words (stage/source/period) and count wording are not a name.
+ */
+const NAMED_LEAD =
+  /^(?:please\s+)?(?:(?:show|find|search(?:\s+for)?|look\s+up|open|display|get|give|tell\s+me\s+about|who\s+is)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:details?\s+of\s+)?|details?\s+of\s+(?:the\s+)?)?(candidate|employer|hr\s+service|job\s+seeker|applicant)\s+(.+)$/i
+const NAMED_GENERIC =
+  /^(?:please\s+)?(?:find|search\s+for|look\s+up|show\s+me|who\s+is|(?:show|give)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?details?\s+of|details?\s+of|tell\s+me\s+about)\s+(?:the\s+)?(.+)$/i
+const NOT_A_NAME =
+  /\b(all|list|leads?|enquir(?:y|ies)|inquir(?:y|ies)|how|many|much|count|total|joined|joining|interview|stage|source|google|meta|facebook|instagram|this|last|week|month|year|today|yesterday|performance|conversion|income|collected|payment|invoice|quotation|quote|outstanding|pending|new|recent|latest|weekly|monthly|report|dashboard|overview|target|mis|from|in|for|who|which|what|when|where|why|add|create|import|delete|edit|update)\b/i
+
+function cleanNamedSearch(raw: string): string | undefined {
+  const search = raw
+    .replace(/[?.!]+$/g, "")
+    .replace(/\b(?:all\s+)?(?:details?|record|profile|information|info|contact(?:\s+details?)?|phone|email|status|stage)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (!search || search.length > 80 || NOT_A_NAME.test(search)) return undefined
+  return search
+}
+
+export function namedRecordPlan(question: string): Plan | null {
+  const q = question.trim()
+  if (/\b(how\s+(?:many|much|do|to)|count|number\s+of|total)\b/i.test(q)) return null
+  // A bare document number names its BD record even without the entity word.
+  const doc = q.match(/\b(INV|QT|WO|PAY)-[A-Z0-9][A-Z0-9-]*\b/i)
+  if (doc && !/\b(how|list|all|pending|unpaid|outstanding|overdue)\b/i.test(q)) {
+    const kind = { inv: "invoice", qt: "quotation", wo: "work_order", pay: "payment" }[doc[1].toLowerCase()] as Plan["bdKind"]
+    return { intent: "bd", bdKind: kind, search: doc[0] }
+  }
+  const contact = /\b(phone|email|contact|all details)\b/i.test(q) || undefined
+  const lead = NAMED_LEAD.exec(q)
+  if (lead) {
+    const search = cleanNamedSearch(lead[2])
+    if (!search) return null
+    const leadType = /hr/i.test(lead[1]) ? "hr_service" : /employer/i.test(lead[1]) ? "employer" : "candidate"
+    return { intent: "find", leadType, search, contact }
+  }
+  const generic = NAMED_GENERIC.exec(q)
+  if (generic && !/\b(quotation|quote|work\s+order|invoice|bill|payment|enquiry|enquiries|company|companies)\b/i.test(q)) {
+    const search = cleanNamedSearch(generic[1])
+    if (search) return { intent: "find", search, contact }
+  }
+  return null
+}
+
+/** The question's own named-record wording wins over a model/keyword plan that listed or explained instead. */
+export function reconcileNamedPlan(question: string, plan: Plan): Plan {
+  const named = namedRecordPlan(question)
+  if (!named) return plan
+  if (named.intent === "bd") return plan.intent === "bd" && plan.bdKind === named.bdKind ? plan : named
+  if (plan.intent === "find" && plan.search) return { ...plan, leadType: named.leadType ?? plan.leadType, contact: plan.contact ?? named.contact }
+  return named
+}
+
 /** Keyword fallback planner. Only uses the latest question. */
 export function heuristicPlan(messages: ChatMessage[], stageLabels: Record<string, string[]>): Plan {
   const raw = messages.at(-1)?.content ?? ""
   if (isSmallTalk(raw)) return { intent: "help" }
+  const named = namedRecordPlan(raw)
+  if (named && named.intent === "find") return named
   const kind = questionKind(raw)
   if (kind === "how_to" || kind === "concept") return { intent: "help" }
   const q = raw.toLowerCase()
@@ -454,5 +516,5 @@ export function reconcileQuotationActivity(question: string, plan: Plan, today =
 
 /** The plan that is run: the model's (or the keyword planner's), corrected by the question's own words. */
 export function finalPlan(question: string, plan: Plan, today = todayFn()): Plan {
-  return reconcileIncomePlan(question, reconcileCountPlan(question, reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today), today), today)
+  return reconcileNamedPlan(question, reconcileIncomePlan(question, reconcileCountPlan(question, reconcileQuotationActivity(question, reconcileBdPlan(question, plan), today), today), today))
 }

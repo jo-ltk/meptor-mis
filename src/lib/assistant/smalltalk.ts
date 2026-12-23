@@ -35,7 +35,7 @@ export function isSmallTalk(text: string): boolean {
 }
 
 const CAPABILITIES =
-  "I can find candidates, employers and HR service enquiries, summarise recruitment performance, income and the Weekly / Monthly MIS, and explain step by step how to do things in Meptor MIS (like adding a user or importing Excel)."
+  "I can find candidates, employers and HR service enquiries by name, look up Business Development quotations, work orders, invoices and payments by number or company, summarise recruitment performance, income and the Weekly / Monthly MIS, and explain step by step how to do things in Meptor MIS (like adding a user or importing Excel)."
 
 export function smallTalkReply(text: string): string {
   const parts = clauses(text).join(" ")
@@ -45,7 +45,7 @@ export function smallTalkReply(text: string): string {
   if (/\bhow are you|how r u|how is it going|hows it going|how's it going|how do you do\b/.test(parts))
     return `I'm doing well, thank you for asking! ${CAPABILITIES} What would you like to know?`
   if (/\b(who are you|what can you do|what do you do|help)\b/.test(parts))
-    return `I'm the Meptor AI Assistant. ${CAPABILITIES} For example, try "Find John Mathew" or "How many candidates joined this month?"`
+    return `I'm the Meptor AI Assistant. ${CAPABILITIES} For example, try "Find candidate John Mathew", "Show invoice INV-1" or "How many candidates joined this month?"`
   if (
     /\b(ok|okay|cool|great|nice|awesome|perfect|got it|sounds good|alright|fine|good|well)\b/.test(parts) &&
     !/\bgood (morning|afternoon|evening|day)\b/.test(parts)

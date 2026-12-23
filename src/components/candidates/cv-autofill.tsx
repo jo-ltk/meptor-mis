@@ -25,7 +25,7 @@ import {
   type CvExtraction,
   type CvFieldKey,
 } from "@/lib/cv-autofill/fields"
-import { phoneProblem } from "@/lib/phone"
+import { isPlaceholderPhone, phoneProblem } from "@/lib/phone"
 import { cn } from "@/lib/utils"
 
 export type CvAutofillAvailability = { enabled: true } | { enabled: false; reason: string }
@@ -323,7 +323,9 @@ function VerifyField({
         : confidence === "low"
           ? field === "name"
             ? "Guessed from the layout – check it"
-            : "Not found word for word – check it"
+            : field === "phone" && isPlaceholderPhone(value)
+              ? "Looks like a placeholder number – check it"
+              : "Not found word for word – check it"
           : null
   const props = {
     id,

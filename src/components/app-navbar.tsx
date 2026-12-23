@@ -508,7 +508,7 @@ function SearchPalette({
         )}
       >
         <SearchIcon aria-hidden className="size-4 shrink-0" />
-        <span className="hidden truncate sm:inline">Search pages, leads, companies…</span>
+        <span className="hidden truncate sm:inline">Search pages, leads, companies, invoices…</span>
         <kbd className="ml-auto hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground md:inline-block">
           <DialogShortcut />
         </kbd>
@@ -537,7 +537,7 @@ function SearchPalette({
             <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             <CommandInput
               aria-label="Search"
-              placeholder="Type a page, name, phone, email or company…"
+              placeholder="Type a page, name, phone, email, company or document number…"
               className="h-13 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
             />
             <kbd className="hidden shrink-0 rounded-md border border-border bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground sm:inline-block">

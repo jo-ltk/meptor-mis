@@ -649,7 +649,8 @@ function useValidatedField(
       if (dirty || value.trim()) setTouched(true)
     },
     error: visible,
-    ok: !error && dirty && settled && !!value.trim(),
+    // No green tick beside a red field: a server error (duplicate phone, say) counts too.
+    ok: !error && !visible && dirty && settled && !!value.trim(),
   }
 }
 

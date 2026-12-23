@@ -1,13 +1,20 @@
-/** Records for the Ctrl+K palette: recruitment leads, BD companies and enquiries, matched by name, ID, phone or e-mail. */
+/** Records for the Ctrl+K palette: recruitment leads and BD records (companies, enquiries, quotations, work orders, invoices, payments), matched by name, number, ID, phone or e-mail. */
 import { and, desc, eq, inArray, lte, or, sql, type AnyColumn } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import { contactSearchKeys } from "@/lib/contact-search"
 import { emailKeySql, phoneKeySql } from "@/lib/contact-keys"
 import { formatDate } from "@/lib/dates"
+import { formatMoney } from "@/lib/format"
 import type { LeadType } from "@/lib/domain"
 
-export type SearchRecord = { kind: LeadType | "company" | "enquiry"; id: string; title: string; subtitle: string; href: string }
+export type SearchRecord = {
+  kind: LeadType | "company" | "enquiry" | "quotation" | "work_order" | "invoice" | "payment"
+  id: string
+  title: string
+  subtitle: string
+  href: string
+}
 
 const PER_GROUP = 5
 const LEAD_PATH: Record<LeadType, string> = {
@@ -22,7 +29,17 @@ export type SearchScope = {
   /** Lead types this person may read (role and modules already applied). */
   leadTypes: LeadType[]
   /** Business Development records; `assigneeId` limits enquiries to the employee's own. */
-  bd: false | { companies: boolean; enquiries: boolean; assigneeId?: string }
+  bd:
+    | false
+    | {
+        companies: boolean
+        enquiries: boolean
+        quotations?: boolean
+        workOrders?: boolean
+        invoices?: boolean
+        payments?: boolean
+        assigneeId?: string
+      }
 }
 
 export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string): Promise<SearchRecord[]> {
@@ -34,7 +51,7 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
   const contact = (emailColumn: AnyColumn, phoneColumn: AnyColumn) =>
     email ? sql`${emailKeySql(emailColumn)} = ${email}` : phone ? sql`${phoneKeySql(phoneColumn)} = ${phone}` : undefined
   // Works before and after the BD archive columns exist (migration 0056).
-  const live = (table: typeof s.bdCompanies | typeof s.bdEnquiries) => sql`to_jsonb(${table}) ->> 'archived_at' IS NULL`
+  const live = (table: { archivedAt: unknown }) => sql`to_jsonb(${table as never}) ->> 'archived_at' IS NULL`
   const found: SearchRecord[] = []
 
   if (scope.leadTypes.length) {
@@ -84,6 +101,10 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         and(
           eq(s.bdCompanies.organisationId, scope.organisationId),
           live(s.bdCompanies),
+          // Employees only see companies with an enquiry assigned to them (as on the Companies page).
+          scope.bd.assigneeId
+            ? sql`EXISTS (SELECT 1 FROM bd_enquiries e WHERE e.company_id = ${s.bdCompanies.id} AND e.assignee_id = ${scope.bd.assigneeId} AND e.archived_at IS NULL)`
+            : undefined,
           or(text(s.bdCompanies.name), text(s.bdCompanies.contact), contact(s.bdCompanies.email, s.bdCompanies.phone)),
         ),
       )
@@ -134,5 +155,150 @@ export async function searchRecords(tx: DbOrTx, scope: SearchScope, raw: string)
         href: `/dashboard/enquiries/${r.id}`,
       })
   }
+  if (scope.bd && scope.bd.quotations) {
+    const rows = await tx
+      .select({
+        id: s.bdQuotations.id,
+        number: s.bdQuotations.quoteNumber,
+        company: s.bdCompanies.name,
+        date: s.bdQuotations.quoteDate,
+        status: s.bdQuotations.status,
+        amountMinor: s.bdQuotations.amountMinor,
+        currency: s.bdQuotations.currency,
+      })
+      .from(s.bdQuotations)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdQuotations.companyId))
+      .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdQuotations.enquiryId))
+      .where(
+        and(
+          eq(s.bdQuotations.organisationId, scope.organisationId),
+          live(s.bdQuotations),
+          live(s.bdCompanies),
+          live(s.bdEnquiries),
+          scope.bd.assigneeId ? eq(s.bdEnquiries.assigneeId, scope.bd.assigneeId) : undefined,
+          or(text(s.bdQuotations.quoteNumber), text(s.bdCompanies.name), text(s.bdQuotations.description), text(s.bdQuotations.status)),
+        ),
+      )
+      .orderBy(desc(s.bdQuotations.quoteDate))
+      .limit(PER_GROUP)
+    for (const r of rows)
+      found.push({
+        kind: "quotation",
+        id: r.id,
+        title: r.number,
+        subtitle: ["Quotation", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)].filter(Boolean).join(" · "),
+        href: `/dashboard/quotations/${r.id}`,
+      })
+  }
+
+  if (scope.bd && scope.bd.workOrders) {
+    const rows = await tx
+      .select({
+        id: s.bdWorkOrders.id,
+        number: s.bdWorkOrders.orderNumber,
+        company: s.bdCompanies.name,
+        date: s.bdWorkOrders.startDate,
+        status: s.bdWorkOrders.status,
+        amountMinor: s.bdWorkOrders.agreedAmountMinor,
+        currency: s.bdWorkOrders.currency,
+      })
+      .from(s.bdWorkOrders)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdWorkOrders.companyId))
+      .where(
+        and(
+          eq(s.bdWorkOrders.organisationId, scope.organisationId),
+          live(s.bdWorkOrders),
+          live(s.bdCompanies),
+          scope.bd.assigneeId ? eq(s.bdWorkOrders.assigneeId, scope.bd.assigneeId) : undefined,
+          or(text(s.bdWorkOrders.orderNumber), text(s.bdCompanies.name), text(s.bdWorkOrders.description), text(s.bdWorkOrders.status)),
+        ),
+      )
+      .orderBy(desc(s.bdWorkOrders.createdAt))
+      .limit(PER_GROUP)
+    for (const r of rows)
+      found.push({
+        kind: "work_order",
+        id: r.id,
+        title: r.number,
+        subtitle: ["Work order", r.company, r.status, r.date ? formatDate(r.date) : null, formatMoney(r.amountMinor / 100, r.currency)]
+          .filter(Boolean)
+          .join(" · "),
+        href: `/dashboard/work/${r.id}`,
+      })
+  }
+
+  if (scope.bd && scope.bd.invoices) {
+    const rows = await tx
+      .select({
+        id: s.bdInvoices.id,
+        number: s.bdInvoices.invoiceNumber,
+        company: s.bdCompanies.name,
+        date: s.bdInvoices.invoiceDate,
+        status: s.bdInvoices.status,
+        amountMinor: s.bdInvoices.amountMinor,
+        currency: s.bdInvoices.currency,
+      })
+      .from(s.bdInvoices)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+      .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+      .where(
+        and(
+          eq(s.bdInvoices.organisationId, scope.organisationId),
+          live(s.bdInvoices),
+          live(s.bdCompanies),
+          live(s.bdWorkOrders),
+          scope.bd.assigneeId ? eq(s.bdWorkOrders.assigneeId, scope.bd.assigneeId) : undefined,
+          or(text(s.bdInvoices.invoiceNumber), text(s.bdCompanies.name), text(s.bdInvoices.status)),
+        ),
+      )
+      .orderBy(desc(s.bdInvoices.invoiceDate))
+      .limit(PER_GROUP)
+    for (const r of rows)
+      found.push({
+        kind: "invoice",
+        id: r.id,
+        title: r.number,
+        subtitle: ["Invoice", r.company, r.status, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)].filter(Boolean).join(" · "),
+        href: `/dashboard/invoices/${r.id}`,
+      })
+  }
+
+  // The payments register is finance-only: employees (assignee-scoped) never get payment rows.
+  if (scope.bd && scope.bd.payments && !scope.bd.assigneeId) {
+    const rows = await tx
+      .select({
+        id: s.bdPayments.id,
+        reference: s.bdPayments.reference,
+        company: s.bdCompanies.name,
+        date: s.bdPayments.paymentDate,
+        method: s.bdPayments.method,
+        amountMinor: s.bdPayments.amountMinor,
+        currency: s.bdPayments.currency,
+        reversesPaymentId: s.bdPayments.reversesPaymentId,
+      })
+      .from(s.bdPayments)
+      .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+      .where(
+        and(
+          eq(s.bdPayments.organisationId, scope.organisationId),
+          live(s.bdPayments),
+          live(s.bdCompanies),
+          or(text(s.bdPayments.reference), text(s.bdCompanies.name), text(s.bdPayments.method), text(s.bdPayments.notes)),
+        ),
+      )
+      .orderBy(desc(s.bdPayments.paymentDate))
+      .limit(PER_GROUP)
+    for (const r of rows)
+      found.push({
+        kind: "payment",
+        id: r.id,
+        title: r.reference || "Payment",
+        subtitle: ["Payment", r.company, r.reversesPaymentId ? "Reversal" : r.method, formatDate(r.date), formatMoney(r.amountMinor / 100, r.currency)]
+          .filter(Boolean)
+          .join(" · "),
+        href: "/dashboard/payments",
+      })
+  }
+
   return found
 }

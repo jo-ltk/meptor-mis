@@ -61,6 +61,9 @@ export function isApprovedHref(href: unknown): href is string {
     return false
   }
   if (url.origin !== "http://mis.local" || url.hash) return false
+  // BD record detail pages: /dashboard/<area>/<uuid>, no query parameters.
+  const detail = /^\/dashboard\/(companies|enquiries|quotations|work|invoices)\/([0-9a-f-]{36})$/i.exec(url.pathname)
+  if (detail) return UUID.test(detail[2]) && [...url.searchParams].length === 0 && !pathHiddenForProfile(clientProfile(), url.pathname)
   const allowed = ROUTES[url.pathname]
   if (!allowed || pathHiddenForProfile(clientProfile(), url.pathname)) return false
   for (const [k, v] of url.searchParams) {
@@ -91,4 +94,10 @@ export const links = {
   weekly: (weekStart: string) => build("/dashboard/weekly", { week: weekStart }),
   monthly: (month: string) => build("/dashboard/monthly", { month: month.slice(0, 7) }),
   reports: () => "/dashboard/reports",
+}
+
+/** Detail page for one BD record (payments have no detail page: the register). */
+export function bdRecordHref(kind: "company" | "enquiry" | "quotation" | "work_order" | "invoice" | "payment", id: string): string {
+  const area = { company: "companies", enquiry: "enquiries", quotation: "quotations", work_order: "work", invoice: "invoices" } as const
+  return kind === "payment" ? "/dashboard/payments" : `/dashboard/${area[kind]}/${id}`
 }

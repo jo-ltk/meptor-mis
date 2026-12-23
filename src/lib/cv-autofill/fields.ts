@@ -10,7 +10,7 @@
  * check them. This file is shared by the server (route) and the browser (field labels, limits).
  */
 import { z } from "zod"
-import { phoneProblem } from "@/lib/phone"
+import { isPlaceholderPhone, phoneShapeProblem } from "@/lib/phone"
 
 export const CV_FIELDS = ["name", "phone", "email", "jobRole", "location", "notes"] as const
 export type CvFieldKey = (typeof CV_FIELDS)[number]
@@ -137,10 +137,18 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   if (email && EMAIL.test(email) && text.includes(email)) fields.email = email
 
   // Keep only the characters the phone field accepts, then require the same digits in the CV (the CV may carry a country
-  // code the model left out; a country code the model added is not in the CV and is refused).
-  const phone = ai.phone?.replace(/[^\d+\s().\-/]/g, "").trim() ?? ""
+  // code or trunk 0 the model left out; a country code the model added is not in the CV and is refused).
+  // A placeholder-shaped number printed on the CV is copied and flagged to check — saving it is
+  // refused by the form, not hidden here.
+  const phone = ai.phone?.replace(/[^\d+\s().\-/]/g, "").replace(/\(0\)/g, " ").trim() ?? ""
   const digits = phone.replace(/\D/g, "")
-  if (phone && !phoneProblem(phone) && phoneDigitsInText(cvText).some((d) => d.includes(digits)))
+  const national = (d: string) =>
+    d.startsWith("0091") && d.length === 14 ? d.slice(4) : d.startsWith("91") && d.length === 12 ? d.slice(2) : d.startsWith("0") && d.length === 11 ? d.slice(1) : d
+  if (
+    phone &&
+    !phoneShapeProblem(phone) &&
+    phoneDigitsInText(cvText).some((d) => d.includes(digits) || (digits.length === 10 && national(d) === digits))
+  )
     fields.phone = phone
 
   for (const key of ["name", "jobRole", "location"] as const) fields[key] = ai[key]
@@ -151,7 +159,7 @@ export function groundFields(ai: z.output<typeof CvAiOutputSchema>, cvText: stri
   for (const key of CV_FIELDS) {
     const v = fields[key]
     if (!v) confidence[key] = "missing"
-    else if (key === "notes") confidence[key] = "low"
+    else if (key === "notes" || (key === "phone" && isPlaceholderPhone(v))) confidence[key] = "low"
     else confidence[key] = text.includes(squash(v)) ? "high" : "low"
   }
   return { fields, confidence }

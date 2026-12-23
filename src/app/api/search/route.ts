@@ -4,7 +4,7 @@ import { LEAD_TYPES, type LeadType } from "@/lib/domain"
 import { searchRecords } from "@/lib/global-search"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { can } from "@/lib/permissions"
-import { getCurrentUser, requireLeadTypeModule, requirePermission, SessionEndedError } from "@/lib/session"
+import { getCurrentUser, requireLeadTypeModule, requirePart, requirePermission, SessionEndedError } from "@/lib/session"
 import { getCurrentOrgId } from "@/db/rls"
 
 /** Records for the Ctrl+K palette. Each kind is only searched with the permission and module its own page needs. */
@@ -17,9 +17,19 @@ export async function GET(request: NextRequest) {
     const leadTypes: LeadType[] = []
     if (await allowed(requirePermission("reports:view")))
       for (const type of LEAD_TYPES) if (await allowed(requireLeadTypeModule(type))) leadTypes.push(type)
+    // Each BD kind is searched only when its own part is switched on, as on its page;
+    // payments are finance-only, so employees never get payment rows.
     const bd =
       can(user.role, "bd:view") && (await allowed(requirePermission("bd:view")))
-        ? { companies: true, enquiries: true, assigneeId: user.role === "employee" ? user.id : undefined }
+        ? {
+            companies: await allowed(requirePart("bd-companies")),
+            enquiries: await allowed(requirePart("bd-enquiries")),
+            quotations: await allowed(requirePart("bd-quotations")),
+            workOrders: await allowed(requirePart("bd-work-orders")),
+            invoices: await allowed(requirePart("bd-invoices")),
+            payments: user.role !== "employee" && (await allowed(requirePart("bd-invoices"))),
+            assigneeId: user.role === "employee" ? user.id : undefined,
+          }
         : (false as const)
     const q = request.nextUrl.searchParams.get("q") ?? ""
     const records = await withActiveOrganisationContext(user.id, user.activeOrganisationId, (tx) =>

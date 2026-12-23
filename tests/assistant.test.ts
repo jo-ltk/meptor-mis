@@ -397,7 +397,7 @@ describe("read-only retrieval", () => {
     const inv = await retrieve(db, m, { intent: "bd", bdKind: "invoice", search: "INV-BD-1" }, viewer)
     expect(inv.records).toHaveLength(1)
     expect(inv.records[0]).toMatchObject({ kind: "bd_invoice", title: "INV-BD-1" })
-    expect(inv.records[0].link.href).toBe("/dashboard/invoices")
+    expect(inv.records[0].link.href).toMatch(/^\/dashboard\/invoices\/[0-9a-f-]{36}$/)
     expect(inv.summary).toContain("INV-BD-1")
     expect(inv.summary).toContain("Acme BD Ltd")
     expect(inv.summary).toMatch(/outstanding/)

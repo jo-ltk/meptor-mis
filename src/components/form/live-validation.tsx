@@ -72,7 +72,8 @@ function messageFor(el: Control): string | null {
     return el instanceof HTMLInputElement && el.type === "date"
       ? `Enter a complete date for ${lower(label)}.`
       : `Enter a valid ${lower(label)}.`
-  if (v.valueMissing) return el instanceof HTMLSelectElement ? `Choose a ${lower(label)}.` : `${label} is required.`
+  if (v.valueMissing)
+      return el instanceof HTMLSelectElement ? `Choose ${/^[aeiou]/i.test(label) ? "an" : "a"} ${lower(label)}.` : `${label} is required.`
   if (v.typeMismatch && el instanceof HTMLInputElement && el.type === "email") return "Enter a valid email address, like name@example.com."
   if (v.typeMismatch && el instanceof HTMLInputElement && el.type === "url") return "Enter a full web address, like https://example.com."
   if (el instanceof HTMLInputElement && v.rangeOverflow) {

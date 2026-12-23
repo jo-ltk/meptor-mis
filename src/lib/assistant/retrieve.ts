@@ -53,7 +53,7 @@ import {
 } from "@/lib/reporting/reports"
 import { can, type Role } from "@/lib/permissions"
 import { bdReceived, combinedMoney } from "./bd-money"
-import { links } from "./links"
+import { bdRecordHref, links } from "./links"
 import { isGenericBdMoneySearch } from "./planner"
 import type { AssistantLink, Plan, RecordCard } from "./schema"
 
@@ -758,7 +758,7 @@ async function bdLookup(db: DbOrTx, m: MisEngine, plan: Plan, viewer?: Assistant
       ...(money(r.outstanding_minor, r.currency) ? [{ label: "Outstanding", value: money(r.outstanding_minor, r.currency)! }] : []),
       ...(r.extra ? [{ label: "Detail", value: clean(r.extra, 120) }] : []),
     ].slice(0, 12),
-    link: { label: `Open ${entity.plural}`, href: entity.href },
+    link: { label: `Open ${entity.label.toLowerCase()}`, href: bdRecordHref(kind, r.id) },
   }))
   const line = (f: (typeof facts)[number]) =>
     [f.title, f.company, f.amount, f.outstanding ? `outstanding ${f.outstanding}` : null, f.status, f.date ? formatDate(f.date) : null]
@@ -1086,6 +1086,7 @@ function help(): Retrieval {
     facts: {
       capabilities: [
         "Find candidates, employers and HR service enquiries by name or CRM ID",
+        "Look up BD quotations, work orders, invoices and payments by number or company",
         "List leads by source, stage and period",
         "Recruitment performance and conversion",
         "Income, collections and targets",
@@ -1097,7 +1098,8 @@ function help(): Retrieval {
       { label: "Open Weekly MIS", href: "/dashboard/weekly" },
       { label: "Open dashboard", href: "/dashboard" },
     ],
-    summary: "I can find candidates, employers and HR service enquiries, and summarise recruitment, income and the Weekly / Monthly MIS.",
+    summary:
+      "I can find candidates, employers and HR service enquiries by name, look up Business Development quotations, work orders, invoices and payments by number or company, and summarise recruitment, income and the Weekly / Monthly MIS.",
   }
 }
 
