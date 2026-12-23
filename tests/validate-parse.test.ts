@@ -76,10 +76,11 @@ describe("source normalisation (frappe test_meta_source_normalised)", () => {
     expect(row("google").normalized.source_name).toBe("Google Ads")
     expect(row("AdWords").normalized.platform).toBe("google")
   })
-  it("unknown sources are errors that must be mapped, never silently 'Other'", () => {
+  it("unknown sources fall back to Other with a warning (client sheets import as-is)", () => {
     const r = row("Billboard")
-    expect(r.issues.find((i) => i.code === "unknown_source")?.severity).toBe("error")
-    expect(r.normalized.platform).toBeNull()
+    expect(r.issues.find((i) => i.code === "unknown_source")?.severity).toBe("warning")
+    expect(r.normalized.source_name).toBe("Other")
+    expect(r.issues.filter((i) => i.severity === "error")).toEqual([])
   })
 })
 
@@ -108,6 +109,22 @@ describe("row validation", () => {
     })
     expect(r.normalized.extra).toEqual({ extra_col: "kept" })
   })
+  it("name-only client sheet imports with defaults (today / Other / New Enquiry), no errors", () => {
+    const r = validateRow(ctx("candidate"), { candidate_name: "Name", phone: "Mobile" }, { Name: "AKSHAY GOPINATH", Mobile: "9847043210" })
+    expect(r.issues.filter((i) => i.severity === "error")).toEqual([])
+    expect(r.normalized).toMatchObject({
+      name: "AKSHAY GOPINATH",
+      enquiry_date: "2026-11-18",
+      source_name: "Other",
+      stage_key: "new_enquiry",
+    })
+    expect(r.issues.filter((i) => i.code === "defaulted")).toHaveLength(3)
+  })
+  it("name in the enquiry-date column does not reject the row", () => {
+    const r = validateRow(ctx("candidate"), m, { enquiry_date: "AKSHAY GOPINATH", candidate_name: "AKSHAY GOPINATH" })
+    expect(r.issues.filter((i) => i.severity === "error")).toEqual([])
+    expect(r.normalized.enquiry_date).toBe("2026-11-18")
+  })
   it("flags missing mandatory fields, invalid dates, unknown stage, bad email and future dates", () => {
     const r = validateRow(ctx("candidate"), m, {
       enquiry_date: "32/13/2026",
@@ -117,9 +134,9 @@ describe("row validation", () => {
       email: "nope",
     })
     const codes = r.issues.map((i) => `${i.severity}:${i.code}`)
-    expect(codes).toContain("error:invalid_date")
+    expect(codes).toContain("warning:invalid_date")
     expect(codes).toContain("error:missing_required")
-    expect(codes).toContain("error:unknown_stage")
+    expect(codes).toContain("warning:unknown_stage")
     expect(codes).toContain("error:invalid_email") // invalid e-mail rejects the row (not imported); was a warning before 21 Nov 2026
     expect(codes).toContain("warning:missing_id")
     const f = validateRow(ctx("candidate"), m, {

@@ -134,6 +134,21 @@ export function resolveSource(ctx: ValidationContext, raw: string): SourceInfo |
   return id ? (ctx.sources.find((s) => s.id === id) ?? null) : null
 }
 
+/** Fallback source for client sheets with no/unknown source: the organisation's "Other". */
+export function defaultSource(ctx: ValidationContext): SourceInfo | null {
+  return ctx.sources.find((x) => normaliseKey(x.name) === "other") ?? ctx.sources.find((x) => x.platform === "other") ?? null
+}
+
+/** Fallback stage for client sheets with no/unknown stage: New Enquiry (else first open stage). */
+export function defaultStage(ctx: ValidationContext, leadType: LeadType): StageInfo | null {
+  const pool = ctx.stages.filter((x) => x.leadType === leadType && x.isActive)
+  return (
+    pool.find((x) => x.key === "new_enquiry") ??
+    pool.filter((x) => x.category === "open").sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))[0] ??
+    null
+  )
+}
+
 function label(f: FieldDef) {
   return f.label
 }
@@ -190,8 +205,12 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "date": {
         const d = parseDate(v, ctx.dateFormat)
         if (!d) {
-          out[f.key] = null
-          if (f.required)
+          if (f.key === "enquiry_date" && isLeadType(ctx.dataType)) {
+            // Client sheets often put the name in the first column; don't reject the row for it.
+            out[f.key] = ctx.today
+            add(f, "warning", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date. Today's date will be used.`, v)
+          } else if (f.required) {
+            out[f.key] = null
             add(
               f,
               "error",
@@ -199,7 +218,10 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
               `${label(f)} "${cleanText(v)}" is not a valid date (expected ${ctx.dateFormat === "MDY" ? "MM/DD/YYYY" : ctx.dateFormat === "YMD" ? "YYYY-MM-DD" : "DD/MM/YYYY"}).`,
               v,
             )
-          else add(f, "warning", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date and will be left empty.`, v)
+          } else {
+            out[f.key] = null
+            add(f, "warning", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date and will be left empty.`, v)
+          }
         } else out[f.key] = d
         break
       }
@@ -296,15 +318,23 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         out.source_raw = s
         const src = resolveSource(ctx, s)
         if (!src) {
-          out.source_id = null
-          out.platform = null
-          add(
-            f,
-            "error",
-            "unknown_source",
-            `Lead source "${s}" is not recognised. Map it to a known source (e.g. Google Ads, Meta Ads, Other).`,
-            s,
-          )
+          const fallback = ctx.platformScope ? null : defaultSource(ctx)
+          if (fallback) {
+            out.source_id = fallback.id
+            out.source_name = fallback.name
+            out.platform = fallback.platform
+            add(f, "warning", "unknown_source", `Lead source "${s}" is not recognised. It will be saved as ${fallback.name}.`, s)
+          } else {
+            out.source_id = null
+            out.platform = null
+            add(
+              f,
+              "error",
+              "unknown_source",
+              `Lead source "${s}" is not recognised. Map it to a known source (e.g. Google Ads, Meta Ads, Other).`,
+              s,
+            )
+          }
         } else {
           out.source_id = src.id
           out.source_name = src.name
@@ -327,14 +357,30 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         if (!isLeadType(lt)) break
         const st = resolveStage(ctx, lt, s)
         if (!st) {
-          out.stage_id = null
-          add(
-            f,
-            "error",
-            "unknown_stage",
-            `Stage "${s}" is not recognised for ${lt === "hr_service" ? "HR services" : lt + "s"}. Map it to one of our stages before importing.`,
-            s,
-          )
+          const fallback = defaultStage(ctx, lt)
+          if (fallback) {
+            out.stage_id = fallback.id
+            out.stage_key = fallback.key
+            out.stage_label = fallback.label
+            out.stage_rank = fallback.rank
+            out.stage_category = fallback.category
+            add(
+              f,
+              "warning",
+              "unknown_stage",
+              `Stage "${s}" is not recognised for ${lt === "hr_service" ? "HR services" : lt + "s"}. It will start at ${fallback.label}.`,
+              s,
+            )
+          } else {
+            out.stage_id = null
+            add(
+              f,
+              "error",
+              "unknown_stage",
+              `Stage "${s}" is not recognised for ${lt === "hr_service" ? "HR services" : lt + "s"}. Map it to one of our stages before importing.`,
+              s,
+            )
+          }
         } else {
           out.stage_id = st.id
           out.stage_key = st.key
@@ -359,6 +405,33 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         `Name is ${out.name.length} characters long; the maximum is ${NAME_MAX_LENGTH}. Shorten it in the file and import the row again.`,
         String(out.name).slice(0, 60) + "…",
       )
+    // Client sheets often have only name/phone: default the rest instead of rejecting every row.
+    if (!out.enquiry_date) {
+      out.enquiry_date = ctx.today
+      add(fields.find((f) => f.key === "enquiry_date") ?? null, "warning", "defaulted", "No enquiry date. Today's date will be used.")
+    }
+    if (!out.source_id && !ctx.platformScope) {
+      const fallback = defaultSource(ctx)
+      if (fallback) {
+        out.source_id = fallback.id
+        out.source_name = fallback.name
+        out.source_raw = out.source_raw ?? fallback.name
+        out.platform = fallback.platform
+        add(fields.find((f) => f.key === "source") ?? null, "warning", "defaulted", `No lead source. It will be saved as ${fallback.name}.`)
+      }
+    }
+    if (!out.stage_id) {
+      const fallback = defaultStage(ctx, dt)
+      if (fallback) {
+        out.stage_id = fallback.id
+        out.stage_key = fallback.key
+        out.stage_label = fallback.label
+        out.stage_rank = fallback.rank
+        out.stage_category = fallback.category
+        out.stage_raw = out.stage_raw ?? fallback.label
+        add(fields.find((f) => f.key === "current_stage") ?? null, "warning", "defaulted", `No current stage. It will start at ${fallback.label}.`)
+      }
+    }
     const enq = out.enquiry_date as ISODate | null
     if (enq && enq > addDays(ctx.today, 1))
       add(fields.find((f) => f.key === "enquiry_date")!, "error", "future_date", `Enquiry date ${formatDate(enq)} is in the future.`, enq)
