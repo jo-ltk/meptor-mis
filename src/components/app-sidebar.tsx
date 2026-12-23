@@ -227,6 +227,9 @@ export function SidebarNav({
     .flatMap((g) => g.items)
     .filter((i) => isActive(i.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href
+  // Once navigation lands on the clicked page it is simply active: keeping it "pending" for the
+  // frame before the effect clears it highlighted two items at once during the transition.
+  const effectivePendingHref = pendingHref && pendingHref !== activeHref ? pendingHref : null
   return (
     <>
       {groups.map((group) => {
@@ -237,13 +240,13 @@ export function SidebarNav({
             <SidebarMenu>
               {items.map((item) => {
                 const Icon = ICONS[item.icon] ?? LayoutDashboardIcon
-                const pending = pendingHref === item.href
+                const pending = effectivePendingHref === item.href
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
                       // While a navigation is pending, only the clicked item is highlighted (as
                       // pending, below) — never the old page's item plus the clicked one together.
-                      isActive={!pendingHref && item.href === activeHref}
+                      isActive={!effectivePendingHref && item.href === activeHref}
                       aria-busy={pending || undefined}
                       data-pending={pending || undefined}
                       className={pending ? "bg-sidebar-accent text-sidebar-accent-foreground" : undefined}
@@ -255,7 +258,7 @@ export function SidebarNav({
                           href={item.href}
                           prefetch={false}
                           aria-label={item.title}
-                          aria-current={!pendingHref && item.href === activeHref ? "page" : undefined}
+                          aria-current={!effectivePendingHref && item.href === activeHref ? "page" : undefined}
                           onMouseEnter={() => warmOnHover(item.href)}
                           onMouseLeave={cancelWarm}
                           onFocus={() => warm(item.href)}

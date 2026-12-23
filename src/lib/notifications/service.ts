@@ -34,7 +34,7 @@ async function collect(tx: Tx, user: CurrentUser): Promise<NotificationItem[]> {
       items.push({
         id: `quote:${q.id}:${q.status}`,
         kind: won ? "quote-won" : "quote-lost",
-        title: won ? "Quotation accepted 🎉" : "Quotation not accepted",
+        title: won ? "Quotation accepted 🎉" : q.status === "Expired" ? "Quotation expired" : "Quotation not accepted",
         body: `${q.number} · ${q.company} · ${formatMinorAmount(q.amountMinor, q.currency)}`,
         href: `/dashboard/quotations/${q.id}`,
         at: q.at.toISOString(),

@@ -1,6 +1,6 @@
 /** Business Development: quotations. Public entry point remains ./service (barrel). */
 import "server-only"
-import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm"
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
@@ -232,9 +232,15 @@ async function _createQuotation(
       actorId: me.id,
       reason: "Created",
     })
-    if (enquiry.status !== "Work Confirmed") {
-      await tx.update(s.bdEnquiries).set({ status: "Quoted", updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
-      await recordEnquiryStatus(tx, enquiry.id, enquiry.status, "Quoted", me.id, `Quotation ${quoteNumber} created`)
+    // A second quotation never drags a Work Confirmed enquiry back to Quoted (atomic guard,
+    // not just the status read above), and Quoted → Quoted writes no duplicate history.
+    if (enquiry.status !== "Work Confirmed" && enquiry.status !== "Quoted") {
+      const [moved] = await tx
+        .update(s.bdEnquiries)
+        .set({ status: "Quoted", updatedAt: new Date() })
+        .where(and(eq(s.bdEnquiries.id, enquiry.id), ne(s.bdEnquiries.status, "Work Confirmed")))
+        .returning({ id: s.bdEnquiries.id })
+      if (moved) await recordEnquiryStatus(tx, enquiry.id, enquiry.status, "Quoted", me.id, `Quotation ${quoteNumber} created`)
     }
     await audit(tx, me, "quotation.create", "bd_quotation", quote.id, {
       quoteNumber,

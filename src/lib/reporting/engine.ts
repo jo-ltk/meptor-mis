@@ -211,7 +211,7 @@ export class MisEngine {
     for (const e of evs) {
       const stage = this.stageById.get(e.stageId)
       if (!stage) continue
-      if (e.source === "baseline") {
+      if (e.source === "baseline" || (e.source === "inferred" && !e.observedFrom)) {
         if (stage.rank) baselines.push({ rank: stage.rank, date: e.date })
       } else dated.push({ ...e, stage })
       if (stage.rank && stage.rank > maxRank) maxRank = stage.rank
@@ -377,7 +377,7 @@ export class MisEngine {
       for (const e of evs) {
         if (!inRange(e.date, r)) continue
         if (e.source === "confirmed") confirmed++
-        else if (e.source === "observed") observed++
+        else if (e.source === "observed" || e.source === "inferred") observed++
       }
     }
     const baseline = this.baselineEventCount ?? this.allEvents.filter((e) => e.source === "baseline").length

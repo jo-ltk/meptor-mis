@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { SidebarContent } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
@@ -40,6 +40,30 @@ export function SidebarScroll({ children }: { children: ReactNode }) {
     watch.observe(pages)
     return () => watch.disconnect()
   }, [])
+
+  // The active page must not sit hidden below the "More pages" row: bring it into view on
+  // arrival (and after the whole-rows height is measured), without scrolling the page itself.
+  useEffect(() => {
+    const el = list.current
+    const pages = inner.current
+    if (!el || !pages) return
+    // No usePathname here: the shell renders without Suspense, and a client hook that needs the
+    // route made prerendering dynamic. Watch aria-current move instead.
+    const reveal = () => {
+      const active = pages.querySelector('[aria-current="page"]')
+      if (!active) return
+      requestAnimationFrame(() => {
+        const box = el.getBoundingClientRect()
+        const row = active.getBoundingClientRect()
+        if (row.top < box.top) el.scrollTop -= box.top - row.top + 8
+        else if (row.bottom > box.bottom) el.scrollTop += row.bottom - box.bottom + 8
+      })
+    }
+    reveal()
+    const watch = new MutationObserver(reveal)
+    watch.observe(pages, { subtree: true, attributes: true, attributeFilter: ["aria-current"] })
+    return () => watch.disconnect()
+  }, [height])
 
   const onScroll = () => {
     const el = list.current

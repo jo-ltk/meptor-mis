@@ -124,6 +124,9 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
   const [employerId, setEmployerId] = useState("")
   const [sharedDate, setSharedDate] = useState(() => today())
   const shareFormRef = useRef<HTMLFormElement>(null)
+  // One key per share attempt: a lost answer is retried once with the same key, so the server
+  // finds the share it already recorded instead of duplicating or refusing it.
+  const shareKeyRef = useRef("")
   const query = useQuery({
     queryKey: ["candidate-recruitment", candidateId],
     queryFn: async (): Promise<CandidateData | null> => {
@@ -229,7 +232,8 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
             onSubmit={(e) => {
               e.preventDefault()
               run(async () => {
-                const r = await createSubmissionAction({
+                shareKeyRef.current ||= crypto.randomUUID()
+                const payload = {
                   candidateLeadId: candidateId,
                   vacancyId,
                   employerLeadId: employerId,
@@ -238,8 +242,15 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                   outcome: "pending",
                   interviewDate: "",
                   notes: "",
-                })
+                  submissionKey: shareKeyRef.current,
+                }
+                let r = await createSubmissionAction(payload).catch(() => null)
+                if (!r || (!r.ok && /could not be reached|did not answer|took too long/i.test(r.error))) {
+                  await new Promise((resolve) => setTimeout(resolve, 800))
+                  r = await createSubmissionAction(payload)
+                }
                 if (!r.ok) return void toast.error(r.error)
+                shareKeyRef.current = ""
                 queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], r.data.panel)
                 toast.success("CV sharing recorded.")
                 setVacancyId("")

@@ -11,6 +11,11 @@ export const originText = (o: LeadOrigin) => (o.imported ? "Created by an import
 
 /** `entry`: the first stage of a record staff created themselves, so the stage it was entered at and not a later, confirmed move. */
 export function stageEventText(e: StageEvent, { entry = false }: { entry?: boolean } = {}): { when: string; badge: string } {
+  if (e.source === "inferred")
+    return {
+      when: e.from ? `Sometime between ${formatDate(e.from)} and ${formatDate(e.date)}` : `Before ${formatDate(e.date)}`,
+      badge: EVENT_SOURCE_LABEL.inferred,
+    }
   if (e.source === "observed" && e.from) return { when: `Between ${formatDate(e.from)} and ${formatDate(e.date)}`, badge: observedBadge(e) }
   if (e.source === "baseline")
     return e.imported

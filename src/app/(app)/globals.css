@@ -619,7 +619,8 @@
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"],
 [data-slot="sheet-content"],
-[data-slot="drawer-popup"] {
+[data-slot="drawer-popup"],
+[data-slot="tooltip-content"] {
   color-scheme: light;
   color: var(--popover-foreground);
   --foreground: var(--popover-foreground);
@@ -648,7 +649,8 @@
 .dark [data-slot="dialog-content"],
 .dark [data-slot="alert-dialog-content"],
 .dark [data-slot="sheet-content"],
-.dark [data-slot="drawer-popup"] {
+.dark [data-slot="drawer-popup"],
+.dark [data-slot="tooltip-content"] {
   color-scheme: dark;
   --primary: #7cc3c1;
   --primary-foreground: #0c2328;

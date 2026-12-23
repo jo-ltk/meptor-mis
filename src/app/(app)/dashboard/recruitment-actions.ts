@@ -85,7 +85,8 @@ export async function deleteVacancyAction(input: unknown) {
 }
 
 export async function createSubmissionAction(input: unknown) {
-  return runAction(async (tx) => {
+  const { submissionKey } = (input ?? {}) as { submissionKey?: string }
+  return runCreateAction(submissionKey, async (tx) => {
     const user = await requirePermission("imports:manage")
     await requireModule("recruitment")
     const row = await createSubmission(tx, requireCurrentOrgId(), user, input)

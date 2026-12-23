@@ -578,7 +578,7 @@ async function _notificationFeed(days = 7) {
         notArchived(s.bdQuotations.archivedAt),
         notArchived(s.bdEnquiries.archivedAt),
         notArchived(s.bdCompanies.archivedAt),
-        inArray(s.bdQuotations.status, ["Accepted", "Rejected"]),
+        inArray(s.bdQuotations.status, ["Accepted", "Rejected", "Expired"]),
         gte(s.bdQuotations.updatedAt, since),
         mine,
       ),

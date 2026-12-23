@@ -137,7 +137,7 @@ async function Content({ params, searchParams }: Props) {
               </table>
             </div>
             <BdCursorPager
-              shown={history.rows.length}
+              shown={history.rows.length + (history.nextCursor ? 0 : 1)}
               prevCursor={history.prevCursor}
               nextCursor={history.nextCursor}
               params={sp}

@@ -48,7 +48,7 @@ export function MetricInfo({ label, children }: { label: string; children: React
       <TooltipContent
         side="top"
         sideOffset={6}
-        className={cn("z-50 max-w-[260px] rounded-md bg-foreground px-3 py-2 text-caption text-background shadow-pop", POPUP_MOTION)}
+        className={cn("z-50 max-w-[260px] rounded-md bg-popover px-3 py-2 text-caption text-popover-foreground shadow-pop", POPUP_MOTION)}
       >
         {children}
       </TooltipContent>

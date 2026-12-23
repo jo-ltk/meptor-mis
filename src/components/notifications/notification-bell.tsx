@@ -180,6 +180,7 @@ export function NotificationBell({
       onOpenChange={(open) => {
         // Opening the bell reads everything; the dots stay on this time's new items until it closes.
         isOpen.current = open
+        if (!open) setOpenUnread(new Set())
         if (open) {
           setOpenUnread(new Set(unread.map((i) => i.id)))
           markRead(
@@ -223,12 +224,15 @@ export function NotificationBell({
         <MenuGroup>
           <MenuGroupLabel className={cn(MENU_LABEL, "flex items-center justify-between")}>
             Notifications
-            {items.length > 0 && (
-              <span className="inline-flex items-center gap-1 font-normal normal-case">
-                <CheckCheckIcon aria-hidden className="size-3.5" />
-                All read
-              </span>
-            )}
+            {items.length > 0 &&
+              (openUnread.size ? (
+                <span className="font-normal normal-case">{openUnread.size} new</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-normal normal-case">
+                  <CheckCheckIcon aria-hidden className="size-3.5" />
+                  All read
+                </span>
+              ))}
           </MenuGroupLabel>
           {checking && (
             <p role="status" className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">

@@ -112,7 +112,7 @@ const AREA_ICON: Record<Area, LucideIcon> = {
   ads: BriefcaseBusinessIcon,
 }
 
-const TOOLTIP = cn("z-[80] m-0 rounded-md bg-foreground px-2.5 py-1.5 text-caption text-background shadow-pop", POPUP_MOTION)
+const TOOLTIP = cn("z-[80] m-0 rounded-md bg-popover px-2.5 py-1.5 text-caption text-popover-foreground shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
 const ICON_BUTTON = buttonVariants({
   variant: "ghost",

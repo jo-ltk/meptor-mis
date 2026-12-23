@@ -56,10 +56,10 @@ export async function recordMilestoneEvents(
 }
 
 /**
- * A lead that jumps stages (New Enquiry → Screening, or entered directly at a later stage) passed through the
- * stages in between, Contacted included. Without this the stage history silently skipped them. Intermediates
- * already in the history are left alone; `baseline` (entered at a later stage, date unknown) is never counted
- * as reached in a period, `observed` (moved forward in an edit) is dated with the move.
+ * A lead that jumps stages (New Enquiry → Screening, or entered directly at a later stage) presumably passed
+ * through the stages in between, Contacted included — but nobody recorded that. Intermediates are stored as
+ * "inferred" so history labels them as such, never as an actual move. Entered at a later stage (date unknown,
+ * no observedFrom) is never counted as reached in a period; moved forward in an edit is dated with the move.
  */
 export async function recordIntermediateStages(
   db: DbOrTx,
@@ -90,7 +90,7 @@ export async function recordIntermediateStages(
       organisationId: organisationId ?? requireCurrentOrgId(),
       leadId,
       stageId: x.id,
-      eventSource,
+      eventSource: "inferred",
       eventDate,
       observedFrom: eventSource === "observed" ? (observedFrom ?? null) : null,
     }))

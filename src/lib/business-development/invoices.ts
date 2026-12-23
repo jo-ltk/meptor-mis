@@ -36,6 +36,7 @@ import {
   paymentCols,
   notArchived,
   notArchivedSql,
+  archiveSchemaReady,
   archiveInfo,
   assertActive,
   type InvoiceRow,
@@ -258,17 +259,24 @@ async function _invoiceDetail(invoiceId: string) {
     .where(eq(s.bdInvoices.id, invoiceId))
   if (!row) return null
   if (me.role === "employee" && row.work.assigneeId !== me.id) throw new PermissionError()
-  const allocations = await db
-    .select({ allocation: s.bdPaymentAllocations, payment: paymentCols })
+  // History keeps archived payments (audit trail); only the balance below excludes them.
+  // Archiving a reversed payment used to erase both rows from this page entirely.
+  const allocationRows = await db
+    .select({
+      allocation: s.bdPaymentAllocations,
+      payment: paymentCols,
+      paymentArchivedAt: archiveSchemaReady() ? s.bdPayments.archivedAt : sql<Date | null>`null::timestamptz`,
+    })
     .from(s.bdPaymentAllocations)
     .innerJoin(s.bdPayments, eq(s.bdPayments.id, s.bdPaymentAllocations.paymentId))
-    .where(and(eq(s.bdPaymentAllocations.invoiceId, invoiceId), notArchived(s.bdPayments.archivedAt)))
+    .where(eq(s.bdPaymentAllocations.invoiceId, invoiceId))
     .orderBy(asc(s.bdPaymentAllocations.createdAt))
+  const allocations = allocationRows.map((x) => ({ allocation: x.allocation, payment: { ...x.payment, archivedAt: x.paymentArchivedAt } }))
   const todayDate = isoToday()
   // As of today, like the register/list/assistant: a future-dated payment does not make the
   // invoice "Paid" here while every list still shows it outstanding (and vice versa).
   const allocatedMinor = allocations
-    .filter((x) => x.payment.paymentDate <= todayDate)
+    .filter((x) => !x.payment.archivedAt && x.payment.paymentDate <= todayDate)
     .reduce((sum, x) => sum + (x.allocation.reversesAllocationId ? -x.allocation.amountMinor : x.allocation.amountMinor), 0)
   const outstandingMinor = Math.max(row.invoice.amountMinor - allocatedMinor, 0)
   const status = invoiceDisplayStatus(row.invoice.amountMinor, allocatedMinor, row.invoice.dueDate, todayDate)

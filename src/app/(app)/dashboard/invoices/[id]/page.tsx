@@ -123,7 +123,7 @@ async function Content({ params, searchParams }: Props) {
                     <td className="whitespace-nowrap">{formatDateTime(a.createdAt)}</td>
                     <td>{formatDate(p.paymentDate)}</td>
                     <td>{p.reference ?? "—"}</td>
-                    <td>{a.reversesAllocationId ? "Reversal" : "Allocation"}</td>
+                    <td>{a.reversesAllocationId ? "Reversal" : "Allocation"}{p.archivedAt ? " (archived)" : ""}</td>
                     <td className={`text-right ${a.reversesAllocationId ? "text-destructive" : ""}`}>
                       {a.reversesAllocationId ? "− " : ""}
                       {money(a.amountMinor, i.currency)}

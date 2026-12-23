@@ -344,7 +344,8 @@ export async function answerFigures(
         link("Open Income and targets", links.income(null))
         // "Income" means the money from Business Development too: each ledger under its own name, then the sum the Income page shows. An
         // answer with only one of them was read as "there is no BD income".
-        if (type || asked.ledger === "recruitment") return
+        // A typed income ("candidate income … including BD") still owes the BD ledger and the combined total when both were asked.
+        if ((type && asked.ledger !== "all") || asked.ledger === "recruitment") return
         const bdTitle = "BD payments"
         if (platform) {
           if (asked.ledger === "all") say("not recorded by lead source, so they are not included here.", bdTitle)
@@ -355,6 +356,15 @@ export async function answerFigures(
           return
         }
         if (a.metric === "invoiced") return void (await run({ metric: "invoices", extra: true }, scopes.length ? scopes : [{ kind: "preset", preset: "fytd" }, { kind: "preset", preset: "this_month" }]))
+        if (type)
+          say(
+            await each(list, (w) => {
+              const v = money((c) => m.collected(w.range!, null, c))
+              note({ metric: "income" }, w.id, v)
+              return `${v} ${w.label}`
+            }),
+            TITLE.income,
+          )
         await sayPayments(list)
         const received = await bdPaidIn(list)
         say(
@@ -684,7 +694,7 @@ export async function answerFigures(
     for (const a of g.asked) {
       // The income answer already holds the payments for these dates.
       if (a.metric === "payments" && !platform && asked.ledger !== "recruitment")
-        if (asked.groups.some((o) => o.asked.some((x) => x.metric === "income" && !x.leadType) && (!g.scopes.length || JSON.stringify(o.scopes) === JSON.stringify(g.scopes)))) continue
+        if (asked.groups.some((o) => o.asked.some((x) => x.metric === "income" && (!x.leadType || asked.ledger === "all")) && (!g.scopes.length || JSON.stringify(o.scopes) === JSON.stringify(g.scopes)))) continue
       // A summary without dates covers the dashboard's own period; follow-ups are always as of now.
       const scopes: readonly FigureScope[] = asked.overview && !g.scopes.length && a.metric !== "followups" ? [{ kind: "preset", preset: "fytd" }] : g.scopes
       try {

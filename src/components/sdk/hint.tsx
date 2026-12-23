@@ -34,7 +34,7 @@ export function Hint({
         hideArrow
         side={side}
         sideOffset={6}
-        className="z-50 m-0 block max-w-[280px] rounded-md bg-foreground px-3 py-2 text-caption text-background shadow-pop"
+        className="z-50 m-0 block max-w-[280px] rounded-md bg-popover px-3 py-2 text-caption text-popover-foreground shadow-pop"
       >
         {content}
       </TooltipContent>

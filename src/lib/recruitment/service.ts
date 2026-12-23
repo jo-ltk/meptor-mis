@@ -6,7 +6,7 @@
  * record to another tenant's lead. Writes are audited in the same transaction.
  */
 import "server-only"
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { aliasedTable, and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { DbOrTx } from "@/db"
 import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
@@ -351,12 +351,25 @@ const submissionRow = {
   updatedAt: s.candidateSubmissions.updatedAt,
 }
 
+const candidateLead = aliasedTable(s.leads, "submission_candidate")
+const employerLead = aliasedTable(s.leads, "submission_employer")
+
+/** CV shares of live records only: an archived candidate/employer must not keep showing in vacancy or employer lists. */
 async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnType<typeof eq>) {
   return db
     .select(submissionRow)
     .from(s.candidateSubmissions)
+    .innerJoin(candidateLead, eq(candidateLead.id, s.candidateSubmissions.candidateLeadId))
+    .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
     .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
-    .where(and(eq(s.candidateSubmissions.organisationId, organisationId), where))
+    .where(
+      and(
+        eq(s.candidateSubmissions.organisationId, organisationId),
+        isNull(candidateLead.archivedAt),
+        isNull(employerLead.archivedAt),
+        where,
+      ),
+    )
     .orderBy(desc(s.candidateSubmissions.sharedDate), desc(s.candidateSubmissions.createdAt))
 }
 
@@ -379,6 +392,16 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
     vacancyId = vacancy.id
   }
   await requireLead(db, organisationId, employerLeadId!, "employer")
+  // Idempotent retry: the same form mount carries one submission key, so a lost answer retried
+  // (by the client once, or by staff) finds the share it already recorded instead of failing.
+  const submissionId = submissionRecordId(organisationId, actor.id, (input as { submissionKey?: string }).submissionKey)
+  if (submissionId) {
+    const [saved] = await db
+      .select()
+      .from(s.candidateSubmissions)
+      .where(and(eq(s.candidateSubmissions.id, submissionId), eq(s.candidateSubmissions.organisationId, organisationId)))
+    if (saved) return saved
+  }
   const [existing] = await db
     .select({ id: s.candidateSubmissions.id, sharedDate: s.candidateSubmissions.sharedDate })
     .from(s.candidateSubmissions)
@@ -399,6 +422,7 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
   const [row] = await db
     .insert(s.candidateSubmissions)
     .values({
+      ...(submissionId ? { id: submissionId } : {}),
       organisationId,
       candidateLeadId: p.candidateLeadId,
       employerLeadId: employerLeadId!,
@@ -411,7 +435,15 @@ export async function createSubmission(db: DbOrTx, organisationId: string, actor
       createdBy: actor.id,
       updatedBy: actor.id,
     })
+    .onConflictDoNothing({ target: s.candidateSubmissions.id })
     .returning()
+  if (!row && submissionId) {
+    const [saved] = await db
+      .select()
+      .from(s.candidateSubmissions)
+      .where(and(eq(s.candidateSubmissions.id, submissionId), eq(s.candidateSubmissions.organisationId, organisationId)))
+    if (saved) return saved
+  }
   if (!row) throw new BusinessRuleError("The record could not be saved.")
   // Sharing the CV is the candidate reaching CV Shared: the lead stage moves with it (forward only).
   await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", "cv_shared", row.sharedDate)
@@ -630,8 +662,15 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       .select({ ...submissionRow, candidateName: s.leads.name })
       .from(s.candidateSubmissions)
       .innerJoin(s.leads, eq(s.leads.id, s.candidateSubmissions.candidateLeadId))
+      .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
       .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
-      .where(eq(s.candidateSubmissions.organisationId, organisationId))
+      .where(
+        and(
+          eq(s.candidateSubmissions.organisationId, organisationId),
+          isNull(s.leads.archivedAt),
+          isNull(employerLead.archivedAt),
+        ),
+      )
       .orderBy(desc(s.candidateSubmissions.sharedDate)),
   ])
   return {

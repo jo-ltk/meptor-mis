@@ -297,7 +297,12 @@ async function _addFollowUp(input: {
         .set({ status: "Completed", completedAt: new Date(), completedBy: me.id })
         .where(eq(s.bdFollowUpTasks.id, task.id))
     }
-    const status = statusAfterFollowUp(input.outcome, count.n + (input.outcome === "No Response" ? 1 : 0))
+    const afterFollowUp = statusAfterFollowUp(input.outcome, count.n + (input.outcome === "No Response" ? 1 : 0))
+    // Quoted / Work Confirmed are set by quotations: a follow-up note must not drag the enquiry
+    // back, unless the outcome itself closes it.
+    const closingOutcome = afterFollowUp === "Not Interested" || afterFollowUp === "Closed - No Response"
+    const status =
+      enquiry.status === "Work Confirmed" || (enquiry.status === "Quoted" && !closingOutcome) ? enquiry.status : afterFollowUp
     // A scheduled date is a pending next action even without a description: without the task the timeline showed the
     // date while "Scheduled next actions" (and the follow-up queue) stayed empty. A date on a closing outcome with
     // nothing to do is not queued.
@@ -311,7 +316,7 @@ async function _addFollowUp(input: {
         createdBy: me.id,
       })
     await tx.update(s.bdEnquiries).set({ status, updatedAt: new Date() }).where(eq(s.bdEnquiries.id, enquiry.id))
-    await recordEnquiryStatus(tx, enquiry.id, enquiry.status, status, me.id, input.outcome)
+    if (status !== enquiry.status) await recordEnquiryStatus(tx, enquiry.id, enquiry.status, status, me.id, input.outcome)
     await audit(tx, me, "followup.record", "bd_enquiry", enquiry.id, {
       from: enquiry.status,
       to: status,
