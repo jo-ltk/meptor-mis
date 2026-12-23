@@ -337,6 +337,9 @@ export async function saveVacancy(db: DbOrTx, organisationId: string, actor: Act
   return row
 }
 
+const candidateLead = aliasedTable(s.leads, "submission_candidate")
+const employerLead = aliasedTable(s.leads, "submission_employer")
+
 const submissionRow = {
   id: s.candidateSubmissions.id,
   candidateLeadId: s.candidateSubmissions.candidateLeadId,
@@ -349,13 +352,16 @@ const submissionRow = {
   outcome: s.candidateSubmissions.outcome,
   notes: s.candidateSubmissions.notes,
   updatedAt: s.candidateSubmissions.updatedAt,
+  candidateArchived: sql<boolean>`${candidateLead.archivedAt} is not null`,
+  employerArchived: sql<boolean>`${employerLead.archivedAt} is not null`,
 }
 
-const candidateLead = aliasedTable(s.leads, "submission_candidate")
-const employerLead = aliasedTable(s.leads, "submission_employer")
-
-/** CV shares of live records only: an archived candidate/employer must not keep showing in vacancy or employer lists. */
-async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnType<typeof eq>) {
+/**
+ * CV shares of live records: vacancy lists exclude archived counterparts. Employer/candidate panels
+ * pass includeArchived so a recorded share never silently vanishes ("No CVs shared yet") — it shows
+ * labelled archived with its closed outcome instead.
+ */
+async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnType<typeof eq>, includeArchived = false) {
   return db
     .select(submissionRow)
     .from(s.candidateSubmissions)
@@ -365,12 +371,34 @@ async function submissionsFor(db: DbOrTx, organisationId: string, where: ReturnT
     .where(
       and(
         eq(s.candidateSubmissions.organisationId, organisationId),
-        isNull(candidateLead.archivedAt),
-        isNull(employerLead.archivedAt),
+        ...(includeArchived ? [] : [isNull(candidateLead.archivedAt), isNull(employerLead.archivedAt)]),
         where,
       ),
     )
     .orderBy(desc(s.candidateSubmissions.sharedDate), desc(s.candidateSubmissions.createdAt))
+}
+
+/** A rejected/archived candidate (or archived employer) has no live CV share left: close pending/shortlisted outcomes. */
+export async function closePendingSubmissions(
+  db: DbOrTx,
+  organisationId: string,
+  leadId: string,
+  leadType: string,
+  outcome: "rejected" | "withdrawn",
+) {
+  if (leadType !== "candidate" && leadType !== "employer") return
+  await db
+    .update(s.candidateSubmissions)
+    .set({ outcome, updatedAt: new Date() })
+    .where(
+      and(
+        eq(s.candidateSubmissions.organisationId, organisationId),
+        leadType === "candidate"
+          ? eq(s.candidateSubmissions.candidateLeadId, leadId)
+          : eq(s.candidateSubmissions.employerLeadId, leadId),
+        inArray(s.candidateSubmissions.outcome, ["pending", "shortlisted"]),
+      ),
+    )
 }
 
 export async function createSubmission(db: DbOrTx, organisationId: string, actor: Actor, input: unknown) {
@@ -616,7 +644,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
     return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus, lead: await candidateLeadSummary(db, candidateLeadId) }
   }
   const [submissions, employers, vacancies] = await Promise.all([
-    submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)),
+    submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId), true),
     db
       .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
       .from(s.leads)
@@ -664,7 +692,7 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
       .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
       .where(and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId)))
       .orderBy(desc(s.vacancies.openedDate)),
-    submissionsFor(db, organisationId, eq(s.candidateSubmissions.employerLeadId, employerLeadId)),
+    submissionsFor(db, organisationId, eq(s.candidateSubmissions.employerLeadId, employerLeadId), true),
   ])
   const candidateIds = [...new Set(submissions.map((x) => x.candidateLeadId))]
   const candidates = candidateIds.length

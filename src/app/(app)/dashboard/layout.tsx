@@ -34,6 +34,7 @@ import { BELL_COOKIE, bellCookieCount } from "@/lib/notifications/badge-cookie"
 import { PATHNAME_HEADER } from "@/lib/request-id"
 import { TWO_FACTOR_ENROLMENT_PATH, isTwoFactorExemptPath } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
+import { followUpBadgeCount } from "@/lib/follow-up-badge"
 
 /**
  * Forced two-step enrolment for organisation owners/admins (src/lib/two-factor-enrolment.ts):
@@ -60,10 +61,11 @@ async function NavForUser() {
     await ensureUserOrganisation(user).catch((e) =>
       console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"),
     )
-  const [active, enabledModules, disabledParts] = await Promise.all([
+  const [active, enabledModules, disabledParts, followUpCount] = await Promise.all([
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
     enabledModulesFor(user),
     disabledPartsFor(user),
+    followUpBadgeCount(user),
   ])
   return (
     <SidebarNav
@@ -73,6 +75,7 @@ async function NavForUser() {
       enabledModules={enabledModules}
       disabledParts={disabledParts}
       unavailable={unavailableNavHrefs()}
+      followUpCount={followUpCount}
     />
   )
 }

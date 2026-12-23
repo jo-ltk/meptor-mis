@@ -24,6 +24,9 @@ export function phoneProblem(raw: string): string | null {
     international = true
     digits = digits.slice(2)
   }
+  // Obvious placeholders (9000000999, 9999999999, 1234567890) are not real numbers staff can call.
+  const national = digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits
+  if (/(\d)\1{5,}/.test(national) || national === "1234567890" || national === "0123456789") return PHONE_MESSAGE
   if (international) {
     if (digits.startsWith("91")) return digits.length === 12 ? null : PHONE_MESSAGE
     return digits.length >= 8 && digits.length <= PHONE_MAX_DIGITS ? null : PHONE_MESSAGE

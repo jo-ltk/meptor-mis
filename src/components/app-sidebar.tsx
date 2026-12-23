@@ -58,6 +58,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -149,6 +150,7 @@ export function SidebarNav({
   enabledModules,
   disabledParts,
   unavailable,
+  followUpCount = 0,
 }: {
   role: Role
   profile?: ClientProfile
@@ -156,6 +158,7 @@ export function SidebarNav({
   enabledModules?: readonly ModuleId[]
   disabledParts?: readonly PartId[]
   unavailable?: readonly string[]
+  followUpCount?: number
 }) {
   // Same filtered list as the navbar search and the dashboard "Go to" menu (pagesForRole in src/lib/nav.ts).
   const groups = pagesForRole(role, { profile, enabled: enabledModules, disabledParts, unavailable, canViewOrganisation })
@@ -283,6 +286,11 @@ export function SidebarNav({
                       <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
                       {pending && <span className="sr-only">Loading…</span>}
                     </SidebarMenuButton>
+                    {item.href === "/dashboard/follow-ups" && followUpCount > 0 && (
+                      <SidebarMenuBadge aria-label={`${followUpCount} follow-ups overdue or due today`} className="bg-destructive/10 font-semibold text-destructive">
+                        {followUpCount > 99 ? "99+" : followUpCount}
+                      </SidebarMenuBadge>
+                    )}
                   </SidebarMenuItem>
                 )
               })}

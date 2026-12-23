@@ -91,13 +91,14 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
         <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{x.candidateName ?? x.employerName}</span>
         {x.vacancyTitle && <span className="text-muted-foreground">· {x.vacancyTitle}</span>}
         <Badge variant={outcomeVariant(x.outcome)}>{SUBMISSION_OUTCOME_LABEL[x.outcome as SubmissionOutcome] ?? x.outcome}</Badge>
+        {(x.candidateArchived || x.employerArchived) && <Badge variant="outline">Archived {x.candidateArchived ? "candidate" : "employer"}</Badge>}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         CV shared {formatDate(x.sharedDate)} · {SUBMISSION_STAGE_LABEL[x.interviewStage as SubmissionStage] ?? x.interviewStage}
         {x.interviewDate ? ` · Interview ${formatDate(x.interviewDate)}` : ""}
         {x.notes ? ` · ${x.notes}` : ""}
       </p>
-      {canEdit && (
+      {canEdit && !x.candidateArchived && !x.employerArchived && (
         <div className="mt-2 grid min-w-0 gap-2 min-[560px]:grid-cols-2">
           <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Interview stage

@@ -20,7 +20,7 @@ import { HR_CONSULTATION_STATUSES, HR_CONVERSION_STATUSES, HR_FOLLOW_UP_STATUSES
 import { checkLeadDates, readLeadDates } from "@/lib/lead-milestones"
 import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } from "@/lib/lead-milestones-db"
 import { dedupeStageEvents } from "@/lib/stage-history"
-import { closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
+import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -387,6 +387,9 @@ export async function updateRecruitmentLead(form: FormData) {
             .values({ organisationId: getCurrentOrgId()!, leadId: p.id, ...hrValues })
             .onConflictDoUpdate({ target: s.hrServiceLeads.leadId, set: hrValues })
         }
+        // Rejected/lost candidate: no CV share is still pending with any employer.
+        if (p.leadType === "candidate" && stage.category === "lost")
+          await closePendingSubmissions(tx, orgId, p.id, p.leadType, "rejected")
         const touched = await recordMilestoneEvents(tx, p.id, p.leadType, recordedDates(p.leadType, lead.milestoneDates, hrBefore), dates)
         // Forward jump: the stages passed through (e.g. Contacted) belong in the history too.
         if (lead.stageId !== stage.id && oldStage?.rank != null && stage.rank != null && stage.rank > oldStage.rank)
@@ -474,6 +477,7 @@ export async function archiveLead(input: { id: string; reason: string }) {
       .where(eq(s.leads.id, lead.id))
     // Cascade in the same transaction: an archived employer's open vacancies are closed (audited), so none is left
     // orphaned as "open" on the Vacancies page, in suggestions or in the open-positions count.
+    await closePendingSubmissions(db, getCurrentOrgId()!, lead.id, lead.leadType, "withdrawn")
     const closedVacancyIds =
       lead.leadType === "employer"
         ? await closeVacanciesOfEmployer(db, getCurrentOrgId()!, user, lead.id, parsed.data.reason)
