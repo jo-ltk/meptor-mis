@@ -1817,6 +1817,13 @@ html.lenis body {
   position: relative;
   z-index: 4;
 }
+/* Laptops and up: the header already has Login and Get Started, so the hero keeps just the headline */
+@media (min-width: 1024px) {
+  .hero .hero-label,
+  .hero .hero-cta {
+    display: none;
+  }
+}
 .h3d {
   padding-inline: 0.08em;
 }
