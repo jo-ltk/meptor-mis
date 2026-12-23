@@ -64,7 +64,7 @@ export async function viewAsDemoRole(input: { role: string }) {
     if (rows[0]?.ok !== true)
       await getDb().execute(sql`SELECT public.app_add_organisation_member(${me.id}, ${organisationId}::uuid, ${userId}, ${role})`)
 
-    await getAuth().api.impersonateUser({ body: { userId }, headers: await headers() })
+    await getAuth().api.startRolePreview({ body: { userId }, headers: await headers() })
     await audit({
       userId: me.id,
       userEmail: me.email,

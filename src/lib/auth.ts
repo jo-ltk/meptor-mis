@@ -25,6 +25,7 @@ import * as schema from "@/db/schema"
 import { AdminGuardError, assertAdminCallAllowed } from "@/lib/admin-tenant-guard"
 import { sendPasswordResetEmail } from "@/lib/email"
 import { resolveActiveOrganisation } from "@/lib/organisation-context"
+import { rolePreview } from "@/lib/role-preview-auth"
 import { TWO_FACTOR_REQUIRED_MESSAGE, twoFactorLoginChallengeEnabled } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
 
@@ -251,7 +252,8 @@ function createAuth() {
     hooks: {
       // Tenant boundary for the admin plugin (see src/lib/admin-tenant-guard.ts): it authorises by global role only.
       before: createAuthMiddleware(async (ctx) => {
-        if (!ctx.path.startsWith("/admin/")) return
+        // Server-only endpoints (role-preview-auth.ts) have no path.
+        if (!ctx.path?.startsWith("/admin/")) return
         let callerId: string | null = null
         let orgId: string | null = null
         let caller: {
@@ -306,6 +308,7 @@ function createAuth() {
         defaultRole: "viewer",
         adminRoles: ["admin"],
       }),
+      rolePreview(),
       // Login challenge OFF by default (owner, 2026-12-19): the plugin is what intercepts
       // sign-in for enrolled accounts and demands a code, so it is only registered when
       // TWO_FACTOR_LOGIN_CHALLENGE=on. Enrolment rows/flags stay in the database untouched.
