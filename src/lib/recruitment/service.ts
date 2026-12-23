@@ -601,12 +601,14 @@ async function vacanciesSchemaStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
 async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
   const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, candidateLeadId))
   if (!lead) return null
-  const [[stage], events] = await Promise.all([
-    db
-      .select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category })
-      .from(s.stageDefinitions)
-      .where(eq(s.stageDefinitions.id, lead.stageId)),
-    db
+  // Sequential, never Promise.all on one transaction: production is one socket with
+  // max_pipeline 1 (db/index.ts), so parallel queries on a reserved tx connection
+  // pipeline past the Supavisor limit and intermittently crash the page.
+  const [stage] = await db
+    .select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category })
+    .from(s.stageDefinitions)
+    .where(eq(s.stageDefinitions.id, lead.stageId))
+  const events = await db
       .select({
         date: s.leadStageEvents.eventDate,
         from: s.leadStageEvents.observedFrom,
@@ -619,8 +621,7 @@ async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
       .from(s.leadStageEvents)
       .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
       .where(eq(s.leadStageEvents.leadId, candidateLeadId))
-      .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id)),
-  ])
+      .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id))
   return {
     stageId: lead.stageId,
     stage: stage?.label ?? null,
@@ -643,15 +644,14 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
       .orderBy(asc(s.leads.name))
     return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus, lead: await candidateLeadSummary(db, candidateLeadId) }
   }
-  const [submissions, employers, vacancies] = await Promise.all([
-    submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId), true),
-    db
-      .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
-      .from(s.leads)
-      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-      .orderBy(asc(s.leads.name)),
-    listVacancies(db, organisationId),
-  ])
+  // Sequential on the one tx connection (see candidateLeadSummary).
+  const submissions = await submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId), true)
+  const employers = await db
+    .select({ id: s.leads.id, name: s.leads.name, contactPerson: s.leads.contactPerson, location: s.leads.location })
+    .from(s.leads)
+    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
+    .orderBy(asc(s.leads.name))
+  const vacancies = await listVacancies(db, organisationId)
   const employerName = new Map(employers.map((e) => [e.id, e.name]))
   const alreadySubmitted = new Set(submissions.map((x) => x.vacancyId).filter((x): x is string => Boolean(x)))
   return {
@@ -685,15 +685,13 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
   await requireLead(db, organisationId, employerLeadId, "employer")
   const schemaStatus = await vacanciesSchemaStatus(db)
   if (schemaStatus !== "ready") return { vacancies: [], submissions: [], schemaMissing: true, schemaStatus }
-  const [vacancies, submissions] = await Promise.all([
-    db
-      .select(vacancyRow)
-      .from(s.vacancies)
-      .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
-      .where(and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId)))
-      .orderBy(desc(s.vacancies.openedDate)),
-    submissionsFor(db, organisationId, eq(s.candidateSubmissions.employerLeadId, employerLeadId), true),
-  ])
+  const vacancies = await db
+    .select(vacancyRow)
+    .from(s.vacancies)
+    .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
+    .where(and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId)))
+    .orderBy(desc(s.vacancies.openedDate))
+  const submissions = await submissionsFor(db, organisationId, eq(s.candidateSubmissions.employerLeadId, employerLeadId), true)
   const candidateIds = [...new Set(submissions.map((x) => x.candidateLeadId))]
   const candidates = candidateIds.length
     ? await db
@@ -733,21 +731,22 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       .orderBy(asc(s.leads.name))
     return { employers, vacancies: [], schemaMissing: true, schemaStatus }
   }
-  const [vacancies, employers, candidates, submissions] = await Promise.all([
-    listVacancies(db, organisationId),
-    db
-      .select({
-        id: s.leads.id,
-        name: s.leads.name,
-        contactPerson: s.leads.contactPerson,
-        location: s.leads.location,
-        positionsRequired: s.leads.positionsRequired,
-      })
-      .from(s.leads)
-      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-      .orderBy(asc(s.leads.name)),
-    candidatePool(db, organisationId),
-    db
+  // Sequential on the one tx connection: Promise.all here pipelined 4 queries past
+  // max_pipeline 1 and intermittently crashed Vacancies on direct load in production.
+  const vacancies = await listVacancies(db, organisationId)
+  const employers = await db
+    .select({
+      id: s.leads.id,
+      name: s.leads.name,
+      contactPerson: s.leads.contactPerson,
+      location: s.leads.location,
+      positionsRequired: s.leads.positionsRequired,
+    })
+    .from(s.leads)
+    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
+    .orderBy(asc(s.leads.name))
+  const candidates = await candidatePool(db, organisationId)
+  const submissions = await db
       // submissionRow reads candidateLead/employerLead aliases: both must be joined under
       // those aliases (joining plain leads left submission_candidate unbound and crashed
       // the whole Vacancies page in Postgres).
@@ -763,8 +762,7 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
           isNull(employerLead.archivedAt),
         ),
       )
-      .orderBy(desc(s.candidateSubmissions.sharedDate)),
-  ])
+      .orderBy(desc(s.candidateSubmissions.sharedDate))
   return {
     employers,
     vacancies: vacancies.map((v) => {

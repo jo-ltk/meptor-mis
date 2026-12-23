@@ -47,7 +47,10 @@ export default function Page({ searchParams }: { searchParams: Promise<SearchPar
 }
 
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [user] = await Promise.all([requirePage("reports:view"), requireModulePage("recruitment")])
+  // Sequential gates, like candidates/new: parallel gates fan out against the
+  // one-socket pool and crashed this page on direct load under burst.
+  const user = await requirePage("reports:view")
+  await requireModulePage("recruitment")
   const sp = await searchParams
   const presetEmployer = first(sp.employer) ?? ""
   // Opened from an employer record ("Add / edit vacancies"): that employer's vacancies, open and closed, are listed so
