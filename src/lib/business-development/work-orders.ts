@@ -196,20 +196,25 @@ async function _workHistory(workOrderId: string, cursor?: string | null) {
     size = HISTORY_PAGE_SIZE,
     back = queryDescending(true, dir)
   const rows = await getUserDb()
-    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text` })
+    .select({ h: t, actor: s.user.name, ck: sql<string>`${t.changedAt}::text`, total: sql<number>`(select count(*)::int from bd_work_history where work_order_id = ${workOrderId})` })
     .from(t)
     .leftJoin(s.user, eq(s.user.id, t.actorId))
     .where(and(eq(t.workOrderId, z.uuid().parse(workOrderId)), keysetPredicate(t.changedAt, t.id, cur, dir, true, "timestamptz")))
     .orderBy(back ? desc(t.changedAt) : asc(t.changedAt), back ? desc(t.id) : asc(t.id))
     .limit(size + 1)
-  return finishKeysetPage(
-    rows,
-    size,
-    dir,
-    !!cur,
-    (r) => r.ck,
-    (r) => r.h.id,
-  )
+  // Total rides along so detail sub-lists read "Showing 1–25 of 40 records" like every main list,
+  // not a bare range on one page and "on this page" on the next.
+  return {
+    ...finishKeysetPage(
+      rows,
+      size,
+      dir,
+      !!cur,
+      (r) => r.ck,
+      (r) => r.h.id,
+    ),
+    total: rows[0]?.total ?? 0,
+  }
 }
 
 async function _workPage(opts: { status?: string; page?: number; cursor?: string | null } = {}) {

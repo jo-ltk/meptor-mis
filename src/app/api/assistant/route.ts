@@ -319,8 +319,8 @@ export async function POST(req: Request) {
               text: `I don't have a built-in guide for that${aiNotice() ? ", and the AI assistant can't answer right now" : ""}. I can explain how to use Meptor MIS, for example:\n\n${topics}\n\nI can also look up MIS data, such as \"Find John Mathew\" or \"How many candidates joined this month?\"`,
             })
           }
-          const notice = aiNotice()
-          if (notice) send({ t: "notice", message: notice })
+          // The guide/topics answer above already stands on its own; a "models busy" banner
+          // under it read as if nothing had answered.
         }
 
         // How-to / concept / chat questions the keyword planner already recognises never load the
@@ -395,8 +395,8 @@ export async function POST(req: Request) {
         const wrote = !deterministic && !stopAi() && (await answer(answerMessages(history, question, result.facts, engine.today, scope), 900))
         if (!wrote) {
           send({ t: "delta", text: result.summary })
-          const notice = deterministic ? null : aiNotice()
-          if (notice) send({ t: "notice", message: `${notice} The figures above come straight from the MIS data.` })
+          // No busy banner: the summary is a complete answer from the MIS data, and the banner
+          // made it look like the assistant had failed while it was answering.
         }
         send({ t: "done" })
       } catch (e) {

@@ -102,6 +102,6 @@ export async function updateSubmissionAction(input: unknown) {
     await requireModule("recruitment")
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
-    return { id: row.id }
+    return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
   })
 }

@@ -219,7 +219,7 @@ export function ValidatedForm({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
-  const recordsChanged = useRecordsChanged()
+  const recordsChanged = useRecordsChanged(["notifications"])
   const formRef = useRef<HTMLFormElement>(null)
   const checks = useRef(new Map<string, () => string | null>())
   const [store] = useState(createValueStore)
@@ -478,7 +478,9 @@ export function ValidatedForm({
           // a reversed payment row kept its pre-reversal actions until a manual reload.
           if (!message) router.replace(result.redirectTo)
           recordsChanged()
-          router.refresh()
+          // router.replace already re-reads this page; refreshing again queued a second full
+          // render behind it and made every same-page save feel twice as slow.
+          if (message) router.refresh()
           // That refresh can still land with the pre-save payload on the pooled connection (Expire and
           // Mark-as-sent stayed stale in-page while Reject refreshed in time). One more redraw a moment
           // later, if staff are still on this page, settles header/history/actions without a reload.

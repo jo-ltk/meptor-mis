@@ -230,6 +230,7 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
         () => "",
         () => "",
       ),
+      total: 0,
     }
   const { dir, cursor: cur } = parseDirCursor(opts.cursor)
   const allocated = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is not null then -a.amount_minor else a.amount_minor end) from bd_payment_allocations a join bd_invoices i on i.id = a.invoice_id where a.payment_id = "bd_payments"."id"${notArchivedSql("i")}), 0)`
@@ -258,8 +259,14 @@ async function _unallocatedPayments(opts: { companyId?: string; cursor?: string 
     (r) => r.payment.paymentDate,
     (r) => r.payment.id,
   )
+  const [{ total }] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(s.bdPayments)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdPayments.companyId))
+    .where(where)
   return {
     ...page,
+    total,
     rows: page.rows.map((x) => ({
       payment: x.payment,
       company: x.company,

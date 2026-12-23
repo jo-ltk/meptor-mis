@@ -22,7 +22,8 @@ describe("R10 majors", () => {
 
   it("same-page saves refresh server components instead of leaving stale status", () => {
     const kit = read("src/components/form/form-kit.tsx")
-    expect(kit).toContain("recordsChanged()\n          router.refresh()")
+    // R14: router.replace already re-reads the page; refresh only when no navigation happened.
+    expect(kit).toContain("if (message) router.refresh()")
   })
 
   it("both not-found pages offer Try again", () => {

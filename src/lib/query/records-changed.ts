@@ -15,17 +15,25 @@ export const RECORD_QUERY_KEYS = [["lead-detail"], ["candidate-recruitment"], ["
  * Everything on screen is asked for again now. The rest is dropped, not only marked as old: a record opened next showed its old history
  * and CV sharing first and changed a moment later.
  */
-export function recordsChanged(client: QueryClient) {
-  for (const queryKey of RECORD_QUERY_KEYS) {
+export type RecordQueryName = "lead-detail" | "candidate-recruitment" | "employer-recruitment" | "notifications"
+
+/**
+ * `only` scopes the refetch: invalidating every record query after every save queued three or four
+ * server actions behind each other (Next runs them one at a time), so saves took 5–20 s to settle
+ * and panels that already held the fresh answer were re-read anyway.
+ */
+export function recordsChanged(client: QueryClient, only?: readonly RecordQueryName[]) {
+  for (const queryKey of RECORD_QUERY_KEYS.filter((k) => !only || only.includes(k[0] as RecordQueryName))) {
     client.removeQueries({ queryKey, type: "inactive" })
     void client.invalidateQueries({ queryKey })
   }
 }
 
 /** Call after any save, status change, archive, restore, complete or delete made from the browser. */
-export function useRecordsChanged() {
+export function useRecordsChanged(only?: readonly RecordQueryName[]) {
   const client = useContext(QueryClientContext)
+  const scope = only?.join(",")
   return useCallback(() => {
-    if (client) recordsChanged(client)
-  }, [client])
+    if (client) recordsChanged(client, scope ? (scope.split(",") as RecordQueryName[]) : undefined)
+  }, [client, scope])
 }

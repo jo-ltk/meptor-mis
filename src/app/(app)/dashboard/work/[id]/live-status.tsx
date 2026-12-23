@@ -18,7 +18,12 @@ export function WorkStatusProvider({ status, children }: { status: string; child
 export const useWorkStatus = () => useContext(StatusContext)
 
 /** What the invoice part says for a status. null: the invoice form is shown. */
-export function invoiceStepText(status: string, { finance, canStart, fullyInvoiced }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean }): string | null {
+export function invoiceStepText(
+  status: string,
+  { finance, canStart, fullyInvoiced, archived = false }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean; archived?: boolean },
+): string | null {
+  // Archived first: folding it into `finance` told administrators they lacked the finance role.
+  if (archived) return "This work order is archived, so no invoices can be created. An administrator can restore it from Archived records."
   if (fullyInvoiced) return "The full agreed amount has been invoiced."
   if (status === "Cancelled") return "This work order is cancelled, so no more invoices can be created."
   if (status === "Not Started")
@@ -29,7 +34,7 @@ export function invoiceStepText(status: string, { finance, canStart, fullyInvoic
 }
 
 /** Follows the status just saved, not the one the page was loaded with: it kept asking for In Progress while the header already said so. */
-export function InvoiceStep({ children, ...can }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean; children: React.ReactNode }) {
+export function InvoiceStep({ children, ...can }: { finance: boolean; canStart: boolean; fullyInvoiced: boolean; archived?: boolean; children: React.ReactNode }) {
   const text = invoiceStepText(useContext(StatusContext)?.status ?? "", can)
   return text ? <p className="mt-4 text-sm text-muted-foreground">{text}</p> : <>{children}</>
 }

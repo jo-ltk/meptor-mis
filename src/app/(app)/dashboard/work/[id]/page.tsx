@@ -126,6 +126,7 @@ async function Content({ params, searchParams }: Props) {
               </table>
             </div>
             <BdCursorPager
+              total={history.total}
               shown={history.rows.length}
               prevCursor={history.prevCursor}
               nextCursor={history.nextCursor}
@@ -177,7 +178,7 @@ async function Content({ params, searchParams }: Props) {
               </tbody>
             </table>
           </div>
-          <InvoiceStep finance={can(user.role, "bd:finance") && !item.archive.archivedAt} canStart={can(user.role, "bd:assigned:write") && !item.archive.archivedAt} fullyInvoiced={remaining <= 0}>
+          <InvoiceStep finance={can(user.role, "bd:finance")} canStart={can(user.role, "bd:assigned:write") && !item.archive.archivedAt} fullyInvoiced={remaining <= 0} archived={!!item.archive.archivedAt}>
             <h3 className="mt-4 text-sm font-semibold">Create invoice</h3>
             <CreateInvoiceForm workOrderId={id} today={today} remaining={money(remaining, w.currency)} currency={w.currency} />
           </InvoiceStep>

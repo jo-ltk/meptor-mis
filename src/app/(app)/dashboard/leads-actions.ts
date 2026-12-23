@@ -57,7 +57,7 @@ export async function getLeadDetail(id: string) {
       await requireLeadTypeModule(lead.leadType)
       // Independent reads in parallel: opening a record was 6 sequential round trips.
       const [[stage], [hr], stages, sources, events, snaps] = await Promise.all([
-        db.select({ label: s.stageDefinitions.label }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
+        db.select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category }).from(s.stageDefinitions).where(eq(s.stageDefinitions.id, lead.stageId)),
         db.select().from(s.hrServiceLeads).where(eq(s.hrServiceLeads.leadId, leadId)),
         db
           .select({ id: s.stageDefinitions.id, label: s.stageDefinitions.label, category: s.stageDefinitions.category })
@@ -108,7 +108,7 @@ export async function getLeadDetail(id: string) {
           location: lead.location,
           assignedTo: lead.assignedTo,
           /** The one date the Follow-ups page uses (reporting/load.ts). */
-          nextFollowUp: lead.nextFollowUpDate ?? hr?.followUpDate ?? null,
+          nextFollowUp: stage?.category === "won" || stage?.category === "lost" ? null : (lead.nextFollowUpDate ?? hr?.followUpDate ?? null),
           jobRole: lead.jobRole,
           positionsRequired: lead.positionsRequired,
           paymentModel: lead.paymentModel,
@@ -334,6 +334,9 @@ export async function updateRecruitmentLead(form: FormData) {
             }
           : null,
       }
+      // A won/lost record has nothing to follow up: moving to Rejected/Joined/etc. clears the
+      // next follow-up instead of leaving it on the record and in due lists.
+      const terminal = stage.category === "won" || stage.category === "lost"
       await db.transaction(async (tx) => {
         await tx
           .update(s.leads)
@@ -355,8 +358,8 @@ export async function updateRecruitmentLead(form: FormData) {
             paymentModel: p.leadType === "employer" ? p.paymentModel || null : lead.paymentModel,
             feeDiscussion: p.leadType === "employer" ? p.feeDiscussion || null : lead.feeDiscussion,
             assignedTo: p.assignedTo || null,
-            // A caller without the field leaves the date alone.
-            ...(form.has("followUpDate") ? { nextFollowUpDate: p.followUpDate || null } : {}),
+            // A caller without the field leaves the date alone; a terminal stage clears it.
+            ...(terminal ? { nextFollowUpDate: null } : form.has("followUpDate") ? { nextFollowUpDate: p.followUpDate || null } : {}),
             recruitmentStatus: p.leadType === "employer" ? p.recruitmentStatus || null : lead.recruitmentStatus,
             placementStatus: p.leadType === "employer" ? p.placementStatus || null : lead.placementStatus,
             // A blank date field never clears a date that is already recorded; a typed date replaces it (and is audited).
@@ -369,11 +372,11 @@ export async function updateRecruitmentLead(form: FormData) {
           const hrValues = {
             serviceType: p.serviceType || null,
             conversionStatus: p.conversionStatus || null,
-            followUpDate: p.followUpDate || null,
+            followUpDate: terminal ? null : p.followUpDate || null,
             consultationStatus: p.consultationStatus || null,
             commercialDetails: p.commercialDetails || null,
             proposalAgreementStatus: p.proposalAgreementStatus || null,
-            followUpStatus: p.followUpStatus || null,
+            followUpStatus: terminal ? "Completed" : p.followUpStatus || null,
             ...(dates.consultation_date ? { consultationDate: dates.consultation_date } : {}),
             ...(dates.commercial_discussion_date ? { commercialDiscussionDate: dates.commercial_discussion_date } : {}),
             ...(dates.proposal_date ? { proposalDate: dates.proposal_date } : {}),

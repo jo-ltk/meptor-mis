@@ -176,7 +176,13 @@ export async function advanceLeadStage(
     milestoneDates[target.dateField] = date
   await db
     .update(s.leads)
-    .set({ stageId: target.id, milestoneDates, updatedAt: new Date() })
+    .set({
+      stageId: target.id,
+      milestoneDates,
+      // Joined/converted: nothing left to follow up.
+      ...(target.category === "won" || target.category === "lost" ? { nextFollowUpDate: null } : {}),
+      updatedAt: new Date(),
+    })
     .where(and(eq(s.leads.id, leadId), eq(s.leads.organisationId, organisationId)))
   await recordIntermediateStages(db, leadId, leadType, current.rank, target.rank, "observed", date, lead.enquiryDate, organisationId)
   await db

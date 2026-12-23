@@ -139,6 +139,7 @@ async function Content({ params, searchParams }: Props) {
             ))}
           </ul>
           <BdCursorPager
+            total={unapplied.total}
             shown={ownUnapplied.length}
             prevCursor={unapplied.prevCursor}
             nextCursor={unapplied.nextCursor}

@@ -8,6 +8,7 @@
  */
 import { useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
@@ -17,6 +18,7 @@ import { controlClass } from "@/components/ui/control"
 import { DayInput } from "@/components/form/day-input"
 import { formatDate, today } from "@/lib/dates"
 import { useRecordsChanged } from "@/lib/query/records-changed"
+import type { QueryClient } from "@tanstack/react-query"
 import {
   SUBMISSION_OUTCOMES,
   SUBMISSION_OUTCOME_LABEL,
@@ -49,7 +51,35 @@ const withSubmission = <D extends { submissions: { id: string }[] }>(data: D, no
   submissions: data.submissions.map((x) => (x.id === now.id ? { ...x, ...now } : x)),
 })
 
-function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: (now: SubmissionChange) => void }) {
+
+type LeadSummary = CandidateData["lead"]
+/**
+ * The open candidate dialog (stage in its header, milestone dates, stage history, edit form) reads
+ * the lead-detail cache. Patch it from the share/update answer itself: invalidating it queued a
+ * re-read behind the other server actions and the dialog stayed stale until a manual reload.
+ */
+function patchLeadDetail(client: QueryClient, candidateId: string, lead: LeadSummary) {
+  if (!lead) return
+  client.setQueryData(["lead-detail", candidateId], (d: unknown) => {
+    if (!d || typeof d !== "object") return d
+    const detail = d as { lead: Record<string, unknown>; events: unknown }
+    return {
+      ...detail,
+      lead: {
+        ...detail.lead,
+        stageId: lead.stageId,
+        stage: lead.stage,
+        milestoneDates: lead.milestoneDates,
+        dates: { ...(detail.lead.dates as Record<string, unknown>), ...lead.milestoneDates },
+        nextFollowUp: lead.nextFollowUp,
+        version: lead.version,
+      },
+      events: lead.events,
+    }
+  })
+}
+
+function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: (now: SubmissionChange, panel?: CandidateData) => void }) {
   const [stage, setStage] = useState(x.interviewStage)
   const [outcome, setOutcome] = useState(x.outcome)
   const [interviewDate, setInterviewDate] = useState(x.interviewDate ?? "")
@@ -105,7 +135,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
                 const r = await updateSubmissionAction({ id: x.id, interviewStage: stage, outcome, interviewDate, notes: x.notes ?? "" })
                 if (!r.ok) return void toast.error(r.error)
                 toast.success("CV submission updated.")
-                onSaved({ id: x.id, interviewStage: stage, outcome, interviewDate: interviewDate || null })
+                onSaved({ id: x.id, interviewStage: stage, outcome, interviewDate: interviewDate || null }, r.data.panel)
               })
             }
           >
@@ -137,9 +167,14 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
     refetchOnWindowFocus: false,
   })
   // Panel data, the employer's own copy of it and the page's KPI headers all move on a CV-sharing change.
-  const recordsChanged = useRecordsChanged()
-  // The page behind (KPIs, lists) arrives with the action's own answer; asking for it again kept these panels waiting in the queue.
-  const refresh = recordsChanged
+  const router = useRouter()
+  // Only the employer's copy and the bell are re-read; this panel and the lead dialog are patched
+  // from the action's own answer. The page behind (row stage, KPIs) is redrawn once.
+  const recordsChanged = useRecordsChanged(["employer-recruitment", "notifications"])
+  const refresh = () => {
+    recordsChanged()
+    router.refresh()
+  }
   if (query.isPending)
     return (
       <div className="space-y-2">
@@ -215,8 +250,12 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                 key={`${x.id}-${x.updatedAt}`}
                 x={x}
                 canEdit={canEdit}
-                onSaved={(now) => {
-                  queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], (d) => (d ? withSubmission(d, now) : d))
+                onSaved={(now, panel) => {
+                  if (panel) {
+                    queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], panel)
+                    patchLeadDetail(queryClient, candidateId, panel.lead)
+                  } else
+                    queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], (d) => (d ? withSubmission(d, now) : d))
                   refresh()
                 }}
               />
@@ -252,6 +291,7 @@ export function CandidateRecruitmentPanel({ candidateId, canEdit }: { candidateI
                 if (!r.ok) return void toast.error(r.error)
                 shareKeyRef.current = ""
                 queryClient.setQueryData<CandidateData | null>(["candidate-recruitment", candidateId], r.data.panel)
+                patchLeadDetail(queryClient, candidateId, r.data.panel.lead)
                 toast.success("CV sharing recorded.")
                 setVacancyId("")
                 setEmployerId("")
@@ -338,9 +378,14 @@ export function EmployerRecruitmentPanel({
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   })
-  const recordsChanged = useRecordsChanged()
-  // The page behind (KPIs, lists) arrives with the action's own answer; asking for it again kept these panels waiting in the queue.
-  const refresh = recordsChanged
+  const router = useRouter()
+  // The candidate's dialog/panel are not open here: drop their cached copies (inactive) and the
+  // bell, and redraw the page behind once, instead of re-reading every record query.
+  const recordsChanged = useRecordsChanged(["lead-detail", "candidate-recruitment", "notifications"])
+  const refresh = () => {
+    recordsChanged()
+    router.refresh()
+  }
   // Closed / reopened: the badge and button in this dialog change now, the reload behind them confirms it.
   const statusChanged = (id: string, status: "open" | "closed") => {
     queryClient.setQueryData<EmployerData | null>(["employer-recruitment", employerId], (d) => (d ? withVacancyStatus(d, id, status, today()) : d))

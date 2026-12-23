@@ -121,6 +121,7 @@ export function LeadsTable({
   const askingToLeave = useRef(false)
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [archiving, setArchiving] = useState(false)
+  const tableRef = useRef<HTMLDivElement>(null)
   // Rows archived or edited in this dialog update at once; the server refresh then confirms the same state
   // (before, the archived row / old stage stayed listed until the refresh landed).
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
@@ -200,6 +201,9 @@ export function LeadsTable({
   // older copy is still refused by its version token.
   const [held, setHeld] = useState<Detail | null>(null)
   const detail = heldDetail(held, current?.data ?? null, openId)
+  // The read-only summary (header stage, dates, history) always shows the latest copy: holding it
+  // with the edit form left a just-shared CV's stage/date/history stale until a manual reload.
+  const summary = (openId && current?.data?.lead.id === openId ? current.data : null) ?? detail
   const onDirtyChange = useCallback(
     (dirty: boolean) => {
       unsaved.current = dirty
@@ -384,7 +388,9 @@ export function LeadsTable({
 
   return (
     <>
-      {table}
+      <div ref={tableRef} tabIndex={-1} className="outline-none">
+        {table}
+      </div>
       <Dialog open={!!open} onOpenChange={(o) => !o && void requestClose()}>
         <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <DialogContent
@@ -396,11 +402,11 @@ export function LeadsTable({
           <div className="flex items-start gap-3 border-b border-border px-5 pt-4 pb-3 sm:px-6">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate text-section-title">
-                <span className="[overflow-wrap:anywhere]">{detail?.lead.name ?? open?.name ?? (current ? "Record not found" : "Loading…")}</span>
+                <span className="[overflow-wrap:anywhere]">{summary?.lead.name ?? open?.name ?? (current ? "Record not found" : "Loading…")}</span>
               </DialogTitle>
               <DialogDescription className="mt-0.5 text-body-sm text-muted-foreground">
-                {(detail?.lead.externalId ?? open?.externalId) ? `CRM ID ${detail?.lead.externalId ?? open?.externalId} · ` : ""}
-                Enquiry {formatDate(detail?.lead.enquiryDate ?? open?.enquiryDate)} · {detail?.lead.stage ?? open?.stage ?? "—"}
+                {(summary?.lead.externalId ?? open?.externalId) ? `CRM ID ${summary?.lead.externalId ?? open?.externalId} · ` : ""}
+                Enquiry {formatDate(summary?.lead.enquiryDate ?? open?.enquiryDate)} · {summary?.lead.stage ?? open?.stage ?? "—"}
               </DialogDescription>
             </div>
             <DialogClose
@@ -422,9 +428,9 @@ export function LeadsTable({
                   Try again
                 </Button>
               </div>
-            ) : current && !detail ? (
+            ) : current && !summary ? (
               <p className="text-muted-foreground">This record could not be found. It may have been removed by a later import.</p>
-            ) : !detail ? (
+            ) : !summary ? (
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]" aria-busy="true" aria-label="Loading record">
                 {/* No wrapper: an empty grid row left a blank gap at the top of the dialog. */}
                 <LoadingTimeoutNotice className="lg:col-span-2" onRetry={() => void detailQuery.refetch({ cancelRefetch: true })} />
@@ -446,30 +452,30 @@ export function LeadsTable({
                   <dl className="grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] gap-x-3 gap-y-1.5 empty:hidden">
                     {(
                       [
-                        ["Contact person", detail.lead.contactPerson],
-                        ["Phone", detail.lead.phone],
-                        ["Email", detail.lead.email],
-                        ["Location", detail.lead.location],
-                        ["Assigned to", detail.lead.assignedTo],
-                        ["Job role", detail.lead.jobRole],
-                        ["Positions", detail.lead.positionsRequired],
-                        ["Payment model", detail.lead.paymentModel],
-                        ["Fee discussion", detail.lead.feeDiscussion],
-                        ["Recruitment status", detail.lead.recruitmentStatus],
-                        ["Placement status", detail.lead.placementStatus],
-                        ["Service type", detail.lead.hr?.serviceType],
-                        ["Consultation status", detail.lead.hr?.consultationStatus],
-                        ["Commercial details", detail.lead.hr?.commercialDetails],
-                        ["Proposal / agreement", detail.lead.hr?.proposalAgreementStatus],
-                        ["Follow-up status", detail.lead.hr?.followUpStatus],
-                        ["Next follow-up", detail.lead.nextFollowUp ? formatDate(detail.lead.nextFollowUp) : null],
-                        ["Conversion", detail.lead.hr?.conversionStatus],
-                        ...LEAD_DATE_FIELDS[detail.lead.leadType as LeadType].map((f): [string, unknown] => [
+                        ["Contact person", summary.lead.contactPerson],
+                        ["Phone", summary.lead.phone],
+                        ["Email", summary.lead.email],
+                        ["Location", summary.lead.location],
+                        ["Assigned to", summary.lead.assignedTo],
+                        ["Job role", summary.lead.jobRole],
+                        ["Positions", summary.lead.positionsRequired],
+                        ["Payment model", summary.lead.paymentModel],
+                        ["Fee discussion", summary.lead.feeDiscussion],
+                        ["Recruitment status", summary.lead.recruitmentStatus],
+                        ["Placement status", summary.lead.placementStatus],
+                        ["Service type", summary.lead.hr?.serviceType],
+                        ["Consultation status", summary.lead.hr?.consultationStatus],
+                        ["Commercial details", summary.lead.hr?.commercialDetails],
+                        ["Proposal / agreement", summary.lead.hr?.proposalAgreementStatus],
+                        ["Follow-up status", summary.lead.hr?.followUpStatus],
+                        ["Next follow-up", summary.lead.nextFollowUp ? formatDate(summary.lead.nextFollowUp) : null],
+                        ["Conversion", summary.lead.hr?.conversionStatus],
+                        ...LEAD_DATE_FIELDS[summary.lead.leadType as LeadType].map((f): [string, unknown] => [
                           `${f.label} date`,
-                          detail.lead.dates[f.key] ? formatDate(detail.lead.dates[f.key]) : null,
+                          summary.lead.dates[f.key] ? formatDate(summary.lead.dates[f.key]) : null,
                         ]),
-                        ["Non-conversion reason", detail.lead.nonConversionReason],
-                        [detail.lead.leadType === "hr_service" ? "Remarks" : "Other / notes", detail.lead.notes],
+                        ["Non-conversion reason", summary.lead.nonConversionReason],
+                        [summary.lead.leadType === "hr_service" ? "Remarks" : "Other / notes", summary.lead.notes],
                       ] as [string, unknown][]
                     )
                       .filter(([, v]) => v !== null && v !== undefined && v !== "")
@@ -480,28 +486,28 @@ export function LeadsTable({
                         </div>
                       ))}
                   </dl>
-                  {detail.lead.archived && (
+                  {summary.lead.archived && (
                     <p role="status" className="rounded-md border border-destructive/40 p-3 text-destructive">
-                      Archived on {formatDate(detail.lead.archivedAt)}
-                      {detail.lead.archiveReason ? ` — ${detail.lead.archiveReason}` : ""}. Restore it from Administration → Archived
+                      Archived on {formatDate(summary.lead.archivedAt)}
+                      {summary.lead.archiveReason ? ` — ${summary.lead.archiveReason}` : ""}. Restore it from Administration → Archived
                       records.
                     </p>
                   )}
                   <div className="space-y-2">
                     <h3 className="text-label font-semibold">Stage history</h3>
                     <p className="text-xs text-muted-foreground">
-                      {originText(detail.lead.origin)} on {formatDate(detail.lead.origin.at)}
+                      {originText(summary.lead.origin)} on {formatDate(summary.lead.origin.at)}
                     </p>
-                    {detail.events.length ? (
+                    {summary.events.length ? (
                       <ol className="space-y-2 border-l pl-4">
-                        {detail.events.map((e, i) => (
+                        {summary.events.map((e, i) => (
                           <li key={i} className="space-y-0.5">
                             <div className="font-medium">{e.stage}</div>
                             <div className="text-xs text-muted-foreground">
-                              {stageEventText(e, { entry: i === 0 && !detail.lead.origin.imported }).when}
+                              {stageEventText(e, { entry: i === 0 && !summary.lead.origin.imported }).when}
                             </div>
                             <Badge variant={e.source === "confirmed" ? "secondary" : "outline"}>
-                              {stageEventText(e, { entry: i === 0 && !detail.lead.origin.imported }).badge}
+                              {stageEventText(e, { entry: i === 0 && !summary.lead.origin.imported }).badge}
                             </Badge>
                           </li>
                         ))}
@@ -513,16 +519,16 @@ export function LeadsTable({
                   <div className="space-y-2">
                     <h3 className="text-label font-semibold">Seen in imports</h3>
                     <p className="text-xs text-muted-foreground">
-                      {detail.snapshots.map((s) => `${formatDate(s.asOf)}: ${s.stage}`).join(" · ") || "—"}
+                      {summary.snapshots.map((s) => `${formatDate(s.asOf)}: ${s.stage}`).join(" · ") || "—"}
                     </p>
                   </div>
-                  {detail.lead.leadType === "candidate" && <CandidateRecruitmentPanel candidateId={detail.lead.id} canEdit={editable} />}
-                  {detail.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={detail.lead.id} canEdit={editable} canDelete={editable && canArchive} />}
-                  {Object.keys(detail.lead.extra ?? {}).length > 0 && (
+                  {summary.lead.leadType === "candidate" && <CandidateRecruitmentPanel candidateId={summary.lead.id} canEdit={editable} />}
+                  {summary.lead.leadType === "employer" && <EmployerRecruitmentPanel employerId={summary.lead.id} canEdit={editable} canDelete={editable && canArchive} />}
+                  {Object.keys(summary.lead.extra ?? {}).length > 0 && (
                     <div className="space-y-2">
                       <h3 className="text-label font-semibold">Extra columns from the file</h3>
                       <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-1 text-xs">
-                        {Object.entries(detail.lead.extra).map(([k, v]) => (
+                        {Object.entries(summary.lead.extra).map(([k, v]) => (
                           <div key={k} className="contents">
                             <dt className="text-muted-foreground">{k}</dt>
                             <dd className="break-words">{String(v)}</dd>
@@ -552,7 +558,7 @@ export function LeadsTable({
                         const typed = (name: string) => String(form.get(name) ?? "").trim()
                         const stage = detail.stages.find((x) => String(x.id) === form.get("stageId"))
                         const source = detail.sources.find((x) => String(x.id) === form.get("sourceId"))
-                        const followUp = typed("followUpDate") || null
+                        const followUp = stage?.category === "won" || stage?.category === "lost" ? null : typed("followUpDate") || null
                         // The figures above the list move in the same moment as the row.
                         const fact = editedInFigures(detail.lead.id, {
                           enquiryDate: typed("enquiryDate") || detail.lead.enquiryDate,
@@ -840,8 +846,13 @@ export function LeadsTable({
                       toast.success("Record archived.", {
                         id: "lead-record",
                         description: "An admin can restore it from Archived records.",
+                        // Long enough for a screen reader to finish announcing it.
+                        duration: 8000,
                       })
                       closeSheet(true)
+                      // The archived row (and the button focus would return to) is gone: land
+                      // focus on the list instead of jumping to the top of the page.
+                      requestAnimationFrame(() => tableRef.current?.focus({ preventScroll: true }))
                     } else toast.error(r.error, { id: "lead-record" })
                   }}
                 >

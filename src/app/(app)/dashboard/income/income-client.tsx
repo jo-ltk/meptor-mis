@@ -863,7 +863,10 @@ export function TargetsCard({
                             <FieldLabel>Period</FieldLabel>
                             <Select value={field.value} onValueChange={field.onChange}>
                               <SelectTrigger className="w-full">
-                                <SelectValue />
+                                {/* Label, not the raw value: it read "month"/"quarter" lowercase. */}
+                                <SelectValue>
+                                  {field.value === "quarter" ? "Quarter (financial year)" : field.value === "year" ? "Financial year" : "Month"}
+                                </SelectValue>
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="month">Month</SelectItem>

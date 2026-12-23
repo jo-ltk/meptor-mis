@@ -461,7 +461,9 @@ export function ImportWizard({
                 <FieldLabel>Date format in the file</FieldLabel>
                 <Select value={dateFormat} onValueChange={(v) => setDateFormat(v as "DMY" | "MDY" | "YMD")}>
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {dateFormat === "MDY" ? "Month/Day/Year (11/18/2026)" : dateFormat === "YMD" ? "Year-Month-Day (2026-11-18)" : "Day/Month/Year (18/11/2026)"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="DMY">Day/Month/Year (18/11/2026)</SelectItem>
@@ -476,7 +478,7 @@ export function ImportWizard({
                   <FieldLabel>Currency when the file has none</FieldLabel>
                   <Select value={defaultCurrency ?? NONE} onValueChange={(v) => setDefaultCurrency(v === NONE ? null : (v as string))}>
                     <SelectTrigger className="w-full">
-                      <SelectValue />
+                      <SelectValue>{defaultCurrency ?? "No default – required in the file"}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>No default – required in the file</SelectItem>

@@ -569,7 +569,7 @@ export function OrganisationClient({
                           {canManageMembers ? (
                             <Select value={member.role} onValueChange={(value) => value && void updateMemberRole(member.id, value)}>
                               <SelectTrigger aria-label={`Role for ${member.name}`} className={SELECT_TRIGGER}>
-                                <SelectValue />
+                                <SelectValue>{ROLE_LABELS[member.role] ?? member.role}</SelectValue>
                               </SelectTrigger>
                               <SelectContent className={SELECT_CONTENT}>
                                 {ORG_ROLES.filter((candidate) => candidate !== "owner" || role === "owner").map((candidate) => (
@@ -688,7 +688,7 @@ export function OrganisationClient({
                         <FieldLabel>Organisation role</FieldLabel>
                         <Select value={inviteRole} onValueChange={(value) => value && setInviteRole(value)}>
                           <SelectTrigger className={SELECT_TRIGGER}>
-                            <SelectValue />
+                            <SelectValue>{ROLE_LABELS[inviteRole] ?? inviteRole}</SelectValue>
                           </SelectTrigger>
                           <SelectContent className={SELECT_CONTENT}>
                             {ORG_ROLES.filter((candidate) => candidate !== "owner" || role === "owner").map((candidate) => (

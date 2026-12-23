@@ -494,6 +494,26 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
   const stageKey =
     row.outcome === "joined" ? "joined" : row.outcome === "selected" ? "selected" : row.interviewStage === "cv_shared" ? "cv_shared" : "interview"
   await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, row.interviewDate ?? today())
+  // A rejected/withdrawn (or joined/selected) candidate with no other live share has nothing to
+  // follow up: the next follow-up date used to stay on the record and in due lists.
+  if (["rejected", "withdrawn", "joined", "selected"].includes(row.outcome)) {
+    const others = await db
+      .select({ id: s.candidateSubmissions.id })
+      .from(s.candidateSubmissions)
+      .where(
+        and(
+          eq(s.candidateSubmissions.organisationId, organisationId),
+          eq(s.candidateSubmissions.candidateLeadId, row.candidateLeadId),
+          eq(s.candidateSubmissions.outcome, "pending"),
+        ),
+      )
+      .limit(1)
+    if (!others.length)
+      await db
+        .update(s.leads)
+        .set({ nextFollowUpDate: null, updatedAt: new Date() })
+        .where(and(eq(s.leads.id, row.candidateLeadId), eq(s.leads.organisationId, organisationId)))
+  }
   await audit(
     {
       organisationId,
@@ -544,6 +564,46 @@ async function vacanciesSchemaStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
 }
 
 /** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
+/**
+ * The candidate's own stage, milestone dates and stage history as they stand now. The share/update
+ * actions return this with the panel so the open record dialog can show the new stage/date/history
+ * in the same answer, instead of waiting for a re-read queued behind other server actions (it
+ * stayed stale until a manual reload).
+ */
+async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
+  const [lead] = await db.select().from(s.leads).where(eq(s.leads.id, candidateLeadId))
+  if (!lead) return null
+  const [[stage], events] = await Promise.all([
+    db
+      .select({ label: s.stageDefinitions.label, category: s.stageDefinitions.category })
+      .from(s.stageDefinitions)
+      .where(eq(s.stageDefinitions.id, lead.stageId)),
+    db
+      .select({
+        date: s.leadStageEvents.eventDate,
+        from: s.leadStageEvents.observedFrom,
+        source: s.leadStageEvents.eventSource,
+        imported: sql<boolean>`${s.leadStageEvents.batchId} IS NOT NULL`,
+        stage: s.stageDefinitions.label,
+        rank: s.stageDefinitions.rank,
+        sortOrder: s.stageDefinitions.sortOrder,
+      })
+      .from(s.leadStageEvents)
+      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
+      .where(eq(s.leadStageEvents.leadId, candidateLeadId))
+      .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id)),
+  ])
+  return {
+    stageId: lead.stageId,
+    stage: stage?.label ?? null,
+    stageCategory: stage?.category ?? null,
+    milestoneDates: lead.milestoneDates,
+    nextFollowUp: lead.nextFollowUpDate,
+    version: lead.updatedAt.toISOString(),
+    events,
+  }
+}
+
 export async function candidateRecruitment(db: DbOrTx, organisationId: string, candidateLeadId: string) {
   const candidate = await requireLead(db, organisationId, candidateLeadId, "candidate")
   const schemaStatus = await vacanciesSchemaStatus(db)
@@ -553,7 +613,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
-    return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus }
+    return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus, lead: await candidateLeadSummary(db, candidateLeadId) }
   }
   const [submissions, employers, vacancies] = await Promise.all([
     submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId)),
@@ -588,6 +648,7 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
     })),
     schemaMissing: false,
     schemaStatus,
+    lead: await candidateLeadSummary(db, candidateLeadId),
   }
 }
 

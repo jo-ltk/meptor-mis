@@ -868,6 +868,14 @@ html [data-sonner-toast] [data-close-button] {
   transform: none !important;
   z-index: 2;
 }
+.cn-toast [data-content] {
+  min-width: 0;
+  flex: 1;
+}
+.cn-toast [data-title],
+.cn-toast [data-description] {
+  overflow-wrap: anywhere;
+}
 .cn-toast [data-title] {
   font-weight: 600;
   font-size: 13.5px;
