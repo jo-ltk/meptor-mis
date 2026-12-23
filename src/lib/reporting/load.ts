@@ -1,6 +1,7 @@
 /** Loads committed business data into the reporting engine. One query set per request. */
-import { eq, sql } from "drizzle-orm"
+import { eq, sql, type SQL } from "drizzle-orm"
 import { getDb, type DbOrTx } from "@/db"
+import { getCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { today as todayFn } from "@/lib/dates"
 import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
@@ -54,6 +55,8 @@ type BatchRow = {
   latestActivityDate: string | null
   baselineEvents: number
   imports: { dataType: string; reportingDate: string; committedAt: string }[]
+  /** Fingerprint of exactly the rows this batch was read from. */
+  fp: string
 }
 
 /*
@@ -90,21 +93,37 @@ const engineData = new Map<string, { fingerprint: string; batch: BatchRow; expir
 export const engineCacheScope = (userId: string, organisationId: string, orgRole: string, platformRole: string) =>
   [userId, organisationId, orgRole, platformRole].join("|")
 
+/**
+ * Only this organisation's rows. RLS already guarantees that; repeating it as a plain comparison lets PostgreSQL drop other
+ * organisations' rows before it runs the policy functions, which verify the signed identity token again for EVERY row.
+ */
+function ownRows() {
+  const org = getCurrentOrgId()
+  return org ? sql`WHERE organisation_id = ${org}::uuid` : sql``
+}
+
+const fingerprintSql = (from: (table: string) => SQL) =>
+  sql`concat_ws('|', ${sql.join(
+    REPORT_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(row_version::text::bigint), 0) FROM ${from(t)})`),
+    sql`, `,
+  )})`
+
 export async function reportDataFingerprint(db: DbOrTx): Promise<string> {
-  const parts = REPORT_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(xmin::text::bigint), 0) FROM ${sql.identifier(t)})`)
-  const res = await db.execute(sql`SELECT concat_ws('|', ${sql.join(parts, sql`, `)}) AS fp`)
+  const res = await db.execute(
+    sql`SELECT ${fingerprintSql((t) => sql`(SELECT xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()}) r`)} AS fp`,
+  )
   const row = (Array.isArray(res) ? res[0] : (res as { rows: unknown[] }).rows[0]) as { fp: string }
   return String(row.fp)
 }
 
 async function cachedBatch(db: DbOrTx, variant: string | null, read: () => Promise<BatchRow>): Promise<BatchRow> {
   if (!variant || process.env.MIS_ENGINE_CACHE === "off") return read()
-  const fingerprint = await reportDataFingerprint(db)
   const now = Date.now()
   const hit = engineData.get(variant)
+  // The fingerprint reads every row once; without a usable stored copy there is nothing to compare, and the batch brings its own.
   if (hit) {
     engineData.delete(variant)
-    if (hit.fingerprint === fingerprint && hit.expires > now) {
+    if (hit.expires > now && hit.fingerprint === (await reportDataFingerprint(db))) {
       engineData.set(variant, hit) // most recently used last
       if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] hit")
       return hit.batch
@@ -112,7 +131,7 @@ async function cachedBatch(db: DbOrTx, variant: string | null, read: () => Promi
   }
   if (process.env.MIS_QUERY_LOG === "1") console.log("[engine-cache] miss")
   const batch = await read()
-  engineData.set(variant, { fingerprint, batch, expires: now + ENGINE_DATA_TTL_MS })
+  engineData.set(variant, { fingerprint: batch.fp, batch, expires: now + ENGINE_DATA_TTL_MS })
   while (engineData.size > ENGINE_DATA_MAX) engineData.delete(engineData.keys().next().value!)
   return batch
 }
@@ -141,7 +160,7 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   // dateRange: only leads whose enquiry date falls in the period, or that have stage events in the period, are loaded.
   // All of those leads' events are kept so first-reach calculations stay correct.
   const dateFilter = opts.dateRange
-    ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))`
+    ? sql` AND (enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to} OR id IN (SELECT lead_id FROM r_lead_stage_events WHERE event_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}))`
     : sql``
   const leadWhere = types
     ? sql`${baseLeads} AND lead_type IN (${sql.join(
@@ -155,29 +174,35 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
   // into the untyped data-quality note. A scoped load restricts further to the selected leads.
   const eventsWhere =
     scope || types || opts.dateRange
-      ? sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})`
-      : sql`WHERE lead_id IN (SELECT id FROM leads WHERE ${baseLeads})`
+      ? sql`WHERE lead_id IN (SELECT id FROM r_leads WHERE ${leadWhere})`
+      : sql`WHERE lead_id IN (SELECT id FROM r_leads WHERE ${baseLeads})`
   // Baseline count uses baseLeads (no lead_type filter, matching the original behaviour for scoped loads) plus the date filter when dateRange is set.
   const baselineLeads = opts.dateRange
     ? sql`${baseLeads} AND enquiry_date BETWEEN ${opts.dateRange.from} AND ${opts.dateRange.to}`
     : baseLeads
-  const baselineWhere = sql`AND lead_id IN (SELECT id FROM leads WHERE ${baselineLeads})`
+  const baselineWhere = sql`AND lead_id IN (SELECT id FROM r_leads WHERE ${baselineLeads})`
   const variant = opts.cacheScope
     ? `${opts.cacheScope}\n${JSON.stringify([demoFlag, scope, types, loadMoney, opts.dateRange ?? null])}`
     : null
   const batch = await cachedBatch(db, variant, async () => {
     const res = await db.execute(sql`
+    WITH ${sql.join(
+      // Each table is read once: every read of a table runs the RLS policy functions for each of its rows.
+      REPORT_TABLES.map((t) => sql`${sql.identifier(`r_${t}`)} AS MATERIALIZED (SELECT *, xmin AS row_version FROM ${sql.identifier(t)} ${ownRows()})`),
+      sql`, `,
+    )}
     SELECT
+      ${fingerprintSql((t) => sql.identifier(`r_${t}`) as unknown as SQL)} AS fp,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, lead_type AS "leadType", key, label, rank, category, report_label AS "reportLabel", sort_order AS "sortOrder", is_active AS "isActive"
-        FROM stage_definitions
+        FROM r_stage_definitions
       ) t) AS stages,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, lead_type AS "leadType", external_id AS "externalId", name, platform, source_id AS "sourceId", source_raw AS "sourceRaw",
                enquiry_date AS "enquiryDate", stage_id AS "stageId", assigned_to AS "assignedTo", location,
                non_conversion_reason AS "nonConversionReason", next_follow_up_date AS "nextFollowUpDate",
                positions_required AS "positionsRequired", job_role AS "jobRole", recruitment_status AS "recruitmentStatus", placement_status AS "placementStatus"
-        FROM leads
+        FROM r_leads
         WHERE ${leadWhere}
         ORDER BY created_at, id
       ) t) AS "leadRows",
@@ -185,59 +210,59 @@ export async function loadEngine(db: DbOrTx = getDb(), opts: LoadEngineOptions =
         SELECT lead_id AS "leadId", service_type AS "serviceType", follow_up_date AS "followUpDate",
                conversion_status AS "conversionStatus", consultation_status AS "consultationStatus",
                proposal_agreement_status AS "proposalAgreementStatus", follow_up_status AS "followUpStatus"
-        FROM hr_service_leads
-        WHERE lead_id IN (SELECT id FROM leads WHERE ${leadWhere})
+        FROM r_hr_service_leads
+        WHERE lead_id IN (SELECT id FROM r_leads WHERE ${leadWhere})
       ) t) AS "hrRows",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
-        SELECT id, name FROM lead_sources
+        SELECT id, name FROM r_lead_sources
       ) t) AS sources,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT lead_id AS "leadId", stage_id AS "stageId", event_source AS "eventSource", event_date AS "eventDate", observed_from AS "observedFrom"
-        FROM lead_stage_events
+        FROM r_lead_stage_events
         ${eventsWhere}
         ORDER BY id
       ) t) AS events,
-      (SELECT count(*)::int FROM lead_stage_events WHERE event_source = 'baseline' ${baselineWhere}) AS "baselineEvents",
+      (SELECT count(*)::int FROM r_lead_stage_events WHERE event_source = 'baseline' ${baselineWhere}) AS "baselineEvents",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT id, external_id AS "externalId", income_type AS "incomeType", status, amount, currency,
                income_date AS "incomeDate", invoice_date AS "invoiceDate", related_lead_id AS "relatedLeadId", consultant_id AS "consultantId"
-        FROM income_entries
+        FROM r_income_entries
         WHERE is_demo = ${demoFlag} AND ${loadMoney}
-          AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM leads WHERE archived_at IS NULL))
+          AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM r_leads WHERE archived_at IS NULL))
         ORDER BY created_at, id
       ) t) AS income,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT income_entry_id AS "incomeEntryId", payment_date AS "paymentDate", amount, currency
-        FROM income_payments
+        FROM r_income_payments
         WHERE ${loadMoney} AND income_entry_id IN (
-          SELECT id FROM income_entries WHERE is_demo = ${demoFlag}
-            AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM leads WHERE archived_at IS NULL))
+          SELECT id FROM r_income_entries WHERE is_demo = ${demoFlag}
+            AND (related_lead_id IS NULL OR related_lead_id IN (SELECT id FROM r_leads WHERE archived_at IS NULL))
         )
         ORDER BY created_at, id
       ) t) AS payments,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT period_type AS "periodType", period_start AS "periodStart", income_type AS "incomeType",
                target_amount AS "targetAmount", currency, shortfall_reason AS "shortfallReason", improvement_suggestion AS "improvementSuggestion"
-        FROM targets
+        FROM r_targets
         WHERE is_demo = ${demoFlag} AND ${loadMoney}
       ) t) AS targets,
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT from_currency AS "fromCurrency", to_currency AS "toCurrency", rate, effective_from AS "effectiveFrom", verified, source
-        FROM exchange_rates
+        FROM r_exchange_rates
       ) t) AS fx,
-      (SELECT max(reporting_date) FROM import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate",
+      (SELECT max(reporting_date) FROM r_import_batches WHERE status = 'committed' AND is_demo = ${demoFlag}) AS "lastImportDate",
       (SELECT max(d) FROM (
-        SELECT max(enquiry_date) AS d FROM leads WHERE is_demo = ${demoFlag}
-        UNION ALL SELECT max(event_date) FROM lead_stage_events
-          WHERE lead_id IN (SELECT id FROM leads WHERE is_demo = ${demoFlag})
-        UNION ALL SELECT max(income_date) FROM income_entries WHERE is_demo = ${demoFlag}
-        UNION ALL SELECT max(invoice_date) FROM income_entries WHERE is_demo = ${demoFlag}
-        UNION ALL SELECT max(payment_date) FROM income_payments
-          WHERE income_entry_id IN (SELECT id FROM income_entries WHERE is_demo = ${demoFlag})
+        SELECT max(enquiry_date) AS d FROM r_leads WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(event_date) FROM r_lead_stage_events
+          WHERE lead_id IN (SELECT id FROM r_leads WHERE is_demo = ${demoFlag})
+        UNION ALL SELECT max(income_date) FROM r_income_entries WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(invoice_date) FROM r_income_entries WHERE is_demo = ${demoFlag}
+        UNION ALL SELECT max(payment_date) FROM r_income_payments
+          WHERE income_entry_id IN (SELECT id FROM r_income_entries WHERE is_demo = ${demoFlag})
       ) activity) AS "latestActivityDate",
       (SELECT coalesce(json_agg(t), '[]'::json) FROM (
         SELECT data_type AS "dataType", max(reporting_date) AS "reportingDate", max(committed_at) AS "committedAt"
-        FROM import_batches
+        FROM r_import_batches
         WHERE status = 'committed' AND committed_at IS NOT NULL
         GROUP BY data_type
       ) t) AS imports

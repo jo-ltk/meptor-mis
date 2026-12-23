@@ -5,6 +5,7 @@
 import { PGlite } from "@electric-sql/pglite"
 import { eq, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
+import { PgDialect } from "drizzle-orm/pg-core"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
@@ -35,6 +36,10 @@ const load = (cacheScope?: string) => loadEngine(db, { today: TODAY, settings, d
 async function expectFresh(m: MisEngine) {
   expect(view(m)).toEqual(view(await load()))
 }
+
+/** The statements a load sent. The history query is the one with the materialised tables; a fingerprint has none. */
+const sent = (exec: { mock: { calls: unknown[][] } }) => exec.mock.calls.map(([q]) => new PgDialect().sqlToQuery(q as never).sql)
+const historyReads = (exec: { mock: { calls: unknown[][] } }) => sent(exec).filter((q) => q.includes("AS MATERIALIZED")).length
 
 beforeAll(async () => {
   client = new PGlite()
@@ -143,7 +148,7 @@ describe("reporting-history cache", () => {
     ]) {
       const exec = vi.spyOn(db, "execute")
       await load(other)
-      expect(exec).toHaveBeenCalledTimes(2)
+      expect(historyReads(exec)).toBe(1)
       exec.mockRestore()
     }
   })
@@ -152,7 +157,7 @@ describe("reporting-history cache", () => {
     await loadEngine(db, { today: TODAY, settings, dataMode: "live", cacheScope: SCOPE, leadTypes: ["candidate"], money: false })
     const exec = vi.spyOn(db, "execute")
     const full = await load(SCOPE)
-    expect(exec).toHaveBeenCalledTimes(2)
+    expect(historyReads(exec)).toBe(1)
     await expectFresh(full)
   })
 
@@ -163,16 +168,26 @@ describe("reporting-history cache", () => {
     now.mockReturnValue(t0 + 5 * 60_000 + 1)
     let exec = vi.spyOn(db, "execute")
     await load(SCOPE)
-    expect(exec).toHaveBeenCalledTimes(2) // expired: read again
+    expect(historyReads(exec)).toBe(1) // expired: read again
     exec.mockRestore()
     for (let i = 0; i < 8; i++) await load(engineCacheScope(`user-${i}`, TEST_ORG_ID, "admin", "manager"))
     exec = vi.spyOn(db, "execute")
     await load(SCOPE) // the oldest entry was evicted by the 8 newer ones
-    expect(exec).toHaveBeenCalledTimes(2)
+    expect(historyReads(exec)).toBe(1)
     exec.mockRestore()
     exec = vi.spyOn(db, "execute")
     await load(engineCacheScope("user-7", TEST_ORG_ID, "admin", "manager")) // a recent one is still there
     expect(exec).toHaveBeenCalledTimes(1)
+    expect(historyReads(exec)).toBe(0)
+  })
+
+  it("reads each table once in one statement (RLS verifies the signed token for every row read)", async () => {
+    const exec = vi.spyOn(db, "execute")
+    await load(SCOPE)
+    const statements = sent(exec)
+    expect(statements).toHaveLength(1)
+    for (const t of ["leads", "lead_stage_events", "hr_service_leads", "income_entries", "income_payments", "import_batches"])
+      expect(statements[0].match(new RegExp(`FROM "?${t}"?(?![\\w])`, "g")), t).toHaveLength(1)
   })
 
   it("is off without a scope and with MIS_ENGINE_CACHE=off", async () => {
