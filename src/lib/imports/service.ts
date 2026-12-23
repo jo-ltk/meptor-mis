@@ -14,7 +14,7 @@
  *  - Re-importing the same file finds every row "unchanged".
  */
 import { randomUUID } from "node:crypto"
-import { and, asc, count, desc, eq, getTableColumns, getTableName, inArray, isNotNull, lt, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, getTableColumns, getTableName, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 import type { Db, DbOrTx, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
@@ -1226,7 +1226,7 @@ export function undoEligibility(
   if (batch.status !== "committed" || !batch.committedAt) return "Only a saved import can be undone."
   if (!isLeadType(batch.dataType as DataType))
     return "Undo is available for candidate, employer and HR service imports. Income and target imports cannot be undone here."
-  if (now.getTime() - batch.committedAt.getTime() > UNDO_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+  if (now.getTime() - new Date(batch.committedAt).getTime() > UNDO_WINDOW_DAYS * 24 * 60 * 60 * 1000)
     return `Imports can be undone within ${UNDO_WINDOW_DAYS} days. This one is older, so clean it up manually.`
   return null
 }
@@ -1244,7 +1244,7 @@ export function leadTouchedSinceImport(input: {
   if (input.hasPayment || input.hasStageEventAfter || input.hasSubmission) return true
   if (input.updatedBatchId && input.updatedBatchId !== input.batchId) return true
   // Manual edits bump updatedAt; import inserts land just before committedAt, so allow a grace window.
-  return input.updatedAt.getTime() > input.committedAt.getTime() + 2 * 60 * 1000
+  return new Date(input.updatedAt).getTime() > new Date(input.committedAt).getTime() + 2 * 60 * 1000
 }
 
 async function undoPlan(tx: DbOrTx, batch: Batch) {
@@ -1255,7 +1255,7 @@ async function undoPlan(tx: DbOrTx, batch: Batch) {
       and(
         eq(s.leads.organisationId, batch.organisationId),
         eq(s.leads.createdBatchId, batch.id),
-        sql`${s.leads.archivedAt} is null`,
+        isNull(s.leads.archivedAt),
       ),
     )
   if (!created.length) return { archiveIds: [] as string[], kept: 0 }
@@ -1271,8 +1271,8 @@ async function undoPlan(tx: DbOrTx, batch: Batch) {
       and(
         eq(s.leadStageEvents.organisationId, batch.organisationId),
         inArray(s.leadStageEvents.leadId, ids),
-        sql`(${s.leadStageEvents.batchId} is null or ${s.leadStageEvents.batchId} <> ${batch.id})`,
-        sql`${s.leadStageEvents.createdAt} > ${batch.committedAt}`,
+        or(isNull(s.leadStageEvents.batchId), ne(s.leadStageEvents.batchId, batch.id)),
+        gt(s.leadStageEvents.createdAt, new Date(batch.committedAt!)),
       ),
     )
   const submissions = await tx

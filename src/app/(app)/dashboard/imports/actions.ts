@@ -429,8 +429,8 @@ export async function previewUndoImport(batchId: string) {
   return runAction(async () => {
     await requirePermission("records:archive")
     const id = z.uuid().parse(batchId)
-    return undoImportPreview(getDb(), { batchId: id, orgId: await requireCurrentOrgId() })
-  })
+    return undoImportPreview(getDb(), { batchId: id, orgId: requireCurrentOrgId() })
+  }, { deadlineMs: null })
 }
 
 /** Undo a saved import: archive records it created that nobody has worked on since. Admin only. */
@@ -440,7 +440,7 @@ export async function undoImport(batchId: string) {
     const id = z.uuid().parse(batchId)
     const result = await undoImportBatch(getDb(), {
       batchId: id,
-      orgId: await requireCurrentOrgId(),
+      orgId: requireCurrentOrgId(),
       userId: user.id,
       userEmail: user.email,
     })
