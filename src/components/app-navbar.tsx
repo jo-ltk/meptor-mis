@@ -312,11 +312,11 @@ export function AppNavbar({
       data-hydrated={hydrated ? "" : undefined}
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
-      {/* Opaque: the page scrolls under this bar, and at 88% tint its text stayed readable through the header. */}
-      <FrostedCard tint={1} blur={0} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
-        <div className="flex shrink-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
+      {/* Glass in the theme's card colour. The wide blur matters: the page scrolls under this bar and its text must not be readable through it. */}
+      <FrostedCard blur={28} rim={{ alpha: 0 }} className="bg-card/75 bg-linear-to-b from-white/50 to-transparent dark:bg-card/70 dark:from-white/10 flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
+        <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground" />
-          {brand ? <div className="flex shrink-0 items-center lg:hidden">{brand}</div> : <Logo />}
+          {brand ? <div className="flex min-w-0 items-center sm:shrink-0 lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
         <div className="flex shrink-0 justify-end max-sm:ml-auto sm:min-w-0 sm:flex-1 sm:justify-center">
