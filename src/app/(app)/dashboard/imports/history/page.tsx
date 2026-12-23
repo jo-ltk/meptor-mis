@@ -66,6 +66,12 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
             updated: b.updatedRows,
             duplicates: b.duplicateRows + b.reviewRows,
             rejected: b.rejectedRows,
+            canUndo:
+              can(user.role, "records:archive") &&
+              b.status === "committed" &&
+              ["candidate", "employer", "hr_service"].includes(b.dataType) &&
+              !!b.committedAt &&
+              Date.now() - b.committedAt.getTime() <= 30 * 24 * 60 * 60 * 1000,
           }))}
         />
       </div>

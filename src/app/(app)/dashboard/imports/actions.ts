@@ -11,7 +11,7 @@ import { isISODate } from "@/lib/dates"
 import { DATA_TYPES, isLeadType, normaliseKey } from "@/lib/domain"
 import { FIELDS, suggestMapping } from "@/lib/imports/fields"
 import { CANONICAL_MIME, FileRejectedError, checkDeclaredMime } from "@/lib/imports/parse"
-import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport } from "@/lib/imports/service"
+import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport, undoImportBatch, undoImportPreview } from "@/lib/imports/service"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { requireCurrentOrgId } from "@/db/rls"
@@ -422,4 +422,29 @@ export async function cancelImport(batchId: string) {
     revalidatePath("/dashboard/imports/history")
     return true
   })
+}
+
+/** Undo counts for the confirmation dialog. Admin only (records:archive). */
+export async function previewUndoImport(batchId: string) {
+  return runAction(async () => {
+    await requirePermission("records:archive")
+    const id = z.uuid().parse(batchId)
+    return undoImportPreview(getDb(), { batchId: id, orgId: await requireCurrentOrgId() })
+  })
+}
+
+/** Undo a saved import: archive records it created that nobody has worked on since. Admin only. */
+export async function undoImport(batchId: string) {
+  return runAction(async () => {
+    const user = await requirePermission("records:archive")
+    const id = z.uuid().parse(batchId)
+    const result = await undoImportBatch(getDb(), {
+      batchId: id,
+      orgId: await requireCurrentOrgId(),
+      userId: user.id,
+      userEmail: user.email,
+    })
+    revalidatePath("/dashboard", "layout")
+    return result
+  }, { deadlineMs: null })
 }

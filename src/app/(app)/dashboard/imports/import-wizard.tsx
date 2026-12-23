@@ -41,6 +41,7 @@ import {
   type BatchReview,
   type PreviewRow,
 } from "./actions"
+import { UndoImportButton } from "./undo-import-button"
 
 type Analysis = Extract<Awaited<ReturnType<typeof analyzeUpload>>, { ok: true }>["data"]
 type StageOpt = { id: number; leadType: string; label: string }
@@ -1066,6 +1067,7 @@ export function ImportWizard({
             <Button variant="ghost" className="min-h-11" onClick={reset}>
               Upload another file
             </Button>
+            {batchId && isLeadType(dataType) && <UndoImportButton batchId={batchId} variant="ghost" onUndone={reset} />}
           </CardFooter>
         </Card>
       )}

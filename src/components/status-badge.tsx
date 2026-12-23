@@ -29,6 +29,7 @@ const MAP: Record<string, { label: string; tone: StatusTone; busy?: boolean }> =
   committing: { label: "Saving", tone: "neutral", busy: true },
   committed: { label: "Saved", tone: "success" },
   cancelled: { label: "Cancelled", tone: "neutral" },
+  undone: { label: "Undone", tone: "neutral" },
   failed: { label: "Failed", tone: "destructive" },
 }
 

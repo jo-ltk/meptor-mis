@@ -7,6 +7,7 @@ import { BATCH_STATUS_LABEL, BatchStatusBadge } from "@/components/status-badge"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
+import { UndoImportButton } from "../undo-import-button"
 
 export type HistoryRow = {
   id: string
@@ -22,6 +23,7 @@ export type HistoryRow = {
   updated: number
   duplicates: number
   rejected: number
+  canUndo: boolean
 }
 
 const columns: ColumnDef<HistoryRow, unknown>[] = [
@@ -96,6 +98,12 @@ const columns: ColumnDef<HistoryRow, unknown>[] = [
     meta: { label: "Rejected" },
   },
   { accessorKey: "uploadedBy", header: "By", cell: ({ row }) => row.original.uploadedBy ?? "—", meta: { label: "By" } },
+  {
+    id: "undo",
+    header: "",
+    cell: ({ row }) => (row.original.canUndo ? <UndoImportButton batchId={row.original.id} /> : null),
+    meta: { label: "Undo" },
+  },
 ]
 
 export function HistoryTable({ data }: { data: HistoryRow[] }) {

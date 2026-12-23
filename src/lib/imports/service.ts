@@ -1214,6 +1214,148 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
 }
 
 /** Discards an upload that is waiting for confirmation: the batch and its preview rows go; the audit log keeps the cancel. */
+// ───────────────────────────── undo a committed import
+export const UNDO_WINDOW_DAYS = 30
+
+/** Pure eligibility check, unit-tested. Returns an error message, or null when undo is allowed. */
+export function undoEligibility(
+  batch: { status: string; dataType: string; committedAt: Date | null },
+  now: Date,
+): string | null {
+  if (batch.status === "undone") return "This import has already been undone."
+  if (batch.status !== "committed" || !batch.committedAt) return "Only a saved import can be undone."
+  if (!isLeadType(batch.dataType as DataType))
+    return "Undo is available for candidate, employer and HR service imports. Income and target imports cannot be undone here."
+  if (now.getTime() - batch.committedAt.getTime() > UNDO_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+    return `Imports can be undone within ${UNDO_WINDOW_DAYS} days. This one is older, so clean it up manually.`
+  return null
+}
+
+/** Pure kept/archived decision for one created lead, unit-tested. */
+export function leadTouchedSinceImport(input: {
+  batchId: string
+  updatedBatchId: string | null
+  updatedAt: Date
+  committedAt: Date
+  hasPayment: boolean
+  hasStageEventAfter: boolean
+  hasSubmission: boolean
+}): boolean {
+  if (input.hasPayment || input.hasStageEventAfter || input.hasSubmission) return true
+  if (input.updatedBatchId && input.updatedBatchId !== input.batchId) return true
+  // Manual edits bump updatedAt; import inserts land just before committedAt, so allow a grace window.
+  return input.updatedAt.getTime() > input.committedAt.getTime() + 2 * 60 * 1000
+}
+
+async function undoPlan(tx: DbOrTx, batch: Batch) {
+  const created = await tx
+    .select({ id: s.leads.id, updatedBatchId: s.leads.updatedBatchId, updatedAt: s.leads.updatedAt })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.organisationId, batch.organisationId),
+        eq(s.leads.createdBatchId, batch.id),
+        sql`${s.leads.archivedAt} is null`,
+      ),
+    )
+  if (!created.length) return { archiveIds: [] as string[], kept: 0 }
+  const ids = created.map((r) => r.id)
+  const payments = await tx
+    .select({ leadId: s.incomeEntries.relatedLeadId })
+    .from(s.incomeEntries)
+    .where(and(eq(s.incomeEntries.organisationId, batch.organisationId), inArray(s.incomeEntries.relatedLeadId, ids)))
+  const stageEvents = await tx
+    .select({ leadId: s.leadStageEvents.leadId })
+    .from(s.leadStageEvents)
+    .where(
+      and(
+        eq(s.leadStageEvents.organisationId, batch.organisationId),
+        inArray(s.leadStageEvents.leadId, ids),
+        sql`(${s.leadStageEvents.batchId} is null or ${s.leadStageEvents.batchId} <> ${batch.id})`,
+        sql`${s.leadStageEvents.createdAt} > ${batch.committedAt}`,
+      ),
+    )
+  const submissions = await tx
+    .select({ candidateLeadId: s.candidateSubmissions.candidateLeadId, employerLeadId: s.candidateSubmissions.employerLeadId })
+    .from(s.candidateSubmissions)
+    .where(
+      and(
+        eq(s.candidateSubmissions.organisationId, batch.organisationId),
+        or(inArray(s.candidateSubmissions.candidateLeadId, ids), inArray(s.candidateSubmissions.employerLeadId, ids)),
+      ),
+    )
+  const paySet = new Set(payments.map((r) => r.leadId))
+  const stageSet = new Set(stageEvents.map((r) => r.leadId))
+  const subSet = new Set(submissions.flatMap((r) => [r.candidateLeadId, r.employerLeadId]))
+  const archiveIds: string[] = []
+  let kept = 0
+  for (const lead of created) {
+    const touched = leadTouchedSinceImport({
+      batchId: batch.id,
+      updatedBatchId: lead.updatedBatchId,
+      updatedAt: lead.updatedAt,
+      committedAt: batch.committedAt!,
+      hasPayment: paySet.has(lead.id),
+      hasStageEventAfter: stageSet.has(lead.id),
+      hasSubmission: subSet.has(lead.id),
+    })
+    if (touched) kept++
+    else archiveIds.push(lead.id)
+  }
+  return { archiveIds, kept }
+}
+
+async function loadUndoableBatch(tx: DbOrTx, batchId: string, orgId: string, lock: boolean) {
+  const q = tx.select().from(s.importBatches).where(eq(s.importBatches.id, batchId))
+  const [batch] = lock ? await q.for("update") : await q
+  if (!batch || batch.organisationId !== orgId) throw new ImportError("This import was not found.")
+  const problem = undoEligibility(batch, new Date())
+  if (problem) throw new ImportError(problem)
+  return batch
+}
+
+/** Counts for the confirmation dialog, without changing anything. */
+export async function undoImportPreview(db: Db, o: { batchId: string; orgId: string }) {
+  const batch = await loadUndoableBatch(db, o.batchId, o.orgId, false)
+  const plan = await undoPlan(db, batch)
+  return { filename: batch.originalFilename, dataType: batch.dataType, archived: plan.archiveIds.length, kept: plan.kept }
+}
+
+/**
+ * Undo a saved lead import: archive only records this batch created and nobody has worked on since.
+ * Records the batch updated, and created records touched since (edit, stage move, payment, submission),
+ * are kept. Batch status becomes "undone" (text status, no migration). Admin-gated at the action layer.
+ */
+export async function undoImportBatch(db: Db, o: { batchId: string; orgId: string; userId: string; userEmail?: string | null }) {
+  return db.transaction(async (tx) => {
+    const batch = await loadUndoableBatch(tx, o.batchId, o.orgId, true)
+    const plan = await undoPlan(tx, batch)
+    if (plan.archiveIds.length)
+      await tx
+        .update(s.leads)
+        .set({
+          archivedAt: new Date(),
+          archivedBy: o.userId,
+          archiveReason: `Import undone: ${batch.originalFilename}`.slice(0, 255),
+        })
+        .where(and(eq(s.leads.organisationId, batch.organisationId), inArray(s.leads.id, plan.archiveIds)))
+    await tx.update(s.importBatches).set({ status: "undone" }).where(eq(s.importBatches.id, batch.id))
+    await audit(
+      {
+        organisationId: batch.organisationId,
+        userId: o.userId,
+        userEmail: o.userEmail,
+        action: "import.undo",
+        entity: "import_batch",
+        entityId: batch.id,
+        details: { dataType: batch.dataType, file: batch.originalFilename, archived: plan.archiveIds.length, kept: plan.kept },
+      },
+      tx,
+    )
+    return { archived: plan.archiveIds.length, kept: plan.kept }
+  })
+}
+
 export async function cancelBatch(db: Db, batchId: string, userId: string) {
   const res = await db
     .delete(s.importBatches)

@@ -292,7 +292,7 @@
         "Where can I see past imports?",
         "How do I roll back an upload?"
       ],
-      "answer": "**See past imports:** open **Data → Import history**. Click a file to see what it did, the column matching used, its rows and **Rows not imported**.\n\n**Cancel:** only an import that is still **Waiting for confirmation** can be cancelled – open it and click **Cancel this import** (or **Cancel import** during the review step).\n\n**Undo:** a saved import **cannot be undone** on screen. To correct data, fix the file and import it again – updates are matched by CRM Record ID. A \"Failed\" import has already been fully rolled back automatically.",
+      "answer": "**See past imports:** open **Data → Import history**. Click a file to see what it did, the column matching used, its rows and **Rows not imported**.\n\n**Cancel:** only an import that is still **Waiting for confirmation** can be cancelled – open it and click **Cancel this import** (or **Cancel import** during the review step).\n\n**Undo:** an administrator can undo a saved candidate, employer or HR service import within **30 days** – click **Undo this import** in Import history (or on the Done screen right after uploading). It archives only the records that import created; records already worked on since (edited, stage moved, payment or submission) are kept, and the confirmation shows both counts first. Income and target imports cannot be undone this way. A \"Failed\" import has already been fully rolled back automatically.",
       "links": [{ "label": "Import history", "href": "/dashboard/imports/history" }]
     },
     {
