@@ -2,7 +2,7 @@
 
 import { answerOf } from "@/lib/use-action"
 import { DayInput } from "@/components/form/day-input"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { AlertTriangleIcon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -100,6 +100,9 @@ export function ImportWizard({
   const [dateFormat, setDateFormat] = useState<"DMY" | "MDY" | "YMD">("DMY")
   const [defaultCurrency, setDefaultCurrency] = useState<string | null>(null)
   const [mappingName, setMappingName] = useState("")
+  const [showAllFields, setShowAllFields] = useState(false)
+  // Fields the user changed by hand: background smart matching must never touch them.
+  const touchedFields = useRef<Set<string>>(new Set())
 
   // step 3
   const [batchId, setBatchId] = useState<string | null>(null)
@@ -150,6 +153,39 @@ export function ImportWizard({
     } else {
       setColumnMap(sh.suggested)
       setMappingName("")
+    }
+    setShowAllFields(false)
+    touchedFields.current = new Set()
+    // Background: fill still-unmatched columns automatically. The screen is usable
+    // immediately; suggestions only land in fields the user has not touched.
+    const base = saved ? saved.columnMap : sh.suggested
+    const usedHeaders = new Set(Object.values(base))
+    if (sh.headers.some((h) => !usedHeaders.has(h))) {
+      void fetch("/api/imports/match-columns", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          dataType,
+          headers: sh.headers,
+          sampleRows: sh.sample.map((r) => sh.headers.map((h) => r[h] ?? null)),
+          base,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { mapping?: Record<string, string> } | null) => {
+          if (!data?.mapping) return
+          setColumnMap((current) => {
+            const next = { ...current }
+            const taken = new Set(Object.values(next))
+            for (const [field, header] of Object.entries(data.mapping!)) {
+              if (next[field] || touchedFields.current.has(field) || taken.has(header)) continue
+              next[field] = header
+              taken.add(header)
+            }
+            return next
+          })
+        })
+        .catch(() => {})
     }
   }
 
@@ -424,8 +460,7 @@ export function ImportWizard({
               <span className="truncate">{file?.name}</span>
             </CardTitle>
             <CardDescription>
-              Tell us which column holds each piece of information. We have pre-selected the columns we recognised. Columns marked * are
-              required.
+              We matched your columns automatically — just check them and continue. Only the information in your file is shown.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -508,7 +543,9 @@ export function ImportWizard({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {fields.map((f) => {
+                    {fields
+                      .filter((f) => showAllFields || columnMap[f.key] || f.required)
+                      .map((f) => {
                       const header = columnMap[f.key]
                       const sample = header ? sheet.sample.find((r) => r[header] !== null && r[header] !== undefined)?.[header] : undefined
                       return (
@@ -523,14 +560,15 @@ export function ImportWizard({
                           <TableCell className="align-top">
                             <Select
                               value={header ?? NONE}
-                              onValueChange={(v) =>
+                              onValueChange={(v) => {
+                                touchedFields.current.add(f.key)
                                 setColumnMap((m) => {
                                   const next = { ...m }
                                   if (v === NONE) delete next[f.key]
                                   else next[f.key] = v as string
                                   return next
                                 })
-                              }
+                              }}
                             >
                               <SelectTrigger className="w-full min-w-44" aria-label={`Column for ${f.label}`}>
                                 <SelectValue>{header ?? "— Not in this file —"}</SelectValue>
@@ -554,6 +592,11 @@ export function ImportWizard({
                   </TableBody>
                 </Table>
               </div>
+            )}
+            {sheet && fields.some((f) => !columnMap[f.key] && !f.required) && (
+              <Button variant="ghost" size="sm" onClick={() => setShowAllFields((v) => !v)}>
+                {showAllFields ? "Show only what's in my file" : "Show all fields"}
+              </Button>
             )}
             {sheet && (
               <p className="text-caption text-muted-foreground">
