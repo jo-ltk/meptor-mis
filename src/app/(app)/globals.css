@@ -1108,6 +1108,10 @@ html {
   [data-slot="app-navbar"] a:has(img) [data-brand-name] {
     display: none;
   }
+  /* Without a logo the name stays, cut to the room left beside the five round buttons. */
+  [data-slot="app-navbar"] [data-brand-name] {
+    max-width: min(9rem, calc(100vw - 17.5rem));
+  }
 }
 
 /* Ultimate QA mobile: tables scroll in their box, header never overlaps content, long words wrap. */

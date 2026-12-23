@@ -313,13 +313,13 @@ export function AppNavbar({
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
       {/* Opaque: the page scrolls under this bar, and at 88% tint its text stayed readable through the header. */}
-      <FrostedCard tint={1} blur={0} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-2 rounded-none px-4 md:px-5">
-        <div className="flex shrink-0 items-center gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
-          <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground" />
+      <FrostedCard tint={1} blur={0} rim={{ alpha: 0 }} className="flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
+        <div className="flex shrink-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
+          <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground" />
           {brand ? <div className="flex shrink-0 items-center lg:hidden">{brand}</div> : <Logo />}
           <Breadcrumb />
         </div>
-        <div className="flex shrink-0 justify-end sm:min-w-0 sm:flex-1 sm:justify-center">
+        <div className="flex shrink-0 justify-end max-sm:ml-auto sm:min-w-0 sm:flex-1 sm:justify-center">
           <SearchPalette
             role={user.role}
             profile={profile}
@@ -330,7 +330,7 @@ export function AppNavbar({
             recent={others}
           />
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-1.5 lg:flex-1 lg:basis-0">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 max-[374px]:gap-1 lg:flex-1 lg:basis-0">
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
           <NotificationBell email={user.email} organisationId={organisationId} initialUnread={initialUnread} />
@@ -502,7 +502,7 @@ function SearchPalette({
         aria-label="Search and quick actions"
         className={cn(
           "inline-flex h-9 shrink-0 items-center gap-2 rounded-full text-sm text-muted-foreground transition-colors",
-          "size-9 justify-center hover:bg-accent hover:text-foreground sm:w-full",
+          "size-9 justify-center hover:bg-accent hover:text-foreground max-sm:bg-muted max-sm:text-foreground sm:w-full",
           "sm:w-full sm:max-w-md sm:justify-start sm:border sm:border-input sm:bg-card sm:px-3.5 sm:hover:border-primary/40 sm:hover:bg-card",
           FOCUS,
         )}
@@ -707,7 +707,7 @@ function CreateMenu({ actions }: { actions: NavAction[] }) {
     <Menu>
       <MenuTrigger
         aria-label="Create new"
-        className={buttonVariants({ size: "sm", className: "size-9 shrink-0 px-0 sm:h-9 sm:w-auto sm:px-3" })}
+        className={cn(buttonVariants({ size: "sm" }), "size-9 shrink-0 px-0 max-sm:border-0 sm:h-9 sm:w-auto sm:px-3")}
       >
         <PlusIcon aria-hidden />
         <span className="hidden sm:inline">New</span>
@@ -868,7 +868,7 @@ function ProfileMenu({ user, demoRole }: { user: NavbarUser; demoRole: Role | nu
           FOCUS,
         )}
       >
-        <UserAvatar name={user.name} />
+        <UserAvatar name={user.name} className="max-sm:size-9" />
         <ChevronDownIcon aria-hidden className="hidden size-3.5 text-muted-foreground sm:block" />
       </MenuTrigger>
       <MenuContent align="end" sideOffset={8} collisionPadding={12} className={cn(POPUP, "w-72 max-w-[calc(100vw-1.5rem)]")}>

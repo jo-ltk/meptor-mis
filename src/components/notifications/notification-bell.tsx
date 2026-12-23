@@ -198,7 +198,7 @@ export function NotificationBell({
           buttonVariants({
             variant: "ghost",
             size: "icon-sm",
-            className: "relative size-9 shrink-0 text-muted-foreground hover:text-foreground",
+            className: "relative size-9 shrink-0 text-muted-foreground hover:text-foreground max-sm:border-0 max-sm:bg-muted max-sm:text-foreground",
           }),
           count > 0 && "bell-ring",
         )}
