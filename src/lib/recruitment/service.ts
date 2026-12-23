@@ -748,15 +748,18 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
       .orderBy(asc(s.leads.name)),
     candidatePool(db, organisationId),
     db
-      .select({ ...submissionRow, candidateName: s.leads.name })
+      // submissionRow reads candidateLead/employerLead aliases: both must be joined under
+      // those aliases (joining plain leads left submission_candidate unbound and crashed
+      // the whole Vacancies page in Postgres).
+      .select({ ...submissionRow, candidateName: candidateLead.name })
       .from(s.candidateSubmissions)
-      .innerJoin(s.leads, eq(s.leads.id, s.candidateSubmissions.candidateLeadId))
+      .innerJoin(candidateLead, eq(candidateLead.id, s.candidateSubmissions.candidateLeadId))
       .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
       .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
       .where(
         and(
           eq(s.candidateSubmissions.organisationId, organisationId),
-          isNull(s.leads.archivedAt),
+          isNull(candidateLead.archivedAt),
           isNull(employerLead.archivedAt),
         ),
       )
