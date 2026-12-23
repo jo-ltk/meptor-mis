@@ -608,6 +608,9 @@ export type CommitOptions = {
   userId: string
   userEmail?: string | null
   includeRowIds?: number[]
+  /** Add every possible-duplicate row too (owner choice: import everything), except excludeRowIds. */
+  includeAllDuplicates?: boolean
+  excludeRowIds?: number[]
   applyUpdates?: boolean
   acknowledgeDuplicateFile?: boolean
 }
@@ -636,6 +639,11 @@ export async function commitBatch(db: Db, o: CommitOptions) {
         .limit(1)
       if ((batch.duplicateOfBatchId || twin) && !o.acknowledgeDuplicateFile)
         throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
+      if (o.includeAllDuplicates)
+        await tx
+          .update(s.importRows)
+          .set({ decision: "include" })
+          .where(and(eq(s.importRows.batchId, batch.id), eq(s.importRows.status, "possible_duplicate")))
       if (o.includeRowIds?.length)
         await tx
           .update(s.importRows)
@@ -645,6 +653,17 @@ export async function commitBatch(db: Db, o: CommitOptions) {
               eq(s.importRows.batchId, batch.id),
               eq(s.importRows.status, "possible_duplicate"),
               inArray(s.importRows.id, o.includeRowIds),
+            ),
+          )
+      if (o.excludeRowIds?.length)
+        await tx
+          .update(s.importRows)
+          .set({ decision: "exclude" })
+          .where(
+            and(
+              eq(s.importRows.batchId, batch.id),
+              eq(s.importRows.status, "possible_duplicate"),
+              inArray(s.importRows.id, o.excludeRowIds),
             ),
           )
       await tx

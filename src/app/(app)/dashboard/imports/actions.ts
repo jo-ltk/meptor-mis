@@ -381,6 +381,8 @@ export async function saveColumnMapping(input: {
 export async function commitImport(input: {
   batchId: string
   includeRowIds: number[]
+  includeAllDuplicates?: boolean
+  excludeRowIds?: number[]
   applyUpdates: boolean
   acknowledgeDuplicateFile: boolean
 }) {

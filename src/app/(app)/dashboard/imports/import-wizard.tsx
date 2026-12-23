@@ -131,7 +131,8 @@ export function ImportWizard({
   const [batchId, setBatchId] = useState<string | null>(null)
   const [review, setReview] = useState<BatchReview | null>(null)
   const [rows, setRows] = useState<PreviewRow[]>([])
-  const [include, setInclude] = useState<Set<number>>(new Set())
+  // Possible duplicates are added automatically (owner choice); this holds only the ones undone.
+  const [excluded, setExcluded] = useState<Set<number>>(new Set())
   const [applyUpdates, setApplyUpdates] = useState(true)
   const [stageMap, setStageMap] = useState<Record<string, string>>({})
   const [sourceMap, setSourceMap] = useState<Record<string, string>>({})
@@ -155,7 +156,7 @@ export function ImportWizard({
     setRows([])
     setResult(null)
     setError(null)
-    setInclude(new Set())
+    setExcluded(new Set())
     setApplyUpdates(true)
     setStageMap({})
     setSourceMap({})
@@ -251,7 +252,7 @@ export function ImportWizard({
     setBatchId(res.data.batchId)
     setReview(res.data)
     setRows(allRows)
-    setInclude(new Set())
+    setExcluded(new Set())
     setApplyUpdates(true)
     setShowAllPreview(false)
     setScreen("check")
@@ -422,7 +423,7 @@ export function ImportWizard({
     setError(null)
     let res: Awaited<ReturnType<typeof commitImport>>
     try {
-      res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: true })
+      res = await commitImport({ batchId, includeRowIds: [], includeAllDuplicates: true, excludeRowIds: [...excluded], applyUpdates, acknowledgeDuplicateFile: true })
       while (res.ok && !res.data.complete) {
         setBusy("Adding a large file… please keep this page open.")
         res = await resumeImport(batchId)
@@ -445,9 +446,9 @@ export function ImportWizard({
   }
 
   const b = review?.batch
-  const addCount = b ? b.new + include.size : 0
+  const addCount = b ? b.new + b.review - excluded.size : 0
   const updateCount = b && applyUpdates ? b.update : 0
-  const skippedCount = b ? b.unchanged + b.duplicate + b.review - include.size : 0
+  const skippedCount = b ? b.unchanged + b.duplicate + excluded.size : 0
   const nothingToSave = !!b && addCount === 0 && updateCount === 0
   const primaryLabel = nothingToSave
     ? "Done"
@@ -457,7 +458,7 @@ export function ImportWizard({
         ? `Add ${formatInt(addCount)} ${people(addCount)}`
         : `Update ${formatInt(updateCount)} ${people(updateCount)}`
 
-  const newRows = rows.filter((r) => r.status === "new" || include.has(r.id))
+  const newRows = rows.filter((r) => r.status === "new" || (r.status === "possible_duplicate" && !excluded.has(r.id)))
   const previewRows = showAllPreview ? newRows : newRows.slice(0, 3)
   const duplicateRows = rows
     .filter((r) => r.status === "possible_duplicate" || r.status === "duplicate_in_file")
@@ -788,6 +789,11 @@ export function ImportWizard({
                   {formatInt(b.update)} will be updated{applyUpdates ? "" : " (switched off below)"}
                 </li>
               )}
+              {b.review - excluded.size > 0 && (
+                <li className="text-muted-foreground">
+                  {formatInt(b.review - excluded.size)} already in MIS — AI will add them again automatically
+                </li>
+              )}
               {skippedCount > 0 && <li className="text-muted-foreground">{formatInt(skippedCount)} already in MIS, skipped</li>}
               {(b.invalid > 0 || hasNotes) && (
                 <li className="text-muted-foreground">
@@ -851,15 +857,15 @@ export function ImportWizard({
 
             {duplicateRows.length > 0 && (
               <details className="rounded-lg border p-3">
-                <summary className="min-h-11 cursor-pointer font-medium">Already in MIS ({formatInt(skippedCount)})</summary>
-                <p className="mt-2 text-sm text-muted-foreground">These have the same phone or email as someone in MIS. We&apos;ll skip them.</p>
+                <summary className="min-h-11 cursor-pointer font-medium">Already in MIS — adding again ({formatInt(b.review)})</summary>
+                <p className="mt-2 text-sm text-muted-foreground">✨ AI will add all of these automatically. Tap Undo on anyone you don&apos;t want added again.</p>
                 <ul className="mt-2 space-y-2">
                   {duplicateRows.map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 break-words">
                         <span className="font-medium">{r.name ?? "—"}</span>
                         {isDifferentName(r) && <span className="text-muted-foreground"> · Different name</span>}
-                        <span className="block text-xs text-muted-foreground">{r.issues[0]?.message ?? ""}</span>
+                        <span className="block text-xs text-muted-foreground">{r.issues.find((i) => /same|already/i.test(i.message))?.message ?? "Same phone or email as someone in MIS"}</span>
                       </span>
                       {r.status === "possible_duplicate" && (
                         <Button
@@ -867,7 +873,7 @@ export function ImportWizard({
                           size="sm"
                           className="min-h-11"
                           onClick={() =>
-                            setInclude((s) => {
+                            setExcluded((s) => {
                               const n = new Set(s)
                               if (n.has(r.id)) n.delete(r.id)
                               else n.add(r.id)
@@ -875,22 +881,12 @@ export function ImportWizard({
                             })
                           }
                         >
-                          {include.has(r.id) ? "Will be added · Undo" : "Add anyway"}
+                          {excluded.has(r.id) ? "Skipped · Add" : "Will be added · Undo"}
                         </Button>
                       )}
                     </li>
                   ))}
                 </ul>
-                {b.review > include.size && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="mt-2 min-h-11"
-                    onClick={() => setInclude(new Set(rows.filter((r) => r.status === "possible_duplicate").map((r) => r.id)))}
-                  >
-                    Add all anyway
-                  </Button>
-                )}
               </details>
             )}
 
