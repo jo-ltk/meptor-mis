@@ -1817,6 +1817,12 @@ html.lenis body {
   position: relative;
   z-index: 4;
 }
+/* Phones: no primary hero button (Open dashboard / Get Started); the Menu carries those links. */
+@media (max-width: 767px) {
+  .hero .hero-cta .mp-btn--primary {
+    display: none;
+  }
+}
 /* Laptops and up: the header already has Login and Get Started, so the hero keeps just the headline */
 @media (min-width: 1024px) {
   .hero .hero-label,
