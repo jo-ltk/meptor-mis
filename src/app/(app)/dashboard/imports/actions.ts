@@ -165,8 +165,7 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       )
     const review = await batchReview(res.batchId)
     // The rows the review opens with, in the same answer: one request less before anything is on screen.
-    const firstTab = review.batch.invalid ? "invalid" : "all"
-    return { batchId: res.batchId, ...review, firstTab, rows: await previewRows(res.batchId, firstTab === "all" ? null : firstTab, 0) }
+    return { batchId: res.batchId, ...review, rows: await previewRows(res.batchId, null, 0) }
   }, { deadlineMs: null })
 }
 
@@ -280,6 +279,10 @@ async function previewRows(batchId: string, status: string | null, offset: numbe
         name: (n.name ?? n.employer_name ?? n.candidate_name ?? n.income_type ?? null) as string | null,
         date: (n.enquiry_date ?? n.income_date ?? n.period_start ?? null) as string | null,
         stage: (n.stage_label ?? n.status ?? null) as string | null,
+        phone: (n.phone ?? null) as string | null,
+        place: (n.location ?? null) as string | null,
+        role: (n.job_role ?? n.service_type ?? null) as string | null,
+        source: (n.source_name ?? null) as string | null,
         detail: (n.source_name ??
           (n.amount !== undefined
             ? `${n.amount ?? ""} ${n.currency ?? ""}`

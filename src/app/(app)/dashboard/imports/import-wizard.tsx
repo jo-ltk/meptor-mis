@@ -1,34 +1,32 @@
 "use client"
 
+/**
+ * Simple import flow: Upload -> (one question only if needed) -> Check -> Done.
+ * The engine (analyze/validate/commit actions) is unchanged; this screen only
+ * presents its counts in plain words. Duplicates are skipped by default, missing
+ * details are filled by the engine, and nothing is saved until the one button.
+ */
 import { answerOf } from "@/lib/use-action"
-import { DayInput } from "@/components/form/day-input"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { AlertTriangleIcon, DownloadIcon, FileSpreadsheetIcon, InfoIcon, UploadCloudIcon } from "lucide-react"
+import { AlertTriangleIcon, CheckIcon, FileSpreadsheetIcon, SparklesIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { confirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
-import { ImportStepper } from "@/components/import-stepper"
-import { ROW_STATUS_TONE, StatusBadge } from "@/components/status-badge"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { BlockingOverlay } from "@/components/blocking-overlay"
 import { Mascot } from "@/components/fun/mascot"
-import { isInstructionsSheet } from "@/lib/imports/fields"
+import { FIELDS, NAME_FIELD, TEMPLATE_SHEETS, isInstructionsSheet, suggestMapping } from "@/lib/imports/fields"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate, showValue } from "@/lib/dates"
-import { formatInt, showingLabel } from "@/lib/format"
-import { DATA_TYPE_DESCRIPTION, DATA_TYPE_LABEL, DATA_TYPES, isLeadType, type DataType } from "@/lib/domain"
-import { FIELDS } from "@/lib/imports/fields"
-import { READ_TIMEOUT_MS } from "@/lib/request-timeout"
+import { formatInt } from "@/lib/format"
+import { DATA_TYPES, isLeadType, type DataType } from "@/lib/domain"
 import { SaveTimeoutError, withSaveTimeout } from "@/lib/save-timeout"
 import {
   analyzeUpload,
@@ -47,24 +45,58 @@ import {
 type Analysis = Extract<Awaited<ReturnType<typeof analyzeUpload>>, { ok: true }>["data"]
 type StageOpt = { id: number; leadType: string; label: string }
 type SourceOpt = { id: number; name: string }
+type Screen = "upload" | "question-type" | "question-name" | "check" | "columns" | "done"
+type UploadInfo = { key: string; token: string; expiresAt: number }
 
-/** Checking a large file takes a while, but the "please wait" screen must always end. Every step before saving can be repeated safely. */
-const STEP_TIMEOUT = "The server did not answer in time. Nothing was changed in the MIS. Please try this step again."
+const STEP_TIMEOUT = "The server did not answer in time. Nothing was changed in the MIS. Please try again."
 const inTime = <T,>(work: Promise<T>): Promise<T> =>
   withSaveTimeout(work, 60_000).catch((e) => {
     throw e instanceof SaveTimeoutError ? new Error(STEP_TIMEOUT) : e
   })
 
 const NONE = "__none__"
-const STEPS = ["Choose file", "Match columns", "Review", "Done"]
 
-const STATUS_LABEL: Record<string, string> = {
-  new: "New",
-  update: "Will update",
-  unchanged: "Unchanged",
-  possible_duplicate: "Needs decision",
-  duplicate_in_file: "Duplicate in file",
-  invalid: "Has errors",
+/** Plain words per type: [one, many, view label, view href]. */
+const WORDS: Record<DataType, [string, string, string, string]> = {
+  candidate: ["candidate", "candidates", "View candidates", "/dashboard/candidates"],
+  employer: ["employer enquiry", "employer enquiries", "View employers", "/dashboard/employers"],
+  hr_service: ["HR service enquiry", "HR service enquiries", "View HR services", "/dashboard/hr-services"],
+  income: ["payment", "payments", "View income", "/dashboard/income"],
+  targets: ["target", "targets", "View income", "/dashboard/income"],
+}
+const TYPE_QUESTION: Record<DataType, string> = {
+  candidate: "Candidates looking for jobs",
+  employer: "Employers looking for staff",
+  hr_service: "Other HR services",
+  income: "Payments received",
+  targets: "Targets",
+}
+/** Field that must be found before we can check the file, per type. */
+function primaryField(type: DataType): string {
+  if (isLeadType(type)) return NAME_FIELD[type]
+  return type === "income" ? "amount" : "target_amount"
+}
+
+/**
+ * Guess the type from headers. Returns a type only on clear evidence;
+ * "ask" when weak/tied and the starting type has no name column either.
+ */
+function detectType(headers: string[], sheetName: string, initial: DataType): DataType | "ask" | null {
+  const template = TEMPLATE_SHEETS.find((t) => t.sheet.toLowerCase() === sheetName.trim().toLowerCase())
+  if (template) return template.type
+  const scored = DATA_TYPES.map((t) => {
+    const map = suggestMapping(t, headers)
+    return { t, score: Object.keys(map).length, primary: !!map[primaryField(t)] }
+  }).sort((a, b) => b.score - a.score)
+  const [top, second] = scored
+  const strong =
+    top.primary &&
+    top.score > (second?.score ?? 0) &&
+    (top.t === "income" || top.t === "targets" ? top.score >= 3 : top.score >= 2)
+  if (strong) return top.t
+  const start = scored.find((s) => s.t === initial)
+  if (start?.primary && start.score >= 2) return null // starting page wins
+  return "ask"
 }
 
 export function ImportWizard({
@@ -80,199 +112,269 @@ export function ImportWizard({
   sources: SourceOpt[]
   canMapValues: boolean
   initialType: DataType
-  /** Opened from Meta Ads / Google Ads: only that platform's leads can be imported. */
   platformScope?: "meta" | "google" | null
 }) {
-  const [step, setStep] = useState(0)
+  const [screen, setScreen] = useState<Screen>("upload")
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  // step 1
   const [dataType, setDataType] = useState<DataType>(initialType)
-  const [reportingDate, setReportingDate] = useState(today)
-  const [file, setFile] = useState<File | null>(null)
-  const [upload, setUpload] = useState<{ key: string; token: string; expiresAt: number } | null>(null)
+  const [fileName, setFileName] = useState<string | null>(null)
+  const [upload, setUpload] = useState<UploadInfo | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
-
-  // step 2
   const [sheetName, setSheetName] = useState<string | null>(null)
   const [columnMap, setColumnMap] = useState<Record<string, string>>({})
   const [dateFormat, setDateFormat] = useState<"DMY" | "MDY" | "YMD">("DMY")
   const [defaultCurrency, setDefaultCurrency] = useState<string | null>(null)
   const [mappingName, setMappingName] = useState("")
   const [showAllFields, setShowAllFields] = useState(false)
-  // Fields the user changed by hand: background smart matching must never touch them.
-  const touchedFields = useRef<Set<string>>(new Set())
-
-  // step 3
+  const [showAllPreview, setShowAllPreview] = useState(false)
   const [batchId, setBatchId] = useState<string | null>(null)
   const [review, setReview] = useState<BatchReview | null>(null)
-  const [tab, setTab] = useState<string>("all")
   const [rows, setRows] = useState<PreviewRow[]>([])
-  const [previewOffset, setPreviewOffset] = useState(0)
   const [include, setInclude] = useState<Set<number>>(new Set())
   const [applyUpdates, setApplyUpdates] = useState(true)
-  const [ackDuplicate, setAckDuplicate] = useState(false)
   const [stageMap, setStageMap] = useState<Record<string, string>>({})
   const [sourceMap, setSourceMap] = useState<Record<string, string>>({})
-
-  // step 4
-  const [result, setResult] = useState<{ inserted: number; updated: number; unchanged: number; skipped: number; rejected: number } | null>(
-    null,
-  )
+  const [result, setResult] = useState<{ inserted: number; updated: number; unchanged: number; skipped: number; rejected: number } | null>(null)
+  const touchedFields = useRef<Set<string>>(new Set())
 
   const sheet = useMemo(() => analysis?.sheets.find((s) => s.name === sheetName) ?? null, [analysis, sheetName])
   const fields = FIELDS[dataType]
+  const [one, many, viewLabel, viewHref] = WORDS[dataType]
+  const people = (n: number) => (n === 1 ? one : many)
 
   function reset() {
-    setStep(0)
-    setFile(null)
+    setScreen("upload")
+    setFileName(null)
     setUpload(null)
     setAnalysis(null)
+    setSheetName(null)
+    setColumnMap({})
     setBatchId(null)
     setReview(null)
     setRows([])
     setResult(null)
     setError(null)
     setInclude(new Set())
-    setAckDuplicate(false)
+    setApplyUpdates(true)
     setStageMap({})
     setSourceMap({})
+    setShowAllPreview(false)
+    setDataType(initialType)
   }
 
-  function applySheet(a: Analysis, name: string) {
-    setSheetName(name)
-    const sh = a.sheets.find((s) => s.name === name)
-    if (!sh) return
-    const saved = a.savedMappings.find((m) => m.id === sh.savedMappingId)
-    if (saved) {
-      setColumnMap(saved.columnMap)
-      setDateFormat(saved.dateFormat as "DMY" | "MDY" | "YMD")
-      setDefaultCurrency(saved.defaultCurrency)
-      setMappingName(saved.name)
-    } else {
-      setColumnMap(sh.suggested)
-      setMappingName("")
-    }
-    setShowAllFields(false)
-    touchedFields.current = new Set()
-    // Background: fill still-unmatched columns automatically. The screen is usable
-    // immediately; suggestions only land in fields the user has not touched.
-    const base = saved ? saved.columnMap : sh.suggested
-    const usedHeaders = new Set(Object.values(base))
-    if (sh.headers.some((h) => !usedHeaders.has(h))) {
-      void fetch("/api/imports/match-columns", {
+  async function analyze(type: DataType, up: UploadInfo, name: string): Promise<Analysis> {
+    const an = await inTime(analyzeUpload({ key: up.key, token: up.token, expiresAt: up.expiresAt, filename: name, dataType: type }))
+    if (!an.ok) throw new Error(an.error)
+    return an.data
+  }
+
+  function pickSheet(a: Analysis, type: DataType) {
+    const dataSheets = a.sheets.filter((s) => !isInstructionsSheet(s.name))
+    const templateSheet = TEMPLATE_SHEETS.find((t) => t.type === type)?.sheet
+    return (
+      dataSheets.find((s) => s.name === templateSheet && s.rowCount > 0) ??
+      dataSheets.find((s) => s.rowCount > 0) ??
+      null
+    )
+  }
+
+  /** Smart matching for still-unmatched columns; silent on any failure. */
+  async function smartMatch(type: DataType, sh: Analysis["sheets"][number], base: Record<string, string>) {
+    const used = new Set(Object.values(base))
+    if (!sh.headers.some((h) => !used.has(h))) return base
+    try {
+      const res = await fetch("/api/imports/match-columns", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          dataType,
+          dataType: type,
           headers: sh.headers,
           sampleRows: sh.sample.map((r) => sh.headers.map((h) => r[h] ?? null)),
           base,
         }),
       })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data: { mapping?: Record<string, string> } | null) => {
-          if (!data?.mapping) return
-          setColumnMap((current) => {
-            const next = { ...current }
-            const taken = new Set(Object.values(next))
-            for (const [field, header] of Object.entries(data.mapping!)) {
-              if (next[field] || touchedFields.current.has(field) || taken.has(header)) continue
-              next[field] = header
-              taken.add(header)
-            }
-            return next
-          })
-        })
-        .catch(() => {})
+      const data = res.ok ? ((await res.json()) as { mapping?: Record<string, string> }) : null
+      if (!data?.mapping) return base
+      const next = { ...base }
+      const taken = new Set(Object.values(next))
+      for (const [field, header] of Object.entries(data.mapping)) {
+        if (next[field] || touchedFields.current.has(field) || taken.has(header)) continue
+        next[field] = header
+        taken.add(header)
+      }
+      return next
+    } catch {
+      return base
     }
+  }
+
+  async function validateWith(opts: {
+    type: DataType
+    sheet: string | null
+    map: Record<string, string>
+    fmt: "DMY" | "MDY" | "YMD"
+    currency: string | null
+    up: UploadInfo | null
+    name: string | null
+    existingBatch?: string
+  }) {
+    setBusy("Checking who is already in MIS…")
+    const res = await inTime(
+      validateImport({
+        key: opts.up?.key,
+        token: opts.up?.token,
+        expiresAt: opts.up?.expiresAt,
+        filename: opts.name ?? undefined,
+        batchId: opts.existingBatch,
+        dataType: opts.type,
+        sheetName: opts.sheet,
+        columnMap: opts.map,
+        dateFormat: opts.fmt,
+        defaultCurrency: opts.currency,
+        platformScope: isLeadType(opts.type) ? platformScope : null,
+        reportingDate: today,
+      }),
+    )
+    if (!res.ok) throw new Error(res.error)
+    let allRows = res.data.rows
+    // Big files: also load the groups the detail panels need (first page is all-status).
+    if (res.data.batch.total > allRows.length) {
+      for (const status of ["new", "possible_duplicate", "invalid", "update"]) {
+        const extra = await getPreviewRows({ batchId: res.data.batchId, status, offset: 0 })
+        if (extra.ok) {
+          const seen = new Set(allRows.map((r) => r.id))
+          allRows = [...allRows, ...extra.data.filter((r) => !seen.has(r.id))]
+        }
+      }
+    }
+    setBatchId(res.data.batchId)
+    setReview(res.data)
+    setRows(allRows)
+    setInclude(new Set())
+    setApplyUpdates(true)
+    setShowAllPreview(false)
+    setScreen("check")
+  }
+
+  /** From an analysis + chosen type to Check (or the one name question). */
+  async function prepare(a: Analysis, type: DataType, up: UploadInfo, name: string) {
+    const sh = pickSheet(a, type)
+    if (!sh) throw new Error("This file has headings but no details below them. Please choose another file.")
+    setAnalysis(a)
+    setDataType(type)
+    setSheetName(sh.name)
+    const saved = a.savedMappings.find((m) => m.id === sh.savedMappingId)
+    const fmt = saved ? (saved.dateFormat as "DMY" | "MDY" | "YMD") : "DMY"
+    const currency = saved ? saved.defaultCurrency : null
+    setDateFormat(fmt)
+    setDefaultCurrency(currency)
+    setMappingName(saved ? saved.name : "")
+    setShowAllFields(false)
+    touchedFields.current = new Set()
+    setBusy("Reading your file…")
+    const map = await smartMatch(type, sh, saved ? saved.columnMap : sh.suggested)
+    setColumnMap(map)
+    if (isLeadType(type) && !map[primaryField(type)]) {
+      setScreen("question-name")
+      return
+    }
+    if (!map[primaryField(type)]) {
+      setScreen("columns")
+      return
+    }
+    await validateWith({ type, sheet: sh.name, map, fmt, currency, up, name })
   }
 
   async function onFile(f: File) {
     setError(null)
-    setFile(f)
-    setBusy("Uploading the file securely…")
+    setFileName(f.name)
+    setBusy("Reading your file…")
     try {
       const req = await inTime(requestUpload({ filename: f.name, size: f.size, contentType: f.type }))
       if (!req.ok) throw new Error(req.error)
-      const res = await inTime(
-        fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f }),
-      )
+      const res = await inTime(fetch(req.data.upload.url, { method: req.data.upload.method, headers: req.data.upload.headers, body: f }))
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "The upload failed. Please try again.")
-      setUpload({ key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt })
-      setBusy("Reading the worksheets…")
-      const an = await inTime(
-        analyzeUpload({
-          key: req.data.key,
-          token: req.data.token,
-          expiresAt: req.data.expiresAt,
-          filename: f.name,
-          dataType,
-        }),
-      )
-      if (!an.ok) throw new Error(an.error)
-      setAnalysis(an.data)
-      // The template's "Instructions" sheet is help text, never data: don't pick it.
-      const dataSheets = an.data.sheets.filter((s) => !isInstructionsSheet(s.name))
-      // Prefer a worksheet named like the data type (template workbooks have one sheet per type).
-      const named = dataSheets.find(
-        (s) => s.name.toLowerCase().includes(DATA_TYPE_LABEL[dataType].split(" ")[0].toLowerCase()) && s.rowCount > 0,
-      )
-      const best = named ?? dataSheets.find((s) => s.rowCount > 0)
-      if (!best)
-        throw new Error(
-          `No data found in this file. Type or paste your ${DATA_TYPE_LABEL[dataType].toLowerCase()} into the matching worksheet (not "Instructions") and upload it again.`,
-        )
-      applySheet(an.data, best.name)
-      setStep(1)
+      const up = { key: req.data.key, token: req.data.token, expiresAt: req.data.expiresAt }
+      setUpload(up)
+      let type = initialType
+      let a = await analyze(type, up, f.name)
+      const sh = pickSheet(a, type)
+      if (!sh) throw new Error("This file has headings but no details below them. Please choose another file.")
+      if (!platformScope) {
+        const detected = detectType(sh.headers, sh.name, initialType)
+        if (detected === "ask") {
+          setAnalysis(a)
+          setSheetName(sh.name)
+          setScreen("question-type")
+          return
+        }
+        if (detected && detected !== type) {
+          type = detected
+          a = await analyze(type, up, f.name)
+        }
+      }
+      await prepare(a, type, up, f.name)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The file could not be read.")
-      setFile(null)
+      setError(e instanceof Error ? e.message : "We couldn't open this file. Please choose another.")
+      setScreen("upload")
+      setFileName(null)
     } finally {
       setBusy(null)
     }
   }
 
-  const loadRows = useCallback(async (id: string, status: string, offset = 0) => {
-    try {
-      const res = await withSaveTimeout(getPreviewRows({ batchId: id, status: status === "all" ? null : status, offset }), READ_TIMEOUT_MS)
-      if (!res.ok) throw new Error(res.error)
-      setRows(res.data)
-      setError(null)
-    } catch {
-      setError("These rows could not be loaded. Choose the tab again to retry.")
-    }
-  }, [])
-
-  async function runValidation(existingBatch?: string) {
+  async function chooseType(type: DataType) {
+    if (!upload || !fileName) return reset()
     setError(null)
-    setBusy("Checking every row…")
+    setBusy("Reading your file…")
     try {
-      const res = await inTime(validateImport({
-        key: upload?.key,
-        token: upload?.token,
-        expiresAt: upload?.expiresAt,
-        filename: file?.name,
-        batchId: existingBatch,
-        dataType,
-        sheetName,
-        columnMap,
-        dateFormat,
-        defaultCurrency,
-        platformScope: isLeadType(dataType) ? platformScope : null,
-        reportingDate,
-      }))
-      if (!res.ok) throw new Error(res.error)
-      setBatchId(res.data.batchId)
-      setReview(res.data)
-      setInclude(new Set())
-      setTab(res.data.firstTab)
-      setRows(res.data.rows)
-      setPreviewOffset(0)
-      setStep(2)
+      // Changing type after a check: discard the staged check first.
+      if (batchId) void cancelImport(batchId).catch(() => {})
+      setBatchId(null)
+      setReview(null)
+      const a = await analyze(type, upload, fileName)
+      await prepare(a, type, upload, fileName)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The data could not be checked.")
+      setError(e instanceof Error ? e.message : "We couldn't open this file. Please choose another.")
+      setScreen("upload")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function chooseNameColumn(header: string) {
+    if (!upload || !fileName || !sheet) return
+    const map = { ...columnMap }
+    for (const [k, v] of Object.entries(map)) if (v === header) delete map[k]
+    map[primaryField(dataType)] = header
+    setColumnMap(map)
+    setError(null)
+    try {
+      await validateWith({ type: dataType, sheet: sheet.name, map, fmt: dateFormat, currency: defaultCurrency, up: upload, name: fileName })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The file could not be checked.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function updateList() {
+    if (!sheet) return
+    setError(null)
+    try {
+      await validateWith({
+        type: dataType,
+        sheet: sheet.name,
+        map: columnMap,
+        fmt: dateFormat,
+        currency: defaultCurrency,
+        up: upload,
+        name: fileName,
+        existingBatch: batchId ?? undefined,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The file could not be checked.")
     } finally {
       setBusy(null)
     }
@@ -280,81 +382,99 @@ export function ImportWizard({
 
   async function onSaveValueMappings() {
     if (!batchId) return
-    setBusy("Saving the mappings and checking again…")
-    const res = await answerOf(() => saveValueMappings({
-      dataType,
-      stages: Object.entries(stageMap)
-        .filter(([, v]) => v)
-        .map(([value, id]) => ({ value, stageId: Number(id) })),
-      sources: Object.entries(sourceMap)
-        .filter(([, v]) => v)
-        .map(([value, id]) => ({ value, sourceId: Number(id) })),
-    }), 60_000)
-    setBusy(null)
-    if (!res.ok) return setError(res.error)
-    toast.success("Mappings saved.", { description: "They will be used for future imports too." })
+    setBusy("Checking again…")
+    const res = await answerOf(
+      () =>
+        saveValueMappings({
+          dataType,
+          stages: Object.entries(stageMap).filter(([, v]) => v).map(([value, id]) => ({ value, stageId: Number(id) })),
+          sources: Object.entries(sourceMap).filter(([, v]) => v).map(([value, id]) => ({ value, sourceId: Number(id) })),
+        }),
+      60_000,
+    )
+    if (!res.ok) {
+      setBusy(null)
+      return setError(res.error)
+    }
     setStageMap({})
     setSourceMap({})
-    await runValidation(batchId)
+    try {
+      await validateWith({
+        type: dataType,
+        sheet: sheetName,
+        map: columnMap,
+        fmt: dateFormat,
+        currency: defaultCurrency,
+        up: upload,
+        name: fileName,
+        existingBatch: batchId,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The file could not be checked.")
+    } finally {
+      setBusy(null)
+    }
   }
 
   async function onCommit() {
-    if (!batchId) return
-    setBusy("Saving to the MIS…")
+    if (!batchId || busy) return
+    setBusy("Adding…")
     setError(null)
     let res: Awaited<ReturnType<typeof commitImport>>
     try {
-      res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: ackDuplicate })
+      res = await commitImport({ batchId, includeRowIds: [...include], applyUpdates, acknowledgeDuplicateFile: true })
       while (res.ok && !res.data.complete) {
-        setBusy(
-          `Saving a large import… ${res.data.inserted + res.data.updated + res.data.unchanged + res.data.skipped + res.data.rejected} rows processed. Please keep this page open.`,
-        )
+        setBusy("Adding a large file… please keep this page open.")
         res = await resumeImport(batchId)
       }
     } catch {
       setBusy(null)
-      return setError(
-        "The connection was interrupted while saving. Completed chunks are preserved. Resume this import from Import history.",
-      )
+      return setError("We couldn't add these. Nothing was saved. Please try again.")
     }
     setBusy(null)
     if (!res.ok) return setError(res.error)
     setResult(res.data)
-    setStep(3)
-    toast.success("Import saved.", { description: "Dashboards now include this data." })
-    // No router.refresh(): the action's revalidatePath already sends this page's fresh content back with its response (double refresh = slow save).
+    setScreen("done")
   }
 
-  // Leave the preview at once: waiting for the server first left the screen unchanged (server actions queue behind any
-  // request still running, and a failure was written above the fold), so "Cancel import" looked dead.
   function onCancel() {
     const id = batchId
     reset()
-    if (!id) return
-    toast("Import cancelled.", { id: "import-cancel", description: "Nothing was saved." })
-    void cancelImport(id)
-      .then((res) => {
-        if (!res.ok) toast.error(res.error, { id: "import-cancel" })
-      })
-      .catch(() => toast.error("The upload could not be discarded on the server. Nothing was imported.", { id: "import-cancel" }))
+    toast("Upload cancelled.", { id: "import-cancel", description: "Nothing was added." })
+    if (id) void cancelImport(id).catch(() => {})
   }
 
   const b = review?.batch
-  const willSave = b ? b.new + (applyUpdates ? b.update : 0) + include.size : 0
-  const blocking = !!b?.duplicateOfBatchId && !ackDuplicate
+  const addCount = b ? b.new + include.size : 0
+  const updateCount = b && applyUpdates ? b.update : 0
+  const skippedCount = b ? b.unchanged + b.duplicate + b.review - include.size : 0
+  const nothingToSave = !!b && addCount === 0 && updateCount === 0
+  const primaryLabel = nothingToSave
+    ? "Done"
+    : addCount > 0 && updateCount > 0
+      ? `Add ${formatInt(addCount)} and update ${formatInt(updateCount)}`
+      : addCount > 0
+        ? `Add ${formatInt(addCount)} ${people(addCount)}`
+        : `Update ${formatInt(updateCount)} ${people(updateCount)}`
+
+  const newRows = rows.filter((r) => r.status === "new" || include.has(r.id))
+  const previewRows = showAllPreview ? newRows : newRows.slice(0, 3)
+  const duplicateRows = rows
+    .filter((r) => r.status === "possible_duplicate" || r.status === "duplicate_in_file")
+    .sort((x, y) => Number(isDifferentName(y)) - Number(isDifferentName(x)))
+  const invalidRows = rows.filter((r) => r.status === "invalid")
+  const updateRows = rows.filter((r) => r.status === "update")
+  const noteIssues = (review?.issueSummary ?? []).filter((i) => i.severity === "warning" && i.code !== "missing_id")
+  const hasNotes = noteIssues.length > 0 || (b?.unmappedColumns?.length ?? 0) > 0
+
+  function isDifferentName(r: PreviewRow) {
+    const m = r.issues.map((i) => i.message).join(" ")
+    const match = m.match(/existing record "([^"]+)"/)
+    return !!match && !!r.name && match[1].trim().toLowerCase() !== r.name.trim().toLowerCase()
+  }
 
   return (
-    <div className="space-y-6">
-      <Card data-print="hide" className="py-4">
-        <CardContent className="px-5">
-          <ImportStepper
-            steps={STEPS}
-            current={step}
-            states={error ? { [step]: "error" } : step === STEPS.length - 1 ? { [step]: "done" } : undefined}
-          />
-        </CardContent>
-      </Card>
-
+    <div className="mx-auto w-full max-w-2xl space-y-4">
       {error && (
         <Alert variant="destructive">
           <AlertTriangleIcon />
@@ -362,130 +482,139 @@ export function ImportWizard({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <BlockingOverlay
-        open={!!busy}
-        title={busy || ""}
-        description="This can take a few seconds for large files. Please keep this page open."
-      />
+      <BlockingOverlay open={!!busy} title={busy || ""} description="Please keep this page open." />
 
-      {step === 0 && (
+      {screen === "upload" && (
         <Card>
           <CardHeader>
-            <CardTitle>Upload your Excel file</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-section-title">Upload Excel</CardTitle>
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+              <SparklesIcon className="size-3.5" aria-hidden /> AI Simplify
+            </span>
+          </div>
             <CardDescription>
-              We will check the data before saving it. Nothing changes in the MIS until you confirm.
-              {platformScope &&
-                ` This import is for ${platformScope === "meta" ? "Meta" : "Google"} Ads only: rows from any other source are refused.`}
+              Choose your file. AI will sort out the columns for you — any Excel format works.
+              {platformScope && ` This upload is for ${platformScope === "meta" ? "Meta" : "Google"} Ads leads only.`}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <FieldSet>
-                <FieldLegend>1. What does the file contain?</FieldLegend>
-                <RadioGroup
-                  value={dataType}
-                  onValueChange={(v) => setDataType(v as DataType)}
-                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-                >
-                  {DATA_TYPES.map((t) => (
-                    <FieldLabel key={t} htmlFor={`dt-${t}`}>
-                      <Field orientation="horizontal">
-                        <RadioGroupItem value={t} id={`dt-${t}`} />
-                        <div className="grid gap-1">
-                          <span className="font-medium">{DATA_TYPE_LABEL[t]}</span>
-                          <FieldDescription className="text-xs">{DATA_TYPE_DESCRIPTION[t]}</FieldDescription>
-                        </div>
-                      </Field>
-                    </FieldLabel>
-                  ))}
-                </RadioGroup>
-              </FieldSet>
-              <Field className="max-w-xs">
-                <FieldLabel htmlFor="asof">2. Date of the export (data &quot;as of&quot;)</FieldLabel>
-                <DayInput id="asof" max={today} value={reportingDate} onChange={setReportingDate} />
-                <FieldDescription>Usually today. Used to work out which stage changes happened between two uploads.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="file">3. Choose the file (.xlsx or .csv)</FieldLabel>
-                <label
-                  htmlFor="file"
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    const f = e.dataTransfer.files?.[0]
-                    if (f && !busy) void onFile(f)
-                  }}
-                  className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-card px-6 py-10 text-center text-body-sm text-muted-foreground transition-colors duration-150 hover:bg-accent/60 has-[+input:focus-visible]:ring-2 has-[+input:focus-visible]:ring-ring"
-                >
-                  <span className="mb-1 flex size-11 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                    <UploadCloudIcon className="size-5" aria-hidden />
-                  </span>
-                  <span>
-                    <span className="font-semibold text-foreground">Click to choose</span> or drag the file here
-                  </span>
-                  <span className="text-xs">Excel workbooks (.xlsx) or CSV. Formulas are not calculated.</span>
-                </label>
-                <input
-                  id="file"
-                  type="file"
-                  className="sr-only"
-                  accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) void onFile(f)
-                    e.target.value = ""
-                  }}
-                />
-              </Field>
-            </FieldGroup>
+          <CardContent className="space-y-4">
+            <label
+              htmlFor="file"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                const f = e.dataTransfer.files?.[0]
+                if (f && !busy) void onFile(f)
+              }}
+              className="flex min-h-44 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-card px-6 py-10 text-center text-body-sm text-muted-foreground transition-colors duration-150 hover:bg-accent/60"
+            >
+              <span className="mb-1 flex size-11 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                <UploadCloudIcon className="size-5" aria-hidden />
+              </span>
+              <span className="text-base font-semibold text-foreground">Choose file</span>
+              <span className="text-xs">Excel or CSV. You can also drop the file here.</span>
+            </label>
+            <input
+              id="file"
+              type="file"
+              className="sr-only"
+              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={!!busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) void onFile(f)
+                e.target.value = ""
+              }}
+            />
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <Link href="/dashboard/imports/history" className="text-primary underline-offset-4 hover:underline">
+                Past uploads
+              </Link>
+              <a href="/api/template" className="text-primary underline-offset-4 hover:underline">
+                Need a blank sheet to start from?
+              </a>
+            </div>
           </CardContent>
-          <CardFooter className="justify-between gap-2 text-body-sm text-muted-foreground">
-            <span>Not sure about the columns?</span>
-            <Button nativeButton={false} variant="outline" size="sm" render={<a href="/api/template" />}>
-              <DownloadIcon />
-              Download the template
-            </Button>
-          </CardFooter>
         </Card>
       )}
 
-      {step === 1 && analysis && (
+      {screen === "question-type" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-section-title">What is in this file?</CardTitle>
+            <CardDescription>{fileName}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {DATA_TYPES.map((t) => (
+              <Button key={t} variant="outline" size="lg" className="min-h-12 justify-start" disabled={!!busy} onClick={() => void chooseType(t)}>
+                {TYPE_QUESTION[t]}
+              </Button>
+            ))}
+            <Button variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {screen === "question-name" && sheet && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-section-title">Which column has the name?</CardTitle>
+            <CardDescription>{fileName}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {sheet.headers.map((h) => {
+              const examples = sheet.sample.map((r) => r[h]).filter((v) => v !== null && v !== undefined && v !== "").slice(0, 2)
+              return (
+                <Button key={h} variant="outline" size="lg" className="min-h-12 justify-start whitespace-normal" disabled={!!busy} onClick={() => void chooseNameColumn(h)}>
+                  <span className="text-left">
+                    <span className="font-medium">{h}</span>
+                    {examples.length > 0 && <span className="block text-xs font-normal text-muted-foreground">{examples.map((v) => showValue(v)).join(" · ")}</span>}
+                  </span>
+                </Button>
+              )
+            })}
+            <p className="text-sm text-muted-foreground">None of these? Each row needs a name. Add a name column in Excel, then upload again.</p>
+            <Button variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {screen === "columns" && analysis && sheet && (
         <Card>
           <CardHeader>
             <CardTitle className="flex min-w-0 items-center gap-2">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <FileSpreadsheetIcon className="size-3.5" aria-hidden />
-              </span>
-              <span className="truncate">{file?.name}</span>
+              <FileSpreadsheetIcon className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">Where should each column go?</span>
             </CardTitle>
-            <CardDescription>
-              We matched your columns automatically — just check them and continue. Only the information in your file is shown.
-            </CardDescription>
+            <CardDescription>Only the information in your file is shown. Change anything that is in the wrong place.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            {analysis.previousImport && (
-              <Alert variant="info">
-                <InfoIcon />
-                <AlertTitle>This exact file was imported before</AlertTitle>
-                <AlertDescription>
-                  {analysis.previousImport.filename} was saved on {formatDate(String(analysis.previousImport.committedAt))}.
-                  Importing it again will usually change nothing.
-                </AlertDescription>
-              </Alert>
-            )}
-            <div className="grid gap-4 md:grid-cols-3">
+          <CardContent className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
               {analysis.sheets.length > 1 && (
                 <Field>
                   <FieldLabel>Worksheet</FieldLabel>
-                  <Select value={sheetName} onValueChange={(v) => applySheet(analysis, v as string)}>
+                  <Select
+                    value={sheetName}
+                    onValueChange={(v) => {
+                      const sh = analysis.sheets.find((s) => s.name === v)
+                      if (!sh) return
+                      setSheetName(sh.name)
+                      const saved = analysis.savedMappings.find((m) => m.id === sh.savedMappingId)
+                      setColumnMap(saved ? saved.columnMap : sh.suggested)
+                    }}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {analysis.sheets.map((s) => (
                         <SelectItem key={s.name} value={s.name}>
-                          {s.name} ({s.rowCount} rows)
+                          {s.name} ({s.rowCount})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -527,25 +656,19 @@ export function ImportWizard({
                 </Field>
               )}
             </div>
-            {sheet && sheet.rowCount === 0 && (
-              <Alert variant="destructive">
-                <AlertDescription>This worksheet has no data rows under the header row. Choose another worksheet or file.</AlertDescription>
-              </Alert>
-            )}
-            {sheet && (
-              <div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>MIS field</TableHead>
-                      <TableHead>Column in your file</TableHead>
-                      <TableHead className="hidden md:table-cell">First value</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {fields
-                      .filter((f) => showAllFields || columnMap[f.key] || f.required)
-                      .map((f) => {
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>In MIS</TableHead>
+                    <TableHead>Column in your file</TableHead>
+                    <TableHead className="hidden md:table-cell">First value</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {fields
+                    .filter((f) => showAllFields || columnMap[f.key] || f.required)
+                    .map((f) => {
                       const header = columnMap[f.key]
                       const sample = header ? sheet.sample.find((r) => r[header] !== null && r[header] !== undefined)?.[header] : undefined
                       return (
@@ -555,7 +678,6 @@ export function ImportWizard({
                               {f.label}
                               {f.required && <span className="text-destructive"> *</span>}
                             </div>
-                            {f.help && <div className="max-w-sm text-caption whitespace-normal text-muted-foreground">{f.help}</div>}
                           </TableCell>
                           <TableCell className="align-top">
                             <Select
@@ -571,10 +693,10 @@ export function ImportWizard({
                               }}
                             >
                               <SelectTrigger className="w-full min-w-44" aria-label={`Column for ${f.label}`}>
-                                <SelectValue>{header ?? "— Not in this file —"}</SelectValue>
+                                <SelectValue>{header ?? "Keep as extra details"}</SelectValue>
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value={NONE}>— Not in this file —</SelectItem>
+                                <SelectItem value={NONE}>Keep as extra details</SelectItem>
                                 {sheet.headers.map((h) => (
                                   <SelectItem key={h} value={h}>
                                     {h}
@@ -589,480 +711,364 @@ export function ImportWizard({
                         </TableRow>
                       )
                     })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-            {sheet && fields.some((f) => !columnMap[f.key] && !f.required) && (
+                </TableBody>
+              </Table>
+            </div>
+            {fields.some((f) => !columnMap[f.key] && !f.required) && (
               <Button variant="ghost" size="sm" onClick={() => setShowAllFields((v) => !v)}>
                 {showAllFields ? "Show only what's in my file" : "Show all fields"}
               </Button>
             )}
-            {sheet && (
-              <p className="text-caption text-muted-foreground">
-                Columns not used above are kept with each record as extra information:{" "}
-                {sheet.headers.filter((h) => !Object.values(columnMap).includes(h)).join(", ") || "none"}.
-              </p>
-            )}
+            <p className="text-caption text-muted-foreground">
+              Columns not used above are kept with each person as extra details:{" "}
+              {sheet.headers.filter((h) => !Object.values(columnMap).includes(h)).join(", ") || "none"}.
+            </p>
             {canMapValues && (
               <div className="flex flex-wrap items-end gap-2">
                 <Field className="max-w-xs">
-                  <FieldLabel htmlFor="mapname">Save this column matching for next time (optional)</FieldLabel>
-                  <Input
-                    id="mapname"
-                    placeholder="e.g. CRM weekly export"
-                    value={mappingName}
-                    onChange={(e) => setMappingName(e.target.value)}
-                  />
+                  <FieldLabel htmlFor="mapname">Remember these columns for next time (optional)</FieldLabel>
+                  <Input id="mapname" placeholder="e.g. CRM weekly export" value={mappingName} onChange={(e) => setMappingName(e.target.value)} />
                 </Field>
                 <Button
                   variant="outline"
                   disabled={!mappingName.trim()}
                   onClick={async () => {
                     const res = await answerOf(() => saveColumnMapping({ dataType, name: mappingName, columnMap, dateFormat, defaultCurrency }))
-                    if (res.ok)
-                      toast.success("Column matching saved.", {
-                        description: "Future imports with the same columns will match them automatically.",
-                      })
+                    if (res.ok) toast.success("Saved.", { description: "Future files with the same columns will match automatically." })
                     else toast.error(res.error)
                   }}
                 >
-                  Save matching
+                  Remember
                 </Button>
               </div>
             )}
           </CardContent>
           <CardFooter className="justify-between gap-2">
-            <Button variant="ghost" onClick={reset}>
+            <Button variant="ghost" onClick={() => (review ? setScreen("check") : onCancel())}>
               Back
             </Button>
-            <Button disabled={!!busy || !sheet || sheet.rowCount === 0} onClick={() => runValidation()}>
+            <Button size="lg" className="min-h-12" disabled={!!busy || sheet.rowCount === 0} onClick={() => void updateList()}>
               {busy && <Spinner />}
-              Check the data
+              Update list
             </Button>
           </CardFooter>
         </Card>
       )}
 
-      {step === 2 && review && b && (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Validation summary</CardTitle>
-              <CardDescription>{b.total} rows checked. Nothing is saved until you confirm.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                {(
-                  [
-                    ["New", b.new, "Will be added", "success"],
-                    ["Updates", b.update, "Existing records with changes", "neutral"],
-                    ["Unchanged", b.unchanged, "Already up to date", "neutral"],
-                    ["Needs decision", b.review, "Possible duplicates", "warning"],
-                    ["Duplicates", b.duplicate, "Repeated in this file", "destructive"],
-                    ["Errors", b.invalid, "Will not be imported", "destructive"],
-                  ] as const
-                ).map(([label, n, hint, tone]) => (
-                  <div key={label} className="rounded-lg bg-muted p-4">
-                    <dt className="flex items-center gap-1.5 text-caption text-muted-foreground">
-                      {n > 0 && tone !== "neutral" && (
-                        <span
-                          aria-hidden
-                          className={
-                            tone === "success"
-                              ? "size-1.5 rounded-full bg-success"
-                              : tone === "warning"
-                                ? "size-1.5 rounded-full bg-warning"
-                                : "size-1.5 rounded-full bg-destructive"
-                          }
-                        />
-                      )}
-                      {label}
-                    </dt>
-                    <dd className="mt-1 text-kpi-sm tabular-nums">{formatInt(n)}</dd>
-                    <dd className="mt-0.5 text-caption text-muted-foreground">{hint}</dd>
-                  </div>
-                ))}
-              </dl>
-            </CardContent>
-          </Card>
-
-          {b.duplicateOfBatchId && (
-            <Alert variant="warning">
-              <AlertTriangleIcon />
-              <AlertTitle>This exact file has already been imported</AlertTitle>
-              <AlertDescription>
-                <div className="flex items-center gap-2 pt-1">
-                  <Checkbox id="ackdup" checked={ackDuplicate} onCheckedChange={(v) => setAckDuplicate(!!v)} />
-                  <Label htmlFor="ackdup">I understand – import it again (for example as a new weekly snapshot).</Label>
-                </div>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {(review.unknownStages.length > 0 || review.unknownSources.length > 0) && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Values we do not recognise</CardTitle>
-                <CardDescription>
-                  {canMapValues
-                    ? "Tell us what these values mean. We will remember them for future imports and check the file again."
-                    : "Ask an MIS Manager or Administrator to map these values. Rows that use them cannot be imported yet."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {review.unknownStages.map((u) => (
-                  <div key={"st" + u.value} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
-                    <div className="text-sm">
-                      Stage <span className="font-medium">&quot;{u.value}&quot;</span>{" "}
-                      <span className="text-muted-foreground">({u.rows} rows)</span>
-                    </div>
-                    <Select
-                      disabled={!canMapValues}
-                      value={stageMap[u.value] ?? ""}
-                      onValueChange={(v) => setStageMap((m) => ({ ...m, [u.value]: v as string }))}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Choose our stage…" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectLabel>{isLeadType(dataType) ? DATA_TYPE_LABEL[dataType] : ""}</SelectLabel>
-                          {stages
-                            .filter((s) => s.leadType === dataType)
-                            .map((s) => (
-                              <SelectItem key={s.id} value={String(s.id)}>
-                                {s.label}
-                              </SelectItem>
-                            ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
-                {review.unknownSources.map((u) => (
-                  <div key={"so" + u.value} className="grid items-center gap-2 sm:grid-cols-[1fr_1fr]">
-                    <div className="text-sm">
-                      Source <span className="font-medium">&quot;{u.value}&quot;</span>{" "}
-                      <span className="text-muted-foreground">({u.rows} rows)</span>
-                    </div>
-                    <Select
-                      disabled={!canMapValues}
-                      value={sourceMap[u.value] ?? ""}
-                      onValueChange={(v) => setSourceMap((m) => ({ ...m, [u.value]: v as string }))}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Choose our source…" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {sources.map((s) => (
-                          <SelectItem key={s.id} value={String(s.id)}>
-                            {s.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
-              </CardContent>
-              {canMapValues && (
-                <CardFooter>
-                  <Button
-                    disabled={!!busy || (!Object.values(stageMap).some(Boolean) && !Object.values(sourceMap).some(Boolean))}
-                    onClick={onSaveValueMappings}
-                  >
-                    Save and check again
-                  </Button>
-                </CardFooter>
+      {screen === "check" && review && b && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-section-title">
+              {nothingToSave ? `Everyone in this file is already in MIS` : `${formatInt(b.total)} ${people(b.total)} found`}
+              {!platformScope && (
+                <Button variant="ghost" size="sm" className="ml-2 align-middle" onClick={() => setScreen("question-type")}>
+                  Change
+                </Button>
               )}
-            </Card>
-          )}
+            </CardTitle>
+            <CardDescription>
+              <span className="mb-1 flex items-center gap-1.5 font-medium text-primary">
+                <SparklesIcon className="size-3.5" aria-hidden /> AI matched your columns for you
+              </span>
+              {fileName}
+              {nothingToSave && analysis?.previousImport
+                ? ` · You uploaded this file on ${formatDate(String(analysis.previousImport.committedAt))}. Nothing needs to be added.`
+                : ""}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 pb-24 sm:pb-4">
+            <ul className="space-y-1.5 text-base">
+              {addCount > 0 && (
+                <li className="flex items-center gap-2">
+                  <CheckIcon className="size-4 text-success" aria-hidden /> {formatInt(addCount)} new
+                </li>
+              )}
+              {b.update > 0 && (
+                <li>
+                  {formatInt(b.update)} will be updated{applyUpdates ? "" : " (switched off below)"}
+                </li>
+              )}
+              {skippedCount > 0 && <li className="text-muted-foreground">{formatInt(skippedCount)} already in MIS, skipped</li>}
+              {(b.invalid > 0 || hasNotes) && (
+                <li className="text-muted-foreground">
+                  {b.invalid > 0 && hasNotes
+                    ? `${formatInt(b.invalid)} left out · our recommendation filled in missing details`
+                    : b.invalid > 0
+                      ? `${formatInt(b.invalid)} ${b.invalid === 1 ? "row has" : "rows have"} no name and will be left out`
+                      : "Our recommendation: we filled in the missing details for you"}
+                </li>
+              )}
+              {addCount > 0 && b.update === 0 && skippedCount === 0 && b.invalid === 0 && !hasNotes && <li className="text-muted-foreground">All new</li>}
+            </ul>
 
-          {review.issueSummary.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Problems found</CardTitle>
-                <CardDescription>Errors stop a row from being imported. Warnings are imported but worth checking.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-1.5 text-sm">
-                  {review.issueSummary.slice(0, 12).map((i) => (
-                    <li key={i.severity + i.code + i.field} className="flex gap-2">
-                      <StatusBadge tone={i.severity === "error" ? "destructive" : "warning"} className="shrink-0">
-                        {i.severity === "error" ? "Error" : "Warning"} × {formatInt(i.n)}
-                      </StatusBadge>
-                      <span>{i.message}</span>
+            {previewRows.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">First {Math.min(3, newRows.length)} {people(Math.min(3, newRows.length))}</p>
+                {previewRows.map((r) => (
+                  <div key={r.id} className="rounded-lg border p-3">
+                    <div className="font-medium break-words">{r.name ?? "—"}</div>
+                    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm text-muted-foreground">
+                      {r.phone && (
+                        <>
+                          <dt>Phone</dt>
+                          <dd className="break-words">{r.phone}</dd>
+                        </>
+                      )}
+                      {r.place && (
+                        <>
+                          <dt>Place</dt>
+                          <dd className="break-words">{r.place}</dd>
+                        </>
+                      )}
+                      {r.role && (
+                        <>
+                          <dt>Role</dt>
+                          <dd className="break-words">{r.role}</dd>
+                        </>
+                      )}
+                      {r.source && (
+                        <>
+                          <dt>Source</dt>
+                          <dd className="break-words">{r.source}</dd>
+                        </>
+                      )}
+                      {!r.phone && !r.place && !r.role && r.detail && (
+                        <>
+                          <dt>Details</dt>
+                          <dd className="break-words">{r.detail}</dd>
+                        </>
+                      )}
+                    </dl>
+                  </div>
+                ))}
+                {newRows.length > 3 && (
+                  <Button variant="ghost" size="sm" onClick={() => setShowAllPreview((v) => !v)}>
+                    {showAllPreview ? "Show fewer" : `See all ${formatInt(newRows.length)}`}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {duplicateRows.length > 0 && (
+              <details className="rounded-lg border p-3">
+                <summary className="min-h-11 cursor-pointer font-medium">Already in MIS ({formatInt(skippedCount)})</summary>
+                <p className="mt-2 text-sm text-muted-foreground">These have the same phone or email as someone in MIS. We&apos;ll skip them.</p>
+                <ul className="mt-2 space-y-2">
+                  {duplicateRows.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 break-words">
+                        <span className="font-medium">{r.name ?? "—"}</span>
+                        {isDifferentName(r) && <span className="text-muted-foreground"> · Different name</span>}
+                        <span className="block text-xs text-muted-foreground">{r.issues[0]?.message ?? ""}</span>
+                      </span>
+                      {r.status === "possible_duplicate" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="min-h-11"
+                          onClick={() =>
+                            setInclude((s) => {
+                              const n = new Set(s)
+                              if (n.has(r.id)) n.delete(r.id)
+                              else n.add(r.id)
+                              return n
+                            })
+                          }
+                        >
+                          {include.has(r.id) ? "Will be added · Undo" : "Add anyway"}
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
-              </CardContent>
-              {(b.invalid > 0 || b.duplicate > 0) && (
-                <CardFooter>
-                  <Button nativeButton={false} variant="outline" size="sm" render={<a href={`/api/imports/${b.id}/rejected`} />}>
-                    <DownloadIcon />
-                    Download rows with errors (Excel)
+                {b.review > include.size && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2 min-h-11"
+                    onClick={() => setInclude(new Set(rows.filter((r) => r.status === "possible_duplicate").map((r) => r.id)))}
+                  >
+                    Add all anyway
                   </Button>
-                </CardFooter>
-              )}
-            </Card>
-          )}
+                )}
+              </details>
+            )}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Preview</CardTitle>
-              <CardDescription>
-                {b.total} rows read from {b.sheetName ? `worksheet "${b.sheetName}"` : "the file"}, data as of {formatDate(b.reportingDate)}
-                .
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Tabs
-                value={tab}
-                onValueChange={(v) => {
-                  setTab(v as string)
-                  setPreviewOffset(0)
-                  if (batchId) void loadRows(batchId, v as string, 0)
-                }}
-              >
-                <TabsList className="flex h-auto flex-wrap">
-                  <TabsTrigger value="all">All ({b.total})</TabsTrigger>
-                  {(["new", "update", "unchanged", "possible_duplicate", "duplicate_in_file", "invalid"] as const).map((st) => {
-                    const n = {
-                      new: b.new,
-                      update: b.update,
-                      unchanged: b.unchanged,
-                      possible_duplicate: b.review,
-                      duplicate_in_file: b.duplicate,
-                      invalid: b.invalid,
-                    }[st]
-                    return n ? (
-                      <TabsTrigger key={st} value={st}>
-                        {STATUS_LABEL[st]} ({n})
-                      </TabsTrigger>
-                    ) : null
-                  })}
-                </TabsList>
-              </Tabs>
-              <div className="max-h-[480px] overflow-auto">
-                <Table>
-                  <TableHeader className="sticky top-0 z-10">
-                    <TableRow>
-                      <TableHead className="w-16">Row</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Record</TableHead>
-                      <TableHead className="hidden lg:table-cell">Date</TableHead>
-                      <TableHead className="hidden md:table-cell">Stage / status</TableHead>
-                      <TableHead>Details</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell className="align-top tabular-nums">{r.rowNumber}</TableCell>
-                        <TableCell className="align-top">
-                          <StatusBadge tone={ROW_STATUS_TONE[r.status] ?? "neutral"}>{STATUS_LABEL[r.status] ?? r.status}</StatusBadge>
-                          {r.status === "possible_duplicate" && (
-                            <div className="mt-2 flex items-center gap-2">
-                              <Checkbox
-                                id={`inc-${r.id}`}
-                                checked={include.has(r.id)}
-                                onCheckedChange={(v) =>
-                                  setInclude((s) => {
-                                    const n = new Set(s)
-                                    if (v) n.add(r.id)
-                                    else n.delete(r.id)
-                                    return n
-                                  })
-                                }
-                              />
-                              <Label htmlFor={`inc-${r.id}`} className="text-xs font-normal">
-                                Import as new
-                              </Label>
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-56 align-top whitespace-normal">
-                          <div className="font-medium">{r.name ?? "—"}</div>
-                          {r.externalId && r.externalId !== r.name && <div className="font-mono text-xs text-muted-foreground">{r.externalId}</div>}
-                        </TableCell>
-                        <TableCell className="hidden align-top lg:table-cell">{r.date ? formatDate(r.date) : "—"}</TableCell>
-                        <TableCell className="hidden align-top md:table-cell">{r.stage ?? "—"}</TableCell>
-                        <TableCell className="max-w-md align-top text-xs whitespace-normal">
-                          {r.changes && (
-                            <ul className="mb-1 space-y-0.5">
-                              {Object.entries(r.changes).map(([k, c]) => (
-                                <li key={k}>
-                                  <span className="text-muted-foreground">{k.replace(/_/g, " ")}:</span> {showValue(c.from ?? "empty")} →{" "}
-                                  <span className="font-medium">{showValue(c.to ?? "empty")}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          {r.issues.map((i, j) => (
-                            <div key={j} className={i.severity === "error" ? "text-destructive" : "text-muted-foreground"}>
-                              {i.message}
-                            </div>
-                          ))}
-                          {!r.changes && !r.issues.length && <span className="text-muted-foreground">{r.detail ?? ""}</span>}
-                        </TableCell>
-                      </TableRow>
+            {updateRows.length > 0 && (
+              <details className="rounded-lg border p-3">
+                <summary className="min-h-11 cursor-pointer font-medium">Will be updated ({formatInt(b.update)})</summary>
+                <div className="mt-2 flex items-center gap-2">
+                  <Checkbox id="applyupd" checked={applyUpdates} onCheckedChange={(v) => setApplyUpdates(!!v)} />
+                  <Label htmlFor="applyupd" className="font-normal">
+                    Update these {formatInt(b.update)} {people(b.update)}
+                  </Label>
+                </div>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {updateRows.map((r) => (
+                    <li key={r.id}>
+                      <span className="font-medium">{r.name ?? "—"}</span>
+                      {r.changes &&
+                        Object.entries(r.changes).map(([k, c]) => (
+                          <span key={k} className="block text-muted-foreground">
+                            {k.replace(/_/g, " ")}: {showValue(c.from ?? "empty")} → {showValue(c.to ?? "empty")}
+                          </span>
+                        ))}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {hasNotes && (
+              <details className="rounded-lg border p-3">
+                <summary className="min-h-11 cursor-pointer font-medium">✨ Our recommendation for missing details</summary>
+                <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
+                  {noteIssues.map((i) => (
+                    <li key={i.code + i.field + i.message}>
+                      {i.message}
+                      {i.n > 1 ? ` (${formatInt(i.n)})` : ""}
+                    </li>
+                  ))}
+                  {(b.unmappedColumns?.length ?? 0) > 0 && (
+                    <li>
+                      {b.unmappedColumns.length} extra {b.unmappedColumns.length === 1 ? "column" : "columns"} will be kept with each person:{" "}
+                      {b.unmappedColumns.join(", ")}
+                    </li>
+                  )}
+                </ul>
+                {(review.unknownStages.length > 0 || review.unknownSources.length > 0) && (
+                  <div className="mt-3 space-y-3">
+                    <p className="text-sm">
+                      {canMapValues
+                        ? "Some words in the file aren't recognised. Tell us what they mean, or just continue — defaults will be used."
+                        : "Some words in the file aren't recognised. Defaults will be used; an admin can fix the words later."}
+                    </p>
+                    {review.unknownStages.map((u) => (
+                      <div key={"st" + u.value} className="grid items-center gap-2 sm:grid-cols-2">
+                        <span className="text-sm">
+                          Stage &quot;{u.value}&quot; <span className="text-muted-foreground">({u.rows})</span>
+                        </span>
+                        <Select disabled={!canMapValues} value={stageMap[u.value] ?? ""} onValueChange={(v) => setStageMap((m) => ({ ...m, [u.value]: v as string }))}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Choose our stage…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectLabel>{WORDS[dataType][1]}</SelectLabel>
+                              {stages
+                                .filter((s) => s.leadType === dataType)
+                                .map((s) => (
+                                  <SelectItem key={s.id} value={String(s.id)}>
+                                    {s.label}
+                                  </SelectItem>
+                                ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     ))}
-                    {!rows.length && (
-                      <TableRow className="hover:bg-transparent">
-                        <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                          No rows in this group.
-                        </TableCell>
-                      </TableRow>
+                    {review.unknownSources.map((u) => (
+                      <div key={"so" + u.value} className="grid items-center gap-2 sm:grid-cols-2">
+                        <span className="text-sm">
+                          Source &quot;{u.value}&quot; <span className="text-muted-foreground">({u.rows})</span>
+                        </span>
+                        <Select disabled={!canMapValues} value={sourceMap[u.value] ?? ""} onValueChange={(v) => setSourceMap((m) => ({ ...m, [u.value]: v as string }))}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Choose our source…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {sources.map((s) => (
+                              <SelectItem key={s.id} value={String(s.id)}>
+                                {s.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ))}
+                    {canMapValues && (
+                      <Button
+                        variant="outline"
+                        disabled={!!busy || (!Object.values(stageMap).some(Boolean) && !Object.values(sourceMap).some(Boolean))}
+                        onClick={() => void onSaveValueMappings()}
+                      >
+                        Save these words and check again
+                      </Button>
                     )}
-                  </TableBody>
-                </Table>
-              </div>
-              {(() => {
-                const total =
-                  tab === "all"
-                    ? b.total
-                    : ((
-                        {
-                          new: b.new,
-                          update: b.update,
-                          unchanged: b.unchanged,
-                          possible_duplicate: b.review,
-                          duplicate_in_file: b.duplicate,
-                          invalid: b.invalid,
-                        } as Record<string, number>
-                      )[tab] ?? 0)
-                if (total <= 200) return null
-                return (
-                  <div className="flex items-center justify-between text-sm">
-                    <span>
-                      {showingLabel(`${formatInt(previewOffset + 1)}–${formatInt(Math.min(previewOffset + rows.length, total))}`, total, "rows")}
-                    </span>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={previewOffset === 0}
-                        onClick={() => {
-                          const n = Math.max(0, previewOffset - 200)
-                          setPreviewOffset(n)
-                          if (batchId) void loadRows(batchId, tab, n)
-                        }}
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={previewOffset + 200 >= total}
-                        onClick={() => {
-                          const n = previewOffset + 200
-                          setPreviewOffset(n)
-                          if (batchId) void loadRows(batchId, tab, n)
-                        }}
-                      >
-                        Next
-                      </Button>
-                    </div>
                   </div>
-                )
-              })()}
-            </CardContent>
-            <CardFooter className="flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <Checkbox id="applyupd" checked={applyUpdates} onCheckedChange={(v) => setApplyUpdates(!!v)} disabled={!b.update} />
-                <Label htmlFor="applyupd" className="font-normal">
-                  Apply the {b.update} update{b.update === 1 ? "" : "s"} to existing records
-                </Label>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" onClick={() => setStep(1)}>
-                  Change columns
+                )}
+              </details>
+            )}
+
+            {invalidRows.length > 0 && (
+              <details className="rounded-lg border p-3">
+                <summary className="min-h-11 cursor-pointer font-medium">Left out ({formatInt(b.invalid)})</summary>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  These rows couldn&apos;t be added. Fix them in Excel and upload the file again — anyone already added will be skipped.
+                </p>
+                <ul className="mt-2 space-y-1.5 text-sm">
+                  {invalidRows.map((r) => (
+                    <li key={r.id}>
+                      Excel row {r.rowNumber}
+                      {r.name ? ` · ${r.name}` : ""}
+                      {r.phone ? ` · ${r.phone}` : ""}
+                      {r.place ? ` · ${r.place}` : ""}
+                      <span className="block text-xs text-muted-foreground">
+                        {r.issues.filter((i) => i.severity === "error").map((i) => i.message).join(" ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <Button nativeButton={false} variant="outline" size="sm" className="mt-2" render={<a href={`/api/imports/${b.id}/rejected`} />}>
+                  Download left-out rows (Excel)
                 </Button>
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    const ok = await confirmDialog({
-                      title: "Cancel this import?",
-                      description: "Nothing from this file will be saved, and no Import History entry is kept.",
-                      cancelLabel: "Keep reviewing",
-                      confirmLabel: "Cancel import",
-                      destructive: true,
-                    })
-                    if (ok) onCancel()
-                  }}
-                >
-                  Cancel import
-                </Button>
-                <Button
-                  disabled={!!busy || blocking || willSave + b.unchanged === 0}
-                  onClick={async () => {
-                    const ok = await confirmDialog({
-                      title: "Save this import?",
-                      cancelLabel: "Go back",
-                      confirmLabel: "Save to MIS",
-                      description: (
-                        <>
-                          <ul className="list-disc space-y-1 pl-5 text-left">
-                            <li>{b.new + include.size} new records will be added.</li>
-                            <li>
-                              {applyUpdates ? b.update : 0} existing records will be updated
-                              {!applyUpdates && b.update ? ` (${b.update} updates skipped)` : ""}.
-                            </li>
-                            <li>{b.unchanged} unchanged records are recorded in this snapshot.</li>
-                            <li>
-                              {b.invalid + b.duplicate + (b.review - include.size)} rows will not be imported (errors, duplicates,
-                              undecided).
-                            </li>
-                          </ul>
-                          <p className="mt-2">Everything is saved together – if anything fails, nothing is saved.</p>
-                        </>
-                      ),
-                    })
-                    if (ok) onCommit()
-                  }}
-                >
-                  Save to MIS…
-                </Button>
-              </div>
-            </CardFooter>
-          </Card>
-        </div>
+              </details>
+            )}
+
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setScreen("columns")}>
+              Something in the wrong place?
+            </Button>
+          </CardContent>
+          <CardFooter className="sticky bottom-0 flex-col gap-2 border-t bg-card pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:flex-row sm:justify-between">
+            <Button variant="ghost" className="min-h-11" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button
+              size="lg"
+              className="min-h-12 w-full sm:w-auto"
+              disabled={!!busy}
+              onClick={() => {
+                if (!nothingToSave) return void onCommit()
+                const id = batchId
+                reset()
+                if (id) void cancelImport(id).catch(() => {})
+              }}
+            >
+              {busy && <Spinner />}
+              {busy ? "Adding…" : primaryLabel}
+            </Button>
+          </CardFooter>
+        </Card>
       )}
 
-      {step === 3 && result && (
+      {screen === "done" && result && (
         <Card>
           <CardHeader className="items-center text-center">
             <Mascot name="laughing-cat" size={120} className="mx-auto mb-1" />
-            <CardTitle className="text-section-title">Import saved</CardTitle>
-            <CardDescription>Your dashboards are up to date.</CardDescription>
+            <CardTitle className="text-section-title">
+              ✓ {formatInt(result.inserted)} {people(result.inserted)} added
+            </CardTitle>
+            <CardDescription>
+              {result.updated > 0 && `${formatInt(result.updated)} updated. `}
+              {result.skipped + result.rejected > 0 && `${formatInt(result.skipped + result.rejected)} already in MIS were skipped.`}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="mx-auto grid max-w-xl grid-cols-2 gap-3 text-center sm:grid-cols-5">
-              {Object.entries({
-                Added: result.inserted,
-                Updated: result.updated,
-                Unchanged: result.unchanged,
-                Skipped: result.skipped,
-                Rejected: result.rejected,
-              }).map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-muted p-3">
-                  <div className="text-kpi-sm tabular-nums">{formatInt(v)}</div>
-                  <div className="text-caption text-muted-foreground">{k}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
           <CardFooter className="flex-wrap justify-center gap-2">
-            <Button nativeButton={false} render={<Link href="/dashboard" />}>
-              Open the dashboard
+            <Button nativeButton={false} size="lg" className="min-h-12" render={<Link href={viewHref} />}>
+              {viewLabel}
             </Button>
-            {batchId && (
-              <Button nativeButton={false} variant="outline" render={<Link href={`/dashboard/imports/${batchId}`} />}>
-                View import details
-              </Button>
-            )}
-            <Button variant="ghost" onClick={reset}>
-              Import another file
+            <Button variant="ghost" className="min-h-11" onClick={reset}>
+              Upload another file
             </Button>
           </CardFooter>
         </Card>
