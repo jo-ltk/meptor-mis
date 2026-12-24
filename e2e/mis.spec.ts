@@ -287,24 +287,26 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
     await waitForHydration(page, 'input[name="name"]')
     const record = `${name} ${stamp}`
     await page.locator('input[name="name"]').fill(record)
-    await page.getByRole("combobox").nth(0).click()
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("Enter")
-    await page.getByRole("combobox").nth(1).click()
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("Enter")
+    // The employer form starts at the first stage; the HR service form asks for it.
+    for (const label of type === "employer" ? ["Lead source"] : ["Source", "Stage"]) {
+      await page.getByRole("combobox", { name: label }).click()
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+    }
     if (type === "employer") await page.getByLabel("Positions required").fill("3")
     else await page.getByLabel("Service type").fill("Payroll advisory")
-    await page.getByRole("button", { name: "Save record" }).click()
+    await page.getByRole("button", { name: type === "employer" ? "Save employer" : "Save record" }).click()
     const path = type === "employer" ? "employers" : "hr-services"
     await page.waitForURL(new RegExp(`/${path}\\?scope=all&lead=`), { waitUntil: "commit" })
     await expect(page.getByRole("heading", { name: record })).toBeVisible()
-    await page.getByText("Edit this record").click()
+    if (type === "employer") await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
+    else await page.getByText("Edit this record").click()
     await page.getByRole("dialog").locator('input[name="name"]').fill(`${record} Updated`)
     await page.getByRole("button", { name: "Save changes" }).click()
-    await expect(page.getByText("Record updated.")).toBeVisible()
+    await expect(page.getByText(type === "employer" ? "Changes saved." : "Record updated.")).toBeVisible()
+    if (type === "employer") await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toBeHidden()
-    await expect(page.getByRole("button", { name: `${record} Updated` })).toBeVisible()
+    await expect(page.getByRole("button", { name: `${record} Updated`, exact: true })).toBeVisible()
   }
 })
 

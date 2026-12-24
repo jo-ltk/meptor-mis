@@ -29,7 +29,7 @@ test("recruitment profile: focused navigation, client pages render, hidden modul
   for (const [path, heading] of [
     ["/", "Dashboard"],
     ["/dashboard/candidates", "Candidates"],
-    ["/dashboard/employers", "Employer leads"],
+    ["/dashboard/employers", "Employers"],
     ["/dashboard/hr-services", "Other HR services"],
     ["/dashboard/income", "Income Generation"],
     ["/dashboard/weekly", "Weekly MIS"],
@@ -46,6 +46,7 @@ test("recruitment profile: focused navigation, client pages render, hidden modul
   await expect(page.getByLabel("Consultation status")).toBeVisible()
   await expect(page.getByLabel("Commercial details")).toBeVisible()
   await page.goto("/dashboard/leads/new?type=employer")
+  await page.getByText("More details").click()
   await expect(page.getByLabel("Recruitment status")).toBeVisible()
   await expect(page.getByLabel("Placement status")).toBeVisible()
 
