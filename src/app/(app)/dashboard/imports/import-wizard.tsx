@@ -317,7 +317,7 @@ export function ImportWizard({
       {busy && (
         <Card>
           <CardContent role="status" aria-live="polite" className="flex flex-col items-center gap-3 py-10 text-center">
-            <Mascot name="think-about-it" size={140} decorative />
+            <Mascot name="running-cat" size={140} plain decorative />
             <p className="text-section-title font-semibold">{busy}</p>
             <p className="text-sm text-muted-foreground">Please keep this page open.</p>
           </CardContent>

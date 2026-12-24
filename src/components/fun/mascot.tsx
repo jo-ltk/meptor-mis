@@ -13,6 +13,7 @@ export const MASCOTS = {
   "laughing-cat": { label: "A cat laughing" },
   "music-frog": { label: "A frog with a music player" },
   "think-about-it": { label: "A man tapping his head", wide: true },
+  "running-cat": { label: "A cat running" },
 } as const
 
 export type MascotName = keyof typeof MASCOTS
