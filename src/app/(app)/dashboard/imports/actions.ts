@@ -3,9 +3,9 @@
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { getDb, type DbOrTx } from "@/db"
+import { getDb } from "@/db"
 import * as s from "@/db/schema"
-import { runAction } from "@/lib/api"
+import { runAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { isISODate } from "@/lib/dates"
 import { DATA_TYPES, isLeadType, normaliseKey, type DataType } from "@/lib/domain"
@@ -60,35 +60,35 @@ export async function requestUpload(input: { filename: string; size: number; con
   }, { deadlineMs: null })
 }
 
-async function readUpload(key: string, token: string, expiresAt: number, userId: string, tx: DbOrTx = getDb()) {
+async function readUpload(key: string, token: string, expiresAt: number, userId: string, maxUploadMb: number) {
   if (!verifyUploadToken(key, userId, expiresAt, token))
     throw new ImportError("This upload link has expired or is invalid. Please choose the file again.")
   const buf = await getStorage().read(key)
-  const settings = await getSettings(tx)
-  if (buf.byteLength > settings.maxUploadMb * 1024 * 1024)
-    throw new FileRejectedError(`The file is larger than ${settings.maxUploadMb} MB.`)
+  if (buf.byteLength > maxUploadMb * 1024 * 1024) throw new FileRejectedError(`The file is larger than ${maxUploadMb} MB.`)
   return buf
 }
 
 // ───────────────────────────── 2. analyse
 export async function analyzeUpload(input: { key: string; token: string; expiresAt: number; filename: string }) {
-  return runAction(async (tx) => {
+  return runLongAction(async (steps) => {
     const user = await requirePermission("imports:manage")
-    const types = await importableTypes(user)
-    const buf = await readUpload(input.key, input.token, input.expiresAt, user.id, tx)
-    const settings = await getSettings(tx)
+    const { types, settings } = await steps.transaction(async (tx) => ({ types: await importableTypes(user), settings: await getSettings(tx) }))
+    const buf = await readUpload(input.key, input.token, input.expiresAt, user.id, settings.maxUploadMb)
     const sheets = await analyzeFile(input.filename, buf, settings.maxImportRows)
-    const saved = await tx
-      .select()
-      .from(s.importMappings)
-      .where(inArray(s.importMappings.dataType, types))
-      .orderBy(desc(s.importMappings.updatedAt))
     const hash = sha256(buf)
-    const [previous] = await tx
-      .select({ id: s.importBatches.id, committedAt: s.importBatches.committedAt, filename: s.importBatches.originalFilename })
-      .from(s.importBatches)
-      .where(and(eq(s.importBatches.fileHash, hash), eq(s.importBatches.status, "committed")))
-      .limit(1)
+    const { saved, previous } = await steps.transaction(async (tx) => {
+      const saved = await tx
+        .select()
+        .from(s.importMappings)
+        .where(inArray(s.importMappings.dataType, types))
+        .orderBy(desc(s.importMappings.updatedAt))
+      const [previous] = await tx
+        .select({ id: s.importBatches.id, committedAt: s.importBatches.committedAt, filename: s.importBatches.originalFilename })
+        .from(s.importBatches)
+        .where(and(eq(s.importBatches.fileHash, hash), eq(s.importBatches.status, "committed")))
+        .limit(1)
+      return { saved, previous }
+    })
     return {
       // A saved mapping applies when every column it uses exists in the sheet.
       sheets: sheets.map((sh) => ({
@@ -106,7 +106,7 @@ export async function analyzeUpload(input: { key: string; token: string; expires
       currencies: settings.currencies,
       previousImport: previous ?? null,
     }
-  }, { deadlineMs: null })
+  })
 }
 
 // ───────────────────────────── 3. validate + stage
@@ -126,26 +126,29 @@ const validateSchema = z.object({
 })
 
 export async function validateImport(input: z.infer<typeof validateSchema>) {
-  return runAction(async (tx) => {
+  return runLongAction(async (steps) => {
     const user = await requirePermission("imports:manage")
     const p = validateSchema.parse(input)
-    await requireImportable(user, p.dataType)
+    const { earlier, maxUploadMb } = await steps.transaction(async (tx) => {
+      await requireImportable(user, p.dataType)
+      const [earlier] = p.batchId ? await tx.select().from(s.importBatches).where(eq(s.importBatches.id, p.batchId)) : []
+      return { earlier, maxUploadMb: (await getSettings(tx)).maxUploadMb }
+    })
     let key: string
     let filename: string
     let buf: Uint8Array
     if (p.batchId) {
-      const [b] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, p.batchId))
-      if (!b || b.status !== "staged") throw new ImportError("This import can no longer be changed.")
-      key = b.storageKey
-      filename = b.originalFilename
+      if (!earlier || earlier.status !== "staged") throw new ImportError("This import can no longer be changed.")
+      key = earlier.storageKey
+      filename = earlier.originalFilename
       buf = await getStorage().read(key)
     } else {
       if (!p.key || !p.token || !p.expiresAt || !p.filename) throw new ImportError("Please choose a file first.")
       key = p.key
       filename = p.filename
-      buf = await readUpload(p.key, p.token, p.expiresAt, user.id, tx)
+      buf = await readUpload(p.key, p.token, p.expiresAt, user.id, maxUploadMb)
     }
-    const res = await stageImport(tx, {
+    const res = await stageImport(steps, {
       dataType: p.dataType,
       filename,
       storageKey: key,
@@ -160,22 +163,24 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
       userId: user.id,
       batchId: p.batchId,
     })
-    if (!p.batchId)
-      await audit(
-        {
-          userId: user.id,
-          userEmail: user.email,
-          action: "import.upload",
-          entity: "import_batch",
-          entityId: res.batchId,
-          details: { dataType: p.dataType, filename, ...res.counts },
-        },
-        tx,
-      )
-    const review = await batchReview(res.batchId)
-    // The rows the review opens with, in the same answer: one request less before anything is on screen.
-    return { batchId: res.batchId, ...review, rows: await previewRows(res.batchId, null, 0) }
-  }, { deadlineMs: null })
+    return steps.transaction(async (tx) => {
+      if (!p.batchId)
+        await audit(
+          {
+            userId: user.id,
+            userEmail: user.email,
+            action: "import.upload",
+            entity: "import_batch",
+            entityId: res.batchId,
+            details: { dataType: p.dataType, filename, ...res.counts },
+          },
+          tx,
+        )
+      const review = await batchReview(res.batchId)
+      // The rows the review opens with, in the same answer: one request less before anything is on screen.
+      return { batchId: res.batchId, ...review, rows: await previewRows(res.batchId, null, 0) }
+    })
+  })
 }
 
 export async function getBatchReview(batchId: string) {
@@ -408,26 +413,31 @@ export async function commitImport(input: {
   applyUpdates: boolean
   acknowledgeDuplicateFile: boolean
 }) {
-  return runAction(async () => {
+  return runLongAction(async (steps) => {
     const user = await requirePermission("imports:manage")
     input = commitSchema.parse(input)
-    const [batch] = await getDb().select({ dataType: s.importBatches.dataType }).from(s.importBatches).where(eq(s.importBatches.id, input.batchId))
-    if (batch) await requireImportable(user, batch.dataType)
-    const stats = await commitBatch(getDb(), { ...input, userId: user.id, userEmail: user.email })
+    await steps.transaction(async (tx) => {
+      const [batch] = await tx.select({ dataType: s.importBatches.dataType }).from(s.importBatches).where(eq(s.importBatches.id, input.batchId))
+      if (batch) await requireImportable(user, batch.dataType)
+    })
+    const stats = await commitBatch(steps, { ...input, userId: user.id, userEmail: user.email })
     revalidatePath("/dashboard", "layout")
     return stats
-  }, { deadlineMs: null })
+  })
 }
 
 /** Resume a chunked commit after a timeout/interruption; completed rows are durably marked and skipped on retry. */
 export async function resumeImport(batchId: string) {
-  return runAction(async () => {
+  return runLongAction(async (steps) => {
     const user = await requirePermission("imports:manage")
     const id = z.uuid().parse(batchId)
-    const [batch] = await getDb().select().from(s.importBatches).where(eq(s.importBatches.id, id))
-    if (!batch || batch.status !== "committing") throw new ImportError("This import has no interrupted commit to resume.")
-    await requireImportable(user, batch.dataType)
-    const stats = await commitBatch(getDb(), {
+    const batch = await steps.transaction(async (tx) => {
+      const [found] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, id))
+      if (!found || found.status !== "committing") throw new ImportError("This import has no interrupted commit to resume.")
+      await requireImportable(user, found.dataType)
+      return found
+    })
+    const stats = await commitBatch(steps, {
       batchId: id,
       userId: user.id,
       userEmail: user.email,
@@ -438,7 +448,7 @@ export async function resumeImport(batchId: string) {
     revalidatePath(`/dashboard/imports/${id}`)
     revalidatePath("/dashboard")
     return stats
-  }, { deadlineMs: null })
+  })
 }
 
 export async function cancelImport(batchId: string) {

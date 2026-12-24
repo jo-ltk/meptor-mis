@@ -3,11 +3,11 @@ import { NextResponse } from "next/server"
 import { ImportError } from "@/lib/imports/service"
 import { FileRejectedError } from "@/lib/imports/parse"
 import { PermissionError, SessionEndedError, getCurrentUser, withRequestUser } from "@/lib/session"
-import { withActiveOrganisationContext } from "@/lib/organisation-context"
+import { organisationSteps, withActiveOrganisationContext } from "@/lib/organisation-context"
 import { z } from "zod"
 import { BusinessRuleError } from "@/lib/business-development/rules"
 import { OnboardingStateError } from "@/lib/onboarding/service"
-import type { Tx } from "@/db"
+import type { Transactions, Tx } from "@/db"
 import { RateLimitedError } from "@/lib/rate-limit"
 import { BodyTooLargeError } from "@/lib/json-body"
 import { EntryFieldError, entryDbErrorMessage, type FieldErrors } from "@/lib/entry-validation"
@@ -152,6 +152,20 @@ export async function runAction<T>(
   try {
     const work = () => asSignedInUser(fn)
     return { ok: true, data: await (deadlineMs === null ? work() : withSaveDeadline(work, { ms: deadlineMs, message: ACTION_STOPPED_MESSAGE })) }
+  } catch (e) {
+    return failedAction(e)
+  }
+}
+
+/**
+ * A signed-in action that is long by nature (an import). Unlike runAction it opens no transaction of its own: `fn` opens short ones with
+ * `steps.transaction`, and does slow work such as reading a file between them, so other requests on this instance are not kept waiting.
+ */
+export async function runLongAction<T>(fn: (steps: Transactions) => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const user = await getCurrentUser()
+    if (!user) throw new SessionEndedError()
+    return { ok: true, data: await withRequestUser(user, async () => fn(await organisationSteps(user.id, user.activeOrganisationId))) }
   } catch (e) {
     return failedAction(e)
   }

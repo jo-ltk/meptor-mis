@@ -1,7 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { and, eq, sql } from "drizzle-orm"
-import { firstAnswer, getAuthDb, getDb, type Tx } from "@/db"
+import { firstAnswer, getAuthDb, getDb, type Transactions, type Tx } from "@/db"
 import { organisationDefaultsPayload } from "@/db/bootstrap"
 import { withUserContext } from "@/db/rls"
 import { leadSources, organisationMembers, organisations, organisationSettings, session, settings, stageDefinitions } from "@/db/schema"
@@ -184,6 +184,17 @@ export async function withActiveOrganisationContext<T>(
     }
     return withUserContext(userId, membership.organisationId, fn)
   }, "active-organisation-context")
+}
+
+/**
+ * For work that is too long for one transaction (imports): every step is its own short transaction in the user's active organisation,
+ * with the membership checked again and a lost connection retried. The organisation is fixed at the start, so switching organisation in
+ * another tab cannot split the work over two. A step may run twice after a lost connection and must be safe to repeat.
+ */
+export async function organisationSteps(userId: string, sessionActiveOrgId: string | null | undefined): Promise<Transactions> {
+  const membership = await resolveActiveOrganisation(userId, sessionActiveOrgId)
+  if (!membership) throw new OrganisationAccessError("No active organisation membership found for this user.")
+  return { transaction: (fn) => withOrganisationContext(userId, membership.organisationId, fn) }
 }
 
 /** withActiveOrganisationContext for page rendering: the membership lookup is shared with the rest of the render. */

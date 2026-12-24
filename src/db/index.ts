@@ -18,12 +18,17 @@ import * as schema from "./schema"
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 export type DbOrTx = Db | Tx
+/**
+ * Work done as several short transactions, one after the other. The app has one connection per server instance, so long work (an import)
+ * must give it back between steps. A Db is one; organisationSteps() in lib/organisation-context.ts is one for a signed-in user.
+ */
+export type Transactions = { transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> }
 
 type Holder = {
   db: Db
   kind: "pglite" | "postgres"
   close: () => Promise<void>
-  /** Stop using this client: running work gets `graceSeconds` to finish, then its socket is closed. */
+  /** Stop using this client: work on it may finish, but once it shows no progress for `graceSeconds` its socket is closed. */
   discard?: (graceSeconds?: number) => void
   ready: Promise<void>
   /** Wall-clock time of the last statement sent, and how long an unused socket may be trusted. */
@@ -42,6 +47,8 @@ const g = globalThis as unknown as { __misDb?: Holder; __misAuthDb?: Holder; __m
 g.__misOutside ??= AsyncLocalStorage.snapshot() as OutsideRequest
 const wallClock = () => g.__misOutside!(() => Date.now())
 const scopedTransaction = new AsyncLocalStorage<Tx>()
+/** The client whose open transaction the running code belongs to: a statement sent from there proves the one before it was answered. */
+const transactionOwner = new AsyncLocalStorage<Holder>()
 
 /** Run all getDb() calls in the callback on the already-authenticated transaction. */
 export function withScopedTransaction<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
@@ -221,11 +228,19 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
   const urlKey = kind === "auth" ? "AUTH_DATABASE_URL" : kind === "webhook" ? "WEBHOOK_DATABASE_URL" : "DATABASE_URL"
   const options = postgresPoolOptions(kind, { ...process.env, [urlKey]: url })
   const sql = postgres(url, options)
+  let openTransactions = 0
+  let progressAt = 0
+  const discard = (graceSeconds = 5) => {
+    const quietLeft = graceSeconds * 1000 - (wallClock() - progressAt)
+    // Busy is not dead: closing the socket under a running import made it fail and lose its work.
+    if (openTransactions > 0 && quietLeft > 0) return void setTimeout(discard, quietLeft + 50, graceSeconds).unref?.()
+    void sql.end({ timeout: openTransactions > 0 ? 0 : graceSeconds }).catch(() => {})
+  }
   const h: Holder = {
     db: undefined as unknown as Db,
     kind: "postgres",
     close: () => sql.end(),
-    discard: (graceSeconds = 5) => void sql.end({ timeout: graceSeconds }).catch(() => {}),
+    discard,
     ready: Promise.resolve(),
     lastUsed: wallClock(),
     staleAfterMs: (options.idle_timeout + 1) * 1000,
@@ -236,15 +251,27 @@ function createHolder(rawUrl: string, kind: "app" | "auth" | "webhook" = "app"):
     logger: {
       logQuery: (query: string) => {
         h.lastUsed = wallClock()
+        if (transactionOwner.getStore() === h) progressAt = h.lastUsed
         traceQuery?.(query)
       },
     },
   }) as unknown as Db
+  const transaction = h.db.transaction.bind(h.db) as Db["transaction"]
+  h.db.transaction = ((fn, config) =>
+    transaction(async (tx) => {
+      openTransactions++
+      progressAt = wallClock()
+      try {
+        return await transactionOwner.run(h, () => fn(tx))
+      } finally {
+        openTransactions--
+      }
+    }, config)) as Db["transaction"]
   return h
 }
 
 type HolderKey = "__misDb" | "__misAuthDb" | "__misWebhookDb"
-/** Running work on a replaced client may finish; only what never answers is cut off. */
+/** Work on a replaced client may finish; it is cut off after this long without progress. Longer than any statement may run (25 s). */
 const REPLACED_GRACE_SECONDS = 30
 
 /**

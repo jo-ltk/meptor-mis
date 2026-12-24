@@ -14,17 +14,20 @@
  *    person we already have, and is only added when the user picks that row.
  *  - Records archived by "Undo import" come back when their file is uploaded again; records staff archived stay archived.
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
+ *  - Checking and saving are several short transactions, and the file is read outside them: the server has one database connection per
+ *    instance, and an import that kept it made every other request wait or fail.
  *  - Re-importing the same file finds every row "unchanged".
  */
 import { randomUUID } from "node:crypto"
 import { and, asc, count, desc, eq, getTableColumns, getTableName, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
-import type { Db, DbOrTx, Tx } from "@/db"
+import type { Db, DbOrTx, Transactions, Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
 import { today as todayFn, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform } from "@/lib/domain"
 import { getConfig, getSettings } from "@/lib/settings"
+import type { AppSettings } from "@/lib/config/defaults"
 import { audit } from "@/lib/audit"
 import { FIELDS, isInstructionsSheet } from "./fields"
 import { bdEnquiryKeys, existingEnquiryKeys, hasOwnDate, insertBdEnquiries } from "./bd"
@@ -245,19 +248,9 @@ function plainRaw(values: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v instanceof Date ? v.toISOString().slice(0, 10) : v]))
 }
 
-/** Validate + classify all rows (pure apart from reading existing records). Exported for tests. */
-export async function classifyRows(
-  db: DbOrTx,
-  ctx: ValidationContext,
-  columnMap: Record<string, string>,
-  rows: ParsedSheet["rows"],
-): Promise<StagedRow[]> {
-  const mapped = new Set(
-    Object.entries(columnMap)
-      .filter(([, h]) => !!h)
-      .map(([k]) => k),
-  )
-  const results: StagedRow[] = rows.map((r) => {
+/** Every row on its own: values read, problems noted. No database. */
+function validateRows(ctx: ValidationContext, columnMap: Record<string, string>, rows: ParsedSheet["rows"]): StagedRow[] {
+  return rows.map((r) => {
     const { normalized, issues } = validateRow(ctx, columnMap, r.values)
     return {
       rowNumber: r.rowNumber,
@@ -270,6 +263,20 @@ export async function classifyRows(
       issues,
     }
   })
+}
+
+/** Compares validated rows with the records we have and with each other; fills in their status, match and changes. */
+async function classifyRows(
+  db: DbOrTx,
+  ctx: ValidationContext,
+  columnMap: Record<string, string>,
+  results: StagedRow[],
+): Promise<StagedRow[]> {
+  const mapped = new Set(
+    Object.entries(columnMap)
+      .filter(([, h]) => !!h)
+      .map(([k]) => k),
+  )
   const dt = ctx.dataType
 
   if (isLeadType(dt)) {
@@ -578,8 +585,8 @@ function countStatuses(rows: { status: string; issues: Issue[] }[]) {
   return c
 }
 
-export async function stageImport(db: Db, p: StageParams) {
-  const settings = await getSettings(db)
+export async function stageImport(db: Transactions, p: StageParams) {
+  const settings = await db.transaction((tx) => getSettings(tx))
   const parsed = await parseFile(p.filename, p.buffer, settings.maxImportRows)
   const sheet = parsed.sheets.find((x) => x.name === p.sheetName) ?? (parsed.sheets.length === 1 ? parsed.sheets[0] : null)
   if (!sheet) throw new ImportError("Please choose which worksheet to import.")
@@ -598,13 +605,31 @@ export async function stageImport(db: Db, p: StageParams) {
   const missing = fields.filter((f) => f.required && !columnMap[f.key] && !(f.type === "currency" && p.defaultCurrency))
   if (missing.length) throw new ImportError(`Please choose a column for: ${missing.map((f) => f.label).join(", ")}.`)
 
-  const ctx = await buildContext(db, p.dataType, p.dateFormat, p.defaultCurrency, p.platformScope ?? null)
-  const staged = await classifyRows(db, ctx, columnMap, sheet.rows)
+  const ctx = await db.transaction((tx) => buildContext(tx, p.dataType, p.dateFormat, p.defaultCurrency, p.platformScope ?? null))
+  const validated = validateRows(ctx, columnMap, sheet.rows)
+  return db.transaction((tx) => storeCheck(tx, p, { settings, sheet, columnMap, ctx, validated }))
+}
+
+/** Second half of a check, in one transaction: compare with the records we have and store the result for review. */
+async function storeCheck(
+  tx: Tx,
+  p: StageParams,
+  o: {
+    settings: AppSettings
+    sheet: ParsedSheet
+    columnMap: Record<string, string>
+    ctx: ValidationContext
+    validated: StagedRow[]
+  },
+) {
+  const { settings, sheet, columnMap, ctx } = o
+  // Copied, because a step may run again after a lost connection and classifying fills the rows in.
+  const staged = await classifyRows(tx, ctx, columnMap, o.validated.map((r) => ({ ...r, issues: [...r.issues] })))
   const counts = countStatuses(staged)
   const usedHeaders = new Set(Object.values(columnMap))
   const unmapped = sheet.headers.filter((h) => !usedHeaders.has(h))
 
-  const [dupBatch] = await db
+  const [dupBatch] = await tx
     .select({ id: s.importBatches.id })
     .from(s.importBatches)
     .where(and(eq(s.importBatches.fileHash, p.fileHash), eq(s.importBatches.status, "committed")))
@@ -639,7 +664,7 @@ export async function stageImport(db: Db, p: StageParams) {
     isDemo: settings.dataMode === "demo",
   }
 
-  const batchId = await db.transaction(async (tx) => {
+  const store = async () => {
     let id = p.batchId
     if (id) {
       const [b] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, id)).for("update")
@@ -699,7 +724,8 @@ export async function stageImport(db: Db, p: StageParams) {
       for (let k = 0; k < issueValues.length; k += 1000) await tx.insert(s.importRowIssues).values(issueValues.slice(k, k + 1000))
     }
     return id!
-  })
+  }
+  const batchId = await store()
 
   return { batchId, counts, unmapped, duplicateOfBatchId: dupBatch?.id ?? null }
 }
@@ -717,7 +743,8 @@ export type CommitOptions = {
   acknowledgeDuplicateFile?: boolean
 }
 
-export async function commitBatch(db: Db, o: CommitOptions) {
+/** `db`: every group of rows is its own transaction, so it must not already be inside one (that would keep them all open to the end). */
+export async function commitBatch(db: Transactions, o: CommitOptions) {
   // 2,000 rows: about 250 statements, so a request stays within seconds.
   const MAX_CHUNKS_PER_REQUEST = 20
   const first = await db.transaction(async (tx) => {
@@ -809,12 +836,14 @@ export async function commitBatch(db: Db, o: CommitOptions) {
       })
       if (done) break
       if (++chunks >= MAX_CHUNKS_PER_REQUEST) {
-        const { open, stats } = await countResults(db, batch.id)
+        const { open, stats } = await db.transaction((tx) => countResults(tx, batch.id))
         if (open) return { ...stats, complete: false }
       }
     }
     return await db.transaction(async (tx) => {
       const [current] = await tx.select().from(s.importBatches).where(eq(s.importBatches.id, batch.id)).for("update")
+      // Finished already: this step ran before and only its answer was lost.
+      if (current?.status === "committed") return { ...(await countResults(tx, batch.id)).stats, complete: true }
       if (!current || current.status !== "committing") throw new ImportError("This import is no longer in progress.")
       const { open, stats } = await countResults(tx, batch.id)
       if (open)
@@ -847,9 +876,12 @@ export async function commitBatch(db: Db, o: CommitOptions) {
     })
   } catch (e) {
     await db
-      .update(s.importBatches)
-      .set({ errorMessage: e instanceof ImportError ? e.message.slice(0, 1000) : "Chunk failed; retry to resume." }) // never persist raw DB errors (may embed imported PII)
-      .where(and(eq(s.importBatches.id, o.batchId), eq(s.importBatches.status, "committing")))
+      .transaction((tx) =>
+        tx
+          .update(s.importBatches)
+          .set({ errorMessage: e instanceof ImportError ? e.message.slice(0, 1000) : "Chunk failed; retry to resume." }) // never persist raw DB errors (may embed imported PII)
+          .where(and(eq(s.importBatches.id, o.batchId), eq(s.importBatches.status, "committing"))),
+      )
       .catch(() => {})
     throw e
   }
