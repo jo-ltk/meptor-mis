@@ -55,7 +55,11 @@ export type ValidationContext = {
   consultants?: Map<string, string>
 }
 
-export type NormalisedRow = Record<string, unknown> & { extra: Record<string, unknown> }
+/**
+ * `defaulted` lists the fields we filled in because the file had nothing usable. They count for a new record only: on an
+ * existing record a guess must never replace what staff already entered.
+ */
+export type NormalisedRow = Record<string, unknown> & { extra: Record<string, unknown>; defaulted?: string[] }
 
 export type RowResult = { normalized: NormalisedRow; issues: Issue[] }
 
@@ -159,6 +163,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
   const out: NormalisedRow = { extra: {} }
   const fields = FIELDS[ctx.dataType]
   const mappedHeaders = new Set(Object.values(columnMap).filter(Boolean))
+  const defaulted = new Set<string>()
+  const isContact = isLeadType(ctx.dataType) || ctx.dataType === "bd_enquiry"
 
   for (const [h, v] of Object.entries(values)) {
     if (!mappedHeaders.has(h) && v !== null && v !== undefined && v !== "")
@@ -205,7 +211,8 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "date": {
         const d = parseDate(v, ctx.dateFormat)
         if (!d) {
-          if (f.key === "enquiry_date" && isLeadType(ctx.dataType)) {
+          if (f.key === "enquiry_date" && isContact) {
+            defaulted.add("enquiry_date")
             // Client sheets often put the name in the first column; don't reject the row for it.
             out[f.key] = ctx.today
             add(f, "warning", "invalid_date", `${label(f)} "${cleanText(v)}" is not a valid date. Today's date will be used.`, v)
@@ -246,7 +253,12 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       case "email": {
         const s = cleanText(v)?.toLowerCase() ?? null
         out[f.key] = s
-        if (s && !EMAIL_RE.test(s))
+        if (s && !EMAIL_RE.test(s) && isContact) {
+          // "none", "-", a missing @: the person is still worth keeping. What was typed stays in the extra details.
+          out[f.key] = null
+          out.extra[`${f.label} (as written)`] = s
+          add(f, "warning", "invalid_email", `Email "${s}" is not a valid email address and will be left empty.`, s)
+        } else if (s && !EMAIL_RE.test(s))
           add(f, "error", "invalid_email", `Email "${s}" is not a valid email address. Correct it in the file and import the row again.`, s)
         break
       }
@@ -320,6 +332,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         if (!src) {
           const fallback = ctx.platformScope ? null : defaultSource(ctx)
           if (fallback) {
+            defaulted.add("source")
             out.source_id = fallback.id
             out.source_name = fallback.name
             out.platform = fallback.platform
@@ -359,6 +372,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
         if (!st) {
           const fallback = defaultStage(ctx, lt)
           if (fallback) {
+            defaulted.add("current_stage")
             out.stage_id = fallback.id
             out.stage_key = fallback.key
             out.stage_label = fallback.label
@@ -407,12 +421,14 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       )
     // Client sheets often have only name/phone: default the rest instead of rejecting every row.
     if (!out.enquiry_date) {
+      defaulted.add("enquiry_date")
       out.enquiry_date = ctx.today
       add(fields.find((f) => f.key === "enquiry_date") ?? null, "warning", "defaulted", "No enquiry date. Today's date will be used.")
     }
     if (!out.source_id && !ctx.platformScope) {
       const fallback = defaultSource(ctx)
       if (fallback) {
+        defaulted.add("source")
         out.source_id = fallback.id
         out.source_name = fallback.name
         out.source_raw = out.source_raw ?? fallback.name
@@ -423,6 +439,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     if (!out.stage_id) {
       const fallback = defaultStage(ctx, dt)
       if (fallback) {
+        defaulted.add("current_stage")
         out.stage_id = fallback.id
         out.stage_key = fallback.key
         out.stage_label = fallback.label
@@ -464,6 +481,18 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
           d,
         )
     }
+  }
+  if (dt === "bd_enquiry") {
+    out.name = out.company_name ?? null
+    if (typeof out.name === "string" && out.name.length > NAME_MAX_LENGTH)
+      add(fields[0], "error", "name_too_long", `Company name is ${out.name.length} characters long; the maximum is ${NAME_MAX_LENGTH}.`)
+    if (!out.enquiry_date) {
+      defaulted.add("enquiry_date")
+      out.enquiry_date = ctx.today
+      add(fields.find((f) => f.key === "enquiry_date") ?? null, "warning", "defaulted", "No enquiry date. Today's date will be used.")
+    }
+    if ((out.enquiry_date as ISODate) > ctx.today)
+      add(fields.find((f) => f.key === "enquiry_date") ?? null, "error", "future_date", `Enquiry date ${formatDate(out.enquiry_date as ISODate)} is in the future.`)
   }
   if (dt === "income") {
     const amount = out.amount as number | null
@@ -524,6 +553,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       out.period_start = aligned
     }
   }
+  if (defaulted.size) out.defaulted = [...defaulted]
   return { normalized: out, issues }
 }
 

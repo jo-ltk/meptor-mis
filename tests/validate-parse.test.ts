@@ -137,7 +137,8 @@ describe("row validation", () => {
     expect(codes).toContain("warning:invalid_date")
     expect(codes).toContain("error:missing_required")
     expect(codes).toContain("warning:unknown_stage")
-    expect(codes).toContain("error:invalid_email") // invalid e-mail rejects the row (not imported); was a warning before 21 Nov 2026
+    expect(codes).toContain("warning:invalid_email") // the person is kept without the e-mail; what was typed stays in the extra details
+    expect(r.normalized).toMatchObject({ email: null, extra: { "Email (as written)": "nope" } })
     expect(codes).toContain("warning:missing_id")
     const f = validateRow(ctx("candidate"), m, {
       external_id: "Z",

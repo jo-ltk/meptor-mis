@@ -54,7 +54,7 @@ const common = {
     key: "phone",
     label: "Phone",
     type: "phone",
-    aliases: ["mobile", "phone number", "contact number", "mobile number", "whatsapp", "mob no", "mobile no", "phone no", "contact no", "whatsapp number", "cell", "telephone"],
+    aliases: ["mobile", "phone number", "contact number", "mobile number", "whatsapp", "mob no", "mobile no", "phone no", "contact no", "whatsapp number", "cell", "telephone", "whatsapp no", "ph", "ph no", "tel", "tel no", "mob", "mobile/whatsapp", "phone / whatsapp", "contact details"],
     template: true,
   },
   email: { key: "email", label: "Email", type: "email", aliases: ["email id", "e-mail", "mail", "email address"], template: true },
@@ -81,7 +81,7 @@ const common = {
     aliases: ["stage date", "status date", "status changed on", "last status change", "stage changed on"],
     help: "Optional. If your CRM exports it, the current stage is stored as confirmed history.",
   },
-  location: { key: "location", label: "Location", type: "text", aliases: ["city", "place", "branch", "current city", "current location", "town", "district", "area", "township", "place of work", "work location"], template: true },
+  location: { key: "location", label: "Location", type: "text", aliases: ["city", "place", "branch", "current city", "current location", "town", "district", "area", "township", "place of work", "work location", "native", "native place", "residence", "address"], template: true },
   assigned_to: {
     key: "assigned_to",
     label: "Assigned to",
@@ -126,7 +126,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       label: "Candidate name",
       type: "text",
       required: true,
-      aliases: ["name", "full name", "candidate", "applicant name", "applicant", "candidate full name", "person", "employee name", "staff name"],
+      aliases: ["name", "full name", "candidate", "applicant name", "applicant", "candidate full name", "person", "employee name", "staff name", "name of candidate", "candidate's name", "name of applicant", "applicant's name"],
       template: true,
     },
     common.phone,
@@ -137,7 +137,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       key: "job_role",
       label: "Job role",
       type: "text",
-      aliases: ["role", "position", "designation", "job title", "applied for", "work type", "job type", "occupation", "profession"],
+      aliases: ["role", "position", "designation", "job title", "applied for", "work type", "job type", "occupation", "profession", "post", "post applied", "post applied for", "position applied", "position applied for", "job", "looking for", "vacancy"],
       template: true,
     },
     common.location,
@@ -166,7 +166,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       label: "Employer name",
       type: "text",
       required: true,
-      aliases: ["company", "company name", "organisation", "organization", "client", "employer"],
+      aliases: ["company", "company name", "organisation", "organization", "client", "employer", "client name", "customer", "customer name", "business name", "firm", "organisation name", "organization name", "name of company", "company/client"],
       template: true,
     },
     {
@@ -183,7 +183,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       key: "positions_required",
       label: "Positions required",
       type: "integer",
-      aliases: ["positions", "no of positions", "vacancies", "openings", "headcount", "requirement positions", "requirement position"],
+      aliases: ["positions", "no of positions", "vacancies", "openings", "headcount", "requirement positions", "requirement position", "no of vacancies", "number of vacancies", "staff needed", "no of staff", "staff required"],
       template: true,
     },
     common.current_stage,
@@ -221,6 +221,31 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
     common.non_conversion_reason,
     common.notes,
   ],
+  bd_enquiry: [
+    {
+      key: "company_name",
+      label: "Company name",
+      type: "text",
+      required: true,
+      aliases: ["company", "client", "organisation", "organization", "employer", "account", "client name", "customer", "customer name", "business name", "firm", "organisation name", "organization name", "name of company", "company/client"],
+    },
+    { key: "contact_person", label: "Contact person", type: "text", aliases: ["contact", "contact name", "spoc", "name", "person"] },
+    common.phone,
+    common.email,
+    common.enquiry_date,
+    {
+      key: "description",
+      label: "What they asked for",
+      type: "text",
+      aliases: ["requirement", "requirements", "enquiry", "inquiry", "enquiry details", "details", "enquiry description", "need", "project", "scope", "query"],
+    },
+    { key: "service_name", label: "Service", type: "text", aliases: ["service", "service type", "service required", "product", "interested in"] },
+    { key: "source_name", label: "Lead source", type: "text", aliases: ["source", "lead source", "channel", "came from", "lead from", "referred by"] },
+    { key: "priority", label: "Priority", type: "enum", options: ["low", "normal", "high"], aliases: ["urgency", "importance"] },
+    { key: "industry", label: "Industry", type: "text", aliases: ["sector", "business type", "nature of business"] },
+    { key: "address", label: "Address", type: "text", aliases: ["company address", "location", "city", "place"] },
+    common.notes,
+  ],
   hr_service: [
     common.external_id,
     common.enquiry_date,
@@ -229,7 +254,7 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
       label: "Employer name",
       type: "text",
       required: true,
-      aliases: ["company", "company name", "organisation", "organization", "client"],
+      aliases: ["company", "company name", "organisation", "organization", "client", "client name", "customer", "customer name", "business name", "firm", "organisation name", "organization name", "name of company", "company/client"],
       template: true,
     },
     common.location,
@@ -451,6 +476,16 @@ export const FIELDS: Record<DataType, FieldDef[]> = {
   ],
 }
 
+/** The column a section cannot do without. */
+export const PRIMARY_FIELD: Record<DataType, string> = {
+  candidate: "candidate_name",
+  employer: "employer_name",
+  hr_service: "employer_name",
+  bd_enquiry: "company_name",
+  income: "amount",
+  targets: "target_amount",
+}
+
 /** Name field per lead data type. */
 export const NAME_FIELD: Record<"candidate" | "employer" | "hr_service", string> = {
   candidate: "candidate_name",
@@ -492,6 +527,14 @@ export function suggestMapping(type: DataType, headers: string[]): Record<string
   pass((f) => [f.label])
   pass((f) => f.aliases ?? [])
   return out
+}
+
+/** Every header we know in any section, for finding the heading row of a sheet with titles or logos above it. */
+const KNOWN_HEADERS = new Set(
+  Object.values(FIELDS).flatMap((fields) => fields.flatMap((f) => [f.key, f.label, ...(f.aliases ?? [])].map(normaliseKey))),
+)
+export function countKnownHeaders(cells: unknown[]): number {
+  return new Set(cells.map(normaliseKey).filter((c) => KNOWN_HEADERS.has(c))).size
 }
 
 export function fieldsOf(type: DataType) {

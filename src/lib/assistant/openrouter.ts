@@ -218,6 +218,8 @@ export type CallOptions = {
    */
   withinTimeout?: boolean
   models?: string[]
+  /** Allows paid models for this one request, up to this price (USD per million tokens). Without it the $0 cap applies. */
+  maxPrice?: { prompt: number; completion: number; request: number }
   extra?: Record<string, unknown>
 }
 
@@ -232,6 +234,25 @@ export function visionModels(env: Record<string, string | undefined> = process.e
   const primary = env.OPENROUTER_VISION_MODEL?.trim()
   const fallbacks = primary ? (env.OPENROUTER_VISION_FALLBACK_MODELS ?? "") : DEFAULT_VISION_MODELS.slice(1).join(",")
   return resolveModels({ ...env, OPENROUTER_MODEL: primary || DEFAULT_VISION_MODELS[0], OPENROUTER_FALLBACK_MODELS: fallbacks }).models
+}
+
+/**
+ * Model for understanding spreadsheets, chosen by the owner for this one job. It is paid (about $0.001 per unclear worksheet;
+ * files with known headings never reach it) and runs in a confidential environment (":tee"). Everything else stays free-only.
+ */
+export const DEFAULT_IMPORT_MODEL = "deepseek/deepseek-v4.1-flash-1214:tee"
+/** Tried by OpenRouter when that model is down, and by the import route when the account has no credit. */
+export const FREE_IMPORT_MODELS = ["particle-ai/particle-1:free", FREE_ROUTER]
+/** Most an import request may cost, in USD per million tokens: a price rise or a dearer provider is refused, not paid. */
+export const IMPORT_MAX_PRICE = { prompt: 0.5, completion: 2, request: 0 }
+
+/** Models for Excel imports: OPENROUTER_IMPORT_MODEL when set (a ":free" one keeps imports free), else DEFAULT_IMPORT_MODEL. */
+export function importModels(env: Record<string, string | undefined> = process.env) {
+  return resolveModels({
+    OPENROUTER_MODEL: env.OPENROUTER_IMPORT_MODEL?.trim() || DEFAULT_IMPORT_MODEL,
+    OPENROUTER_FALLBACK_MODELS: FREE_IMPORT_MODELS.join(","),
+    OPENROUTER_ALLOW_PAID_MODELS: "true",
+  }).models
 }
 
 /** Free models are often briefly rate-limited: retry a busy / unavailable request ONCE after a short pause. */
@@ -314,7 +335,7 @@ async function postOnce(body: Record<string, unknown>, opts: CallOptions, defaul
       },
       body: JSON.stringify({
         models: opts.models?.length ? opts.models : cfg.models,
-        provider: { allow_fallbacks: true, ...(cfg.allowPaid ? {} : { max_price: { prompt: 0, completion: 0, request: 0 } }) },
+        provider: { allow_fallbacks: true, ...(opts.maxPrice ? { max_price: opts.maxPrice } : cfg.allowPaid ? {} : { max_price: { prompt: 0, completion: 0, request: 0 } }) },
         ...body,
       }),
       signal,
@@ -377,7 +398,7 @@ export async function complete(messages: (LlmMessage | VisionMessage)[], opts: C
   }
   const model = typeof json?.model === "string" ? json.model : undefined
   recordAiOutcome(true)
-  recordServedModel(model, cfg)
+  recordServedModel(model, opts.maxPrice && opts.models ? { ...cfg, models: opts.models } : cfg)
   return { text: content, model }
 }
 

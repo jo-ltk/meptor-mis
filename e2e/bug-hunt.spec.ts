@@ -47,10 +47,9 @@ test("cancelling an import leaves the preview", async ({ page }) => {
   const rows = Array.from({ length: 50 }, (_, i) => `BH${i}-${run},${inDays(-2).iso},Bulk ${i} ${run},98${String(Date.now() + i).slice(-8)},Google,Contacted`)
   const csv = ["Lead ID,Created On,Full Name,Mobile,Lead Source,Status", ...rows].join("\n")
   await page.setInputFiles("#file", { name: "bulk.csv", mimeType: "text/csv", buffer: Buffer.from(csv) })
-  await page.getByRole("button", { name: "Check the data" }).click()
-  await page.getByRole("button", { name: "Cancel import" }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel import" }).click()
-  await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
+  await expect(page.getByText("50 new candidates")).toBeVisible({ timeout: 60_000 })
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(page.getByText("Drop your Excel here")).toBeVisible()
 })
 
 test("archiving a candidate updates the figures without a reload, on a slow connection", async ({ page }) => {

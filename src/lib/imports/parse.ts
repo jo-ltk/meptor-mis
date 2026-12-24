@@ -9,6 +9,9 @@
  */
 import type ExcelJS from "exceljs"
 import Papa from "papaparse"
+import { normaliseKey } from "@/lib/domain"
+import { kindOf } from "./column-match"
+import { countKnownHeaders } from "./fields"
 import { repairXlsx } from "./xlsx-repair"
 
 export type FileKind = "xlsx" | "csv"
@@ -165,21 +168,69 @@ function uniqueHeaders(raw: unknown[]): string[] {
   })
 }
 
+/** How many rows from the top may hold a title, a logo or an address before the headings. */
+const HEADER_SEARCH_ROWS = 20
+
+const looksLikeData = (cells: unknown[]) => cells.some((c) => ["phone", "email"].includes(kindOf(c)))
+
+/** Index of the heading row and whether the sheet has one at all (a list can start straight with a person). */
+function findHeader(matrix: { cells: unknown[] }[]): { index: number; headerless: boolean } {
+  // First row with at least two non-empty cells (or one, for single-column files).
+  let index = matrix.findIndex((r) => r.cells.filter((c) => !isEmpty(c)).length >= 2)
+  if (index < 0) index = matrix.findIndex((r) => r.cells.some((c) => !isEmpty(c)))
+  if (index < 0) return { index, headerless: false }
+  // A title row can also fill two cells: a later row with more headings we know is the real one.
+  let known = countKnownHeaders(matrix[index].cells)
+  matrix.slice(0, HEADER_SEARCH_ROWS).forEach((r, i) => {
+    const n = countKnownHeaders(r.cells)
+    if (n >= 2 && n > known && !looksLikeData(r.cells)) {
+      index = i
+      known = n
+    }
+  })
+  return { index, headerless: known === 0 && looksLikeData(matrix[index].cells) }
+}
+
+/** A row that is only a serial number ("7" in the first column of a pre-numbered sheet) holds nothing to import. */
+const onlySerial = (cells: unknown[]) =>
+  cells.length > 1 && cells.slice(1).every(isEmpty) && /^\d{1,5}[.)]?$/.test(String(cells[0] ?? "").trim())
+
+/**
+ * Day/month order of typed dates such as 03/04/2026, from the dates that can only be read one way.
+ * `sure` is false when the sheet has such dates but none of them settles the order (day/month is assumed then).
+ */
+export function inferDateFormat(rows: ParsedSheet["rows"]): { dateFormat: "DMY" | "MDY"; sure: boolean } {
+  let dayFirst = 0
+  let monthFirst = 0
+  let seen = 0
+  for (const { values } of rows)
+    for (const v of Object.values(values)) {
+      const m = typeof v === "string" && /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\s.*)?$/.exec(v)
+      if (!m) continue
+      seen++
+      if (+m[1] > 12 && +m[2] <= 12) dayFirst++
+      else if (+m[2] > 12 && +m[1] <= 12) monthFirst++
+    }
+  return { dateFormat: monthFirst > 0 && dayFirst === 0 ? "MDY" : "DMY", sure: seen === 0 || (dayFirst > 0) !== (monthFirst > 0) }
+}
+
 /** Build a sheet from a matrix of row arrays (index 0 = first row). */
 export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells: unknown[] }[], maxRows: number): ParsedSheet {
-  // Header = first row with at least two non-empty cells (or one, for single-column files).
-  let hIdx = matrix.findIndex((r) => r.cells.filter((c) => !isEmpty(c)).length >= 2)
-  if (hIdx < 0) hIdx = matrix.findIndex((r) => r.cells.some((c) => !isEmpty(c)))
+  const { index: hIdx, headerless } = findHeader(matrix)
   if (hIdx < 0) return { name, headers: [], headerRowNumber: 0, rows: [], truncated: false }
-  const headerCells = matrix[hIdx].cells
-  let width = headerCells.length
-  while (width > 0 && isEmpty(headerCells[width - 1])) width--
-  const headers = uniqueHeaders(headerCells.slice(0, width))
+  const headerCells = headerless ? [] : matrix[hIdx].cells
+  // As wide as the widest row: a column without a heading is still the client's data ("Column 5").
+  let width = 0
+  for (const { cells } of matrix.slice(hIdx)) for (let c = cells.length; c > width; c--) if (!isEmpty(cells[c - 1])) width = c
+  const headers = uniqueHeaders(Array.from({ length: width }, (_, c) => headerCells[c]))
   const rows: ParsedSheet["rows"] = []
   let truncated = false
-  for (let i = hIdx + 1; i < matrix.length; i++) {
+  const heading = headerCells.map(normaliseKey).join("|")
+  for (let i = headerless ? hIdx : hIdx + 1; i < matrix.length; i++) {
     const { rowNumber, cells } = matrix[i]
-    if (cells.slice(0, width).every(isEmpty)) continue
+    if (cells.every(isEmpty) || onlySerial(cells)) continue
+    // Headings printed again on every page of an export.
+    if (!headerless && cells.map(normaliseKey).join("|") === heading) continue
     if (rows.length >= maxRows) {
       truncated = true
       break
@@ -191,7 +242,7 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
     })
     rows.push({ rowNumber, values })
   }
-  return { name, headers, headerRowNumber: matrix[hIdx].rowNumber, rows, truncated }
+  return { name, headers, headerRowNumber: headerless ? 0 : matrix[hIdx].rowNumber, rows, truncated }
 }
 
 export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {

@@ -8,6 +8,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
 import { formatLongDate, today as todayFn } from "@/lib/dates"
 import { isDataType } from "@/lib/domain"
+import { importableTypes } from "@/lib/imports/access"
 import { can } from "@/lib/permissions"
 import type { SearchParams } from "@/lib/period"
 import { requirePage } from "@/lib/session"
@@ -34,19 +35,15 @@ async function Content({ searchParams }: Props) {
   const [cfg, settings] = await organisationPageData("imports", user, [], () =>
     inTurn(() => getConfig(), () => getSettings()),
   )
-  const type = typeof sp.type === "string" && isDataType(sp.type) ? sp.type : "candidate"
+  const types = await importableTypes(user)
+  const type = typeof sp.type === "string" && isDataType(sp.type) && types.includes(sp.type) ? sp.type : "candidate"
   const platformScope = sp.platform === "meta" || sp.platform === "google" ? sp.platform : null
   return (
     <PageContainer>
       <PageHero
         eyebrow={formatLongDate(todayFn(settings.timeZone))}
         title="Excel imports"
-        chips={
-          <>
-            <HeroChip label="Checked before saving" />
-            <HeroChip label="Nothing changes until you confirm" />
-          </>
-        }
+        chips={<HeroChip label="Nothing is saved until you press Add" />}
         action={
           <Button nativeButton={false} size="lg" render={<Link href="/dashboard/imports/history" />}>
             <HistoryIcon />
@@ -54,14 +51,12 @@ async function Content({ searchParams }: Props) {
           </Button>
         }
       />
-      <p className="-mb-2 max-w-4xl text-body-sm text-muted-foreground">
-        Upload your Excel file. We check the data before saving it, and you review every new record, update and problem before anything
-        changes.
-      </p>
       <ImportWizard
         today={todayFn(settings.timeZone)}
         initialType={type}
         platformScope={platformScope}
+        types={types}
+        canUndo={can(user.role, "records:archive")}
         canMapValues={can(user.role, "mappings:manage")}
         stages={cfg.stageRows.filter((s) => s.isActive).map((s) => ({ id: s.id, leadType: s.leadType, label: s.label }))}
         sources={cfg.sourceRows.filter((s) => s.isActive).map((s) => ({ id: s.id, name: s.name }))}

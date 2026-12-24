@@ -8,6 +8,7 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { Button } from "@/components/ui/button"
 import { showingLabel } from "@/lib/format"
 import { formatDate, formatDateTime, formatLongDate, today as todayFn } from "@/lib/dates"
+import { undoEligibility } from "@/lib/imports/service"
 import { loadImportHistoryData } from "@/lib/page-data"
 import { can } from "@/lib/permissions"
 import { requirePage } from "@/lib/session"
@@ -67,11 +68,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ cursor?: stri
             duplicates: b.duplicateRows + b.reviewRows,
             rejected: b.rejectedRows,
             canUndo:
-              can(user.role, "records:archive") &&
-              b.status === "committed" &&
-              ["candidate", "employer", "hr_service"].includes(b.dataType) &&
-              !!b.committedAt &&
-              Date.now() - b.committedAt.getTime() <= 30 * 24 * 60 * 60 * 1000,
+              can(user.role, "records:archive") && undoEligibility(b) === null,
           }))}
         />
       </div>

@@ -82,7 +82,7 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
       "2026-11-05",
     )
     firstBatch = res.batchId
-    expect(res.counts).toMatchObject({ total: 7, new: 3, duplicate_in_file: 1, possible_duplicate: 1, invalid: 2 })
+    expect(res.counts).toMatchObject({ total: 7, new: 5, duplicate_in_file: 1, possible_duplicate: 1, invalid: 0 })
     expect(await db.select().from(s.leads)).toHaveLength(0)
     const issues = await db.select().from(s.importRowIssues).where(eq(s.importRowIssues.batchId, res.batchId))
     expect(issues.map((i) => i.code)).toEqual(
@@ -92,9 +92,9 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
 
   it("commits valid rows in one transaction; invalid rows and undecided duplicates are not saved", async () => {
     const stats = await commit(firstBatch)
-    expect(stats).toMatchObject({ inserted: 3, rejected: 3, skipped: 1 })
+    expect(stats).toMatchObject({ inserted: 5, rejected: 1, skipped: 1 })
     const leads = await db.select().from(s.leads)
-    expect(leads.map((l) => l.externalId ?? "(none)").sort()).toEqual(["(none)", "C1", "C2"])
+    expect(leads.map((l) => l.externalId ?? "(none)").sort()).toEqual(["(none)", "C1", "C2", "C5", "C6"])
     expect(leads.find((l) => l.externalId === "C2")?.platform).toBe("meta")
     const [b] = await db.select().from(s.importBatches).where(eq(s.importBatches.id, firstBatch))
     expect(b.status).toBe("committed")
@@ -102,12 +102,12 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
 
   it("is idempotent: a batch can be committed only once", async () => {
     await expect(commit(firstBatch)).rejects.toBeInstanceOf(ImportError)
-    expect(await db.select().from(s.leads)).toHaveLength(3)
+    expect(await db.select().from(s.leads)).toHaveLength(5)
   })
 
   it("first import is a baseline; confirmed dates from the file are stored", async () => {
     const ev = await db.select().from(s.leadStageEvents)
-    expect(ev.filter((e) => e.eventSource === "baseline")).toHaveLength(3)
+    expect(ev.filter((e) => e.eventSource === "baseline")).toHaveLength(5)
     expect(ev.filter((e) => e.eventSource === "confirmed")).toHaveLength(1) // C2 cv_shared_date
   })
 
@@ -151,14 +151,14 @@ describe("candidate import: staging, validation, duplicates, commit", () => {
   it("reports read the committed history: baseline stages are not counted, observed ones are", async () => {
     const m = await loadEngine(db, { today: "2026-11-20" })
     const w1 = weekly(m, { from: "2026-11-02", to: "2026-11-08" }).sections.find((x) => x.id === "candidate")!
-    expect(w1.rows[0].total).toBe(2) // C2 (2 Nov) and no-id (3 Nov); C1 enquired 1 Nov = previous week
+    expect(w1.rows[0].total).toBe(3) // C2 (2 Nov), no-id (3 Nov) and C6 (5 Nov, unknown stage starts at New Enquiry); C1 enquired 1 Nov = previous week
     expect(w1.rows.find((r) => r.label === "Contacted")?.total).toBe(0) // baseline only
     expect(w1.rows.find((r) => r.label === "CV shared")?.total).toBe(1) // C2 confirmed date 03/11
     const w2 = weekly(m, { from: "2026-11-09", to: "2026-11-15" }).sections.find((x) => x.id === "candidate")!
     expect(w2.rows.find((r) => r.label === "CV shared")?.total).toBe(1) // C1 observed
     expect(w2.rows.find((r) => r.label === "Screening")?.total).toBe(2) // C7 observed + C1 (baseline Contacted → CV Shared passes Screening)
     const d = dashboard(m, { from: "2026-11-01", to: "2026-11-30" })
-    expect(d.kpis.candidateEnquiries.value).toBe(4)
+    expect(d.kpis.candidateEnquiries.value).toBe(5) // C5's impossible date became the upload day, outside November
   })
 
   it("an explicitly included possible duplicate is imported", async () => {

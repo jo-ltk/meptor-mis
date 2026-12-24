@@ -21,6 +21,8 @@ export interface Storage {
   write(key: string, data: Uint8Array, contentType: string): Promise<void>
   read(key: string): Promise<Uint8Array>
   createSignedDownload(key: string, filename: string): Promise<string>
+  /** URL the browser can PUT one new file to, or null when uploads must go through our own server. Never overwrites. */
+  createSignedUpload(key: string): Promise<string | null>
   exists(key: string): Promise<boolean>
 }
 
@@ -95,6 +97,10 @@ class LocalStorage implements Storage {
     const q = new URLSearchParams({ key, exp: String(exp), sig, name: filename })
     return `/api/storage/local?${q}`
   }
+
+  async createSignedUpload() {
+    return null
+  }
 }
 
 class SupabaseStorage implements Storage {
@@ -143,6 +149,17 @@ class SupabaseStorage implements Storage {
     if (!res.ok) throw new Error(`Supabase signed download failed (${res.status})`)
     const body = (await res.json()) as { signedURL: string }
     return `${this.url}/storage/v1${body.signedURL}&download=${encodeURIComponent(filename)}`
+  }
+
+  async createSignedUpload(key: string) {
+    const res = await fetch(`${this.url}/storage/v1/object/upload/sign/${this.objectPath(key)}`, {
+      method: "POST",
+      headers: this.headers({ "content-type": "application/json" }),
+      body: "{}",
+    })
+    if (!res.ok) throw new Error(`Supabase signed upload failed (${res.status})`)
+    const body = (await res.json()) as { url: string }
+    return `${this.url}/storage/v1${body.url}`
   }
 }
 

@@ -197,7 +197,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   // Use ensureAdmin so the test is independent of prior setup tests running first.
   await ensureAdmin(page)
   await page.goto("/dashboard/imports")
-  await expect(page.getByText("Upload your Excel file", { exact: true })).toBeVisible()
+  await expect(page.getByText("Drop your Excel here")).toBeVisible()
   const importStamp = Date.now()
   const csv = [
     "Lead ID,Created On,Full Name,Mobile,Lead Source,Status",
@@ -206,47 +206,20 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
     `E3-${importStamp},${isoDaysAgo(1)},Meera (E2E) ${importStamp},902${String(importStamp).slice(-7)},Instagram,New Enquiry`,
     `E4-${importStamp},31/02/2026,Bad Date (E2E) ${importStamp},903${String(importStamp).slice(-7)},Google,Contacted`,
   ].join("\n")
+  await waitForHydration(page, "#file")
   await page.setInputFiles("#file", { name: "crm-export.csv", mimeType: "text/csv", buffer: Buffer.from(csv) })
-  await expect(page.getByRole("button", { name: "Check the data" })).toBeVisible()
-  // Auto-matched columns
-  await expect(page.getByRole("combobox", { name: "Column for Candidate name" })).toHaveText(/Full Name/)
-  await expect(page.getByRole("combobox", { name: "Column for Current stage" })).toHaveText(/Status/)
-  console.log("import map", await page.locator("[role=combobox]").allInnerTexts())
-  await page.getByRole("button", { name: "Check the data" }).click()
-  console.log("review snapshot", (await page.locator("main").innerText()).slice(-1800))
-  const newTab = page.getByRole("tab", { name: /^New \(/ })
-  if (await newTab.count()) {
-    await newTab.click()
-    console.log("new staged rows", await page.locator("table").innerText())
-  }
-
-  await expect(page.getByText("Values we do not recognise")).toBeVisible()
-  await expect(page.getByText('"Completely Unknown E2E Stage"', { exact: true })).toBeVisible()
-  // The stage select uses Base UI. Use keyboard navigation for reliable selection.
-  const unknownCard = page.locator("[data-slot=card]").filter({ hasText: "Values we do not recognise" })
-  const trigger = unknownCard.locator("[data-slot=select-trigger]").first()
-  await trigger.click()
-  // Wait for popup to be visible
-  await page.locator("[data-slot=select-content]").waitFor({ state: "visible", timeout: 5000 })
-  // Navigate using keyboard on the page (not the trigger)
-  await page.keyboard.press("ArrowDown") // move to first item (New Enquiry)
-  await page.keyboard.press("ArrowDown") // move to second item (Contacted)
-  await page.keyboard.press("Enter") // select
-  await page.getByRole("button", { name: "Save and check again" }).click()
-  // Wait up to 60 s for re-validation to complete; the section disappears once all unknowns are resolved.
-  await expect(page.getByText("Values we do not recognise")).toBeHidden({ timeout: 60_000 })
-
-  // 3 new, 1 error (invalid date) – error rows can be downloaded
-  const dl = page.getByRole("button", { name: /Download rows with errors/ })
-  await expect(dl).toBeVisible()
-  await expect(dl).toHaveAttribute("href", /\/api\/imports\/[0-9a-f-]+\/rejected/)
-  const rejected = await page.request.get((await dl.getAttribute("href"))!)
-  expect(rejected.status()).toBe(200)
-  expect(rejected.headers()["content-type"]).toContain("spreadsheetml")
-  await page.getByRole("button", { name: "Save to MIS…" }).click()
-  await expect(page.getByText("3 new records will be added.")).toBeVisible()
-  await page.getByRole("button", { name: "Save to MIS", exact: true }).click()
-  await expect(page.getByText("Import saved", { exact: true })).toBeVisible()
+  // No column questions: straight to the result.
+  await expect(page.getByText("4 new candidates")).toBeVisible({ timeout: 60_000 })
+  // An unknown stage name can be taught once and is remembered.
+  await page.getByText("What we filled in for you").click()
+  await page.getByRole("combobox", { name: "Meaning of Completely Unknown E2E Stage" }).click()
+  await page.getByRole("option", { name: "Contacted", exact: true }).click()
+  await page.getByRole("button", { name: "Remember and check again" }).click()
+  await expect(page.getByText("4 new candidates")).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole("combobox", { name: /Meaning of/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Add 4 candidates" }).click()
+  await expect(page.getByText("All done!")).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText("4 candidates added")).toBeVisible()
 
   await page.goto("/dashboard/candidates?period=last_12_months")
   await expect(page.getByText(`Asha (E2E) ${importStamp}`)).toBeVisible()
@@ -271,7 +244,7 @@ test("Excel/CSV import: upload, map columns, map an unknown stage, review, confi
   expect(originalBody.byteLength).toBeGreaterThan(0)
   await page.goto("/dashboard?period=last_12_months")
   await expect(page.getByText("Candidate enquiries")).toBeVisible()
-  await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("3", { exact: true })).toBeVisible()
+  await expect(page.locator("[data-slot=card]").filter({ hasText: "Candidate enquiries" }).getByText("4", { exact: true })).toBeVisible()
 })
 
 test("Recruitment CRUD persists and records edits for candidates, employers, HR services and income", async ({ page }) => {

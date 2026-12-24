@@ -8,8 +8,11 @@
  *  - Invalid rows are kept in the batch (status invalid) with their issues – never silently dropped.
  *  - Existing records are matched by the CRM record ID. Changes are shown field by field and applied only
  *    after confirmation. Columns that are not mapped never overwrite existing data.
- *  - New rows (no ID, or an ID not seen before) that look like an existing record or an earlier row of the file
- *    (same phone / email) are "possible duplicates" and are skipped unless the user explicitly includes them.
+ *  - An empty or unusable cell never replaces what an existing record already holds.
+ *  - New rows (no ID, or an ID not seen before) with the phone / email of an existing record or an earlier row are
+ *    "possible duplicates". Same contact AND same position (see sameEntry) carries the issue `already_here`: that is the
+ *    person we already have, and is only added when the user picks that row.
+ *  - Records archived by "Undo import" come back when their file is uploaded again; records staff archived stay archived.
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Re-importing the same file finds every row "unchanged".
  */
@@ -24,7 +27,8 @@ import { isLeadType, normaliseKey, type DataType, type LeadType, type Platform }
 import { getConfig, getSettings } from "@/lib/settings"
 import { audit } from "@/lib/audit"
 import { FIELDS, isInstructionsSheet } from "./fields"
-import { parseFile, type ParsedSheet } from "./parse"
+import { bdEnquiryKeys, existingEnquiryKeys, hasOwnDate, insertBdEnquiries } from "./bd"
+import { inferDateFormat, parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
 import { inTurn } from "@/lib/in-turn"
@@ -38,7 +42,16 @@ export class ImportError extends Error {
   }
 }
 
-export type SheetSummary = { name: string; headers: string[]; rowCount: number; sample: Record<string, unknown>[]; truncated: boolean }
+export type SheetSummary = {
+  name: string
+  headers: string[]
+  rowCount: number
+  sample: Record<string, unknown>[]
+  truncated: boolean
+  dateFormat: "DMY" | "MDY"
+  /** False when typed dates such as 03/04/2026 could be read either way. */
+  dateFormatSure: boolean
+}
 
 function plainSample(rows: ParsedSheet["rows"]) {
   return rows
@@ -48,13 +61,18 @@ function plainSample(rows: ParsedSheet["rows"]) {
 
 export async function analyzeFile(filename: string, buf: Uint8Array, maxRows: number): Promise<SheetSummary[]> {
   const parsed = await parseFile(filename, buf, maxRows)
-  return parsed.sheets.map((sh) => ({
-    name: sh.name,
-    headers: sh.headers,
-    rowCount: sh.rows.length,
-    sample: plainSample(sh.rows),
-    truncated: sh.truncated,
-  }))
+  return parsed.sheets.map((sh) => {
+    const dates = inferDateFormat(sh.rows)
+    return {
+      name: sh.name,
+      headers: sh.headers,
+      rowCount: sh.rows.length,
+      sample: plainSample(sh.rows),
+      truncated: sh.truncated,
+      dateFormat: dates.dateFormat,
+      dateFormatSure: dates.sure,
+    }
+  })
 }
 
 // ───────────────────────────── field mapping between normalised rows and DB columns
@@ -95,7 +113,13 @@ const MILESTONE_FIELDS = ["cv_shared_date", "interview_date", "selection_date", 
 
 type ExistingLead = typeof s.leads.$inferSelect & { hr?: typeof s.hrServiceLeads.$inferSelect | null }
 
-/** Values of a normalised lead row in "comparable" form keyed by row field. Only mapped fields. */
+const UNDO_REASON = "Import undone: "
+const undoneByImport = (l: { archivedAt: Date | null; archiveReason: string | null }) =>
+  !!l.archivedAt && !!l.archiveReason?.startsWith(UNDO_REASON)
+
+const isDefaulted = (n: Record<string, unknown>, field: string) => !!(n.defaulted as string[] | undefined)?.includes(field)
+
+/** Values of a normalised lead row in "comparable" form keyed by row field. Only mapped fields the file has a usable value for. */
 function leadComparable(type: LeadType, n: Record<string, unknown>, mapped: Set<string>) {
   const out: Record<string, unknown> = {}
   const nameField = type === "candidate" ? "candidate_name" : "employer_name"
@@ -103,12 +127,30 @@ function leadComparable(type: LeadType, n: Record<string, unknown>, mapped: Set<
     const src = field === "name" ? nameField : field
     if (mapped.has(src)) out[field] = n[field === "name" ? "name" : field] ?? null
   }
-  if (mapped.has("source")) out.source = n.source_name ?? null
-  if (mapped.has("current_stage")) out.stage = n.stage_label ?? null
+  if (isDefaulted(n, "enquiry_date")) delete out.enquiry_date
+  if (mapped.has("source") && !isDefaulted(n, "source")) out.source = n.source_name ?? null
+  if (mapped.has("current_stage") && !isDefaulted(n, "current_stage")) out.stage = n.stage_label ?? null
   if (type !== "hr_service") for (const f of MILESTONE_FIELDS) if (mapped.has(f)) out[f] = n[f] ?? null
   if (type === "hr_service") for (const f of Object.keys(HR_COLUMNS)) if (mapped.has(f)) out[f] = n[f] ?? null
-  return out
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== null))
 }
+
+/**
+ * What makes two rows with one phone number / e-mail the same entry: for a candidate the position applied for (one person can
+ * apply for several), for a company its name, for HR services the service asked for. Where the position or service is missing
+ * the name decides, so family members sharing a phone are not taken for one person.
+ */
+type Entry = { name: unknown; position: unknown }
+function sameEntry(type: LeadType, a: Entry, b: Entry) {
+  const pa = normaliseKey(a.position)
+  const pb = normaliseKey(b.position)
+  if (type !== "employer" && (pa || pb)) return pa === pb
+  return normaliseKey(a.name) === normaliseKey(b.name)
+}
+const entryOf = (type: LeadType, n: Record<string, unknown>): Entry => ({
+  name: n.name,
+  position: type === "candidate" ? n.job_role : type === "hr_service" ? n.service_type : null,
+})
 
 function existingComparable(
   e: ExistingLead,
@@ -240,21 +282,31 @@ export async function classifyRows(
         phone: s.leads.phone,
         email: s.leads.email,
         archivedAt: s.leads.archivedAt,
+        archiveReason: s.leads.archiveReason,
+        jobRole: s.leads.jobRole,
+        serviceType: s.hrServiceLeads.serviceType,
       })
       .from(s.leads)
+      .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
       .where(eq(s.leads.leadType, dt))
       // The oldest of several records with one phone number is the one named to staff, every time.
       .orderBy(asc(s.leads.createdAt), asc(s.leads.id))
     const inFile = new Set(results.flatMap((r) => (r.externalId ? [normaliseKey(r.externalId)] : [])))
-    const byPhone = new Map<string, (typeof existing)[number]>()
-    const byEmail = new Map<string, (typeof existing)[number]>()
+    const byPhone = new Map<string, typeof existing>()
+    const byEmail = new Map<string, typeof existing>()
+    const push = (map: Map<string, typeof existing>, key: string, e: (typeof existing)[number]) => {
+      const list = map.get(key)
+      if (list) list.push(e)
+      else map.set(key, [e])
+    }
     const matchIds: string[] = []
     for (const e of existing) {
       if (e.externalId && inFile.has(normaliseKey(e.externalId))) matchIds.push(e.id)
+      if (undoneByImport(e)) continue // an undone import must not count as "already here"
       const pk = phoneKey(e.phone),
         ek = emailKey(e.email)
-      if (pk && !byPhone.has(pk)) byPhone.set(pk, e)
-      if (ek && !byEmail.has(ek)) byEmail.set(ek, e)
+      if (pk) push(byPhone, pk, e)
+      if (ek) push(byEmail, ek, e)
     }
     const byExt = new Map<string, ExistingLead>()
     if (matchIds.length) {
@@ -270,7 +322,11 @@ export async function classifyRows(
     const stageLabel = (id: number) => stageLabels.get(id) ?? String(id)
     const sourceName = (id: number | null) => (id ? (sourceNames.get(id) ?? null) : null)
     const seenExt = new Map<string, number>()
-    const seenContact = new Map<string, number>()
+    /** Contact key → the rows of this file that have it. */
+    const seenContact = new Map<string, { row: number; entry: Entry }[]>()
+    const remember = (keys: string[], row: number, entry: Entry) => {
+      for (const k of keys) seenContact.set(k, [...(seenContact.get(k) ?? []), { row, entry }])
+    }
 
     for (const r of results) {
       if (r.status === "invalid") continue
@@ -278,6 +334,8 @@ export async function classifyRows(
       const ext = r.externalId ? normaliseKey(r.externalId) : null
       const pKey = phoneKey(n.phone)
       const eKey = emailKey(n.email)
+      const contactKeys = [...(pKey ? ["p" + pKey] : []), ...(eKey ? ["e" + eKey] : [])]
+      const entry = entryOf(dt, n)
       if (ext) {
         if (seenExt.has(ext)) {
           r.status = "duplicate_in_file"
@@ -296,19 +354,40 @@ export async function classifyRows(
           r.matchedRecordId = match.id
           const next = leadComparable(dt, n, mapped)
           const ch = diff(next, existingComparable(match, Object.keys(next), stageLabel, sourceName))
+          if (undoneByImport(match)) ch.record = { from: "Removed by undo", to: "Back in the list" }
+          else if (match.archivedAt)
+            r.issues.push({
+              field: null,
+              severity: "warning",
+              code: "archived_record",
+              message: `"${match.name}" was archived in the MIS and stays archived. An administrator can restore it.`,
+            })
           r.changes = Object.keys(ch).length ? ch : null
           r.status = r.changes ? "update" : "unchanged"
-          if (pKey) seenContact.set("p" + pKey, seenContact.get("p" + pKey) ?? r.rowNumber)
-          if (eKey) seenContact.set("e" + eKey, seenContact.get("e" + eKey) ?? r.rowNumber)
+          remember(contactKeys, r.rowNumber, entry)
           continue
         }
         // An ID we have not seen before is a new record – but it may still be a person we already have under another
         // (or no) ID: same contact check as rows without an ID (otherwise a silent duplicate is created).
       }
       // New row: look for a possible match by phone / email (database and earlier rows).
-      const dbMatch = (pKey && byPhone.get(pKey)) || (eKey && byEmail.get(eKey)) || null
-      const fileMatch = (pKey && seenContact.get("p" + pKey)) || (eKey && seenContact.get("e" + eKey)) || null
-      if (dbMatch || fileMatch) {
+      const dbMatches = [...((pKey && byPhone.get(pKey)) || []), ...((eKey && byEmail.get(eKey)) || [])]
+      const fileMatches = contactKeys.flatMap((k) => seenContact.get(k) ?? [])
+      // An archived record is out of the lists: a new row for that person is not "already here".
+      const dbSame = dbMatches.find((e) => !e.archivedAt && sameEntry(dt, entry, { name: e.name, position: dt === "candidate" ? e.jobRole : e.serviceType }))
+      const fileSame = fileMatches.find((m) => sameEntry(dt, entry, m.entry))
+      const dbMatch = dbSame ?? (fileSame ? null : (dbMatches[0] ?? null))
+      const fileMatch = fileSame ?? fileMatches[0] ?? null
+      if (dbSame || fileSame) {
+        r.status = "possible_duplicate"
+        r.matchedRecordId = dbSame?.id ?? null
+        r.issues.push({
+          field: null,
+          severity: "warning",
+          code: "already_here",
+          message: dbSame ? `Already in the MIS as existing record "${dbSame.name}".` : `Same as row ${fileSame!.row} in this file.`,
+        })
+      } else if (dbMatch || fileMatch) {
         r.status = "possible_duplicate"
         r.matchedRecordId = dbMatch ? dbMatch.id : null
         r.issues.push({
@@ -317,11 +396,31 @@ export async function classifyRows(
           code: "possible_duplicate",
           message: dbMatch
             ? `This may be the same as existing record "${dbMatch.name}"${dbMatch.externalId ? ` (ID ${dbMatch.externalId})` : ""}${dbMatch.archivedAt ? " (archived)" : ""} – same phone or email. Choose whether to import it.`
-            : `This may be the same as row ${fileMatch} in this file (same phone or email). Choose whether to import it.`,
+            : `This may be the same as row ${fileMatch!.row} in this file (same phone or email). Choose whether to import it.`,
         })
       }
-      if (pKey) seenContact.set("p" + pKey, seenContact.get("p" + pKey) ?? r.rowNumber)
-      if (eKey) seenContact.set("e" + eKey, seenContact.get("e" + eKey) ?? r.rowNumber)
+      remember(contactKeys, r.rowNumber, entry)
+    }
+  } else if (dt === "bd_enquiry") {
+    const existing = await existingEnquiryKeys(db)
+    const seen = new Map<string, number>()
+    for (const r of results) {
+      if (r.status === "invalid") continue
+      const keys = bdEnquiryKeys(r.normalized)
+      const key = hasOwnDate(r.normalized) ? keys.dated : keys.undated
+      const inMis = existing.get(key)
+      const inFile = seen.get(key)
+      if (inMis || inFile) {
+        r.status = "possible_duplicate"
+        r.matchedRecordId = inMis ?? null
+        r.issues.push({
+          field: null,
+          severity: "warning",
+          code: "already_here",
+          message: inMis ? "This company already has the same enquiry in the MIS." : `Same as row ${inFile} in this file.`,
+        })
+      }
+      if (!inFile) seen.set(key, r.rowNumber)
     }
   } else if (dt === "income") {
     const ids = [...new Set(results.map((r) => r.externalId).filter(Boolean) as string[])]
@@ -404,7 +503,8 @@ export async function classifyRows(
           related_record_external_id: match.relatedExternalId,
           consultant_id: match.consultantId,
         }
-        const ch = first ? {} : diff(entry, prev)
+        // An empty cell says nothing about the existing record.
+        const ch = first ? {} : diff(Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== null)), prev)
         const newPayment = !!pk && !payKeys.has(`${match.id}|${pk}`)
         if (newPayment) ch.payment = { from: null, to: `${n.paid_amount} on ${formatDate(String(n.paid_date))}` }
         r.changes = Object.keys(ch).length ? ch : null
@@ -451,7 +551,7 @@ export async function classifyRows(
             improvement_suggestion: match.improvementSuggestion,
           },
         )
-        for (const k of ["notes", "shortfall_reason", "improvement_suggestion"]) if (!columnMapHas(columnMap, k)) delete ch[k]
+        for (const k of ["notes", "shortfall_reason", "improvement_suggestion"]) if (!columnMapHas(columnMap, k) || n[k] == null) delete ch[k]
         r.changes = Object.keys(ch).length ? ch : null
         r.status = r.changes ? "update" : "unchanged"
       }
@@ -556,6 +656,8 @@ export async function stageImport(db: Db, p: StageParams) {
           and(
             eq(s.importBatches.fileHash, p.fileHash),
             eq(s.importBatches.dataType, p.dataType),
+            // Another sheet of the same workbook is not an earlier check of this one.
+            eq(s.importBatches.sheetName, sheet.name),
             eq(s.importBatches.uploadedBy, p.userId),
             eq(s.importBatches.status, "staged"),
           ),
@@ -608,7 +710,7 @@ export type CommitOptions = {
   userId: string
   userEmail?: string | null
   includeRowIds?: number[]
-  /** Add every possible-duplicate row too (owner choice: import everything), except excludeRowIds. */
+  /** Add the possible-duplicate rows too (owner choice), except excludeRowIds and the ones that are `already_here`. */
   includeAllDuplicates?: boolean
   excludeRowIds?: number[]
   applyUpdates?: boolean
@@ -643,7 +745,13 @@ export async function commitBatch(db: Db, o: CommitOptions) {
         await tx
           .update(s.importRows)
           .set({ decision: "include" })
-          .where(and(eq(s.importRows.batchId, batch.id), eq(s.importRows.status, "possible_duplicate")))
+          .where(
+            and(
+              eq(s.importRows.batchId, batch.id),
+              eq(s.importRows.status, "possible_duplicate"),
+              sql`not exists (select 1 from ${s.importRowIssues} i where i.row_id = ${s.importRows.id} and i.code = 'already_here')`,
+            ),
+          )
       if (o.includeRowIds?.length)
         await tx
           .update(s.importRows)
@@ -677,7 +785,7 @@ export async function commitBatch(db: Db, o: CommitOptions) {
   const applyUpdates = first.status === "committing" ? first.applyUpdates : (o.applyUpdates ?? true)
   try {
     const dt = batch.dataType as DataType
-    if (!isLeadType(dt) && dt !== "income" && dt !== "targets") throw new ImportError("This import type cannot be committed.")
+    if (!isLeadType(dt) && dt !== "bd_enquiry" && dt !== "income" && dt !== "targets") throw new ImportError("This import type cannot be committed.")
     // Each bounded transaction atomically saves a chunk and its row results. A retry skips rows with results.
     let chunks = 0
     for (;;) {
@@ -694,6 +802,7 @@ export async function commitBatch(db: Db, o: CommitOptions) {
         if (!rows.length) return true
         const stats = { inserted: 0, updated: 0, unchanged: 0, skipped: 0, rejected: 0 }
         if (isLeadType(dt)) await commitLeads(tx, current, rows, dt, applyUpdates, stats)
+        else if (dt === "bd_enquiry") await commitBd(tx, current, rows, o.userId, stats)
         else if (dt === "income") await commitIncome(tx, current, rows, applyUpdates, stats)
         else await commitTargets(tx, current, rows, applyUpdates, o.userId, stats)
         return false
@@ -787,11 +896,6 @@ function valueRows(table: PgTable, values: Record<string, unknown>[]) {
   const json = values.map((v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [columns[k].name, x ?? null])))
   return sql`jsonb_populate_recordset(null::${sql.identifier(getTableName(table))}, ${JSON.stringify(json)}::jsonb) as v`
 }
-/** SET list for `keys`, taken from valueRows(). */
-function fromValues(table: PgTable, keys: string[]) {
-  const columns = getTableColumns(table) as Record<string, PgColumn>
-  return Object.fromEntries(keys.map((k) => [k, sql`v.${sql.identifier(columns[k].name)}`]))
-}
 /** SET list of an upsert of many rows: the values each row would have been inserted with. */
 function fromExcluded(table: PgTable, keys: string[]) {
   const columns = getTableColumns(table) as Record<string, PgColumn>
@@ -829,6 +933,23 @@ async function saveResults(tx: Tx, results: RowResult[], stats: Stats) {
     .where(sql`${s.importRows.id} = v.id`)
 }
 
+/** For an UPDATE from valueRows(): an empty new value keeps the stored one. */
+function keepWhenEmpty(table: PgTable, keys: string[]) {
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  return Object.fromEntries(keys.map((k) => [k, sql`coalesce(v.${sql.identifier(columns[k].name)}, ${columns[k]})`]))
+}
+/** The same for an upsert. */
+function keepWhenExcludedEmpty(table: PgTable, keys: string[]) {
+  const columns = getTableColumns(table) as Record<string, PgColumn>
+  return Object.fromEntries(keys.map((k) => [k, sql`coalesce(excluded.${sql.identifier(columns[k].name)}, ${columns[k]})`]))
+}
+
+async function commitBd(tx: Tx, batch: Batch, rows: Row[], userId: string, stats: Stats) {
+  const work = await setAside(tx, rows, false, stats)
+  const ids = await insertBdEnquiries(tx, batch.organisationId, userId, work.map((w) => w.n))
+  await saveResults(tx, work.map(({ r }, i) => ({ id: r.id, result: "inserted", matchedRecordId: ids[i] })), stats)
+}
+
 async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, applyUpdates: boolean, stats: Stats) {
   const asOf = batch.reportingDate
   const mapped = new Set(Object.keys(batch.columnMap))
@@ -857,6 +978,8 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       milestoneDates: s.leads.milestoneDates,
       extra: s.leads.extra,
       lastSeenOn: s.leads.lastSeenOn,
+      archivedAt: s.leads.archivedAt,
+      archiveReason: s.leads.archiveReason,
     })
     .from(s.leads)
     .where(
@@ -875,6 +998,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
   const inserts: (typeof s.leads.$inferInsert)[] = []
   const updates: Record<string, unknown>[] = []
   const touched: string[] = []
+  const restored: string[] = []
   const hrRows: (typeof s.hrServiceLeads.$inferInsert)[] = []
   const hrKeys = type === "hr_service" ? Object.entries(HR_COLUMNS).filter(([field]) => mapped.has(field)) : []
   const leadIds: string[] = []
@@ -931,7 +1055,12 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     } else {
       if (!existing) throw new ImportError(`Row ${r.rowNumber}: the matching record no longer exists. Please check the file again.`)
       leadId = existing.id
-      if (action === "update")
+      if (action === "update") {
+        if (undoneByImport(existing)) restored.push(leadId)
+        // A guess ("no date, so today") is for new records only; null keeps the stored value (keepWhenEmpty).
+        if (isDefaulted(n, "enquiry_date") && mapped.has("enquiry_date")) common.enquiryDate = null as never
+        if (isDefaulted(n, "source") && mapped.has("source")) Object.assign(common, { sourceRaw: null, sourceId: null, platform: null })
+        if (isDefaulted(n, "current_stage") && mapped.has("current_stage")) Object.assign(common, { stageId: null, stageRaw: null })
         updates.push({
           id: leadId,
           ...common,
@@ -941,7 +1070,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
           updatedAt,
           lastSeenOn: existing.lastSeenOn && existing.lastSeenOn > asOf ? existing.lastSeenOn : asOf,
         })
-      else touched.push(leadId)
+      } else touched.push(leadId)
     }
     leadIds.push(leadId)
     if (type === "hr_service" && action !== "touch")
@@ -966,7 +1095,7 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
     saved.push(
       ...(await tx
         .update(s.leads)
-        .set(fromValues(s.leads, Object.keys(updates[0]).filter((k) => k !== "id")))
+        .set(keepWhenEmpty(s.leads, Object.keys(updates[0]).filter((k) => k !== "id")))
         .from(valueRows(s.leads, updates))
         .where(and(sql`${s.leads.id} = v.id`, eq(s.leads.organisationId, batch.organisationId)))
         .returning(now)),
@@ -979,6 +1108,12 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
         .where(and(inArray(s.leads.id, touched), eq(s.leads.organisationId, batch.organisationId)))
         .returning(now)),
     )
+  // Back from an undone import: from now on this batch is the one that brought them in (and the one an undo removes).
+  if (restored.length)
+    await tx
+      .update(s.leads)
+      .set({ archivedAt: null, archivedBy: null, archiveReason: null, createdBatchId: batch.id })
+      .where(and(inArray(s.leads.id, restored), eq(s.leads.organisationId, batch.organisationId)))
   const leads = new Map(saved.map((l) => [l.id, l]))
   if (hrRows.length)
     await tx
@@ -986,7 +1121,9 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       .values(hrRows)
       .onConflictDoUpdate({
         target: s.hrServiceLeads.leadId,
-        set: fromExcluded(s.hrServiceLeads, hrKeys.length ? hrKeys.map(([, col]) => col) : ["leadId"]),
+        set: hrKeys.length
+          ? keepWhenExcludedEmpty(s.hrServiceLeads, hrKeys.map(([, col]) => col))
+          : fromExcluded(s.hrServiceLeads, ["leadId"]),
       })
 
   // ── snapshot + stage history
@@ -1026,7 +1163,8 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       ...base,
       asOf,
       stageId: lead.stageId,
-      data: { stage: n.stage_label ?? null, nextFollowUp: lead.nextFollowUpDate, assignedTo: lead.assignedTo, platform: lead.platform },
+      // The file's stage name only where the record really is at that stage (an unknown one is a guess for new records).
+      data: { stage: n.stage_id === lead.stageId ? (n.stage_label ?? null) : null, nextFollowUp: lead.nextFollowUpDate, assignedTo: lead.assignedTo, platform: lead.platform },
     })
 
     // Confirmed history: milestone date columns + "date current stage was reached".
@@ -1035,8 +1173,8 @@ async function commitLeads(tx: Tx, batch: Batch, rows: Row[], type: LeadType, ap
       const d = n[st.dateField!] as string | null
       if (d && d <= asOf) confirmed.push({ stageId: st.id, date: d })
     }
-    if (n.stage_date && (n.stage_date as string) <= asOf && n.stage_id)
-      confirmed.push({ stageId: n.stage_id as number, date: n.stage_date as string })
+    if (n.stage_date && (n.stage_date as string) <= asOf)
+      confirmed.push({ stageId: lead.stageId, date: n.stage_date as string })
     for (const c of confirmed) events.push({ ...base, stageId: c.stageId, eventSource: "confirmed", eventDate: c.date })
     const currentConfirmed = confirmed.some((c) => c.stageId === lead.stageId)
 
@@ -1132,7 +1270,7 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
         throw new ImportError(`Row ${r.rowNumber}: currency differs from the existing record ${entry.externalId}.`)
       // Several rows of one record (one per payment): the last row's details count, as when they were written one by one.
       const pending = inserts.get(externalId)
-      if (pending) Object.assign(pending, values)
+      if (pending) Object.assign(pending, Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null)))
       else updates.set(externalId, { id: entry.id, ...values, updatedBatchId: batch.id, updatedAt })
       result = "updated"
     } else result = "unchanged"
@@ -1155,7 +1293,11 @@ async function commitIncome(tx: Tx, batch: Batch, rows: Row[], applyUpdates: boo
     const list = [...updates.values()]
     await tx
       .update(s.incomeEntries)
-      .set(fromValues(s.incomeEntries, Object.keys(list[0]).filter((k) => k !== "id")))
+      .set({
+        ...keepWhenEmpty(s.incomeEntries, Object.keys(list[0]).filter((k) => k !== "id")),
+        // The link follows the related ID: a new ID that matches no lead must not keep pointing at the old lead.
+        relatedLeadId: sql`case when v.related_external_id is null then ${s.incomeEntries.relatedLeadId} else v.related_lead_id end`,
+      })
       .from(valueRows(s.incomeEntries, list))
       .where(and(sql`${s.incomeEntries.id} = v.id`, eq(s.incomeEntries.organisationId, batch.organisationId)))
   }
@@ -1194,7 +1336,8 @@ async function commitTargets(tx: Tx, batch: Batch, rows: Row[], applyUpdates: bo
       .onConflictDoUpdate({
         target: [s.targets.organisationId, s.targets.periodType, s.targets.periodStart, s.targets.incomeType, s.targets.currency],
         set: {
-          ...fromExcluded(s.targets, ["targetAmount", ...noteKeys.map(([, col]) => col), "batchId", "updatedBy"]),
+          ...fromExcluded(s.targets, ["targetAmount", "batchId", "updatedBy"]),
+          ...keepWhenExcludedEmpty(s.targets, noteKeys.map(([, col]) => col)),
           updatedAt: new Date(),
         },
       })
@@ -1220,12 +1363,12 @@ export const UNDO_WINDOW_DAYS = 30
 /** Pure eligibility check, unit-tested. Returns an error message, or null when undo is allowed. */
 export function undoEligibility(
   batch: { status: string; dataType: string; committedAt: Date | null },
-  now: Date,
+  now: Date = new Date(),
 ): string | null {
   if (batch.status === "undone") return "This import has already been undone."
   if (batch.status !== "committed" || !batch.committedAt) return "Only a saved import can be undone."
   if (!isLeadType(batch.dataType as DataType))
-    return "Undo is available for candidate, employer and HR service imports. Income and target imports cannot be undone here."
+    return "Undo is available for candidate, employer and HR service imports. Business Development, income and target imports cannot be undone here."
   if (now.getTime() - new Date(batch.committedAt).getTime() > UNDO_WINDOW_DAYS * 24 * 60 * 60 * 1000)
     return `Imports can be undone within ${UNDO_WINDOW_DAYS} days. This one is older, so clean it up manually.`
   return null
@@ -1336,7 +1479,7 @@ export async function undoImportBatch(db: Db, o: { batchId: string; orgId: strin
         .set({
           archivedAt: new Date(),
           archivedBy: o.userId,
-          archiveReason: `Import undone: ${batch.originalFilename}`.slice(0, 255),
+          archiveReason: `${UNDO_REASON}${batch.originalFilename}`.slice(0, 255),
         })
         .where(and(eq(s.leads.organisationId, batch.organisationId), inArray(s.leads.id, plan.archiveIds)))
     await tx.update(s.importBatches).set({ status: "undone" }).where(eq(s.importBatches.id, batch.id))

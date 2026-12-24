@@ -4,26 +4,27 @@
 
 ## For users – step by step
 
-1. **Data Management → Excel Imports.** (MIS Managers and Administrators.)
-2. Choose what the file contains: *Candidate Leads, Employer Leads, Other HR Services, Income & Payments* or
-   *Targets*.
-3. Enter the **date of the export** (usually today). It is used to work out which stage changes happened
-   between two uploads.
-4. Choose or drop the file (`.xlsx` or `.csv`). It is uploaded privately.
-5. **Match columns.** Columns we recognise are pre-selected; a saved matching is applied automatically when
-   the file has the same columns. Pick the worksheet if the workbook has several, and the date format
-   (dd/mm vs mm/dd is never guessed). Columns you do not match are kept as extra information.
-6. **Check the data.** Every row is checked. Nothing is saved yet.
-7. **Review**: counts of *New, Updates, Unchanged, Needs decision, Duplicates, Errors*; plain-language
-   problems; a preview per group showing old → new values for updates.
-   - Unknown stage or source names: choose what they mean, then **Save and check again** (remembered for
-     next time).
-   - Possible duplicates (no record ID but same phone/email): tick **Import as new** only if they really are
-     different people/companies; otherwise they are skipped.
-   - Untick **Apply updates** to import only new records.
-   - **Download rows with errors** gives an Excel file with the reason next to each row – fix and re-upload.
-8. **Save to MIS…** → confirmation dialog → everything is saved in one transaction (all or nothing).
-9. Dashboards and reports include the data immediately. **Import History** lists every upload.
+1. **Choose.** Data Management → Excel Imports, then choose or drop the file (`.xlsx` or `.csv`).
+2. **Look.** Every worksheet is recognised and put in its section (Candidates, Employers, HR services, Business Development,
+   Income, Targets). You see how many are new, how many are already in the MIS and which rows need fixing. Nothing is saved yet.
+   You are asked something only when the file does not tell: what the list is, or which column holds the name.
+3. **Done.** Press **Add**. An administrator can undo a candidate, employer or HR service import for 30 days.
+
+Everything else on the "Look" step is optional: open a group to leave someone out, add someone who was skipped, switch updates
+off, teach an unknown stage or source name, or move a column (**Something in the wrong place?**).
+
+## How a worksheet is understood
+
+1. A saved matching ("Remember for next time") whose columns are all in the sheet.
+2. Known headings (`src/lib/imports/fields.ts`, `detect.ts`). Titles above the headings, lists without headings, repeated
+   headings and columns without a heading are handled in `parse.ts`.
+3. The AI (`column-match.ts`, `/api/imports/match-columns`), only for what is still open. It receives the sheet name, headings,
+   the kind of value per column and short repeated category words; never names, numbers or free text. Its answer is checked
+   against the field list. Imports use the paid model `DEFAULT_IMPORT_MODEL` with a price cap; `OPENROUTER_IMPORT_MODEL` changes it.
+4. One question to the user. Without an AI key, or when the AI is down, this is the only difference.
+
+Business Development rows become a company (reused when the name is known) and an enquiry, never recruitment leads. They need the
+`bd:manage` permission and the module switched on.
 
 ## Template
 
@@ -49,19 +50,14 @@ reached → confirmed history), `next_follow_up_date`, `last_contacted_date`, `n
 
 | Check | Result |
 |---|---|
-| Missing required value | error |
-| Invalid date / impossible date | error for required dates, warning (left empty) for optional dates |
+| Missing name / company (or a required money field) | error, row left out |
+| No enquiry date, or an unreadable one | today is used for a new record |
+| Unknown or missing stage / source | New Enquiry / Other for a new record; can be taught |
 | Enquiry date in the future | error |
-| Unknown stage (incl. a stage of another lead type) | error until mapped |
-| Unknown source | error until mapped (never silently "Other") |
-| Unknown service type / reason / payment model | warning, saved as written |
-| Invalid email / short phone | warning |
-| Not a number, negative amount | error (warning for optional whole numbers) |
-| Currency not enabled | error |
-| Payment amount without date (or vice versa), payment in the future | error |
+| Dates such as 03/04/2026 | order taken from the unambiguous dates of the sheet; day/month otherwise, and the screen says so |
+| Invalid email or phone | left empty, the person is kept (the typed email stays in the extra details) |
+| Income: bad amount, currency not enabled, incomplete or future payment, invalid consultant e-mail | error |
 | Paid status without payment, amount paid > amount | warning |
-| Lost stage without a reason, stage date before enquiry date | warning |
-| Missing record ID / missing phone and email | warning |
 
 File-level: `.xlsx` / `.csv` only (`.xls`, `.xlsm` refused), size limit (default 10 MB), row limit (default
 20,000), header row detected automatically, hidden worksheets ignored, **formulas never evaluated** (only the
@@ -71,11 +67,14 @@ value saved in the file is read).
 
 | Situation | Handling |
 |---|---|
-| Same file uploaded again | SHA-256 match → warning; saving requires an explicit tick |
+| Same file uploaded again | everyone in it is recognised and skipped |
 | Same record ID twice in the file | second row = *Duplicate in file* (not imported) |
-| Record ID already in the MIS | *Will update* (shows each changed field) or *Unchanged* |
-| No record ID, same phone or email as an existing record or earlier row | *Needs decision* – skipped unless ticked |
-| Column not in this file | never overwrites existing data |
+| Record ID already in the MIS | *Will change* (shows each changed field) or *Unchanged* |
+| Same phone or email **and** same position (HR services: same service; companies: same name) | already here: skipped, can be added by hand |
+| Same phone or email, other position or, without a position, other name | added, can be left out |
+| Same company and same request in Business Development | already here: skipped |
+| Empty or unusable cell for an existing record | never overwrites existing data |
+| Record removed by "Undo import" and uploaded again | comes back; a record staff archived stays archived |
 | Income record seen again | payments de-duplicated by date + amount + reference; currency changes refused |
 | Target for the same period / type / currency | updated (shown as an update) |
 

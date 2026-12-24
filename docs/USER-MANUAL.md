@@ -96,21 +96,13 @@ The worksheet uses these columns:
 Ask your administrator which training environment to use. Then:
 
 1. Open **Data -> Excel imports**.
-2. Choose **Candidate Leads**. One upload should contain one kind of data.
-3. Set **Data as of** to the date the spreadsheet represents. For this sample, use a date on or after
-   the latest sample enquiry date.
-4. Choose the sample `.xlsx` file.
-5. Select the **Candidate Leads** worksheet if asked. Choose **Day/Month/Year** for the sample dates.
-6. Check the column matches. The sample headers should match automatically.
-7. Select **Check data**. This only checks the file; it does not save anything.
-8. Read the review. Check that the rows are valid and that no unexpected update or duplicate is shown.
-9. Select **Save to MIS...** only when the review looks right, then confirm.
-10. Open **Candidate leads** and set its date filter to cover the sample enquiry dates. You should
-    find the three sample records.
+2. Choose the sample `.xlsx` file.
+3. Look at the result: three new candidates. Nothing is saved yet.
+4. Press **Add 3 candidates**.
+5. Open **Candidate leads** and set its date filter to cover the sample enquiry dates. You should
+   find the three sample records.
 
-If you upload the same sample again, its external IDs help the app recognize the same records rather
-than treating them as three new people. A repeated file may also require an explicit duplicate-file
-acknowledgement.
+If you upload the same sample again, the app recognises the three people and adds nobody twice.
 
 **Important:** importing saves records to the selected database. The sample file is for practice; do
 not save it in production unless your administrator wants training records there. The app's separate
@@ -126,38 +118,24 @@ Never choose a date in the future.
 
 ### The import steps
 
-1. **Choose a data type:** Candidate Leads, Employer Leads, Other HR Services, Income & Payments, or
-   Targets.
-2. **Choose the reporting date:** the date the exported information is current through.
-3. **Choose the file:** `.xlsx` and `.csv` are supported. Old `.xls` files and macro-enabled `.xlsm`
-   files are not accepted.
-4. **Choose a worksheet and date format:** if the workbook contains several sheets, select the
-   correct one. Dates are not guessed; choose day/month/year, month/day/year or year-month-day to
-   match the file.
-5. **Match columns:** the app tries to match headers such as `Name`, `Lead Status` or `Mobile` to
-   known fields. Check each match. Unmatched columns can be kept as extra record information, but
-   they will not automatically affect reports.
-6. **Check the data:** the app validates every row. It does not save at this step.
-7. **Review the result groups:** check new rows, updates, unchanged rows, possible duplicates and
-   errors. For an update, read the old and new values.
-8. **Fix or decide:** download the error rows if needed, correct the source spreadsheet, and upload it
-   again. If a value such as a stage or source is unfamiliar, an authorized user can map it to the
-   right MIS value.
-9. **Save only after review:** choose **Save to MIS...** and confirm. The save is all-or-nothing for
-   that import.
+1. **Choose** your Excel (`.xlsx`) or CSV file. Old `.xls` files must first be saved as `.xlsx`.
+2. **Look.** The app finds the lists in the file and puts each one in the right place. Check the numbers and the first few names.
+   If it is unsure it asks one simple question. Nothing is saved at this step.
+3. Press **Add**. Done.
 
-**Think before saving:** a saved import cannot be undone with an on-screen undo button. If you are not
-sure about a row or update, stop and ask an administrator to review it first. A failed import is
-rolled back automatically; a successfully saved import must be corrected with a follow-up import or
-by an authorized administrator.
+People with the same phone or email and the same position are already in the MIS, so they are skipped. The same person for another
+position is added. Rows that need fixing can be downloaded, corrected and uploaded again.
+
+An administrator can undo a candidate, employer or HR service import for 30 days. Records somebody has worked on since are kept.
+Business Development, income and target imports cannot be undone.
 
 ### What the important import columns do
 
 - **Record ID / `external_id`:** use the stable ID from the source CRM. It is strongly recommended
   for leads and required for income. It lets later exports update the same record.
 - **Enquiry date:** when a lead first came in. It cannot be a future date.
-- **Source:** for example Google Ads, Meta Ads, Website, Referral or Walk-in. Unknown names must be
-  mapped; they are not silently changed to "Other".
+- **Source:** for example Google Ads, Meta Ads, Website, Referral or Walk-in. Unknown names are saved as
+  "Other" until somebody teaches the app what they mean.
 - **Current stage:** the lead's current point in its pipeline.
 - **Stage date:** optional. If the CRM can supply the date a stage was reached, include it. This makes
   historical stage reporting more accurate.
@@ -168,12 +146,8 @@ by an authorized administrator.
 
 ### Errors, warnings and duplicates
 
-- An **error** means the row cannot be imported as-is, for example a missing required field, invalid
-  date, unknown stage/source or negative amount.
-- A **warning** means check the row carefully. Examples include an unusual phone/email or a lost
-  lead without a reason.
-- A **possible duplicate** is not automatically a new person. If there is no record ID and the phone
-  or email matches another record, investigate before choosing to import it as new.
+- A row that **needs fixing** is left out, for example when the name is missing or an amount is negative.
+- An unusual phone number, email, stage or date does not stop a person from being added; the app says what it filled in.
 - If the same record ID is already in MIS, the app may update it. Fields missing from the new file do
   not erase existing values.
 - Formulas are not calculated during import. Use ordinary values in the spreadsheet.

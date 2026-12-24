@@ -8,8 +8,9 @@ import * as s from "@/db/schema"
 import { runAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
 import { isISODate } from "@/lib/dates"
-import { DATA_TYPES, isLeadType, normaliseKey } from "@/lib/domain"
-import { FIELDS, suggestMapping } from "@/lib/imports/fields"
+import { DATA_TYPES, isLeadType, normaliseKey, type DataType } from "@/lib/domain"
+import { importableTypes, requireImportable } from "@/lib/imports/access"
+import { FIELDS } from "@/lib/imports/fields"
 import { CANONICAL_MIME, FileRejectedError, checkDeclaredMime } from "@/lib/imports/parse"
 import { analyzeFile, cancelBatch, commitBatch, ImportError, stageImport, undoImportBatch, undoImportPreview } from "@/lib/imports/service"
 import { requirePermission } from "@/lib/session"
@@ -19,6 +20,8 @@ import { getStorage, newStorageKey, sha256, uploadToken, verifyUploadToken } fro
 import { enforceRateLimit } from "@/lib/rate-limit"
 
 const dataType = z.enum(DATA_TYPES)
+/** A Vercel function refuses request bodies above 4.5 MB, so larger files go straight to the private storage. */
+const MAX_THROUGH_SERVER = 4 * 1024 * 1024
 
 // ───────────────────────────── 1. upload
 export async function requestUpload(input: { filename: string; size: number; contentType: string }) {
@@ -42,11 +45,16 @@ export async function requestUpload(input: { filename: string; size: number; con
     // Uploads pass through our server so the five-minute, user-bound token is enforced before storage is written.
     // A provider-signed upload URL can have a longer lifetime than the user-bound import token.
     const token = uploadToken(key, user.id, expiresAt)
+    // Nothing is read from a directly uploaded file without this token either (readUpload).
+    if (input.size > MAX_THROUGH_SERVER) {
+      const url = await getStorage().createSignedUpload(key)
+      if (url) return { key, expiresAt, token, upload: { url, method: "PUT" as const, headers: { "content-type": CANONICAL_MIME[ext] } as Record<string, string> } }
+    }
     const q = new URLSearchParams({ key, exp: String(expiresAt) })
     const upload = {
       url: `/api/storage/upload?${q}`,
       method: "PUT" as const,
-      headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token },
+      headers: { "content-type": CANONICAL_MIME[ext], "x-upload-token": token } as Record<string, string>,
     }
     return { key, expiresAt, token, upload }
   }, { deadlineMs: null })
@@ -63,17 +71,17 @@ async function readUpload(key: string, token: string, expiresAt: number, userId:
 }
 
 // ───────────────────────────── 2. analyse
-export async function analyzeUpload(input: { key: string; token: string; expiresAt: number; filename: string; dataType: string }) {
+export async function analyzeUpload(input: { key: string; token: string; expiresAt: number; filename: string }) {
   return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
-    const dt = dataType.parse(input.dataType)
+    const types = await importableTypes(user)
     const buf = await readUpload(input.key, input.token, input.expiresAt, user.id, tx)
     const settings = await getSettings(tx)
     const sheets = await analyzeFile(input.filename, buf, settings.maxImportRows)
     const saved = await tx
       .select()
       .from(s.importMappings)
-      .where(eq(s.importMappings.dataType, dt))
+      .where(inArray(s.importMappings.dataType, types))
       .orderBy(desc(s.importMappings.updatedAt))
     const hash = sha256(buf)
     const [previous] = await tx
@@ -82,14 +90,14 @@ export async function analyzeUpload(input: { key: string; token: string; expires
       .where(and(eq(s.importBatches.fileHash, hash), eq(s.importBatches.status, "committed")))
       .limit(1)
     return {
-      sheets: sheets.map((sh) => {
-        const suggested = suggestMapping(dt, sh.headers)
-        // A saved mapping applies when every column it uses exists in this sheet.
-        const match = saved.find((m) => Object.values(m.columnMap).every((h) => sh.headers.includes(h)))
-        return { ...sh, suggested, savedMappingId: match?.id ?? null }
-      }),
+      // A saved mapping applies when every column it uses exists in the sheet.
+      sheets: sheets.map((sh) => ({
+        ...sh,
+        savedMappingIds: saved.filter((m) => Object.values(m.columnMap).every((h) => sh.headers.includes(h))).map((m) => m.id),
+      })),
       savedMappings: saved.map((m) => ({
         id: m.id,
+        dataType: m.dataType as DataType,
         name: m.name,
         columnMap: m.columnMap,
         dateFormat: m.dateFormat,
@@ -121,6 +129,7 @@ export async function validateImport(input: z.infer<typeof validateSchema>) {
   return runAction(async (tx) => {
     const user = await requirePermission("imports:manage")
     const p = validateSchema.parse(input)
+    await requireImportable(user, p.dataType)
     let key: string
     let filename: string
     let buf: Uint8Array
@@ -218,6 +227,8 @@ async function batchReview(batchId: string) {
       unmappedColumns: batch.unmappedColumns,
       duplicateOfBatchId: batch.duplicateOfBatchId,
     },
+    /** Rows that are already in the MIS (or earlier in this file) and stay out unless picked. */
+    alreadyHere: issueSummary.filter((i) => i.code === "already_here").reduce((sum, i) => sum + i.n, 0),
     unknownStages: unknown.filter((u) => u.code === "unknown_stage").map((u) => ({ value: u.value ?? "", rows: u.n })),
     unknownSources: unknown.filter((u) => u.code === "unknown_source").map((u) => ({ value: u.value ?? "", rows: u.n })),
     issueSummary,
@@ -257,7 +268,7 @@ async function previewRows(batchId: string, status: string | null, offset: numbe
       .offset(offset)
     const issues = rows.length
       ? await db
-          .select({ rowId: s.importRowIssues.rowId, severity: s.importRowIssues.severity, message: s.importRowIssues.message })
+          .select({ rowId: s.importRowIssues.rowId, code: s.importRowIssues.code, severity: s.importRowIssues.severity, message: s.importRowIssues.message })
           .from(s.importRowIssues)
           .where(
             inArray(
@@ -276,12 +287,13 @@ async function previewRows(batchId: string, status: string | null, offset: numbe
         decision: r.decision,
         result: r.result,
         externalId: r.externalId,
-        name: (n.name ?? n.employer_name ?? n.candidate_name ?? n.income_type ?? null) as string | null,
+        name: (n.name ?? n.employer_name ?? n.company_name ?? n.candidate_name ?? n.income_type ?? null) as string | null,
         date: (n.enquiry_date ?? n.income_date ?? n.period_start ?? null) as string | null,
         stage: (n.stage_label ?? n.status ?? null) as string | null,
         phone: (n.phone ?? null) as string | null,
-        place: (n.location ?? null) as string | null,
-        role: (n.job_role ?? n.service_type ?? null) as string | null,
+        place: (n.location ?? n.address ?? null) as string | null,
+        role: (n.job_role ?? n.service_type ?? n.description ?? n.service_name ?? null) as string | null,
+        alreadyHere: (issuesOf.get(r.id) ?? []).some((i) => i.code === "already_here"),
         source: (n.source_name ?? null) as string | null,
         detail: (n.source_name ??
           (n.amount !== undefined
@@ -290,7 +302,7 @@ async function previewRows(batchId: string, status: string | null, offset: numbe
               ? `${n.target_amount ?? ""} ${n.currency ?? ""}`
               : null)) as string | null,
         changes: r.changes,
-        issues: (issuesOf.get(r.id) ?? []).map((i) => ({ severity: i.severity, message: i.message })),
+        issues: (issuesOf.get(r.id) ?? []).map((i) => ({ code: i.code, severity: i.severity, message: i.message })),
       }
     })
 }
@@ -378,6 +390,16 @@ export async function saveColumnMapping(input: {
 }
 
 // ───────────────────────────── 5. commit / cancel
+const rowIds = z.array(z.number().int()).max(100_000)
+const commitSchema = z.object({
+  batchId: z.uuid(),
+  includeRowIds: rowIds,
+  includeAllDuplicates: z.boolean().optional(),
+  excludeRowIds: rowIds.optional(),
+  applyUpdates: z.boolean(),
+  acknowledgeDuplicateFile: z.boolean(),
+})
+
 export async function commitImport(input: {
   batchId: string
   includeRowIds: number[]
@@ -388,6 +410,9 @@ export async function commitImport(input: {
 }) {
   return runAction(async () => {
     const user = await requirePermission("imports:manage")
+    input = commitSchema.parse(input)
+    const [batch] = await getDb().select({ dataType: s.importBatches.dataType }).from(s.importBatches).where(eq(s.importBatches.id, input.batchId))
+    if (batch) await requireImportable(user, batch.dataType)
     const stats = await commitBatch(getDb(), { ...input, userId: user.id, userEmail: user.email })
     revalidatePath("/dashboard", "layout")
     return stats
@@ -401,6 +426,7 @@ export async function resumeImport(batchId: string) {
     const id = z.uuid().parse(batchId)
     const [batch] = await getDb().select().from(s.importBatches).where(eq(s.importBatches.id, id))
     if (!batch || batch.status !== "committing") throw new ImportError("This import has no interrupted commit to resume.")
+    await requireImportable(user, batch.dataType)
     const stats = await commitBatch(getDb(), {
       batchId: id,
       userId: user.id,

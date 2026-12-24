@@ -9,13 +9,15 @@ export const LEAD_TYPE_LABEL: Record<LeadType, string> = {
   hr_service: "HR Service",
 }
 
-export const DATA_TYPES = ["candidate", "employer", "hr_service", "income", "targets"] as const
+/** What one worksheet can be imported as. `bd_enquiry` is saved as Business Development records and never as recruitment leads. */
+export const DATA_TYPES = ["candidate", "employer", "hr_service", "bd_enquiry", "income", "targets"] as const
 export type DataType = (typeof DATA_TYPES)[number]
 
 export const DATA_TYPE_LABEL: Record<DataType, string> = {
   candidate: "Candidate Leads",
   employer: "Employer Leads",
   hr_service: "Other HR Services",
+  bd_enquiry: "Business Development",
   income: "Income & Payments",
   targets: "Targets",
 }
@@ -24,6 +26,7 @@ export const DATA_TYPE_DESCRIPTION: Record<DataType, string> = {
   candidate: "Job seekers who enquired with Meptor, with their current recruitment stage.",
   employer: "Companies that asked Meptor to recruit for them.",
   hr_service: "Companies that enquired about other HR services (payroll, compliance, training…).",
+  bd_enquiry: "Business Development enquiries: a company and what it asked for.",
   income: "Income records with their status, invoice and payment details.",
   targets: "Income targets per month (or quarter / year), per income type and currency.",
 }
