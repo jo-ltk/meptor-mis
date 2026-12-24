@@ -205,7 +205,7 @@ export const NAV_ACTIONS: NavAction[] = [
     module: "recruitment",
     title: "Vacancy",
     hint: "An employer's open requirement",
-    href: "/dashboard/vacancies#add-vacancy",
+    href: "/dashboard/vacancies?add=1",
     icon: "clipboard-check",
     permission: "imports:manage",
   },

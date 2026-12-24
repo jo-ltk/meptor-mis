@@ -2,12 +2,13 @@
 
 /** Create/edit one vacancy. Plain fields staff already know from the employer record. */
 import { useRef, useState } from "react"
+import { ChevronDownIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { DayInput } from "@/components/form/day-input"
-import { controlClass } from "@/components/ui/control"
-import { today } from "@/lib/dates"
+import { controlClass, textareaClass } from "@/components/ui/control"
+import { formatDate, today } from "@/lib/dates"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { useAction } from "@/lib/use-action"
 import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
@@ -15,27 +16,34 @@ import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "
 export type { VacancyFormValues } from "./vacancy-form-values"
 import { useVacancyLive } from "./vacancy-live"
 import { positionsWarning, type VacancyFormValues } from "./vacancy-form-values"
+import type { VacancySummary } from "./vacancy-live-state"
+
+type StatusProps = { id: string; status: string; title: string; onDone?: (status: "open" | "closed") => void }
 
 /**
- * Quick close / reopen for one vacancy (no editor needed). The card and the open count change at once
+ * Quick close / reopen for one vacancy (no editor needed). The list and the open count change at once
  * (vacancy-live.tsx) and the refreshed page confirms them; the employer's record updates its own copy (`onDone`).
  */
-export function VacancyStatusButton({
-  id,
-  status,
-  title,
-  onDone,
-}: {
-  id: string
-  status: string
-  title: string
-  onDone?: (status: "open" | "closed") => void
-}) {
+export function useVacancyStatus({ id, status, onDone }: Omit<StatusProps, "title">) {
   const [pending, run] = useAction()
   const live = useVacancyLive()
   const recordsChanged = useRecordsChanged()
   // The status saved on this screen, so the button changes with the badge and cannot send the same change twice.
   const next = (live?.list.find((v) => v.id === id)?.status ?? status) === "open" ? "closed" : "open"
+  const change = () =>
+    run(async () => {
+      const r = await setVacancyStatusAction({ id, status: next })
+      if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
+      toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
+      live?.statusChanged(id, next, today())
+      onDone?.(next)
+      recordsChanged()
+    })
+  return { pending, next, change }
+}
+
+export function VacancyStatusButton({ title, ...props }: StatusProps) {
+  const { pending, next, change } = useVacancyStatus(props)
   return (
     <Button
       type="button"
@@ -43,16 +51,7 @@ export function VacancyStatusButton({
       variant="outline"
       disabled={pending}
       aria-label={`${next === "closed" ? "Close" : "Reopen"} vacancy ${title}`}
-      onClick={() =>
-        run(async () => {
-          const r = await setVacancyStatusAction({ id, status: next })
-          if (!r.ok) return void toast.error(r.error, { id: `vacancy-status-${id}` })
-          toast.success(next === "closed" ? "Vacancy closed." : "Vacancy reopened.", { id: `vacancy-status-${id}` })
-          live?.statusChanged(id, next, today())
-          onDone?.(next)
-          recordsChanged()
-        })
-      }
+      onClick={() => void change()}
     >
       {pending ? "Saving…" : next === "closed" ? "Close vacancy" : "Reopen vacancy"}
     </Button>
@@ -117,12 +116,20 @@ export function VacancyDeleteButton({
   )
 }
 
+const LABEL = "grid min-w-0 content-start gap-1.5"
+const Name = ({ children, optional }: { children: React.ReactNode; optional?: boolean }) => (
+  <span className="font-medium text-foreground">
+    {children} {optional && <span className="font-normal text-muted-foreground">(optional)</span>}
+  </span>
+)
+
 export function VacancyForm({
   employers,
   initial,
   submitLabel,
   currentEmployerName,
   fixedEmployer = false,
+  onCancel,
   onSaved,
 }: {
   employers: { id: string; name: string; contactPerson?: string | null; location?: string | null }[]
@@ -132,11 +139,13 @@ export function VacancyForm({
   currentEmployerName?: string
   /** Opened inside one employer's record: that employer is not asked for again. */
   fixedEmployer?: boolean
+  onCancel?: () => void
   /** After a save, for a form that closes itself. */
-  onSaved?: () => void
+  onSaved?: (vacancy: VacancySummary) => void
 }) {
   const [v, setV] = useState(initial)
   const submissionKey = useRef<string>(undefined)
+  const moreRef = useRef<HTMLDetailsElement>(null)
   const live = useVacancyLive()
   const recordsChanged = useRecordsChanged()
   // An edited vacancy whose employer is not among the active employers (e.g. archived) still shows its employer instead
@@ -148,10 +157,15 @@ export function VacancyForm({
     // The refusal was about the values before this change.
     toast.dismiss("vacancy-validation")
   }
+  const placeOf = (id: string) => employers.find((x) => x.id === id)?.location ?? ""
   const positionsNote = positionsWarning(v.positions)
   return (
     <form
-      className="grid gap-3 sm:grid-cols-2"
+      className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]"
+      // The browser cannot point at a field inside a folded section: the save would do nothing without a word.
+      onInvalidCapture={(e) => {
+        if (moreRef.current?.contains(e.target as Node)) moreRef.current.open = true
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         run(async () => {
@@ -162,20 +176,26 @@ export function VacancyForm({
           submissionKey.current = undefined // the next vacancy typed here is a new one
           toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
+          const vacancy = { ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" }
           // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
-          live?.saved({ ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" })
+          live?.saved(vacancy)
           recordsChanged()
-          onSaved?.()
+          onSaved?.(vacancy)
         })
       }}
     >
-      <label hidden={fixedEmployer} className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
-        Employer
+      <label hidden={fixedEmployer} className={`${LABEL} sm:col-span-2`}>
+        <Name>Which employer is hiring?</Name>
         <select
           aria-label="Employer"
           className={controlClass}
           value={v.employerLeadId}
-          onChange={(e) => set({ employerLeadId: e.target.value })}
+          onChange={(e) => {
+            const employerLeadId = e.target.value
+            // Usually the job is where the employer is; a place typed by hand is kept.
+            const follows = !v.id && (!v.location || v.location === placeOf(v.employerLeadId))
+            set({ employerLeadId, ...(follows ? { location: placeOf(employerLeadId) } : {}) })
+          }}
           required
         >
           <option value="">Choose employer</option>
@@ -190,8 +210,8 @@ export function VacancyForm({
           ))}
         </select>
       </label>
-      <label className="grid gap-1 text-xs text-muted-foreground">
-        Vacancy title / role
+      <label className={LABEL}>
+        <Name>Job title</Name>
         <input
           aria-label="Vacancy title"
           className={controlClass}
@@ -203,26 +223,27 @@ export function VacancyForm({
           required
         />
       </label>
-      <label className="grid gap-1 text-xs text-muted-foreground">
-        Positions
+      <label className={LABEL}>
+        <Name>Positions</Name>
         <input
           aria-label="Positions"
           type="number"
+          inputMode="numeric"
           min={1}
           max={10000}
           className={controlClass}
-          value={v.positions}
+          value={v.positions || ""}
           onChange={(e) => set({ positions: Number(e.target.value) })}
           required
         />
-        {positionsNote && (
-          <span role="status" className="text-destructive">
-            {positionsNote}
-          </span>
-        )}
       </label>
-      <label className="grid gap-1 text-xs text-muted-foreground">
-        Location
+      {positionsNote && (
+        <p role="status" className="-mt-2 text-destructive sm:col-span-2">
+          {positionsNote}
+        </p>
+      )}
+      <label className={`${LABEL} sm:col-span-2`}>
+        <Name optional>Location</Name>
         <input
           aria-label="Location"
           className={controlClass}
@@ -233,38 +254,61 @@ export function VacancyForm({
           placeholder="e.g. Kochi"
         />
       </label>
-      <label className="grid gap-1 text-xs text-muted-foreground">
-        Status
-        <select aria-label="Status" className={controlClass} value={v.status} onChange={(e) => set({ status: e.target.value })}>
-          <option value="open">Open</option>
-          <option value="closed">Closed</option>
-        </select>
-      </label>
-      <label className="grid gap-1 text-xs text-muted-foreground">
-        Opened date
-        <DayInput aria-label="Opened date" value={v.openedDate} onChange={(openedDate) => set({ openedDate })} required />
-      </label>
-      {v.status === "closed" && (
-        <label className="grid gap-1 text-xs text-muted-foreground">
-          Closed date
-          <DayInput aria-label="Closed date" value={v.closedDate} onChange={(closedDate) => set({ closedDate })} />
-        </label>
-      )}
-      <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
-        Requirement details (skills, experience, salary…)
+      <label className={`${LABEL} sm:col-span-2`}>
+        <Name optional>What are they looking for?</Name>
         <textarea
           aria-label="Requirement details"
-          className={controlClass}
+          className={textareaClass}
           rows={3}
           value={v.requirements}
           onChange={(e) => set({ requirements: e.target.value })}
           maxLength={4000}
           placeholder="e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking"
         />
+        <span className="text-caption text-muted-foreground">Skills, experience and salary. Used to suggest suitable candidates.</span>
       </label>
-      <Button type="submit" size="sm" className="justify-self-start" disabled={pending}>
-        {submitLabel}
-      </Button>
+      <details ref={moreRef} className="group/more rounded-xl border border-border bg-muted/30 sm:col-span-2">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <span className="font-medium">Status and dates</span>
+          <span className="ms-auto text-body-sm text-muted-foreground">
+            {v.status === "open" ? "Open" : "Closed"}
+            {v.openedDate && ` · opened ${formatDate(v.openedDate)}`}
+          </span>
+          <ChevronDownIcon
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-open/more:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="grid gap-4 px-4 pt-2 pb-4 sm:grid-cols-2">
+          <label className={LABEL}>
+            <Name>Status</Name>
+            <select aria-label="Status" className={controlClass} value={v.status} onChange={(e) => set({ status: e.target.value })}>
+              <option value="open">Open</option>
+              <option value="closed">Closed</option>
+            </select>
+          </label>
+          <label className={LABEL}>
+            <Name>Opened on</Name>
+            <DayInput aria-label="Opened date" className={controlClass} value={v.openedDate} onChange={(openedDate) => set({ openedDate })} required />
+          </label>
+          {v.status === "closed" && (
+            <label className={LABEL}>
+              <Name>Closed on</Name>
+              <DayInput aria-label="Closed date" className={controlClass} value={v.closedDate} onChange={(closedDate) => set({ closedDate })} />
+            </label>
+          )}
+        </div>
+      </details>
+      <div className="flex justify-end gap-2 border-t border-border pt-4 sm:col-span-2">
+        {onCancel && (
+          <Button type="button" size="lg" variant="outline" disabled={pending} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
+          {pending ? "Saving…" : submitLabel}
+        </Button>
+      </div>
     </form>
   )
 }
