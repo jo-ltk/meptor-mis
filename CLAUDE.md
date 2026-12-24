@@ -14,7 +14,7 @@ Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATAB
 
 - `src/app/(app)/` pages (`business-development`, `enquiries`, `quotations`, `invoices`, `payments`, `candidates`, `leads`, `imports`, `weekly`, `monthly`, `reports`, `admin`); `src/app/api/` route handlers.
 - `src/lib/business-development/{rules,service}.ts` BD logic and money rules; `src/lib/imports/` parse/validate/service; `src/lib/{auth,permissions,session,audit,storage,contact-keys}.ts`.
-- `src/db/` schema; `drizzle/` SQL migrations (latest 0055; additive; 56 migrations 0000-0055, every file journalled – `tests/migration-journal.test.ts`; check `drizzle.__drizzle_migrations` on a target database before assuming what it has); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
+- `src/db/` schema; `drizzle/` SQL migrations (latest 0064; additive; every file journalled – `tests/migration-journal.test.ts`; check `drizzle.__drizzle_migrations` on a target database before assuming what it has); `scripts/` ops tooling; `tests/` Vitest; `e2e/` Playwright.
 
 ## Commands
 
@@ -28,6 +28,8 @@ Keep this file short. Link to `docs/` instead of copying it (ARCHITECTURE, DATAB
 - Never change the identity/search key (`DATABASE_IDENTITY_HMAC_KEY` / key id) or reintroduce pgcrypto calls in migrations (use `public.app_hmac_sha256`).
 - Migrations are additive and reviewed; prod order is backup -> build `--skip-domain` -> migrate + grants -> promote.
 - Tenant keys: configuration, document numbers (quote/order/invoice), payment idempotency keys, recruitment/income business keys and `settings` are unique per organisation (0035, 0038). New `ON CONFLICT` targets must include `organisation_id`. Lists use keyset cursors (`src/lib/pagination.ts`); never `limit(N)` silently.
+- In RLS policies write `(SELECT public.app_...())`, never a bare `app_...()`: a bare call verifies the identity for every row (0064, `tests/rls-once-per-query.test.ts`). PGlite skips RLS, so time data-heavy work with `tests/pg/large-data.pg.test.ts`.
+- Long work (imports) uses `runLongAction` with short `steps.transaction` steps; never read a file or call another service inside a transaction (one DB connection per instance).
 - The `user` table is platform-wide: RLS limits it to yourself plus members of the active organisation (0039, `app_is_org_member`), and `src/lib/admin-tenant-guard.ts` (Better Auth `hooks.before`) confines every `/admin/*` auth-plugin call to that organisation. Never add a code path that reads or changes users by bare id.
 - Lead edits require the `version` (updatedAt ISO) token. Money, permissions and RLS changes need tests in `tests/` (`bd-money`, `permissions`, `auth-hardening`).
 - UI: keep branding subtle (teal #26565D family, no bright green, no global restyling). For ui-sdk tabs use `aria-selected:` not `data-selected:`.

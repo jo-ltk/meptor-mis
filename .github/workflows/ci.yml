@@ -58,3 +58,59 @@ jobs:
           BETTER_AUTH_URL: http://localhost:3000
           NEXT_PUBLIC_SENTRY_DSN: ""
         run: pnpm build
+
+  postgres:
+    name: Security rules & speed on real PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: meptor_mis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A throw-away database that exists only while this job runs.
+      CI_PG_SUPERUSER_URL: postgres://postgres:ci-only@localhost:5432/meptor_mis_test
+      CI_PG_MIGRATOR_PASSWORD: ci-only
+      CI_PG_APP_PASSWORD: ci-only
+      CI_PG_AUTH_PASSWORD: ci-only
+      CI_PG_WEBHOOK_PASSWORD: ci-only
+      TEST_DATABASE_URL: postgres://meptor_migrator:ci-only@localhost:5432/meptor_mis_test
+      TEST_DATABASE_APP_URL: postgres://meptor_app:ci-only@localhost:5432/meptor_mis_test
+      TEST_DATABASE_AUTH_URL: postgres://meptor_auth:ci-only@localhost:5432/meptor_mis_test
+      TEST_DATABASE_WEBHOOK_URL: postgres://meptor_webhook:ci-only@localhost:5432/meptor_mis_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare the disposable database
+        run: node scripts/ci-postgres-setup.mjs
+
+      # First: it also applies the migrations the next step needs.
+      - name: Large data (1,000 to 100,000 leads) and imports
+        run: pnpm test:pg tests/pg/large-data.pg.test.ts
+
+      - name: Organisation isolation
+        run: pnpm test:pg tests/pg/m24-tenant-rls.pg.test.ts tests/pg/m28-two-organisation-acceptance.pg.test.ts tests/pg/m29-user-directory-isolation.pg.test.ts

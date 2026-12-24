@@ -41,7 +41,8 @@ const part1 = setupSql
   .replaceAll("CHANGE_ME_MIGRATOR_PASSWORD", process.env.CI_PG_MIGRATOR_PASSWORD)
   .replaceAll("CHANGE_ME_APP_PASSWORD", process.env.CI_PG_APP_PASSWORD)
   .replaceAll("CHANGE_ME_WEBHOOK_PASSWORD", process.env.CI_PG_WEBHOOK_PASSWORD)
-if (part1.includes("CHANGE_ME_")) {
+// The instructions at the top of the file mention CHANGE_ME_* themselves; only a real placeholder counts.
+if (/CHANGE_ME_[A-Z]+_PASSWORD/.test(part1)) {
   console.error("Setup SQL still contains a CHANGE_ME_ placeholder; refusing to run.")
   process.exit(2)
 }
