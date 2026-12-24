@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { addDays, daysBetween, formatDate } from "@/lib/dates"
 import { PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt } from "@/lib/format"
-import { reportContext } from "@/lib/page-context"
+import { organisationToday, reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import type { RLead } from "@/lib/reporting/engine"
 import { cn } from "@/lib/utils"
@@ -53,28 +53,30 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 /**
  * Follow-ups that have passed or are coming up: candidate, employer and HR service leads (latest imported data), and the pending
  * follow-up tasks of Business Development enquiries. The two come from separate records, so they are listed under their own headings;
- * the tiles count both.
+ * the tiles count both. A role without report access (Employee) may not see leads: it gets its own Business Development tasks only.
  */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireAreaPage("bd-follow-ups", "bd:view")
+  const user = await requireAreaPage("bd-follow-ups", "bd:view")
   const sp = await searchParams
+  // reportContext requires reports:view and sends everyone else away, so it only runs for roles that may see leads.
   // Follow-ups use leads only: skip income, payments and targets.
-  const ctx = await reportContext(searchParams, { money: false })
-  const m = ctx.engine
-  const canComplete = can(ctx.user.role, "imports:manage")
+  const ctx = can(user.role, "reports:view") ? await reportContext(searchParams, { money: false }) : null
+  const m = ctx?.engine
+  const today = ctx?.today ?? (await organisationToday(user))
+  const canComplete = can(user.role, "imports:manage")
   const byDate = (a: RLead, b: RLead) =>
     a.nextFollowUp! < b.nextFollowUp! ? -1 : a.nextFollowUp! > b.nextFollowUp! ? 1 : a.id < b.id ? -1 : 1
-  const overdue = m.followUpsOverdue({ from: "2000-01-01", to: ctx.today }).sort(byDate)
-  const upcoming = m.followUpsDue({ from: ctx.today, to: addDays(ctx.today, DUE_DAYS) }).sort(byDate)
-  const dueToday = upcoming.filter((l) => l.nextFollowUp === ctx.today)
+  const overdue = m?.followUpsOverdue({ from: "2000-01-01", to: today }).sort(byDate) ?? []
+  const upcoming = m?.followUpsDue({ from: today, to: addDays(today, DUE_DAYS) }).sort(byDate) ?? []
+  const dueToday = upcoming.filter((l) => l.nextFollowUp === today)
   const raw = first(sp.show)
   const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" ? raw : null
   const showOverdue = show === null || show === "overdue"
   const showDue = show !== "overdue"
-  const withBd = clientProfile() !== "recruitment" && (await isModuleEnabledFor(ctx.user, "business-development"))
+  const withBd = clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
   const bd = withBd
     ? await followUpsOverview({
-        today: ctx.today,
+        today,
         days: DUE_DAYS,
         ...(showOverdue ? { overdue: { cursor: first(sp.bocursor) } } : {}),
         ...(showDue ? { due: { cursor: first(sp.bucursor), todayOnly: show === "today" } } : {}),
@@ -86,10 +88,10 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     week: upcoming.length + (bd?.week ?? 0),
   }
   const oldestDate = [overdue[0]?.nextFollowUp, bd?.oldest].filter((d): d is string => !!d).sort()[0]
-  const oldest = oldestDate ? daysBetween(oldestDate, ctx.today) : 0
+  const oldest = oldestDate ? daysBetween(oldestDate, today) : 0
   /** "12 recruitment · 3 Business Development": what a total is made of. */
   const split = (of: "overdue" | "today" | "week", plain: string) =>
-    bd ? (
+    bd && ctx ? (
       <>
         <FollowUpCount of={of} kind="leads" /> recruitment · <FollowUpCount of={of} kind="bd" /> Business Development
       </>
@@ -192,11 +194,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             </TableHeader>
             <TableBody>
               {shown.flatMap((l) => {
-                const days = late ? daysBetween(l.nextFollowUp!, ctx.today) : 0
+                const days = late ? daysBetween(l.nextFollowUp!, today) : 0
                 const date = l.nextFollowUp!
                 const isNewDate = date !== last
                 last = date
-                const stage = m.currentStage(l)
+                const stage = m?.currentStage(l)
                 const out = []
                 if (isNewDate) {
                   out.push(
@@ -241,7 +243,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
                       <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 text-muted-foreground">{formatDate(date)}</TableCell>
                       {canComplete && (
                         <TableCell className="h-10 px-2 py-2 sm:h-11 sm:px-4 sm:py-2.5 max-sm:sticky max-sm:right-0 max-sm:z-10 max-sm:bg-card max-sm:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)]">
-                          <CompleteFollowUp key={date} target={{ kind: "lead", id: l.id, date }} name={l.name} today={ctx.today} />
+                          <CompleteFollowUp key={date} target={{ kind: "lead", id: l.id, date }} name={l.name} today={today} />
                         </TableCell>
                       )}
                     </TableRow>
@@ -269,7 +271,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
 
   const bdRows = (list: NonNullable<NonNullable<typeof bd>["dueList"]>, total: number, late: boolean, cursorParam: string) => (
     <>
-      <BdFollowUpRows rows={list.rows} today={ctx.today} late={late} canComplete={can(ctx.user.role, "bd:assigned:write")} />
+      <BdFollowUpRows rows={list.rows} today={today} late={late} canComplete={can(user.role, "bd:assigned:write")} />
       <FollowUpPager
         keys={list.rows.map((r) => bdFollowUpKey(r.task.id))}
         total={total}
@@ -282,9 +284,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       />
     </>
   )
-  /** One heading's content: a sub-list per kind of record when Business Development is on, the leads alone otherwise. */
+  /** One heading's content: a sub-list per kind of record when the reader sees both, otherwise the only kind they see. */
   const lists = (leads: React.ReactNode, tasks: React.ReactNode) =>
-    bd ? (
+    !ctx ? (
+      tasks
+    ) : bd ? (
       <>
         <div role="group" aria-label="Recruitment leads" className="flex flex-col gap-2">
           <h3 className="text-label text-muted-foreground">Recruitment leads</h3>
@@ -308,11 +312,13 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         eyebrow="Needs attention"
         title="Follow-ups"
         subtitle={
-          bd
-            ? "Recruitment leads and Business Development enquiries whose next follow-up date has passed or is coming up"
-            : "Open leads whose next follow-up date has passed or is coming up"
+          !ctx
+            ? "Your Business Development enquiries whose next follow-up date has passed or is coming up"
+            : bd
+              ? "Recruitment leads and Business Development enquiries whose next follow-up date has passed or is coming up"
+              : "Open leads whose next follow-up date has passed or is coming up"
         }
-        chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
+        chips={ctx && <DataFreshness imports={ctx.imports} today={today} activityDate={ctx.engine.latestActivityDate()} />}
       />
       {!count.overdue && !count.week ? (
         <EmptyState
@@ -328,7 +334,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
             week: { leads: upcoming.length, bd: bd?.week ?? 0 },
           }}
           serverKeys={serverKeys}
-          today={ctx.today}
+          today={today}
           days={DUE_DAYS}
         >
           <nav aria-label="Filter follow-ups" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

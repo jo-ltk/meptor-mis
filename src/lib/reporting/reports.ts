@@ -270,7 +270,21 @@ export type DashboardData = ReturnType<typeof dashboard>
 
 type Compared = { value: number; previous: number }
 type ComparedRate = { value: number | null; previous: number | null }
-export type PlatformFigures = { enquiries: Compared; converted: Compared; conversionRate: ComparedRate; overdueFollowUps: number }
+export type PlatformFigures = {
+  enquiries: Compared
+  converted: Compared
+  conversionRate: ComparedRate
+  /** Weekly MIS only: how many of the week's own enquiries converted that week (what its conversion rate counts). */
+  convertedEnquiries?: Compared
+  overdueFollowUps: number
+}
+
+/**
+ * What a conversion rate counts. "period": every conversion in the period, including leads that enquired earlier (Dashboard, Monthly
+ * MIS). "same-week" (Weekly MIS): only the week's own enquiries that converted that week; a week is short enough that older leads
+ * otherwise push the rate far above 100%.
+ */
+export type RateBasis = "period" | "same-week"
 
 /**
  * Google / Meta / Other headline for a period and the period of equal length before it. Read-only: built from
@@ -278,17 +292,20 @@ export type PlatformFigures = { enquiries: Compared; converted: Compared; conver
  * the numbers always agree with those reports.
  */
 /** `prev` defaults to the same-length range before `r`; the Monthly MIS passes the previous calendar month. */
-export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRange(r)) {
+export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRange(r), basis: RateBasis = "period") {
   const figures = (platform: Platform | null): PlatformFigures => {
     const f = { platform }
     const enq = (rr: Range) => m.enquiries(rr, f).length
     const won = (rr: Range) => LEAD_TYPES.reduce((a, t) => a + (m.wonStage(t) ? m.reached(rr, m.wonStage(t), f).length : 0), 0)
     const enquiries = { value: enq(r), previous: enq(prev) }
     const converted = { value: won(r), previous: won(prev) }
+    const own = (rr: Range) => m.convertedEnquiries(rr, f).length
+    const rated = basis === "same-week" ? { value: own(r), previous: own(prev) } : converted
     return {
       enquiries,
       converted,
-      conversionRate: { value: pct(converted.value, enquiries.value), previous: pct(converted.previous, enquiries.previous) },
+      conversionRate: { value: pct(rated.value, enquiries.value), previous: pct(rated.previous, enquiries.previous) },
+      ...(basis === "same-week" ? { convertedEnquiries: rated } : {}),
       overdueFollowUps: m.followUpsOverdue(r, f).length,
     }
   }
@@ -299,7 +316,7 @@ export function platformSummary(m: MisEngine, r: Range, prev: Range = previousRa
 }
 export type PlatformSummary = ReturnType<typeof platformSummary>
 
-export function hrServicePerformance(m: MisEngine, r: Range) {
+export function hrServicePerformance(m: MisEngine, r: Range, basis: RateBasis = "period") {
   const won = m.wonStage("hr_service")
   const types = [...new Set(m.leadsOf({ type: "hr_service" }).map((l) => l.serviceType || "Not specified"))].sort()
   return types
@@ -309,7 +326,8 @@ export function hrServicePerformance(m: MisEngine, r: Range) {
       const converted = won ? m.reached(r, won, { pred }).length : 0
       const lost = m.entered(r, ["lost"], { type: "hr_service", pred }).length
       const open = m.openLeads({ type: "hr_service", pred }).length
-      return { service: st, enquiries, converted, lost, open, conversionRate: pct(converted, enquiries) }
+      const rated = basis === "same-week" ? m.convertedEnquiries(r, { type: "hr_service", pred }).length : converted
+      return { service: st, enquiries, converted, lost, open, conversionRate: pct(rated, enquiries) }
     })
     .filter((x) => x.enquiries || x.converted || x.lost || x.open)
 }
@@ -504,7 +522,7 @@ export function weekly(m: MisEngine, r: Range, bd?: BdIncome) {
     hrDetails,
     nonConversion: nonConversion(m, r),
     people,
-    services: hrServicePerformance(m, r),
+    services: hrServicePerformance(m, r, "same-week"),
     lastImportDate: m.lastImportDate,
     dataAsOf: m.dataAsOf(),
     // Stale when the newest data (import or manual activity) predates the elapsed part of the week.

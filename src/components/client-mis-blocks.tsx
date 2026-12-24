@@ -148,6 +148,7 @@ export function PaidAdsBlock({
     ...paid.platforms.map((p) => ({ value: p.platform as AdsFilter, label: p.label })),
   ]
   const totalConverted = shown.reduce((a, p) => a + p.converted, 0)
+  const totalRated = shown.reduce((a, p) => a + p.ratedConverted, 0)
   const totalEnquiries = shown.reduce((a, p) => a + p.enquiries, 0)
   const totalPrevious = shown.reduce((a, p) => a + p.previousEnquiries, 0)
   return (
@@ -197,7 +198,7 @@ export function PaidAdsBlock({
                   <TableCell className="text-right tabular-nums">{formatInt(totalPrevious)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatInt(totalConverted)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatPct(totalEnquiries ? (totalConverted / totalEnquiries) * 100 : null)}
+                    {formatPct(totalEnquiries ? (totalRated / totalEnquiries) * 100 : null)}
                   </TableCell>
                 </TableRow>
               )}

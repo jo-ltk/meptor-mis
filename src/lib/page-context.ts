@@ -5,7 +5,7 @@ import { today as todayFn } from "@/lib/dates"
 import { can, type Permission } from "@/lib/permissions"
 import { rangeFromParams, type Preset, type SearchParams } from "@/lib/period"
 import { engineCacheScope, loadEngine } from "@/lib/reporting/load"
-import { requirePage } from "@/lib/session"
+import { requirePage, type CurrentUser } from "@/lib/session"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContextForRender } from "@/lib/organisation-context"
@@ -13,6 +13,12 @@ import { requestMemo } from "@/lib/request-memo"
 
 /** The engine is large: keep a shared report context only long enough for the second render pass of the same request. */
 export const REPORT_CONTEXT_TTL_MS = 5_000
+
+/** Today in the organisation's time zone, as `reportContext` returns it, for pages whose reader may not open the reports. */
+export async function organisationToday(user: CurrentUser) {
+  const membership = await resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null)
+  return todayFn(membership ? (await orgRenderContext(user.id, membership.organisationId)).settings.timeZone : undefined)
+}
 
 /**
  * Shared loader for report pages: auth check → settings → period → engine → freshness.

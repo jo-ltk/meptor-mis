@@ -75,6 +75,11 @@ export const HR_CONVERSION_STATUSES = ["Pending", "Converted", "Not Converted"] 
 
 export const STAGE_CATEGORIES = ["open", "won", "lost", "on_hold"] as const
 export type StageCategory = (typeof STAGE_CATEGORIES)[number]
+/**
+ * Stage categories whose leads still need following up: never won or lost; On Hold only when the organisation's setting includes it.
+ * The one rule behind the reporting engine (Follow-ups page, reports) and the sidebar badge.
+ */
+export const followableCategories = (includesOnHold: boolean): StageCategory[] => (includesOnHold ? ["open", "on_hold"] : ["open"])
 export const STAGE_CATEGORY_LABEL: Record<StageCategory, string> = {
   open: "In progress",
   won: "Won / final stage",

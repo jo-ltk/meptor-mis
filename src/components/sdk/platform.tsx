@@ -86,6 +86,11 @@ function PlatformCard({
         <div className="grid gap-0.5">
           <dt className="text-caption text-muted-foreground">Conversion rate</dt>
           <dd className="font-semibold tabular-nums">{f.conversionRate.value === null ? "—" : formatPct(f.conversionRate.value)}</dd>
+          {f.convertedEnquiries && f.enquiries.value > 0 && (
+            <dd className="text-caption text-muted-foreground">
+              {formatInt(f.convertedEnquiries.value)} of {formatInt(f.enquiries.value)} new {f.enquiries.value === 1 ? "enquiry" : "enquiries"}
+            </dd>
+          )}
         </div>
         {f.overdueFollowUps > 0 && (
           <div className="col-span-full text-caption font-medium text-destructive">

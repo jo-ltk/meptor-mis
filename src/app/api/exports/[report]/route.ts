@@ -81,7 +81,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ report: 
             stamp,
             bd,
             client
-              ? clientSheets(clientBlocks(engine, w.range, prevWeek), { current: formatRangeShort(w.range), previous: formatRangeShort(prevWeek) }, { ads })
+              ? clientSheets(clientBlocks(engine, w.range, prevWeek, [], "same-week"), { current: formatRangeShort(w.range), previous: formatRangeShort(prevWeek) }, { ads })
               : undefined,
           )
           name = `Meptor Weekly MIS ${w.range.from}`

@@ -545,6 +545,18 @@ const pendingWhere = (me: { id: string; role: string }) =>
     me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
   )
 
+/** How many of the pending tasks this user can see are due on or before `day` (overdue and due today): the sidebar badge's BD part. */
+async function _pendingFollowUpCount(day: string) {
+  const me = await requirePermission("bd:view")
+  const [row] = await getUserDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdEnquiries.companyId))
+    .where(and(pendingWhere(me), lte(s.bdFollowUpTasks.scheduledDate, day)))
+  return row?.n ?? 0
+}
+
 async function pendingFollowUps(me: { id: string; role: string }, range: SQL | undefined, cursor?: string | null) {
   const { dir, cursor: cur } = parseDirCursor(cursor)
   const db = getUserDb()
@@ -694,3 +706,4 @@ export const enquiryHistory = bdRead("enquiryHistory", _enquiryHistory)
 export const enquiryPage = bdRead("enquiryPage", _enquiryPage)
 export const followUpQueue = bdRead("followUpQueue", _followUpQueue)
 export const followUpsOverview = bdRead("followUpsOverview", _followUpsOverview)
+export const pendingFollowUpCount = bd(_pendingFollowUpCount)

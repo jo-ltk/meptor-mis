@@ -66,7 +66,7 @@ async function Content({ searchParams }: Props) {
       : getCurrentUser().then((u) => (u ? isModuleEnabledFor(u, "business-development") : false))
   const ctx = await reportContext(searchParams)
   const w = resolveWeek(first(ctx.sp.week), ctx.today, ctx.settings.weekStartDay)
-  const summary = platformSummary(ctx.engine, w.range)
+  const summary = platformSummary(ctx.engine, w.range, previousRange(w.range), "same-week")
   const hasRecruitment = ctx.engine.leads.length > 0 || ctx.engine.income.length > 0
   // The recruitment-client profile shows only Candidate / Employer / HR service leads, Paid Ads and income: no Business Development.
   const client = clientProfile() === "recruitment"
@@ -79,7 +79,7 @@ async function Content({ searchParams }: Props) {
       bd.finance.length > 0)
   const prevWeek = previousRange(w.range)
   const adsFilter = parseAdsFilter(first(ctx.sp.ads))
-  const cb = client ? clientBlocks(ctx.engine, w.range, prevWeek) : null
+  const cb = client ? clientBlocks(ctx.engine, w.range, prevWeek, [], "same-week") : null
   const thisWeek = `Week ${isoWeekNumber(addDays(w.range.from, 3))}`
   const lastWeek = `Week ${isoWeekNumber(addDays(prevWeek.from, 3))}`
   const section = (id: string) => rep.sections.find((s) => s.id === id)
@@ -135,7 +135,8 @@ async function Content({ searchParams }: Props) {
                         definition:
                           "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted.",
                       },
-                      { term: "Conversion rate", definition: "Converted ÷ enquiries in the same week." },
+                      { term: "Conversion rate", definition:
+                          "Of the enquiries received in the week, the share that also converted in that week. Leads that enquired earlier count under Converted, not in this rate." },
                       {
                         term: "Overdue follow-ups",
                         definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data).",
@@ -158,7 +159,7 @@ async function Content({ searchParams }: Props) {
                   <SectionHeading
                     id="weekly-client"
                     title="Week at a glance"
-                    description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance`}
+                    description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance. Conversion rates count only enquiries that converted in the week they arrived.`}
                   />
                   <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
                   <PaidAdsBlock
@@ -456,7 +457,7 @@ async function Content({ searchParams }: Props) {
                       <p className="mt-4 text-caption text-muted-foreground">
                         HR services this week:{" "}
                         {rep.services
-                          .map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)})`)
+                          .map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)} of this week's enquiries)`)
                           .join(" · ")}
                       </p>
                     )}

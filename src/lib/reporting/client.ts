@@ -25,7 +25,7 @@ import {
   type LeadType,
 } from "@/lib/domain"
 import { pct, type MisEngine, type RLead, type RTarget } from "./engine"
-import { bucketRanges, change, funnel, previousRange, type Fmt } from "./reports"
+import { bucketRanges, change, funnel, previousRange, type Fmt, type RateBasis } from "./reports"
 
 const INCOME_TYPES: IncomeType[] = ["candidate", "employer", "hr_service"]
 
@@ -35,6 +35,10 @@ export function conversions(m: MisEngine, r: Range, platform: "google" | "meta" 
   return types.reduce<number>((a, t) => a + (m.wonStage(t) ? m.reached(r, m.wonStage(t)!, { platform }).length : 0), 0)
 }
 
+/** The conversions a conversion rate counts (see RateBasis). */
+const ratedConversions = (m: MisEngine, r: Range, basis: RateBasis, platform: "google" | "meta" | null = null, type?: LeadType) =>
+  basis === "same-week" ? m.convertedEnquiries(r, { platform, type }).length : conversions(m, r, platform, type)
+
 /** Paid Ads platform filter of the Weekly / Monthly MIS (`?ads=google|meta`); anything else means both platforms. */
 export type AdsFilter = "google" | "meta" | null
 export function parseAdsFilter(v: string | null | undefined): AdsFilter {
@@ -42,7 +46,7 @@ export function parseAdsFilter(v: string | null | undefined): AdsFilter {
 }
 
 // ───────────────────────────── Paid Ads (Google Ads and Meta Ads share one lead structure)
-export function paidAds(m: MisEngine, r: Range, prev: Range = previousRange(r)) {
+export function paidAds(m: MisEngine, r: Range, prev: Range = previousRange(r), basis: RateBasis = "period") {
   const platforms = PAID_PLATFORMS.map((pl) => {
     const types = LEAD_TYPES.map((t) => {
       const f = funnel(m, r, t, { platform: pl })
@@ -52,19 +56,22 @@ export function paidAds(m: MisEngine, r: Range, prev: Range = previousRange(r)) 
         label: LEAD_TYPE_LABEL[t],
         enquiries: f.enquiries.total,
         converted,
-        conversionRate: pct(converted, f.enquiries.total),
+        conversionRate: pct(ratedConversions(m, r, basis, pl, t), f.enquiries.total),
         stages: f.rows.map((row) => ({ key: row.key, label: row.label, total: row.total, pctOfEnquiries: row.pctOfEnquiries })),
       }
     })
     const enquiries = types.reduce((a, x) => a + x.enquiries, 0)
     const converted = types.reduce((a, x) => a + x.converted, 0)
+    const ratedConverted = ratedConversions(m, r, basis, pl)
     return {
       platform: pl,
       label: PAID_PLATFORM_LABEL[pl],
       enquiries,
       previousEnquiries: m.enquiries(prev, { platform: pl }).length,
       converted,
-      conversionRate: pct(converted, enquiries),
+      /** The conversions behind `conversionRate` (see RateBasis). */
+      ratedConverted,
+      conversionRate: pct(ratedConverted, enquiries),
       types,
     }
   })
@@ -124,7 +131,7 @@ export type HrFollowUpRow = {
   overdue: boolean
 }
 
-export function hrServiceStatus(m: MisEngine, r: Range) {
+export function hrServiceStatus(m: MisEngine, r: Range, basis: RateBasis = "period") {
   const leads = m.enquiries(r, { type: "hr_service" })
   const count = (pick: (l: RLead) => string | null | undefined) => {
     const map = new Map<string, number>()
@@ -155,7 +162,7 @@ export function hrServiceStatus(m: MisEngine, r: Range) {
   return {
     enquiries: leads.length,
     converted,
-    conversionRate: pct(converted, leads.length),
+    conversionRate: pct(ratedConversions(m, r, basis, null, "hr_service"), leads.length),
     consultation: count((l) => l.consultationStatus),
     proposalAgreement: count((l) => l.proposalAgreementStatus),
     followUpStatus: count((l) => l.followUpStatus),
@@ -263,7 +270,7 @@ export type ComparisonRow = {
 }
 
 /** This period against the one before it, built from the same engine calls as everything else (no separate maths). */
-export function periodComparison(m: MisEngine, r: Range, prev: Range): ComparisonRow[] {
+export function periodComparison(m: MisEngine, r: Range, prev: Range, basis: RateBasis = "period"): ComparisonRow[] {
   const rows: ComparisonRow[] = []
   const add = (label: string, fn: (rr: Range) => number | null, fmt: Fmt = "int", indent = 0) => {
     const c = fn(r)
@@ -275,7 +282,7 @@ export function periodComparison(m: MisEngine, r: Range, prev: Range): Compariso
   for (const pl of PAID_PLATFORMS) add(`${PAID_PLATFORM_LABEL[pl]} enquiries`, (rr) => m.enquiries(rr, { platform: pl }).length, "int", 1)
   for (const t of LEAD_TYPES) add(`${LEAD_TYPE_LABEL[t]} conversions`, (rr) => conversions(m, rr, null, t))
   add("Total conversions", (rr) => conversions(m, rr))
-  add("Overall conversion rate %", (rr) => pct(conversions(m, rr), m.enquiries(rr).length), "pct")
+  add("Overall conversion rate %", (rr) => pct(ratedConversions(m, rr, basis), m.enquiries(rr).length), "pct")
   for (const cur of m.currencies()) {
     add(`Candidate income (${cur})`, (rr) => m.collected(rr, "candidate", cur), "money")
     add(`Employer income (${cur})`, (rr) => m.collected(rr, "employer", cur), "money")
@@ -286,11 +293,11 @@ export function periodComparison(m: MisEngine, r: Range, prev: Range): Compariso
 }
 
 /** Everything the client Weekly / Monthly MIS adds on top of the stage tables. */
-export function clientBlocks(m: MisEngine, r: Range, prev: Range, budgets: ConsultantBudgetInput[] = []) {
+export function clientBlocks(m: MisEngine, r: Range, prev: Range, budgets: ConsultantBudgetInput[] = [], basis: RateBasis = "period") {
   return {
-    comparison: periodComparison(m, r, prev),
-    paid: paidAds(m, r, prev),
-    hr: hrServiceStatus(m, r),
+    comparison: periodComparison(m, r, prev, basis),
+    paid: paidAds(m, r, prev, basis),
+    hr: hrServiceStatus(m, r, basis),
     employers: employerPerformance(m, r),
     targets: targetProgress(m, r),
     consultants: consultantSummary(m, budgets, r),

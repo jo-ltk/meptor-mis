@@ -56,6 +56,7 @@ export function WorkNoteForm({ id }: { id: string }) {
   )
 }
 
+/** The page puts it inside its own "Assignment and schedule" disclosure. */
 export function WorkOrderEditForm({
   work,
   employees,
@@ -64,29 +65,26 @@ export function WorkOrderEditForm({
   employees: Employee[]
 }) {
   return (
-    <details>
-      <summary className="cursor-pointer text-sm font-medium text-primary">Assignment and schedule</summary>
-      <ValidatedForm action={updateWorkOrderAction} errorTitle="Work order not saved" className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
-        <input type="hidden" name="workOrderId" value={work.id} />
-        <SelectField
-          name="assigneeId"
-          label="Assign to employee"
-          options={[{ value: "", label: "Unassigned" }, ...employees.map((x) => ({ value: x.id, label: x.name }))]}
-          defaultValue={work.assigneeId ?? ""}
-          className="sm:col-span-2"
-        />
-        <DateField name="startDate" label="Start date" defaultValue={work.startDate ?? ""} />
-        <DateField name="expectedEndDate" label="Expected end" defaultValue={work.expectedEndDate ?? ""} />
-        <TextareaField
-          name="description"
-          label="Description"
-          maxLength={4000}
-          defaultValue={work.description ?? ""}
-          className="sm:col-span-2"
-        />
-        <SubmitButton className={`${buttonClass} sm:col-span-2`}>Save work order</SubmitButton>
-      </ValidatedForm>
-    </details>
+    <ValidatedForm action={updateWorkOrderAction} errorTitle="Work order not saved" className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+      <input type="hidden" name="workOrderId" value={work.id} />
+      <SelectField
+        name="assigneeId"
+        label="Assign to employee"
+        options={[{ value: "", label: "Unassigned" }, ...employees.map((x) => ({ value: x.id, label: x.name }))]}
+        defaultValue={work.assigneeId ?? ""}
+        className="sm:col-span-2"
+      />
+      <DateField name="startDate" label="Start date" defaultValue={work.startDate ?? ""} />
+      <DateField name="expectedEndDate" label="Expected end" defaultValue={work.expectedEndDate ?? ""} />
+      <TextareaField
+        name="description"
+        label="Description"
+        maxLength={4000}
+        defaultValue={work.description ?? ""}
+        className="sm:col-span-2"
+      />
+      <SubmitButton className={`${buttonClass} sm:col-span-2`}>Save work order</SubmitButton>
+    </ValidatedForm>
   )
 }
 

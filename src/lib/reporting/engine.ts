@@ -15,7 +15,15 @@
  *    with a verified exchange rate.
  */
 import { inRange, type ISODate, type Range } from "@/lib/dates"
-import type { EventSource, IncomeStatus, IncomeType, LeadType, Platform, StageCategory } from "@/lib/domain"
+import {
+  followableCategories,
+  type EventSource,
+  type IncomeStatus,
+  type IncomeType,
+  type LeadType,
+  type Platform,
+  type StageCategory,
+} from "@/lib/domain"
 
 export type RStage = {
   id: number
@@ -305,6 +313,17 @@ export class MisEngine {
     return this.select({ ...f, type: stage.leadType }, (l) => inRange(this.firstReach.get(l.id)?.get(stage.rank!) ?? null, r))
   }
 
+  /**
+   * The period's own enquiries that also converted (first reached their won stage) in that period: always a subset of
+   * `enquiries`, so a rate built from it stays between 0 and 100%. `reached` also counts leads that enquired earlier.
+   */
+  convertedEnquiries(r: Range, f: LeadFilter = {}) {
+    return this.enquiries(r, f).filter((l) => {
+      const rank = this.wonStage(l.type)?.rank
+      return !!rank && inRange(this.firstReach.get(l.id)?.get(rank) ?? null, r)
+    })
+  }
+
   /** Leads that moved into a stage of one of `categories` during the period (dated events only). */
   entered(r: Range, categories: StageCategory[], f: LeadFilter = {}) {
     return this.select(f, (l) =>
@@ -327,11 +346,10 @@ export class MisEngine {
 
   /** Follow-up rule (Frappe is_followable): every lead that is not won/lost; On Hold included by default. */
   followable(f: LeadFilter = {}) {
+    const categories = followableCategories(this.settings.overdueIncludesOnHold)
     return this.select(f, (l) => {
       const c = this.currentStage(l)?.category
-      if (c === "won" || c === "lost") return false
-      if (c === "on_hold" && !this.settings.overdueIncludesOnHold) return false
-      return true
+      return !c || categories.includes(c)
     })
   }
 

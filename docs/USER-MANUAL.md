@@ -243,6 +243,10 @@ The Weekly MIS summarizes recruitment and Business Development activity for one 
 arrows to move backward or forward and **Export** to download the report. It includes lead stages,
 HR-service details, non-conversion reasons, team performance and a BD summary when data exists.
 
+**Conversion rate** in the Weekly MIS is the share of that week's enquiries that also converted in the same
+week, so it is always between 0% and 100%. **Converted** counts every lead that converted in the week,
+including leads that enquired earlier.
+
 Recruitment enquiries are counted by enquiry date. A stage is counted when the lead first reached it
 in the period (or a later stage). Collected income is counted by payment date. Currencies are not
 added together. **All income collected** is recruitment, HR services and Business Development payments received (reversals taken
