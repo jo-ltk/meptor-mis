@@ -214,17 +214,24 @@ a record by hand, or a name in the list to see its details and history.
 
 ### Vacancies and CV sharing
 
-**Recruitment -> Vacancies** holds one record per employer requirement: title/role, positions,
-location, open or closed, requirement details (skills, experience, salary) and dates. Add or edit
-them there, or open an employer lead to see its vacancies and the CVs it received. An administrator
-can delete a closed vacancy with **Delete vacancy**; one that CVs were shared for is kept.
+**Recruitment -> Vacancies** lists the jobs your employers want to fill. Each line shows the status, how
+many positions are filled and the **next step**; select the next step to do it.
 
-Open a candidate to see **suitable open vacancies** (matched on job role, skills and location —
-a shortlist aid only; nothing is sent automatically) and **CV sharing & interviews**: record each
-CV shared with an employer or a specific vacancy, then update its interview stage, interview date
-and outcome (pending, shortlisted, rejected, selected, joined, withdrawn) as things progress.
-The same candidate can have a different outcome with each employer. The Vacancies page also lists
-suitable candidates for each open vacancy.
+- **Add a vacancy:** select **Add vacancy**, choose the employer and type the job title. What the employer
+  is looking for (skills, experience, salary) is optional, but gives better candidate suggestions.
+- **Find a vacancy:** type a job, employer or place, or choose an employer. Use **Open**,
+  **Needs candidates** (nobody in progress), **Closed** and **All**.
+- **Share a CV:** open the vacancy. **Suitable candidates** are matched on job role, skills and location;
+  select **Share CV** next to one, or **Share a CV** to choose anyone else. This only records it: nothing
+  is sent automatically.
+- **Follow a candidate:** select **Update** next to the name and record how far they are, the interview
+  date, the result (shortlisted, rejected, selected, joined, withdrawn) and a note.
+- **Close or reopen:** use the button in the vacancy or the **...** menu in the list. When every position is
+  filled, closing is the next step. An administrator can delete a closed vacancy with **Delete vacancy**;
+  one that CVs were shared for is kept.
+
+The same can be done from a candidate (**CVs & vacancies**) or an employer (**Vacancies**). The same
+candidate can have a different result with each employer.
 
 ### Recruitment stage names
 
