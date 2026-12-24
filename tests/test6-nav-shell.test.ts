@@ -95,11 +95,11 @@ describe("TEST6 #1 mobile navigation and page search", () => {
   })
 
   it("+ New offers a vacancy, landing on the add form", () => {
-    const vacancy = NAV_ACTIONS.find((a) => a.href === "/dashboard/vacancies#add-vacancy")
+    const vacancy = NAV_ACTIONS.find((a) => a.href === "/dashboard/vacancies?add=1")
     expect(vacancy?.permission).toBe("imports:manage")
-    expect(actionsForRole("admin").map((a) => a.href)).toContain("/dashboard/vacancies#add-vacancy")
+    expect(actionsForRole("admin").map((a) => a.href)).toContain("/dashboard/vacancies?add=1")
     expect(actionsForRole("viewer")).toEqual([])
-    expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain('id="add-vacancy"')
+    expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain('first(sp.add) ? "add"')
   })
 })
 

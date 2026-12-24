@@ -77,7 +77,8 @@ import { withBudgetChanges, type ConsultantBudgetRow } from "@/app/(app)/dashboa
 import { ArchivedShell } from "@/app/(app)/dashboard/admin/archived/archived-shell"
 import { TeamCountChips } from "@/app/(app)/dashboard/admin/users/team-counts"
 import { FollowUpCount, FollowUpsLive } from "@/app/(app)/dashboard/follow-ups/follow-ups-live"
-import { VacancyCardHeader, VacancyLive, VacancyLiveSearchItem, VacancyRequirements } from "@/app/(app)/dashboard/vacancies/vacancy-live"
+import { VacancyList } from "@/app/(app)/dashboard/vacancies/vacancy-list"
+import { VacancyLive } from "@/app/(app)/dashboard/vacancies/vacancy-live"
 import { mergeVacancies, unconfirmedChanges, type VacancySummary } from "@/app/(app)/dashboard/vacancies/vacancy-live-state"
 import { BdCursorPager } from "@/components/business-development/shared"
 import { setDbForTests, type Db } from "@/db"
@@ -205,7 +206,7 @@ describe("R6-04 completing a follow-up", () => {
 })
 
 describe("R6-09 editing a vacancy", () => {
-  it("the card, its requirements and the search text show the saved values, until the refreshed row holds them", async () => {
+  it("the list and the search text show the saved values, until the refreshed row holds them", async () => {
     const actor = { id: auth.user.id, email: auth.user.email }
     const inOrg = <T,>(fn: (tx: Db) => Promise<T>) => withUserContext(auth.user.id, TEST_ORG_ID, (tx) => fn(tx as unknown as Db))
     const load = async () =>
@@ -227,12 +228,27 @@ describe("R6-09 editing a vacancy", () => {
       markup(
         VacancyLive,
         { vacancies: list },
-        h(VacancyLiveSearchItem, { key: 1, vacancy: old, children: [h(VacancyCardHeader, { key: 1, vacancy: old }), h(VacancyRequirements, { key: 2, vacancy: old })] }),
+        h(VacancyList, {
+          key: 1,
+          rows: [{ ...old, employerArchived: false, candidates: [], suggestions: [] }],
+          focusRow: null,
+          figures: {},
+          view: "open",
+          search: "",
+          employerId: "",
+          employers: [],
+          addEmployers: [],
+          emptyText: null,
+          noEmployer: "",
+          today: today(),
+          canEdit: true,
+          canDelete: true,
+        }),
       ),
     )
     expect(card).toContain("New Title")
-    expect(card).toContain("4 positions · New City")
-    expect(card).toContain("New needs")
+    expect(card).toContain("0 of 4 filled")
+    expect(card).toContain("Card Employer · New City")
     expect(card).not.toContain("Old")
 
     expect(unconfirmedChanges(before, [change])).toHaveLength(1)

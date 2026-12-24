@@ -121,8 +121,8 @@ describe("vacancies employer filter scope", () => {
 
   it("the employer filter is on the page and the Add form is scoped to the filtered employer", () => {
     const pageSrc = read("src/app/(app)/dashboard/vacancies/page.tsx")
-    expect(pageSrc).toContain('aria-label="Filter by employer"')
-    expect(pageSrc).toContain("employers={addEmployers}")
+    expect(read("src/app/(app)/dashboard/vacancies/vacancy-list.tsx")).toContain('label="Filter by employer"')
+    expect(pageSrc).toContain("addEmployers={addEmployers}")
   })
 })
 
