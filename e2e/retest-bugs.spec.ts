@@ -80,6 +80,7 @@ for (const size of ["desktop", "phone"] as const) {
     if (size === "phone") await page.setViewportSize(PHONE)
     await page.goto("/dashboard/candidates/new")
     await waitForHydration(page, 'input[name="name"]')
+    await page.getByText("More details").click()
     const shell = page.locator('[data-form-field="enquiryDate"]').filter({ visible: true })
     const today = await dateBox(page, "Enquiry date").inputValue()
     await typeDate(page, "Enquiry date", inDays(9))

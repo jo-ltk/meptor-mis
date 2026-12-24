@@ -28,7 +28,7 @@ test("recruitment profile: focused navigation, client pages render, hidden modul
 
   for (const [path, heading] of [
     ["/", "Dashboard"],
-    ["/dashboard/candidates", "Candidate leads"],
+    ["/dashboard/candidates", "Candidates"],
     ["/dashboard/employers", "Employer leads"],
     ["/dashboard/hr-services", "Other HR services"],
     ["/dashboard/income", "Income Generation"],

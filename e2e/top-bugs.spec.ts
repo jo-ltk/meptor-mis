@@ -160,16 +160,17 @@ test("4. an archived candidate is not in the list or its count, only under Archi
   await addLead(page, "/dashboard/candidates/new", name, /\/candidates\?/)
   await page.goto(`/dashboard/candidates?scope=all&q=${encodeURIComponent(name)}`)
   await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
-  await page.getByRole("button", { name }).filter({ visible: true }).first().click()
-  await page.getByRole("button", { name: "Archive this record" }).click()
+  await page.getByRole("button", { name, exact: true }).click()
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Archive candidate" }).click()
   await page.getByLabel("Reason (required)").fill("Test archive")
-  await page.getByRole("button", { name: "Archive record" }).click()
-  await expect(page.getByText("Record archived.")).toBeVisible()
+  await page.getByRole("button", { name: "Archive candidate" }).click()
+  await expect(page.getByText("Candidate archived.")).toBeVisible()
   await page.goto(`/dashboard/candidates?scope=all&q=${encodeURIComponent(name)}`)
-  await expect(page.getByText("No records match this search").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("No candidates found").filter({ visible: true })).toBeVisible()
   await expect(page.getByText(/Showing 1–1 of 0/)).toHaveCount(0)
   const archived = page.getByRole("region", { name: "Archived matches" })
-  await expect(archived.getByRole("button", { name }).filter({ visible: true })).toBeVisible()
+  await expect(archived.getByRole("button", { name, exact: true })).toBeVisible()
 })
 
 test("5. Branding: Save works after a change, a refused logo and an invalid website", async ({ page }) => {
@@ -203,21 +204,22 @@ test("6. typing over a name replaces it (candidate and employer)", async ({ page
     const after = `QA-HARK ${list} ${run}`
     await addLead(page, path, before, new RegExp(`/${list}\\?`))
     await page.goto(`/dashboard/${list}?scope=all&q=${encodeURIComponent(before)}`)
-    await page.getByRole("button", { name: before }).filter({ visible: true }).first().click()
+    await page.getByRole("button", { name: before, exact: true }).filter({ visible: true }).first().click()
+    if (list === "candidates") await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
     await expect(field(page, "name")).toHaveValue(before)
     await typeOver(page, "name", after)
     await expect(field(page, "name")).toHaveValue(after)
     await page.getByRole("button", { name: "Save changes" }).click()
-    await expect(page.getByText("Record updated.")).toBeVisible()
+    await expect(page.getByText(list === "candidates" ? "Changes saved." : "Record updated.")).toBeVisible()
     await page.goto(`/dashboard/${list}?scope=all&q=${encodeURIComponent(after)}`)
     await expect(page.getByRole("button", { name: after, exact: true }).filter({ visible: true })).toBeVisible()
   }
 })
 
-test("7. KPIs are current after Back, and the list says when it holds more than the KPIs count", async ({ page, browser }) => {
+test("7. KPIs are current after Back, and the list shows everyone whatever the period", async ({ page, browser }) => {
   test.setTimeout(240_000)
   await addLead(page, "/dashboard/candidates/new", `Kpi One ${run}`, /\/candidates\?/)
-  await page.goto("/dashboard/candidates")
+  await page.goto("/dashboard/candidates/statistics")
   const total = /Total enquiries (\d[\d,]*)/i
   await expect.poll(() => figure(page, total)).toBeGreaterThan(0)
   const before = await figure(page, total)
@@ -232,11 +234,12 @@ test("7. KPIs are current after Back, and the list says when it holds more than 
   await page.goBack()
   await expect.poll(() => figure(page, total), { timeout: 15_000 }).toBe(before + 1)
 
-  // Enquired long before the period: listed under "All", not counted by the period KPIs.
+  // Enquired long before the period: in the list, which is not limited to one.
   await openForm(colleague, "/dashboard/candidates/new")
   await setField(colleague, "name", `Kpi Old ${run}`)
   await choose(colleague, "Source")
   await choose(colleague, "Stage")
+  await colleague.getByText("More details").click()
   const date = colleague.locator('[data-form-field="enquiryDate"] input:not([type=hidden])').first()
   await date.click()
   await colleague.keyboard.press("Control+A")
@@ -244,8 +247,8 @@ test("7. KPIs are current after Back, and the list says when it holds more than 
   await colleague.keyboard.press("Tab")
   await colleague.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first().click()
   await colleague.waitForURL(/\/candidates\?/)
-  await colleague.goto("/dashboard/candidates?scope=all")
-  await expect(colleague.getByText(/outside .* not counted in the figures above/)).toBeVisible()
+  await colleague.goto(`/dashboard/candidates?q=${encodeURIComponent(`Kpi Old ${run}`)}`)
+  await expect(colleague.getByRole("button", { name: `Kpi Old ${run}`, exact: true })).toBeVisible()
   await other.close()
 })
 
@@ -280,8 +283,10 @@ test("QA report: a negative amount is refused, and an edited record is not close
   const name = `Keep Me ${run}`
   await addLead(page, "/dashboard/candidates/new", name, /\/candidates\?/)
   await page.goto(`/dashboard/candidates?scope=all&q=${encodeURIComponent(name)}`)
-  const row = page.getByRole("button", { name }).filter({ visible: true }).first()
+  const row = page.getByRole("button", { name, exact: true })
+  const edit = page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true })
   await row.click()
+  await edit.click()
   await typeOver(page, "name", "Half typed")
   await page.keyboard.press("Escape")
   await expect(page.getByText("You have unsaved changes.")).toBeVisible()
@@ -290,9 +295,9 @@ test("QA report: a negative amount is refused, and an edited record is not close
   await expect(field(page, "name")).toHaveValue("Half typed")
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
   await page.getByRole("button", { name: "Leave", exact: true }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  // Nothing changed: closes without a question.
-  await row.click()
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  // Back to the details; nothing changed since, so the form closes without a question.
+  await edit.click()
   await expect(field(page, "name")).toHaveValue(name)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)

@@ -266,16 +266,18 @@ test("Recruitment CRUD persists and records edits for candidates, employers, HR 
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("Enter")
   await page.locator('input[name="phone"]').fill(`90000${String(stamp).slice(-5)}`)
+  await page.getByText("More details").click()
   await page.locator('input[name="email"]').fill(`candidate-${stamp}@example.test`)
   await page.getByRole("button", { name: "Save candidate" }).click()
   await page.waitForURL(/\/candidates\?scope=all&lead=/, { waitUntil: "commit" })
   await expect(page.getByRole("heading", { name: candidate })).toBeVisible()
-  await page.getByText("Edit this record").click()
+  await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
   await page.getByRole("dialog").locator('input[name="name"]').fill(`${candidate} Updated`)
   await page.getByRole("button", { name: "Save changes" }).click()
-  await expect(page.getByText("Record updated.")).toBeVisible()
+  await expect(page.getByText("Changes saved.")).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toBeHidden()
-  await expect(page.getByRole("button", { name: `${candidate} Updated` })).toBeVisible()
+  await expect(page.getByRole("button", { name: `${candidate} Updated`, exact: true })).toBeVisible()
 
   for (const [type, name] of [
     ["employer", "CRUD Employer"],

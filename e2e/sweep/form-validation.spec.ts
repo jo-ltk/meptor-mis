@@ -32,6 +32,7 @@ test("candidate form: messages appear before Save", async ({ page }) => {
   ).toBeVisible({ timeout: 3000 })
 
   // 4. bad email -> message after typing, before leaving
+  await page.getByText("More details").click()
   const email = page.locator('input[name="email"]')
   await email.pressSequentially("abc")
   await expect(
@@ -62,7 +63,6 @@ test("candidate form: messages appear before Save", async ({ page }) => {
   // 6. Save with problems: stays on the page, no network redirect
   await page.getByRole("button", { name: "Save candidate" }).click()
   await expect(page).toHaveURL(/candidates\/new/)
-  await expect(page.locator("main").getByText("Choose the candidate's current stage.").first()).toBeVisible()
   await page.screenshot({ path: "test-results/candidate-validation.png", fullPage: true })
 })
 

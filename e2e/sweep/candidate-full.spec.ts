@@ -14,6 +14,8 @@ test("candidate with every field filled (incl. all milestone dates) saves", asyn
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("Enter")
   await page.locator('input[name="phone"]').fill(`98${String(stamp).slice(-8)}`)
+  await page.getByText("More details").click()
+  await page.getByText("Important dates").click()
   await page.locator('input[name="email"]').fill(`full-${stamp}@example.test`)
   await page.locator('input[name="jobRole"]').fill("Staff nurse")
   await page.locator('input[name="location"]').fill("Bangalore, Karnataka")

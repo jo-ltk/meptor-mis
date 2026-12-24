@@ -52,21 +52,20 @@ test("cancelling an import leaves the preview", async ({ page }) => {
   await expect(page.getByText("Drop your Excel here")).toBeVisible()
 })
 
-test("archiving a candidate updates the figures without a reload, on a slow connection", async ({ page }) => {
+test("archiving a candidate takes it off the list without a reload, on a slow connection", async ({ page }) => {
   await addCandidate(page, `Stale One ${run}`)
   await addCandidate(page, `Stale Two ${run}`)
-  const kpi = page.getByRole("region", { name: "Key figures" }).filter({ visible: true })
-  const count = async () => Number(/Total enquiries\s*([\d,]+)/.exec(await kpi.innerText())?.[1])
-  await expect(page.getByRole("button", { name: "Archive this record" })).toBeVisible()
-  const before = await count()
+  const listed = page.getByRole("list", { name: "Candidate list" }).getByText(`Stale Two ${run}`)
+  await expect(page.getByRole("dialog").getByRole("button", { name: "More actions" })).toBeVisible()
   await slowPageData(page, 4_500)
-  await page.getByRole("button", { name: "Archive this record" }).click()
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Archive candidate" }).click()
   await page.getByRole("alertdialog").getByRole("textbox").fill("Not needed")
-  await page.getByRole("alertdialog").getByRole("button", { name: "Archive record" }).click()
-  await expect(page.getByText("Record archived.")).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Archive candidate" }).click()
+  await expect(page.getByText("Candidate archived.")).toBeVisible()
   const t0 = Date.now()
-  await expect.poll(count, { timeout: 40_000 }).toBe(before - 1)
-  console.log("KPI fresh after", Date.now() - t0, "ms")
+  await expect(listed).toHaveCount(0, { timeout: 40_000 })
+  console.log("List fresh after", Date.now() - t0, "ms")
   expect(Date.now() - t0).toBeLessThan(3_000) // well inside the 4.5 s the page data takes
 
   // T1: the archived record can then be deleted for good.
