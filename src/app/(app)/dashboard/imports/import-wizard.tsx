@@ -10,6 +10,7 @@ import Link from "next/link"
 import { AlertTriangleIcon, UploadCloudIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Mascot } from "@/components/fun/mascot"
+import { FileDropCover, useFileDrop } from "@/components/file-drop"
 import { ImportStepper } from "@/components/import-stepper"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -290,6 +291,8 @@ export function ImportWizard({
   const sheetLabel = (s: Section) => (sections.length > 1 ? `Sheet "${s.sheet.name}"` : null)
   const step = screen.name === "upload" ? 0 : screen.name === "done" ? 2 : 1
 
+  const drag = useFileDrop({ enabled: !busy && screen.name === "upload", onFile: (f) => void onFile(f), onReject: setError })
+
   const questionFooter = (index: number) => (
     <div className="flex flex-wrap gap-2 pt-2">
       {sections.length > 1 && (
@@ -336,19 +339,18 @@ export function ImportWizard({
           <CardContent className="space-y-4">
             <label
               htmlFor="file"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                const f = e.dataTransfer.files?.[0]
-                if (f) void onFile(f)
-              }}
-              className="flex min-h-56 cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 px-6 py-10 text-center transition-colors duration-150 focus-within:ring-2 focus-within:ring-ring hover:bg-primary/10"
+              className="relative flex min-h-56 cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 px-6 py-10 text-center transition-colors duration-150 focus-within:ring-2 focus-within:ring-ring hover:bg-primary/10"
             >
               <span className="flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
                 <UploadCloudIcon className="size-8" aria-hidden />
               </span>
-              <span className="text-lg font-semibold">Choose file</span>
-              <span className="text-sm text-muted-foreground">Excel (.xlsx) or CSV</span>
+              <span className="text-lg font-semibold">Drag your file here</span>
+              <span className="text-sm text-muted-foreground">or click to choose it from your computer</span>
+              <span className="flex flex-wrap justify-center gap-2 text-xs font-medium">
+                <span className="rounded-full border bg-background px-3 py-1">Excel (.xlsx)</span>
+                <span className="rounded-full border bg-background px-3 py-1">CSV (.csv)</span>
+              </span>
+              <FileDropCover drag={drag} />
               <input
                 id="file"
                 type="file"

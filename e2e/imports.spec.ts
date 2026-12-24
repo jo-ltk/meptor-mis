@@ -98,3 +98,44 @@ test("a file that cannot be read says so and lets you try another", async ({ pag
   await expect(page.getByText("not a valid Excel workbook")).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText("Drop your Excel here")).toBeVisible()
 })
+
+test("dragging a file shows where to drop it and whether it works", async ({ page }) => {
+  await page.goto("/dashboard/imports")
+  await waitForHydration(page, "#file")
+  const drag = (event: string, name: string, type: string) =>
+    page.evaluate(
+      ([event, name, type]) => {
+        const data = new DataTransfer()
+        data.items.add(new File(["Name,Phone\nAsha,9876500001"], name, { type }))
+        // On the page itself, not on the box: the box must light up before the pointer reaches it.
+        const e = new DragEvent(event, { dataTransfer: data, bubbles: true, cancelable: true })
+        document.body.dispatchEvent(e)
+        return e.defaultPrevented
+      },
+      [event, name, type],
+    )
+  const overlay = page.locator('label[for="file"] [data-slot="file-drop-cover"]')
+
+  await drag("dragover", "leads.csv", "text/csv")
+  await expect(overlay).toContainText("Drop it here")
+  const [cover, box] = await Promise.all([overlay.boundingBox(), page.locator('label[for="file"]').boundingBox()])
+  expect(cover!.height).toBeLessThanOrEqual(box!.height + 4)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: "test-results/imports/drag-ok.png" })
+
+  await drag("dragover", "cv.pdf", "application/pdf")
+  await expect(overlay).toContainText("This looks like a PDF")
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: "test-results/imports/drag-wrong.png" })
+
+  await drag("dragleave", "cv.pdf", "application/pdf")
+  await expect(overlay).toHaveCount(0)
+  await shot(page, "drag-idle")
+
+  expect(await drag("drop", "old.xls", "application/vnd.ms-excel")).toBe(true)
+  await expect(page.getByText("older or macro Excel file")).toBeVisible()
+
+  await drag("drop", "leads.csv", "text/csv")
+  await expect(page.getByText("Drop your Excel here")).toHaveCount(0)
+  await expect(page.getByText("older or macro Excel file")).toHaveCount(0)
+})
