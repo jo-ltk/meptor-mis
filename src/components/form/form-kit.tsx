@@ -369,6 +369,8 @@ export function ValidatedForm({
     const el = formRef.current?.querySelector<HTMLElement>(
       `[data-form-field="${CSS.escape(name)}"] :is(input:not([type=hidden]),textarea,button)`,
     )
+    // A field in a folded section (records/form-more.tsx) cannot take focus until the section is open.
+    el?.closest("details")?.setAttribute("open", "")
     el?.focus()
     el?.scrollIntoView({ block: "center", behavior: "smooth" })
   }
@@ -723,6 +725,7 @@ export function TextField({
   type = "text",
   value: controlledValue,
   onTextChange,
+  suggestions,
   ...input
 }: FieldRules & {
   name: string
@@ -736,6 +739,8 @@ export function TextField({
   allow?: RegExp
   /** Shown when `allow` rejects typed/pasted characters (defaults to the field validator's message). */
   allowMessage?: string
+  /** Values already in use, offered while typing; anything else may still be typed. */
+  suggestions?: readonly string[]
   type?: "text" | "email" | "tel" | "url" | "password"
   placeholder?: string
   maxLength?: number
@@ -752,6 +757,7 @@ export function TextField({
   const check = money ? withMoneyCheck(validate) : validate
   const f = useValidatedField(name, defaultValue, { label, required, requiredMessage, validate: check, extra: rejected }, controlledValue)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listId = useId()
   useAdoptTypedValue(inputRef, f.value)
   return (
     <FieldShell
@@ -770,6 +776,7 @@ export function TextField({
       <div className="relative">
         <Input
           {...input}
+          list={suggestions?.length ? listId : undefined}
           ref={inputRef}
           type={type}
           name={name}
@@ -792,6 +799,13 @@ export function TextField({
           autoCorrect="off"
           className={cn(CONTROL, icon && "ps-9", "pe-9")}
         />
+        {!!suggestions?.length && (
+          <datalist id={listId}>
+            {suggestions.map((x) => (
+              <option key={x} value={x} />
+            ))}
+          </datalist>
+        )}
         <Adornment icon={icon} ok={f.ok} />
       </div>
     </FieldShell>

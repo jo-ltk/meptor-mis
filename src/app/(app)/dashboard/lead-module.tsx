@@ -142,12 +142,15 @@ export async function LeadModule({
   path,
   platform,
   intro,
+  list = true,
 }: {
   type: LeadType
   searchParams: Promise<SearchParams>
   path: string
   platform?: AdsPlatform
   intro?: React.ReactNode
+  /** False: figures and charts only, for a type whose records have their own page. */
+  list?: boolean
 }) {
   // The Ads pages reuse this view for their own platform and stay available; the lead pages belong to their module.
   if (!platform) {
@@ -485,7 +488,7 @@ export async function LeadModule({
           {type === "employer" && <EmployerExtras ctx={ctx} path={path} ads={Boolean(platform)} />}
           {type === "hr_service" && <HrExtras ctx={ctx} platform={platform} />}
           </Recalculating>
-          <Card>
+          {list && <Card>
             <CardHeader className="max-sm:grid-cols-1!">
               <CardTitle className="text-section-title">{meta.title}</CardTitle>
               <CardDescription>
@@ -557,7 +560,7 @@ export async function LeadModule({
                 </section>
               )}
             </CardContent>
-          </Card>
+          </Card>}
         </>
       )}
       </LeadFiguresProvider>

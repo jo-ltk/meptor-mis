@@ -591,6 +591,8 @@ async function vacanciesSchemaStatus(db: DbOrTx): Promise<FeatureSchemaStatus> {
   return (await featureSchemaStatus(db)).vacancies
 }
 
+export const vacanciesReady = async (db: DbOrTx) => (await vacanciesSchemaStatus(db)) === "ready"
+
 /** Everything the candidate detail sheet shows: CV history, employer/vacancy choices, suitable vacancies. */
 /**
  * The candidate's own stage, milestone dates and stage history as they stand now. The share/update

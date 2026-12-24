@@ -14,6 +14,10 @@ import { requireModulePage, requirePage, requirePartPage } from "@/lib/session"
 import { organisationPageData } from "@/lib/organisation-context"
 import { cvAutofillAvailability } from "@/lib/cv-autofill/service"
 import { isTransientDbError } from "@/lib/db-retry"
+import { requireCurrentOrgId } from "@/db/rls"
+import { orgRenderContext } from "@/lib/org-render-context"
+import { candidateSuggestions } from "@/lib/recruitment/candidate-list"
+import type { CandidateSuggestions } from "../candidate-fields"
 import { CandidateForm } from "./candidate-form"
 
 export const metadata = { title: "Add candidate" }
@@ -22,9 +26,9 @@ export default function NewCandidatePage() {
   return (
     <PageContainer>
       <PageHero
-        eyebrow="Candidate leads"
+        eyebrow="Candidates"
         title="Add a candidate"
-        subtitle="Enter one candidate without uploading a spreadsheet."
+        subtitle="Type the details, or drop in a CV and let it fill the form."
         action={
           <Button nativeButton={false} variant="outline" render={<Link href="/dashboard/candidates" />}>
             <ArrowLeftIcon />
@@ -49,30 +53,19 @@ function CandidateFormSkeleton() {
       {...PAGE_LOADING}
       role="status"
       aria-label="Loading the candidate form"
-      className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]"
+      className="mx-auto grid w-full max-w-3xl! gap-5 rounded-2xl border border-border bg-card p-4 shadow-card sm:p-6"
     >
-      <div className="grid min-w-0 gap-4">
-        {[4, 5, 1].map((fields, i) => (
-          <div key={i} className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-            <Skeleton className="h-5 w-40" />
-            <div className="grid gap-4 sm:grid-cols-2">
-              {Array.from({ length: fields }, (_, j) => (
-                <div key={j} className="grid gap-1.5">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-10 w-full" />
-                </div>
-              ))}
-            </div>
+      <Skeleton className="h-20 w-full" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {Array.from({ length: 6 }, (_, j) => (
+          <div key={j} className="grid gap-1.5">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-10 w-full" />
           </div>
         ))}
       </div>
-      <div className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-        <Skeleton className="h-5 w-32" />
-        {Array.from({ length: 4 }, (_, j) => (
-          <Skeleton key={j} className="h-10 w-full" />
-        ))}
-        <Skeleton className="h-11 w-full" />
-      </div>
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-16 w-full" />
       <span className="sr-only">Loading the form…</span>
     </div>
   )
@@ -83,27 +76,34 @@ async function NewCandidateForm() {
   // against the small session pool crashed this page ("Something went wrong") under burst load.
   // Transient failures retry inside the session/org-context layer; if the pool is still full after
   // that, degrade to a friendly reload card instead of the crash boundary.
-  let stageRows, sourceRows
+  let stageRows, sourceRows, suggestions
   try {
     const user = await requirePage("imports:manage")
     await requireModulePage("recruitment")
     await requirePartPage("candidates")
     // Only stages + sources, not the full config loader's 5 tables: aliases/lookups are never used here.
-    ;[stageRows, sourceRows] = await organisationPageData("candidate-form", user, [], async (tx) => {
+    ;[stageRows, sourceRows, suggestions] = await organisationPageData("candidate-form", user, [], async (tx) => {
       const stages = await getStages(tx)
       const sources = await tx
         .select()
         .from(s.leadSources)
         .where(inCurrentOrg(s.leadSources.organisationId))
         .orderBy(asc(s.leadSources.sortOrder))
-      return [stages, sources] as const
+      const { settings } = await orgRenderContext(user.id, requireCurrentOrgId())
+      const { jobRoles, owners } = await candidateSuggestions(tx, {
+        organisationId: requireCurrentOrgId(),
+        isDemo: settings.dataMode === "demo",
+      })
+      return [stages, sources, { jobRoles, owners: [...new Set([...owners, user.name])] } as CandidateSuggestions] as const
     })
   } catch (error) {
     if (!isTransientDbError(error)) throw error
     return (
       <div role="alert" className="grid gap-3 rounded-2xl border border-border bg-card p-5 shadow-xs">
         <p className="font-medium">The server is busy right now.</p>
-        <p className="text-sm text-muted-foreground">The candidate form could not load its stages and sources. Wait a few seconds and reload.</p>
+        <p className="text-sm text-muted-foreground">
+          The candidate form could not load its stages and sources. Wait a few seconds and reload.
+        </p>
         <Button nativeButton={false} variant="outline" render={<Link href="/dashboard/candidates/new" />}>
           Reload form
         </Button>
@@ -114,5 +114,13 @@ async function NewCandidateForm() {
     .filter((stage) => stage.leadType === "candidate" && stage.isActive)
     .map((stage) => ({ value: String(stage.id), label: stage.label }))
   const sources = sourceRows.filter((source) => source.isActive).map((source) => ({ value: String(source.id), label: source.name }))
-  return <CandidateForm sources={sources} stages={stages} today={today("Asia/Kolkata")} cvAutofill={cvAutofillAvailability()} />
+  return (
+    <CandidateForm
+      sources={sources}
+      stages={stages}
+      today={today("Asia/Kolkata")}
+      cvAutofill={cvAutofillAvailability()}
+      suggestions={suggestions}
+    />
+  )
 }
