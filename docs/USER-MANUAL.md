@@ -38,7 +38,7 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 | Overview             | Dashboard           | A quick summary of recruitment enquiries, conversions, income and targets. |
 | Overview             | Weekly MIS          | The weekly report for recruitment and Business Development.                |
 | Overview             | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
-| Recruitment          | Candidate leads     | Candidate pipeline, charts, lead list and candidate details.               |
+| Recruitment          | Candidate leads     | Find candidates, move their stage, plan follow-ups and share CVs.          |
 | Recruitment          | Employer leads      | Employer pipeline, charts, lead list and employer details.                 |
 | HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
 | Business Development | BD dashboard        | Current BD pipeline and financial summary.                                 |
@@ -99,8 +99,7 @@ Ask your administrator which training environment to use. Then:
 2. Choose the sample `.xlsx` file.
 3. Look at the result: three new candidates. Nothing is saved yet.
 4. Press **Add 3 candidates**.
-5. Open **Candidate leads** and set its date filter to cover the sample enquiry dates. You should
-   find the three sample records.
+5. Open **Candidate leads**. You should find the three sample records in the list.
 
 If you upload the same sample again, the app recognises the three people and adds nobody twice.
 
@@ -163,17 +162,28 @@ original file or rows that need fixing, and resume an interrupted import.
 
 ### Candidate leads
 
-The candidate page shows enquiry totals, Google/Meta/other source comparisons, pipeline stages,
-charts and a table of leads. Use the date filter to change the reporting period. The list can show
-leads **enquired in the period** or **all** leads. Select a name to open its details and stage history.
+The page lists every candidate with phone number, applied position, current stage, assigned person and
+next follow-up.
 
-An authorized user can choose **Add candidate** to enter one record by hand. Name, enquiry date,
-source and stage are required. Phone, email, job role, location and notes are optional. If a possible
-match is found by phone or email, check it before confirming a separate record.
+- **Find someone:** type a name, part of a phone number, a position or a place. Use **Follow-up due**,
+  **Active**, **Joined** and **Closed**, or filter by stage and assigned person.
+- **Move the stage:** select the stage in the list, choose the new one and save.
+- **Follow up:** select **Plan follow-up**, or the date already planned to complete or move it.
+- **See everything:** select the name. **Overview** has the details, **CVs & vacancies** the matching
+  vacancies and CVs shared, and **History** every stage change.
+- **Change details:** open the candidate and select **Edit**. An administrator can archive from the
+  **...** menu there.
+
+**Add candidate** needs only a name, source and stage. The rest is under **More details** and
+**Important dates**. A CV can fill in the form; the CV file itself is not kept. If a possible match is
+found by phone or email, check it before confirming a separate record.
+
+**More -> Statistics** has the enquiry totals, source comparison, charts and stage table for a period.
+**More** also has the Excel import and export.
 
 ### Employer leads and Other HR services
 
-These pages work like Candidate leads, but their details and pipeline stages are different:
+These pages show totals, charts and a list for the chosen period. Their details and pipeline stages are:
 
 - **Employer leads:** employer, contact, positions, fee/payment model, proposal, agreement,
   recruitment activity, placements and joining.

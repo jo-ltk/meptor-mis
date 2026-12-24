@@ -135,7 +135,7 @@
         "How to create a new candidate lead?",
         "Add a job seeker"
       ],
-      "answer": "**To add one candidate (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Candidate leads**.\n2. Click **Add candidate**.\n3. Fill in the required fields: **Candidate name**, **Enquiry date** (defaults to today), **Lead source** and **Current stage**.\n4. Optionally add **Phone**, **Email**, **Job role**, **Location** and **Notes**.\n5. Click **Save candidate**. The new candidate opens in the list.\n\n**Good to know:**\n- To add many candidates at once, use an Excel import instead.\n- Sources and stages come from **Administration → Settings**.\n- Leads cannot be edited or deleted on screen – changes come through later Excel imports.",
+      "answer": "**To add one candidate (Administrator or MIS Manager):**\n\n1. Open **Recruitment → Candidate leads**.\n2. Click **Add candidate**.\n3. Fill in **Candidate name**, **Lead source** and **Current stage**. **Phone**, **Applied position** and **Assigned to** are optional but useful.\n4. Open **More details** for email, location, next follow-up, enquiry date and notes, or **Important dates** for interview and joining dates.\n5. Click **Save candidate**. The new candidate opens in the list.\n\n**Good to know:**\n- You can drop in a CV and let it fill the form. The CV file itself is not kept.\n- To add many candidates at once, use an Excel import instead.\n- Sources and stages come from **Administration → Settings**.",
       "links": [
         { "label": "Add a candidate", "href": "/dashboard/candidates/new" },
         { "label": "Candidate leads", "href": "/dashboard/candidates" }
@@ -189,7 +189,7 @@
         "How to delete a candidate?",
         "How do I update an employer's details?"
       ],
-      "answer": "Leads **cannot be edited or deleted on screen** – the MIS keeps them in step with your CRM exports.\n\n**To update a lead** (stage, phone, notes…):\n1. Correct it in your CRM / source spreadsheet.\n2. Import the updated file in **Data → Excel imports**.\n3. On the Review step, keep **Apply the N update(s) to existing records** ticked, then **Save to MIS**.\n\nRecords are matched by **CRM Record ID**, so keep that column in the file. Stage changes are recorded in the lead's **Stage history**.",
+      "answer": "**Administrator or MIS Manager.** Click the name in the list to open the record.\n\n**Candidate:**\n- Click the **stage** in the list to move the candidate, or the **follow-up** to plan or complete it.\n- For anything else, open the candidate, click **Edit**, then **Save changes**.\n\n**Employer or HR service:** open the record, correct the fields and click **Save changes**.\n\n**To remove a record (Administrator only):** open it and archive it, with a reason. It leaves the lists and reports, and can be restored from **Administration → Archived records**.\n\nAn Excel import can also update records: they are matched by **CRM Record ID**. Stage changes are kept in the record's history.",
       "links": [{ "label": "Excel imports", "href": "/dashboard/imports" }]
     },
     {
@@ -212,7 +212,7 @@
         "Where can I see stage history?",
         "How to filter leads by source?"
       ],
-      "answer": "1. Open **Candidate leads**, **Employer leads** or **Other HR services** in the sidebar.\n2. In the lead list, choose **Enquired in period** or **All**.\n3. Type in **Search name, ID, stage, source…**, or use the **Source** and **Stage** filters.\n4. Click a name to open its details: contact information, **Stage history**, **Seen in imports** and extra columns from the file.\n\nUse **View** to show hidden columns such as CRM ID and Location.\n\nTip: you can also ask me, e.g. \"Find John Mathew\".",
+      "answer": "**Candidates:** open **Recruitment → Candidate leads** and type a name, phone number (or part of one), position, place or person in the search box. Use the buttons above the list (**Follow-up due**, **Active**, **Joined**, **Closed**) or filter by stage and assigned person. Click a name to see the details, **CVs & vacancies** and **History**. Totals and charts are under **More → Statistics**.\n\n**Employers and HR services:** open **Employer leads** or **Other HR services**, choose **Enquired in period** or **All**, then search. Click a name to open its details and stage history.\n\nTip: you can also ask me, e.g. \"Find John Mathew\".",
       "links": [
         { "label": "Candidate leads", "href": "/dashboard/candidates" },
         { "label": "Employer leads", "href": "/dashboard/employers" },
