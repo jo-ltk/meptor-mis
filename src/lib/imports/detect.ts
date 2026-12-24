@@ -3,7 +3,7 @@
  * Clear cases are decided here; anything else is left to the AI (column-match.ts) and, last, to one question to the user.
  */
 import { normaliseKey, type DataType } from "@/lib/domain"
-import { PRIMARY_FIELD, TEMPLATE_SHEETS, suggestMapping } from "./fields"
+import { FIELDS, PRIMARY_FIELD, TEMPLATE_SHEETS, suggestMapping } from "./fields"
 
 const NAME_HINT: [DataType, RegExp][] = [
   ["targets", /\btargets?\b/],
@@ -26,6 +26,38 @@ const SIGNATURE: Record<DataType, string[]> = {
 
 /** Columns needed besides the main one before a sheet counts as recognised; money sheets need more evidence. */
 const MIN_COLUMNS: Record<DataType, number> = { candidate: 2, employer: 2, hr_service: 2, bd_enquiry: 2, income: 3, targets: 3 }
+
+const headingsOf = (type: DataType, key: string) => {
+  const f = FIELDS[type].find((x) => x.key === key)!
+  return new Set([f.key, f.label, ...(f.aliases ?? [])].map(normaliseKey))
+}
+/** What a filled cell under one of these headings makes of a row, most telling first. */
+const OTHER_KINDS = [
+  { what: "a payment", headings: headingsOf("income", "amount") },
+  { what: "an HR service enquiry", headings: headingsOf("hr_service", "service_type") },
+  { what: "an employer", headings: headingsOf("employer", "employer_name") },
+]
+
+/**
+ * One sheet for every department ("Name, Position, Company, Service, Amount"): tells which rows are not candidates. Only when the sheet
+ * has columns of at least two other sections; a candidate list may well have the present company in it.
+ */
+export function otherKindFinder(headers: string[], columnMap: Record<string, string>) {
+  const kinds = OTHER_KINDS.flatMap(({ what, headings }) => {
+    const own = headers.filter((h) => headings.has(normaliseKey(h)))
+    return own.length ? [{ what, own }] : []
+  })
+  if (kinds.length < 2 || !columnMap.job_role) return null
+  const filled = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== ""
+  return (values: Record<string, unknown>): { what: string; header: string } | null => {
+    if (filled(values[columnMap.job_role])) return null
+    for (const { what, own } of kinds) {
+      const header = own.find((h) => filled(values[h]))
+      if (header) return { what, header }
+    }
+    return null
+  }
+}
 
 function hintFor(sheetName: string, allowed: readonly DataType[]): DataType | null {
   const name = normaliseKey(sheetName)

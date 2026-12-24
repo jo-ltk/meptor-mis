@@ -5,6 +5,7 @@
  */
 import { addDays, monthStart, parseDate, quarterRange, fiscalYearStart, type DateFormat, type ISODate, formatDate } from "@/lib/dates"
 import {
+  INCOME_TYPE_LABEL,
   isLeadType,
   normaliseKey,
   PLATFORM_LABEL,
@@ -115,10 +116,14 @@ export function enumValue(v: unknown, options: string[]): string | null {
     yearly: "year",
     annual: "year",
     total: "all",
+    all_income: "all",
+    financial_year: "year",
+    candidate_recruitment: "candidate",
+    employer_recruitment: "employer",
+    pending: "expected", // income that has not come in yet
   }
-  const cand = aliases[n] ?? n
-  const found = options.find((o) => normaliseKey(o).replace(/[\s-]+/g, "_") === cand)
-  return found ?? null
+  const find = (key: string | undefined) => options.find((o) => normaliseKey(o).replace(/[\s-]+/g, "_") === key)
+  return find(n) ?? find(aliases[n]) ?? null
 }
 
 export function resolveStage(ctx: ValidationContext, leadType: LeadType, raw: string): StageInfo | null {
@@ -152,6 +157,13 @@ export function defaultStage(ctx: ValidationContext, leadType: LeadType): StageI
     null
   )
 }
+
+/** "Recruitment" alone does not say who pays; the fee normally comes from the employer. Shown as a warning, never silently. */
+const RECRUITMENT_INCOME = /^(recruitment|recruiting|recruitment (income|fees?|services?))$/
+/** Business Development money has its own section and must not be counted here as well. */
+const BD_INCOME = /^(bd|business dev(elopment)?)( income)?$/
+/** An income date further ahead than this is a mistyped year, not a plan. */
+const MAX_INCOME_DAYS_AHEAD = 730
 
 function label(f: FieldDef) {
   return f.label
@@ -241,13 +253,18 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
             f,
             f.required ? "error" : "warning",
             "invalid_number",
-            `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}.`,
+            `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}${f.required ? "" : " and will be left empty"}.`,
             v,
           )
+        } else if (n < 0 && f.type === "integer" && !f.required) {
+          out[f.key] = null
+          add(f, "warning", "invalid_number", `${label(f)} cannot be negative (${n}) and will be left empty.`, v)
         } else if (n < 0) {
           out[f.key] = null
           add(f, "error", "negative_number", `${label(f)} cannot be negative (${n}).`, v)
         } else out[f.key] = Math.round((n + Number.EPSILON) * 100) / 100 // EPSILON: 1.005 → 1.01, not 1.00
+        // The row is kept without the number: what was typed stays readable in the extra details.
+        if (out[f.key] === null && f.type === "integer") out.extra[`${f.label} (as written)`] = cleanText(v)
         break
       }
       case "email": {
@@ -298,13 +315,27 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       }
       case "enum": {
         const e = enumValue(v, f.options ?? [])
-        if (!e) {
-          out[f.key] = null
+        if (!e && f.key === "income_type" && RECRUITMENT_INCOME.test(normaliseKey(v))) {
+          out[f.key] = "employer"
+          defaulted.add(f.key)
           add(
             f,
-            f.required ? "error" : "warning",
+            "warning",
+            "assumed_income_type",
+            `Income type "${cleanText(v)}" does not say who pays. It will be saved as ${INCOME_TYPE_LABEL.employer}; write "Candidate" if the candidate pays.`,
+            v,
+          )
+        } else if (!e) {
+          out[f.key] = null
+          const allowed = `is not one of: ${(f.options ?? []).join(", ")}.`
+          add(
+            f,
+            // A target for a period we cannot read must not quietly become a monthly one.
+            f.required || f.key === "period_type" ? "error" : "warning",
             "invalid_option",
-            `${label(f)} "${cleanText(v)}" is not one of: ${(f.options ?? []).join(", ")}.`,
+            f.key === "income_type" && BD_INCOME.test(normaliseKey(v))
+              ? `${label(f)} "${cleanText(v)}" ${allowed} Business Development money is recorded under Business Development, not here.`
+              : `${label(f)} "${cleanText(v)}" ${allowed}`,
             v,
           )
         } else out[f.key] = e
@@ -498,7 +529,18 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
     const amount = out.amount as number | null
     const paid = out.paid_amount as number | null
     const paidDate = out.paid_date as ISODate | null
-    if ((paid !== null) !== (paidDate !== null)) {
+    // A refused amount (for example a negative one) already has its own message.
+    const paidRefused = issues.some((i) => i.field === "paid_amount" && i.severity === "error")
+    const incomeDate = out.income_date as ISODate | null
+    if (incomeDate && incomeDate > addDays(ctx.today, MAX_INCOME_DAYS_AHEAD))
+      add(
+        fields.find((f) => f.key === "income_date") ?? null,
+        "error",
+        "future_date",
+        `Income date ${formatDate(incomeDate)} is more than two years ahead. Check the year.`,
+        incomeDate,
+      )
+    if (!paidRefused && (paid !== null) !== (paidDate !== null)) {
       add(null, "error", "incomplete_payment", "Payment amount and payment date must both be filled in (or both left empty).")
     }
     if (paidDate && paidDate > addDays(ctx.today, 1))
@@ -511,7 +553,7 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       )
     if (paid !== null && amount !== null && paid > amount)
       add(null, "warning", "overpaid", `Amount paid (${paid}) is more than the income amount (${amount}).`)
-    if ((out.status === "paid" || out.status === "partly_paid") && paid === null) {
+    if ((out.status === "paid" || out.status === "partly_paid") && paid === null && !paidRefused) {
       add(
         null,
         "warning",

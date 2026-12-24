@@ -20,7 +20,8 @@ export type ParsedSheet = {
   name: string
   headers: string[]
   headerRowNumber: number
-  rows: { rowNumber: number; values: Record<string, unknown> }[]
+  /** `unread`: headers of cells whose formula has no usable saved result, so their text could not be read. */
+  rows: { rowNumber: number; values: Record<string, unknown>; unread?: string[] }[]
   /** Rows beyond the limit that were not read. */
   truncated: boolean
 }
@@ -153,6 +154,15 @@ export function cellToPlain(v: ExcelJS.CellValue): unknown {
   return String(v)
 }
 
+/** A formula that was never calculated, or that ended in an error such as #N/A: the cell looks filled in Excel, but there is nothing to read. */
+function isUnreadFormula(v: ExcelJS.CellValue): boolean {
+  if (typeof v !== "object" || v === null) return false
+  if ("error" in v) return true
+  if (!("formula" in v) && !("sharedFormula" in v)) return false
+  const result = (v as { result?: unknown }).result
+  return result === undefined || result === null || (typeof result === "object" && "error" in result)
+}
+
 function isEmpty(v: unknown) {
   return v === null || v === undefined || (typeof v === "string" && v.trim() === "")
 }
@@ -215,7 +225,11 @@ export function inferDateFormat(rows: ParsedSheet["rows"]): { dateFormat: "DMY" 
 }
 
 /** Build a sheet from a matrix of row arrays (index 0 = first row). */
-export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells: unknown[] }[], maxRows: number): ParsedSheet {
+export function sheetFromMatrix(
+  name: string,
+  matrix: { rowNumber: number; cells: unknown[]; unread?: number[] }[],
+  maxRows: number,
+): ParsedSheet {
   const { index: hIdx, headerless } = findHeader(matrix)
   if (hIdx < 0) return { name, headers: [], headerRowNumber: 0, rows: [], truncated: false }
   const headerCells = headerless ? [] : matrix[hIdx].cells
@@ -227,7 +241,7 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
   let truncated = false
   const heading = headerCells.map(normaliseKey).join("|")
   for (let i = headerless ? hIdx : hIdx + 1; i < matrix.length; i++) {
-    const { rowNumber, cells } = matrix[i]
+    const { rowNumber, cells, unread } = matrix[i]
     if (cells.every(isEmpty) || onlySerial(cells)) continue
     // Headings printed again on every page of an export.
     if (!headerless && cells.map(normaliseKey).join("|") === heading) continue
@@ -240,7 +254,8 @@ export function sheetFromMatrix(name: string, matrix: { rowNumber: number; cells
       const c = cells[j]
       values[h] = isEmpty(c) ? null : c
     })
-    rows.push({ rowNumber, values })
+    const unreadHeaders = unread?.flatMap((c) => headers[c] ?? [])
+    rows.push({ rowNumber, values, ...(unreadHeaders?.length ? { unread: unreadHeaders } : {}) })
   }
   return { name, headers, headerRowNumber: headerless ? 0 : matrix[hIdx].rowNumber, rows, truncated }
 }
@@ -264,13 +279,17 @@ export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<Parse
   const sheets: ParsedSheet[] = []
   wb.eachSheet((ws) => {
     if (ws.state && ws.state !== "visible") return // skip hidden sheets
-    const matrix: { rowNumber: number; cells: unknown[] }[] = []
+    const matrix: { rowNumber: number; cells: unknown[]; unread: number[] }[] = []
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (matrix.length > maxRows + 50) return
       const vals = row.values as ExcelJS.CellValue[] // 1-based
       const cells: unknown[] = []
-      for (let c = 1; c < vals.length; c++) cells.push(cellToPlain(vals[c]))
-      matrix.push({ rowNumber, cells })
+      const unread: number[] = []
+      for (let c = 1; c < vals.length; c++) {
+        cells.push(cellToPlain(vals[c]))
+        if (isUnreadFormula(vals[c])) unread.push(c - 1)
+      }
+      matrix.push({ rowNumber, cells, unread })
     })
     sheets.push(sheetFromMatrix(ws.name, matrix, maxRows))
   })

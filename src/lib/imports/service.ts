@@ -11,7 +11,8 @@
  *  - An empty or unusable cell never replaces what an existing record already holds.
  *  - New rows (no ID, or an ID not seen before) with the phone / email of an existing record or an earlier row are
  *    "possible duplicates". Same contact AND same position (see sameEntry) carries the issue `already_here`: that is the
- *    person we already have, and is only added when the user picks that row.
+ *    person we already have, and is only added when the user picks that row. Without a usable contact or ID the name, position,
+ *    place and day decide (see detailKeys).
  *  - Records archived by "Undo import" come back when their file is uploaded again; records staff archived stay archived.
  *  - A batch can be committed once (status check inside the transaction) → idempotent.
  *  - Checking and saving are several short transactions, and the file is read outside them: the server has one database connection per
@@ -34,6 +35,8 @@ import { bdEnquiryKeys, existingEnquiryKeys, hasOwnDate, insertBdEnquiries } fro
 import { inferDateFormat, parseFile, type ParsedSheet } from "./parse"
 import { hasErrors, validateRow, type Issue, type ValidationContext } from "./validate"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
+import { isPlaceholderPhone } from "@/lib/phone"
+import { otherKindFinder } from "./detect"
 import { inTurn } from "@/lib/in-turn"
 
 export type RowStatus = "new" | "update" | "unchanged" | "duplicate_in_file" | "possible_duplicate" | "invalid"
@@ -155,6 +158,12 @@ const entryOf = (type: LeadType, n: Record<string, unknown>): Entry => ({
   position: type === "candidate" ? n.job_role : type === "hr_service" ? n.service_type : null,
 })
 
+/** Identity of an entry without phone or e-mail: without its day and, when known, with it (last). */
+function detailKeys(entry: Entry, location: unknown, date: unknown): string[] {
+  const undated = JSON.stringify([entry.name, entry.position, location].map(normaliseKey))
+  return date ? [undated, `${undated}|${String(date)}`] : [undated]
+}
+
 function existingComparable(
   e: ExistingLead,
   keys: string[],
@@ -250,8 +259,24 @@ function plainRaw(values: Record<string, unknown>) {
 
 /** Every row on its own: values read, problems noted. No database. */
 function validateRows(ctx: ValidationContext, columnMap: Record<string, string>, rows: ParsedSheet["rows"]): StagedRow[] {
+  const otherKind = ctx.dataType === "candidate" && rows.length ? otherKindFinder(Object.keys(rows[0].values), columnMap) : null
   return rows.map((r) => {
     const { normalized, issues } = validateRow(ctx, columnMap, r.values)
+    const other = otherKind?.(r.values)
+    if (other)
+      issues.push({
+        field: null,
+        severity: "error",
+        code: "other_section",
+        message: `This row looks like ${other.what}, not a candidate (${other.header}: ${String(r.values[other.header]).slice(0, 80)}). Put it on a sheet of its own and upload the file again.`,
+      })
+    for (const header of r.unread ?? [])
+      issues.push({
+        field: Object.keys(columnMap).find((k) => columnMap[k] === header) ?? null,
+        severity: "warning",
+        code: "unread_formula",
+        message: `The formula in "${header}" has no usable result, so the cell was left empty. Replace it with plain text if you need it.`,
+      })
     return {
       rowNumber: r.rowNumber,
       raw: plainRaw(r.values),
@@ -291,6 +316,8 @@ async function classifyRows(
         archivedAt: s.leads.archivedAt,
         archiveReason: s.leads.archiveReason,
         jobRole: s.leads.jobRole,
+        location: s.leads.location,
+        enquiryDate: s.leads.enquiryDate,
         serviceType: s.hrServiceLeads.serviceType,
       })
       .from(s.leads)
@@ -301,6 +328,8 @@ async function classifyRows(
     const inFile = new Set(results.flatMap((r) => (r.externalId ? [normaliseKey(r.externalId)] : [])))
     const byPhone = new Map<string, typeof existing>()
     const byEmail = new Map<string, typeof existing>()
+    /** Records without a usable phone or e-mail, by what else identifies them. */
+    const byDetails = new Map<string, (typeof existing)[number]>()
     const push = (map: Map<string, typeof existing>, key: string, e: (typeof existing)[number]) => {
       const list = map.get(key)
       if (list) list.push(e)
@@ -314,6 +343,9 @@ async function classifyRows(
         ek = emailKey(e.email)
       if (pk) push(byPhone, pk, e)
       if (ek) push(byEmail, ek, e)
+      if (!pk && !ek && !e.archivedAt)
+        for (const k of detailKeys({ name: e.name, position: dt === "candidate" ? e.jobRole : e.serviceType }, e.location, e.enquiryDate))
+          if (!byDetails.has(k)) byDetails.set(k, e)
     }
     const byExt = new Map<string, ExistingLead>()
     if (matchIds.length) {
@@ -331,6 +363,7 @@ async function classifyRows(
     const seenExt = new Map<string, number>()
     /** Contact key → the rows of this file that have it. */
     const seenContact = new Map<string, { row: number; entry: Entry }[]>()
+    const seenDetails = new Map<string, number>()
     const remember = (keys: string[], row: number, entry: Entry) => {
       for (const k of keys) seenContact.set(k, [...(seenContact.get(k) ?? []), { row, entry }])
     }
@@ -343,6 +376,9 @@ async function classifyRows(
       const eKey = emailKey(n.email)
       const contactKeys = [...(pKey ? ["p" + pKey] : []), ...(eKey ? ["e" + eKey] : [])]
       const entry = entryOf(dt, n)
+      // 9999999999 is typed for "no number": another name with it is worth a look, but is not "already here".
+      const placeholder = !!pKey && isPlaceholderPhone(String(n.phone))
+      const nameFits = (name: unknown) => !placeholder || normaliseKey(name) === normaliseKey(n.name)
       if (ext) {
         if (seenExt.has(ext)) {
           r.status = "duplicate_in_file"
@@ -379,10 +415,30 @@ async function classifyRows(
       }
       // New row: look for a possible match by phone / email (database and earlier rows).
       const dbMatches = [...((pKey && byPhone.get(pKey)) || []), ...((eKey && byEmail.get(eKey)) || [])]
-      const fileMatches = contactKeys.flatMap((k) => seenContact.get(k) ?? [])
+      const fileMatches = contactKeys.flatMap((k) => (seenContact.get(k) ?? []).map((m) => ({ ...m, sure: k[0] !== "p" || nameFits(m.entry.name) })))
+      // Nothing to call or write to, and no ID: the same name, position and place (and day, when the file has one) is the same entry.
+      // Without this, uploading a corrected file again added every such person a second time.
+      if (!ext && !contactKeys.length) {
+        const keys = detailKeys(entry, n.location, isDefaulted(n, "enquiry_date") ? null : n.enquiry_date)
+        const key = keys[keys.length - 1]
+        const known = byDetails.get(key)
+        const row = seenDetails.get(key)
+        if (known || row) {
+          r.status = "possible_duplicate"
+          r.matchedRecordId = known?.id ?? null
+          r.issues.push({
+            field: null,
+            severity: "warning",
+            code: "already_here",
+            message: known ? `Already in the MIS as existing record "${known.name}".` : `Same as row ${row} in this file.`,
+          })
+        }
+        for (const k of keys) if (!seenDetails.has(k)) seenDetails.set(k, r.rowNumber)
+        continue
+      }
       // An archived record is out of the lists: a new row for that person is not "already here".
-      const dbSame = dbMatches.find((e) => !e.archivedAt && sameEntry(dt, entry, { name: e.name, position: dt === "candidate" ? e.jobRole : e.serviceType }))
-      const fileSame = fileMatches.find((m) => sameEntry(dt, entry, m.entry))
+      const dbSame = dbMatches.find((e) => !e.archivedAt && (nameFits(e.name) || (!!eKey && emailKey(e.email) === eKey)) && sameEntry(dt, entry, { name: e.name, position: dt === "candidate" ? e.jobRole : e.serviceType }))
+      const fileSame = fileMatches.find((m) => m.sure && sameEntry(dt, entry, m.entry))
       const dbMatch = dbSame ?? (fileSame ? null : (dbMatches[0] ?? null))
       const fileMatch = fileSame ?? fileMatches[0] ?? null
       if (dbSame || fileSame) {
@@ -447,8 +503,13 @@ async function classifyRows(
     const payKeys = new Set(pays.map((p) => `${p.incomeEntryId}|${p.dedupeKey}`))
     const firstRow = new Map<string, StagedRow>()
     const seenPay = new Set<string>()
+    /** Income and payment details → the first row that has them, whatever its record ID. */
+    const seenMoney = new Map<string, StagedRow>()
     for (const r of results) {
       if (r.status === "invalid" || !r.externalId) continue
+      const known = byExt.get(r.externalId)
+      // A guessed type never replaces the one staff chose.
+      if (known && isDefaulted(r.normalized, "income_type")) r.normalized = { ...r.normalized, income_type: known.incomeType }
       const n = r.normalized
       const entry: Record<string, unknown> = {
         income_date: n.income_date,
@@ -487,6 +548,18 @@ async function classifyRows(
         }
       } else firstRow.set(r.externalId, r)
       if (pk) seenPay.add(`${r.externalId}|${pk}`)
+      if (pk) {
+        const money = [n.income_date, n.income_type, n.amount, n.currency, n.paid_date, n.paid_amount].join("|")
+        const twin = seenMoney.get(money)
+        if (!twin) seenMoney.set(money, r)
+        else if (twin.externalId !== r.externalId)
+          r.issues.push({
+            field: null,
+            severity: "warning",
+            code: "same_payment",
+            message: `Same date, type, amount and payment as row ${twin.rowNumber}, with another record ID. Make sure it is not one payment entered twice.`,
+          })
+      }
       const match = byExt.get(r.externalId)
       if (match) {
         r.matchedRecordId = match.id
