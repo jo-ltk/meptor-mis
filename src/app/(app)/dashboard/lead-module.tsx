@@ -628,7 +628,7 @@ function EmployerExtras({ ctx, path, ads }: { ctx: Awaited<ReturnType<typeof rep
                 {e.employers.map((x) => (
                   <TableRow key={x.id}>
                     <TableCell className="max-w-48 truncate font-medium">
-                      <Link href={`${path}?${ads ? "tab=employer&" : ""}scope=all&lead=${x.id}`} className="hover:underline">
+                      <Link href={`${ads ? path : "/dashboard/employers"}?${ads ? "tab=employer&" : ""}scope=all&lead=${x.id}`} className="hover:underline">
                         {x.name}
                       </Link>
                     </TableCell>

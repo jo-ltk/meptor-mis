@@ -122,12 +122,18 @@ export function VacancyForm({
   initial,
   submitLabel,
   currentEmployerName,
+  fixedEmployer = false,
+  onSaved,
 }: {
   employers: { id: string; name: string; contactPerson?: string | null; location?: string | null }[]
   initial: VacancyFormValues
   submitLabel: string
   /** Edit form: the vacancy's own employer name, shown even when that employer is no longer in the active list. */
   currentEmployerName?: string
+  /** Opened inside one employer's record: that employer is not asked for again. */
+  fixedEmployer?: boolean
+  /** After a save, for a form that closes itself. */
+  onSaved?: () => void
 }) {
   const [v, setV] = useState(initial)
   const submissionKey = useRef<string>(undefined)
@@ -159,10 +165,11 @@ export function VacancyForm({
           // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
           live?.saved({ ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" })
           recordsChanged()
+          onSaved?.()
         })
       }}
     >
-      <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
+      <label hidden={fixedEmployer} className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
         Employer
         <select
           aria-label="Employer"

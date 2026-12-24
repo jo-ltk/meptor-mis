@@ -419,6 +419,8 @@ export function locationForPath(pathname: string, params?: { type?: string | nul
           nested: true,
           leaf: "Add an HR service enquiry",
         }
+  if (pathname === "/dashboard/employers/statistics")
+    return { module: "recruitment", section: "Employer leads", sectionHref: "/dashboard/employers", nested: true, leaf: "Statistics" }
   if (pathname === "/dashboard/candidates/new")
     return {
       module: "recruitment",

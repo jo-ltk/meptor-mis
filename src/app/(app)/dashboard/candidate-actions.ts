@@ -19,6 +19,10 @@ import { withStaleConnectionRetry } from "@/lib/db-retry"
 import { classifyDbError, errorRef, logDbError, newRequestId } from "@/lib/db-errors"
 import { SaveDeadlineError, saveTimeLeft, withRepeatableSave } from "@/lib/save-deadline"
 import { submissionRecordId } from "@/lib/submission-id"
+import { featureSchemaStatus } from "@/db/schema-requirements"
+import { withIndustry } from "@/lib/recruitment/employer-view"
+import { vacancyInputSchema } from "@/lib/recruitment/model"
+import { saveVacancy } from "@/lib/recruitment/service"
 
 const formValue = (form: FormData, key: string) => String(form.get(key) ?? "")
 
@@ -311,6 +315,25 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
     const message = `Conversion status must be one of: ${HR_CONVERSION_STATUSES.join(", ")}.`
     return { error: message, fields: { conversionStatus: message } }
   }
+  // The employer form can name the first role they are hiring for: it becomes a vacancy in the same save.
+  const industry = formValue(form, "industry").trim().slice(0, 120)
+  const role = p.data.leadType === "employer" ? formValue(form, "vacancyTitle").trim() : ""
+  const vacancy = role
+    ? vacancyInputSchema.safeParse({
+        employerLeadId: "00000000-0000-4000-8000-000000000000",
+        title: role,
+        positions: Number(p.data.positionsRequired) || 1,
+        location: p.data.location,
+        requirements: formValue(form, "vacancyRequirements"),
+        openedDate: p.data.enquiryDate,
+      })
+    : null
+  if (vacancy && !vacancy.success) {
+    timer.done("rejected")
+    const issue = vacancy.error.issues[0]
+    const field = issue.path[0] === "requirements" ? "vacancyRequirements" : issue.path[0] === "positions" ? "positionsRequired" : "vacancyTitle"
+    return { error: "Some fields need attention.", fields: { [field]: issue.message } }
+  }
   const dates = readLeadDates(p.data.leadType, (k) => String(form.get(k) ?? ""))
   const dateProblem = checkLeadDatesDetailed(p.data.leadType, dates, p.data.enquiryDate, today())
   if (dateProblem) {
@@ -345,6 +368,11 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           }
         }
       }
+      if (vacancy && (await featureSchemaStatus(tx)).vacancies !== "ready")
+        return {
+          error: "Some fields need attention.",
+          fields: { vacancyTitle: "Vacancies are not set up in this workspace yet. Clear this field and describe the need in the notes." },
+        }
       const [lead] = await tx
         .insert(s.leads)
         .values({
@@ -371,7 +399,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
           placementStatus: p.data.leadType === "employer" ? p.data.placementStatus || null : null,
           isDemo,
           milestoneDates: p.data.leadType === "hr_service" ? {} : dates,
-          extra: {},
+          extra: p.data.leadType === "employer" ? withIndustry({}, industry) : {},
         })
         .returning({ id: s.leads.id })
       if (p.data.leadType === "hr_service")
@@ -414,6 +442,7 @@ async function createRecruitmentLead(form: FormData): Promise<CandidateFormResul
         },
         tx,
       )
+      if (vacancy) await saveVacancy(tx, orgId, user, { ...vacancy.data, employerLeadId: lead.id })
       return { id: lead.id }
     },
   ))

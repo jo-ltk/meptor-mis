@@ -79,7 +79,7 @@ function patchLeadDetail(client: QueryClient, candidateId: string, lead: LeadSum
   })
 }
 
-function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; onSaved: (now: SubmissionChange, panel?: CandidateData) => void }) {
+export function SubmissionRow({ x, canEdit, nameHref, onSaved }: { x: Submission & { candidateName?: string }; canEdit: boolean; nameHref?: string; onSaved: (now: SubmissionChange, panel?: CandidateData) => void }) {
   const [stage, setStage] = useState(x.interviewStage)
   const [outcome, setOutcome] = useState(x.outcome)
   const [interviewDate, setInterviewDate] = useState(x.interviewDate ?? "")
@@ -88,7 +88,7 @@ function SubmissionRow({ x, canEdit, onSaved }: { x: Submission & { candidateNam
   return (
     <li className="min-w-0 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{x.candidateName ?? x.employerName}</span>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{nameHref ? <Link href={nameHref} className="hover:underline">{x.candidateName ?? x.employerName}</Link> : (x.candidateName ?? x.employerName)}</span>
         {x.vacancyTitle && <span className="text-muted-foreground">· {x.vacancyTitle}</span>}
         <Badge variant={outcomeVariant(x.outcome)}>{SUBMISSION_OUTCOME_LABEL[x.outcome as SubmissionOutcome] ?? x.outcome}</Badge>
         {(x.candidateArchived || x.employerArchived) && <Badge variant="outline">Archived {x.candidateArchived ? "candidate" : "employer"}</Badge>}

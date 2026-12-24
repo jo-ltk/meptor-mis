@@ -6,7 +6,7 @@
  * record to another tenant's lead. Writes are audited in the same transaction.
  */
 import "server-only"
-import { aliasedTable, and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { aliasedTable, and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { DbOrTx } from "@/db"
 import { featureSchemaStatus, type FeatureSchemaStatus } from "@/db/schema-requirements"
@@ -712,6 +712,90 @@ export async function employerRecruitment(db: DbOrTx, organisationId: string, em
     schemaMissing: false,
     schemaStatus,
   }
+}
+
+const CHOICES = 20
+
+/**
+ * Candidates who can be connected to an employer. Without a search: the best matches for the vacancy, or the newest candidates
+ * when none is chosen. Candidates already shared for the same vacancy (or generally, without one) are left out, because
+ * createSubmission refuses them; closed candidates are only found by searching.
+ */
+export async function candidateChoices(
+  db: DbOrTx,
+  organisationId: string,
+  input: { employerLeadId: string; vacancyId: string; search: string },
+) {
+  const employer = await requireLead(db, organisationId, input.employerLeadId, "employer")
+  const [vacancy] = input.vacancyId
+    ? await db
+        .select()
+        .from(s.vacancies)
+        .where(
+          and(
+            eq(s.vacancies.id, input.vacancyId),
+            eq(s.vacancies.employerLeadId, employer.id),
+            eq(s.vacancies.organisationId, organisationId),
+          ),
+        )
+    : []
+  if (input.vacancyId && !vacancy) throw new BusinessRuleError("This vacancy could not be found.")
+  const shared = db
+    .select({ id: s.candidateSubmissions.candidateLeadId })
+    .from(s.candidateSubmissions)
+    .where(
+      and(
+        eq(s.candidateSubmissions.organisationId, organisationId),
+        vacancy
+          ? eq(s.candidateSubmissions.vacancyId, vacancy.id)
+          : and(eq(s.candidateSubmissions.employerLeadId, employer.id), isNull(s.candidateSubmissions.vacancyId)),
+      ),
+    )
+  const q = input.search.toLowerCase()
+  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`
+  const digits = q.replace(/\D/g, "").slice(-10)
+  const suggest = !q && !!vacancy
+  const query = db
+    .select({
+      id: s.leads.id,
+      name: s.leads.name,
+      jobRole: s.leads.jobRole,
+      location: s.leads.location,
+      stage: s.stageDefinitions.label,
+      stageCategory: s.stageDefinitions.category,
+      extra: s.leads.extra,
+    })
+    .from(s.leads)
+    .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+    .where(
+      and(
+        eq(s.leads.organisationId, organisationId),
+        eq(s.leads.leadType, "candidate"),
+        eq(s.leads.isDemo, employer.isDemo),
+        isNull(s.leads.archivedAt),
+        notInArray(s.leads.id, shared),
+        q
+          ? sql`(lower(${s.leads.name}) LIKE ${like} OR lower(${s.leads.jobRole}) LIKE ${like} OR lower(${s.leads.location}) LIKE ${like}${
+              digits.length >= 4 ? sql` OR regexp_replace(${s.leads.phone}, '[^0-9]', '', 'g') LIKE ${`%${digits}%`}` : sql``
+            })`
+          : inArray(s.stageDefinitions.category, ["open", "on_hold"]),
+      ),
+    )
+    .orderBy(desc(s.leads.enquiryDate), desc(s.leads.id))
+  const rows = suggest ? await query : await query.limit(CHOICES)
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const choice = (r: (typeof rows)[number], reasons: string[]) => ({
+    id: r.id,
+    name: r.name,
+    jobRole: r.jobRole,
+    location: r.location,
+    stage: r.stage,
+    stageCategory: r.stageCategory,
+    reasons,
+  })
+  if (!suggest) return { suggested: false, candidates: rows.map((r) => choice(r, [])) }
+  const best = suggestedCandidates({ ...vacancy, status: "open" }, rows.map(matchCandidate), new Set(), 8)
+  return { suggested: true, candidates: best.map((x) => choice(byId.get(x.candidate.id)!, x.reasons)) }
 }
 
 /** Vacancies page data: every vacancy with its submissions and suitable candidates, plus employer choices. */

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { XIcon } from "lucide-react"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
 import { FOCUS } from "@/components/sdk/styles"
@@ -42,6 +42,10 @@ export function RecordDialog({
 }) {
   // Menus and pickers must open inside the dialog: outside it they sit under the top layer and a pick counts as a press outside.
   const [element, setElement] = useState<HTMLElement | null>(null)
+  // A saved form takes its focused button with it. Without focus inside the dialog, Escape and Tab would no longer reach it.
+  useEffect(() => {
+    if (element && (!document.activeElement || document.activeElement === document.body)) element.focus({ preventScroll: true })
+  }, [element, scrollKey])
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onRequestClose()}>
       <DialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />

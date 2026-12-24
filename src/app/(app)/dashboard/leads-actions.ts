@@ -22,6 +22,7 @@ import { recordIntermediateStages, recordMilestoneEvents, stageForMilestones } f
 import { dedupeStageEvents } from "@/lib/stage-history"
 import { closePendingSubmissions, closeVacanciesOfEmployer, reopenVacanciesOfEmployer } from "@/lib/recruitment/service"
 import { inTurn } from "@/lib/in-turn"
+import { industryOf, withIndustry } from "@/lib/recruitment/employer-view"
 
 /** Milestone dates already recorded on a lead, keyed by the stage date field (candidate / employer: JSON; HR service: columns). */
 function recordedDates(
@@ -171,6 +172,7 @@ const editLeadSchema = z.object({
   commercialDetails: z.string().trim().max(2000),
   proposalAgreementStatus: z.string().trim().max(100),
   followUpStatus: z.string().trim().max(100),
+  industry: z.string().trim().max(120),
   stageDate: z.union([z.literal(""), z.string().refine(isISODate)]),
   version: z.iso.datetime({ message: "This form is out of date. Reload the record and make your change again." }),
 })
@@ -208,6 +210,7 @@ export async function updateRecruitmentLead(form: FormData) {
         "commercialDetails",
         "proposalAgreementStatus",
         "followUpStatus",
+        "industry",
         "stageDate",
         "version",
       ] as const
@@ -313,6 +316,7 @@ export async function updateRecruitmentLead(form: FormData) {
         email: lead.email,
         location: lead.location,
         notes: lead.notes,
+        ...(p.leadType === "employer" ? { industry: industryOf(lead.extra) } : {}),
         jobRole: lead.jobRole,
         positionsRequired: lead.positionsRequired,
         paymentModel: lead.paymentModel,
@@ -366,6 +370,8 @@ export async function updateRecruitmentLead(form: FormData) {
             // A blank date field never clears a date that is already recorded; a typed date replaces it (and is audited).
             milestoneDates: p.leadType === "hr_service" ? lead.milestoneDates : { ...lead.milestoneDates, ...dates },
             nonConversionReason: p.nonConversionReason || null,
+            // Only the employer form has the field; any other caller leaves what is recorded.
+            ...(p.leadType === "employer" && form.has("industry") ? { extra: withIndustry(lead.extra, p.industry) } : {}),
             updatedAt: new Date(),
           })
           .where(eq(s.leads.id, p.id))
