@@ -39,7 +39,7 @@ The production site is [meptor-mis.vercel.app](https://meptor-mis.vercel.app).
 | Overview             | Weekly MIS          | The weekly report for recruitment and Business Development.                |
 | Overview             | Monthly MIS         | The monthly, quarter-to-date and financial-year-to-date report.            |
 | Recruitment          | Candidate leads     | Find candidates, move their stage, plan follow-ups and share CVs.          |
-| Recruitment          | Employer leads      | Employer pipeline, charts, lead list and employer details.                 |
+| Recruitment          | Employer leads      | See who is hiring, whom to call, open roles and the next follow-up.        |
 | HR Services          | Other HR services   | Enquiries for payroll, HR consultancy, compliance and other services.      |
 | Business Development | BD dashboard        | Current BD pipeline and financial summary.                                 |
 | Business Development | Companies           | Company directory and company records.                                     |
@@ -181,17 +181,36 @@ found by phone or email, check it before confirming a separate record.
 **More -> Statistics** has the enquiry totals, source comparison, charts and stage table for a period.
 **More** also has the Excel import and export.
 
-### Employer leads and Other HR services
+### Employer leads
 
-These pages show totals, charts and a list for the chosen period. Their details and pipeline stages are:
+The page lists every employer with its contact person, what it is hiring for, current stage, assigned
+person and next follow-up.
 
-- **Employer leads:** employer, contact, positions, fee/payment model, proposal, agreement,
-  recruitment activity, placements and joining.
-- **Other HR services:** employer, service type, consultation, commercial discussion, proposal,
-  agreement, follow-up and conversion.
+- **Find an employer:** type a company, contact, part of a phone number, a role or a place. Use
+  **Follow-up due**, **Hiring now**, **Active**, **Placed** and **Closed**, or filter by stage and person.
+- **Move the stage:** select the stage in the list, choose the new one and save.
+- **Follow up:** select **Plan follow-up**, or the date already planned. Write down what you talked
+  about; it is kept in the employer's history with the date and your name.
+- **Add a role:** select **Add vacancy** in the list, or open the employer and use **Vacancies**.
+- **Connect a candidate:** open the employer and select **Connect candidate**. This records that the CV
+  was shared; nothing is sent automatically.
+- **See everything:** select the name. **Overview** has the details, **Vacancies** the roles and connected
+  candidates, and **History** conversations, stage changes, vacancies and shared CVs.
+- **Change details:** open the employer and select **Edit**. An administrator can archive from the
+  **...** menu there.
 
-Select **Add employer** or **Add HR service** to enter a record by hand. Required fields are marked
-on the form. Select a name in the list to inspect its details and history.
+**Add employer** needs only a company name and a lead source. **Role needed** is saved as an open vacancy.
+Stage, follow-up, fees and notes are under **More details**; proposal, agreement and joining dates are
+under **Important dates**.
+
+**More -> Statistics** has the totals, charts and stage table for a period. **More** also has the Excel
+import and export.
+
+### Other HR services
+
+This page shows totals, charts and a list for the chosen period: employer, service type, consultation,
+commercial discussion, proposal, agreement, follow-up and conversion. Select **Add HR service** to enter
+a record by hand, or a name in the list to see its details and history.
 
 ### Vacancies and CV sharing
 
