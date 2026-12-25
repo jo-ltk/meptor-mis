@@ -76,6 +76,10 @@ export function nextActions(x: {
   /** The list of these calls. */
   callsHref: (show: "overdue" | "today") => string
   lateInvoices: number
+  /** Business Development enquiries without a quotation or a planned call. */
+  openEnquiries?: number
+  /** Business Development invoices not paid yet and not late. */
+  unpaidInvoices?: number
   /** Recruitment and HR services money billed and not paid, already written out; null when there is none. */
   unpaid: string | null
   /** The day the data ends, already written out, when it is too old to rely on and this user can upload newer data. */
@@ -110,6 +114,14 @@ export function nextActions(x: {
       button: "See late invoices",
       late: true,
     })
+  if (x.openEnquiries)
+    list.push({
+      id: "enquiries",
+      title: `Answer ${many(x.openEnquiries, "enquiry", "enquiries")}`,
+      why: "Business Development enquiries with no quotation and no call planned.",
+      href: "/dashboard/enquiries",
+      button: "See enquiries",
+    })
   if (x.unpaid)
     list.push({
       id: "unpaid",
@@ -117,6 +129,14 @@ export function nextActions(x: {
       why: "Recruitment and HR services money billed but not paid.",
       href: "/dashboard/income",
       button: "See who owes",
+    })
+  if (x.unpaidInvoices)
+    list.push({
+      id: "invoices-open",
+      title: `Watch ${many(x.unpaidInvoices, "unpaid invoice", "unpaid invoices")}`,
+      why: "Business Development invoices sent and not late yet.",
+      href: "/dashboard/invoices",
+      button: "See invoices",
     })
   if (x.oldData)
     list.push({

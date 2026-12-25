@@ -30,7 +30,8 @@ export const STEP_LABEL: Record<Step["kind"], string> = {
 }
 
 export const ENQUIRY_CLOSED = ["Not Interested", "Closed - No Response"]
-const TO_QUOTE = ["New", "Follow-up Required", "Interested"]
+/** Open enquiries that still need a quotation. */
+export const TO_QUOTE = ["New", "Follow-up Required", "Interested"]
 
 export function enquiryStep(x: { id: string; status: string; company: string }, can: Can): Step | null {
   return can.manage && TO_QUOTE.includes(x.status) ? { kind: "quote", enquiryId: x.id, name: x.company } : null

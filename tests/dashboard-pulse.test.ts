@@ -50,6 +50,12 @@ describe("what to do next", () => {
     expect(nextActions(none)).toEqual([])
   })
 
+  it("names open enquiries and unpaid invoices, so nothing looks finished while they wait", () => {
+    const list = nextActions({ ...none, openEnquiries: 1, unpaidInvoices: 2 })
+    expect(list.map((x) => x.title)).toEqual(["Answer 1 enquiry", "Watch 2 unpaid invoices"])
+    expect(list.some((x) => x.late)).toBe(false)
+  })
+
   it("puts late calls first, then today's, then money, then the data", () => {
     const list = nextActions({ ...none, overdue: 5, dueToday: 1, lateInvoices: 2, unpaid: "₹10", oldData: "01/12/2026", unmapped: 34.2 })
     expect(list.map((x) => x.id)).toEqual(["overdue", "today", "invoices", "unpaid", "data", "sources"])

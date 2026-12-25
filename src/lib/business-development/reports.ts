@@ -12,6 +12,7 @@ import type { Range } from "@/lib/dates"
 import { bdLookupRows } from "./settings"
 import { inTurn } from "@/lib/in-turn"
 import { boardSql, type Board } from "./flow"
+import { TO_QUOTE } from "./next-step"
 
 /*
  * BD dashboard aggregate cache, same pattern as the reporting engine history cache (src/lib/reporting/load.ts):
@@ -560,6 +561,10 @@ async function _bdPaymentsReceived(ranges: Range[]) {
 }
 
 /** Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles. */
+/** Money on an invoice: allocations minus reversed allocations. */
+const allocatedToInvoice = () =>
+  sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
+
 async function _bdWaiting() {
   const me = await requirePermission("bd:view")
   const db = getUserDb(),
@@ -586,12 +591,44 @@ async function _bdWaiting() {
   const tasks = { tasksDue: Number(taskCounts?.due ?? 0), tasksOverdue: Number(taskCounts?.overdue ?? 0) }
   if (!can(me.role, "bd:finance")) return { ...tasks, invoicesOverdue: 0 }
   // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
-  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
   const [late] = await db
     .select({ n: count() })
     .from(s.bdInvoices)
-    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
+    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`))
   return { ...tasks, invoicesOverdue: Number(late?.n ?? 0) }
+}
+
+/**
+ * What is still open without being late: enquiries nobody has quoted or planned a call for, and invoices not paid yet. For the
+ * dashboard's "Do this next" only; the bell and the menu badges count what is due.
+ */
+async function _bdOpenWork() {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb()
+  const [enquiries] = await db
+    .select({ n: count() })
+    .from(s.bdEnquiries)
+    .where(
+      and(
+        notArchived(s.bdEnquiries.archivedAt),
+        liveCompany(s.bdEnquiries.companyId),
+        inArray(s.bdEnquiries.status, TO_QUOTE),
+        sql`NOT EXISTS (SELECT 1 FROM bd_followup_tasks t WHERE t.enquiry_id = "bd_enquiries"."id" AND t.status = 'Pending')`,
+        me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined,
+      ),
+    )
+  if (!can(me.role, "bd:finance")) return { enquiries: enquiries.n, invoices: 0 }
+  const [unpaid] = await db
+    .select({ n: count() })
+    .from(s.bdInvoices)
+    .where(
+      and(
+        notArchived(s.bdInvoices.archivedAt),
+        or(isNull(s.bdInvoices.dueDate), gte(s.bdInvoices.dueDate, isoToday())),
+        sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
+      ),
+    )
+  return { enquiries: enquiries.n, invoices: unpaid.n }
 }
 
 /**
@@ -672,4 +709,5 @@ export const dashboardData = bdRead("dashboardData", _dashboardData)
 export const bdReport = bdRead("bdReport", _bdReport)
 export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
 export const bdWaiting = bdRead("bdWaiting", _bdWaiting)
+export const bdOpenWork = bdRead("bdOpenWork", _bdOpenWork)
 export const notificationFeed = bd(_notificationFeed)

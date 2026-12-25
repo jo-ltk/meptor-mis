@@ -1,7 +1,7 @@
 import { dataAge } from "@/components/data-freshness"
 import { Pulse } from "@/components/dashboard/pulse"
 import { LEAD_PATH } from "@/lib/assistant/links"
-import { bdWaiting } from "@/lib/business-development/service"
+import { bdOpenWork, bdWaiting } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { goalOf, nextActions } from "@/lib/dashboard/pulse"
 import { formatDate, type Range } from "@/lib/dates"
@@ -25,7 +25,9 @@ async function waiting(ctx: Ctx, unmapped: number | null) {
   let missing = false
   const bd =
     bdModule && clientProfile() !== "recruitment" && can(user.role, "bd:view")
-      ? await bdWaiting().catch((e: unknown) => {
+      ? await bdWaiting()
+          .then(async (due) => ({ ...due, open: await bdOpenWork() }))
+          .catch((e: unknown) => {
           console.error("[dashboard] work waiting:", e instanceof Error ? e.message : e)
           missing = true
           return null
@@ -49,6 +51,8 @@ async function waiting(ctx: Ctx, unmapped: number | null) {
     dueToday: due.length + (callsPage ? (bd?.tasksDue ?? 0) : 0),
     callsHref: (show) => (callsPage ? `/dashboard/follow-ups?show=${show}` : listOf(show === "overdue" ? late : due)),
     lateInvoices: bd?.invoicesOverdue ?? 0,
+    openEnquiries: bd?.open.enquiries ?? 0,
+    unpaidInvoices: bd?.open.invoices ?? 0,
     unpaid: unpaid.length ? unpaid.join(" and ") : null,
     oldData: stale && ctx.canImport ? formatDate(latest) : null,
     unmapped: can(user.role, "settings:manage") ? unmapped : null,

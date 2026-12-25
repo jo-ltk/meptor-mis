@@ -201,8 +201,8 @@ async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; miss
       ) : (
         <div className="grid flex-1 place-content-center justify-items-center gap-2 py-4 text-center">
           <CircleCheckIcon aria-hidden className="size-10 text-success" />
-          <p className="text-xl font-semibold">All done</p>
-          <p className="text-body-sm text-muted-foreground">Nothing is waiting for you.</p>
+          <p className="text-xl font-semibold">Nothing due today</p>
+          <p className="text-body-sm text-muted-foreground">No calls to make and no payments to ask for. A person shows up here on the day you planned to call them.</p>
         </div>
       )}
       {rest.length > 0 && (
