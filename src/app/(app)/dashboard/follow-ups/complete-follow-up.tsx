@@ -122,7 +122,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
                 )}
                 <DateField name="nextDate" label="Next follow-up date" min={today} />
                 <div className="flex flex-wrap justify-end gap-2">
-                  <SdkDialogClose render={<Button type="button" variant="outline" size="lg" />}>Cancel</SdkDialogClose>
+                  <SdkDialogClose render={<Button type="button" variant="outline" size="lg" data-one-press-close />}>Cancel</SdkDialogClose>
                   <SubmitButton>Complete follow-up</SubmitButton>
                 </div>
               </ValidatedForm>

@@ -28,6 +28,22 @@ export function useOnePressClose(open: boolean, element: HTMLElement | null, onR
     if (!open || !element) return
     let pressedAt = 0
     const popup = () => document.querySelector('[role="listbox"], [role="menu"]')
+    // ui-sdk dismisses a select/menu on pointerdown in a window-capture listener, which runs before this
+    // document-capture one: by the time an X press reaches here the listbox is already gone and the click that
+    // follows is swallowed, so only the dropdown closed. Track whether a popup is open instead of asking the
+    // DOM during the press; the observer callback is a microtask, so this still reads open mid-press.
+    let popupOpen = !!popup()
+    const watch = new MutationObserver((records) => {
+      const touched = records.some(
+        (r) =>
+          r.type === "attributes" ||
+          [...r.addedNodes, ...r.removedNodes].some(
+            (n) => n instanceof Element && (n.matches('[role="listbox"], [role="menu"]') || n.querySelector('[role="listbox"], [role="menu"]')),
+          ),
+      )
+      if (touched) popupOpen = !!popup()
+    })
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] })
     const ask = (e: Event) => {
       e.preventDefault()
       e.stopPropagation()
@@ -39,12 +55,12 @@ export function useOnePressClose(open: boolean, element: HTMLElement | null, onR
       if (e.key !== "Escape" || e.isComposing) return
       const list = popup()
       const at = e.target as Node
-      if (list && (element.contains(at) || list.contains(at))) ask(e)
+      if ((list && (element.contains(at) || list.contains(at))) || (popupOpen && element.contains(at))) ask(e)
     }
     const press = (e: Event) => {
       const at = e.target as Element
-      const button = at.closest?.('button[aria-label="Close"]')
-      if (!button || !element.contains(button) || !popup()) return
+      const button = at.closest?.('button[aria-label="Close"], button[data-one-press-close]')
+      if (!button || !element.contains(button) || !(popupOpen || popup())) return
       if (e.type === "click" && Date.now() - pressedAt < 500) {
         // The click that follows the pointer press we already handled.
         e.preventDefault()
@@ -58,6 +74,7 @@ export function useOnePressClose(open: boolean, element: HTMLElement | null, onR
     document.addEventListener("pointerdown", press, true)
     document.addEventListener("click", press, true)
     return () => {
+      watch.disconnect()
       document.removeEventListener("keydown", key, true)
       document.removeEventListener("pointerdown", press, true)
       document.removeEventListener("click", press, true)

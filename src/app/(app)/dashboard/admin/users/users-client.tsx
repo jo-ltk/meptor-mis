@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { DialogFooter, DialogHeader } from "@/components/ui/dialog"
-import { RecordDialog } from "@/components/records/record-dialog"
+import { RecordDialog, useOnePressClose } from "@/components/records/record-dialog"
 import {
   Dialog as SdkDialog,
   DialogBackdrop as SdkDialogBackdrop,
@@ -63,6 +63,12 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
     setPassword("")
   }
   const canCreate = name.trim().length >= 2 && !validators.email(email, {}) && password.length >= 12
+  const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
+  // One Cancel press closes even with the role dropdown open (see useOnePressClose).
+  useOnePressClose(open, dialogEl, () => {
+    setOpen(false)
+    reset()
+  })
   // ui-sdk dialog (as the income record editor): the form's ui-sdk role select opens inside it as a nested popup. In a
   // Base UI dialog a pick in that popup counted as a press outside the dialog, so the chosen role could be lost.
   return (
@@ -84,7 +90,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
         }}
       >
         <SdkDialogBackdrop className="fixed inset-0 z-50 bg-foreground/30 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-        <SdkDialogContent className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-sm text-popover-foreground [&_label]:text-popover-foreground [&_input]:bg-background [&_input]:text-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
+        <SdkDialogContent ref={setDialogEl} className="fixed top-1/2 left-1/2 z-50 m-0 grid max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-4 text-sm text-popover-foreground [&_label]:text-popover-foreground [&_input]:bg-background [&_input]:text-foreground shadow-pop transition-[opacity,scale] duration-200 data-ending-style:scale-96 data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none">
           <DialogHeader>
             <SdkDialogTitle className="text-base leading-none font-medium">{added ? "User added" : "Add a user"}</SdkDialogTitle>
             <SdkDialogDescription className="text-sm text-muted-foreground">
@@ -182,6 +188,7 @@ export function AddUserDialog({ disabled = false }: { disabled?: boolean }) {
                   type="button"
                   variant="outline"
                   size="lg"
+                  data-one-press-close
                   onClick={() => {
                     setOpen(false)
                     reset()
