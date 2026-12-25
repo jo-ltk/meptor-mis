@@ -16,7 +16,6 @@ import {
   brandingToInput,
   COLOUR_KEYS,
   COLOUR_LABELS,
-  contrastWarnings,
   DEFAULT_BRANDING_INPUT,
   DEFAULT_COLOURS,
   type Branding,
@@ -27,8 +26,9 @@ import {
 import { cn } from "@/lib/utils"
 import { saveBrandingAction } from "./actions"
 import { BrandingPreview } from "./branding-preview"
+import { OwnColour } from "./own-colour"
 import { PresetPicker } from "./preset-picker"
-import { applyPreset, matchPreset } from "@/lib/branding/presets"
+import { applyColour, applyPreset, matchPreset } from "@/lib/branding/presets"
 import { Choice, ColourField, Section, TextField, Toggle } from "./fields"
 
 type AssetDraft = { file: File | null; url: string | null; remove: boolean }
@@ -74,7 +74,6 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
     for (const k of COLOUR_KEYS) colours[k] = normaliseHex(draft.colours[k]) ?? colours[k]
     return { ...baseInput, ...draft, colours }
   }, [draft, baseInput])
-  const warnings = useMemo(() => contrastWarnings(previewInput), [previewInput])
 
   const set = <S extends keyof BrandingInput>(section: S, patch: Partial<BrandingInput[S]>) =>
     setDraft((d) => ({ ...d, [section]: { ...d[section], ...patch } }))
@@ -206,13 +205,14 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
           </div>
         </Section>
 
-        <Section title="Brand colours" description="Pick a theme you like.">
+        <Section title="Brand colours" description="Pick any colour. Buttons, menus, popups, charts, invoices and quotations follow it.">
+          <OwnColour
+            value={normaliseHex(draft.colours.primary) ?? DEFAULT_COLOURS.primary}
+            onChange={(colour) => setDraft((d) => applyColour(d, colour))}
+            onReset={() => setDraft((d) => ({ ...d, colours: { ...DEFAULT_COLOURS } }))}
+          />
+          <p className="text-label">Or start from a ready theme</p>
           <PresetPicker selectedId={matchPreset(draft.colours)?.id ?? null} onSelect={(p) => setDraft((d) => applyPreset(d, p))} />
-          {warnings.map((w) => (
-            <p key={w} role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-caption text-warning">
-              {w}
-            </p>
-          ))}
         </Section>
 
         <Section title="Light or dark" description="Everyone can still change it for themselves from the top bar.">
@@ -242,14 +242,14 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
 
         <Disclosure
           title="More options"
-          summary="Single colours, menu and dashboard look"
+          summary="Background colours, menu and dashboard look"
           open={more}
           onOpenChange={setMore}
           className="rounded-2xl"
         >
-          <Section title="Single colours" description="Text colours are chosen for you, so everything stays easy to read.">
+          <Section title="Background colours" description="Made from your main colour. Change one only if you need to. Text colours are chosen for you, so everything stays easy to read.">
             <div className="grid gap-4 sm:grid-cols-2">
-              {COLOUR_KEYS.map((k: ColourKey) => (
+              {COLOUR_KEYS.filter((k) => k !== "primary").map((k: ColourKey) => (
                 <ColourField
                   key={k}
                   label={COLOUR_LABELS[k].label}
@@ -336,7 +336,7 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
             />
           </Section>
           <Button type="button" variant="ghost" className="justify-self-start" onClick={resetToDefaults} disabled={pending}>
-            <RotateCcwIcon data-icon="inline-start" /> Reset to defaults
+            <RotateCcwIcon data-icon="inline-start" /> Reset all branding
           </Button>
         </Disclosure>
       </div>

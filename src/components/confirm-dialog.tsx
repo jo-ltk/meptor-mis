@@ -19,6 +19,8 @@ import {
   AlertDialogTitle,
   createConfirm,
 } from "@ui-sdk/react/alert-dialog"
+import { TriangleAlertIcon } from "lucide-react"
+import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 export type ConfirmDialogOptions = {
@@ -26,7 +28,7 @@ export type ConfirmDialogOptions = {
   description?: React.ReactNode
   confirmLabel?: string
   cancelLabel?: string
-  /** Red confirm button for irreversible actions (delete, disable, archive, cancel). */
+  /** Red outlined confirm button with a warning mark, for irreversible actions (delete, disable, archive, cancel). */
   destructive?: boolean
 }
 
@@ -61,8 +63,6 @@ export async function confirmWithReason(options: ConfirmDialogOptions & { reason
 }
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-const BUTTON =
-  "inline-flex h-9 items-center rounded-full px-4 text-label transition-colors disabled:pointer-events-none disabled:opacity-50"
 
 function ConfirmBody({ o }: { o: Payload }) {
   const [text, setText] = React.useState("")
@@ -91,20 +91,15 @@ function ConfirmBody({ o }: { o: Payload }) {
         </label>
       )}
       <div className="mt-6 flex justify-end gap-2">
-        <AlertDialogClose className={cn(BUTTON, "border border-border bg-background text-foreground hover:bg-accent", FOCUS)}>
+        <AlertDialogClose className={buttonVariants({ variant: "outline" })}>
           {o.cancelLabel ?? "Cancel"}
         </AlertDialogClose>
         <AlertDialogClose
           value="confirm"
           disabled={blocked}
-          className={cn(
-            BUTTON,
-            o.destructive
-              ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              : "bg-primary text-primary-foreground hover:bg-primary-strong",
-            FOCUS,
-          )}
+          className={buttonVariants({ variant: o.destructive ? "destructive" : "default" })}
         >
+          {o.destructive && <TriangleAlertIcon aria-hidden />}
           {o.confirmLabel ?? "Confirm"}
         </AlertDialogClose>
       </div>

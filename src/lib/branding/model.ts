@@ -6,7 +6,7 @@
  * 0038), so no new table is needed. Uploaded images live in private storage; only their keys are stored here.
  */
 import { z } from "zod"
-import { contrast, ensureContrast, INK, mix, normaliseHex, readableOn, WHITE } from "./colour"
+import { buttonShade, ensureContrast, INK, luminance, mix, normaliseHex, readableOn, WHITE } from "./colour"
 
 export const COLOUR_KEYS = ["primary", "secondary", "accent", "background", "sidebar", "surface"] as const
 export type ColourKey = (typeof COLOUR_KEYS)[number]
@@ -56,7 +56,8 @@ export const brandingInputSchema = z.object({
     contactEmail: optionalEmail,
     website: optionalUrl,
   }),
-  colours: z.object({ primary: hex, secondary: hex, accent: hex, background: hex, sidebar: hex, surface: hex }),
+  // The main colour is corrected here, so no path can store or show a button that cannot be read.
+  colours: z.object({ primary: hex.transform(buttonShade), secondary: hex, accent: hex, background: hex, sidebar: hex, surface: hex }),
   theme: z.object({ mode: z.enum(THEME_MODES), brandColours: z.boolean() }),
   sidebar: z.object({
     defaultState: z.enum(["expanded", "collapsed"]),
@@ -130,6 +131,8 @@ export type TokenSet = { root: Record<string, string>; sidebar: Record<string, s
 
 /** How far the soft tints are from the primary towards white. */
 export const SOFT = { secondary: 0.86, accent: 0.93 }
+/** A soft tint of the primary. A pale primary is deepened first: white mixed into light pink is only white. */
+export const softTint = (primary: string, kind: keyof typeof SOFT) => mix(ensureContrast(primary, WHITE, 4.5), WHITE, SOFT[kind])
 
 /** The theme colour for printed documents: always on white paper, and dark enough for white text on it. */
 export const printBrand = (b: Pick<BrandingInput, "colours" | "theme">) =>
@@ -166,15 +169,25 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
   if (primaryChanged) {
     const hero = mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65)
     const onBrand = readableOn(primary)
-    // The hover shade keeps the button's text colour, so it must stay readable under it too.
-    const strong = ensureContrast(scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25), onBrand, 4.5)
+    // The hover and pressed shades keep the button's text colour, so they must stay readable under it too.
+    // Near black has no darker shade to go to, so it gets lighter instead.
+    const towards = scheme === "dark" || luminance(primary) < 0.015 ? WHITE : "#000000"
+    // A pale colour turns muddy when it is darkened as much as a deep one.
+    const step = scheme === "dark" ? 0.2 : onBrand === WHITE ? 0.25 : 0.12
+    const press = (t: number) => ensureContrast(mix(primary, towards, t), onBrand, 4.5)
+    // The primary as text, border or line: dark enough for each surface it is put on (light: a pale yellow button keeps its yellow,
+    // its links do not).
+    const surfaces = scheme === "dark" ? [mix(DARK_BASE, c.primary, 0.17)] : [softTint(primary, "secondary"), c.background, c.surface]
+    const ink = surfaces.reduce((shade, surface) => ensureContrast(shade, surface, 4.5), primary)
     Object.assign(root, {
-      // globals.css maps these three to --primary, --ring, --sidebar-primary, --chart-1 and --chart-5.
+      // globals.css maps these to --primary, --ring, --sidebar-primary, --chart-1 and --chart-5.
       "--brand": primary,
       "--brand-foreground": onBrand,
-      "--brand-strong": strong,
-      "--chart-2": scheme === "dark" ? mix(primary, DARK_BASE, 0.45) : mix(primary, WHITE, 0.55),
-      "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.3) : mix(primary, WHITE, 0.72),
+      "--brand-strong": press(step),
+      "--brand-active": press(step * 1.6),
+      "--brand-ink": ink,
+      "--chart-2": scheme === "dark" ? mix(primary, DARK_BASE, 0.45) : mix(ink, WHITE, 0.55),
+      "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.3) : mix(ink, WHITE, 0.72),
       // Dashboard hero band follows the brand: a deep shade of the primary, a light tint for its glow, and its secondary text
       // (dates, subtitles) a pale tint of the brand instead of the built-in teal-grey.
       "--hero": hero,
@@ -245,14 +258,14 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
     }
     // Tints that were never picked follow a changed primary instead of staying the built-in teal.
     if (primaryChanged || changed("secondary")) {
-      const secondary = changed("secondary") ? c.secondary : mix(primary, WHITE, SOFT.secondary)
+      const secondary = changed("secondary") ? c.secondary : softTint(primary, "secondary")
       Object.assign(root, {
         "--secondary": secondary,
         "--secondary-foreground": ensureContrast(mix(primary, "#000000", 0.25), secondary, 4.5),
       })
     }
     if (primaryChanged || changed("accent")) {
-      const accent = changed("accent") ? c.accent : mix(primary, WHITE, SOFT.accent)
+      const accent = changed("accent") ? c.accent : softTint(primary, "accent")
       const on = ensureContrast(fg, accent, 7)
       Object.assign(root, {
         "--accent": accent,
@@ -279,7 +292,7 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false
     })
     if (brandSidebar) Object.assign(root, { "--sidebar-primary": on, "--sidebar-primary-foreground": base, "--sidebar-ring": on })
     // Muted text, borders and inputs inside the sidebar follow the sidebar's own colour, not the page's.
-    Object.assign(sidebar, { "--foreground": on, "--muted-foreground": ensureContrast(tint(0.35), base, 4.5), "--border": tint(0.2) })
+    Object.assign(sidebar, { "--foreground": on, ...(brandSidebar && { "--primary-ink": on }), "--muted-foreground": ensureContrast(tint(0.35), base, 4.5), "--border": tint(0.2) })
     if (!brandSidebar) root["--sidebar-foreground"] = ensureContrast("#33464a", base, 4.5)
   }
 
@@ -308,17 +321,4 @@ export function brandingCss(input: BrandingInput): string {
     out.push(`[data-slot="sidebar-menu-button"]{padding-block:.3125rem}[data-slot="sidebar-group-label"]{height:1.75rem}`)
   if (input.dashboard.density === "compact") out.push(`[data-slot="card"]:not([data-size="sm"]){--card-spacing:.75rem;gap:.5rem}`)
   return out.join("\n")
-}
-
-/** Warnings for colour combinations that would be hard to read (the app still renders readable text). */
-export function contrastWarnings(input: BrandingInput): string[] {
-  const w: string[] = []
-  const c = input.colours
-  if (contrast(c.primary, c.background) < 3)
-    w.push("Primary is very close to the background colour: links and outlines may be hard to see.")
-  if (contrast(c.primary, c.surface) < 3)
-    w.push("Primary is very close to the card colour: links and outlines may be hard to see on cards.")
-  if (contrast(c.accent, c.background) < 1.05 && c.accent !== DEFAULT_COLOURS.accent)
-    w.push("Accent barely differs from the background, so highlights will be hard to notice.")
-  return w
 }

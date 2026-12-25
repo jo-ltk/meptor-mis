@@ -43,6 +43,12 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-primary-strong: var(--primary-strong);
+  --color-primary-active: var(--primary-active);
+  /* bg-primary is the customer's own colour. As text, border or ring the same class gives the shade of it that reads on a page. */
+  --text-color-primary: var(--primary-ink);
+  --text-color-primary-strong: color-mix(in oklab, var(--primary-ink) 75%, var(--foreground));
+  --border-color-primary: var(--primary-ink);
+  --ring-color-primary: var(--primary-ink);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -133,6 +139,8 @@
   --brand: #26565d;
   --brand-foreground: #ffffff;
   --brand-strong: #1b444b;
+  --brand-active: #15373d;
+  --brand-ink: var(--brand);
   --secondary: #ddecea; /* light aqua, one step deeper than --accent so secondary buttons read on white */
   --secondary-foreground: #1b444b;
   --muted: #ebe9e3;
@@ -174,14 +182,14 @@
   --sidebar-accent-foreground: #0c2328;
   --sidebar-border: #d4d1c7;
   /* How far a record is, the same on every page (components/sdk/stage-badge.tsx). Done is --success; amber and red only ever mean "look at this". */
-  --phase-start: #4f5f62;
-  --phase-start-soft: #e8eded;
+  --phase-start: #565b61;
+  --phase-start-soft: #ebecee;
   --phase-sent: #2f5f9a;
   --phase-sent-soft: #e3ecf8;
   --phase-doing: #6a4a9c;
   --phase-doing-soft: #eee8f8;
-  --phase-nearly: #0f6670;
-  --phase-nearly-soft: #d8eff0;
+  --phase-nearly: #97306f;
+  --phase-nearly-soft: #f9e5f1;
   --phase-stopped: #665b53;
   --phase-stopped-soft: #eeebe7;
   --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.06), 0 1px 3px rgba(12, 35, 40, 0.04);
@@ -199,6 +207,7 @@
   --brand: #7cc3c1;
   --brand-foreground: #0c2328;
   --brand-strong: #9ad3d1;
+  --brand-active: #b3dfdd;
   --secondary: #1c3b41;
   --secondary-foreground: #cfe7e5;
   --muted: #17333a;
@@ -238,14 +247,14 @@
   --sidebar-accent: #17333a;
   --sidebar-accent-foreground: #e8f0ef;
   --sidebar-border: #22403f;
-  --phase-start: #a6b9bb;
-  --phase-start-soft: #1b363d;
+  --phase-start: #b3b8be;
+  --phase-start-soft: #2b3036;
   --phase-sent: #9cc3f2;
   --phase-sent-soft: #1b324d;
   --phase-doing: #c8b1f2;
   --phase-doing-soft: #30294b;
-  --phase-nearly: #84d3d8;
-  --phase-nearly-soft: #15424a;
+  --phase-nearly: #f0a6d0;
+  --phase-nearly-soft: #45213a;
   --phase-stopped: #bdb2aa;
   --phase-stopped-soft: #2e2f2e;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -322,6 +331,8 @@
   --primary: var(--hero-foreground);
   --primary-foreground: var(--hero);
   --primary-strong: color-mix(in oklab, var(--hero-foreground) 86%, var(--hero));
+  --primary-active: color-mix(in oklab, var(--hero-foreground) 76%, var(--hero));
+  --primary-ink: var(--hero-foreground);
   /* The hero is dark in both themes, so status colours use their dark-theme values here. */
   --success: #5fc796;
   --warning: #f0a35a;
@@ -801,7 +812,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-/* The one place the theme colour becomes the colour of actions. A theme only sets --brand, --brand-strong and --brand-foreground.
+/* The one place the theme colour becomes the colour of actions. A theme only sets the --brand tokens.
    Popups are listed because ui-sdk draws them inside the element they were opened from: without this, a dialog opened from the hero
    keeps the hero's own near-white --primary. */
 :root,
@@ -818,11 +829,13 @@
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
   --primary-strong: var(--brand-strong);
-  --ring: var(--brand);
+  --primary-active: var(--brand-active);
+  --primary-ink: var(--brand-ink);
+  --ring: var(--brand-ink);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-ring: var(--brand);
-  --chart-1: var(--brand);
+  --sidebar-ring: var(--brand-ink);
+  --chart-1: var(--brand-ink);
   --chart-5: var(--brand-strong);
 }
 /* The hero's other tokens are undone the same way, from --popover and --popover-foreground, which it never changes. */
@@ -844,7 +857,7 @@
   --input-background: var(--popover);
   --muted: color-mix(in oklab, var(--popover-foreground) 8%, var(--popover));
   --muted-foreground: color-mix(in oklab, var(--popover-foreground) 68%, var(--popover));
-  --accent: color-mix(in oklab, var(--brand) 12%, var(--popover));
+  --accent: color-mix(in oklab, var(--brand-ink) 12%, var(--popover));
   --accent-foreground: var(--popover-foreground);
   --secondary: color-mix(in oklab, var(--popover-foreground) 12%, var(--popover));
   --secondary-foreground: var(--popover-foreground);

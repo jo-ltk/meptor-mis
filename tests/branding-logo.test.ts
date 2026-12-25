@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { contrast, hexToRgb } from "@/lib/branding/colour"
+import { readableOn, contrast, hexToRgb } from "@/lib/branding/colour"
 import { paletteFromPixels } from "@/lib/branding/logo-colours"
 import { logoMessages, parseLogoSuggestion } from "@/lib/branding/logo-suggestion"
 import { brandingInputSchema, brandingTokens, DEFAULT_BRANDING_INPUT } from "@/lib/branding/model"
@@ -18,7 +18,7 @@ describe("themeFromColour", () => {
       const colours = themeFromColour(colour)
       const input = { ...DEFAULT_BRANDING_INPUT, colours, theme: { ...DEFAULT_BRANDING_INPUT.theme, brandColours: true } }
       expect(brandingInputSchema.safeParse(input).success).toBe(true)
-      expect(contrast(colours.primary, "#ffffff")).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(colours.primary, readableOn(colours.primary))).toBeGreaterThanOrEqual(4.5)
       const t = brandingTokens(input, "light").root
       expect(contrast(t["--foreground"] ?? "#0c2328", t["--background"] ?? colours.background)).toBeGreaterThanOrEqual(7)
     })
