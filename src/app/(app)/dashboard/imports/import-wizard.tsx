@@ -145,7 +145,7 @@ export function ImportWizard({
           const have = new Set(rows.map((r) => r.id))
           rows = [...rows, ...extra.data.filter((r) => !have.has(r.id))]
         }
-      return { ...s, batchId, review, rows, picked: new Set(), excluded: new Set(), applyUpdates: true, error: null }
+      return { ...s, batchId, review, rows, picked: new Set(), applyUpdates: true, error: null }
     } catch (e) {
       return { ...s, review: null, rows: [], error: messageOf(e, "This sheet could not be checked. Please try again.") }
     }
@@ -235,8 +235,6 @@ export function ImportWizard({
       res = await commitImport({
         batchId,
         includeRowIds: [...s.picked],
-        includeAllDuplicates: true,
-        excludeRowIds: [...s.excluded],
         applyUpdates: s.applyUpdates,
         acknowledgeDuplicateFile: true,
       })
@@ -514,7 +512,7 @@ export function ImportWizard({
                     <p className="text-sm text-muted-foreground">
                       {[
                         s.result.updated ? `${formatInt(s.result.updated)} updated` : null,
-                        s.result.skipped + s.result.unchanged ? `${formatInt(s.result.skipped + s.result.unchanged)} already here` : null,
+                        s.result.skipped + s.result.unchanged ? `${formatInt(s.result.skipped + s.result.unchanged)} skipped, seen before` : null,
                         s.result.rejected ? `${formatInt(s.result.rejected)} to fix` : null,
                       ]
                         .filter(Boolean)

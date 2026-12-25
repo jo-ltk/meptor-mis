@@ -19,10 +19,8 @@ export type Section = {
   batchId: string | null
   review: BatchReview | null
   rows: PreviewRow[]
-  /** Already in the MIS, but the user wants them anyway. */
+  /** Seen before (same phone or email) and skipped, unless the user wants them anyway. */
   picked: Set<number>
-  /** Would be added, but the user took them out. */
-  excluded: Set<number>
   applyUpdates: boolean
   error: string | null
   result: SaveResult | null
@@ -74,7 +72,6 @@ export function newSection(sheet: Sheet, type: DataType | null, map: Record<stri
     review: null,
     rows: [],
     picked: new Set(),
-    excluded: new Set(),
     applyUpdates: true,
     error: null,
     result: null,
@@ -106,13 +103,16 @@ export function openQuestion(s: Section): "type" | "name" | "columns" | null {
 /** What pressing the button does with this section. */
 export function counts(s: Section) {
   const b = s.review?.batch
-  if (!b) return { add: 0, update: 0, here: 0, invalid: 0 }
+  if (!b) return { add: 0, update: 0, here: 0, different: 0, invalid: 0 }
   const already = s.review!.alreadyHere
   const update = s.applyUpdates ? b.update : 0
+  const pickedDifferent = s.rows.filter((r) => s.picked.has(r.id) && !r.alreadyHere).length
   return {
-    add: b.new + (b.review - already) - s.excluded.size + s.picked.size,
+    add: b.new + s.picked.size,
     update,
-    here: b.unchanged + b.duplicate + already - s.picked.size + s.excluded.size + (b.update - update),
+    here: b.unchanged + b.duplicate + already - (s.picked.size - pickedDifferent) + (b.update - update),
+    /** Same phone or email, another name or position: skipped until the user picks them. */
+    different: b.review - already - pickedDifferent,
     invalid: b.invalid,
   }
 }

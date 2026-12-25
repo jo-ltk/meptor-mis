@@ -399,8 +399,6 @@ const rowIds = z.array(z.number().int()).max(100_000)
 const commitSchema = z.object({
   batchId: z.uuid(),
   includeRowIds: rowIds,
-  includeAllDuplicates: z.boolean().optional(),
-  excludeRowIds: rowIds.optional(),
   applyUpdates: z.boolean(),
   acknowledgeDuplicateFile: z.boolean(),
 })
@@ -408,8 +406,6 @@ const commitSchema = z.object({
 export async function commitImport(input: {
   batchId: string
   includeRowIds: number[]
-  includeAllDuplicates?: boolean
-  excludeRowIds?: number[]
   applyUpdates: boolean
   acknowledgeDuplicateFile: boolean
 }) {

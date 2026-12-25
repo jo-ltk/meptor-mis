@@ -71,7 +71,7 @@ value saved in the file is read).
 | Same record ID twice in the file | second row = *Duplicate in file* (not imported) |
 | Record ID already in the MIS | *Will change* (shows each changed field) or *Unchanged* |
 | Same phone or email **and** same position (HR services: same service; companies: same name) | already here: skipped, can be added by hand |
-| Same phone or email, other position or, without a position, other name | added, can be left out |
+| Same phone or email, other position or, without a position, other name | *Seen before, but different*: skipped, can be added by hand |
 | Same company and same request in Business Development | already here: skipped |
 | Empty or unusable cell for an existing record | never overwrites existing data |
 | Record removed by "Undo import" and uploaded again | comes back; a record staff archived stays archived |

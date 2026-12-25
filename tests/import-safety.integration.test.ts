@@ -50,8 +50,6 @@ const save = (batchId: string, includeRowIds: number[] = []) =>
     batchId,
     userId: "u1",
     includeRowIds,
-    includeAllDuplicates: true,
-    excludeRowIds: [],
     applyUpdates: true,
     acknowledgeDuplicateFile: true,
   })
@@ -70,12 +68,20 @@ describe("contact number + position", () => {
       expect(await upload(file)).toMatchObject({ inserted: 0, skipped: rows })
     }
   })
-  it("the same person for another position is added; coming back for either is recognised", async () => {
-    expect(await upload("Name,Phone,Position\nCini,+91 98470 00003,Driver")).toMatchObject({ inserted: 1 })
+  it("the same person for another position is skipped until picked; coming back for either is recognised", async () => {
+    const file = "Name,Phone,Position\nCini,+91 98470 00003,Driver"
+    expect(await upload(file)).toMatchObject({ inserted: 0, skipped: 1 })
+    const { batchId } = await check(file, "candidate")
+    const [row] = await db.select().from(s.importRows).where(eq(s.importRows.batchId, batchId))
+    expect(await save(batchId, [row.id])).toMatchObject({ inserted: 1 })
     expect(await upload("Name,Phone,Position\nCini K,9847000003,driver\nCini,9847000003,NURSE")).toMatchObject({ inserted: 0, skipped: 2 })
   })
-  it("two people sharing a phone, without positions, are both kept", async () => {
-    expect(await upload("Name,Phone\nDev,9847000010\nDevi,9847000010\nDev,9847000010")).toMatchObject({ inserted: 2, skipped: 1 })
+  it("of two people sharing a phone, without positions, the second is added only when picked", async () => {
+    const file = "Name,Phone\nDev,9847000010\nDevi,9847000010\nDev,9847000010"
+    const { batchId } = await check(file, "candidate")
+    const rows = await db.select().from(s.importRows).where(eq(s.importRows.batchId, batchId)).orderBy(s.importRows.rowNumber)
+    expect(await save(batchId, [rows[1].id])).toMatchObject({ inserted: 2, skipped: 1 })
+    expect(await upload("Name,Phone\nDevan,9847000010")).toMatchObject({ inserted: 0, skipped: 1 })
   })
   it("a skipped person is added when the user picks them", async () => {
     const { batchId } = await check("Name,Phone\nAsha,9847000001")

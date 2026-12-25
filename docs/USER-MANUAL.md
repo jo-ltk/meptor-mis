@@ -135,8 +135,8 @@ Never choose a date in the future.
    If it is unsure it asks one simple question. Nothing is saved at this step.
 3. Press **Add**. Done.
 
-People with the same phone or email and the same position are already in the MIS, so they are skipped. The same person for another
-position is added. Rows that need fixing can be downloaded, corrected and uploaded again.
+People with the same phone or email and the same position are already in the MIS, so they are skipped. The same phone or email
+with another name or position is skipped too: open **Seen before, but different** and press **Add** for each one you want. Rows that need fixing can be downloaded, corrected and uploaded again.
 
 An administrator can undo a candidate, employer or HR service import for 30 days. Records somebody has worked on since are kept.
 Business Development, income and target imports cannot be undone.

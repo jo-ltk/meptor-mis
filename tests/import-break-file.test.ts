@@ -69,7 +69,7 @@ async function check(name: string, rows: Cell[][]) {
     const own = issues.filter((i) => i.rowId === r.id)
     return { ...r, n: r.normalized as Record<string, unknown>, codes: own.map((i) => i.code), text: own.map((i) => i.message).join(" ") }
   }
-  return { dataType, row, save: () => commitBatch(db, { batchId, userId: USER, acknowledgeDuplicateFile: true, includeAllDuplicates: true }) }
+  return { dataType, row, save: () => commitBatch(db, { batchId, userId: USER, acknowledgeDuplicateFile: true }) }
 }
 
 describe("income", () => {

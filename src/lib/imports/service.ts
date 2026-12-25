@@ -10,8 +10,8 @@
  *    after confirmation. Columns that are not mapped never overwrite existing data.
  *  - An empty or unusable cell never replaces what an existing record already holds.
  *  - New rows (no ID, or an ID not seen before) with the phone / email of an existing record or an earlier row are
- *    "possible duplicates". Same contact AND same position (see sameEntry) carries the issue `already_here`: that is the
- *    person we already have, and is only added when the user picks that row. Without a usable contact or ID the name, position,
+ *    "possible duplicates": skipped, and only added when the user picks that row. Same contact AND same position (see
+ *    sameEntry) carries the issue `already_here`: that is the person we already have. Without a usable contact or ID the name, position,
  *    place and day decide (see detailKeys).
  *  - Income: a row with the date, type, amount and payment of an earlier row under another ID is `already_here` too.
  *  - Records archived by "Undo import" come back when their file is uploaded again; records staff archived stay archived.
@@ -815,10 +815,8 @@ export type CommitOptions = {
   batchId: string
   userId: string
   userEmail?: string | null
+  /** The possible-duplicate rows the user picked. Every other one is skipped (owner decision, 25 Dec 2026). */
   includeRowIds?: number[]
-  /** Add the possible-duplicate rows too (owner choice), except excludeRowIds and the ones that are `already_here`. */
-  includeAllDuplicates?: boolean
-  excludeRowIds?: number[]
   applyUpdates?: boolean
   acknowledgeDuplicateFile?: boolean
 }
@@ -848,17 +846,6 @@ export async function commitBatch(db: Transactions, o: CommitOptions) {
         .limit(1)
       if ((batch.duplicateOfBatchId || twin) && !o.acknowledgeDuplicateFile)
         throw new ImportError("This exact file was imported before. Tick the confirmation box if you really want to import it again.")
-      if (o.includeAllDuplicates)
-        await tx
-          .update(s.importRows)
-          .set({ decision: "include" })
-          .where(
-            and(
-              eq(s.importRows.batchId, batch.id),
-              eq(s.importRows.status, "possible_duplicate"),
-              sql`not exists (select 1 from ${s.importRowIssues} i where i.row_id = ${s.importRows.id} and i.code = 'already_here')`,
-            ),
-          )
       if (o.includeRowIds?.length)
         await tx
           .update(s.importRows)
@@ -868,17 +855,6 @@ export async function commitBatch(db: Transactions, o: CommitOptions) {
               eq(s.importRows.batchId, batch.id),
               eq(s.importRows.status, "possible_duplicate"),
               inArray(s.importRows.id, o.includeRowIds),
-            ),
-          )
-      if (o.excludeRowIds?.length)
-        await tx
-          .update(s.importRows)
-          .set({ decision: "exclude" })
-          .where(
-            and(
-              eq(s.importRows.batchId, batch.id),
-              eq(s.importRows.status, "possible_duplicate"),
-              inArray(s.importRows.id, o.excludeRowIds),
             ),
           )
       await tx

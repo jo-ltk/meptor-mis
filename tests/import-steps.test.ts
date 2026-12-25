@@ -52,10 +52,10 @@ import { suggestMapping } from "@/lib/imports/fields"
 
 const HEAD = ["external_id", "enquiry_date", "candidate_name", "phone"]
 const csv = (n: number, tag: string) =>
-  new TextEncoder().encode([HEAD.join(","), ...Array.from({ length: n }, (_, i) => `${tag}${i},01/11/2026,Person ${tag}${i},98471${String(i).padStart(5, "0")}`)].join("\n"))
+  new TextEncoder().encode([HEAD.join(","), ...Array.from({ length: n }, (_, i) => `${tag}${i},01/11/2026,Person ${tag}${i},984${tag.charCodeAt(0)}${String(i).padStart(5, "0")}`)].join("\n"))
 const upload = { key: "k", token: "t", expiresAt: Date.now() + 60_000, filename: "list.csv" }
 const checkInput = { ...upload, dataType: "candidate" as const, sheetName: null, columnMap: suggestMapping("candidate", HEAD), dateFormat: "DMY" as const, defaultCurrency: null, reportingDate: "2026-12-24" }
-const saveInput = (batchId: string) => ({ batchId, includeRowIds: [], includeAllDuplicates: true, applyUpdates: true, acknowledgeDuplicateFile: true })
+const saveInput = (batchId: string) => ({ batchId, includeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
 const good = <T,>(r: { ok: true; data: T } | { ok: false; error: string }): T => {
   if (!r.ok) throw new Error(r.error)
   return r.data

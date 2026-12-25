@@ -17,9 +17,9 @@ import { counts, WORDS, wordFor, type Section } from "./import-sections"
 export type StageOption = { id: number; leadType: string; label: string }
 export type SourceOption = { id: number; name: string }
 
-function Fold({ title, children }: { title: string; children: ReactNode }) {
+function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
   return (
-    <details className="rounded-lg border px-3">
+    <details open={open} className="rounded-lg border px-3">
       <summary className="flex min-h-11 cursor-pointer items-center font-medium">{title}</summary>
       <div className="space-y-3 pb-3 text-sm">{children}</div>
     </details>
@@ -96,8 +96,8 @@ export function SectionCard({
 
   const { batch, alreadyHere, unknownStages, unknownSources, issueSummary } = section.review
   const n = counts(section)
-  const { rows, picked, excluded } = section
-  const adding = rows.filter((r) => r.status === "new" || (r.status === "possible_duplicate" && !r.alreadyHere && !excluded.has(r.id)))
+  const { rows, picked } = section
+  const adding = rows.filter((r) => r.status === "new" || picked.has(r.id))
   const matches = rows.filter((r) => r.status === "possible_duplicate")
   const here = matches.filter((r) => r.alreadyHere)
   const again = matches.filter((r) => !r.alreadyHere)
@@ -145,29 +145,32 @@ export function SectionCard({
     onCheckAgain()
   }
 
-  const matchRow = (r: PreviewRow, added: boolean, onToggle: () => void) => (
-    <li key={r.id} className="flex items-center justify-between gap-3">
-      <span className="min-w-0 break-words">
-        <span className="font-medium">{r.name ?? "—"}</span>
-        <span className="block text-xs text-muted-foreground">
-          {[r.phone, r.role].filter(Boolean).join(" · ")}
-          {r.issues.some((i) => i.code === "already_here" || i.code === "possible_duplicate") && (
-            <span className="block">{r.issues.find((i) => i.code === "already_here" || i.code === "possible_duplicate")!.message}</span>
-          )}
+  const matchRow = (r: PreviewRow) => {
+    const added = picked.has(r.id)
+    return (
+      <li key={r.id} className="flex items-center justify-between gap-3">
+        <span className="min-w-0 break-words">
+          <span className="font-medium">{r.name ?? "—"}</span>
+          <span className="block text-xs text-muted-foreground">
+            {[r.phone, r.role].filter(Boolean).join(" · ")}
+            {r.issues.some((i) => i.code === "already_here" || i.code === "possible_duplicate") && (
+              <span className="block">{r.issues.find((i) => i.code === "already_here" || i.code === "possible_duplicate")!.message}</span>
+            )}
+          </span>
         </span>
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="min-h-11 shrink-0"
-        aria-pressed={added}
-        aria-label={`${added ? "Leave out" : "Add"} ${r.name ?? "this row"}`}
-        onClick={onToggle}
-      >
-        {added ? "Leave out" : "Add"}
-      </Button>
-    </li>
-  )
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0"
+          aria-pressed={added}
+          aria-label={`${added ? "Leave out" : "Add"} ${r.name ?? "this row"}`}
+          onClick={() => onChange({ picked: toggled(picked, r.id) })}
+        >
+          {added ? "Leave out" : "Add"}
+        </Button>
+      </li>
+    )
+  }
 
   return (
     <Card>
@@ -180,7 +183,9 @@ export function SectionCard({
               ? `${formatInt(n.update)} ${wordFor(type, n.update)} to update`
               : batch.invalid === batch.total
                 ? "Nothing here can be added yet"
-                : "Everyone here is already in the MIS"}
+                : n.different > 0
+                  ? "Nobody new here"
+                  : "Everyone here is already in the MIS"}
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           Goes to <strong className="font-medium text-foreground">{place}</strong>
@@ -195,6 +200,7 @@ export function SectionCard({
         <ul className="flex flex-wrap gap-2 text-sm">
           {n.add > 0 && n.update > 0 && <li className="rounded-full bg-secondary px-3 py-1">{formatInt(n.update)} updated</li>}
           {n.here > 0 && <li className="rounded-full bg-muted px-3 py-1">{formatInt(n.here)} already here, skipped</li>}
+          {n.different > 0 && <li className="rounded-full bg-muted px-3 py-1">{formatInt(n.different)} seen before, skipped</li>}
           {n.invalid > 0 && <li className="rounded-full bg-destructive/10 px-3 py-1 text-destructive">{formatInt(n.invalid)} to fix</li>}
         </ul>
 
@@ -260,19 +266,17 @@ export function SectionCard({
                 ? "Same date, amount and payment as another row in this file. We skip them. Add one only if it is a separate payment."
                 : `Same phone or email, and the same ${type === "candidate" ? "position" : "request"}. We skip them.`}
             </p>
-            <ul className="space-y-3">
-              {here.map((r) => matchRow(r, picked.has(r.id), () => onChange({ picked: toggled(picked, r.id) })))}
-            </ul>
+            <ul className="space-y-3">{here.map(matchRow)}</ul>
             {more("possible_duplicate", batch.review)}
           </Fold>
         )}
 
         {again.length > 0 && (
-          <Fold title={`Seen before, but different (${formatInt(batch.review - alreadyHere)})`}>
-            <p className="text-muted-foreground">Same phone or email with another name or position. We add them.</p>
-            <ul className="space-y-3">
-              {again.map((r) => matchRow(r, !excluded.has(r.id), () => onChange({ excluded: toggled(excluded, r.id) })))}
-            </ul>
+          <Fold open title={`Seen before, but different (${formatInt(batch.review - alreadyHere)})`}>
+            <p className="text-muted-foreground">
+              Same phone or email with another name or position. We skip them. Press Add for each one you want.
+            </p>
+            <ul className="space-y-3">{again.map(matchRow)}</ul>
             {more("possible_duplicate", batch.review)}
           </Fold>
         )}

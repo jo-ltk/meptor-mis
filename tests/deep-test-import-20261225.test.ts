@@ -62,7 +62,7 @@ async function check(dataType: DataType, lines: string[]) {
   }).add
   // The same options as the import screen.
   const save = (includeRowIds: number[] = []) =>
-    commitBatch(db, { batchId, userId: "u1", includeRowIds, includeAllDuplicates: true, excludeRowIds: [], applyUpdates: true, acknowledgeDuplicateFile: true })
+    commitBatch(db, { batchId, userId: "u1", includeRowIds, applyUpdates: true, acknowledgeDuplicateFile: true })
   return { rows, issues, counts: found, add, save, statuses: rows.map((r) => r.status) }
 }
 const income = async () => (await db.select().from(s.incomeEntries)).map((e) => e.externalId).sort()
