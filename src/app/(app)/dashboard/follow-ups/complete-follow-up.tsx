@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner"
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
 import { DateField, SelectField, SubmitButton, TextField, ValidatedForm } from "@/components/form/form-kit"
+import { useOnePressClose } from "@/components/records/record-dialog"
 import { Button } from "@/components/ui/button"
 import { PortalContainerContext } from "@/components/ui/portal-container"
 import { FOLLOW_UP_OUTCOMES, statusAfterFollowUp, type FollowUpOutcome } from "@/lib/business-development/rules"
@@ -41,6 +42,7 @@ export function CompleteFollowUp({ target, name, today }: { target: Target; name
   const [open, setOpen] = useState(false)
   // The date and outcome pickers open inside the dialog; in a Base UI dialog a pick counted as a press outside it.
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null)
+  useOnePressClose(open, dialogEl, () => setOpen(false))
   const completed = useFollowUpCompleted()
   const recordsChanged = useRecordsChanged()
   return (

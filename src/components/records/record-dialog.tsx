@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { XIcon } from "lucide-react"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog"
 import { FOCUS } from "@/components/sdk/styles"
@@ -12,6 +12,57 @@ const WIDTH = {
   md: "sm:w-[min(640px,calc(100vw-2rem))]",
   lg: "sm:w-[min(820px,calc(100vw-2rem))]",
   xl: "sm:w-[min(1180px,calc(100vw-2rem))]",
+}
+
+/**
+ * One close press closes the dialog even with a dropdown/menu open inside it. The popup would otherwise take the
+ * first Escape or X press for itself and leave the sheet behind it, so staff had to close twice. A date calendar
+ * (role="dialog") is left alone: Escape there still closes only the calendar.
+ */
+export function useOnePressClose(open: boolean, element: HTMLElement | null, onRequestClose: () => void) {
+  const close = useRef(onRequestClose)
+  useEffect(() => {
+    close.current = onRequestClose
+  })
+  useEffect(() => {
+    if (!open || !element) return
+    let pressedAt = 0
+    const popup = () => document.querySelector('[role="listbox"], [role="menu"]')
+    const ask = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
+      // If the owner keeps the sheet (unsaved typing), the dropdown must not stay open behind the confirm.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      close.current()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return
+      const list = popup()
+      const at = e.target as Node
+      if (list && (element.contains(at) || list.contains(at))) ask(e)
+    }
+    const press = (e: Event) => {
+      const at = e.target as Element
+      const button = at.closest?.('button[aria-label="Close"]')
+      if (!button || !element.contains(button) || !popup()) return
+      if (e.type === "click" && Date.now() - pressedAt < 500) {
+        // The click that follows the pointer press we already handled.
+        e.preventDefault()
+        e.stopPropagation()
+        return
+      }
+      pressedAt = Date.now()
+      ask(e)
+    }
+    document.addEventListener("keydown", key, true)
+    document.addEventListener("pointerdown", press, true)
+    document.addEventListener("click", press, true)
+    return () => {
+      document.removeEventListener("keydown", key, true)
+      document.removeEventListener("pointerdown", press, true)
+      document.removeEventListener("click", press, true)
+    }
+  }, [open, element])
 }
 
 /** The centred popup every record view, editor and quick action opens in: fixed header, scrolling body, optional fixed footer. */
@@ -44,6 +95,7 @@ export function RecordDialog({
   // Menus and pickers must open inside the dialog: outside it they sit under the top layer and a pick counts as a press outside.
   const [element, setElement] = useState<HTMLElement | null>(null)
   // A saved form takes its focused button with it. Without focus inside the dialog, Escape and Tab would no longer reach it.
+  useOnePressClose(open, element, onRequestClose)
   useEffect(() => {
     if (element && (!document.activeElement || document.activeElement === document.body)) element.focus({ preventScroll: true })
   }, [element, scrollKey])

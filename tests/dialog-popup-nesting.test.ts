@@ -36,3 +36,13 @@ describe("ui-sdk popups are not nested in Base UI dialogs", () => {
     expect(add.slice(0, add.indexOf("<SelectField"))).toMatch(/<SdkDialogContent\b/)
   })
 })
+
+describe("one close press closes a dialog with a dropdown open", () => {
+  it("RecordDialog and the follow-up dialog share the one-press close hook", () => {
+    const dialog = fs.readFileSync(path.resolve("src/components/records/record-dialog.tsx"), "utf8")
+    expect(dialog).toContain("useOnePressClose(open, element, onRequestClose)")
+    expect(dialog).toContain('\'[role="listbox"], [role="menu"]\'')
+    const followUp = fs.readFileSync(path.resolve("src/app/(app)/dashboard/follow-ups/complete-follow-up.tsx"), "utf8")
+    expect(followUp).toContain("useOnePressClose(open, dialogEl")
+  })
+})

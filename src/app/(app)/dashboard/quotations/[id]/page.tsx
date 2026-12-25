@@ -46,7 +46,6 @@ async function Content({ params, searchParams }: Props) {
       }
       access={access}
       section="/dashboard/quotations"
-      payFrom={active ? { id: d.company.id, name: d.company.name } : null}
       action={
         <Button
           nativeButton={false}

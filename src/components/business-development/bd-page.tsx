@@ -6,8 +6,12 @@ import { PayWhenOwed } from "./pay-when-owed"
 import { RecordPaymentButton, StepHost } from "./steps"
 
 const PAYMENTS = "/dashboard/payments"
+/** Money pages: Record payment in the header once an invoice is unpaid (Payments always, for advances). */
+const MONEY_SECTIONS = new Set([PAYMENTS, "/dashboard/invoices", "/dashboard/business-development"])
+/** A company's own pages: Record payment only for that company, once it owes. */
+const COMPANY_SECTIONS = new Set(["/dashboard/companies", "/dashboard/invoices"])
 
-/** Every Business Development page: the same header, the same tabs, and Record payment always in the same place. */
+/** Every Business Development page: the same header and tabs. Record payment only on money pages, never on Quotations/Enquiries/Work/settings. */
 export function BdPage({
   title,
   subtitle,
@@ -29,7 +33,8 @@ export function BdPage({
   children: React.ReactNode
 }) {
   const tabs = access?.tabs.map((t) => ({ ...t, active: t.href === section }))
-  const pay = access?.can.finance && payFrom !== null
+  const pay =
+    access?.can.finance && payFrom !== null && (MONEY_SECTIONS.has(section ?? "") || (!!payFrom && COMPANY_SECTIONS.has(section ?? "")))
   return (
     <PageContainer>
       <StepHost>
