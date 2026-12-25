@@ -91,7 +91,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await expect(bd).toHaveAttribute("aria-checked", "false")
   await expect(sidebarLink(page, "Companies")).toHaveCount(0)
   await expect(sidebarLink(page, "Invoices")).toHaveCount(0)
-  await expect(sidebarLink(page, "Candidate leads")).toBeVisible()
+  await expect(sidebarLink(page, "Candidates")).toBeVisible()
   await expect(sidebarLink(page, "Dashboard")).toBeVisible()
 
   // Typing the address is not a way around it: pages say not found, the API says forbidden.

@@ -185,7 +185,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await page.waitForURL((u) => u.pathname === "/dashboard", { timeout: 60_000 })
   const sidebar = page.locator("[data-slot=sidebar], [data-sidebar=sidebar]").first()
   await expect(sidebar).toContainText("Northwind Talent")
-  await expect(sidebar.getByRole("link", { name: "Candidate leads", exact: true })).toBeVisible()
+  await expect(sidebar.getByRole("link", { name: "Candidates", exact: true })).toBeVisible()
   await expect(sidebar.getByRole("link", { name: "Companies", exact: true })).toHaveCount(0)
   await expect(sidebar.getByRole("link", { name: "Other HR services", exact: true })).toHaveCount(0)
   // The saved theme and logo are live in the app shell.

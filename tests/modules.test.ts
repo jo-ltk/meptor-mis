@@ -246,7 +246,7 @@ describe("navigation follows module availability, and permissions stay separate"
   })
 
   it("lists the menu entries of each module for the settings page", () => {
-    expect(navTitlesForModule("recruitment")).toEqual(["Candidate leads", "Employer leads", "Vacancies"])
+    expect(navTitlesForModule("recruitment")).toEqual(["Candidates", "Employers", "Vacancies"])
     expect(navTitlesForModule("hr-services")).toEqual(["Other HR services"])
     expect(navTitlesForModule("business-development")).toEqual([
       "Follow-ups",

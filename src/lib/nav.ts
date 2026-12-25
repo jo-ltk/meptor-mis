@@ -24,8 +24,8 @@ export const NAV: NavGroup[] = [
   {
     label: "Recruitment",
     items: [
-      { title: "Candidate leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
-      { title: "Employer leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Candidates", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
+      { title: "Employers", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
       { title: "Vacancies", href: "/dashboard/vacancies", icon: "briefcase-business", permission: "reports:view" },
       // Follow-ups lists recruitment leads, so it sits here. Its permission and route gating (BD part "bd-follow-ups") are unchanged.
       { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
@@ -266,7 +266,7 @@ export const SEARCH_TARGETS: SearchTarget[] = [
   {
     id: "candidates",
     module: "recruitment",
-    title: "Candidate leads",
+    title: "Candidates",
     icon: "users",
     permission: "reports:view",
     path: "/dashboard/candidates",
@@ -275,7 +275,7 @@ export const SEARCH_TARGETS: SearchTarget[] = [
   {
     id: "employers",
     module: "recruitment",
-    title: "Employer leads",
+    title: "Employers",
     icon: "briefcase-business",
     permission: "reports:view",
     path: "/dashboard/employers",
@@ -411,7 +411,7 @@ export function locationForPath(pathname: string, params?: { type?: string | nul
   // (No ?type= means HR service, matching the page itself.)
   if (pathname === "/dashboard/leads/new")
     return params?.type === "employer"
-      ? { module: "recruitment", section: "Employer leads", sectionHref: "/dashboard/employers", nested: true, leaf: "Add an employer" }
+      ? { module: "recruitment", section: "Employers", sectionHref: "/dashboard/employers", nested: true, leaf: "Add an employer" }
       : {
           module: "hr-services",
           section: "Other HR services",
@@ -422,11 +422,11 @@ export function locationForPath(pathname: string, params?: { type?: string | nul
   if (pathname === "/dashboard/hr-services/statistics")
     return { module: "hr-services", section: "Other HR services", sectionHref: "/dashboard/hr-services", nested: true, leaf: "Statistics" }
   if (pathname === "/dashboard/employers/statistics")
-    return { module: "recruitment", section: "Employer leads", sectionHref: "/dashboard/employers", nested: true, leaf: "Statistics" }
+    return { module: "recruitment", section: "Employers", sectionHref: "/dashboard/employers", nested: true, leaf: "Statistics" }
   if (pathname === "/dashboard/candidates/new")
     return {
       module: "recruitment",
-      section: "Candidate leads",
+      section: "Candidates",
       sectionHref: "/dashboard/candidates",
       nested: true,
       leaf: "Add a candidate",
@@ -434,7 +434,7 @@ export function locationForPath(pathname: string, params?: { type?: string | nul
   if (pathname === "/dashboard/candidates/statistics")
     return {
       module: "recruitment",
-      section: "Candidate leads",
+      section: "Candidates",
       sectionHref: "/dashboard/candidates",
       nested: true,
       leaf: "Statistics",

@@ -42,7 +42,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
   })
 
   it("ranks a matching page name above the 'Search for … in' rows, which always stay listed", () => {
-    const search = { value: "search:candidates", label: "Candidate leads" }
+    const search = { value: "search:candidates", label: "Candidates" }
     const page = (title: string, href: string) => ({ value: `page:${href}`, label: title, keywords: PAGE_KEYWORDS[href] ?? [] })
     expect(paletteScore(page("Vacancies", "/dashboard/vacancies"), "vacancies")).toBeGreaterThan(paletteScore(search, "vacancies"))
     expect(paletteScore(page("Audit logs", "/dashboard/admin/audit"), "audit")).toBeGreaterThan(1)
@@ -53,7 +53,7 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     expect(paletteScore(page("User management", "/dashboard/admin/users"), "user man")).toBeGreaterThan(1)
     // A person's name does not drag in unrelated pages (no letters-in-order fuzzy match).
     expect(paletteScore(page("Companies", "/dashboard/companies"), "acme")).toBe(0)
-    expect(paletteScore(page("Candidate leads", "/dashboard/candidates"), "asha")).toBe(0)
+    expect(paletteScore(page("Candidates", "/dashboard/candidates"), "asha")).toBe(0)
     expect(paletteScore(search, "anything at all")).toBe(1)
   })
 

@@ -71,7 +71,7 @@ describe("breadcrumb intent pages (TEST5 C)", () => {
   it("add-lead page follows its type (default HR service, not employer)", () => {
     expect(locationForPath("/dashboard/leads/new", { type: "employer" })).toMatchObject({
       module: "recruitment",
-      section: "Employer leads",
+      section: "Employers",
       leaf: "Add an employer",
     })
     expect(locationForPath("/dashboard/leads/new")).toMatchObject({ module: "hr-services", leaf: "Add an HR service enquiry" })
