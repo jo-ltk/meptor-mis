@@ -98,7 +98,7 @@ describe("income delete", () => {
 
   it("client asks for confirmation, hides the row at once and refreshes KPIs", () => {
     const client = read("src/app/(app)/dashboard/income/income-client.tsx")
-    expect(client).toContain("deleteIncomeRecord(row.original.id)")
+    expect(client).toContain("deleteIncomeRecord(row.id)")
     expect(client).toContain('confirmLabel: "Delete record"')
     expect(client).toContain("canDelete")
     expect(read("src/app/(app)/dashboard/income/page.tsx")).toContain('canDelete={can(ctx.user.role, "records:archive")}')

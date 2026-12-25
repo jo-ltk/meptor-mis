@@ -9,7 +9,11 @@ import { toast } from "sonner"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { Popup } from "@/components/business-development/popup"
 import { FormDropToFill } from "@/components/drop-to-fill/form-drop-to-fill"
+import { EmptyState } from "@/components/empty-state"
+import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
+import { FilterButton } from "@/components/records/filter-button"
 import { FormMore } from "@/components/records/form-more"
+import { ListSearch, ShowMore } from "@/components/records/list-parts"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { BarsChart, IncomeVsTargetChart } from "@/components/charts"
 import { DataTable, SortHeader } from "@/components/data-table"
@@ -25,10 +29,12 @@ import { paidPartsAfterSave } from "@/lib/income-live"
 import { answerOf } from "@/lib/use-action"
 import { INCOME_STATUS_LABEL, INCOME_TYPE_LABEL, type IncomeStatus, type IncomeType } from "@/lib/domain"
 import { formatMoney } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { useSubmissionKey } from "@/components/form/submission-key"
 import { deleteIncomeRecord, deleteTarget, saveIncomeRecord, saveTarget } from "./actions"
 import { withPayment } from "@/lib/income-live"
 import { SAVED_ROW_MS, useIncomeLive } from "./income-live"
+import { INCOME_PAGE, INCOME_SORTS, type IncomeQuery } from "./income-query"
 import { useTargetLive } from "./target-live"
 import {
   ChoiceField,
@@ -139,67 +145,6 @@ export function IncomeCharts({
   )
 }
 
-const incomeColumns: ColumnDef<IncomeRow, unknown>[] = [
-  {
-    accessorKey: "externalId",
-    header: "ID",
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.externalId}</span>,
-    meta: { label: "ID" },
-  },
-  {
-    accessorKey: "incomeDate",
-    header: ({ column }) => <SortHeader column={column} title="Date" />,
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.incomeDate)}</span>,
-    meta: { label: "Date" },
-  },
-  {
-    accessorKey: "type",
-    header: "Income type",
-    cell: ({ row }) => INCOME_TYPE_LABEL[row.original.type as IncomeType] ?? row.original.type,
-    meta: { label: "Income type" },
-  },
-  {
-    accessorKey: "status",
-    header: "Status",
-    cell: ({ row }) => (
-      <StatusBadge tone={STATUS_TONE[row.original.status] ?? "neutral"}>
-        {INCOME_STATUS_LABEL[row.original.status as IncomeStatus] ?? row.original.status}
-      </StatusBadge>
-    ),
-    meta: { label: "Status" },
-  },
-  {
-    accessorKey: "amount",
-    header: ({ column }) => (
-      <div className="flex justify-end">
-        <SortHeader column={column} title="Amount" className="-mr-2.5 ml-0" />
-      </div>
-    ),
-    cell: ({ row }) => <div className="text-right">{formatMoney(row.original.amount, row.original.currency)}</div>,
-    meta: { label: "Amount" },
-  },
-  {
-    accessorKey: "paid",
-    header: () => <div className="text-right">Got</div>,
-    cell: ({ row }) => <div className="text-right font-semibold">{formatMoney(row.original.paid, row.original.currency)}</div>,
-    meta: { label: "Got" },
-  },
-  {
-    accessorKey: "lastPayment",
-    header: "Last payment",
-    cell: ({ row }) => formatDate(row.original.lastPayment),
-    meta: { label: "Last payment" },
-  },
-  {
-    accessorKey: "invoiceDate",
-    header: "Invoice date",
-    cell: ({ row }) => formatDate(row.original.invoiceDate),
-    meta: { label: "Invoice date" },
-  },
-  { accessorKey: "related", header: "Related lead", cell: ({ row }) => row.original.related ?? "—", meta: { label: "Related lead" } },
-  { accessorKey: "consultant", header: "Consultant", cell: ({ row }) => row.original.consultant ?? "—", meta: { label: "Consultant" } },
-]
-
 /** Paid → success · partly paid / invoiced → warning (money still due) · cancelled → destructive · proposed / expected → neutral. */
 const STATUS_TONE: Record<string, StatusTone> = {
   paid: "success",
@@ -218,6 +163,8 @@ const STATUS_TONE: Record<string, StatusTone> = {
  * by SAVED_ROW_MS) until it does — the KPI then updates with the confirming payload.
  */
 
+const typeLabel = (type: string) => INCOME_TYPE_LABEL[type as IncomeType] ?? type
+
 const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
   a.externalId === b.externalId &&
   a.incomeDate === b.incomeDate &&
@@ -231,6 +178,9 @@ const sameIncomeRow = (a: IncomeRow, b: IncomeRow) =>
 
 export function IncomeTable({
   data,
+  total,
+  any,
+  query,
   canManage = false,
   canDelete = false,
   currencies = ["INR"],
@@ -238,7 +188,13 @@ export function IncomeTable({
   allowedTypes,
   nextId = "",
 }: {
+  /** The first records of this period, search and filter. */
   data: IncomeRow[]
+  /** How many there are in all. */
+  total: number
+  /** Whether the period has any record at all, whatever the search. */
+  any: boolean
+  query: IncomeQuery
   /** The next free record ID, filled in for a new record. */
   nextId?: string
   canManage?: boolean
@@ -262,35 +218,29 @@ export function IncomeTable({
   const [savedRows, setSavedRows] = useState<Record<string, IncomeRow>>({})
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set())
   const shownData = useMemo(() => {
-    const inData = new Set(data.map((r) => r.id))
-    const created = Object.values(savedRows).filter((r) => !inData.has(r.id) && !hiddenIds.has(r.id))
+    const created = Object.values(savedRows).filter((r) => !data.some((x) => x.id === r.id) && !hiddenIds.has(r.id))
     return [...created, ...data.filter((r) => !hiddenIds.has(r.id)).map((r) => savedRows[r.id] ?? r)].map((r) =>
       withPayment(r, live.pending.get(r.id)),
     )
   }, [data, savedRows, hiddenIds, live.pending])
-  // Refreshed data that matches a saved row confirms it; drop the client's copy (and any hide) then.
-  const [seenData, setSeenData] = useState(data)
-  if (data !== seenData) {
-    setSeenData(data)
-    if (Object.keys(savedRows).length)
-      setSavedRows(
-        Object.fromEntries(
-          Object.entries(savedRows).filter(([id, row]) => {
-            const fresh = data.find((r) => r.id === id)
-            return !fresh || !sameIncomeRow(fresh, row)
-          }),
-        ),
-      )
-    if (hiddenIds.size && [...hiddenIds].every((id) => !data.some((r) => r.id === id))) setHiddenIds(new Set())
+  // Refreshed data that matches a saved row confirms it; drop the client's copy (and any hide) then. A record saved outside this list
+  // (another page, date or filter) is confirmed by the ones changed last, which are always sent.
+  const sent = live.data as readonly IncomeRow[]
+  const unsaved = Object.entries(savedRows).filter(([id, row]) => {
+    const fresh = sent.find((r) => r.id === id)
+    return !fresh || !sameIncomeRow(fresh, row)
+  })
+  const stillThere = [...hiddenIds].some((id) => sent.some((r) => r.id === id))
+  const [seenData, setSeenData] = useState(sent)
+  if (sent !== seenData) {
+    setSeenData(sent)
+    if (unsaved.length !== Object.keys(savedRows).length) setSavedRows(Object.fromEntries(unsaved))
+    if (hiddenIds.size && !stillThere) setHiddenIds(new Set())
   }
-  const unconfirmed =
-    Object.entries(savedRows).some(([id, row]) => {
-      const fresh = data.find((r) => r.id === id)
-      return !fresh || !sameIncomeRow(fresh, row)
-    }) || [...hiddenIds].some((id) => data.some((r) => r.id === id))
+  const unconfirmed = unsaved.length > 0 || stillThere
   useRefreshUntilConfirmed(router, unconfirmed, SAVED_ROW_MS)
   const rememberSaved = (row: IncomeRow) => {
-    live.publish(row.id, { row, created: !data.some((r) => r.id === row.id) })
+    live.publish(row.id, { row, created: !sent.some((r) => r.id === row.id) })
     setSavedRows((prev) => ({ ...prev, [row.id]: row }))
     setTimeout(
       () =>
@@ -303,72 +253,29 @@ export function IncomeTable({
       SAVED_ROW_MS,
     )
   }
-  const columns: ColumnDef<IncomeRow, unknown>[] = [
-    ...incomeColumns,
-    ...(canManage || canDelete
-      ? [
-          {
-            id: "actions",
-            header: "",
-            enableHiding: false,
-            meta: { label: "Actions", pinned: true },
-            cell: ({ row }: { row: { original: IncomeRow } }) => (
-              <div className="flex justify-end gap-1">
-                {canManage && (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Edit income ${row.original.externalId}`}
-                    onClick={() => setRecord(row.original)}
-                  >
-                    <PencilIcon />
-                  </Button>
-                )}
-                {canDelete && (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="text-destructive"
-                    aria-label={`Delete income ${row.original.externalId}`}
-                    aria-busy={deleting === row.original.id}
-                    disabled={deleting === row.original.id}
-                    onClick={async () => {
-                      const ok = await confirmDialog({
-                        title: `Delete income record ${row.original.externalId}?`,
-                        description: `${formatMoney(row.original.amount, row.original.currency)} · ${INCOME_TYPE_LABEL[row.original.type as IncomeType] ?? row.original.type}. The record and its recorded payments are permanently deleted and stop counting in every total and report. This cannot be undone; the deletion is kept in the audit log.`,
-                        confirmLabel: "Delete record",
-                        destructive: true,
-                      })
-                      if (!ok) return
-                      setDeleting(row.original.id)
-                      try {
-                        const r = await answerOf(() => deleteIncomeRecord(row.original.id))
-                        if (r.ok) {
-                          toast.success("Income record deleted.", {
-                            id: "income-record",
-                            description: "It no longer counts in totals or reports.",
-                          })
-                          // Leave the list and the figures above it at once; the refresh then confirms both.
-                          setHiddenIds((prev) => new Set(prev).add(row.original.id))
-                          live.publish(row.original.id, { row: null, created: false })
-                          router.refresh()
-                        } else toast.error(r.error, { id: "income-record" })
-                      } catch {
-                        toast.error("The income record was not deleted. Check your connection and try again.", { id: "income-record" })
-                      } finally {
-                        setDeleting(null)
-                      }
-                    }}
-                  >
-                    {deleting === row.original.id ? <Spinner /> : <Trash2Icon />}
-                  </Button>
-                )}
-              </div>
-            ),
-          } as ColumnDef<IncomeRow, unknown>,
-        ]
-      : []),
-  ]
+  async function remove(row: IncomeRow) {
+    const ok = await confirmDialog({
+      title: `Delete income record ${row.externalId}?`,
+      description: `${formatMoney(row.amount, row.currency)} · ${typeLabel(row.type)}. The record and its recorded payments are permanently deleted and stop counting in every total and report. This cannot be undone; the deletion is kept in the audit log.`,
+      confirmLabel: "Delete record",
+      destructive: true,
+    })
+    if (!ok) return
+    setDeleting(row.id)
+    try {
+      const r = await answerOf(() => deleteIncomeRecord(row.id))
+      if (!r.ok) return void toast.error(r.error, { id: "income-record" })
+      toast.success("Income record deleted.", { id: "income-record", description: "It no longer counts in totals or reports." })
+      // Leave the list and the figures above it at once; the refresh then confirms both.
+      setHiddenIds((prev) => new Set(prev).add(row.id))
+      live.publish(row.id, { row: null, created: false })
+      router.refresh()
+    } catch {
+      toast.error("The income record was not deleted. Check your connection and try again.", { id: "income-record" })
+    } finally {
+      setDeleting(null)
+    }
+  }
   const close = () => {
     setCreating(false)
     setRecord(null)
@@ -451,33 +358,70 @@ export function IncomeTable({
     return { error: res.error, fields: res.fields }
   }
   return (
-    <div className="space-y-3">
-      {canManage && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => setCreating(true)}>
+    <section aria-label="Income records" className="min-w-0 rounded-2xl border border-border bg-card shadow-card">
+      <div className="flex flex-wrap gap-2 border-b border-border p-4 sm:p-5">
+        {any && (
+          <>
+            <ListSearch
+              aria-label="Search income"
+              placeholder="Search by ID, name or status…"
+              defaultValue={query.search}
+              className="max-sm:basis-full"
+            />
+            <FilterButton
+              filters={[
+                {
+                  name: "Status",
+                  param: "status",
+                  label: "Filter by status",
+                  value: query.status,
+                  options: [{ value: "", label: "Any status" }, ...Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label }))],
+                },
+                ...(typeOptions.length > 1
+                  ? [
+                      {
+                        name: "Income type",
+                        param: "type",
+                        label: "Filter by income type",
+                        value: query.type,
+                        options: [{ value: "", label: "Any type" }, ...typeOptions.map((value) => ({ value, label: typeLabel(value) }))],
+                      },
+                    ]
+                  : []),
+                { name: "Order", param: "sort", label: "Sort income", value: query.sort, options: INCOME_SORTS },
+              ]}
+            />
+          </>
+        )}
+        {canManage && (
+          <Button variant="outline" size="lg" className="ms-auto" onClick={() => setCreating(true)}>
             <PlusIcon />
             Add income record
           </Button>
-        </div>
+        )}
+      </div>
+      {shownData.length ? (
+        <>
+          <ul aria-label="Income list" className="divide-y divide-border">
+            {shownData.map((r) => (
+              <IncomeItem
+                key={r.id}
+                row={r}
+                busy={deleting === r.id}
+                onEdit={canManage ? () => setRecord(r) : undefined}
+                onDelete={canDelete ? () => void remove(r) : undefined}
+              />
+            ))}
+          </ul>
+          <ShowMore shown={data.length} total={total} step={INCOME_PAGE} />
+        </>
+      ) : (
+        <EmptyState
+          bordered={false}
+          title={any ? "Nothing matches" : "No income in this period"}
+          description={any ? "Try another word or another filter." : "Records dated, billed or paid in this period show here."}
+        />
       )}
-      <DataTable
-        columns={columns}
-        data={shownData}
-        searchPlaceholder="Search ID, type, status…"
-        initialSorting={[{ id: "incomeDate", desc: true }]}
-        emptyMessage="No income records in this period."
-        facets={[
-          { columnId: "status", title: "Status", options: Object.entries(INCOME_STATUS_LABEL).map(([value, label]) => ({ value, label })) },
-          {
-            columnId: "type",
-            title: "Income type",
-            options: Object.entries(INCOME_TYPE_LABEL)
-              .filter(([v]) => v !== "all" && (!allowedTypes || (allowedTypes as readonly string[]).includes(v)))
-              .map(([value, label]) => ({ value, label })),
-          },
-        ]}
-        mobileHidden={["lastPayment", "invoiceDate", "related", "type", "paid"]}
-      />
       {canManage && (creating || record) && (
         <Popup
           title={record ? "Edit income record" : "Add income record"}
@@ -562,7 +506,60 @@ export function IncomeTable({
           </ValidatedForm>
         </Popup>
       )}
-    </div>
+    </section>
+  )
+}
+
+function IncomeItem({ row, busy, onEdit, onDelete }: { row: IncomeRow; busy: boolean; onEdit?: () => void; onDelete?: () => void }) {
+  const name = row.related ?? row.externalId
+  const more = [
+    row.invoiceDate && `Billed ${formatDate(row.invoiceDate)}`,
+    row.lastPayment && `Last paid ${formatDate(row.lastPayment)}`,
+    row.consultant,
+  ].filter(Boolean)
+  return (
+    <li
+      className={cn(
+        "relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-3 gap-y-2 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(8rem,auto)_2.5rem] sm:items-center sm:px-5",
+        busy && "opacity-60",
+      )}
+    >
+      <div className="min-w-0 max-sm:col-span-3 max-sm:pe-10">
+        {onEdit ? (
+          <button
+            type="button"
+            aria-label={`Edit income ${row.externalId}`}
+            onClick={onEdit}
+            className="max-w-full cursor-pointer text-left text-base leading-6 font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          >
+            {name}
+          </button>
+        ) : (
+          <p className="text-base leading-6 font-medium [overflow-wrap:anywhere]">{name}</p>
+        )}
+        <p className="text-body-sm text-muted-foreground">
+          {[row.related && row.externalId, typeLabel(row.type), formatDate(row.incomeDate)].filter(Boolean).join(" · ")}
+        </p>
+        {more.length > 0 && <p className="text-caption text-muted-foreground">{more.join(" · ")}</p>}
+      </div>
+      <div>
+        <StatusBadge tone={STATUS_TONE[row.status] ?? "neutral"}>{INCOME_STATUS_LABEL[row.status as IncomeStatus] ?? row.status}</StatusBadge>
+      </div>
+      <div className="text-right tabular-nums max-sm:col-span-2">
+        <p className="font-semibold">{formatMoney(row.amount, row.currency)}</p>
+        <p className="text-caption text-muted-foreground">Got {formatMoney(row.paid, row.currency)}</p>
+      </div>
+      <div className="z-10 justify-self-end max-sm:absolute max-sm:top-3 max-sm:right-3 sm:relative">
+        <ActionMenu
+          label={`Actions for ${row.externalId}`}
+          disabled={busy}
+          actions={[
+            ...(onEdit ? ([["Edit", PencilIcon, onEdit]] satisfies MenuAction[]) : []),
+            ...(onDelete ? ([["Delete", Trash2Icon, onDelete]] satisfies MenuAction[]) : []),
+          ]}
+        />
+      </div>
+    </li>
   )
 }
 

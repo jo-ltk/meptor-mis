@@ -10,15 +10,12 @@ import { organisationPageData } from "@/lib/organisation-context"
 import { can } from "@/lib/permissions"
 import { first, type SearchParams } from "@/lib/period"
 import { vacanciesPageData } from "@/lib/recruitment/service"
-import { inView, stepCounts, VACANCY_PAGE, VACANCY_VIEWS, vacancyState, type VacancyView } from "@/lib/recruitment/vacancy-view"
+import { stepCounts, VACANCY_PAGE, VACANCY_VIEWS, type VacancyView } from "@/lib/recruitment/vacancy-view"
 import { requireModulePage, requirePage } from "@/lib/session"
 import { AddVacancyButton, VacancyList } from "./vacancy-list"
 import { VacancyCounts, VacancyLive } from "./vacancy-live"
-import { openFigures, type VacancyRest, type VacancySummary } from "./vacancy-live-state"
+import type { VacancySummary } from "./vacancy-live-state"
 import type { VacancyRow } from "./vacancy-parts"
-
-/** Sent although they may not be on screen, so that a save which moves a vacancy to another tab is still confirmed. */
-const LAST_CHANGED = 30
 
 export const metadata: Metadata = { title: "Vacancies" }
 
@@ -36,30 +33,25 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const user = await requirePage("leads:view")
   await requireModulePage("recruitment")
   const sp = await searchParams
-  const presetEmployer = first(sp.employer) ?? ""
-  // Opened from an employer record ("Add / edit vacancies"): that employer's vacancies, open and closed, are listed so
-  // they can be edited or closed there, not a blank list of every employer's open vacancies.
-  const rawStatus = first(sp.status)
-  const view = VACANCY_VIEWS.find((x) => x === rawStatus) ?? ((!rawStatus && presetEmployer ? "all" : "open") satisfies VacancyView)
-  const search = (first(sp.q) ?? "").trim()
-  const q = search.toLowerCase()
-  const data = await organisationPageData("vacancies", user, [], (tx) => vacanciesPageData(tx, requireCurrentOrgId()))
-  const canEdit = can(user.role, "leads:edit")
-  const canDelete = can(user.role, "records:archive")
   // An employer in the URL always scopes the page to that employer — even one with no vacancies yet, an
   // archived employer, or a stale/unknown id. Falling back to every employer's vacancies (the old behaviour
   // for unknown ids) made other companies' requirements look like the selected employer's.
-  const employerFilter = presetEmployer
-  const employerFilterName =
-    data.employers.find((e) => e.id === presetEmployer)?.name ??
-    data.vacancies.find((v) => v.employerLeadId === presetEmployer)?.employerName
-  const scoped = employerFilter ? data.vacancies.filter((v) => v.employerLeadId === employerFilter) : data.vacancies
-  const shown = scoped.filter(
-    (v) =>
-      inView(view, vacancyState(v, stepCounts(v.submissions))) &&
-      (!q || [v.title, v.employerName, v.location, v.requirements].some((x) => x?.toLowerCase().includes(q))),
+  const employerId = first(sp.employer) ?? ""
+  // Opened from an employer record ("Add / edit vacancies"): that employer's vacancies, open and closed, are listed so
+  // they can be edited or closed there, not a blank list of every employer's open vacancies.
+  const rawStatus = first(sp.status)
+  const view = VACANCY_VIEWS.find((x) => x === rawStatus) ?? ((!rawStatus && employerId ? "all" : "open") satisfies VacancyView)
+  const search = (first(sp.q) ?? "").trim()
+  const focus = first(sp.add) ? "add" : first(sp.vacancy)
+  const show = Math.max(VACANCY_PAGE, Math.trunc(Number(first(sp.show))) || 0)
+  const data = await organisationPageData("vacancies", user, [view, search, employerId, focus ?? "", String(show)], (tx) =>
+    vacanciesPageData(tx, requireCurrentOrgId(), { view, search, employerId, focus, show }),
   )
-  const summary = (v: (typeof scoped)[number]): VacancySummary => ({
+  const canEdit = can(user.role, "leads:edit")
+  const canDelete = can(user.role, "records:archive")
+  const employerName = employerId ? (data.employers[0]?.name ?? data.vacancies[0]?.employerName) : undefined
+  type Vacancy = (typeof data.vacancies)[number]
+  const summary = (v: Vacancy): VacancySummary => ({
     id: v.id,
     employerLeadId: v.employerLeadId,
     employerName: v.employerName,
@@ -71,7 +63,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     openedDate: v.openedDate,
     closedDate: v.closedDate ?? "",
   })
-  const row = (v: (typeof scoped)[number]): VacancyRow => ({
+  const row = (v: Vacancy): VacancyRow => ({
     ...summary(v),
     employerArchived: v.employerArchived,
     candidates: v.submissions.map((x) => ({
@@ -86,32 +78,18 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       updatedAt: x.updatedAt,
     })),
   })
-  const focus = first(sp.add) ? "add" : first(sp.vacancy)
   const focused = data.vacancies.find((v) => v.id === focus)
-  const rows = shown.slice(0, Math.max(VACANCY_PAGE, Number(first(sp.show)) || 0))
-  const lastChanged = scoped.toSorted((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, LAST_CHANGED)
-  const sentIds = new Set([...rows, ...lastChanged, ...(focused ? [focused] : [])].map((v) => v.id))
-  const sent = scoped.filter((v) => sentIds.has(v.id))
-  const others = scoped.filter((v) => !sentIds.has(v.id))
-  const states = others.map((v) => vacancyState(v, stepCounts(v.submissions)))
-  const rest: VacancyRest = {
-    ...openFigures(others),
-    views: Object.fromEntries(VACANCY_VIEWS.map((x) => [x, states.filter((s) => inView(x, s)).length])) as VacancyRest["views"],
-  }
-  // Header counts follow the same scope as the list; global counts above one employer's list read as theirs.
-  // While scoped to a known employer, the Add form only offers that employer, so a vacancy added here can
-  // never land invisibly under a different employer. Edit forms keep the full list (moving a vacancy stays possible).
-  const addEmployers = employerFilter ? data.employers.filter((e) => e.id === employerFilter) : data.employers
+  const rows = data.pageIds.flatMap((id) => data.vacancies.find((v) => v.id === id) ?? [])
 
+  // Header counts follow the same scope as the list; global counts above one employer's list read as theirs.
   return (
-    <VacancyLive vacancies={sent.map(summary)} rest={rest}>
+    <VacancyLive vacancies={data.vacancies.map(summary)} rest={data.rest}>
       <PageContainer>
         <PageHero
           title="Vacancies"
           subtitle="Jobs your employers want to fill, and what to do next for each one."
           chips={<VacancyCounts />}
           tools={canEdit && !data.schemaMissing && <AddVacancyButton />}
-          className="py-4 sm:py-4 lg:py-4"
         />
         {data.schemaMissing ? (
           <SetupPendingCard
@@ -125,29 +103,29 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         ) : (
           <VacancyList
             rows={rows.map(row)}
-            total={shown.length}
+            total={data.total}
             focus={focus}
             focusRow={focused ? row(focused) : null}
-            figures={Object.fromEntries(sent.filter((v) => v.submissions.length).map((v) => [v.id, stepCounts(v.submissions)]))}
+            figures={Object.fromEntries(data.vacancies.filter((v) => v.submissions.length).map((v) => [v.id, stepCounts(v.submissions)]))}
             view={view}
             search={search}
-            employerId={employerFilter}
-            employerName={employerFilterName}
+            employerId={employerId}
+            employerName={employerName}
             employers={data.employers}
-            addEmployers={addEmployers}
+            moreEmployers={data.more}
             emptyText={
-              scoped.length
+              data.any
                 ? null
-                : employerFilter
-                  ? employerFilterName
-                    ? `Nothing is recorded for ${employerFilterName} yet.`
+                : employerId
+                  ? employerName
+                    ? `Nothing is recorded for ${employerName} yet.`
                     : "This employer may be archived or no longer exist."
                   : canEdit
                     ? "Write down a job an employer wants to fill. Then share CVs for it and follow each candidate until they join."
                     : "Vacancies appear here as soon as a manager adds them."
             }
             noEmployer={
-              employerFilter
+              employerId
                 ? "This employer is archived or no longer exists, so vacancies cannot be added for it here. Show all employers to add one."
                 : "A vacancy belongs to an employer. Add the employer first, then its vacancies."
             }

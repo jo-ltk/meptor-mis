@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings"
 import { EntryFieldError, incomeRecordSchema, parseEntry, paymentSchema, targetSchema } from "@/lib/entry-validation"
 import { entryTimer } from "@/lib/entry-timing"
 import { inTurn } from "@/lib/in-turn"
+import { openIncome } from "./income-rows"
 
 /** Every page whose figures move when income/targets change. Page-level only: a layout revalidation re-rendered the whole shell (slow save). */
 function revalidateIncomePages() {
@@ -334,6 +335,21 @@ export async function saveIncomeRecord(input: z.input<typeof incomeRecordSchema>
  * (collected income is always the sum of these rows by payment date). It can neither be dated in the future nor exceed
  * the amount still due; the record's status follows the received total.
  */
+const day = z.string().refine(isISODate)
+const openIncomeInput = z.object({
+  types: z.array(z.enum(["candidate", "employer", "hr_service"])).min(1),
+  search: z.string().trim().max(200),
+  basis: z.object({ range: z.object({ from: day, to: day }), asOf: day }),
+})
+/** Income still to be paid, found by its ID or by who it is for. */
+export async function findOpenIncome(input: z.input<typeof openIncomeInput>) {
+  return runAction(async (tx) => {
+    await requirePermission("imports:manage")
+    const isDemo = (await getSettings(tx)).dataMode === "demo"
+    return (await openIncome(tx, { ...openIncomeInput.parse(input), organisationId: requireCurrentOrgId(), isDemo })).entries
+  })
+}
+
 export async function recordIncomePayment(input: z.input<typeof paymentSchema>) {
   const timer = entryTimer("income-payment")
   return runCreateAction(input?.submissionKey, async (tx) => {

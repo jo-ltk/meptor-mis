@@ -48,6 +48,7 @@ import {
   DatePickerTrigger,
 } from "@ui-sdk/react/date-picker"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { isLong, SearchDropdown, type DropdownOption, type DropdownSearch } from "@/components/ui/app-dropdown"
 import { Input } from "@ui-sdk/react/input"
 import { Radio, RadioGroup } from "@ui-sdk/react/radio"
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectItemText, SelectTrigger, SelectValue } from "@ui-sdk/react/select"
@@ -916,7 +917,7 @@ export function TextareaField({
   )
 }
 
-export type Option = { value: string; label: string }
+export type Option = DropdownOption
 
 export function SelectField({
   name,
@@ -925,6 +926,7 @@ export function SelectField({
   requiredMessage,
   validate,
   options,
+  search,
   placeholder = "Select…",
   defaultValue = "",
   hint,
@@ -934,6 +936,8 @@ export function SelectField({
 }: FieldRules & {
   name: string
   options: Option[]
+  /** Finds more options on the server; `options` are then only the first ones. */
+  search?: DropdownSearch
   placeholder?: string
   defaultValue?: string
   hint?: ReactNode
@@ -953,6 +957,23 @@ export function SelectField({
   // Desktop: non-modal, so pressing the next field while the list is open closes it AND focuses that field (the
   // default swallowed that first click). Phones keep the default: the list is a modal bottom sheet there.
   const isMobile = useIsMobile()
+  if (isLong({ options, search }))
+    return (
+      <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} mark={f.mark} className={className}>
+        <SearchDropdown
+          name={name}
+          required={required}
+          placeholder={placeholder}
+          aria-label={label}
+          aria-invalid={!!f.error || undefined}
+          options={required || !f.value || options.some((o) => !o.value) ? options : [{ value: "", label: emptyLabel }, ...options]}
+          search={search}
+          value={f.value}
+          onChange={f.change}
+          onClose={f.blur}
+        />
+      </FieldShell>
+    )
   return (
     <FieldShell name={name} label={label} required={required} hint={hint} error={f.error} mark={f.mark} className={className}>
       <Select

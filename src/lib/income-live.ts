@@ -20,6 +20,8 @@ export type LiveIncome = {
 export type IncomeChange = {
   row: LiveIncome | null
   created: boolean
+  /** The record as it was, for one the page was not sent (found by searching). */
+  before?: LiveIncome
   /** A payment was recorded: the change stands until the server's row holds the money too, not only the status. */
   payment?: { paid: number; lastPayment: string }
 }
@@ -88,6 +90,7 @@ export function incomeAfterPayment(
   const paid = round2(row.paid + payment.amount)
   return {
     created: false,
+    before: row,
     payment: { paid, lastPayment: row.lastPayment && row.lastPayment > payment.date ? row.lastPayment : payment.date },
     row: {
       ...row,
@@ -117,7 +120,8 @@ export function pendingIncomeChanges(changes: IncomeChanges, data: readonly Live
     [...changes].filter(([id, change]) => {
       const now = fresh.get(id)
       if (!change.row) return !!now
-      return now ? !same(now, change.row) || (!!change.payment && !sameMoney(now, change.row)) : change.created && listed(change.row, range)
+      if (!now) return !!change.before || (change.created && listed(change.row, range))
+      return !same(now, change.row) || (!!change.payment && !sameMoney(now, change.row))
     }),
   )
 }
@@ -138,7 +142,7 @@ export function applyIncomeChanges(
   }
   for (const [id, change] of changes) {
     add(
-      data.find((r) => r.id === id),
+      data.find((r) => r.id === id) ?? change.before,
       -1,
     )
     add(change.row, 1)

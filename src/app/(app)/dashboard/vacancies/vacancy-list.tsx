@@ -1,18 +1,16 @@
 "use client"
 
-import { lazy, Suspense, useEffect, useRef, useState, useTransition } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon, SearchIcon } from "lucide-react"
-import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { Building2Icon, EyeIcon, LockIcon, LockOpenIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
-import { useNavigationPending } from "@/components/navigation-progress"
 import { FilterButton } from "@/components/records/filter-button"
+import { ListSearch, ShowMore } from "@/components/records/list-parts"
 import { NextStepButton } from "@/components/records/next-step-button"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { controlClass } from "@/components/ui/control"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import {
@@ -32,9 +30,9 @@ import {
 } from "@/lib/recruitment/vacancy-view"
 import { useRefreshUntilConfirmed } from "@/lib/use-refresh-until-confirmed"
 import { cn } from "@/lib/utils"
-import { VacancyEditor, type EmployerChoice } from "./vacancy-dialogs"
+import { VacancyEditor } from "./vacancy-dialogs"
 import { editValues, emptyVacancy } from "./vacancy-form-values"
-import { useVacancyStatus } from "./vacancy-forms"
+import { employerOption, findEmployers, useVacancyStatus, type EmployerChoice } from "./vacancy-forms"
 import { useVacancyLive } from "./vacancy-live"
 import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
 
@@ -49,6 +47,7 @@ const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ri
 const NONE: StepCounts = { shared: 0, interview: 0, selected: 0, joined: 0, out: 0 }
 
 type Editing = "add" | VacancyRow
+const findEmployerOptions = async (search: string) => (await findEmployers({ search })).map(employerOption)
 
 export function VacancyList({
   rows: served,
@@ -61,7 +60,7 @@ export function VacancyList({
   employerId,
   employerName,
   employers,
-  addEmployers,
+  moreEmployers = !!employerId,
   emptyText,
   noEmployer,
   today,
@@ -82,8 +81,10 @@ export function VacancyList({
   search: string
   employerId: string
   employerName?: string
+  /** The first employers by name. With `employerId`: only that one, so a vacancy added here cannot land under another employer. */
   employers: EmployerChoice[]
-  addEmployers: EmployerChoice[]
+  /** There are more to be found by searching. */
+  moreEmployers?: boolean
   /** Set when there is no vacancy at all here, whatever the view. */
   emptyText: string | null
   noEmployer: string
@@ -101,8 +102,6 @@ export function VacancyList({
   const [seenFocus, setSeenFocus] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState(search)
   const [seenSearch, setSeenSearch] = useState(search)
-  const [loadingMore, startMore] = useTransition()
-  useNavigationPending(loadingMore)
   // After the page itself, so that the first vacancy opens at once.
   useEffect(() => void loadJob(), [])
 
@@ -189,31 +188,18 @@ export function VacancyList({
   }
   const filtered = !!(search || employerId)
   const empty = emptyText !== null && !rows.length && !added.length
-  const more = waiting ? 0 : total - served.length
-  function showMore() {
-    const url = new URL(window.location.href)
-    url.searchParams.set("show", String(served.length + VACANCY_PAGE))
-    startMore(() => router.replace(`${url.pathname}${url.search}`, { scroll: false }))
-  }
 
   return (
     <section aria-label="Vacancies" className="rounded-2xl border border-border bg-card shadow-card">
       {(!empty || filtered) && (
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">
           <div className="flex gap-2">
-            <div className="relative min-w-0 flex-1">
-              <SearchIcon
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <LiveSearchInput
-                aria-label="Search vacancies"
-                placeholder="Search by job, employer or place…"
-                defaultValue={search}
-                onTyping={setTyped}
-                className={cn(controlClass, "ps-10")}
-              />
-            </div>
+            <ListSearch
+              aria-label="Search vacancies"
+              placeholder="Search by job, employer or place…"
+              defaultValue={search}
+              onTyping={setTyped}
+            />
             {/* An archived or unknown employer stays its own option: the list must never silently widen to everyone. */}
             <FilterButton
               filters={[
@@ -229,6 +215,7 @@ export function VacancyList({
                       : []),
                     ...employers.map((e) => ({ value: e.id, label: e.name })),
                   ],
+                  search: moreEmployers || employerId ? findEmployerOptions : undefined,
                 },
               ]}
             />
@@ -271,14 +258,7 @@ export function VacancyList({
                 <VacancyItem key={r.id} row={r} today={today} canEdit={canEdit && !r.employerArchived} onOpen={open} onEdit={setEditing} />
               ))}
             </ul>
-            {more > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border p-4 text-body-sm text-muted-foreground">
-                Showing {formatInt(rows.length)} of {formatInt(rows.length + more)}
-                <Button size="sm" variant="outline" aria-busy={loadingMore || undefined} onClick={showMore}>
-                  Show {formatInt(Math.min(VACANCY_PAGE, more))} more
-                </Button>
-              </div>
-            )}
+            {!waiting && <ShowMore shown={served.length} total={total} step={VACANCY_PAGE} />}
           </>
         ) : waiting ? (
           <p role="status" className="p-10 text-center text-muted-foreground">
@@ -300,7 +280,7 @@ export function VacancyList({
                 canEdit && <Button onClick={() => setEditing("add")}>Add vacancy</Button>
               ) : (
                 <>
-                  {empty && canEdit && addEmployers.length > 0 && <Button onClick={() => setEditing("add")}>Add vacancy</Button>}
+                  {empty && canEdit && employers.length > 0 && <Button onClick={() => setEditing("add")}>Add vacancy</Button>}
                   <Link href={`${PATH}?status=all`} className={buttonVariants({ variant: "outline" })}>
                     Show all vacancies
                   </Link>
@@ -333,8 +313,10 @@ export function VacancyList({
       )}
       {editing && (
         <VacancyEditor
-          employers={editing === "add" ? addEmployers : employers}
-          initial={editing === "add" ? emptyVacancy(addEmployers.length === 1 ? addEmployers[0].id : "") : editValues(editing)}
+          employers={employers}
+          // Editing may move a vacancy to any employer; adding stays with the employer the page is narrowed to.
+          moreEmployers={moreEmployers || (editing !== "add" && !!employerId)}
+          initial={editing === "add" ? emptyVacancy(employers.length === 1 && !moreEmployers ? employers[0].id : "") : editValues(editing)}
           employerName={editing === "add" ? undefined : editing.employerName}
           noEmployer={noEmployer}
           onClose={closeEditor}

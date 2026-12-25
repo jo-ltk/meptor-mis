@@ -98,7 +98,7 @@ describe("income stale UI after edit", () => {
   it("the saved row is shown at once and reconciled against refreshed data", () => {
     const client = read("src/app/(app)/dashboard/income/income-client.tsx")
     expect(client).toContain("rememberSaved({")
-    expect(client).toContain("data={shownData}")
+    expect(client).toContain("shownData.map(")
     expect(client).toContain("data={shownTargets}")
     expect(client).toContain("SAVED_ROW_MS")
   })
@@ -113,17 +113,15 @@ describe("income stale UI after edit", () => {
 describe("vacancies employer filter scope", () => {
   it("an employer in the URL always scopes the list and counts, even when unknown or archived", () => {
     const pageSrc = read("src/app/(app)/dashboard/vacancies/page.tsx")
-    expect(pageSrc).toContain("const employerFilter = presetEmployer")
-    expect(pageSrc).toContain("const scoped = employerFilter ? data.vacancies.filter")
-    expect(pageSrc).toContain("const sent = scoped.filter")
-    expect(pageSrc).toContain("const others = scoped.filter")
-    expect(pageSrc).not.toContain("data.employers.some((e) => e.id === presetEmployer) ||")
+    // The database does the scoping (tests/lists-in-parts.test.ts).
+    expect(pageSrc).toContain("{ view, search, employerId, focus, show }")
+    expect(read("src/lib/recruitment/service.ts")).toContain("AND v.employer_lead_id::text = ${employerId}")
   })
 
   it("the employer filter is on the page and the Add form is scoped to the filtered employer", () => {
     const pageSrc = read("src/app/(app)/dashboard/vacancies/page.tsx")
     expect(read("src/app/(app)/dashboard/vacancies/vacancy-list.tsx")).toContain('label: "Filter by employer"')
-    expect(pageSrc).toContain("addEmployers={addEmployers}")
+    expect(pageSrc).toContain("employers={data.employers}")
   })
 })
 

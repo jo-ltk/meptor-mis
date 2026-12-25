@@ -28,7 +28,7 @@ describe("perf / stale / search / 2FA fixes", () => {
 
   it("vacancies search is live (debounced), not Enter-only", () => {
     // The box also narrows the vacancies on screen while typing.
-    const src = read("src/app/(app)/dashboard/vacancies/vacancy-list.tsx")
+    const src = read("src/app/(app)/dashboard/vacancies/vacancy-list.tsx") + read("src/components/records/list-parts.tsx")
     expect(src).toContain("<LiveSearchInput")
     expect(src).toContain("onTyping={setTyped}")
     expect(read("src/components/business-development/live-search-input.tsx")).toContain("delay = 300")

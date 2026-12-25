@@ -14,6 +14,7 @@ import {
   candidateRecruitment,
   createSubmission,
   deleteVacancy,
+  employerChoices,
   employerRecruitment,
   saveVacancy,
   setVacancyStatus,
@@ -104,6 +105,16 @@ export async function updateSubmissionAction(input: unknown) {
     const row = await updateSubmission(tx, requireCurrentOrgId(), user, input)
     revalidateRecruitment()
     return { id: row.id, panel: await candidateRecruitment(tx, requireCurrentOrgId(), row.candidateLeadId) }
+  })
+}
+
+const employerInput = z.object({ search: z.string().trim().max(200).optional(), text: z.string().max(20_000).optional() })
+/** Employers for the vacancy form and filter: those that match a search, or those named in a pasted message. */
+export async function findEmployersAction(input: z.input<typeof employerInput>) {
+  return runAction(async (tx) => {
+    await requirePermission("leads:view")
+    await requireModule("recruitment")
+    return (await employerChoices(tx, requireCurrentOrgId(), employerInput.parse(input))).employers
   })
 }
 

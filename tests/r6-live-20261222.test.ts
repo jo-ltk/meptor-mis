@@ -238,7 +238,6 @@ describe("R6-09 editing a vacancy", () => {
           search: "",
           employerId: "",
           employers: [],
-          addEmployers: [],
           emptyText: null,
           noEmployer: "",
           today: today(),

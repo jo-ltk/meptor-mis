@@ -15,12 +15,25 @@ import { formatDate, today } from "@/lib/dates"
 import { readVacancyText } from "@/lib/drop-to-fill/readers"
 import { useRecordsChanged } from "@/lib/query/records-changed"
 import { useAction } from "@/lib/use-action"
-import { deleteVacancyAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
+import { deleteVacancyAction, findEmployersAction, saveVacancyAction, setVacancyStatusAction } from "../recruitment-actions"
 
 export type { VacancyFormValues } from "./vacancy-form-values"
 import { useVacancyLive } from "./vacancy-live"
 import { positionsWarning, type VacancyFormValues } from "./vacancy-form-values"
 import type { VacancySummary } from "./vacancy-live-state"
+
+export type EmployerChoice = { id: string; name: string; contactPerson?: string | null; location?: string | null }
+
+/** Looks employers up on the server: by a search, or by the names in a pasted message. */
+export async function findEmployers(by: { search: string } | { text: string }): Promise<EmployerChoice[]> {
+  const r = await findEmployersAction(by)
+  if (!r.ok) throw new Error(r.error)
+  return r.data
+}
+export const employerOption = (x: EmployerChoice) => {
+  const more = [x.contactPerson, x.location].filter(Boolean).join(" · ")
+  return { value: x.id, label: more ? `${x.name} (${more})` : x.name }
+}
 
 type StatusProps = { id: string; status: string; title: string; onDone?: (status: "open" | "closed") => void }
 
@@ -130,7 +143,8 @@ const Name = ({ children, optional, mark }: { children: React.ReactNode; optiona
 )
 
 export function VacancyForm({
-  employers,
+  employers: served,
+  moreEmployers = false,
   initial,
   submitLabel,
   currentEmployerName,
@@ -138,7 +152,9 @@ export function VacancyForm({
   onCancel,
   onSaved,
 }: {
-  employers: { id: string; name: string; contactPerson?: string | null; location?: string | null }[]
+  employers: EmployerChoice[]
+  /** `employers` are only the first ones; the others are found by searching. */
+  moreEmployers?: boolean
   initial: VacancyFormValues
   submitLabel: string
   /** Edit form: the vacancy's own employer name, shown even when that employer is no longer in the active list. */
@@ -150,6 +166,12 @@ export function VacancyForm({
   onSaved?: (vacancy: VacancySummary) => void
 }) {
   const [v, setV] = useState(initial)
+  const [found, setFound] = useState<EmployerChoice[]>([])
+  const employers = [...served, ...found.filter((x) => !served.some((e) => e.id === x.id))]
+  const keep = (list: EmployerChoice[]) => {
+    setFound((all) => [...all.filter((x) => !list.some((e) => e.id === x.id)), ...list])
+    return list
+  }
   const submissionKey = useRef<string>(undefined)
   const moreRef = useRef<HTMLDetailsElement>(null)
   const live = useVacancyLive()
@@ -219,9 +241,10 @@ export function VacancyForm({
           compact
           section="vacancy"
           className="sm:col-span-2"
-          read={({ text }) => {
-            const found = readVacancyText(text, fixedEmployer ? [] : employers)
-            return { ...found, values: { ...found.values, positions: found.values.positions ?? undefined } }
+          read={async ({ text }) => {
+            const known = moreEmployers ? keep(await findEmployers({ text: text.slice(0, 20_000) }).catch(() => [])) : employers
+            const read = readVacancyText(text, fixedEmployer ? [] : known)
+            return { ...read, values: { ...read.values, positions: read.values.positions ?? undefined } }
           }}
           current={current}
           // A place that only followed the employer gives way to the one in the message.
@@ -258,11 +281,10 @@ export function VacancyForm({
             }}
             options={[
               ...(missingEmployer ? [{ value: v.employerLeadId, label: `${currentEmployerName ?? "Current employer"} (archived)` }] : []),
-              ...employers.map((x) => {
-                const more = [x.contactPerson, x.location].filter(Boolean).join(" · ")
-                return { value: x.id, label: more ? `${x.name} (${more})` : x.name }
-              }),
+              // Those served, and the one chosen after a search.
+              ...employers.filter((x) => served.includes(x) || x.id === v.employerLeadId).map(employerOption),
             ]}
+            search={moreEmployers ? async (search) => keep(await findEmployers({ search })).map(employerOption) : undefined}
           />
         </div>
       )}

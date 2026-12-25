@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { sql } from "drizzle-orm"
+import { inArray, sql } from "drizzle-orm"
 import { DownloadIcon, InfoIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { NoDataEmpty } from "@/components/empty-state"
@@ -35,8 +35,8 @@ import { requirePage } from "@/lib/session"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { getSettings } from "@/lib/settings"
 import { resolveActiveOrganisationForRender, withActiveOrganisationContext } from "@/lib/organisation-context"
-import { paidParts } from "@/lib/income-live"
-import { IncomeCharts, IncomeTable, IncomeTabs, TargetsCard, type IncomeRow, type IncomeTab } from "./income-client"
+import { IncomeCharts, IncomeTable, IncomeTabs, TargetsCard, type IncomeTab } from "./income-client"
+import { incomeQuery, incomeRows, openIncome } from "./income-rows"
 import { CombinedCollected, IncomeKpi, IncomeLiveProvider, WhileIncomePending } from "./income-live"
 import { TargetLiveProvider, WhileTargetsPending } from "./target-live"
 import { ConsultantsCard, PaymentsCard, TargetReasonsCard } from "./income-extras-client"
@@ -67,6 +67,10 @@ async function Content({ searchParams }: Props) {
   const access = await bdAccess(user)
   // Same rule as the Dashboard, Weekly and Monthly MIS: with Business Development off, its payments are in no total.
   const showBdPaid = can(user.role, "bd:view") && access.tabs.length > 0
+  const canImport = can(user.role, "imports:manage")
+  const section = first(sp.section) === "hr" ? "hr" : "recruitment"
+  const types: readonly IncomeType[] = SECTIONS[section].types
+  const query = incomeQuery(sp)
   // Loaded once per read-only request although the page renders in more than one pass (see reportContext / request-memo.ts).
   // Statements on the single pooled socket: BEGIN, set_config, render bundle (settings/dataMode), engine
   // fingerprint, engine batch on a miss, one extra aggregate statement (targets/notes/users/budgets/BD
@@ -80,6 +84,9 @@ async function Content({ searchParams }: Props) {
     engine: m,
     extra,
     bdPaid,
+    userName,
+    list,
+    open,
   } = await requestMemo(
     "income-page",
     [user.id, user.activeOrganisationId ?? "", JSON.stringify(sp)],
@@ -123,10 +130,9 @@ async function Content({ searchParams }: Props) {
             WHERE is_demo = ${demoFlag}
             ORDER BY period_start DESC
           ) t) AS targets,
-          (SELECT coalesce(json_object_agg(id, notes), '{}'::json)
-            FROM income_entries
-            WHERE is_demo = ${demoFlag} AND notes IS NOT NULL AND notes <> ''
-          ) AS "incomeNotes",
+          (SELECT coalesce(json_agg(id), '[]'::json) FROM (
+            SELECT id FROM income_entries WHERE is_demo = ${demoFlag} ORDER BY updated_at DESC, id LIMIT 30
+          ) t) AS "recentIncome",
           (SELECT coalesce(json_agg(t), '[]'::json) FROM (
             SELECT id, name, banned FROM "user" ORDER BY name ASC
           ) t) AS users,
@@ -142,8 +148,8 @@ async function Content({ searchParams }: Props) {
         )
         type ExtraRow = {
           targets: (typeof s.targets.$inferSelect)[]
-          /** Income record id -> notes. The reporting engine does not carry notes; the edit dialog needs them. */
-          incomeNotes: Record<string, string> | null
+          /** The income records changed last. */
+          recentIncome: string[]
           users: { id: string; name: string; banned: boolean | null }[]
           budgets: (typeof s.consultantBudgets.$inferSelect)[]
           bdPaid: { currency: string; paidMinor: string | number; payments: number }[] | null
@@ -152,7 +158,26 @@ async function Content({ searchParams }: Props) {
         const bdPaid = (row.bdPaid ?? [])
           .map((r) => ({ currency: r.currency, paidMinor: Number(r.paidMinor), payments: Number(r.payments) }))
           .filter((r) => r.paidMinor !== 0 || r.payments > 0)
-        return { settings, today, preset, range, engine, extra: row, bdPaid }
+        const userName = new Map(row.users.map((u) => [u.id, u.name]))
+        const list = incomeRows(engine, { range, types, query, recent: row.recentIncome, userName })
+        const sent = new Map([...list.rows, ...list.others].map((r) => [r.id, r]))
+        // The reporting engine does not carry notes; the edit dialog needs them.
+        if (sent.size)
+          for (const { id, notes } of await db
+            .select({ id: s.incomeEntries.id, notes: s.incomeEntries.notes })
+            .from(s.incomeEntries)
+            .where(inArray(s.incomeEntries.id, [...sent.keys()])))
+            sent.get(id)!.notes = notes || null
+        const open =
+          canImport && membership
+            ? await openIncome(db, {
+                organisationId: membership.organisationId,
+                isDemo: demoFlag,
+                types,
+                basis: { range, asOf: engine.refDate(range) },
+              })
+            : { entries: [], more: false }
+        return { settings, today, preset, range, engine, extra: row, bdPaid, userName, list, open }
       }),
     { ttlMs: REPORT_CONTEXT_TTL_MS },
   )
@@ -166,12 +191,10 @@ async function Content({ searchParams }: Props) {
     range,
     engine: m,
     imports,
-    canImport: can(user.role, "imports:manage"),
+    canImport,
     canExport: can(user.role, "reports:export"),
     canArchive: can(user.role, "records:archive"),
   }
-  const section = first(ctx.sp.section) === "hr" ? "hr" : "recruitment"
-  const types: readonly IncomeType[] = SECTIONS[section].types
   const sum = incomeSummary(m, ctx.range, types)
   // The base currency comes first everywhere on the page.
   const byCurrency = [...sum.byCurrency].sort(
@@ -179,7 +202,7 @@ async function Content({ searchParams }: Props) {
   )
   const tabHref = (value: string) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string" && k !== "section") p.set(k, v)
+    for (const [k, v] of Object.entries(ctx.sp)) if (typeof v === "string" && ["period", "from", "to"].includes(k)) p.set(k, v)
     p.set("section", value)
     return `/dashboard/income?${p}`
   }
@@ -194,7 +217,6 @@ async function Content({ searchParams }: Props) {
   const consultantUsers = allUsers
     .filter((u) => !u.banned || assignedIds.has(u.id))
     .map((u) => ({ id: u.id, name: u.banned ? `${u.name} (inactive)` : u.name }))
-  const userName = new Map(allUsers.map((u) => [u.id, u.name]))
   const budgets = budgetRows.map((b) => ({
     id: b.id,
     consultantId: b.consultantId,
@@ -226,8 +248,6 @@ async function Content({ searchParams }: Props) {
     budgetUsedPct: c.budgetUsedPct,
   }))
   const shownBudgets = budgets.filter((b) => inRange(b.periodStart, ctx.range))
-  const leadExt = new Map(m.leads.map((l) => [l.id, l.externalId ?? l.name]))
-  const consultantOf = new Map(m.income.map((i) => [i.id, i.consultantId ?? null]))
   const progressRows = targetProgress(m, ctx.range)
     .filter((p) => inSection(p.incomeType))
     .map((p, i) => ({
@@ -240,42 +260,6 @@ async function Content({ searchParams }: Props) {
     }))
   /** The date outstanding is counted at (the engine's own). */
   const asOf = m.refDate(ctx.range)
-  const lastPaymentOf = (id: string) =>
-    m
-      .paymentsOf(id)
-      .map((p) => p.date)
-      .sort()
-      .at(-1) ?? null
-  const sectionRows = m.income
-    .filter((i) => types.includes(i.type))
-    .map((i): IncomeRow => {
-      const consultantId = consultantOf.get(i.id) ?? null
-      return {
-        id: i.id,
-        externalId: i.externalId ?? i.id.slice(0, 8),
-        incomeDate: i.incomeDate,
-        type: i.type,
-        status: i.status,
-        amount: i.amount,
-        currency: i.currency,
-        invoiceDate: i.invoiceDate,
-        ...paidParts(m.paymentsOf(i.id), { range: ctx.range, asOf }),
-        lastPayment: lastPaymentOf(i.id),
-        related: i.relatedLeadId ? (leadExt.get(i.relatedLeadId) ?? null) : null,
-        consultantId,
-        consultant: consultantId ? (userName.get(consultantId) ?? null) : null,
-        notes: extra.incomeNotes?.[i.id] ?? null,
-      }
-    })
-  // The same row objects in both lists, so a record in both is sent to the browser once.
-  const openIncome = sectionRows.filter((i) => i.status !== "cancelled" && i.amount - i.paid > 0.004)
-  const rows = sectionRows.filter(
-    (i) =>
-      inRange(i.incomeDate, ctx.range) || m.paymentsOf(i.id).some((p) => inRange(p.date, ctx.range)) || inRange(i.invoiceDate, ctx.range),
-  )
-  // A payment can be recorded on a record this period does not list; the figures need its row to count it at once.
-  const listedIds = new Set(rows.map((r) => r.id))
-  const liveRows = [...rows, ...openIncome.filter((i) => !listedIds.has(i.id))]
   // BD paid payments are a separate ledger from recruitment income, so they never entered the KPI above
   // and staff read "Collected" as all money in. Show them here, per currency, with the combined total.
   // (Loaded in the main aggregate statement above; bdPaid is empty without bd:view.)
@@ -351,29 +335,24 @@ async function Content({ searchParams }: Props) {
       value: "records",
       label: "Income records",
       content: (
-        <Card>
-          <CardHeader>
-            <CardTitle>{section === "hr" ? "HR service income" : "Candidate and employer income"}</CardTitle>
-            <CardDescription>Everything dated, billed or paid in this period.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {/* Its Add button is what fills an empty workspace, so the list shows before any income exists. */}
-            {hasData || ctx.canImport ? (
-              <IncomeTable
-                key={section}
-                data={rows}
-                canManage={ctx.canImport}
-                canDelete={can(ctx.user.role, "records:archive")}
-                currencies={ctx.settings.currencies}
-                consultants={consultantUsers}
-                allowedTypes={types}
-                nextId={nextId}
-              />
-            ) : (
-              <NoDataEmpty canImport={false} what="income records" />
-            )}
-          </CardContent>
-        </Card>
+        // Its Add button is what fills an empty workspace, so the list shows before any income exists.
+        hasData || ctx.canImport ? (
+          <IncomeTable
+            key={section}
+            data={list.rows}
+            total={list.total}
+            any={list.any}
+            query={query}
+            canManage={ctx.canImport}
+            canDelete={can(ctx.user.role, "records:archive")}
+            currencies={ctx.settings.currencies}
+            consultants={consultantUsers}
+            allowedTypes={types}
+            nextId={nextId}
+          />
+        ) : (
+          <NoDataEmpty canImport={false} what="income records" />
+        )
       ),
     },
     {
@@ -490,7 +469,6 @@ async function Content({ searchParams }: Props) {
   return (
     <PageContainer>
       <PageHero
-        eyebrow={periodName}
         title={TITLE()}
         chips={
           <>
@@ -500,7 +478,7 @@ async function Content({ searchParams }: Props) {
         }
       />
       <TargetLiveProvider data={shownTargetData}>
-        <IncomeLiveProvider key={section} data={liveRows} basis={{ range: ctx.range, asOf }}>
+        <IncomeLiveProvider key={section} data={[...list.rows, ...list.others]} basis={{ range: ctx.range, asOf }}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <LinkTabs
               value={section}
@@ -523,7 +501,9 @@ async function Content({ searchParams }: Props) {
                   <span className="md:hidden">Excel</span>
                 </Button>
               )}
-              {ctx.canImport && <PaymentsCard entries={openIncome} today={ctx.today} className="max-md:h-10 max-md:flex-1" />}
+              {ctx.canImport && (
+                <PaymentsCard entries={open.entries} more={open.more} types={types} today={ctx.today} className="max-md:h-10 max-md:flex-1" />
+              )}
             </div>
           </div>
           {byCurrency.length > 0 && (

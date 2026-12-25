@@ -12,11 +12,10 @@ import {
   PencilIcon,
   PhoneIcon,
   RouteIcon,
-  SearchIcon,
   UserRoundIcon,
   XIcon,
 } from "lucide-react"
-import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { ListSearch } from "@/components/records/list-parts"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { FilterButton } from "@/components/records/filter-button"
@@ -26,7 +25,6 @@ import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
 import { AppDropdown } from "@/components/ui/app-dropdown"
 import { buttonVariants } from "@/components/ui/button"
-import { controlClass } from "@/components/ui/control"
 import { formatDate } from "@/lib/dates"
 import { formatInt } from "@/lib/format"
 import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
@@ -95,19 +93,13 @@ export function LeadListShell<R extends LeadRow, S>({
         {!empty && (
           <div className="grid gap-3 border-b border-border p-4 sm:p-5">
             <div className="flex flex-wrap gap-2">
-              <div className="relative min-w-0 flex-1 max-sm:basis-full">
-                <SearchIcon
-                  aria-hidden
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <LiveSearchInput
-                  aria-label={`Search ${many}`}
-                  placeholder={placeholder}
-                  defaultValue={query.search}
-                  onTyping={list.onTyping}
-                  className={cn(controlClass, "ps-10")}
-                />
-              </div>
+              <ListSearch
+                aria-label={`Search ${many}`}
+                placeholder={placeholder}
+                defaultValue={query.search}
+                onTyping={list.onTyping}
+                className="max-sm:basis-full"
+              />
               <FilterButton
                 filters={[
                   {

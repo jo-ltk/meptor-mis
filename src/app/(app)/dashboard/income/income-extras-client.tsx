@@ -18,6 +18,7 @@ import {
   useFormValue,
   ValidatedForm,
 } from "@/components/form/form-kit"
+import type { DropdownSearch } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -31,7 +32,7 @@ import { inRange } from "@/lib/dates"
 import { INCOME_TYPE_LABEL, type IncomeType } from "@/lib/domain"
 import { answerOf } from "@/lib/use-action"
 import { useIncomeLive, WhileIncomePending } from "./income-live"
-import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
+import { deleteConsultantBudget, findOpenIncome, recordIncomePayment, saveConsultantBudget, saveTargetReasons } from "./actions"
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
 
@@ -45,17 +46,41 @@ export type OpenIncome = LiveIncome & {
 }
 
 /** Money received against an income record. Candidate, employer and HR-service income each keep their own records. */
-export function PaymentsCard({ entries: serverEntries, today, className }: { entries: OpenIncome[]; today: string; className?: string }) {
+export function PaymentsCard({
+  entries: served,
+  more = false,
+  types,
+  today,
+  className,
+}: {
+  /** The newest records somebody still owes money for. */
+  entries: OpenIncome[]
+  /** There are others, found by searching. */
+  more?: boolean
+  types: readonly IncomeType[]
+  today: string
+  className?: string
+}) {
   const live = useIncomeLive()
+  const [found, setFound] = useState<OpenIncome[]>([])
   // The amount still due counts payments just recorded here; a record paid in full leaves the list.
-  const entries = serverEntries.map((e) => withPayment(e, live.pending.get(e.id))).filter((e) => e.amount - e.paid > 0.004)
+  const stillDue = (list: OpenIncome[]) =>
+    list.map((e) => withPayment(e, live.pending.get(e.id))).filter((e) => e.amount - e.paid > 0.004)
+  const entries = stillDue([...served, ...found.filter((x) => !served.some((e) => e.id === x.id))])
+  async function search(text: string) {
+    if (!live.basis) return []
+    const r = await findOpenIncome({ types: [...types], search: text, basis: live.basis })
+    if (!r.ok) throw new Error(r.error)
+    setFound((all) => [...all.filter((x) => !r.data.some((e) => e.id === x.id)), ...r.data])
+    return stillDue(r.data).map(openOption)
+  }
   const router = useRouter()
   const [open, setOpen] = useState(false)
   // Same key for every Save press in this popup, new one after a payment is recorded (see recordIncomePayment).
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID())
   // The collected figures arrive with `entries`: refresh until this record shows the payment (or has left the open list).
-  const [paidEntry, setPaidEntry] = useState<{ id: string; before: number } | null>(null)
-  useRefreshUntilConfirmed(router, !!paidEntry && serverEntries.some((e) => e.id === paidEntry.id && e.paid === paidEntry.before))
+  const [paidEntry, setPaidEntry] = useState<string | null>(null)
+  useRefreshUntilConfirmed(router, !!paidEntry && live.pending.has(paidEntry))
   async function submit(form: FormData) {
     const value = (name: string) => String(form.get(name) ?? "")
     const payment = { date: value("paymentDate"), amount: moneyNumber(value("amount")) }
@@ -73,7 +98,8 @@ export function PaymentsCard({ entries: serverEntries, today, className }: { ent
     if (picked) {
       // The figures and the row take the payment in the same moment, not when the refreshed page arrives.
       if (live.basis) live.publish(picked.id, incomeAfterPayment(picked, payment, live.basis))
-      setPaidEntry({ id: picked.id, before: serverEntries.find((e) => e.id === picked.id)?.paid ?? picked.paid })
+      setPaidEntry(picked.id)
+      setFound([])
     }
     setSubmissionKey(crypto.randomUUID())
   }
@@ -98,7 +124,7 @@ export function PaymentsCard({ entries: serverEntries, today, className }: { ent
           onClose={() => setOpen(false)}
         >
           <ValidatedForm action={submit} errorTitle="Payment not saved" className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-            <PaymentFields entries={entries} today={today} />
+            <PaymentFields entries={entries} search={more ? search : undefined} today={today} />
             <SubmitButton className="sm:col-span-2">Save payment</SubmitButton>
           </ValidatedForm>
         </Popup>
@@ -109,7 +135,12 @@ export function PaymentsCard({ entries: serverEntries, today, className }: { ent
 
 const dueOn = (e: OpenIncome) => Math.max(Math.round((e.amount - e.paid) * 100) / 100, 0)
 
-function PaymentFields({ entries, today }: { entries: OpenIncome[]; today: string }) {
+const openOption = (e: OpenIncome) => ({
+  value: e.id,
+  label: `${e.externalId} · ${INCOME_TYPE_LABEL[e.type as IncomeType] ?? e.type}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
+})
+
+function PaymentFields({ entries, search, today }: { entries: OpenIncome[]; search?: DropdownSearch; today: string }) {
   const fill = useFormFill()
   const only = entries.length === 1 ? entries[0] : undefined
   const chosen = useFormValue("incomeEntryId")
@@ -127,10 +158,8 @@ function PaymentFields({ entries, today }: { entries: OpenIncome[]; today: strin
         label="Which income?"
         required
         placeholder="Choose a record"
-        options={entries.map((e) => ({
-          value: e.id,
-          label: `${e.externalId} · ${INCOME_TYPE_LABEL[e.type as IncomeType] ?? e.type}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
-        }))}
+        options={entries.map(openOption)}
+        search={search}
         defaultValue={only?.id ?? ""}
         className="sm:col-span-2"
       />

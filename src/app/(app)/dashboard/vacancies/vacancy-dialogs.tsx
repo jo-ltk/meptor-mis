@@ -5,14 +5,13 @@ import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import { useLeave } from "../leads/lead-dialogs"
 import type { VacancyFormValues } from "./vacancy-form-values"
-import { VacancyForm } from "./vacancy-forms"
+import { VacancyForm, type EmployerChoice } from "./vacancy-forms"
 import type { VacancySummary } from "./vacancy-live-state"
-
-export type EmployerChoice = { id: string; name: string; contactPerson?: string | null; location?: string | null }
 
 /** Add a vacancy, or change one (`initial.id`). */
 export function VacancyEditor({
   employers,
+  moreEmployers,
   initial,
   employerName,
   noEmployer,
@@ -21,6 +20,7 @@ export function VacancyEditor({
   onSaved,
 }: {
   employers: EmployerChoice[]
+  moreEmployers?: boolean
   initial: VacancyFormValues
   /** Editing: the vacancy's own employer, also when it is archived. */
   employerName?: string
@@ -45,6 +45,7 @@ export function VacancyEditor({
         <div onInput={typed}>
           <VacancyForm
             employers={employers}
+            moreEmployers={moreEmployers}
             currentEmployerName={employerName}
             fixedEmployer={fixedEmployer}
             initial={initial}

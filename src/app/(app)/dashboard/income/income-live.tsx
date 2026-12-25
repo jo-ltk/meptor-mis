@@ -32,10 +32,20 @@ type Ctx = {
   basis: IncomeBasis | null
   /** Changes the server's rows do not show yet. */
   pending: IncomeChanges
+  data: readonly LiveIncome[]
 }
-const IncomeLiveContext = createContext<Ctx>({ publish: () => {}, figures: (server) => server, basis: null, pending: NONE })
+const IncomeLiveContext = createContext<Ctx>({ publish: () => {}, figures: (server) => server, basis: null, pending: NONE, data: [] })
 
-export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome[]; basis: IncomeBasis; children: React.ReactNode }) {
+export function IncomeLiveProvider({
+  data,
+  basis,
+  children,
+}: {
+  /** The records on screen and the ones changed last: a save made here is confirmed by them. */
+  data: LiveIncome[]
+  basis: IncomeBasis
+  children: React.ReactNode
+}) {
   const [changes, setChanges] = useState<IncomeChanges>(NONE)
   // A change the server has caught up with is forgotten, so a later edit from elsewhere is not overridden.
   const [seenData, setSeenData] = useState(data)
@@ -63,6 +73,7 @@ export function IncomeLiveProvider({ data, basis, children }: { data: LiveIncome
       publish,
       basis,
       pending,
+      data,
       figures: (server: IncomeFigures, currency: string) =>
         pending.size ? applyIncomeChanges(server, currency, pending, data, basis) : server,
     }

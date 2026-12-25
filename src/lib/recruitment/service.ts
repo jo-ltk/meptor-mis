@@ -25,6 +25,7 @@ import {
   vacancyInputSchema,
   type MatchCandidate,
 } from "./model"
+import { VACANCY_PAGE, type VacancyView } from "./vacancy-view"
 
 export type Actor = { id: string; email: string }
 
@@ -808,37 +809,109 @@ export async function candidateChoices(
   return { suggested: true, candidates: best.map((x) => choice(byId.get(x.candidate.id)!, x.reasons)) }
 }
 
-/** Vacancies page data: every vacancy with its submissions, plus employer choices. Matches are read when one vacancy is opened (candidateChoices). */
-export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
+/**
+ * Employers to choose from, by name: the first ones, those that match `search`, the one with `id`, or those named in a pasted message
+ * (`text`). One more than CHOICES is read, so that the caller knows whether there are others.
+ */
+export async function employerChoices(
+  db: DbOrTx,
+  organisationId: string,
+  { search = "", text, id }: { search?: string; text?: string; id?: string } = {},
+) {
+  const { name, contactPerson, location } = s.leads
+  // The same words as readVacancy compares: letters and digits, one space between them.
+  const words = (v: unknown) => sql`' ' || btrim(regexp_replace(lower(${v}), '[^[:alnum:]]+', ' ', 'g')) || ' '`
+  const like = `%${search.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`
+  const rows = await db
+    .select({ id: s.leads.id, name, contactPerson, location })
+    .from(s.leads)
+    .where(
+      and(
+        eq(s.leads.organisationId, organisationId),
+        eq(s.leads.leadType, "employer"),
+        isNull(s.leads.archivedAt),
+        id ? sql`${s.leads.id}::text = ${id}` : undefined,
+        search ? sql`(lower(${name}) LIKE ${like} OR lower(${contactPerson}) LIKE ${like} OR lower(${location}) LIKE ${like})` : undefined,
+        text ? sql`length(${name}) > 2 AND position(${words(name)} IN ${words(sql`${text}::text`)}) > 0` : undefined,
+      ),
+    )
+    .orderBy(...(text ? [desc(sql`length(${name})`)] : []), asc(name), asc(s.leads.id))
+    .limit(CHOICES + 1)
+  return { employers: rows.slice(0, CHOICES), more: rows.length > CHOICES }
+}
+
+/** Sent although they may not be on screen, so that a save which moves a vacancy to another tab is still confirmed. */
+const LAST_CHANGED = 30
+
+type VacanciesQuery = { view?: VacancyView; search?: string; employerId?: string; focus?: string; show?: number }
+const NO_FIGURES = { total: 0, any: false, rest: { open: 0, positions: 0, views: { open: 0, needs: 0, closed: 0, all: 0 } } }
+
+/**
+ * One part of the Vacancies page: the first `show` vacancies of a view, the ones changed last, the one to open, and everything else
+ * only as counts. Counted and cut in the database, so the page costs the same with fifty vacancies as with fifty thousand.
+ */
+export async function vacanciesPageData(
+  db: DbOrTx,
+  organisationId: string,
+  { view = "open", search = "", employerId = "", focus = "", show = VACANCY_PAGE }: VacanciesQuery = {},
+) {
   // Migration 0052 not applied yet (code deployed ahead of the database): employers still load
   // from the existing leads table and the page shows a friendly setup-pending state, no crash.
   const schemaStatus = await vacanciesSchemaStatus(db)
-  if (schemaStatus !== "ready") {
-    const employers = await db
-      .select({
-        id: s.leads.id,
-        name: s.leads.name,
-        contactPerson: s.leads.contactPerson,
-        location: s.leads.location,
-      })
-      .from(s.leads)
-      .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-      .orderBy(asc(s.leads.name))
-    return { employers, vacancies: [], schemaMissing: true, schemaStatus }
-  }
+  const choices = await employerChoices(db, organisationId, { id: employerId })
+  if (schemaStatus !== "ready") return { ...choices, ...NO_FIGURES, pageIds: [], vacancies: [], schemaMissing: true, schemaStatus }
+  const q = search.toLowerCase()
+  // The same rules as effectiveStatus and vacancyState (vacancy-view.ts).
+  const result = await db.execute(sql`
+    WITH shares AS (
+      SELECT x.vacancy_id,
+             count(*) FILTER (WHERE x.outcome = 'joined') AS joined,
+             count(*) FILTER (WHERE x.outcome NOT IN ('joined', 'rejected', 'withdrawn')) AS active
+      FROM candidate_submissions x
+      JOIN leads c ON c.id = x.candidate_lead_id AND c.archived_at IS NULL
+      WHERE x.organisation_id = ${organisationId}::uuid AND x.vacancy_id IS NOT NULL
+      GROUP BY x.vacancy_id
+    ), listed AS (
+      SELECT v.id, v.positions, v.opened_date, v.title, v.updated_at, state.open,
+             state.open AND coalesce(shares.joined, 0) < v.positions AND coalesce(shares.active, 0) = 0 AS needs,
+             ${q} = '' OR position(${q} IN lower(concat_ws(chr(10), v.title, e.name, v.location, v.requirements))) > 0 AS found
+      FROM vacancies v
+      JOIN leads e ON e.id = v.employer_lead_id
+      CROSS JOIN LATERAL (SELECT v.status = 'open' AND e.archived_at IS NULL AS open) state
+      LEFT JOIN shares ON shares.vacancy_id = v.id
+      WHERE v.organisation_id = ${organisationId}::uuid ${employerId ? sql`AND v.employer_lead_id::text = ${employerId}` : sql``}
+    ), matching AS (
+      SELECT * FROM listed WHERE found AND ${{ open: sql`open`, needs: sql`needs`, closed: sql`NOT open`, all: sql`true` }[view]}
+    ), page AS (
+      SELECT id, row_number() OVER (ORDER BY opened_date DESC, title, id) AS place FROM matching
+      ORDER BY place LIMIT ${show}
+    ), sent AS (
+      SELECT id FROM page
+      UNION (SELECT id FROM listed ORDER BY updated_at DESC, id LIMIT ${LAST_CHANGED})
+      UNION SELECT id FROM listed WHERE id::text = ${focus}
+    )
+    SELECT (SELECT count(*)::int FROM matching) AS total,
+           EXISTS (SELECT 1 FROM listed) AS "any",
+           (SELECT coalesce(json_agg(id ORDER BY place), '[]'::json) FROM page) AS "pageIds",
+           (SELECT coalesce(json_agg(id), '[]'::json) FROM sent) AS "sentIds",
+           (SELECT json_build_object(
+              'open', count(*) FILTER (WHERE open),
+              'positions', coalesce(sum(positions) FILTER (WHERE open), 0),
+              'views', json_build_object('open', count(*) FILTER (WHERE open), 'needs', count(*) FILTER (WHERE needs),
+                                         'closed', count(*) FILTER (WHERE NOT open), 'all', count(*)))
+            FROM listed WHERE id NOT IN (SELECT id FROM sent)) AS rest
+  `)
+  type Figures = typeof NO_FIGURES & { pageIds: string[]; sentIds: string[] }
+  const { sentIds, ...figures } = (Array.isArray(result) ? result[0] : (result as { rows: unknown[] }).rows[0]) as Figures
+  if (!sentIds.length) return { ...choices, ...figures, vacancies: [], schemaMissing: false, schemaStatus }
   // Sequential on the one tx connection: Promise.all here pipelined 4 queries past
   // max_pipeline 1 and intermittently crashed Vacancies on direct load in production.
-  const vacancies = await listVacancies(db, organisationId)
-  const employers = await db
-    .select({
-      id: s.leads.id,
-      name: s.leads.name,
-      contactPerson: s.leads.contactPerson,
-      location: s.leads.location,
-    })
-    .from(s.leads)
-    .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
-    .orderBy(asc(s.leads.name))
+  const vacancies = await db
+    .select(vacancyRow)
+    .from(s.vacancies)
+    .innerJoin(s.leads, eq(s.leads.id, s.vacancies.employerLeadId))
+    .where(and(eq(s.vacancies.organisationId, organisationId), inArray(s.vacancies.id, sentIds)))
+    .orderBy(desc(s.vacancies.openedDate), asc(s.vacancies.title), asc(s.vacancies.id))
   const submissions = await db
     // submissionRow reads candidateLead/employerLead aliases: both must be joined under
     // those aliases (joining plain leads left submission_candidate unbound and crashed
@@ -849,13 +922,19 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
     .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
     .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
     .where(
-      and(eq(s.candidateSubmissions.organisationId, organisationId), isNull(candidateLead.archivedAt), isNull(employerLead.archivedAt)),
+      and(
+        eq(s.candidateSubmissions.organisationId, organisationId),
+        inArray(s.candidateSubmissions.vacancyId, sentIds),
+        isNull(candidateLead.archivedAt),
+        isNull(employerLead.archivedAt),
+      ),
     )
     .orderBy(desc(s.candidateSubmissions.sharedDate))
   const byVacancy = Map.groupBy(submissions, (x) => x.vacancyId)
   return {
-    employers,
-    vacancies: vacancies.map((v) => ({
+    ...choices,
+    ...figures,
+    vacancies: vacancies.map(effectiveStatus).map((v) => ({
       ...v,
       updatedAt: v.updatedAt.toISOString(),
       submissions: (byVacancy.get(v.id) ?? []).map((x) => ({ ...x, updatedAt: x.updatedAt.toISOString() })),

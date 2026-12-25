@@ -1,11 +1,9 @@
 import { HoverLink } from "@/components/hover-link"
-import { SearchIcon } from "lucide-react"
+import { ListSearch } from "@/components/records/list-parts"
 import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { EmptyState } from "@/components/empty-state"
 import { ViewTabs, type ViewTab } from "@/components/records/view-tabs"
-import { controlClass } from "@/components/ui/control"
 import { cn } from "@/lib/utils"
-import { LiveSearchInput } from "./live-search-input"
 
 const TONE: Record<string, StatusTone> = {
   Interested: "success",
@@ -88,15 +86,7 @@ export function BdList({
           {(search || filters) && (
             <div className="grid gap-3 sm:flex sm:[&>*]:w-56 sm:[&>:first-child]:w-auto sm:[&>:first-child]:flex-1">
               {search && (
-                <div className="relative min-w-0">
-                  <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <LiveSearchInput
-                    aria-label={search.label}
-                    placeholder={search.placeholder}
-                    defaultValue={search.value}
-                    className={cn(controlClass, "ps-10")}
-                  />
-                </div>
+                <ListSearch aria-label={search.label} placeholder={search.placeholder} defaultValue={search.value} />
               )}
               {filters}
             </div>
