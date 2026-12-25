@@ -58,17 +58,20 @@ test.describe("Multi-organisation onboarding, switching, and access", () => {
     expect(created.status(), await created.text()).toBe(201)
 
     await page.goto("/dashboard")
-    // Creating Beta made it the active organisation; switch back to Alpha through the switcher (a full reload follows).
-    const switcher = page.getByTestId("org-switcher-trigger")
-    await expect(switcher).toContainText(beta.name)
-    await waitForHydration(page, '[data-testid="org-switcher-trigger"]')
+    // Creating Beta made it the active organisation; switch back to Alpha in the user menu (a full reload follows).
+    const userMenu = page.getByTestId("user-menu-trigger")
+    await waitForHydration(page, '[data-testid="user-menu-trigger"]')
     // The sidebar can still be re-rendering from the stream when the first click lands; reopen until the menu shows.
     await expect(async () => {
-      if (!(await page.getByTestId(`org-option-${beta.slug}`).isVisible())) await switcher.click()
+      if (!(await page.getByTestId(`org-option-${beta.slug}`).isVisible())) await userMenu.click()
       await expect(page.getByTestId(`org-option-${beta.slug}`)).toBeVisible({ timeout: 3_000 })
     }).toPass({ timeout: 60_000 })
+    await expect(page.getByTestId(`org-option-${beta.slug}`)).toHaveAttribute("aria-current", "true")
     await Promise.all([page.waitForEvent("load", { timeout: 60_000 }), page.getByTestId(`org-option-${alpha.slug}`).click()])
-    await expect(page.getByTestId("org-switcher-trigger")).toContainText(alpha.name, { timeout: 60_000 })
+    await expect(async () => {
+      if (!(await page.getByTestId(`org-option-${alpha.slug}`).isVisible())) await userMenu.click()
+      await expect(page.getByTestId(`org-option-${alpha.slug}`)).toHaveAttribute("aria-current", "true", { timeout: 3_000 })
+    }).toPass({ timeout: 60_000 })
 
     // 6. Verify unauthorised org switch is denied (403)
     const switchDeniedStatus = await page.evaluate(async () => {

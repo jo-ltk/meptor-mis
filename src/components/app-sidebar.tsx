@@ -73,6 +73,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { OrganisationMenuItems, type SwitcherOrg } from "@/components/organisation-switcher"
 import { SidebarScene } from "@/components/sidebar-scene"
 import type { ClientProfile } from "@/lib/client-profile"
 import { navPathFor, pagesForRole, phoneTabs, sidebarRows, type NavBadges, type NavRow } from "@/lib/nav"
@@ -142,7 +143,7 @@ export function AppSidebar({
         </div>
       </SidebarHeader>
       {nav}
-      {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the organisation switcher. */}
+      {/* A line of its own: without it a page link cut off at the end of the scrolling list ran straight into the user menu. */}
       <SidebarFooter className="border-t border-border/70 pt-2.5">{footer}</SidebarFooter>
       <SidebarRail />
     </Sidebar>
@@ -496,7 +497,15 @@ export function PhoneTabs({ badges = {}, ...access }: NavProps) {
   )
 }
 
-export function NavUser({ user }: { user: SidebarUser }) {
+export function NavUser({
+  user,
+  organisations,
+  activeOrganisationId,
+}: {
+  user: SidebarUser
+  organisations: SwitcherOrg[]
+  activeOrganisationId: string | null
+}) {
   const router = useRouter()
   const { isMobile } = useSidebar()
   const { resolvedTheme, setTheme } = useTheme()
@@ -504,7 +513,10 @@ export function NavUser({ user }: { user: SidebarUser }) {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-popup-open:bg-sidebar-accent" />}>
+          <DropdownMenuTrigger
+            data-testid="user-menu-trigger"
+            render={<SidebarMenuButton size="lg" className="rounded-xl px-2 data-popup-open:bg-sidebar-accent" />}
+          >
             <Avatar className="size-8">
               <AvatarFallback className="bg-secondary text-xs font-semibold text-secondary-foreground">
                 {initials(user.name)}
@@ -526,6 +538,7 @@ export function NavUser({ user }: { user: SidebarUser }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <OrganisationMenuItems organisations={organisations} activeOrganisationId={activeOrganisationId} />
             <DropdownMenuItem render={<Link href="/dashboard/account/security" prefetch={false} />}>Account security</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
               {resolvedTheme === "dark" ? <SunIcon /> : <MoonIcon />}

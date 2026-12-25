@@ -26,12 +26,15 @@ describe("layers and clipping", () => {
     expect(src).toContain("zIndex: 70")
   })
 
-  it("the sidebar's links end above the organisation switcher and all stay reachable", () => {
+  it("the sidebar's links end above the user menu, its only row, and all stay reachable", () => {
     expect(read("src/components/app-sidebar.tsx")).toContain('<SidebarFooter className="border-t')
     const content = read("src/components/ui/sidebar.tsx").match(/function SidebarContent[\s\S]*?\n\}/)![0]
     expect(content).toContain("min-h-0 flex-1")
     expect(content).not.toContain("group-data-[collapsible=icon]:overflow-hidden")
-    expect(read("src/components/organisation-switcher.tsx")).toContain("group-data-[collapsible=icon]:hidden")
+    // Organisations are switched inside the user menu, and only by people who have more than one.
+    expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("organisation-switcher")
+    expect(read("src/components/app-sidebar.tsx")).toContain("<OrganisationMenuItems")
+    expect(read("src/components/organisation-switcher.tsx")).toContain("if (organisations.length < 2) return null")
   })
 
   it("Complete is reachable on a phone without scrolling the follow-ups sideways", () => {

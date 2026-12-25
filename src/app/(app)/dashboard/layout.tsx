@@ -17,7 +17,6 @@ import { QueryProvider } from "@/lib/query/provider"
 import { QueryScope } from "@/lib/query/scope"
 import { Badge } from "@/components/ui/badge"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { OrganisationSwitcher } from "@/components/organisation-switcher"
 import { ensureUserOrganisation, listUserOrganisationsForRender, resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { canOrg } from "@/lib/organisation-permissions"
@@ -96,10 +95,11 @@ async function UserMenu() {
     resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
   ])
   return (
-    <div className="space-y-2">
-      <OrganisationSwitcher organisations={organisations} activeOrganisationId={active?.organisationId ?? null} />
-      <NavUser user={{ name: user.name, email: user.email, role: user.role }} />
-    </div>
+    <NavUser
+      user={{ name: user.name, email: user.email, role: user.role }}
+      organisations={organisations}
+      activeOrganisationId={active?.organisationId ?? null}
+    />
   )
 }
 
