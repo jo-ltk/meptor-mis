@@ -102,13 +102,13 @@ describe("N2: an import follows the rules of the forms", () => {
     expect(c).toMatchObject({ statuses: ["invalid"], add: 0 })
     expect(await c.save()).toMatchObject({ inserted: 0, rejected: 1 })
   })
-  it.each(["0", "-3", "2.5", "10001"])("%s positions are refused, in the file and in the form", async (n) => {
+  it.each(["0", "-3", "2.5", "10001", "five", "many"])("%s positions are refused, in the file and in the form", async (n) => {
     const c = await check("employer", ["Company,Phone,Positions Required", `Firm ${n},9847022004,${n}`])
     expect(c).toMatchObject({ statuses: ["invalid"], add: 0 })
     expect(leadCreateSchema.shape.positionsRequired.safeParse(n).success).toBe(false)
   })
-  it("good values, and words where a number is not known, still go in", async () => {
-    const c = await check("employer", ["Company,Phone,Positions Required", "Fine Ltd,+91 98470 22005,5", "No Phone Ltd,none,many"])
+  it("good values, and an empty number written as none or n/a, still go in", async () => {
+    const c = await check("employer", ["Company,Phone,Positions Required", "Fine Ltd,+91 98470 22005,5", "No Phone Ltd,none,n/a"])
     expect(c.statuses).toEqual(["new", "new"])
     expect(c.rows.map((r) => (r.normalized as Record<string, unknown>).positions_required)).toEqual([5, null])
   })

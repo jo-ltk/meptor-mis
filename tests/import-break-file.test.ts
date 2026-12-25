@@ -161,15 +161,15 @@ describe("candidates", () => {
 })
 
 describe("employers", () => {
-  it("a wrong number of positions is refused as in the form; words are left out and kept as written", async () => {
+  it("a wrong number of positions is refused as in the form; so are words, instead of being left empty", async () => {
     const c = await check("Employers", [
       ["Company", "SPOC", "Mob No", "Positions Required"],
       ["QA Negative", "Tom", "9847022004", -3],
       ["QA Text Number", "Ann", "9847022005", "five"],
     ])
     expect(c.row(2)).toMatchObject({ status: "invalid" })
-    expect(c.row(3)).toMatchObject({ status: "new", n: { positions_required: null, extra: { "Positions required (as written)": "five" } } })
-    expect(c.row(3).text).toMatch(/left empty/)
+    expect(c.row(3)).toMatchObject({ status: "invalid" })
+    expect(c.row(3).text).toMatch(/five/)
   })
 })
 

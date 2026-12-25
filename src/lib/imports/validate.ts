@@ -175,6 +175,8 @@ const BD_INCOME = /^(bd|business dev(elopment)?)( income)?$/
 /** An income date further ahead than this is a mistyped year, not a plan. */
 const MAX_INCOME_DAYS_AHEAD = 730
 
+const NO_NUMBER = /^\s*(?:-+|–|—|n\/?a|nil|none|not known|unknown)\s*$/i
+
 function label(f: FieldDef) {
   return f.label
 }
@@ -256,9 +258,14 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
       }
       case "number":
       case "integer": {
+        // "-" and "N/A" are how a sheet leaves a cell empty.
+        if (NO_NUMBER.test(String(v)) && !f.required) {
+          out[f.key] = null
+          break
+        }
         const n = parseNumber(v)
-        // A number the forms refuse (0, -3, 2.5) is for staff to correct. Words ("five", "many") are left out below.
-        const positions = f.type === "integer" && /\d/.test(String(v)) ? positionsProblem(n === null ? String(v) : String(n)) : null
+        // Anything else that is not the number the forms accept (0, 2.5, "five", "many") is for staff to correct, never dropped.
+        const positions = f.type === "integer" ? positionsProblem(n === null ? String(v) : String(n)) : null
         const money = n !== null && n >= 0 ? MONEY_RULES[f.key]?.safeParse(Math.round((n + Number.EPSILON) * 100) / 100) : undefined
         if (positions) {
           out[f.key] = null
@@ -268,19 +275,11 @@ export function validateRow(ctx: ValidationContext, columnMap: Record<string, st
           add(f, "error", "invalid_amount", `${label(f)} "${cleanText(v)}": ${money.error.issues[0].message}`, v)
         } else if (n === null || (f.type === "integer" && !Number.isInteger(n))) {
           out[f.key] = null
-          add(
-            f,
-            f.required ? "error" : "warning",
-            "invalid_number",
-            `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}${f.required ? "" : " and will be left empty"}.`,
-            v,
-          )
+          add(f, "error", "invalid_number", `${label(f)} "${cleanText(v)}" is not a valid ${f.type === "integer" ? "whole number" : "number"}. Write it in digits.`, v)
         } else if (n < 0) {
           out[f.key] = null
           add(f, "error", "negative_number", `${label(f)} cannot be negative (${n}).`, v)
         } else out[f.key] = Math.round((n + Number.EPSILON) * 100) / 100 // EPSILON: 1.005 → 1.01, not 1.00
-        // The row is kept without the number: what was typed stays readable in the extra details.
-        if (out[f.key] === null && f.type === "integer") out.extra[`${f.label} (as written)`] = cleanText(v)
         break
       }
       case "email": {
