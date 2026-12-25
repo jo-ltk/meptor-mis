@@ -5,7 +5,7 @@
  */
 export const media = {
   /* raw: served as the original file, not recompressed by next/image, for full clarity */
-  hero: { src: "/images/hero-studio.png", alt: "A smiling team member stretching at her desk in a creative studio", raw: true },
+  hero: { src: "/images/hero-studio.webp", alt: "A smiling team member stretching at her desk in a creative studio", raw: true },
   recruitment: { src: "/images/module-recruitment-call.png", alt: "A recruiter juggling a phone call at a busy desk", raw: true },
   hr: { src: "/images/module-hr.png", alt: "A professional on a call while reviewing plans at his desk", raw: true },
   business: { src: "/images/module-business.png", alt: "A thoughtful business professional in a bright office", raw: true },

@@ -199,11 +199,8 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
       const tilt = q('[data-m="tilt"]')
       const chars = qa(".ch", h3d)
       const cws = qa(".cw", h3d)
-      const hsub = q('[data-m="hsub"]')
-      const ins = qa("[data-in]", heroStage)
       const frame = q('[data-m="frame"]')!
       const pic = q('[data-m="pic"]')!
-      const curtain = q('[data-m="hcurtain"]', heroStage)
       const panel = q('[data-m="panel"]')
       const blob = q('[data-m="blob"]')
       const hlabel = q(".hero-label", heroStage)
@@ -235,22 +232,13 @@ export function initLandingMotion(root: HTMLElement, options: LandingMotionOptio
           ready = true
         },
       })
-      intro
-        .fromTo(curtain, { scaleY: 1 }, { scaleY: 0, duration: 1.4, ease: "power4.inOut" }, 0.15)
-        /* Phones/tablets: the headline rises as whole words. The per-letter 3D entrance, the scroll scatter and the sway
-           below read as scattered letters on small screens, so only desktop gets them. */
-        .from(
-          desk ? chars : (tilt ?? h3d),
-          desk
-            ? { rotationX: -88, yPercent: 35, z: -240, scale: 0.001, transformOrigin: "50% 100%", duration: 1.2, stagger: 0.035 }
-            : { y: 18, opacity: 0, duration: 0.9, clearProps: "opacity,transform" },
-          0,
-        )
-        .from(hsub, { yPercent: 115, duration: 0.95 }, 0.35)
-        .from(ins, { y: 22, opacity: 0, duration: 0.8, stagger: 0.045 }, 0.4)
-        .add(() => {
-          if (hlabel) scramble(hlabel)
-        }, 0.45)
+      /* The photo and the words are already on screen when this runs: nothing is covered or hidden again, only moved.
+         Phones/tablets: no entrance. The per-letter 3D entrance, the scroll scatter and the sway below read as scattered
+         letters on small screens, so only desktop gets them. */
+      if (desk) intro.from(chars, { rotationX: -50, yPercent: 20, transformOrigin: "50% 100%", duration: 0.9, stagger: 0.025 }, 0)
+      intro.add(() => {
+        if (hlabel) scramble(hlabel)
+      }, 0.45)
 
       /* Tap or click a letter: it spins on its own axis */
       const spin = (cw: El | null) => {

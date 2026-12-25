@@ -42,7 +42,6 @@ export function Hero() {
             <div className="hero-pic" data-m="pic">
               <Photo name="hero" priority sizes="100vw" />
             </div>
-            <span className="hero-curtain" aria-hidden="true" data-m="hcurtain"></span>
           </div>
         </div>
         <div className="hero-panel wrap" data-m="panel">

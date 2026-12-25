@@ -42,7 +42,7 @@ describe("TEST6 public site and chart loading", () => {
 
   it("hero headline is plain words on phones and with reduced motion", () => {
     const motion = read("src/lib/motion/landing-motion.ts")
-    expect(motion).toContain("desk ? chars : (tilt ?? h3d)")
+    expect(motion).toContain("if (desk) intro.from(chars")
     expect(motion).toContain("if (!desk) tl.to(h3d, { y: -60, opacity: 0")
     expect(motion).toContain("if (desk && !fine && tilt)")
     const css = read("src/styles/meptor/foundation.css")

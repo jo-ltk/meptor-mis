@@ -915,16 +915,6 @@ html.lenis body {
 .hero-pic .ph-img {
   object-position: 50% 30%;
 }
-/* Covers the window until the intro wipes it away (scaleY 0 by default, so the photo shows without motion) */
-.hero-curtain {
-  position: absolute;
-  inset: -1px;
-  z-index: 1;
-  background: var(--mist-200);
-  transform-origin: 50% 0%;
-  transform: scaleY(0);
-  pointer-events: none;
-}
 /* White headline over the full-screen photo, in the display face of "One Platform." (shown by landing-motion once
    the photo fills the screen); a soft drop shadow and a light extrusion keep it readable without tinting the photo */
 .hero-panel {
