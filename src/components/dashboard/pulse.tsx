@@ -1,0 +1,229 @@
+import { Suspense } from "react"
+import Link from "next/link"
+import {
+  ArrowRightIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  PartyPopperIcon,
+  TargetIcon,
+  TrendingUpIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react"
+import { KpiCard, TargetBar } from "@/components/dashboard/kpi-card"
+import { MetricInfo } from "@/components/dashboard/sdk"
+import { buttonVariants } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { GOAL_WORDS, type Goal, type GoalState, type NextAction } from "@/lib/dashboard/pulse"
+import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
+import type { BdIncome, MoneyByCurrency, PlatformSummary } from "@/lib/reporting/reports"
+import { cn } from "@/lib/utils"
+
+const CARD = "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6"
+
+const LOOK: Record<GoalState, { icon: LucideIcon; tone: string }> = {
+  done: { icon: PartyPopperIcon, tone: "bg-success-soft text-success" },
+  "on-track": { icon: TrendingUpIcon, tone: "bg-success-soft text-success" },
+  close: { icon: ClockIcon, tone: "bg-warning-soft text-warning" },
+  behind: { icon: TriangleAlertIcon, tone: "bg-destructive-soft text-destructive" },
+  none: { icon: TargetIcon, tone: "bg-muted text-muted-foreground" },
+}
+
+type Noun = "week" | "month" | "period"
+
+/**
+ * The first screen of the Dashboard, Weekly MIS and Monthly MIS: the money goal against what came in, the one thing to do next, and
+ * three figures. Everything else on those pages is closed below it.
+ */
+export function Pulse({
+  goal,
+  money,
+  bd,
+  summary,
+  noun,
+  goalHref,
+  actions,
+}: {
+  goal: Goal
+  money: readonly MoneyByCurrency[]
+  /** Business Development payments of the period; left out when this user has none to see. */
+  bd?: Promise<BdIncome>
+  summary: PlatformSummary
+  noun: Noun
+  /** Where a goal is set, for people who may. */
+  goalHref?: string
+  actions: Promise<{ list: NextAction[]; missing?: boolean }>
+}) {
+  const { enquiries, converted } = summary.total
+  const best = summary.platforms.filter((p) => p.platform !== "other").sort((a, b) => b.enquiries.value - a.enquiries.value)[0]
+  const top = best?.enquiries.value ? best : null
+  const before = (n: number) => `${formatInt(n)} in the ${noun} before`
+  return (
+    <section aria-label="This period at a glance" className="fx-rise grid gap-4 lg:grid-cols-5">
+      <GoalCard goal={goal} money={money} bd={bd} href={goalHref} />
+      <Suspense fallback={<Skeleton className="h-56 rounded-2xl lg:col-span-2 lg:h-auto" />}>
+        <NextUp actions={actions} />
+      </Suspense>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:col-span-5">
+        <KpiCard
+          label="New enquiries"
+          value={formatInt(enquiries.value)}
+          delta={pctChange(enquiries.value, enquiries.previous)}
+          comparison={before(enquiries.previous)}
+        />
+        <KpiCard
+          label="Joined, placed or won"
+          value={formatInt(converted.value)}
+          delta={pctChange(converted.value, converted.previous)}
+          comparison={before(converted.previous)}
+        />
+        <KpiCard
+          className="col-span-2 sm:col-span-1"
+          label="Best ad source"
+          value={top?.label ?? null}
+          emptyText="No Google or Meta enquiries"
+          comparison={top && <>{formatPct((top.enquiries.value / enquiries.value) * 100)} of enquiries</>}
+        />
+      </div>
+    </section>
+  )
+}
+
+function GoalCard({ goal, money, bd, href }: { goal: Goal; money: readonly MoneyByCurrency[]; bd?: Promise<BdIncome>; href?: string }) {
+  const { icon: Icon, tone } = LOOK[goal.state]
+  const amount = (n: number) => formatMoney(n, goal.currency)
+  const others = money.filter((m) => m.currency !== goal.currency && m.collected)
+  return (
+    <div className={cn(CARD, "lg:col-span-3")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-card-title">
+          Money goal
+          <MetricInfo label="the money goal">
+            Payments received on recruitment and HR services income, against the income target for the same dates. Currencies are never
+            added together.
+          </MetricInfo>
+        </h2>
+        <span className={cn("inline-flex h-9 items-center gap-2 rounded-full px-4 text-base font-semibold", tone)}>
+          <Icon aria-hidden className="size-4" />
+          {GOAL_WORDS[goal.state]}
+        </span>
+      </div>
+      <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{amount(goal.got)}</span>
+        <span className="text-lg text-muted-foreground">
+          {goal.goal > 0 ? (
+            <>
+              got of <b className="font-semibold text-foreground tabular-nums">{amount(goal.goal)}</b>
+            </>
+          ) : (
+            "got so far"
+          )}
+        </span>
+      </p>
+      {goal.goal > 0 && (
+        <TargetBar
+          actual={goal.got}
+          target={goal.goal}
+          pace={goal.daysLeft ? goal.pace : undefined}
+          format={(n) => formatMoney(n, goal.currency, { compact: true })}
+        />
+      )}
+      <p className="mt-4 text-base">
+        {goal.state === "none" ? (
+          href ? (
+            <Link href={href} className="font-medium text-primary underline underline-offset-4">
+              Set a money goal
+            </Link>
+          ) : (
+            "No money goal is set for these dates."
+          )
+        ) : goal.state === "done" ? (
+          <>
+            <b className="font-semibold tabular-nums">{amount(goal.got - goal.goal)}</b> more than the goal. Well done!
+          </>
+        ) : (
+          <>
+            <b className="font-semibold tabular-nums">{amount(goal.left)}</b>{" "}
+            {goal.daysLeft
+              ? `to go, ${goal.daysLeft === 1 ? "today is the last day" : `${formatInt(goal.daysLeft)} days left`}`
+              : "short of the goal"}
+          </>
+        )}
+      </p>
+      <p className="mt-auto pt-3 text-caption text-muted-foreground">
+        Recruitment and HR services.
+        {others.length > 0 && ` Also ${others.map((m) => formatMoney(m.collected, m.currency)).join(" and ")}.`}
+        {bd && (
+          <Suspense fallback={null}>
+            <PlusBd bd={bd} goal={goal} />
+          </Suspense>
+        )}
+      </p>
+    </div>
+  )
+}
+
+/** The goal is for recruitment and HR services only, so Business Development money is named beside it and never moves the bar. */
+async function PlusBd({ bd, goal }: { bd: Promise<BdIncome>; goal: Goal }) {
+  const paid = await bd
+  if (!paid) return " Business Development payments could not be loaded."
+  const parts = paid.filter((x) => x.minor !== 0).map((x) => formatMoney(x.minor / 100, x.currency))
+  if (!parts.length) return null
+  const same = paid.find((x) => x.currency === goal.currency)?.minor
+  return (
+    <>
+      {" "}
+      Business Development brought {parts.join(" and ")} more
+      {same ? `, ${formatMoney(Math.round(goal.got * 100 + same) / 100, goal.currency)} in all` : ""}.
+    </>
+  )
+}
+
+async function NextUp({ actions }: { actions: Promise<{ list: NextAction[]; missing?: boolean }> }) {
+  const { list, missing } = await actions
+  const [first, ...rest] = list
+  return (
+    <div className={cn(CARD, "gap-4 lg:col-span-2")}>
+      <h2 className="text-card-title">Do this next</h2>
+      {first ? (
+        <div className="grid gap-4">
+          <div>
+            <p className={cn("text-2xl leading-8 font-semibold tracking-tight text-balance", first.late && "text-destructive")}>
+              {first.title}
+            </p>
+            <p className="mt-1 text-body-sm text-muted-foreground">{first.why}</p>
+          </div>
+          <Link href={first.href} className={buttonVariants({ size: "lg", className: "w-full" })}>
+            {first.button}
+            <ArrowRightIcon />
+          </Link>
+        </div>
+      ) : (
+        <div className="grid flex-1 place-content-center justify-items-center gap-2 py-4 text-center">
+          <CircleCheckIcon aria-hidden className="size-10 text-success" />
+          <p className="text-xl font-semibold">All done</p>
+          <p className="text-body-sm text-muted-foreground">Nothing is waiting for you.</p>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <ul aria-label="After that" className="-mx-2 mt-auto border-t border-border pt-2">
+          {rest.map((a) => (
+            <li key={a.id}>
+              <Link
+                href={a.href}
+                title={a.why}
+                className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-label transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9"
+              >
+                <span className="min-w-0">{a.title}</span>
+                <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing && (
+        <p className="text-caption text-muted-foreground">Business Development work could not be loaded. Reload the page to see it.</p>
+      )}
+    </div>
+  )
+}

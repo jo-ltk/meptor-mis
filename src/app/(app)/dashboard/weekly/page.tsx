@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CircleCheckIcon, UsersIcon } from "lucide-react"
+import { UsersIcon } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
 import { MethodologyDialog } from "@/components/dashboard/sdk"
 import { EmptyState, NoDataEmpty } from "@/components/empty-state"
@@ -15,8 +15,8 @@ import { Badge } from "@/components/ui/badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { TypeBadge } from "@/components/sdk/type-badge"
 import { Disclosure } from "@/components/sdk/disclosure"
-import { PlatformHeadline, PlatformLabel, PlatformSectionTable } from "@/components/sdk/platform"
-import { Notice, Panel, SectionHeading } from "@/components/sdk/surface"
+import { PlatformHeadline, PlatformSectionTable } from "@/components/sdk/platform"
+import { Notice, Panel } from "@/components/sdk/surface"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { bdReport } from "@/lib/business-development/service"
@@ -24,6 +24,7 @@ import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { addDays, formatDate, formatRangeShort, isoWeekNumber } from "@/lib/dates"
 import { formatInt, formatPct } from "@/lib/format"
+import { overviewTabs } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
 import { getCurrentUser } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
@@ -31,6 +32,7 @@ import { can } from "@/lib/permissions"
 import { resolveWeek } from "@/lib/report-periods"
 import { clientBlocks } from "@/lib/reporting/client"
 import { basisNote, platformSummary, previousRange, weekly, type ReportSection } from "@/lib/reporting/reports"
+import { PeriodPulse } from "../period-pulse"
 
 export const metadata: Metadata = { title: "Weekly MIS" }
 
@@ -53,7 +55,7 @@ const OTHER_SHARE_WARNING = 20
 
 export default function WeeklyPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={4} charts={2} />}>
+    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
       <Content {...props} />
     </Suspense>
   )
@@ -72,7 +74,8 @@ async function Content({ searchParams }: Props) {
   const client = clientProfile() === "recruitment"
   // A switched-off Business Development module has no section here (its records are kept).
   const bd = client || !(await bdModulePromise) ? null : await bdReport(w.range.from, w.range.to)
-  const rep = weekly(ctx.engine, w.range, bd ? bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor })) : null)
+  const bdPaid = bd && bd.finance.map((x) => ({ currency: x.currency, minor: x.paymentsReceivedMinor }))
+  const rep = weekly(ctx.engine, w.range, bdPaid)
   const hasBd =
     !!bd &&
     (bd.enquiries.received + bd.followUps.completed + bd.quotations.created + bd.work.started + bd.invoices.issued > 0 ||
@@ -87,15 +90,15 @@ async function Content({ searchParams }: Props) {
   // Left: the two long stage tables. Right: employer plus the short tables, which together are about as tall.
   const leftSections = sections(["candidate", "hr_service"])
   const rightSections = sections(["employer", "performance", "followups", "income"])
-  const overdue = summary.platforms.filter((p) => p.overdueFollowUps > 0)
   const otherHigh = summary.otherShare !== null && summary.otherShare >= OTHER_SHARE_WARNING
-  const attention = rep.stale || overdue.length > 0 || otherHigh
 
   return (
     <PageContainer>
       <PageHero
         eyebrow={`Week ${isoWeekNumber(addDays(w.range.from, 3))} · ${formatRangeShort(w.range)}`}
         title="Weekly MIS"
+        tabs={overviewTabs("/dashboard/weekly")}
+        tabsLabel="Dashboard"
         subtitle={client ? "Candidate, employer and HR service leads, Google Ads and Meta Ads" : "Leads by source this week"}
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
         filters={<PeriodStepper param="week" kind="date" value={w.range.from} prev={w.prev} next={w.next} />}
@@ -112,130 +115,76 @@ async function Content({ searchParams }: Props) {
         <>
           {hasRecruitment && (
             <>
-              <section aria-labelledby="weekly-headline" className="flex flex-col gap-3">
-                <SectionHeading
-                  id="weekly-headline"
-                  title="Leads by source this week"
-                  description="New lead enquiries and conversions by source, compared with last week"
-                >
-                  <MethodologyDialog
-                    description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."
-                    items={[
-                      {
-                        term: "Google, Meta and Other",
-                        definition:
-                          "Each lead's source is mapped to Google, Meta or Other in Settings → Lead sources. Other covers every source not mapped to Google or Meta.",
-                      },
-                      {
-                        term: "Enquiries",
-                        definition: "Leads whose enquiry date falls in the week (candidates, employers and HR services together).",
-                      },
-                      {
-                        term: "Converted",
-                        definition:
-                          "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted.",
-                      },
-                      { term: "Conversion rate", definition:
-                          "Of the enquiries received in the week, the share that also converted in that week. Leads that enquired earlier count under Converted, not in this rate." },
-                      {
-                        term: "Overdue follow-ups",
-                        definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data).",
-                      },
-                    ]}
-                    note={
-                      <>
-                        Weeks start on {WEEKDAY[ctx.settings.weekStartDay]}; dates use the {ctx.settings.timeZone} time zone.{" "}
-                        {basisNote(ctx.engine.dataBasis(w.range))} Each stage counts once, in the week a lead first reached it (or a later
-                        stage); income uses payment date and currencies are never mixed.
-                      </>
-                    }
-                  />
-                </SectionHeading>
-                <PlatformHeadline summary={summary} noun="week" />
-              </section>
-
-              {cb && (
-                <section aria-labelledby="weekly-client" className="flex flex-col gap-3">
-                  <SectionHeading
-                    id="weekly-client"
-                    title="Week at a glance"
-                    description={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-up performance. Conversion rates count only enquiries that converted in the week they arrived.`}
-                  />
-                  <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
-                  <PaidAdsBlock
-                    paid={cb.paid}
-                    previousLabel={lastWeek}
-                    filter={adsFilter}
-                    hrefFor={(ads) => `?week=${w.range.from}${ads ? `&ads=${ads}` : ""}`}
-                  />
-                  <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
-                </section>
-              )}
-
-              <section aria-labelledby="weekly-attention" className="flex flex-col gap-3">
-                <SectionHeading id="weekly-attention" title="Needs attention" />
-                {attention ? (
-                  <div className="grid gap-2">
-                    {rep.stale && (
-                      <Notice tone="warning">
-                        <strong>Data is current only as of {formatDate(rep.dataAsOf)}</strong>
-                        {rep.lastImportDate && rep.lastImportDate !== rep.dataAsOf
-                          ? ` (latest import ${formatDate(rep.lastImportDate)})`
-                          : ""}
-                        , before the end of this week. Upload a newer export so stage changes for the whole week are included.
-                      </Notice>
-                    )}
-                    {overdue.length > 0 && (
-                      <Notice tone="destructive">
-                        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                          <strong>
-                            {formatInt(summary.total.overdueFollowUps)} overdue follow-up{summary.total.overdueFollowUps === 1 ? "" : "s"}
-                          </strong>
-                          {overdue.map((p) => (
-                            <span key={p.platform} className="inline-flex items-center gap-1.5">
-                              <PlatformLabel platform={p.platform} label={p.label} className="text-current" />
-                              {formatInt(p.overdueFollowUps)}
-                            </span>
-                          ))}
-                          <Link href={client ? "/dashboard/follow-ups" : "/dashboard/candidates"} className="underline underline-offset-4">
-                            {client ? "Open the follow-up list" : "Open the lead lists"}
-                          </Link>
-                        </span>
-                      </Notice>
-                    )}
-                    {otherHigh && (
-                      <Notice tone="info">
-                        <strong>
-                          {formatPct(summary.otherShare)} of this week&apos;s enquiries are from sources not mapped to Google or Meta.
-                        </strong>{" "}
-                        {can(ctx.user.role, "settings:manage") ? (
-                          <>
-                            Check the source mapping in{" "}
-                            <Link href="/dashboard/admin/settings" className="underline underline-offset-4">
-                              Settings (Sources tab)
-                            </Link>
-                            .
-                          </>
-                        ) : (
-                          "An administrator can map them in Settings → Lead sources."
-                        )}
-                      </Notice>
-                    )}
-                  </div>
-                ) : (
-                  <Notice icon={CircleCheckIcon}>
-                    Nothing needs attention: data is up to date, no follow-ups are overdue and almost every lead is attributed to Google or
-                    Meta.
+              <PeriodPulse
+                ctx={ctx}
+                range={w.range}
+                summary={summary}
+                noun="week"
+                bd={bd ? Promise.resolve(bdPaid) : undefined}
+                unmapped={otherHigh ? summary.otherShare : null}
+              />
+              <Disclosure title="Leads by source" summary="Google, Meta and other sources: every stage, follow-ups and income">
+                <MethodologyDialog
+                  description="Every figure in the Weekly MIS is computed from your imported CRM and income data for the selected week."
+                  items={[
+                    {
+                      term: "Google, Meta and Other",
+                      definition:
+                        "Each lead's source is mapped to Google, Meta or Other in Settings → Lead sources. Other covers every source not mapped to Google or Meta.",
+                    },
+                    {
+                      term: "Enquiries",
+                      definition: "Leads whose enquiry date falls in the week (candidates, employers and HR services together).",
+                    },
+                    {
+                      term: "Converted",
+                      definition:
+                        "Leads that first reached their won stage in the week: candidates joined, employers at their won stage, HR services converted.",
+                    },
+                    {
+                      term: "Conversion rate",
+                      definition:
+                        "Of the enquiries received in the week, the share that also converted in that week. Leads that enquired earlier count under Converted, not in this rate.",
+                    },
+                    {
+                      term: "Overdue follow-ups",
+                      definition: "Open leads whose next follow-up date had passed at the end of the week (latest imported data).",
+                    },
+                  ]}
+                  note={
+                    <>
+                      Weeks start on {WEEKDAY[ctx.settings.weekStartDay]}; dates use the {ctx.settings.timeZone} time zone.{" "}
+                      {basisNote(ctx.engine.dataBasis(w.range))} Each stage counts once, in the week a lead first reached it (or a later
+                      stage); income uses payment date and currencies are never mixed.
+                    </>
+                  }
+                />
+                {rep.stale && (
+                  <Notice tone="warning">
+                    <strong>Data is current only as of {formatDate(rep.dataAsOf)}</strong>
+                    {rep.lastImportDate && rep.lastImportDate !== rep.dataAsOf ? ` (latest import ${formatDate(rep.lastImportDate)})` : ""},
+                    before the end of this week. Upload a newer export so stage changes for the whole week are included.
                   </Notice>
                 )}
-              </section>
-
-              <section aria-labelledby="weekly-leads" className="flex flex-col gap-3">
-                <SectionHeading
-                  id="weekly-leads"
-                  title="Leads by source"
-                  description="Every stage split into Google, Meta and Other, with follow-ups and income – the rows of the Weekly Update Sheet"
-                />
+                {otherHigh && (
+                  <Notice tone="info">
+                    <strong>
+                      {formatPct(summary.otherShare)} of this week&apos;s enquiries are from sources not mapped to Google or Meta.
+                    </strong>{" "}
+                    {can(ctx.user.role, "settings:manage") ? (
+                      <>
+                        Check the source mapping in{" "}
+                        <Link href="/dashboard/admin/settings" className="underline underline-offset-4">
+                          Settings (Sources tab)
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      "An administrator can map them in Settings → Lead sources."
+                    )}
+                  </Notice>
+                )}
+                <PlatformHeadline summary={summary} noun="week" />
                 {/* Two stacked columns (the long tables on the left, the shorter ones on the right) so no card leaves a blank gap;
                     the last card of each column stretches so both columns end on the same line. */}
                 <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
@@ -247,7 +196,24 @@ async function Content({ searchParams }: Props) {
                     </div>
                   ))}
                 </div>
-              </section>
+              </Disclosure>
+
+              {cb && (
+                <Disclosure
+                  title="Week at a glance"
+                  summary={`${thisWeek} against ${lastWeek}, Google Ads and Meta Ads, and follow-ups. Conversion rates count only enquiries that converted in the week they arrived.`}
+                  defaultOpen={!!adsFilter}
+                >
+                  <ComparisonBlock rows={cb.comparison} currentLabel={thisWeek} previousLabel={lastWeek} />
+                  <PaidAdsBlock
+                    paid={cb.paid}
+                    previousLabel={lastWeek}
+                    filter={adsFilter}
+                    hrefFor={(ads) => `?week=${w.range.from}${ads ? `&ads=${ads}` : ""}`}
+                  />
+                  <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
+                </Disclosure>
+              )}
 
               <Disclosure
                 id="lead-details"
@@ -457,7 +423,10 @@ async function Content({ searchParams }: Props) {
                       <p className="mt-4 text-caption text-muted-foreground">
                         HR services this week:{" "}
                         {rep.services
-                          .map((s) => `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)} of this week's enquiries)`)
+                          .map(
+                            (s) =>
+                              `${s.service} ${s.enquiries} enquiries / ${s.converted} converted (${formatPct(s.conversionRate)} of this week's enquiries)`,
+                          )
                           .join(" · ")}
                       </p>
                     )}

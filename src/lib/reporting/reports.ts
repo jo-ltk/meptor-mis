@@ -130,8 +130,17 @@ export function bucketRanges(r: Range, weekStartDay: number): { label: string; r
 
 export type MoneyByCurrency = { currency: string; collected: number; target: number; achievement: number | null; outstanding: number }
 
+/** Recruitment and HR services money of a period, one row per currency (never combined). */
+export function moneyByCurrency(m: MisEngine, r: Range): MoneyByCurrency[] {
+  return m.currencies().map((currency) => {
+    const collected = m.collected(r, null, currency)
+    const target = m.target(r, null, currency)
+    return { currency, collected, target, achievement: pct(collected, target), outstanding: m.outstanding(m.refDate(r), null, currency) }
+  })
+}
+
 /**
- * Dashboard headline figures (KPIs, money, glance). Cheap: used by every dashboard render. The charts are a separate
+ * Dashboard headline figures (KPIs, money). Cheap: used by every dashboard render. The charts are a separate
  * `dashboardCharts()` so a hidden "Charts and analysis" widget costs nothing; `dashboard()` returns both, unchanged.
  */
 export function dashboardSummary(m: MisEngine, r: Range) {
@@ -148,11 +157,7 @@ export function dashboardSummary(m: MisEngine, r: Range) {
   }
   const c = count(r)
   const p = count(prev)
-  const money: MoneyByCurrency[] = m.currencies().map((cur) => {
-    const collected = m.collected(r, null, cur)
-    const target = m.target(r, null, cur)
-    return { currency: cur, collected, target, achievement: pct(collected, target), outstanding: m.outstanding(m.refDate(r), null, cur) }
-  })
+  const money = moneyByCurrency(m, r)
   const moneyPrev = m.currencies().map((cur) => ({ currency: cur, collected: m.collected(prev, null, cur) }))
   const platformTotals = PLATFORMS.map((pl) => ({
     platform: pl,

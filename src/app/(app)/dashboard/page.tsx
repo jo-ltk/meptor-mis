@@ -11,7 +11,6 @@ import {
   WalletIcon,
 } from "lucide-react"
 import { DataFreshness } from "@/components/data-freshness"
-import { GlassStage } from "@/components/dashboard/glass-surface"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { MethodologyDialog, MetricInfo, QuickActionsMenu, type QuickActionGroup } from "@/components/dashboard/sdk"
 import { LatestImports } from "@/components/dashboard/latest-imports"
@@ -19,7 +18,8 @@ import { NoDataEmpty } from "@/components/empty-state"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { normaliseBranding } from "@/lib/branding/model"
-import { DashboardGlance, Takeaway } from "@/components/dashboard/glance"
+import { Takeaway } from "@/components/dashboard/glance"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PeriodFilter } from "@/components/period-filter"
@@ -32,13 +32,20 @@ import { enabledModulesFor } from "@/lib/modules/access"
 import { onboardingStateFor } from "@/lib/onboarding/access"
 import { redirect } from "next/navigation"
 import type { ModuleId } from "@/lib/modules/registry"
-import { pagesForRole } from "@/lib/nav"
+import { overviewTabs, pagesForRole } from "@/lib/nav"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { canOrg } from "@/lib/organisation-permissions"
 import { reportContext } from "@/lib/page-context"
 import { periodQuery, type SearchParams } from "@/lib/period"
 import { can, type Role } from "@/lib/permissions"
-import { basisNote, dashboardCharts, dashboardIncomeWithBd, dashboardSummary, incomeTrendMonths } from "@/lib/reporting/reports"
+import {
+  basisNote,
+  dashboardCharts,
+  dashboardIncomeWithBd,
+  dashboardSummary,
+  incomeTrendMonths,
+  platformSummary,
+} from "@/lib/reporting/reports"
 import { CustomizeDashboard } from "@/components/dashboard/customize-dialog"
 import { availableWidgets, normaliseDashboard, resolveDashboard, widgetById, type WidgetId } from "@/lib/dashboard/registry"
 import { orgRenderContext } from "@/lib/org-render-context"
@@ -47,6 +54,7 @@ import { resolveActiveOrganisationForRender } from "@/lib/organisation-context"
 import { ClientDashboardView } from "./client-dashboard"
 import { AllIncomeCard } from "./combined-income"
 import { DashboardCharts } from "./dashboard-charts"
+import { PeriodPulse } from "./period-pulse"
 import { HeroGreeting } from "@/components/fun/greeting"
 import { TargetCheer } from "@/components/fun/target-cheer"
 
@@ -54,7 +62,7 @@ type Props = { searchParams: Promise<SearchParams> }
 
 export default function DashboardPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={8} charts={4} />}>
+    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
       <Dashboard {...props} />
     </Suspense>
   )
@@ -76,7 +84,7 @@ function diffSentence(cur: number | null, prev: number | null, fmt: (n: number) 
 }
 
 /**
- * Shortcuts for the hero "Go to" menu: every page of the sidebar the user may open (same filters: role, organisation
+ * Shortcuts for the "Go to" menu: every page of the sidebar the user may open (same filters: role, organisation
  * role, modules, environment), except this dashboard itself. Pages still check permissions on the server.
  * (The old curated subset left out Vacancies, Users, Settings, Archived records and Audit logs: docs/archive/dead-code.)
  */
@@ -96,35 +104,6 @@ function Info({ label, children, prefix }: { label: string; children: React.Reac
       {prefix}
       <MetricInfo label={label}>{children}</MetricInfo>
     </span>
-  )
-}
-
-function SectionHeading({
-  id,
-  title,
-  description,
-  badge,
-  children,
-}: {
-  id: string
-  title: string
-  description: string
-  badge?: React.ReactNode
-  children?: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id={id} className="text-section-title text-foreground">
-            {title}
-          </h2>
-          {badge}
-        </div>
-        <p className="text-body-sm text-muted-foreground">{description}</p>
-      </div>
-      {children}
-    </div>
   )
 }
 
@@ -150,12 +129,14 @@ async function AnalysisSection({
         return null
       })
     : undefined
-  const bd = received && dashboardIncomeWithBd(ctx.engine, ctx.range, charts.incomeTrend, { period: received[0], months: received.slice(1) })
+  const bd =
+    received && dashboardIncomeWithBd(ctx.engine, ctx.range, charts.incomeTrend, { period: received[0], months: received.slice(1) })
   return <DashboardCharts d={{ ...summary, ...charts }} bd={bd} periodName={periodName} />
 }
 
 async function Dashboard({ searchParams }: Props) {
-  const ctx = await reportContext(searchParams)
+  // Opens on this month: a goal and a "today" mean little over a whole financial year, which is one choice away in the period filter.
+  const ctx = await reportContext(searchParams, { fallback: "this_month" })
   // Onboarding/modules/licence/prefs all ride the shared one-statement render bundle that
   // reportContext already read (org-render-context.ts): no extra transaction after the engine load,
   // which is what kept the enquiry-trend chart skeleton up. The chart data itself is computed from
@@ -202,62 +183,77 @@ async function Dashboard({ searchParams }: Props) {
   const orgResolved = resolveDashboard({ role: ctx.user.role, enabled, organisation: orgConfig, user: null })
   const available = availableWidgets(ctx.user.role, enabled)
   const customizeLicensed = hasFeature(licence, "dashboard-customization") && licence.writable
+  /** Only what this arrangement puts first is open; everything else waits for a click. */
+  const open = (id: WidgetId) => resolved.visible[0] === id
   const sections: Record<WidgetId, React.ReactNode> = {
-    glance: <DashboardGlance d={d} />,
+    glance: (
+      <PeriodPulse
+        ctx={ctx}
+        range={ctx.range}
+        toDate={ctx.preset === "fytd" || ctx.preset === "last_12_months"}
+        summary={platformSummary(ctx.engine, ctx.range)}
+        noun="period"
+        bd={
+          bdOn
+            ? bdPaymentsReceived([ctx.range]).then(
+                ([paid]) => paid,
+                () => null,
+              )
+            : undefined
+        }
+      />
+    ),
     enquiries: (
-      <section aria-labelledby="kpi-pipeline" className="flex flex-col gap-3">
-        <SectionHeading
-          id="kpi-pipeline"
-          title="Enquiries"
-          description="New leads, compared with the last period"
-          badge={
-            <Takeaway
-              kind="growth"
-              value={(recruitmentOn ? k.candidateEnquiries.value + k.employerEnquiries.value : 0) + (hrOn ? k.hrEnquiries.value : 0)}
-              previous={
-                (recruitmentOn ? k.candidateEnquiries.previous + k.employerEnquiries.previous : 0) + (hrOn ? k.hrEnquiries.previous : 0)
-              }
-            />
-          }
-        >
-          <MethodologyDialog
-            items={[
-              {
-                term: "Enquiries",
-                definition:
-                  "Leads whose enquiry date falls in the selected period, split into candidates, employers and other HR services.",
-              },
-              {
-                term: "Overall conversion rate",
-                definition: "Leads of every type that first reached their won stage in the period, divided by all enquiries in the period.",
-              },
-              { term: "Candidates joined", definition: "Candidates that first reached the joined stage (or a later stage) in the period." },
-              {
-                term: "Employer placements",
-                definition: "Employers that first reached the placement stage (or a later stage) in the period.",
-              },
-              {
-                term: "Collected income",
-                definition:
-                  "Payments received on recruitment and HR services income records in the period, by payment date. Business Development payments are added under All income collected. Currencies are never combined.",
-              },
-              {
-                term: "Target achievement",
-                definition: "Collected income divided by the income target for the period, per currency. Targets come from Excel imports.",
-              },
-              {
-                term: "Comparisons",
-                definition: "Changes compare the selected period with the period of equal length immediately before it.",
-              },
-            ]}
-            note={
-              <>
-                {basisNote(d.basis)} Stages count in the period a lead first reached them (or a later stage).
-                {d.money.length > 1 && " Income is shown per currency and never combined."}
-              </>
+      <Disclosure
+        title="Enquiries"
+        summary="New leads by type and how many were won"
+        defaultOpen={open("enquiries")}
+        badges={
+          <Takeaway
+            kind="growth"
+            value={(recruitmentOn ? k.candidateEnquiries.value + k.employerEnquiries.value : 0) + (hrOn ? k.hrEnquiries.value : 0)}
+            previous={
+              (recruitmentOn ? k.candidateEnquiries.previous + k.employerEnquiries.previous : 0) + (hrOn ? k.hrEnquiries.previous : 0)
             }
           />
-        </SectionHeading>
+        }
+      >
+        <MethodologyDialog
+          items={[
+            {
+              term: "Enquiries",
+              definition: "Leads whose enquiry date falls in the selected period, split into candidates, employers and other HR services.",
+            },
+            {
+              term: "Overall conversion rate",
+              definition: "Leads of every type that first reached their won stage in the period, divided by all enquiries in the period.",
+            },
+            { term: "Candidates joined", definition: "Candidates that first reached the joined stage (or a later stage) in the period." },
+            {
+              term: "Employer placements",
+              definition: "Employers that first reached the placement stage (or a later stage) in the period.",
+            },
+            {
+              term: "Collected income",
+              definition:
+                "Payments received on recruitment and HR services income records in the period, by payment date. Business Development payments are added under All income collected. Currencies are never combined.",
+            },
+            {
+              term: "Target achievement",
+              definition: "Collected income divided by the income target for the period, per currency. Targets come from Excel imports.",
+            },
+            {
+              term: "Comparisons",
+              definition: "Changes compare the selected period with the period of equal length immediately before it.",
+            },
+          ]}
+          note={
+            <>
+              {basisNote(d.basis)} Stages count in the period a lead first reached them (or a later stage).
+              {d.money.length > 1 && " Income is shown per currency and never combined."}
+            </>
+          }
+        />
         <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {recruitmentOn && (
             <KpiCard
@@ -309,24 +305,23 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </div>
-      </section>
+      </Disclosure>
     ),
     outcomes: (
-      <section aria-labelledby="kpi-outcomes" className="flex flex-col gap-3">
-        <SectionHeading
-          id="kpi-outcomes"
-          title="Results and income"
-          description="Joins, placements and money received"
-          badge={
-            recruitmentOn ? (
-              <Takeaway
-                kind="outcome"
-                value={k.candidatesJoined.value + k.employerPlacements.value}
-                previous={k.candidatesJoined.previous + k.employerPlacements.previous}
-              />
-            ) : undefined
-          }
-        />
+      <Disclosure
+        title="Results and income"
+        summary="Joins, placements and money received"
+        defaultOpen={open("outcomes")}
+        badges={
+          recruitmentOn ? (
+            <Takeaway
+              kind="outcome"
+              value={k.candidatesJoined.value + k.employerPlacements.value}
+              previous={k.candidatesJoined.previous + k.employerPlacements.previous}
+            />
+          ) : undefined
+        }
+      >
         <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {recruitmentOn && (
             <KpiCard
@@ -355,7 +350,8 @@ async function Dashboard({ searchParams }: Props) {
             href="/dashboard/income"
             meta={
               <Info label="Recruitment and HR income" prefix={base?.currency}>
-                Payments received on recruitment and HR services income in the period, by payment date. Business Development payments are shown under All income collected. Other currencies are listed separately, never converted.
+                Payments received on recruitment and HR services income in the period, by payment date. Business Development payments are
+                shown under All income collected. Other currencies are listed separately, never converted.
               </Info>
             }
             value={base ? formatMoney(base.collected, base.currency) : null}
@@ -405,33 +401,39 @@ async function Dashboard({ searchParams }: Props) {
             }
           />
         </div>
-        {bdOn && (
-          <AllIncomeCard range={ctx.range} own={d.money} base={d.baseCurrency} />
-        )}
-      </section>
+        {bdOn && <AllIncomeCard range={ctx.range} own={d.money} base={d.baseCurrency} />}
+      </Disclosure>
     ),
     analysis: resolved.visible.includes("analysis") ? (
-      <Suspense
-        fallback={
-          <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
-            <Skeleton className="h-[260px] w-full rounded-xl" />
-            <Skeleton className="h-[260px] w-full rounded-xl" />
-          </div>
-        }
-      >
-        <AnalysisSection ctx={ctx} summary={d} periodName={periodName} withBd={bdOn} />
-      </Suspense>
+      <Disclosure title="Charts" summary="Trends, sources, pipeline and monthly income" lazy defaultOpen={open("analysis")}>
+        <Suspense
+          fallback={
+            <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading charts">
+              <Skeleton className="h-[260px] w-full rounded-xl" />
+              <Skeleton className="h-[260px] w-full rounded-xl" />
+            </div>
+          }
+        >
+          <AnalysisSection ctx={ctx} summary={d} periodName={periodName} withBd={bdOn} />
+        </Suspense>
+      </Disclosure>
     ) : null,
-    "latest-imports": <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />,
+    "latest-imports": (
+      <Disclosure title="Latest imports" summary="The newest saved file for each data type" defaultOpen={open("latest-imports")}>
+        <LatestImports imports={ctx.imports} today={ctx.today} timeZone={ctx.settings.timeZone} canImport={ctx.canImport} />
+      </Disclosure>
+    ),
   }
+  const [firstWidget, ...restWidgets] = resolved.visible
+  const top = firstWidget === "glance"
   return (
     <PageContainer>
-      <GlassStage
+      <div
         className={
-          "fx-rise " +
+          "flex min-w-0 flex-1 flex-col " +
           (resolved.density === "compact"
             ? "gap-4 [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:.75rem] [&_[data-slot=card]:not([data-size=sm])]:gap-2"
-            : "gap-6")
+            : "gap-4")
         }
       >
         <PageHero
@@ -448,25 +450,8 @@ async function Dashboard({ searchParams }: Props) {
           }
           chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
           filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
-          action={
-            <div className="grid grid-cols-2 items-center gap-2 [&>*]:w-full [&_button]:w-full md:flex md:flex-wrap md:[&>*]:w-auto md:[&_button]:w-auto">
-              {customizeLicensed && (
-                <CustomizeDashboard
-                  widgets={available.map((w) => ({
-                    id: w.id as WidgetId,
-                    name: w.name,
-                    description: w.description,
-                    canHide: widgetById(w.id)?.canHide ?? true,
-                  }))}
-                  mine={{ layout: resolved.layout, density: resolved.density, items: resolved.items }}
-                  organisation={{ layout: orgResolved.layout, density: orgResolved.density, items: orgResolved.items }}
-                  canEditOrganisation={can(ctx.user.role, "settings:manage")}
-                  followsOrganisation={!myPrefs}
-                />
-              )}
-              <QuickActionsMenu groups={quickActions(ctx.user.role, enabled, canOrg(orgMembership?.role, "org:view"))} />
-            </div>
-          }
+          tabs={overviewTabs("/dashboard")}
+          tabsLabel="Dashboard"
         />
         {denied && (
           <Alert variant="info">
@@ -477,16 +462,30 @@ async function Dashboard({ searchParams }: Props) {
         {withTarget?.achievement != null && withTarget.achievement >= 100 && (
           <TargetCheer periodKey={`${ctx.range.from}_${ctx.range.to}`} currency={withTarget.currency} />
         )}
-        {!d.hasData ? (
-          <NoDataEmpty canImport={ctx.canImport} />
-        ) : (
-          <>
-            {resolved.visible.map((id) => (
-              <Fragment key={id}>{sections[id]}</Fragment>
-            ))}
-          </>
-        )}
-      </GlassStage>
+        {!d.hasData && <NoDataEmpty canImport={ctx.canImport} />}
+        {d.hasData && top && sections.glance}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <h2 className="text-section-title">More figures</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {customizeLicensed && (
+              <CustomizeDashboard
+                widgets={available.map((w) => ({
+                  id: w.id as WidgetId,
+                  name: w.name,
+                  description: w.description,
+                  canHide: widgetById(w.id)?.canHide ?? true,
+                }))}
+                mine={{ layout: resolved.layout, density: resolved.density, items: resolved.items }}
+                organisation={{ layout: orgResolved.layout, density: orgResolved.density, items: orgResolved.items }}
+                canEditOrganisation={can(ctx.user.role, "settings:manage")}
+                followsOrganisation={!myPrefs}
+              />
+            )}
+            <QuickActionsMenu groups={quickActions(ctx.user.role, enabled, canOrg(orgMembership?.role, "org:view"))} />
+          </div>
+        </div>
+        {d.hasData && (top ? restWidgets : resolved.visible).map((id) => <Fragment key={id}>{sections[id]}</Fragment>)}
+      </div>
     </PageContainer>
   )
 }

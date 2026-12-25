@@ -325,9 +325,9 @@ function enquiryCounts(m: MisEngine, types: readonly LeadType[], platform: RLead
   const noun = (n: number) =>
     `${types.length === 1 ? { candidate: "candidate", employer: "employer", hr_service: "HR service" }[types[0]] : "lead"} ${n === 1 ? "enquiry" : "enquiries"}${platform ? ` from ${PLATFORM_LABEL[platform]}` : ""}`
   const all = `${formatInt(total)} ${noun(total)} in total (any enquiry date).`
-  // The number on the dashboard as it opens (its default period), so the two can be compared.
+  // The number on the dashboard for the financial year, so the two can be compared.
   const onDashboard = presetRange("fytd", m.today, m.settings.weekStartDay, m.settings.fyStartMonth)
-  const forDashboard = platform ? "" : ` ${formatInt(dated(onDashboard))} in the financial year to date, as on the dashboard.`
+  const forDashboard = platform ? "" : ` ${formatInt(dated(onDashboard))} in the financial year to date, as on the dashboard for that period.`
   const isToday = period?.range.from === m.today && period.range.to === m.today
   const forToday = `${formatInt(today)} dated today (${formatDate(m.today)}).`
   return {

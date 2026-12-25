@@ -18,12 +18,13 @@ import { PageSkeleton } from "@/components/page-skeleton"
 import { ExportButtons, PeriodStepper } from "@/components/report-actions"
 import { BdMISBlock } from "@/components/business-development/mis-block"
 import { PlatformHeadline } from "@/components/sdk/platform"
-import { SectionHeading } from "@/components/sdk/surface"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { organisationPageData } from "@/lib/organisation-context"
 import { bdPaymentsReceived, bdReport } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { isModuleEnabledFor } from "@/lib/modules/access"
 import { fiscalYearLabel, formatMonth, formatRangeShort, monthRange } from "@/lib/dates"
+import { overviewTabs } from "@/lib/nav"
 import { reportContext } from "@/lib/page-context"
 import { getCurrentUser } from "@/lib/session"
 import { first, type SearchParams } from "@/lib/period"
@@ -31,6 +32,7 @@ import { resolveMonth } from "@/lib/report-periods"
 import { clientBlocks } from "@/lib/reporting/client"
 import { loadConsultantBudgets } from "@/lib/reporting/load"
 import { monthly, monthlyRanges, platformSummary } from "@/lib/reporting/reports"
+import { PeriodPulse } from "../period-pulse"
 
 export const metadata: Metadata = { title: "Monthly MIS" }
 
@@ -38,7 +40,7 @@ type Props = { searchParams: Promise<SearchParams> }
 
 export default function MonthlyPage(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton cards={4} charts={1} />}>
+    <Suspense fallback={<PageSkeleton cards={3} charts={2} />}>
       <Content {...props} />
     </Suspense>
   )
@@ -81,6 +83,8 @@ async function Content({ searchParams }: Props) {
       <PageHero
         eyebrow={`${monthName} · ${formatRangeShort(currentMonth)}`}
         title="Monthly MIS"
+        tabs={overviewTabs("/dashboard/monthly")}
+        tabsLabel="Dashboard"
         subtitle={`Compared with ${prevName}`}
         chips={
           <>
@@ -102,51 +106,51 @@ async function Content({ searchParams }: Props) {
         <>
           {hasRecruitment && (
             <>
-              <section aria-labelledby="monthly-headline" className="flex flex-col gap-3">
-                <SectionHeading
-                  id="monthly-headline"
-                  title="Leads by source this month"
-                  description={`New lead enquiries and conversions by source, compared with ${prevName}`}
-                >
-                  <MethodologyDialog
-                    description="Every figure in the Monthly MIS is computed from your imported CRM and income data for the selected month."
-                    items={[
-                      {
-                        term: "Change",
-                        definition: `${monthName} compared with ${prevName}. Rates show the change in percentage points (pp); when ${prevName} was zero the absolute change is shown.`,
-                      },
-                      {
-                        term: "Quarter to date",
-                        definition: `From the start of the financial quarter to the end of ${monthName} (${formatRangeShort(rep.qtd)}).`,
-                      },
-                      {
-                        term: "FY to date",
-                        definition: `From the start of financial year ${fy} to the end of ${monthName} (${formatRangeShort(rep.ytd)}).`,
-                      },
-                      {
-                        term: "Snapshot figures",
-                        definition:
-                          "Open pipeline, outstanding payments and follow-ups use the latest imported data, so they have no quarter or year figure.",
-                      },
-                      {
-                        term: "Converted",
-                        definition:
-                          "Leads that first reached their won stage in the month: candidates joined, employers at their won stage, HR services converted.",
-                      },
-                    ]}
-                    note={rep.basis}
-                  />
-                </SectionHeading>
+              <PeriodPulse
+                ctx={ctx}
+                range={currentMonth}
+                summary={summary}
+                noun="month"
+                bd={bdIncome ? Promise.resolve(bdIncome[0]) : undefined}
+              />
+              <Disclosure title="Leads by source" summary={`Google, Meta and other sources, compared with ${prevName}`}>
+                <MethodologyDialog
+                  description="Every figure in the Monthly MIS is computed from your imported CRM and income data for the selected month."
+                  items={[
+                    {
+                      term: "Change",
+                      definition: `${monthName} compared with ${prevName}. Rates show the change in percentage points (pp); when ${prevName} was zero the absolute change is shown.`,
+                    },
+                    {
+                      term: "Quarter to date",
+                      definition: `From the start of the financial quarter to the end of ${monthName} (${formatRangeShort(rep.qtd)}).`,
+                    },
+                    {
+                      term: "FY to date",
+                      definition: `From the start of financial year ${fy} to the end of ${monthName} (${formatRangeShort(rep.ytd)}).`,
+                    },
+                    {
+                      term: "Snapshot figures",
+                      definition:
+                        "Open pipeline, outstanding payments and follow-ups use the latest imported data, so they have no quarter or year figure.",
+                    },
+                    {
+                      term: "Converted",
+                      definition:
+                        "Leads that first reached their won stage in the month: candidates joined, employers at their won stage, HR services converted.",
+                    },
+                  ]}
+                  note={rep.basis}
+                />
                 <PlatformHeadline summary={summary} noun="month" />
-              </section>
+              </Disclosure>
 
               {cb && (
-                <section aria-labelledby="monthly-client" className="flex flex-col gap-3">
-                  <SectionHeading
-                    id="monthly-client"
-                    title="Month at a glance"
-                    description={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`}
-                  />
+                <Disclosure
+                  title="Month at a glance"
+                  summary={`${monthName} against ${prevName}: enquiries, conversions, Google Ads vs Meta Ads, income, target shortfall and consultants`}
+                  defaultOpen={!!adsFilter}
+                >
                   <ComparisonBlock rows={cb.comparison} currentLabel={monthName} previousLabel={prevName} />
                   <PaidAdsBlock
                     paid={cb.paid}
@@ -157,17 +161,15 @@ async function Content({ searchParams }: Props) {
                   <EmployerHrBlock employers={cb.employers} hr={cb.hr} />
                   <ShortfallBlock targets={cb.targets} />
                   <ConsultantBlock consultants={cb.consultants} />
-                </section>
+                </Disclosure>
               )}
 
-              <section aria-labelledby="monthly-detail" className="flex flex-col gap-3">
-                <SectionHeading
-                  id="monthly-detail"
-                  title="Month in detail"
-                  description="Each figure for this month, last month, the quarter and the financial year so far"
-                />
+              <Disclosure
+                title="Month in detail"
+                summary="Each figure for this month, last month, the quarter and the financial year so far"
+              >
                 <MonthlySections rows={rep.rows} labels={{ current: monthName, previous: prevName }} />
-              </section>
+              </Disclosure>
             </>
           )}
           {bd && <BdMISBlock report={bd} />}

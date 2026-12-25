@@ -9,6 +9,8 @@ export type NavItem = {
   permission: Permission
   hideFor?: Role[]
   organisationPermission?: "org:view"
+  /** Opened from the tabs of this page, so the sidebar lists only that one. Search and "Go to" still offer it. */
+  tabOf?: string
 }
 export type NavGroup = { label: string; items: NavItem[] }
 
@@ -17,8 +19,8 @@ export const NAV: NavGroup[] = [
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
-      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view" },
-      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
+      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],
   },
   {
@@ -99,8 +101,8 @@ export const RECRUITMENT_NAV: NavGroup[] = [
     label: "Overview",
     items: [
       { title: "Dashboard", href: "/dashboard", icon: "layout-dashboard", permission: "reports:view" },
-      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view" },
-      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view" },
+      { title: "Weekly MIS", href: "/dashboard/weekly", icon: "calendar-days", permission: "reports:view", tabOf: "/dashboard" },
+      { title: "Monthly MIS", href: "/dashboard/monthly", icon: "chart-column", permission: "reports:view", tabOf: "/dashboard" },
     ],
   },
   {
@@ -521,8 +523,17 @@ export function titleForPath(pathname: string): { group?: string; title: string 
   return best ? { group: best.group, title: best.item.title } : { title: "Meptor MIS" }
 }
 
+const OVERVIEW_TABS = [
+  { label: "Now", href: "/dashboard" },
+  { label: "Week", href: "/dashboard/weekly" },
+  { label: "Month", href: "/dashboard/monthly" },
+]
+/** One dashboard, three time frames: the tabs on top of the Dashboard, Weekly MIS and Monthly MIS. */
+export const overviewTabs = (active: string) => OVERVIEW_TABS.map((x) => ({ ...x, active: x.href === active }))
+
 /** Pages that are not menu entries but belong to one: the shared "add lead" page highlights the list it adds to. */
 export function navPathFor(pathname: string, leadType?: string | null, intent?: string | null): string {
+  if (OVERVIEW_TABS.some((x) => x.href === pathname)) return "/dashboard"
   if (pathname === "/dashboard/leads/new") return leadType === "hr_service" ? "/dashboard/hr-services" : "/dashboard/employers"
   // "+ New" intent flows: the menu highlights where the new record will live, not the list it was started from.
   const intentHome: Record<string, Record<string, string>> = {

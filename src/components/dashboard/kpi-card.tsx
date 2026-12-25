@@ -1,7 +1,6 @@
 import Link from "next/link"
 import { ArrowUpRightIcon } from "lucide-react"
 import { DeltaPill } from "@/components/dashboard/delta-pill"
-import { SurfaceCard } from "@/components/dashboard/glass-surface"
 import { CountUp } from "@/components/fun/count-up"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -12,6 +11,8 @@ export type KpiTarget = {
   target: number
   /** Formats bar labels, e.g. (n) => formatMoney(n, "INR"). */
   format: (n: number) => string
+  /** The share of the target that should be in by now (0-1): marked on the bar and named under it. */
+  pace?: number
 }
 
 export type KpiStat = { label: string; value: React.ReactNode }
@@ -61,7 +62,7 @@ export function KpiCard({
     // Narrow cards (< 200px, i.e. the two-up grid on phones) render as a compact stat tile via the @kpi container query:
     // label + small icon chip (or the actions) on top, a large value, the context line, and any footer stats in an inset
     // panel pinned to the bottom so the tiles in one row end together. Wider cards (tablet / desktop) are unchanged.
-    <SurfaceCard className={cn("@container/kpi h-full gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
+    <Card className={cn("@container/kpi h-full gap-0 px-0 max-sm:[--card-spacing:--spacing(3.5)]", className)}>
       <div className="relative flex flex-1 flex-col px-3.5 @[200px]/kpi:px-5">
         {/* The label keeps a readable width: a long `meta` moves to its own line instead of squeezing the label letter by letter. */}
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -141,12 +142,12 @@ export function KpiCard({
           </dl>
         )}
       </div>
-    </SurfaceCard>
+    </Card>
   )
 }
 
 /** Filled part chart-1 · remainder hatched chart-4 · gold mark at the target. Labelled in text. */
-export function TargetBar({ actual, target, format }: KpiTarget) {
+export function TargetBar({ actual, target, format, pace }: KpiTarget) {
   const scale = Math.max(actual, target)
   const fill = scale > 0 ? Math.max(0, Math.min(1, actual / scale)) : 0
   const mark = scale > 0 ? target / scale : 1
@@ -164,12 +165,19 @@ export function TargetBar({ actual, target, format }: KpiTarget) {
       >
         <div className="absolute inset-0 overflow-hidden rounded-full bg-muted">
           <div className="absolute inset-y-0 left-0 bg-hatch [--hatch-color:var(--chart-4)]" style={{ width: `${mark * 100}%` }} />
-          <div className="absolute inset-y-0 left-0 rounded-full bg-chart-1" style={{ width: `${fill * 100}%` }} />
+          <div className="target-fill absolute inset-y-0 left-0 rounded-full bg-chart-1" style={{ width: `${fill * 100}%` }} />
         </div>
         <div aria-hidden className="absolute -inset-y-1 w-0.5 rounded-full bg-gold" style={{ left: `calc(${mark * 100}% - 1px)` }} />
+        {pace !== undefined && (
+          <div
+            aria-hidden
+            className="absolute -inset-y-1.5 w-1 rounded-full bg-foreground ring-2 ring-card"
+            style={{ left: `calc(${pace * mark * 100}% - 2px)` }}
+          />
+        )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums">
-        <span>{format(0)}</span>
+        <span>{pace === undefined ? format(0) : `Today's mark ${format(target * pace)}`}</span>
         <span>
           Target <span className="font-medium text-foreground">{format(target)}</span> · {pct.toFixed(1)}%
         </span>

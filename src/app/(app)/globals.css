@@ -348,8 +348,8 @@
 
 /* Printing (Weekly / Monthly MIS → "Save as PDF") */
 @media print {
-  /* Collapsed report sections (ui-sdk Collapsible, hidden="until-found") always print in full. */
-  [data-slot="collapsible-panel"][hidden] {
+  /* Collapsed report sections (hidden="until-found") always print in full. */
+  [data-slot="collapsible-content"][hidden] {
     display: block !important;
     height: auto !important;
     content-visibility: visible !important;
@@ -421,62 +421,6 @@
   .skeleton-shimmer::after {
     animation: none;
     display: none;
-  }
-}
-
-/* Dashboard frosted-glass backdrop: soft light in the theme colours behind the frosted cards (teal on the built-in
-   colours; it follows the organisation's branding through --primary, --aqua and --chart-2).
-   The gradients sit on a 160% layer that drifts with `transform` (compositor only, no per-frame repaint);
-   this is the same motion as animating background-position over a 160% background. */
-.glass-backdrop {
-  overflow: hidden;
-}
-.glass-backdrop::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 160%;
-  height: 160%;
-  background:
-    radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
-    radial-gradient(
-      34rem 30rem at 88% 24%,
-      color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 50%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(36rem 30rem at 30% 62%, rgba(185, 164, 122, 0.4), transparent 70%),
-    radial-gradient(
-      30rem 26rem at 80% 92%,
-      color-mix(in oklab, color-mix(in oklab, var(--primary) 75%, black) 45%, transparent),
-      transparent 70%
-    );
-  animation: glass-drift 18s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.dark .glass-backdrop::before {
-  background:
-    radial-gradient(38rem 32rem at 12% 8%, color-mix(in oklab, var(--primary) 28%, transparent), transparent 70%),
-    radial-gradient(34rem 30rem at 88% 24%, color-mix(in oklab, var(--chart-2) 50%, transparent), transparent 70%),
-    radial-gradient(
-      36rem 30rem at 30% 62%,
-      color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 55%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(30rem 26rem at 80% 92%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
-}
-
-@keyframes glass-drift {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-37.5%, -37.5%, 0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .glass-backdrop::before {
-    animation: none;
   }
 }
 
@@ -926,7 +870,15 @@ html [data-sonner-toast] [data-close-button] {
 }
 
 /* Dashboard entrance: sections rise in one after another (first visit of the page only; filters do not replay it). */
-.fx-rise > :not(.glass-backdrop) {
+.target-fill {
+  animation: target-fill 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes target-fill {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.fx-rise > * {
   animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 .fx-rise > :nth-child(3) {
@@ -971,7 +923,8 @@ html [data-sonner-toast] [data-close-button] {
   .hero-wave,
   .toast-icon-chip,
   .loading-line,
-  .fx-rise > :not(.glass-backdrop) {
+  .target-fill,
+  .fx-rise > * {
     animation: none;
   }
   .mascot-tile,

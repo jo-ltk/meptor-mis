@@ -15,6 +15,7 @@ import { DataFreshness } from "@/components/data-freshness"
 import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PeriodFilter } from "@/components/period-filter"
+import { Disclosure } from "@/components/sdk/disclosure"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -23,24 +24,26 @@ import { formatDate, formatLongDate, formatRangeShort } from "@/lib/dates"
 import { INCOME_TYPE_LABEL, PLATFORM_LABEL } from "@/lib/domain"
 import { formatInt, formatMoney, formatPct, pctChange } from "@/lib/format"
 import type { reportContext } from "@/lib/page-context"
+import { overviewTabs } from "@/lib/nav"
 import { clientDashboard } from "@/lib/reporting/client"
+import { platformSummary } from "@/lib/reporting/reports"
 import { periodQuery } from "@/lib/period"
 import { HeroGreeting } from "@/components/fun/greeting"
 import { ClientEnquiryTrends, ClientFunnels, ClientIncomeChart, ClientPaidAdsChart } from "./client-dashboard-charts"
+import { PeriodPulse } from "./period-pulse"
 
 type Ctx = Awaited<ReturnType<typeof reportContext>>
 
 const LEAD_PATH = { candidate: "/dashboard/candidates", employer: "/dashboard/employers", hr_service: "/dashboard/hr-services" } as const
 
+/** One closed block of figures, with a link to the page they come from. Charts in it load when it is opened. */
 function Section({
-  id,
   title,
   description,
   href,
   linkLabel,
   children,
 }: {
-  id: string
   title: string
   description: string
   href?: string
@@ -48,22 +51,14 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0">
-          <h2 id={id} className="text-section-title text-foreground">
-            {title}
-          </h2>
-          <p className="text-body-sm text-muted-foreground">{description}</p>
-        </div>
-        {href && (
-          <Link href={href} className="text-body-sm font-medium text-primary hover:underline">
-            {linkLabel ?? "Open"}
-          </Link>
-        )}
-      </div>
+    <Disclosure title={title} summary={description} lazy>
+      {href && (
+        <Link href={href} className="text-body-sm font-medium text-primary hover:underline">
+          {linkLabel ?? "Open"}
+        </Link>
+      )}
       {children}
-    </section>
+    </Disclosure>
   )
 }
 
@@ -106,6 +101,8 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
         eyebrow={formatLongDate(ctx.today)}
         title={<HeroGreeting name={ctx.user.name} timeZone={ctx.settings.timeZone} now={new Date()} />}
         subtitle={periodName}
+        tabs={overviewTabs("/dashboard")}
+        tabsLabel="Dashboard"
         chips={<DataFreshness imports={ctx.imports} today={ctx.today} activityDate={ctx.engine.latestActivityDate()} />}
         filters={<PeriodFilter preset={ctx.preset} range={ctx.range} weekStartsOn={ctx.settings.weekStartDay} />}
       />
@@ -118,108 +115,118 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
         <NoDataEmpty canImport={ctx.canImport} />
       ) : (
         <>
-          <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <KpiCard
-              label="Candidate enquiries"
-              icon={UsersIcon}
-              href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
-              value={formatInt(k.cand)}
-              delta={pctChange(k.cand, k.previous.cand)}
-              comparison={vs(k.cand, k.previous.cand)}
-            />
-            <KpiCard
-              label="Employer enquiries"
-              icon={BriefcaseBusinessIcon}
-              href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
-              value={formatInt(k.emp)}
-              delta={pctChange(k.emp, k.previous.emp)}
-              comparison={vs(k.emp, k.previous.emp)}
-            />
-            <KpiCard
-              label="HR service enquiries"
-              icon={HandshakeIcon}
-              href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
-              value={formatInt(k.hr)}
-              delta={pctChange(k.hr, k.previous.hr)}
-              comparison={vs(k.hr, k.previous.hr)}
-            />
-            <KpiCard
-              label="Total conversions"
-              icon={CircleCheckIcon}
-              value={formatInt(k.converted)}
-              delta={pctChange(k.converted, k.previous.converted)}
-              comparison={
-                <>
-                  <b>{formatPct(k.total ? Math.round((1000 * k.converted) / k.total) / 10 : null)}</b> of {formatInt(k.total)} enquiries
-                </>
-              }
-            />
-            <KpiCard
-              label="Paid Ads enquiries"
-              icon={MegaphoneIcon}
-              value={formatInt(k.paid)}
-              delta={pctChange(k.paid, k.previous.paid)}
-              comparison={
-                <>
-                  Google Ads <b>{formatInt(d.paid.platforms[0].enquiries)}</b> · Meta Ads <b>{formatInt(d.paid.platforms[1].enquiries)}</b>
-                </>
-              }
-            />
-            <KpiCard
-              className="col-span-2 sm:col-span-1"
-              label="Income generated"
-              icon={WalletIcon}
-              href="/dashboard/income"
-              meta={base?.currency}
-              value={base ? formatMoney(base.collected, base.currency) : null}
-              delta={base ? pctChange(base.collected, base.previousCollected) : null}
-              comparison={<>By payment date, all three income types</>}
-              footer={d.money
-                .filter((m) => m !== base)
-                .slice(0, 3)
-                .map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
-              footerInset
-            />
-            <KpiCard
-              className="col-span-2 sm:col-span-1"
-              label="Target achievement"
-              icon={TargetIcon}
-              meta={withTarget?.currency}
-              value={withTarget ? formatPct(withTarget.achievement) : null}
-              emptyText="No target set for this period. Targets are added on Income Generation."
-              comparison={
-                withTarget && (
+          <PeriodPulse
+            ctx={ctx}
+            range={ctx.range}
+            toDate={ctx.preset === "fytd" || ctx.preset === "last_12_months"}
+            summary={platformSummary(ctx.engine, ctx.range)}
+            noun="period"
+          />
+          <Section title="All key figures" description="Enquiries, conversions, paid ads, income, target and follow-ups">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <KpiCard
+                label="Candidate enquiries"
+                icon={UsersIcon}
+                href={`/dashboard/candidates?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
+                value={formatInt(k.cand)}
+                delta={pctChange(k.cand, k.previous.cand)}
+                comparison={vs(k.cand, k.previous.cand)}
+              />
+              <KpiCard
+                label="Employer enquiries"
+                icon={BriefcaseBusinessIcon}
+                href={`/dashboard/employers?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
+                value={formatInt(k.emp)}
+                delta={pctChange(k.emp, k.previous.emp)}
+                comparison={vs(k.emp, k.previous.emp)}
+              />
+              <KpiCard
+                label="HR service enquiries"
+                icon={HandshakeIcon}
+                href={`/dashboard/hr-services?${periodQuery(ctx.preset, ctx.range)}&scope=period`}
+                value={formatInt(k.hr)}
+                delta={pctChange(k.hr, k.previous.hr)}
+                comparison={vs(k.hr, k.previous.hr)}
+              />
+              <KpiCard
+                label="Total conversions"
+                icon={CircleCheckIcon}
+                value={formatInt(k.converted)}
+                delta={pctChange(k.converted, k.previous.converted)}
+                comparison={
                   <>
-                    <b>{formatMoney(withTarget.collected, withTarget.currency)}</b> of {formatMoney(withTarget.target, withTarget.currency)}
+                    <b>{formatPct(k.total ? Math.round((1000 * k.converted) / k.total) / 10 : null)}</b> of {formatInt(k.total)} enquiries
                   </>
-                )
-              }
-              target={
-                withTarget?.target
-                  ? {
-                      actual: withTarget.collected,
-                      target: withTarget.target,
-                      format: (n) => formatMoney(n, withTarget.currency, { compact: true }),
-                    }
-                  : null
-              }
-            />
-            <KpiCard
-              className="col-span-2 sm:col-span-1"
-              label="Overdue follow-ups"
-              icon={CalendarClockIcon}
-              href="/dashboard/follow-ups"
-              value={formatInt(k.followUps.overdue)}
-              comparison={
-                <>
-                  <b>{formatInt(k.followUps.due)}</b> due in this period, all lead types
-                </>
-              }
-            />
-          </section>
+                }
+              />
+              <KpiCard
+                label="Paid Ads enquiries"
+                icon={MegaphoneIcon}
+                value={formatInt(k.paid)}
+                delta={pctChange(k.paid, k.previous.paid)}
+                comparison={
+                  <>
+                    Google Ads <b>{formatInt(d.paid.platforms[0].enquiries)}</b> · Meta Ads{" "}
+                    <b>{formatInt(d.paid.platforms[1].enquiries)}</b>
+                  </>
+                }
+              />
+              <KpiCard
+                className="col-span-2 sm:col-span-1"
+                label="Income generated"
+                icon={WalletIcon}
+                href="/dashboard/income"
+                meta={base?.currency}
+                value={base ? formatMoney(base.collected, base.currency) : null}
+                delta={base ? pctChange(base.collected, base.previousCollected) : null}
+                comparison={<>By payment date, all three income types</>}
+                footer={d.money
+                  .filter((m) => m !== base)
+                  .slice(0, 3)
+                  .map((m) => ({ label: `Collected (${m.currency})`, value: formatMoney(m.collected, m.currency) }))}
+                footerInset
+              />
+              <KpiCard
+                className="col-span-2 sm:col-span-1"
+                label="Target achievement"
+                icon={TargetIcon}
+                meta={withTarget?.currency}
+                value={withTarget ? formatPct(withTarget.achievement) : null}
+                emptyText="No target set for this period. Targets are added on Income Generation."
+                comparison={
+                  withTarget && (
+                    <>
+                      <b>{formatMoney(withTarget.collected, withTarget.currency)}</b> of{" "}
+                      {formatMoney(withTarget.target, withTarget.currency)}
+                    </>
+                  )
+                }
+                target={
+                  withTarget?.target
+                    ? {
+                        actual: withTarget.collected,
+                        target: withTarget.target,
+                        format: (n) => formatMoney(n, withTarget.currency, { compact: true }),
+                      }
+                    : null
+                }
+              />
+              <KpiCard
+                className="col-span-2 sm:col-span-1"
+                label="Overdue follow-ups"
+                icon={CalendarClockIcon}
+                href="/dashboard/follow-ups"
+                value={formatInt(k.followUps.overdue)}
+                comparison={
+                  <>
+                    <b>{formatInt(k.followUps.due)}</b> due in this period, all lead types
+                  </>
+                }
+              />
+            </div>
+          </Section>
 
           <Section
-            id="d-leads"
             title="Lead performance"
             description="Candidates, employers and HR services, kept apart"
             href="/dashboard/candidates"
@@ -275,7 +282,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </div>
           </Section>
 
-          <Section id="d-paid" title="Google Ads vs Meta Ads" description="Leads by ad platform">
+          <Section title="Google Ads vs Meta Ads" description="Leads by ad platform">
             <ClientPaidAdsChart
               platforms={d.paid.platforms.map((p, i) => ({
                 key: p.platform,
@@ -330,13 +337,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             </Card>
           </Section>
 
-          <Section
-            id="d-income"
-            title="Income"
-            description="Money received, per currency"
-            href="/dashboard/income"
-            linkLabel="Open Income Generation"
-          >
+          <Section title="Income" description="Money received, per currency" href="/dashboard/income" linkLabel="Open Income Generation">
             {d.money.length === 0 ? (
               <p className="text-body-sm text-muted-foreground">No income or targets recorded yet.</p>
             ) : (
@@ -409,7 +410,7 @@ export function ClientDashboardView({ ctx, denied }: { ctx: Ctx; denied: boolean
             ))}
           </Section>
 
-          <Section id="d-recent" title="Recent enquiries" description="Newest enquiries. Click a name to open it.">
+          <Section title="Recent enquiries" description="Newest enquiries. Click a name to open it.">
             <Card>
               <CardContent className="pt-4">
                 {d.recent.length ? (

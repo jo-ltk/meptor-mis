@@ -6,8 +6,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab, TabsTabIcon } from "@ui-sdk/react/t
 import { BarsChart, DonutChart, FunnelChart, IncomeVsTargetChart, preloadChartPlots, TrendChart } from "@/components/charts"
 import { SERIES } from "@/components/dashboard/chart-colors"
 import { CurrencySelect, MetricInfo } from "@/components/dashboard/sdk"
-import { SurfaceCard } from "@/components/dashboard/glass-surface"
-import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PlatformLabel, platformColor } from "@/components/sdk/platform"
 import type { Platform } from "@/lib/domain"
@@ -277,7 +276,7 @@ function SourceConversionCard({
   const rate = (r: (typeof rows)[number]) => (r.enquiries ? (r.converted / r.enquiries) * 100 : null)
   const best = Math.max(0, ...rows.map((r) => rate(r) ?? 0))
   return (
-    <SurfaceCard className={className}>
+    <Card className={className}>
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5">
           Conversions by source
@@ -319,7 +318,7 @@ function SourceConversionCard({
           })}
         </ul>
       </CardContent>
-    </SurfaceCard>
+    </Card>
   )
 }
 
@@ -336,7 +335,7 @@ function MoneySummaryCard({ money, bd, className }: { money: DashboardData["mone
   ]
   const inBd = (currency: string) => bd?.period.find((x) => x.currency === currency)
   return (
-    <SurfaceCard className={className}>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>Income by currency</CardTitle>
         <CardDescription>
@@ -379,6 +378,6 @@ function MoneySummaryCard({ money, bd, className }: { money: DashboardData["mone
           <p className="py-6 text-center text-body-sm text-muted-foreground">No income recorded yet.</p>
         )}
       </CardContent>
-    </SurfaceCard>
+    </Card>
   )
 }

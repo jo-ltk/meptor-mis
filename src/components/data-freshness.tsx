@@ -6,6 +6,19 @@ import { DATA_TYPE_LABEL, type DataType } from "@/lib/domain"
 
 export type Freshness = { dataType: string; reportingDate: string; committedAt: Date | string }[]
 
+/** The day the data runs up to, and whether that is too long ago to rely on. */
+export function dataAge(imports: Freshness, today: ISODate, activityDate?: ISODate | null) {
+  const newest = (days: (string | null | undefined)[]) =>
+    days
+      .filter((d): d is string => !!d)
+      .sort()
+      .at(-1) ?? null
+  const latestImport = newest(imports.map((i) => i.reportingDate))
+  const latest = newest([latestImport, activityDate && activityDate <= today ? activityDate : null])
+  const age = latest ? daysBetween(latest, today) : 0
+  return { latest, latestImport, age, stale: age > 8 }
+}
+
 /**
  * Hero chip with the date the data is current as of: the newer of the latest successful import and the
  * latest dated activity (manual entries made today count, even when the last import is old). Turns to a
@@ -30,19 +43,8 @@ function FreshnessChip({
   /** Latest enquiry / stage / income / payment date in the loaded data (engine.latestActivityDate()). */
   activityDate?: ISODate | null
 }) {
-  const latestImport = imports.length
-    ? imports
-        .map((i) => i.reportingDate)
-        .sort()
-        .at(-1)!
-    : null
-  const latest = [latestImport, activityDate && activityDate <= today ? activityDate : null]
-    .filter((d): d is string => !!d)
-    .sort()
-    .at(-1)
+  const { latest, latestImport, age, stale } = dataAge(imports, today, activityDate)
   if (!latest) return <HeroChip label="Data" value="No imports yet" tone="warning" />
-  const age = daysBetween(latest, today)
-  const stale = age > 8
   return (
     <Hint
       className="focus-visible:ring-hero-foreground focus-visible:ring-offset-hero"

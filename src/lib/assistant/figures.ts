@@ -115,8 +115,8 @@ export async function answerFigures(
   const TODAY: When = { id: "today", label: `today (${formatDate(today)})`, range: { from: today, to: today } }
   const FYTD = preset("fytd")
   const MONTH = preset("this_month")
-  /** The period the dashboard opens with, so the two can be compared. */
-  const DASHBOARD: When = { ...FYTD, label: `${FYTD.label}, as on the dashboard` }
+  /** The financial year is one of the dashboard's periods, so the two can be compared. */
+  const DASHBOARD: When = { ...FYTD, label: `${FYTD.label}, as on the dashboard for that period` }
   const ON_DASHBOARD = new Set<FigureMetric>(["candidate", "employer", "hr_service", "leads", "joined", "placements", "conversion", "income", "target"])
 
   const when = (x: FigureScope): When => {

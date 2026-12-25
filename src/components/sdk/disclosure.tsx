@@ -13,6 +13,7 @@ export function Disclosure({
   summary,
   badges,
   defaultOpen = false,
+  lazy = false,
   children,
   className,
   id,
@@ -21,6 +22,8 @@ export function Disclosure({
   summary?: React.ReactNode
   badges?: React.ReactNode
   defaultOpen?: boolean
+  /** Mount the content only once opened (charts): nothing of it is downloaded or drawn before. Leaves it out of find-in-page and print. */
+  lazy?: boolean
   children: React.ReactNode
   className?: string
   id?: string
@@ -46,7 +49,7 @@ export function Disclosure({
         />
       </CollapsibleTrigger>
       <CollapsibleContent
-        hiddenUntilFound
+        hiddenUntilFound={!lazy}
         className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
       >
         <div className="grid gap-4 px-3 pt-1 pb-4 sm:px-5 sm:pb-5">{children}</div>

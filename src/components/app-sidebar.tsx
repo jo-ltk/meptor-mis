@@ -236,7 +236,7 @@ export function SidebarNav({
   return (
     <>
       {groups.map((group) => {
-        const items = group.items
+        const items = group.items.filter((i) => !i.tabOf)
         return (
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>

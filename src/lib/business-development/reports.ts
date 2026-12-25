@@ -554,6 +554,41 @@ async function _bdPaymentsReceived(ranges: Range[]) {
   return bdReceived(getUserDb(), ranges, own)
 }
 
+/** Business Development work waiting today: calls due and overdue (an employee's own only), and overdue invoices for finance roles. */
+async function _bdWaiting() {
+  const me = await requirePermission("bd:view")
+  const db = getUserDb(),
+    todayDate = isoToday()
+  const mine = me.role === "employee" ? eq(s.bdEnquiries.assigneeId, me.id) : undefined
+  // Due + overdue in one statement with FILTER counts (was two count queries on the single socket;
+  // this feed loads with the notification bell, so it taxes every page, not just BD ones).
+  const [taskCounts] = await db
+    .select({
+      due: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${todayDate})::int`,
+      overdue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} < ${todayDate})::int`,
+    })
+    .from(s.bdFollowUpTasks)
+    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
+    .where(
+      and(
+        notArchived(s.bdEnquiries.archivedAt),
+        liveCompany(s.bdEnquiries.companyId),
+        eq(s.bdFollowUpTasks.status, "Pending"),
+        lte(s.bdFollowUpTasks.scheduledDate, todayDate),
+        mine,
+      ),
+    )
+  const tasks = { tasksDue: Number(taskCounts?.due ?? 0), tasksOverdue: Number(taskCounts?.overdue ?? 0) }
+  if (!can(me.role, "bd:finance")) return { ...tasks, invoicesOverdue: 0 }
+  // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
+  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
+  const [late] = await db
+    .select({ n: count() })
+    .from(s.bdInvoices)
+    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
+  return { ...tasks, invoicesOverdue: Number(late?.n ?? 0) }
+}
+
 /**
  * The Business Development part of the notification bell: quotation decisions and payments from the last `days` days,
  * plus how many follow-up tasks are due today / overdue and how many invoices are overdue. Scoped exactly like the
@@ -590,34 +625,13 @@ async function _notificationFeed(days = 7) {
     )
     .orderBy(desc(s.bdQuotations.updatedAt))
     .limit(10)
-  // Due + overdue in one statement with FILTER counts (was two count queries on the single socket;
-  // this feed loads with the notification bell, so it taxes every page, not just BD ones).
-  const [taskCounts] = await db
-    .select({
-      due: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} = ${todayDate})::int`,
-      overdue: sql<number>`count(*) filter (where ${s.bdFollowUpTasks.scheduledDate} < ${todayDate})::int`,
-    })
-    .from(s.bdFollowUpTasks)
-    .innerJoin(s.bdEnquiries, eq(s.bdEnquiries.id, s.bdFollowUpTasks.enquiryId))
-    .where(
-      and(
-        notArchived(s.bdEnquiries.archivedAt),
-        liveCompany(s.bdEnquiries.companyId),
-        eq(s.bdFollowUpTasks.status, "Pending"),
-        lte(s.bdFollowUpTasks.scheduledDate, todayDate),
-        mine,
-      ),
-    )
-  const due = { n: taskCounts?.due ?? 0 },
-    overdue = { n: taskCounts?.overdue ?? 0 }
+  const waiting = await _bdWaiting()
   if (!can(me.role, "bd:finance"))
     return {
       today: todayDate,
       quotes,
       payments: [],
-      tasksDue: Number(due?.n ?? 0),
-      tasksOverdue: Number(overdue?.n ?? 0),
-      invoicesOverdue: 0,
+      ...waiting,
     }
   // Someone else's payments only: your own entry is not news to you. Reversals are not "received".
   const payments = await db
@@ -641,23 +655,16 @@ async function _notificationFeed(days = 7) {
     )
     .orderBy(desc(s.bdPayments.createdAt))
     .limit(10)
-  // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
-  const allocated = sql`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id"${notArchivedSql("p")}), 0)`
-  const [late] = await db
-    .select({ n: count() })
-    .from(s.bdInvoices)
-    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocated}`))
   return {
     today: todayDate,
     quotes,
     payments,
-    tasksDue: Number(due?.n ?? 0),
-    tasksOverdue: Number(overdue?.n ?? 0),
-    invoicesOverdue: Number(late?.n ?? 0),
+    ...waiting,
   }
 }
 
 export const dashboardData = bdRead("dashboardData", _dashboardData)
 export const bdReport = bdRead("bdReport", _bdReport)
 export const bdPaymentsReceived = bdRead("bdPaymentsReceived", _bdPaymentsReceived)
+export const bdWaiting = bdRead("bdWaiting", _bdWaiting)
 export const notificationFeed = bd(_notificationFeed)
