@@ -36,7 +36,6 @@ import * as s from "@/db/schema"
 import { today } from "@/lib/dates"
 import { recordsChanged } from "@/lib/query/records-changed"
 import { savedOnThisPage } from "@/lib/saved-message"
-import { wholeRowsHeight } from "@/lib/whole-rows"
 import { ensureTestUserWithOrg } from "./helpers/tenant-fixture"
 
 const read = (p: string) => readFileSync(p, "utf8")
@@ -117,17 +116,8 @@ describe("R9-05 a save that stays on its page", () => {
 })
 
 describe("R9-03 the sidebar's page list", () => {
-  it("ends below the last whole link that fits", () => {
-    expect(wholeRowsHeight([40, 72, 104, 136], 120)).toBe(104)
-    expect(wholeRowsHeight([40, 72, 104, 136], 104)).toBe(104)
-    expect(wholeRowsHeight([40], 20)).toBe(20)
-    expect(wholeRowsHeight([], 300)).toBe(300)
-  })
-  it("the row under it and the organisation switcher never share its space", () => {
-    const list = read("src/components/sidebar-scroll.tsx")
-    expect(list).toContain("min-h-7 flex-1")
-    expect(list).not.toMatch(/absolute|sticky|fixed/)
-    expect(read("src/components/app-sidebar.tsx")).toContain("<SidebarScroll>{nav}</SidebarScroll>")
+  it("fades out above the organisation switcher instead of stopping in the middle of a link", () => {
+    expect(read("src/components/app-sidebar.tsx")).toMatch(/<SidebarContent ref=\{list\} className="flex-initial mask-b-from-[^"]* pb-6">/)
   })
 })
 

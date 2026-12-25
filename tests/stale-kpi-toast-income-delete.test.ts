@@ -71,9 +71,9 @@ describe("stale quotation toast across pages", () => {
 describe("first-click feedback and sidebar highlight", () => {
   it("sidebar shows pending on the clicked item and highlights only one item", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).toContain("setPendingHref(item.href)")
-    expect(sidebar).toContain("aria-busy={pending || undefined}")
-    expect(sidebar).toContain("isActive={!effectivePendingHref && item.href === activeHref}")
+    expect(sidebar).toContain("setClickedHref(href)")
+    expect(sidebar).toContain('"aria-busy": pendingHref === href || undefined')
+    expect(sidebar).toContain("isActive: !nav.pendingHref && here")
     // Most specific match wins.
     expect(sidebar).toContain(".sort((a, b) => b.href.length - a.href.length)[0]?.href")
   })

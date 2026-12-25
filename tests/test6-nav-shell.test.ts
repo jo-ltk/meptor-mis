@@ -1,6 +1,17 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { actionsForRole, NAV, NAV_ACTIONS, PAGE_KEYWORDS, pagesForRole, paletteScore } from "@/lib/nav"
+import {
+  ACCOUNT_NAV,
+  actionsForRole,
+  NAV,
+  NAV_ACTIONS,
+  PAGE_KEYWORDS,
+  pagesForRole,
+  paletteScore,
+  phoneTabs,
+  sidebarRows,
+  type NavRow,
+} from "@/lib/nav"
 import { can, ROLES } from "@/lib/permissions"
 
 // Line-ending agnostic (Windows checkouts are CRLF).
@@ -28,7 +39,15 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     for (const role of ROLES)
       for (const g of pagesForRole(role))
         for (const i of g.items)
-          if (g.label !== "Account" && !i.organisationPermission) expect(can(role, i.permission), `${role} ${i.href}`).toBe(true)
+          if (g.label !== "Account" && !i.organisationPermission)
+            expect(can(role, i.permission) || (!!i.orPermission && can(role, i.orPermission)), `${role} ${i.href}`).toBe(true)
+    expect(hrefs(pagesForRole("recruiter"))).toEqual([
+      "/dashboard/candidates",
+      "/dashboard/employers",
+      "/dashboard/vacancies",
+      "/dashboard/follow-ups",
+      "/dashboard/account/security",
+    ])
     expect(hrefs(pagesForRole("viewer"))).not.toContain("/dashboard/admin/users")
     expect(hrefs(pagesForRole("employee"))).not.toContain("/dashboard/payments")
     expect(hrefs(pagesForRole("admin"))).not.toContain("/dashboard/admin/organisation")
@@ -73,14 +92,13 @@ describe("TEST6 #1 mobile navigation and page search", () => {
     // The mobile brand is not capped at 26vw (it cut the logo/wordmark at 375px).
     expect(navbar).not.toContain("max-w-[26vw]")
     const layout = read("src/app/(app)/dashboard/layout.tsx")
-    expect(layout).toContain("unavailable={unavailableNavHrefs()}")
-    expect(layout).toContain('canViewOrganisation={canOrg(active?.role, "org:view")}')
+    expect(layout).toContain("unavailable: unavailableNavHrefs()")
+    expect(layout).toContain('canViewOrganisation: canOrg(active?.role, "org:view")')
   })
 
   it("hamburger opens the drawer: the nav list does not close it when it mounts", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).toContain("const shownPath = useRef(rawPathname)")
-    expect(sidebar).toContain("if (shownPath.current === rawPathname) return")
+    expect(sidebar).toContain("drawerPathRef.current !== null && drawerPathRef.current !== rawPathname")
     expect(sidebar).not.toMatch(/useEffect\(\(\) => \{\n\s*if \(isMobile\) setOpenMobile\(false\)/)
     expect(sidebar).toContain("pagesForRole(role,")
   })
@@ -96,10 +114,78 @@ describe("TEST6 #1 mobile navigation and page search", () => {
 
   it("+ New offers a vacancy, landing on the add form", () => {
     const vacancy = NAV_ACTIONS.find((a) => a.href === "/dashboard/vacancies?add=1")
-    expect(vacancy?.permission).toBe("imports:manage")
+    expect(vacancy?.permission).toBe("leads:edit")
     expect(actionsForRole("admin").map((a) => a.href)).toContain("/dashboard/vacancies?add=1")
     expect(actionsForRole("viewer")).toEqual([])
     expect(read("src/app/(app)/dashboard/vacancies/page.tsx")).toContain('first(sp.add) ? "add"')
+  })
+})
+
+describe("short sidebar and phone tabs", () => {
+  const titles = (rows: NavRow[]) => rows.map((r) => r.title)
+  const everyPage = (rows: NavRow[]) => rows.flatMap((r) => [...(r.href ? [r.href] : []), ...r.items.map((i) => i.href)])
+
+  it("shows an administrator seven lines: the daily pages, then More under three headings", () => {
+    const rows = sidebarRows(pagesForRole("admin", { canViewOrganisation: true }))
+    expect(titles(rows)).toEqual([
+      "Dashboard",
+      "Candidates",
+      "Employers",
+      "Follow-ups",
+      "Business Development",
+      "Income and targets",
+      "More",
+    ])
+    expect(rows[2].items.map((i) => i.title)).toEqual(["Vacancies"])
+    expect(new Set(rows.at(-1)!.items.map((i) => i.section))).toEqual(new Set(["Services and ads", "Reports and Excel", "Admin"]))
+  })
+
+  it("keeps every page of every role, profile and module choice, once (tabs of a page are on that page)", () => {
+    for (const role of ROLES)
+      for (const profile of ["full", "recruitment"] as const)
+        for (const enabled of [undefined, [], ["recruitment"], ["hr-services", "business-development"]] as const) {
+          const groups = pagesForRole(role, { profile, enabled, canViewOrganisation: true })
+          const wanted = groups
+            .filter((g) => g !== ACCOUNT_NAV)
+            .flatMap((g) => g.items.filter((i) => !i.tabOf).map((i) => i.href))
+            .sort()
+          expect(everyPage(sidebarRows(groups)).sort(), `${role} ${profile} ${enabled}`).toEqual(wanted)
+          for (const t of phoneTabs(groups)) expect(hrefs(groups)).toContain(t.href)
+        }
+  })
+
+  it("gives a group nobody placed a heading of its own", () => {
+    const item = { href: "/dashboard/x", icon: "users", permission: "reports:view" as const }
+    const rows = sidebarRows([
+      {
+        label: "New area",
+        items: [
+          { ...item, title: "X" },
+          { ...item, title: "Y", href: "/dashboard/y" },
+        ],
+      },
+    ])
+    expect(rows).toMatchObject([
+      {
+        title: "More",
+        items: [
+          { title: "X", section: "New area" },
+          { title: "Y", section: "New area" },
+        ],
+      },
+    ])
+  })
+
+  it("puts the five daily words on a phone, topped up for a role or organisation that has fewer", () => {
+    expect(titles(phoneTabs(pagesForRole("admin")))).toEqual(["Candidates", "Employers", "Follow-ups", "BD", "Income"])
+    expect(titles(phoneTabs(pagesForRole("employee")))).toEqual(["Follow-ups", "BD", "Companies", "Enquiries", "Quotations"])
+    expect(titles(phoneTabs(pagesForRole("admin", { enabled: ["recruitment"] })))).toEqual([
+      "Candidates",
+      "Employers",
+      "Income",
+      "Dashboard",
+      "Vacancies",
+    ])
   })
 })
 

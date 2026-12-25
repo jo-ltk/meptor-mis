@@ -11,7 +11,7 @@ const SHOTS = process.env.NAVBAR_SHOTS // optional folder for review screenshots
 async function ensureAdmin(page: Page) {
   ADMIN = await signInAsFirstAdmin(page)
   await page.goto("/dashboard")
-  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/, level: 1 })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible({ timeout: 30_000 })
 }
 
 async function login(page: Page) {
@@ -30,7 +30,7 @@ test("breadcrumb shows the module and page", async ({ page }) => {
   await ensureAdmin(page)
   await page.goto("/dashboard/weekly")
   const crumb = navbar(page).getByRole("navigation", { name: "Breadcrumb" })
-  await expect(crumb).toContainText("Recruitment")
+  await expect(crumb).toContainText("Overview")
   await expect(crumb).toContainText("Weekly MIS")
   await page.goto("/dashboard/enquiries")
   await expect(crumb).toContainText("Business Development")
@@ -79,16 +79,16 @@ test("search palette opens with Ctrl+K and sends the query to the chosen list", 
   await palette.getByRole("option", { name: /^Candidates/ }).click()
   await page.waitForURL(/\/candidates\?scope=all&q=Asha/)
   await expect(palette).toBeHidden()
-  await expect(page.getByPlaceholder("Search name, ID, stage, source…")).toHaveValue("Asha")
+  await expect(page.getByRole("searchbox", { name: "Search candidates" })).toHaveValue("Asha")
   await expect(page.getByRole("button", { name: "Asha Navbar" }).first()).toBeVisible()
 
-  // Trigger button + keyboard: Enter runs the highlighted search.
+  // Trigger button + keyboard: Enter runs the highlighted search. The lists are offered only when a record matches.
   await navbar(page).getByRole("button", { name: "Search and quick actions" }).click()
-  await palette.getByRole("combobox", { name: "Search" }).fill("Acme")
+  await palette.getByRole("combobox", { name: "Search" }).fill("Asha")
   await palette.getByRole("option", { name: /^Companies/ }).hover()
   await page.keyboard.press("Enter")
-  await page.waitForURL(/\/companies\?q=Acme/)
-  await expect(page.getByLabel("Search companies")).toHaveValue("Acme")
+  await page.waitForURL(/\/companies\?q=Asha/)
+  await expect(page.getByLabel("Search companies")).toHaveValue("Asha")
 })
 
 test("+ New menu starts records from anywhere", async ({ page }) => {

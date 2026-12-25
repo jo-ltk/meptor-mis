@@ -25,13 +25,12 @@ describe("TEST5 section B", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
     // Server-busy fix: prefetch={true} on every link burst the session pool. Links are
     // prefetch={false}; only the pointed-at link is warmed (hover dwell / focus / touch).
-    expect(sidebar).toContain("prefetch={false}")
+    expect(sidebar).toContain("prefetch: false")
     expect(sidebar).not.toContain("prefetch={true}")
     expect(sidebar).toContain("router.prefetch(href)")
     // Drawer closes when navigation lands (pathname effect), not inside the link onClick – and only on a path
     // *change*: the list mounts with the drawer, so a mount-time close made the hamburger dead (TEST6).
-    expect(sidebar).toContain("if (shownPath.current === rawPathname) return")
-    expect(sidebar).toContain("if (isMobile) setOpenMobile(false)")
+    expect(sidebar).toContain("if (drawerPathRef.current !== null && drawerPathRef.current !== rawPathname) setOpenMobile(false)")
     // Tooltip trigger wraps the link only when collapsed on desktop, where the tooltip can show.
     const ui = read("src/components/ui/sidebar.tsx")
     expect(ui).toContain('const showTooltip = !!tooltip && state === "collapsed" && !isMobile')
@@ -43,7 +42,7 @@ describe("TEST5 section B", () => {
     expect(session).toContain("const [hasOrganisation, enrolmentRequired, moduleEnabled] = await Promise.all([")
     expect(read("src/app/(app)/dashboard/layout.tsx")).toMatch(/await Promise\.all\(\[\s*enabledModulesFor\(user\),\s*disabledPartsFor\(user\)/)
     expect(read("src/app/(app)/dashboard/vacancies/page.tsx").replace(/\r\n/g, "\n")).toMatch(
-      /await requirePage\("reports:view"\)\n\s*await requireModulePage\("recruitment"\)/,
+      /await requirePage\("leads:view"\)\n\s*await requireModulePage\("recruitment"\)/,
     )
     // The boundary wrapping every sub-route is not a full fake dashboard any more.
     const loading = read("src/app/(app)/dashboard/loading.tsx")
@@ -85,10 +84,10 @@ describe("TEST5 section B", () => {
   })
 
   it("sidebar clock stays out of the nav's way and the role chip is not duplicated", () => {
-    const clock = read("src/components/sidebar-glass-widget.tsx")
-    expect(clock).toContain("[@media(max-height:1024px)]:hidden")
-    expect(clock).toContain("h-20")
-    expect(clock).not.toContain("h-28")
+    const clock = read("src/components/sidebar-scene.tsx")
+    // It takes the room the pages leave, and keeps its place at the bottom when they are many.
+    expect(clock).toContain("min-h-38 flex-1 [container-type:size]")
+    expect(clock).toContain("[@container(min-height:9rem)]:block")
     const switcher = read("src/components/organisation-switcher.tsx")
     expect(switcher).not.toContain("<Badge")
     // The role is still available: in the dropdown list (and under the user's name below).

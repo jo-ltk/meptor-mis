@@ -75,6 +75,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await page.goto("/dashboard/companies")
   await expect(sidebarLink(page, "Companies")).toBeVisible()
   await page.goto("/dashboard/admin/settings/modules")
+  await expect(sidebarLink(page, "Business Development")).toBeVisible()
 
   // Cancel keeps it on.
   await bd.click()
@@ -89,8 +90,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await confirmTurnOff(page)
   await expect(page.getByText("Business Development turned off.")).toBeVisible()
   await expect(bd).toHaveAttribute("aria-checked", "false")
-  await expect(sidebarLink(page, "Companies")).toHaveCount(0)
-  await expect(sidebarLink(page, "Invoices")).toHaveCount(0)
+  await expect(sidebarLink(page, "Business Development")).toHaveCount(0)
   await expect(sidebarLink(page, "Candidates")).toBeVisible()
   await expect(sidebarLink(page, "Dashboard")).toBeVisible()
 
@@ -138,7 +138,7 @@ test("Phase 2: module settings, menu, direct URLs and API follow the switches; d
   await page.getByRole("button", { name: "Restore defaults" }).click()
   await expect(page.getByText("Modules restored to their defaults.")).toBeVisible()
   for (const sw of [bd, hr, rec]) await expect(sw).toHaveAttribute("aria-checked", "true")
-  await expect(sidebarLink(page, "Companies")).toBeVisible()
+  await expect(sidebarLink(page, "Business Development")).toBeVisible()
   await page.goto("/dashboard/companies")
   await expect(notFoundHeading(page)).toHaveCount(0)
   await page.goto("/dashboard/candidates")

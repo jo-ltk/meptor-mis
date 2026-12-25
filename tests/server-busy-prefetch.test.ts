@@ -8,11 +8,11 @@ describe("server-busy: sidebar prefetch burst", () => {
   it("sidebar links never viewport-prefetch; only one intent link is warmed, once", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
     expect(sidebar).not.toContain("prefetch={true}")
-    expect(sidebar).toContain("prefetch={false}")
+    expect(sidebar).toContain("prefetch: false")
     // Hover dwell + focus + touch, deduped per href, previous pending intent cancelled.
-    expect(sidebar).toContain("onMouseEnter={() => warmOnHover(item.href)}")
-    expect(sidebar).toContain("onFocus={() => warm(item.href)}")
-    expect(sidebar).toContain("onTouchStart={() => warm(item.href)}")
+    expect(sidebar).toContain("onMouseEnter: () => warmOnHover(href)")
+    expect(sidebar).toContain("onFocus: () => warm(href)")
+    expect(sidebar).toContain("onTouchStart: () => warm(href)")
     expect(sidebar).toContain("warmedHrefs.current.has(href)")
     expect(sidebar).toContain("clearTimeout(intentTimer.current)")
     // Account-security menu link must not viewport-prefetch either.

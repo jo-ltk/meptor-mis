@@ -132,7 +132,7 @@ test("branding colours apply everywhere, before the first paint, with no built-i
       const el = document.querySelector(sel)
       return el ? getComputedStyle(el, pseudo).backgroundImage : ""
     }
-    return [read(".glass-backdrop", "::before"), read(".glass-aurora")]
+    return [read(".glass-backdrop", "::before"), read(".sidebar-scene")]
   })
   for (const g of glows.filter(Boolean)) for (const teal of TEAL_RGB) expect(g).not.toContain(teal)
 

@@ -1,4 +1,4 @@
-import { Suspense } from "react"
+import { cache, Suspense } from "react"
 import { formatDate } from "@/lib/dates"
 import { unavailableNavHrefs } from "@/lib/feature-availability"
 import { cookies, headers } from "next/headers"
@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import { connection } from "next/server"
 import { FlaskConicalIcon } from "lucide-react"
 import { AppNavbar } from "@/components/app-navbar"
-import { AppSidebar, NavUser, SidebarNav } from "@/components/app-sidebar"
+import { AppSidebar, NavUser, PhoneTabs, SidebarNav } from "@/components/app-sidebar"
 import { BrandingRuntime } from "@/components/branding/branding-runtime"
 import { DefaultSidebarBrand, SidebarBrand } from "@/components/branding/sidebar-brand"
 import { AssistantWidget } from "@/components/assistant/assistant-widget"
@@ -27,14 +27,14 @@ import { clientProfile } from "@/lib/client-profile"
 import { disabledPartsFor, enabledModulesFor } from "@/lib/modules/access"
 import { demoSwitcherRole } from "@/lib/demo-roles"
 import { can } from "@/lib/permissions"
-import { getCurrentUser } from "@/lib/session"
+import { getCurrentUser, type CurrentUser } from "@/lib/session"
 import { licenceAccessFor } from "@/lib/licence/enforcement"
 import { TrialBanner } from "@/components/trial-banner"
 import { BELL_COOKIE, bellCookieCount } from "@/lib/notifications/badge-cookie"
 import { PATHNAME_HEADER } from "@/lib/request-id"
 import { TWO_FACTOR_ENROLMENT_PATH, isTwoFactorExemptPath } from "@/lib/two-factor-enrolment"
 import { twoFactorEnrolmentRequired } from "@/lib/two-factor-enrolment-server"
-import { followUpBadgeCount } from "@/lib/follow-up-badge"
+import { navBadges } from "@/lib/follow-up-badge"
 
 /**
  * Forced two-step enrolment for organisation owners/admins (src/lib/two-factor-enrolment.ts):
@@ -53,31 +53,39 @@ async function TwoFactorEnrolmentGate() {
   return null
 }
 
-async function NavForUser() {
+/** What this user's menus may show. Read once per render for the sidebar, the phone tabs and the top navbar. */
+const navAccess = cache(async (user: CurrentUser) => {
+  const [enabledModules, disabledParts, active] = await Promise.all([
+    enabledModulesFor(user),
+    disabledPartsFor(user),
+    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
+  ])
+  return {
+    profile: clientProfile(),
+    canViewOrganisation: canOrg(active?.role, "org:view"),
+    enabledModules,
+    disabledParts,
+    unavailable: unavailableNavHrefs(),
+  }
+})
+
+/** The sidebar and the phone tabs: same pages, same badges, read once. */
+const menuProps = cache(async () => {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
   // Repair half-failed signups (no organisation / unseeded org) instead of permission failures.
   if (!user.activeOrganisationId)
-    await ensureUserOrganisation(user).catch((e) =>
-      console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"),
-    )
-  const [active, enabledModules, disabledParts, followUpCount] = await Promise.all([
-    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
-    enabledModulesFor(user),
-    disabledPartsFor(user),
-    followUpBadgeCount(user),
-  ])
-  return (
-    <SidebarNav
-      role={user.role}
-      profile={clientProfile()}
-      canViewOrganisation={canOrg(active?.role, "org:view")}
-      enabledModules={enabledModules}
-      disabledParts={disabledParts}
-      unavailable={unavailableNavHrefs()}
-      followUpCount={followUpCount}
-    />
-  )
+    await ensureUserOrganisation(user).catch((e) => console.error("[org] repair failed:", e instanceof Error ? e.name : "UnknownError"))
+  const [access, badges] = await Promise.all([navAccess(user), navBadges(user)])
+  return { ...access, role: user.role, name: user.name, badges }
+})
+
+async function NavForUser() {
+  return <SidebarNav {...await menuProps()} />
+}
+
+async function TabsForUser() {
+  return <PhoneTabs {...await menuProps()} />
 }
 
 async function UserMenu() {
@@ -100,11 +108,7 @@ async function TopNavbar() {
   const user = await getCurrentUser()
   if (!user) return null
   const demoRole = demoSwitcherRole({ role: user.role, impersonatedBy: user.impersonatedBy })
-  const [enabledModules, disabledParts, active] = await Promise.all([
-    enabledModulesFor(user),
-    disabledPartsFor(user),
-    resolveActiveOrganisationForRender(user.id, user.activeOrganisationId ?? null),
-  ])
+  const access = await navAccess(user)
   return (
     <>
       {/* Drops the browser query cache if the signed-in identity changes without a page load (see QueryScope). */}
@@ -114,11 +118,7 @@ async function TopNavbar() {
         organisationId={user.activeOrganisationId ?? undefined}
         initialUnread={bellCookieCount((await cookies()).get(BELL_COOKIE)?.value, user.email, user.activeOrganisationId ?? "")}
         demoRole={demoRole}
-        profile={clientProfile()}
-        enabledModules={enabledModules}
-        disabledParts={disabledParts}
-        unavailable={unavailableNavHrefs()}
-        canViewOrganisation={canOrg(active?.role, "org:view")}
+        {...access}
         brand={<SidebarBrand />}
       />
     </>
@@ -139,7 +139,7 @@ async function Assistant() {
 
 function NavFallback() {
   return (
-    <div className="space-y-3 p-4" aria-hidden>
+    <div className="flex-1 space-y-3 p-4" aria-hidden>
       <Skeleton className="h-4 w-24" />
       <Skeleton className="h-6 w-full" />
       <Skeleton className="h-6 w-full" />
@@ -236,9 +236,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <DemoWorkspaceBanner />
             </Suspense>
             {children}
-            {/* Room below the content so the floating assistant button never covers the last controls. */}
-            <div aria-hidden className="h-24 shrink-0 print:hidden sm:h-20" />
+            {/* Room below the content so the phone tabs and the floating assistant button never cover the last controls. */}
+            <div aria-hidden className="mb-(--app-tabs-h) h-24 shrink-0 print:hidden sm:h-20" />
           </SidebarInset>
+          <Suspense fallback={null}>
+            <TabsForUser />
+          </Suspense>
           <Suspense fallback={null}>
             <Assistant />
           </Suspense>

@@ -24,6 +24,7 @@ import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
 import {
+  bdWaiting,
   createCompany,
   createEnquiry,
   createEnquiryForCompany,
@@ -175,6 +176,33 @@ describe("what the popups open with", () => {
     ])
     expect(d.method).toBe("Cheque")
     expect((await paymentDefaults()).companies.map((c) => c.name)).toContain("Payer Co")
+  })
+
+  it("the menu counts an invoice to collect once it is past due, until it is paid in full", async () => {
+    const { company, work } = await acceptedWork("Badge Co")
+    await updateWorkStatus({ workOrderId: work.id, status: "In Progress" })
+    const toCollect = async () => (await bdWaiting()).invoicesOverdue
+    const before = await toCollect()
+    const invoice = { workOrderId: work.id, invoiceDate: addDays(TODAY, -20), amount: "100" }
+    const late = await createInvoice({ ...invoice, invoiceNumber: "B-1", dueDate: addDays(TODAY, -1) })
+    await createInvoice({ ...invoice, invoiceNumber: "B-2", dueDate: TODAY })
+    expect(await toCollect()).toBe(before + 1)
+    const pay = (amount: string) =>
+      recordPayment({
+        companyId: company.id,
+        paymentDate: TODAY,
+        amount,
+        currency: "INR",
+        method: "Cheque",
+        idempotencyKey: crypto.randomUUID(),
+        allocations: [{ invoiceId: late.id, amount }],
+      })
+    await pay("40")
+    expect(await toCollect()).toBe(before + 1)
+    await pay("60")
+    expect(await toCollect()).toBe(before)
+    actAs("employee")
+    expect(await toCollect()).toBe(0)
   })
 
   it("starts a quotation from what the enquiry asks for", async () => {

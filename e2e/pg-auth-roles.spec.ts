@@ -500,12 +500,20 @@ for (const role of ["admin", "manager", "employee", "viewer"] as const) {
     await expect(async () => {
       await page.goto(can(role as Role, "reports:view") ? "/dashboard" : "/dashboard/business-development", { waitUntil: "commit" })
     }).toPass({ timeout: 30_000 })
+    const sidebar = page.locator('[data-slot="sidebar"]')
+    await expect(sidebar.locator('[data-sidebar="menu"] a').first()).toBeVisible()
+    // Sections open one at a time: collect the links of each.
+    const offered = new Set<string>()
+    const sections = sidebar.locator("button[aria-expanded]:not([aria-haspopup])")
+    for (let n = 0, all = await sections.count(); n <= all; n++) {
+      for (const href of await sidebar.locator("a[href]").evaluateAll((links) => links.map((l) => l.getAttribute("href")!))) offered.add(href)
+      if (n < all && (await sections.nth(n).getAttribute("aria-expanded")) === "false") await sections.nth(n).click()
+    }
     for (const g of NAV)
       for (const i of g.items) {
-        const link = page.getByRole("link", { name: i.title, exact: true })
-        if (can(role as Role, i.permission) && !i.hideFor?.includes(role as Role) && !serverUnavailableHrefs.includes(i.href))
-          await expect(link.first(), `${role} sees ${i.title}`).toBeVisible()
-        else await expect(link, `${role} must not see ${i.title}`).toHaveCount(0)
+        if (i.organisationPermission) continue
+        const expected = can(role as Role, i.permission) && !i.hideFor?.includes(role as Role) && !serverUnavailableHrefs.includes(i.href)
+        expect(offered.has(i.href), `${role} ${expected ? "sees" : "must not see"} ${i.title}`).toBe(expected)
       }
 
     const uuid = "00000000-0000-4000-8000-000000000000"

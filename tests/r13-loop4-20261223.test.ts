@@ -95,10 +95,9 @@ describe("T4 stage history duplicates/orphans", () => {
 })
 
 describe("T5 copy", () => {
-  it("created/updated toasts use the same form; sidebar label is an action; 404 has no Login", () => {
+  it("created/updated toasts use the same form; 404 has no Login", () => {
     expect(SAVED.created).toBe("Record created.")
     expect(SAVED.updated).toContain("Record updated.")
-    expect(read("src/components/sidebar-scroll.tsx")).toContain('"Show more pages"')
     expect(read("src/app/global-not-found.tsx")).not.toContain('href="/login"')
     expect(read("src/app/global-not-found.tsx")).toContain("Try again")
   })

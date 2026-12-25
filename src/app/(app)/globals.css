@@ -424,77 +424,286 @@
   }
 }
 
-/* Sidebar "glass pebble": a slow aurora behind the frosted clock (see sidebar-glass-widget.tsx). Built from the theme
-   colours, so it follows the organisation's branding; on the built-in colours it is the original teal. */
-.glass-aurora {
+/* The piece of sky under the sidebar's pages (sidebar-scene.tsx). The page sets how light, glowing, cloudy and rainy it is (0 to 1) and
+   every colour is mixed from that and the theme colours, so a change of hour fades in and follows the branding. */
+@property --light {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --glow {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --cloud {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.sidebar-scene {
+  --day: calc(var(--light) * 100%);
+  --grey: calc(var(--cloud) * 80%);
+  --warm: calc(var(--glow) * (1 - var(--cloud) * 0.7) * 92%);
+  --sky-top: color-mix(
+    in oklab,
+    color-mix(in oklab, #a9b7bc var(--grey), color-mix(in oklab, var(--aqua) 66%, white)) var(--day),
+    color-mix(in oklab, var(--primary) 30%, #07131c)
+  );
+  --sky-low: color-mix(
+    in oklab,
+    #ffb48c var(--warm),
+    color-mix(
+      in oklab,
+      color-mix(in oklab, #d3dadc var(--grey), color-mix(in oklab, var(--aqua) 16%, white)) var(--day),
+      color-mix(in oklab, var(--primary) 78%, #2c5a66)
+    )
+  );
+  --sun: color-mix(
+    in oklab,
+    color-mix(in oklab, #f4683c calc(var(--glow) * 100%), #ffc04d) var(--day),
+    color-mix(in oklab, #f4683c calc(var(--glow) * 100%), #e9e6d8)
+  );
+  color: #0c2328;
+  background: linear-gradient(var(--sky-top) 20%, var(--sky-low));
+  transition:
+    --light 1.6s ease-out,
+    --glow 1.6s ease-out,
+    --cloud 1.6s ease-out,
+    color 0.6s;
+}
+.sidebar-scene[data-light="night"] {
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(5, 15, 20, 0.55);
+}
+.dark .sidebar-scene {
+  filter: brightness(0.85);
+}
+.sidebar-scene-stars {
+  position: absolute;
+  inset: 0;
+  opacity: calc((1 - var(--light) * 2) * (1 - var(--cloud)));
   background:
-    radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 85%, transparent), transparent 70%),
-    radial-gradient(
-      55% 80% at 85% 75%,
-      color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, var(--aqua)) 80%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(45% 70% at 55% 10%, rgba(185, 164, 122, 0.6), transparent 70%),
-    linear-gradient(135deg, color-mix(in oklab, var(--aqua) 22%, var(--background)), var(--background));
-  background-size:
-    220% 220%,
-    200% 200%,
-    180% 180%,
-    100% 100%;
-  animation: glass-aurora 14s ease-in-out infinite alternate;
+    radial-gradient(1.5px 1.5px at 8% 41%, white, transparent), radial-gradient(1px 1px at 30% 36%, white, transparent),
+    radial-gradient(1.5px 1.5px at 62% 7%, white, transparent), radial-gradient(1px 1px at 71% 31%, white, transparent),
+    radial-gradient(1px 1px at 79% 12%, white, transparent), radial-gradient(1.5px 1.5px at 92% 24%, white, transparent);
 }
-.dark .glass-aurora {
+/* The sun: a round face in the middle of the room between the clock and the button. The page sets the hour now (--rest),
+   the hour the keyboard moved it to (--at) and how far it is taken from there (--x and --y, px). The slider places its thumb with
+   inline styles, hence the !important. */
+.sidebar-scene-sun {
+  --size: 4.5rem;
+  right: auto !important;
+  margin: 0 !important;
+  left: clamp(var(--size) * 0.75, 50% + (var(--at) - var(--rest)) * 100%, 100% - var(--size) * 0.75) !important;
+  top: calc(7.75rem + (100% - var(--size) - 11.75rem) / 2) !important;
+  translate: calc(-50% + var(--x) * 1px) calc(var(--y) * 1px) !important;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  outline: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    translate 1.1s cubic-bezier(0.3, 1.25, 0.5, 1),
+    top 0.4s,
+    left 0.4s,
+    scale 0.3s;
+}
+.sidebar-scene-sun:hover {
+  scale: 1.04;
+}
+.sidebar-scene[data-held] {
+  transition-duration: 0.25s;
+}
+.sidebar-scene[data-held] .sidebar-scene-sun {
+  scale: 1.08;
+  cursor: grabbing;
+  transition: scale 0.3s;
+}
+.sidebar-scene:not([data-held]) .sidebar-scene-sun:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* A soft toy, not a photo: light from the top left, comic dots in the shade. */
+.sidebar-scene-face {
+  --deep: color-mix(in oklab, var(--sun) 45%, color-mix(in oklab, #ea6124 var(--day), #7690a0));
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background:
-    radial-gradient(60% 90% at 15% 20%, color-mix(in oklab, var(--primary) 55%, transparent), transparent 70%),
-    radial-gradient(55% 80% at 85% 75%, color-mix(in oklab, var(--chart-2) 85%, transparent), transparent 70%),
-    radial-gradient(
-      45% 70% at 55% 10%,
-      color-mix(in oklab, color-mix(in oklab, var(--primary) 45%, var(--background)) 90%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(135deg, var(--sidebar), var(--card));
-  background-size:
-    220% 220%,
-    200% 200%,
-    180% 180%,
-    100% 100%;
+    radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--sun) 55%, white), var(--sun) 42%, transparent 82%),
+    radial-gradient(circle, var(--deep) 1px, transparent 1.4px) 0 0 / 4.5px 4.5px,
+    color-mix(in oklab, var(--sun) 72%, var(--deep));
+  box-shadow:
+    inset -0.2rem -0.3rem 0.6rem color-mix(in oklab, var(--deep) 60%, transparent),
+    inset 0.15rem 0.2rem 0.35rem rgb(255 255 255 / 0.5);
+  pointer-events: none;
 }
-.glass-aurora-ribbon {
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.55) 0 6px, transparent 6px 18px);
-  background-size: 36px 100%;
-  animation: glass-ribbon 3s linear infinite;
+.sidebar-scene-aura {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sun) 55%, transparent);
+  box-shadow:
+    0 0 0 calc(var(--size) * 0.12) color-mix(in oklab, var(--sun) 30%, transparent),
+    0 0 0 calc(var(--size) * 0.28) color-mix(in oklab, var(--sun) 16%, transparent),
+    0 0 2rem calc(var(--size) * 0.34) color-mix(in oklab, var(--sun) 26%, transparent);
+  pointer-events: none;
+  animation: sidebar-scene-breathe 3.6s ease-in-out infinite alternate;
 }
-@keyframes glass-aurora {
-  0% {
-    background-position:
-      0% 0%,
-      100% 100%,
-      50% 0%,
-      0 0;
+@keyframes sidebar-scene-breathe {
+  from {
+    transform: scale(0.94);
   }
-  50% {
-    background-position:
-      100% 40%,
-      0% 60%,
-      0% 100%,
-      0 0;
-  }
-  100% {
-    background-position:
-      40% 100%,
-      60% 0%,
-      100% 50%,
-      0 0;
-  }
-}
-@keyframes glass-ribbon {
   to {
-    background-position: 36px 0;
+    transform: scale(1.06);
+  }
+}
+/* The moon has none. */
+.sidebar-scene-rays {
+  position: absolute;
+  inset: -25%;
+  width: 150%;
+  height: 150%;
+  fill: var(--sun);
+  opacity: calc(var(--light) * 2 - 0.6);
+  pointer-events: none;
+  animation: sidebar-scene-turn 48s linear infinite;
+}
+@keyframes sidebar-scene-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sidebar-scene-craters {
+  fill: var(--deep);
+  opacity: calc(0.55 - var(--light) * 1.2);
+}
+.sidebar-scene-laugh,
+.sidebar-scene[data-held] .sidebar-scene-smile {
+  display: none;
+}
+.sidebar-scene[data-held] .sidebar-scene-laugh {
+  display: inline;
+}
+.sidebar-scene-eye {
+  position: absolute;
+  top: 32%;
+  width: 27%;
+  height: 29%;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0.06rem 0.15rem color-mix(in oklab, var(--deep) 80%, transparent);
+  animation: sidebar-scene-blink 4.6s infinite;
+}
+@keyframes sidebar-scene-blink {
+  0%,
+  44%,
+  48%,
+  92%,
+  95%,
+  98%,
+  100% {
+    transform: none;
+  }
+  46%,
+  93.5%,
+  96.5% {
+    transform: scaleY(0.08);
+  }
+}
+/* The face turns to the pointer a little and the eyes a lot; where there is no pointer they glance around. */
+.sidebar-scene-features {
+  position: absolute;
+  inset: 0;
+  translate: calc(var(--look-x, 0) * 7%) calc(var(--look-y, 0) * 7%);
+  transition: translate 0.15s ease-out;
+}
+.sidebar-scene-pupil {
+  position: absolute;
+  inset: 21%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, white 17%, transparent 21%),
+    radial-gradient(circle at 66% 70%, rgb(255 255 255 / 0.7) 7%, transparent 11%), #2b1409;
+  translate: calc(var(--look-x, 0) * 42%) calc(var(--look-y, 0) * 42%);
+  transition: translate 0.08s linear;
+}
+@media (hover: none) {
+  .sidebar-scene-pupil {
+    animation: sidebar-scene-glance 11s ease-in-out infinite;
+  }
+}
+@keyframes sidebar-scene-glance {
+  0%,
+  30%,
+  55%,
+  100% {
+    transform: none;
+  }
+  35%,
+  50% {
+    transform: translateX(22%);
+  }
+  62%,
+  78% {
+    transform: translate(-22%, -14%);
+  }
+}
+/* No room under the clock: the sun stays right of it, one cloud is left out. */
+@container (max-height: 17rem) {
+  .sidebar-scene-sun {
+    --size: 3.5rem;
+    left: calc(50% + 3.5rem + var(--at) * (50% - 6.1rem)) !important;
+    top: calc(1rem + (1 - var(--height)) * (100% - var(--size) - 4.5rem)) !important;
+  }
+  .sidebar-scene-cloud:first-of-type {
+    display: none;
+  }
+}
+/* Clouds cross the sky from one side to the other. --from is where one stands when nothing may move. */
+.sidebar-scene-cloud {
+  position: absolute;
+  left: var(--from);
+  fill: color-mix(in oklab, white calc(18% + var(--light) * 72%), var(--sky-top));
+  opacity: calc(0.5 + var(--cloud) * 0.6);
+  animation: sidebar-scene-drift 32s linear -10s infinite;
+}
+@keyframes sidebar-scene-drift {
+  from {
+    transform: translateX(calc(-6rem - var(--from)));
+  }
+  to {
+    transform: translateX(calc(100cqw - var(--from)));
+  }
+}
+.sidebar-scene-rain::before {
+  content: "";
+  position: absolute;
+  inset: -5rem -2rem;
+  rotate: 10deg;
+  opacity: calc(var(--rain) * 0.8);
+  background:
+    radial-gradient(0.8px 8px at 20% 25%, white, transparent), radial-gradient(0.8px 10px at 70% 15%, white, transparent),
+    radial-gradient(0.8px 7px at 45% 60%, white, transparent), radial-gradient(0.8px 9px at 90% 75%, white, transparent);
+  background-size: 3.5rem 5rem;
+  animation: sidebar-scene-rain 0.7s linear infinite;
+}
+@keyframes sidebar-scene-rain {
+  to {
+    transform: translateY(5rem);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .glass-aurora,
-  .glass-aurora-ribbon {
+  .sidebar-scene,
+  .sidebar-scene *,
+  .sidebar-scene-sun {
+    transition: none;
+    animation: none;
+  }
+  .sidebar-scene-rain::before {
     animation: none;
   }
 }
@@ -978,10 +1187,13 @@ html [data-sonner-toast] [data-close-button] {
    --app-header-h: height of the sticky top navbar (h-14). Sticky page parts sit below it instead of under it. */
 :root {
   --app-header-h: 3.5rem;
+  /* Height of the phone tabs at the bottom (PhoneTabs); fixed and sticky parts at the bottom sit above it. */
+  --app-tabs-h: calc(3.75rem + env(safe-area-inset-bottom, 0px));
 }
 html {
   /* Anchor jumps and focus() scrolling stop below the sticky navbar, not under it. */
   scroll-padding-top: calc(var(--app-header-h) + 0.75rem);
+  scroll-padding-bottom: var(--app-tabs-h);
 }
 @layer base {
   /* Grid items default to min-width:auto, so one wide table or long word inside a 1fr column pushed the whole page
@@ -1022,8 +1234,23 @@ html {
     appearance: none;
   }
 }
+/* The floating assistant button and its window sit above the phone tabs. */
+@media (max-width: 63.99rem) {
+  [data-testid="assistant-button"] {
+    bottom: calc(var(--app-tabs-h) + 0.5rem);
+  }
+}
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  [data-testid="assistant-panel"] {
+    bottom: calc(var(--app-tabs-h) + 4rem);
+    height: min(620px, calc(100dvh - 6rem - var(--app-tabs-h)));
+  }
+}
 /* Sticky side panels (form summaries: lg:sticky lg:top-4) slid under the sticky navbar. */
 @media (min-width: 64rem) {
+  :root {
+    --app-tabs-h: 0px;
+  }
   [data-slot="sidebar-inset"] .lg\:sticky.lg\:top-4 {
     top: calc(var(--app-header-h) + 1rem);
   }

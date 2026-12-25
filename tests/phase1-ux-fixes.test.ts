@@ -64,7 +64,7 @@ import * as s from "@/db/schema"
 import { DEFAULT_STAGES } from "@/lib/config/defaults"
 import { addDays, today } from "@/lib/dates"
 import type { LeadType } from "@/lib/domain"
-import { followUpBadgeCount } from "@/lib/follow-up-badge"
+import { navBadges } from "@/lib/follow-up-badge"
 import { clearOrgRenderContextCache } from "@/lib/org-render-context"
 import { clientBlocks } from "@/lib/reporting/client"
 import { MisEngine, type REvent, type RLead, type RStage } from "@/lib/reporting/engine"
@@ -93,7 +93,7 @@ describe("Follow-ups: who may open it, and the badge", () => {
     const tab = (label: string) => Number(new RegExp(`${label} \\((\\d+)\\)`).exec(t)![1])
     return tab("Overdue") + tab("Today")
   }
-  const badge = () => followUpBadgeCount(auth.user as never)
+  const badge = async () => (await navBadges(auth.user as never))["/dashboard/follow-ups"]?.count
   const setting = async (key: string, value: unknown) => {
     await db
       .insert(s.settings)

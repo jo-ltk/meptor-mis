@@ -75,7 +75,7 @@ describe("pagination labels after a filter change", () => {
 describe("first sidebar click", () => {
   it("pointer press does not focus-scroll a partly visible nav item out from under the click", () => {
     const sidebar = read("src/components/app-sidebar.tsx")
-    expect(sidebar).toContain("onMouseDown={(e) => {")
+    expect(sidebar).toContain("onMouseDown: (e: React.MouseEvent) => {")
     expect(sidebar).toContain("if (e.button === 0) e.preventDefault()")
   })
 })

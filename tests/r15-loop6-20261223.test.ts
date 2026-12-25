@@ -21,9 +21,9 @@ describe("loop 6 minor fixes", () => {
 
   it("sidebar Follow-ups carries an overdue/due-today badge", () => {
     expect(read("src/components/app-sidebar.tsx")).toContain("SidebarMenuBadge")
-    expect(read("src/components/app-sidebar.tsx")).toContain('item.href === "/dashboard/follow-ups" && followUpCount > 0')
+    expect(read("src/lib/follow-up-badge.ts")).toContain('"/dashboard/follow-ups": { count: leads + tasks')
     expect(read("src/lib/follow-up-badge.ts")).toContain("pendingFollowUpCount(day)")
-    expect(read("src/app/(app)/dashboard/layout.tsx")).toContain("followUpBadgeCount(user)")
+    expect(read("src/app/(app)/dashboard/layout.tsx")).toContain("navBadges(user)")
   })
 
   it("rejected/archived leads close pending CV shares; archived shares stay visible labelled", () => {

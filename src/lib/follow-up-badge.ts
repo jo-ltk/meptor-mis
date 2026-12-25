@@ -2,32 +2,36 @@ import "server-only"
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { pendingFollowUpCount } from "@/lib/business-development/service"
+import { bdWaiting, pendingFollowUpCount } from "@/lib/business-development/service"
 import { clientProfile } from "@/lib/client-profile"
 import { today } from "@/lib/dates"
-import { followableCategories } from "@/lib/domain"
+import { followableCategories, LEAD_TYPES } from "@/lib/domain"
 import { isModuleEnabledFor } from "@/lib/modules/access"
+import type { NavBadges } from "@/lib/nav"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
-import { can } from "@/lib/permissions"
+import { can, leadPermission } from "@/lib/permissions"
 import type { CurrentUser } from "@/lib/session"
 
 /**
- * Sidebar badge: follow-ups overdue or due today, the sum of the Follow-ups page's "Overdue" and "Due today" tiles for the same user.
+ * The menu's badges, read in one transaction. Overdue invoices with money to collect, for finance roles.
+ * Follow-ups overdue or due today: the sum of the Follow-ups page's "Overdue" and "Due today" tiles for the same user.
  * It follows that page's rules: leads only for roles that may see them (data mode, On Hold setting, HR follow-up date, organisation
  * time zone), and the Business Development tasks the user can open there (an employee's own only).
  */
-export async function followUpBadgeCount(user: CurrentUser): Promise<number> {
+export async function navBadges(user: CurrentUser): Promise<NavBadges> {
   try {
     return await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
       const organisationId = requireCurrentOrgId()
       const { settings } = await orgRenderContext(user.id, organisationId)
       const day = today(settings.timeZone)
       let leads = 0
-      if (can(user.role, "reports:view")) {
+      const types = LEAD_TYPES.filter((t) => can(user.role, leadPermission(t, "view")))
+      if (types.length) {
         const live = and(
           eq(s.leads.organisationId, organisationId),
           isNull(s.leads.archivedAt),
+          types.length < LEAD_TYPES.length ? inArray(s.leads.leadType, types) : undefined,
           eq(s.leads.isDemo, settings.dataMode === "demo"),
           inArray(s.stageDefinitions.category, followableCategories(settings.overdueIncludesOnHold)),
         )
@@ -51,9 +55,19 @@ export async function followUpBadgeCount(user: CurrentUser): Promise<number> {
       }
       const withBd =
         can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
-      return leads + (withBd ? await pendingFollowUpCount(day) : 0)
+      const tasks = withBd ? await pendingFollowUpCount(day) : 0
+      const toCollect = withBd && can(user.role, "bd:finance") ? (await bdWaiting()).invoicesOverdue : 0
+      return {
+        "/dashboard/follow-ups": { count: leads + tasks, label: "follow-ups overdue or due today" },
+        "/dashboard/invoices": { count: toCollect, label: "overdue invoices to collect" },
+      }
     })
   } catch {
-    return 0
+    return {}
   }
+}
+
+/** Only the Follow-ups number of `navBadges`. */
+export async function followUpBadgeCount(user: CurrentUser): Promise<number> {
+  return (await navBadges(user))["/dashboard/follow-ups"]?.count ?? 0
 }

@@ -58,10 +58,10 @@ describe("N3/N4 tooltip and sidebar", () => {
     expect(read("src/app/(app)/globals.css")).toContain('[data-slot="tooltip-content"] {\n  color-scheme: light;')
   })
   it("one highlight during transitions and active item scrolled into view", () => {
-    expect(read("src/components/app-sidebar.tsx")).toContain("effectivePendingHref")
-    const scroll = read("src/components/sidebar-scroll.tsx")
-    expect(scroll).toContain('querySelector(\'[aria-current="page"]\')')
-    expect(scroll).toContain("MutationObserver")
+    const sidebar = read("src/components/app-sidebar.tsx")
+    expect(sidebar).toContain("const pendingHref = clickedHref !== currentHref ? clickedHref : null")
+    expect(sidebar).toContain('querySelector(\'[aria-current="page"]\')')
+    expect(sidebar).toContain('scrollIntoView({ block: "nearest" })')
   })
 })
 

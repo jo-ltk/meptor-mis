@@ -7,6 +7,8 @@ export type NavItem = {
   href: string
   icon: string
   permission: Permission
+  /** Holding this one instead is enough too (Follow-ups: a recruiter's calls). */
+  orPermission?: Permission
   hideFor?: Role[]
   organisationPermission?: "org:view"
   /** Opened from the tabs of this page, so the sidebar lists only that one. Search and "Go to" still offer it. */
@@ -26,11 +28,11 @@ export const NAV: NavGroup[] = [
   {
     label: "Recruitment",
     items: [
-      { title: "Candidates", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
-      { title: "Employers", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
-      { title: "Vacancies", href: "/dashboard/vacancies", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Candidates", href: "/dashboard/candidates", icon: "users", permission: "leads:view" },
+      { title: "Employers", href: "/dashboard/employers", icon: "briefcase-business", permission: "leads:view" },
+      { title: "Vacancies", href: "/dashboard/vacancies", icon: "clipboard-check", permission: "leads:view" },
       // Follow-ups lists recruitment leads, so it sits here. Its permission and route gating (BD part "bd-follow-ups") are unchanged.
-      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view" },
+      { title: "Follow-ups", href: "/dashboard/follow-ups", icon: "calendar-clock", permission: "bd:view", orPermission: "leads:view" },
     ],
   },
   {
@@ -47,7 +49,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Business Development",
     items: [
-      { title: "BD dashboard", href: "/dashboard/business-development", icon: "briefcase-business", permission: "bd:view" },
+      { title: "BD dashboard", href: "/dashboard/business-development", icon: "trending-up", permission: "bd:view" },
       { title: "Companies", href: "/dashboard/companies", icon: "building-2", permission: "bd:view" },
       { title: "Enquiries", href: "/dashboard/enquiries", icon: "message-square-text", permission: "bd:view" },
       { title: "Quotations", href: "/dashboard/quotations", icon: "file-text", permission: "bd:view" },
@@ -108,9 +110,9 @@ export const RECRUITMENT_NAV: NavGroup[] = [
   {
     label: "Leads",
     items: [
-      { title: "Candidate Leads", href: "/dashboard/candidates", icon: "users", permission: "reports:view" },
-      { title: "Employer Leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "reports:view" },
-      { title: "Vacancies", href: "/dashboard/vacancies", icon: "briefcase-business", permission: "reports:view" },
+      { title: "Candidate Leads", href: "/dashboard/candidates", icon: "users", permission: "leads:view" },
+      { title: "Employer Leads", href: "/dashboard/employers", icon: "briefcase-business", permission: "leads:view" },
+      { title: "Vacancies", href: "/dashboard/vacancies", icon: "clipboard-check", permission: "leads:view" },
       { title: "Other HR Services", href: "/dashboard/hr-services", icon: "handshake", permission: "reports:view" },
     ],
   },
@@ -193,7 +195,7 @@ export const NAV_ACTIONS: NavAction[] = [
     hint: "Add one candidate by hand",
     href: "/dashboard/candidates/new",
     icon: "user-plus",
-    permission: "imports:manage",
+    permission: "leads:edit",
   },
   {
     module: "recruitment",
@@ -201,7 +203,7 @@ export const NAV_ACTIONS: NavAction[] = [
     hint: "A company that wants to hire",
     href: "/dashboard/leads/new?type=employer",
     icon: "briefcase-business",
-    permission: "imports:manage",
+    permission: "leads:edit",
   },
   {
     module: "recruitment",
@@ -209,7 +211,7 @@ export const NAV_ACTIONS: NavAction[] = [
     hint: "An employer's open requirement",
     href: "/dashboard/vacancies?add=1",
     icon: "clipboard-check",
-    permission: "imports:manage",
+    permission: "leads:edit",
   },
   {
     module: "hr-services",
@@ -270,7 +272,7 @@ export const SEARCH_TARGETS: SearchTarget[] = [
     module: "recruitment",
     title: "Candidates",
     icon: "users",
-    permission: "reports:view",
+    permission: "leads:view",
     path: "/dashboard/candidates",
     params: { scope: "all" },
   },
@@ -279,7 +281,7 @@ export const SEARCH_TARGETS: SearchTarget[] = [
     module: "recruitment",
     title: "Employers",
     icon: "briefcase-business",
-    permission: "reports:view",
+    permission: "leads:view",
     path: "/dashboard/employers",
     params: { scope: "all" },
   },
@@ -314,8 +316,9 @@ export function searchHref(target: SearchTarget, query: string): string {
   return `${target.path}?${new URLSearchParams({ ...target.params, q: query.trim() })}`
 }
 
-export function navItemVisible(item: Pick<NavItem, "permission" | "hideFor">, role: Role): boolean {
-  return can(role, item.permission) && !item.hideFor?.includes(role)
+export function navItemVisible(item: Pick<NavItem, "permission" | "orPermission" | "hideFor">, role: Role): boolean {
+  const allowed = can(role, item.permission) || (!!item.orPermission && can(role, item.orPermission))
+  return allowed && !item.hideFor?.includes(role)
 }
 
 const inProfile = (profile: ClientProfile, module: NavModule) => profile !== "recruitment" || module !== "business-development"
@@ -545,7 +548,7 @@ export function navPathFor(pathname: string, leadType?: string | null, intent?: 
   return (intent && intentHome[pathname]?.[intent]) || pathname
 }
 
-/** Shown to every signed-in user at the end of the sidebar, whatever their role or modules: their own sign-in and 2FA settings. */
+/** Offered to every signed-in user, whatever their role or modules: their own sign-in and 2FA settings (the sidebar has it under their name). */
 export const ACCOUNT_NAV: NavGroup = {
   label: "Account",
   items: [{ title: "Account security", href: "/dashboard/account/security", icon: "shield-check", permission: "reports:view" }],
@@ -575,12 +578,80 @@ export function pagesForRole(role: Role, filter: PageFilter = {}): NavGroup[] {
         : {
             ...g,
             items: g.items.filter(
-              (i) => (i.organisationPermission ? !!filter.canViewOrganisation : can(role, i.permission)) && !i.hideFor?.includes(role),
+              (i) => (i.organisationPermission ? !!filter.canViewOrganisation && !i.hideFor?.includes(role) : navItemVisible(i, role)),
             ),
           },
     )
     .filter((g) => g.items.length > 0)
 }
+
+const BD_HOME = "/dashboard/business-development"
+
+/** The five pages staff open all day, by the word they use for them: the tabs at the bottom of a phone, in this order. */
+const TAB_WORD: Record<string, string> = {
+  "/dashboard/candidates": "Candidates",
+  "/dashboard/employers": "Employers",
+  "/dashboard/follow-ups": "Follow-ups",
+  [BD_HOME]: "BD",
+  "/dashboard/income": "Income",
+}
+/** Listed under another page's row: a vacancy belongs to an employer. */
+const INSIDE: Record<string, string> = { "/dashboard/vacancies": "/dashboard/employers" }
+
+/** The headings inside "More", by menu group. A group nobody placed keeps its own name, so no page can go missing. */
+const HEADING: Record<string, string> = {
+  Overview: "Reports and Excel",
+  Data: "Reports and Excel",
+  "HR Services": "Services and ads",
+  Leads: "Services and ads",
+  Ads: "Services and ads",
+  Administration: "Admin",
+}
+
+/** One line of the sidebar: a page (`href`), a list that opens (`items`), or both (Employers, Business Development). */
+export type NavRow = { title: string; icon: string; href?: string; items: (NavItem & { section?: string })[] }
+
+/**
+ * The sidebar's layout of the pages a user may open (`pagesForRole`): the daily ones, then "More" with all the others under headings.
+ * A page that is a tab of another one (`tabOf`) is left to that page; Account security is under the user's name.
+ */
+export function sidebarRows(groups: NavGroup[]): NavRow[] {
+  const rows: NavRow[] = []
+  const more = new Map<string, NavItem[]>()
+  for (const g of groups) {
+    if (g === ACCOUNT_NAV) continue
+    const isBd = g.items.some((i) => i.href === BD_HOME)
+    for (const item of g.items) {
+      const { title, icon, href } = item
+      if (item.tabOf) continue
+      const parent = rows.find((r) => r.href === (INSIDE[href] ?? (isBd ? BD_HOME : undefined)) && r.href)
+      if (href === "/dashboard" || href in TAB_WORD) rows.push({ title: href === BD_HOME ? g.label : title, icon, href, items: [] })
+      else if (parent) parent.items.push(item)
+      // Its parent page is switched off for this user or organisation: it stands on its own.
+      else if (href in INSIDE) rows.push({ title, icon, href, items: [] })
+      else {
+        const heading = HEADING[g.label] ?? g.label
+        more.set(heading, [...(more.get(heading) ?? []), item])
+      }
+    }
+  }
+  const pages = [...more].flatMap(([section, items]) => items.map((i) => ({ ...i, section })))
+  if (pages.length === 1) rows.push({ ...pages[0], items: [] })
+  else if (pages.length) rows.push({ title: "More", icon: "ellipsis", items: pages })
+  return rows
+}
+
+/** The phone's bottom tabs: the five daily words, topped up with the next pages for a role or organisation that has fewer. */
+export function phoneTabs(groups: NavGroup[]): NavRow[] {
+  const rows = sidebarRows(groups)
+  const words = Object.entries(TAB_WORD).flatMap(([href, title]) => rows.filter((r) => r.href === href).map((r) => ({ ...r, title })))
+  const spare = rows.filter((r) => r.href && !(r.href in TAB_WORD))
+  const rare = rows.flatMap((r) => r.items.map((i) => ({ ...i, items: [] })))
+  return [...words, ...spare, ...rare].slice(0, 5)
+}
+
+/** Work waiting on a page, by its address: only things to act on now. */
+export type NavBadges = Record<string, { count: number; label: string }>
 
 /** Other words people type for a page ("users", "roles", "restore"…), matched by the navbar search. */
 export const PAGE_KEYWORDS: Record<string, string[]> = {

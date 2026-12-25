@@ -52,7 +52,7 @@ describe("B3/B6/B7/B8/B9/B10/B11", () => {
   })
   it("intent flows highlight one sidebar item", () => {
     expect(navPathFor("/dashboard/enquiries", null, "quotation")).toBe("/dashboard/quotations")
-    expect(read("src/components/app-sidebar.tsx")).toContain("aria-current={!effectivePendingHref")
+    expect(read("src/components/app-sidebar.tsx")).toContain('"aria-current": !pendingHref && href === currentHref')
   })
   it("recently viewed section comes from the href, not the previous page", () => {
     const nav = read("src/components/app-navbar.tsx")
