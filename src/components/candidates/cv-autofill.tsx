@@ -29,6 +29,7 @@ import {
   type CvFieldKey,
 } from "@/lib/cv-autofill/fields"
 import { cn } from "@/lib/utils"
+import { DroppedCv } from "./cv-drop"
 
 export type CvAutofillAvailability = { enabled: true } | { enabled: false; reason: string }
 
@@ -177,6 +178,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
 
   return (
     <div className={className}>
+      <DroppedCv onFile={(file) => void read(file)} />
       <div
         onDragOver={(e) => {
           if (busy) return
