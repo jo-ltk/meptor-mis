@@ -29,7 +29,7 @@ export function BrandingPreview({
   logoUrl: string | null
   displayName: string
 }) {
-  const tokens = brandingTokens(input, scheme)
+  const tokens = brandingTokens(input, scheme, true)
   const { sidebar: sb, dashboard: dash, identity } = input
   const compactSb = sb.density === "compact"
   const compactDash = dash.density === "compact"
@@ -39,7 +39,7 @@ export function BrandingPreview({
       role="img"
       aria-label={`Preview of the ${scheme} interface with your branding`}
       className={cn(
-        "pointer-events-none select-none overflow-hidden rounded-xl border bg-background text-foreground",
+        "theme-scope pointer-events-none select-none overflow-hidden rounded-xl border bg-background text-foreground",
         scheme === "dark" && "dark",
       )}
       style={tokens.root as CSSProperties}

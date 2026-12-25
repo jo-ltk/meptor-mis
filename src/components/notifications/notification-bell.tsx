@@ -255,7 +255,6 @@ export function NotificationBell({
               <p className="m-0 text-xs text-muted-foreground">New payments, quotations, imports and due follow-ups show up here.</p>
             </div>
           )}
-          {/* Row highlight is a brand tint, not MENU_ITEM's --accent (which stays teal when only the primary is customised). */}
           <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
             {items.map((n) => (
               <MenuItem

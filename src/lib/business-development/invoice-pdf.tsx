@@ -10,6 +10,8 @@
 import path from "node:path"
 import type { ComponentProps, CSSProperties, ReactNode } from "react"
 import { Document, Font, Image as PdfImage, Page, Text as PdfText, View as PdfView, renderToBuffer } from "@react-pdf/renderer"
+import { mix, WHITE } from "@/lib/branding/colour"
+import { SOFT } from "@/lib/branding/model"
 import { formatDate } from "@/lib/dates"
 import { formatMinorAmount } from "./rules"
 import type { InvoiceIssuer } from "@/lib/config/defaults"
@@ -65,8 +67,6 @@ function Img({ pdf, src, width }: { pdf: boolean; src: string; width: number }) 
 
 // ───────────────────────────── styles
 export const C = {
-  brand: "#26565D",
-  brandSoft: "#EEF4F4",
   text: "#1F2A2E",
   muted: "#5F6B70",
   faint: "#8A9499",
@@ -88,7 +88,7 @@ export const st = {
     backgroundColor: "#FFFFFF",
   },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  issuerName: { fontSize: 14, fontWeight: 700, color: C.brand, marginBottom: 3, lineHeight: 1.25 },
+  issuerName: { fontSize: 14, fontWeight: 700, marginBottom: 3, lineHeight: 1.25 },
   small: { fontSize: 8.5, color: C.muted },
   title: { fontSize: 24, fontWeight: 700, letterSpacing: 2.5, textAlign: "right", color: C.text, lineHeight: 1.2 },
   titleMeta: { fontSize: 10, color: C.muted, textAlign: "right", marginTop: 6 },
@@ -112,7 +112,6 @@ export const st = {
   metaVal: { fontWeight: 600, textAlign: "right", flexGrow: 1 },
   tableHead: {
     flexDirection: "row",
-    backgroundColor: C.brand,
     borderRadius: 3,
     paddingTop: 6,
     paddingBottom: 6,
@@ -166,11 +165,9 @@ export const st = {
     paddingBottom: 7,
     paddingLeft: 8,
     paddingRight: 8,
-    backgroundColor: C.brandSoft,
     borderRadius: 3,
     fontSize: 10.5,
     fontWeight: 700,
-    color: C.brand,
   },
   section: { marginTop: 16 },
   infoGrid: { flexDirection: "row", flexWrap: "wrap" },
@@ -189,7 +186,7 @@ export const st = {
 } satisfies Record<string, Style>
 
 const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
-  Paid: { bg: "#E3F0EE", fg: C.brand },
+  Paid: { bg: "#E3F3EA", fg: "#1D7A4C" },
   "Partially paid": { bg: "#FDF3E1", fg: "#8A5A00" },
   Overdue: { bg: "#FBE9E9", fg: C.danger },
 }
@@ -199,13 +196,13 @@ export const lines = (text: string | null | undefined) => (text?.trim() ? text.t
 // ───────────────────────────── pieces shared with the quotation PDF (quotation-pdf.tsx)
 export type PdfIssuer = Pick<InvoiceIssuer, "logo" | "logoWidth" | "name" | "address" | "phone" | "email" | "website" | "gstin"> & { pan?: string }
 
-export function IssuerBlock({ iss, pdf }: { iss: PdfIssuer; pdf: boolean }) {
+export function IssuerBlock({ iss, brand, pdf }: { iss: PdfIssuer; brand: string; pdf: boolean }) {
   const contact = [iss.phone, iss.email, iss.website].filter((v) => v?.trim()).join("  ·  ")
   const taxIds = [iss.gstin && `GSTIN ${iss.gstin}`, iss.pan && `PAN ${iss.pan}`].filter(Boolean).join("  ·  ")
   return (
     <V pdf={pdf} style={{ width: "55%" }}>
       {iss.logo ? <Img pdf={pdf} src={iss.logo} width={iss.logoWidth || 120} /> : null}
-      <T pdf={pdf} style={st.issuerName}>
+      <T pdf={pdf} style={[st.issuerName, { color: brand }]}>
         {iss.name}
       </T>
       {lines(iss.address).map((l, i) => (
@@ -283,11 +280,12 @@ export function ItemsTable({
   showDiscount,
   showTax,
   currency,
+  brand,
   pdf,
-}: Pick<InvoiceDocument, "lines" | "showDiscount" | "showTax" | "currency"> & { pdf: boolean }) {
+}: Pick<InvoiceDocument, "brand" | "lines" | "showDiscount" | "showTax" | "currency"> & { pdf: boolean }) {
   const m = (minor: number) => formatMinorAmount(minor, currency)
   const head = (
-    <V pdf={pdf} style={st.tableHead} fixed>
+    <V pdf={pdf} style={[st.tableHead, { backgroundColor: brand }]} fixed>
       <T pdf={pdf} style={st.cNo}>
         #
       </T>
@@ -392,7 +390,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
   return (
     <>
       <V pdf={pdf} style={st.header}>
-        <IssuerBlock iss={iss} pdf={pdf} />
+        <IssuerBlock iss={iss} brand={doc.brand} pdf={pdf} />
         <V pdf={pdf} style={{ width: "40%" }}>
           <T pdf={pdf} style={st.title}>
             INVOICE
@@ -421,7 +419,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
         />
       </V>
 
-      <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} pdf={pdf} />
+      <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} brand={doc.brand} pdf={pdf} />
 
       <V pdf={pdf} style={st.summary} wrap={false}>
         <V pdf={pdf} style={st.words}>
@@ -451,7 +449,7 @@ function InvoiceBody({ doc, pdf }: { doc: InvoiceDocument; pdf: boolean }) {
             <T pdf={pdf}>{m(doc.totalMinor)}</T>
           </V>
           {total("Amount paid", doc.paidMinor ? `− ${m(doc.paidMinor)}` : m(0))}
-          <V pdf={pdf} style={st.dueBox}>
+          <V pdf={pdf} style={[st.dueBox, { color: doc.brand, backgroundColor: mix(doc.brand, WHITE, SOFT.accent) }]}>
             <T pdf={pdf}>Balance due</T>
             <T pdf={pdf}>{m(doc.outstandingMinor)}</T>
           </V>

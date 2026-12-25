@@ -5,6 +5,7 @@ import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
 import { PermissionError } from "@/lib/session"
+import { normaliseBranding, printBrand } from "@/lib/branding/model"
 import { getSettings } from "@/lib/settings"
 import { builtInInvoiceLogo } from "./brand-logo"
 import { buildQuotationDocument } from "./quotation-document"
@@ -468,8 +469,12 @@ async function _quotationDetail(quotationId: string) {
 async function _quotationDocument(quotationId: string) {
   const detail = await _quotationDetail(quotationId)
   if (!detail) return null
-  const { invoiceIssuer } = await getSettings(getUserDb())
-  return buildQuotationDocument({ ...detail, issuer: { ...invoiceIssuer, logo: invoiceIssuer.logo || builtInInvoiceLogo() } })
+  const { invoiceIssuer, branding } = await getSettings(getUserDb())
+  return buildQuotationDocument({
+    ...detail,
+    issuer: { ...invoiceIssuer, logo: invoiceIssuer.logo || builtInInvoiceLogo() },
+    brand: printBrand(normaliseBranding(branding)),
+  })
 }
 
 async function _quotePage(opts: { search?: string; status?: string; page?: number; cursor?: string | null } = {}) {

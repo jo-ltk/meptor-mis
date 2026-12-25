@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
@@ -12,6 +12,7 @@ import {
   DEFAULT_BRANDING_INPUT,
   DEFAULT_COLOURS,
   normaliseBranding,
+  printBrand,
   type BrandingInput,
 } from "@/lib/branding/model"
 
@@ -67,18 +68,19 @@ describe("design tokens", () => {
     expect(brandingCss(DEFAULT_BRANDING_INPUT)).toBe("")
   })
   it("derives readable foregrounds from any brand colour", () => {
-    for (const primary of ["#ffe14d", "#0a0a0a", "#7c3aed", "#26565e"]) {
+    for (const primary of ["#ffe14d", "#e08a00", "#0a0a0a", "#7c3aed", "#26565e"]) {
       const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary } }), "light").root
-      expect(contrast(t["--primary-foreground"], t["--primary"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--brand-foreground"], t["--brand"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--brand-foreground"], t["--brand-strong"])).toBeGreaterThanOrEqual(4.5)
     }
     const dark = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#101040" } }), "dark").root
-    expect(contrast(dark["--primary"], "#0a1b1f")).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(dark["--brand"], "#0a1b1f")).toBeGreaterThanOrEqual(4.5)
   })
   it("tints chart comparison and neutral series with a custom primary", () => {
     const colours = { ...DEFAULT_BRANDING_INPUT.colours, primary: "#5b3cc4" }
     for (const scheme of ["light", "dark"] as const) {
       const t = brandingTokens(input({ colours }), scheme).root
-      expect(t["--chart-1"]).not.toBe(DEFAULT_COLOURS.primary)
+      expect(t["--brand"]).not.toBe(DEFAULT_COLOURS.primary)
       expect(t["--chart-2"]).not.toBe("#7dbdb8")
       expect(t["--chart-4"]).not.toBe("#9aa7a9")
     }
@@ -106,8 +108,8 @@ describe("design tokens", () => {
       expect(contrast(t["--muted-foreground"], t["--background"])).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t["--sidebar-foreground"], t["--sidebar"])).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t["--secondary-foreground"], t["--secondary"])).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(t["--primary"], t["--background"])).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(t["--primary-foreground"], t["--primary"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--brand"], t["--background"])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t["--brand-foreground"], t["--brand"])).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t["--input"], t["--background"])).toBeGreaterThanOrEqual(3)
     }
   })
@@ -119,6 +121,15 @@ describe("design tokens", () => {
         expect(contrast(t["--hero-muted"], t["--hero"])).toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+  it("moves the soft tints along when only the primary was changed", () => {
+    const t = brandingTokens(input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#b91c1c" } }), "light").root
+    for (const k of ["--secondary", "--accent", "--sidebar-accent", "--row-hover"]) expect(t[k], k).toMatch(/^#f[0-9a-f]{5}$/)
+    expect(contrast(t["--secondary-foreground"], t["--secondary"])).toBeGreaterThanOrEqual(4.5)
+  })
+  it("prints in the theme colour, dark enough for white text", () => {
+    expect(printBrand(input())).toBe(DEFAULT_COLOURS.primary)
+    expect(contrast(printBrand(input({ colours: { ...DEFAULT_COLOURS, primary: "#ffe14d" } })), "#ffffff")).toBeGreaterThanOrEqual(4.5)
   })
   it("ignores saved colours when the custom brand theme is switched off", () => {
     const i = input({ colours: { ...DEFAULT_BRANDING_INPUT.colours, primary: "#7c3aed" }, theme: { mode: "light", brandColours: false } })
@@ -167,16 +178,15 @@ describe("logo / favicon validation", () => {
 
 describe("toast / notification theme", () => {
   const css = readFileSync(path.join(process.cwd(), "src/app/(app)/globals.css"), "utf8")
-  const toaster = css.match(/html \[data-sonner-toaster\] \{([^}]*)\}/)?.[1] ?? ""
+  const toaster = css.match(/html \[data-sonner-toaster\]\[data-sonner-theme\] \{([^}]*)\}/)?.[1] ?? ""
   const decl = (name: string) => toaster.match(new RegExp(`--${name}:([^;]*);`))?.[1] ?? ""
 
-  it("derives success and info toasts from the brand tokens, not --success/--accent or a hardcoded colour", () => {
-    for (const name of ["success-bg", "success-border", "success-text", "info-bg", "info-border", "info-text"]) {
+  it("derives info toasts from the brand tokens, not --success/--accent or a hardcoded colour", () => {
+    for (const name of ["info-bg", "info-border", "info-text"]) {
       expect(decl(name), name).toMatch(/var\(--primary(-strong)?\)/)
       expect(decl(name), name).not.toMatch(/--success|--accent|#[0-9a-f]{3,8}\b/i)
     }
     // Text mixes in the card foreground so a pale brand colour stays readable on the tint, light and dark.
-    expect(decl("success-text")).toContain("var(--card-foreground)")
     expect(decl("info-text")).toContain("var(--card-foreground)")
     // Icon chip and leading stripe ride on currentColor (= the toast text colour), and the action is a brand button.
     expect(css).toMatch(/\.cn-toast \{[^}]*inset 3px 0 0 color-mix\(in oklab, currentColor/)
@@ -184,7 +194,8 @@ describe("toast / notification theme", () => {
     expect(css).toMatch(/\.cn-toast\[data-type="success"\] \[data-button\][^{]*\{[^}]*background: var\(--primary\);/)
   })
 
-  it("keeps warning and error toasts on their semantic tokens", () => {
+  it("keeps success, warning and error toasts on their semantic tokens", () => {
+    for (const name of ["success-bg", "success-border", "success-text"]) expect(decl(name), name).toContain("--success")
     for (const name of ["warning-bg", "warning-border", "warning-text"]) expect(decl(name), name).toContain("--warning")
     for (const name of ["error-bg", "error-border", "error-text"]) expect(decl(name), name).toContain("--destructive")
   })
@@ -194,5 +205,27 @@ describe("toast / notification theme", () => {
     expect(bell).not.toMatch(/#[0-9a-f]{3,8}\b/i)
     expect(bell).toContain("bg-primary") // unread badge and dot
     expect(bell).toContain("data-highlighted:bg-primary/10") // row highlight follows the brand, not the teal --accent
+  })
+})
+
+describe("one theme colour", () => {
+  const css = readFileSync("src/app/(app)/globals.css", "utf8")
+
+  it("defines the action tokens once, from --brand, for the page and for every popup", () => {
+    for (const name of ["primary-strong", "ring", "sidebar-primary", "sidebar-ring", "chart-1", "chart-5"]) {
+      const values = [...css.matchAll(new RegExp(`\\s--${name}: ([^;]+);`, "g"))].map((m) => m[1]).filter((v) => !v.includes("--hero"))
+      expect(values, name).toEqual([expect.stringMatching(/^var\(--brand(-strong)?\)$/)])
+    }
+    expect(css.match(/--brand: #/g)).toHaveLength(2) // light and dark
+  })
+
+  // The sign-in, demo and landing pages show Meptor's own look; they are not a customer's workspace.
+  it("has no brand colour written out in the workspace's code", () => {
+    const files = ["src/app/(app)", "src/components"]
+      .flatMap((dir) => readdirSync(dir, { recursive: true, encoding: "utf8" }).map((f) => path.join(dir, f)))
+      .filter((f) => f.endsWith(".tsx") && !/components[\\/](landing|auth)[\\/]/.test(f))
+    expect(files.length).toBeGreaterThan(100)
+    const literal = /#(26565d|1b444b|7cc3c1|9ad3d1|e7f3f2|ddecea|7dbdb8)\b|\b(bg|text|border|ring|fill|stroke|from|to|via)-(teal|green|emerald|cyan|lime)-\d/i
+    expect(files.filter((f) => literal.test(readFileSync(f, "utf8")))).toEqual([])
   })
 })

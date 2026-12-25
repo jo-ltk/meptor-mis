@@ -100,7 +100,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   await expect(page.getByRole("radio", { name: /Ocean Blue/ })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByRole("radio", { name: /Meptor Green/ })).toHaveAttribute("aria-checked", "false")
   const preview = page.getByRole("img", { name: /Preview of the light interface/ })
-  await expect(preview).toHaveAttribute("style", /--primary:\s*#1d4ed8/)
+  await expect(preview).toHaveAttribute("style", /--brand:\s*#1d4ed8/)
   // An invalid file is refused in the browser with a clear message; a real image is accepted, then replaced.
   await page
     .getByLabel("Logo file")
@@ -191,7 +191,7 @@ test("a new organisation is guided through setup, can leave and resume, and land
   // The saved theme and logo are live in the app shell.
   await expect(sidebar.locator("img[src*='/api/branding/asset?kind=logo']")).toBeVisible()
   expect(
-    await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--primary:#1d4ed8"))),
+    await page.evaluate(() => [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("--brand:#1d4ed8"))),
   ).toBe(true)
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\b/, level: 1 })).toBeVisible()
   // A direct reload of the dashboard works too.

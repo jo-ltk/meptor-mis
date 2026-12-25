@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils"
 export type StepState = "done" | "current" | "upcoming" | "error"
 
 /**
- * Header of the Excel import wizard: an ordered list of steps. Done = aqua circle with a check,
- * current = teal circle, upcoming = outlined, error = destructive. Under 768px it collapses to
+ * Header of the Excel import wizard: an ordered list of steps. Done = tinted circle with a check,
+ * current = theme-coloured circle, upcoming = outlined, error = destructive. Under 768px it collapses to
  * "Step 3 of 5 · Map columns".
  */
 export function ImportStepper({

@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, ilike, inArray, lt, lte, or, sql } from "dri
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
+import { normaliseBranding, printBrand } from "@/lib/branding/model"
 import { can } from "@/lib/permissions"
 import { PermissionError } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
@@ -312,6 +313,7 @@ async function _invoiceDocument(invoiceId: string) {
     quote: quote ?? null,
     items,
     issuer: { ...settings.invoiceIssuer, logo: settings.invoiceIssuer.logo || builtInInvoiceLogo() },
+    brand: printBrand(normaliseBranding(settings.branding)),
   })
 }
 

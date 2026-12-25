@@ -38,7 +38,7 @@ function QuotationPdf({ doc }: { doc: QuotationDocument }) {
           <PdfText>{`${doc.issuer.name}  ·  Quotation ${doc.number}  ·  Computer-generated quotation`}</PdfText>
         </PdfView>
         <V pdf style={st.header}>
-          <IssuerBlock iss={doc.issuer} pdf />
+          <IssuerBlock iss={doc.issuer} brand={doc.brand} pdf />
           <V pdf style={{ width: "40%" }}>
             <T pdf style={st.title}>
               QUOTATION
@@ -59,7 +59,7 @@ function QuotationPdf({ doc }: { doc: QuotationDocument }) {
             pdf
           />
         </V>
-        <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} pdf />
+        <ItemsTable lines={doc.lines} showDiscount={doc.showDiscount} showTax={doc.showTax} currency={doc.currency} brand={doc.brand} pdf />
         <V pdf style={[st.summary, { justifyContent: "flex-end" }]} wrap={false}>
           <V pdf style={st.totals}>
             <TotalRow label="Subtotal" value={m(doc.subtotalMinor)} pdf />

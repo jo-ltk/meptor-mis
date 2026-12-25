@@ -8,7 +8,7 @@
  * nothing new is persisted, and the selection is recognised again by comparing colours.
  */
 import { ensureContrast, mix, normaliseHex, WHITE } from "./colour"
-import { COLOUR_KEYS, type BrandingInput, type ColourKey, type THEME_MODES } from "./model"
+import { COLOUR_KEYS, SOFT, type BrandingInput, type ColourKey, type THEME_MODES } from "./model"
 
 export type BrandPreset = {
   id: string
@@ -83,8 +83,8 @@ export function themeFromColour(colour: string): Record<ColourKey, string> {
   const primary = ensureContrast(normaliseHex(colour) ?? DEFAULT_PRESET.colours.primary, WHITE, 4.6)
   return {
     primary,
-    secondary: mix(primary, WHITE, 0.86),
-    accent: mix(primary, WHITE, 0.93),
+    secondary: mix(primary, WHITE, SOFT.secondary),
+    accent: mix(primary, WHITE, SOFT.accent),
     background: mix(primary, "#f7f7f5", 0.96),
     sidebar: WHITE,
     surface: WHITE,

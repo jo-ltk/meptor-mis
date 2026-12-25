@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react"
 import { CheckIcon, LoaderCircleIcon } from "lucide-react"
+import { readableOn } from "@/lib/branding/colour"
 import { BRAND_PRESETS, type BrandPreset } from "@/lib/branding/presets"
 import { cn } from "@/lib/utils"
 
@@ -11,7 +12,6 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
     <div role="radiogroup" aria-label="Colour theme" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       {BRAND_PRESETS.map((p) => {
         const on = p.id === selectedId
-        const dark = p.mode === "dark"
         return (
           <button
             key={p.id}
@@ -28,20 +28,20 @@ export function PresetPicker({ selectedId, onSelect }: { selectedId: string | nu
             <span
               aria-hidden
               className="relative flex h-14 overflow-hidden rounded-lg border"
-              style={{ background: dark ? "#0a1b1f" : p.colours.background }}
+              style={{ background: p.colours.background }}
             >
               <span
                 className="w-1/4"
-                style={{ background: dark ? "#10262b" : p.colours.sidebar, borderRight: "1px solid rgba(0,0,0,.06)" }}
+                style={{ background: p.colours.sidebar, borderRight: "1px solid rgba(0,0,0,.06)" }}
               />
               <span className="flex flex-1 flex-col justify-center gap-1.5 px-2">
                 <span className="h-2 w-3/4 rounded-full" style={{ background: p.colours.primary }} />
                 <span className="flex gap-1">
                   <span
                     className="h-3 flex-1 rounded"
-                    style={{ background: dark ? "#16323a" : p.colours.surface, border: "1px solid rgba(0,0,0,.06)" }}
+                    style={{ background: p.colours.surface, border: "1px solid rgba(0,0,0,.06)" }}
                   />
-                  <span className="h-3 flex-1 rounded" style={{ background: dark ? "#16323a" : p.colours.secondary }} />
+                  <span className="h-3 flex-1 rounded" style={{ background: p.colours.secondary }} />
                 </span>
               </span>
             </span>
@@ -82,8 +82,8 @@ export function LogoPlacements({ logoUrl, name, primary }: { logoUrl: string | n
       <img src={logoUrl} alt="" className={cn(size, "w-auto max-w-[6rem] object-contain")} />
     ) : (
       <span
-        className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-semibold text-white")}
-        style={{ background: primary }}
+        className={cn(size, "grid aspect-square place-items-center rounded-md text-xs font-semibold")}
+        style={{ background: primary, color: readableOn(primary) }}
       >
         {(name || "M").slice(0, 1).toUpperCase()}
       </span>

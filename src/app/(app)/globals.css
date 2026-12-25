@@ -128,9 +128,11 @@
   --card-foreground: #0c2328;
   --popover: #ffffff;
   --popover-foreground: #0c2328;
-  --primary: #26565d;
-  --primary-foreground: #ffffff;
-  --primary-strong: #1b444b;
+  --scheme: light;
+  /* The theme colour. Everything that is an action reads it through --primary, --ring and the like (mapped once, above the popups). */
+  --brand: #26565d;
+  --brand-foreground: #ffffff;
+  --brand-strong: #1b444b;
   --secondary: #ddecea; /* light aqua, one step deeper than --accent so secondary buttons read on white */
   --secondary-foreground: #1b444b;
   --muted: #ebe9e3;
@@ -148,7 +150,6 @@
   --table-head-foreground: #3d4f53;
   --row-border: #e6e3db;
   --row-hover: #f1f7f6;
-  --ring: #26565d;
   --aqua: #7dbdb8;
   --gold: #c9a04a;
   --gold-foreground: #0c2328;
@@ -164,19 +165,14 @@
   --hero-chip: rgba(255, 255, 255, 0.1);
   --hero-line: rgba(255, 255, 255, 0.16);
   /* Chart series – fixed meaning: 1 Google/Income/primary · 2 Meta/comparison · 3 Target (gold) · 4 neutral · 5 emphasis */
-  --chart-1: #26565d;
   --chart-2: #7dbdb8;
   --chart-3: #c9a04a;
   --chart-4: #9aa7a9;
-  --chart-5: #1b444b;
   --sidebar: #ffffff;
   --sidebar-foreground: #33464a;
-  --sidebar-primary: #26565d;
-  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: oklch(0.955 0.013 191); /* kept light aqua */
   --sidebar-accent-foreground: #0c2328;
   --sidebar-border: #d4d1c7;
-  --sidebar-ring: #26565d;
   --shadow-card: 0 1px 2px rgba(12, 35, 40, 0.06), 0 1px 3px rgba(12, 35, 40, 0.04);
   --shadow-pop: 0 12px 32px rgba(12, 35, 40, 0.12);
 }
@@ -188,9 +184,10 @@
   --card-foreground: #e8f0ef;
   --popover: #10272c;
   --popover-foreground: #e8f0ef;
-  --primary: #7cc3c1;
-  --primary-foreground: #0c2328;
-  --primary-strong: #9ad3d1;
+  --scheme: dark;
+  --brand: #7cc3c1;
+  --brand-foreground: #0c2328;
+  --brand-strong: #9ad3d1;
   --secondary: #1c3b41;
   --secondary-foreground: #cfe7e5;
   --muted: #17333a;
@@ -208,7 +205,6 @@
   --table-head-foreground: var(--muted-foreground);
   --row-border: var(--border);
   --row-hover: color-mix(in oklab, var(--accent) 60%, transparent);
-  --ring: #7cc3c1;
   --aqua: #3f8f8f;
   --gold: #d8b566;
   --gold-foreground: #0c2328;
@@ -223,19 +219,14 @@
   --hero-muted: #b3cbca;
   --hero-chip: rgba(255, 255, 255, 0.1);
   --hero-line: rgba(255, 255, 255, 0.18);
-  --chart-1: #7cc3c1;
   --chart-2: #2f7a7c;
   --chart-3: #d8b566;
   --chart-4: #5d7275;
-  --chart-5: #b9e0dd;
   --sidebar: #0d2227;
   --sidebar-foreground: #c3d3d4;
-  --sidebar-primary: #7cc3c1;
-  --sidebar-primary-foreground: #0c2328;
   --sidebar-accent: #17333a;
   --sidebar-accent-foreground: #e8f0ef;
   --sidebar-border: #22403f;
-  --sidebar-ring: #7cc3c1;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
@@ -717,20 +708,18 @@
 }
 
 /* ---- Liquid-glass popups: selects, menus, popovers, dialogs, sheets, tooltips ----
-   Frosted translucent teal-tinted glass with a bright rim + specular highlight.
+   Frosted translucent glass, tinted with the theme colour, with a bright rim + specular highlight.
    Pure CSS (backdrop-filter) so it stays cheap; the WebGL engine is reserved for hero widgets. */
 :root {
   --glass-pop-bg: var(--popover); /* opaque: 94% glass showed page text through menus (R10) */
   --glass-pop-rim: rgba(255, 255, 255, 0.65);
   --glass-pop-edge: color-mix(in oklab, var(--primary) 18%, transparent);
-  --glass-pop-item: color-mix(in oklab, var(--primary) 10%, transparent);
   --glass-pop-shadow: 0 18px 48px rgba(12, 35, 40, 0.22), 0 2px 8px rgba(12, 35, 40, 0.08);
 }
 .dark {
   --glass-pop-bg: var(--popover);
   --glass-pop-rim: rgba(255, 255, 255, 0.16);
   --glass-pop-edge: color-mix(in oklab, var(--primary) 22%, transparent);
-  --glass-pop-item: color-mix(in oklab, var(--primary) 16%, transparent);
   --glass-pop-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 [data-slot="select-content"],
@@ -767,13 +756,15 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-/* Popup surfaces reset the token scope they inherit. ui-sdk popups render in the top layer but stay
-   in their DOM subtree, so a dialog opened from a hero action (Add User) inherits hero-scope tokens:
-   --foreground/--primary near-white on the white popover (Viewer/Generate rendered white-on-white,
-   token classes like text-foreground cannot fix that). --popover/--popover-foreground are never
-   remapped by hero-scope, so every other token is rebuilt from them; primary is explicit per scheme. */
+/* The one place the theme colour becomes the colour of actions. A theme only sets --brand, --brand-strong and --brand-foreground.
+   Popups are listed because ui-sdk draws them inside the element they were opened from: without this, a dialog opened from the hero
+   keeps the hero's own near-white --primary. */
+:root,
+.theme-scope,
 [data-slot="select-content"],
 [data-slot="popover-content"],
+[data-slot="menu-content"],
+[data-slot="date-picker-content"],
 [data-slot="dropdown-menu-content"],
 [data-slot="dropdown-menu-sub-content"],
 [data-slot="combobox-content"],
@@ -782,7 +773,30 @@
 [data-slot="sheet-content"],
 [data-slot="drawer-popup"],
 [data-slot="tooltip-content"] {
-  color-scheme: light;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --primary-strong: var(--brand-strong);
+  --ring: var(--brand);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-foreground);
+  --sidebar-ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-5: var(--brand-strong);
+}
+/* The hero's other tokens are undone the same way, from --popover and --popover-foreground, which it never changes. */
+[data-slot="select-content"],
+[data-slot="popover-content"],
+[data-slot="menu-content"],
+[data-slot="date-picker-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="combobox-content"],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="drawer-popup"],
+[data-slot="tooltip-content"] {
+  color-scheme: var(--scheme);
   color: var(--popover-foreground);
   --foreground: var(--popover-foreground);
   --background: var(--popover);
@@ -791,32 +805,12 @@
   --input-background: var(--popover);
   --muted: color-mix(in oklab, var(--popover-foreground) 8%, var(--popover));
   --muted-foreground: color-mix(in oklab, var(--popover-foreground) 68%, var(--popover));
-  --accent: color-mix(in oklab, var(--popover-foreground) 10%, var(--popover));
+  --accent: color-mix(in oklab, var(--brand) 12%, var(--popover));
   --accent-foreground: var(--popover-foreground);
   --secondary: color-mix(in oklab, var(--popover-foreground) 12%, var(--popover));
   --secondary-foreground: var(--popover-foreground);
   --border: color-mix(in oklab, var(--popover-foreground) 22%, var(--popover));
   --input: color-mix(in oklab, var(--popover-foreground) 45%, var(--popover));
-  --primary: #26565d;
-  --primary-foreground: #ffffff;
-  --primary-strong: #1b444b;
-  --ring: #26565d;
-}
-.dark [data-slot="select-content"],
-.dark [data-slot="popover-content"],
-.dark [data-slot="dropdown-menu-content"],
-.dark [data-slot="dropdown-menu-sub-content"],
-.dark [data-slot="combobox-content"],
-.dark [data-slot="dialog-content"],
-.dark [data-slot="alert-dialog-content"],
-.dark [data-slot="sheet-content"],
-.dark [data-slot="drawer-popup"],
-.dark [data-slot="tooltip-content"] {
-  color-scheme: dark;
-  --primary: #7cc3c1;
-  --primary-foreground: #0c2328;
-  --primary-strong: #9ad3d1;
-  --ring: #7cc3c1;
 }
 [data-slot="select-content"],
 [data-slot="dropdown-menu-content"],
@@ -838,7 +832,7 @@
 [data-slot="dropdown-menu-checkbox-item"][data-highlighted],
 [data-slot="dropdown-menu-radio-item"][data-highlighted],
 [data-slot="combobox-item"][data-highlighted] {
-  background-color: var(--glass-pop-item) !important;
+  background-color: var(--accent) !important;
 }
 [data-slot="select-item"][data-selected] {
   font-weight: 600;
@@ -953,11 +947,9 @@
   }
 }
 
-/* Toasts follow the website's custom brand colour: success and info are tints of --primary on the card surface,
-   with text half --primary-strong, half --card-foreground so even a pale/yellow brand stays readable in light and
-   dark (the icon chip and leading stripe use currentColor, so they follow too). Warning/error keep their semantic
-   tokens, so a warning never looks like a success just because the brand colour changed. --accent is deliberately
-   not used here: it keeps the built-in teal tint when only the primary colour is customised. */
+/* Success, warning and error toasts keep their own colour in every theme: on a red theme a brand-coloured "Saved" looked like an
+   error. Only info follows the theme, its text half --card-foreground so that a pale brand stays readable. The second attribute is there
+   to outrank sonner's own colours. */
 /* The toaster is a popover while it shows something (sonner.tsx). Undo the browser's popover box; no specificity, so sonner's own position wins. */
 :where([data-sonner-toaster][popover]) {
   margin: 0;
@@ -971,10 +963,10 @@
   color: inherit;
   overflow: visible;
 }
-html [data-sonner-toaster] {
-  --success-bg: color-mix(in oklab, var(--primary) 14%, var(--card));
-  --success-border: color-mix(in oklab, var(--primary-strong) 45%, var(--border));
-  --success-text: color-mix(in oklab, var(--primary-strong) 50%, var(--card-foreground));
+html [data-sonner-toaster][data-sonner-theme] {
+  --success-bg: color-mix(in oklab, var(--success-soft) 94%, transparent);
+  --success-border: color-mix(in oklab, var(--success) 35%, var(--border));
+  --success-text: var(--success);
   --info-bg: color-mix(in oklab, var(--primary) 8%, var(--card));
   --info-border: color-mix(in oklab, var(--primary-strong) 35%, var(--border));
   --info-text: color-mix(in oklab, var(--primary-strong) 50%, var(--card-foreground));

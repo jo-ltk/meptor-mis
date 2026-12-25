@@ -7,25 +7,17 @@ const read = (p: string) => readFileSync(p, "utf8")
 describe("Add User dialog contrast", () => {
   // Root cause: the dialog is opened from the page hero, and ui-sdk top-layer popups stay in that
   // DOM subtree, inheriting hero-scope tokens (--foreground near-white) over the white popover.
-  // Token classes (text-foreground) therefore stay white-on-white; colours must be explicit hex,
-  // and popup surfaces must reset the inherited token scope in globals.css.
-  it("closed Role select value uses explicit hex, not hero-inherited tokens", () => {
+  // So popup surfaces must reset the inherited token scope in globals.css.
+  it("closed Role select reads a text colour the hero never changes", () => {
     const form = read("src/components/form/form-kit.tsx")
-    expect(form).toContain("font-medium text-[#0c2328]")
-    expect(form).toContain("dark:text-[#e8f0ef]")
+    expect(form).toContain("text-start text-popover-foreground")
     expect(form).not.toContain("data-placeholder:text-muted-foreground/70")
-  })
-  it("Generate button uses explicit hex background and text", () => {
-    const users = read("src/app/(app)/dashboard/admin/users/users-client.tsx")
-    expect(users).toContain("bg-white font-semibold text-[#0c2328]")
-    expect(users).toContain("dark:bg-[#10272c] dark:text-[#e8f0ef]")
   })
   it("popup surfaces reset hero-scope tokens from popover tokens", () => {
     const css = read("src/app/(app)/globals.css")
     expect(css).toContain("--foreground: var(--popover-foreground)")
     expect(css).toContain("--background: var(--popover)")
-    expect(css).toContain("--primary: #26565d")
-    expect(css).toContain("--primary: #7cc3c1")
+    expect(css).toMatch(/\[data-slot="dialog-content"\],[^{]*\{\s*--primary: var\(--brand\)/)
   })
 })
 

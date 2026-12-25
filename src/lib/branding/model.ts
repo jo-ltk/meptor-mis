@@ -128,6 +128,13 @@ export const assetUrl = (kind: "logo" | "favicon", version: number) => `/api/bra
 export type Scheme = "light" | "dark"
 export type TokenSet = { root: Record<string, string>; sidebar: Record<string, string> }
 
+/** How far the soft tints are from the primary towards white. */
+export const SOFT = { secondary: 0.86, accent: 0.93 }
+
+/** The theme colour for printed documents: always on white paper, and dark enough for white text on it. */
+export const printBrand = (b: Pick<BrandingInput, "colours" | "theme">) =>
+  ensureContrast(b.theme.brandColours ? b.colours.primary : DEFAULT_COLOURS.primary, WHITE, 4.5)
+
 const DARK_BG = "#0a1b1f"
 /** Neutral near-black the branded dark surfaces are mixed from. */
 const DARK_BASE = "#0b0e0f"
@@ -141,13 +148,14 @@ const SHADOWS: Record<Scheme, Record<"elevated" | "flat", string>> = {
  * that never customised anything renders byte-for-byte as before. Every foreground is computed from its background to
  * keep text readable, whatever colours are picked. Custom surface colours apply to the light scheme; in dark mode a changed
  * primary tints every dark surface (page, cards, sidebar, borders) and is lightened until it passes contrast on dark.
+ * `all` returns the built-in values too, for a preview inside a page that already has another theme.
  */
-export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
+export function brandingTokens(input: BrandingInput, scheme: Scheme, all = false): TokenSet {
   const root: Record<string, string> = {}
   const sidebar: Record<string, string> = {}
   const use = input.theme.brandColours
   const c = use ? input.colours : DEFAULT_COLOURS
-  const changed = (k: ColourKey) => c[k] !== DEFAULT_COLOURS[k]
+  const changed = (k: ColourKey) => all || c[k] !== DEFAULT_COLOURS[k]
 
   const primaryChanged = changed("primary")
   // Dark: lighten until the primary reads on the dark page AND its (dark) button text reads on it; lightening helps both.
@@ -157,19 +165,16 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
       : c.primary
   if (primaryChanged) {
     const hero = mix(primary, "#000000", scheme === "dark" ? 0.6 : 0.65)
-    const strong = scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25)
+    const onBrand = readableOn(primary)
+    // The hover shade keeps the button's text colour, so it must stay readable under it too.
+    const strong = ensureContrast(scheme === "dark" ? mix(primary, WHITE, 0.2) : mix(primary, "#000000", 0.25), onBrand, 4.5)
     Object.assign(root, {
-      "--primary": primary,
-      "--primary-foreground": readableOn(primary),
-      "--primary-strong": strong,
-      "--ring": primary,
-      "--sidebar-primary": primary,
-      "--sidebar-primary-foreground": readableOn(primary),
-      "--sidebar-ring": primary,
-      "--chart-1": primary,
+      // globals.css maps these three to --primary, --ring, --sidebar-primary, --chart-1 and --chart-5.
+      "--brand": primary,
+      "--brand-foreground": onBrand,
+      "--brand-strong": strong,
       "--chart-2": scheme === "dark" ? mix(primary, DARK_BASE, 0.45) : mix(primary, WHITE, 0.55),
       "--chart-4": scheme === "dark" ? mix(primary, DARK_BASE, 0.3) : mix(primary, WHITE, 0.72),
-      "--chart-5": strong,
       // Dashboard hero band follows the brand: a deep shade of the primary, a light tint for its glow, and its secondary text
       // (dates, subtitles) a pale tint of the brand instead of the built-in teal-grey.
       "--hero": hero,
@@ -202,7 +207,6 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
         "--border": line,
         "--input": ensureContrast(mix(fg, bg, 0.6), bg, 3),
         "--row-border": line,
-        "--chart-2": mix(primary, DARK_BASE, 0.45),
         "--sidebar": side,
         "--sidebar-foreground": ensureContrast(mix(fg, side, 0.15), side, 4.5),
         "--sidebar-accent": raised,
@@ -239,19 +243,23 @@ export function brandingTokens(input: BrandingInput, scheme: Scheme): TokenSet {
         "--popover-foreground": f,
       })
     }
-    if (changed("secondary")) {
+    // Tints that were never picked follow a changed primary instead of staying the built-in teal.
+    if (primaryChanged || changed("secondary")) {
+      const secondary = changed("secondary") ? c.secondary : mix(primary, WHITE, SOFT.secondary)
       Object.assign(root, {
-        "--secondary": c.secondary,
-        "--secondary-foreground": ensureContrast(mix(primary, "#000000", 0.25), c.secondary, 4.5),
+        "--secondary": secondary,
+        "--secondary-foreground": ensureContrast(mix(primary, "#000000", 0.25), secondary, 4.5),
       })
     }
-    if (changed("accent")) {
+    if (primaryChanged || changed("accent")) {
+      const accent = changed("accent") ? c.accent : mix(primary, WHITE, SOFT.accent)
+      const on = ensureContrast(fg, accent, 7)
       Object.assign(root, {
-        "--accent": c.accent,
-        "--accent-foreground": ensureContrast(fg, c.accent, 7),
-        "--row-hover": mix(c.accent, WHITE, 0.5),
-        "--sidebar-accent": c.accent,
-        "--sidebar-accent-foreground": ensureContrast(fg, c.accent, 7),
+        "--accent": accent,
+        "--accent-foreground": on,
+        "--row-hover": mix(accent, WHITE, 0.5),
+        "--sidebar-accent": accent,
+        "--sidebar-accent-foreground": on,
       })
     }
   }

@@ -55,7 +55,7 @@ describe("N3/N4 tooltip and sidebar", () => {
       expect(read(f), f).toContain("bg-popover")
       expect(read(f), f).not.toContain("bg-foreground px-")
     }
-    expect(read("src/app/(app)/globals.css")).toContain('[data-slot="tooltip-content"] {\n  color-scheme: light;')
+    expect(read("src/app/(app)/globals.css")).toContain('[data-slot="tooltip-content"] {\n  color-scheme: var(--scheme);')
   })
   it("one highlight during transitions and active item scrolled into view", () => {
     const sidebar = read("src/components/app-sidebar.tsx")

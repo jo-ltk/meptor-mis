@@ -28,9 +28,8 @@ describe("branding presets", () => {
       it("keeps button and body text readable (WCAG AA) in light and dark", () => {
         for (const scheme of ["light", "dark"] as const) {
           const t = brandingTokens(input, scheme).root
-          const primary = t["--primary"] ?? input.colours.primary
-          const onPrimary = t["--primary-foreground"]
-          if (onPrimary) expect(contrast(primary, onPrimary)).toBeGreaterThanOrEqual(4.5)
+          const primary = t["--brand"] ?? input.colours.primary
+          for (const fill of [primary, t["--brand-strong"]]) expect(contrast(fill, t["--brand-foreground"])).toBeGreaterThanOrEqual(4.5)
           if (scheme === "light") {
             const bg = t["--background"] ?? input.colours.background
             expect(contrast(t["--foreground"] ?? "#0c2328", bg)).toBeGreaterThanOrEqual(7)

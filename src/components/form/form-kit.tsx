@@ -994,9 +994,8 @@ export function SelectField({
         <SelectTrigger
           className={cn(
             CONTROL,
-            // Explicit hex, not tokens: inside hero-scope (or a dialog opened from it) --foreground is
-            // near-white while the control stays white, so text-foreground rendered "Viewer" invisible.
-            "group relative flex cursor-pointer items-center justify-between gap-2 bg-white text-start text-[#0c2328] data-open:border-ring data-open:ring-3 data-open:ring-ring/20 dark:bg-[#0a1b1f] dark:text-[#e8f0ef]",
+            // --popover-foreground, not --foreground: the hero makes that one near-white while this control stays white.
+            "group relative flex cursor-pointer items-center justify-between gap-2 text-start text-popover-foreground data-open:border-ring data-open:ring-3 data-open:ring-ring/20",
             icon && "ps-9",
           )}
         >
@@ -1004,9 +1003,9 @@ export function SelectField({
           {/* Closed value at full strength; placeholder muted only when nothing is chosen. */}
           <SelectValue
             placeholder={placeholder}
-            className="min-w-0 truncate font-medium text-[#0c2328] data-placeholder:font-normal data-placeholder:text-[#4f5f62] dark:text-[#e8f0ef] dark:data-placeholder:text-[#9db1b3]"
+            className="min-w-0 truncate font-medium data-placeholder:font-normal data-placeholder:text-popover-foreground/70"
           />
-          <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-[#4f5f62] transition-transform group-data-open:rotate-180 dark:text-[#9db1b3]" />
+          <ChevronDownIcon aria-hidden className="size-4 shrink-0 opacity-70 transition-transform group-data-open:rotate-180" />
         </SelectTrigger>
         <SelectContent
           sideOffset={6}

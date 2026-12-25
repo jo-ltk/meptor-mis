@@ -5,7 +5,7 @@ import type { PdfIssuer } from "./invoice-pdf"
 
 export type QuotationDocument = Pick<
   InvoiceDocument,
-  "number" | "currency" | "lines" | "showDiscount" | "showTax" | "subtotalMinor" | "discountMinor" | "taxMinor" | "totalMinor"
+  "number" | "brand" | "currency" | "lines" | "showDiscount" | "showTax" | "subtotalMinor" | "discountMinor" | "taxMinor" | "totalMinor"
 > & {
   quoteDate: string
   validUntil: string | null
@@ -21,6 +21,7 @@ export function buildQuotationDocument(d: {
   company: Row<typeof s.bdCompanies.$inferSelect>
   items: (typeof s.bdQuotationItems.$inferSelect)[]
   issuer: unknown
+  brand: string
 }): QuotationDocument {
   const { quote, company } = d
   const scope = quote.description?.trim() || null
@@ -50,6 +51,7 @@ export function buildQuotationDocument(d: {
   const { logo, logoWidth, name, address, phone, email, website, gstin } = normaliseInvoiceIssuer(d.issuer)
   return {
     number: quote.quoteNumber,
+    brand: d.brand,
     quoteDate: quote.quoteDate,
     validUntil: quote.validUntil,
     currency: quote.currency,

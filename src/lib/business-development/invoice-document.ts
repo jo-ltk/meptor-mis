@@ -31,6 +31,8 @@ export type InvoiceLine = {
 
 export type InvoiceDocument = {
   number: string
+  /** The theme colour of the organisation, for paper (printBrand). */
+  brand: string
   invoiceDate: string
   dueDate: string | null
   status: string
@@ -64,6 +66,7 @@ export type InvoiceDocumentInput = {
   outstandingMinor: number
   status: string
   issuer?: Partial<InvoiceIssuer> | string | null
+  brand: string
 }
 
 export function formatQuantity(quantityMilli: number) {
@@ -133,6 +136,7 @@ export function buildInvoiceDocument(d: InvoiceDocumentInput): InvoiceDocument {
   }
   return {
     number: invoice.invoiceNumber,
+    brand: d.brand,
     invoiceDate: invoice.invoiceDate,
     dueDate: invoice.dueDate,
     status: d.status,
