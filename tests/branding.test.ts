@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { AssetRejectedError, validateAsset } from "@/lib/branding/assets"
-import { contrast, ensureContrast, isHex, normaliseHex, readableOn } from "@/lib/branding/colour"
+import { buttonShade, contrast, ensureContrast, isHex, normaliseHex, readableOn } from "@/lib/branding/colour"
 import {
   brandingCss,
   brandingInputSchema,
@@ -15,6 +15,7 @@ import {
   printBrand,
   type BrandingInput,
 } from "@/lib/branding/model"
+import { applyColour } from "@/lib/branding/presets"
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])
@@ -38,6 +39,36 @@ describe("colour maths", () => {
     expect(contrast(ensureContrast("#cccccc", "#ffffff", 4.5), "#ffffff")).toBeGreaterThanOrEqual(4.5)
     expect(contrast(ensureContrast("#333333", "#111111", 4.5), "#111111")).toBeGreaterThanOrEqual(4.5)
   })
+})
+
+const OWN = ["#e11d48", "#7c3aed", "#ffe600", "#000000", "#ffc0cb", "#ffffff", "#808080", "#00ff00", "#26565e"]
+
+describe("one own colour", () => {
+  it("keeps a usable colour and only darkens one that cannot carry text", () => {
+    for (const c of ["#e11d48", "#7c3aed", "#000000", "#ffc0cb"]) expect(buttonShade(c)).toBe(c)
+    for (const c of ["#ffffff", "#808080"]) expect(buttonShade(c)).not.toBe(c)
+    for (const c of OWN) {
+      expect(contrast(buttonShade(c), readableOn(buttonShade(c))), c).toBeGreaterThanOrEqual(4.5)
+      expect(buttonShade(buttonShade(c)), c).toBe(buttonShade(c))
+    }
+  })
+  it("cannot be stored unreadable, whatever the browser sends", () => {
+    const r = brandingInputSchema.parse(input({ colours: { ...DEFAULT_COLOURS, primary: "#ffffff" } }))
+    expect(r.colours.primary).toBe(buttonShade("#ffffff"))
+  })
+  for (const colour of OWN)
+    it(`${colour}: button, hover, pressed, link and tint are readable in light and dark`, () => {
+      const i = brandingInputSchema.parse(applyColour(DEFAULT_BRANDING_INPUT, colour))
+      for (const scheme of ["light", "dark"] as const) {
+        const t = brandingTokens(i, scheme, true).root
+        const read = (fg: string, bg: string) => expect(contrast(t[fg], t[bg]), `${scheme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+        for (const bg of ["--brand", "--brand-strong", "--brand-active"]) read("--brand-foreground", bg)
+        for (const bg of ["--background", "--card", "--secondary", "--accent"]) read("--brand-ink", bg)
+        read("--secondary-foreground", "--secondary")
+        expect(new Set([t["--brand"], t["--brand-strong"], t["--brand-active"]]).size, `${scheme} states differ`).toBe(3)
+      }
+      expect(contrast(printBrand(i), "#ffffff")).toBeGreaterThanOrEqual(4.5)
+    })
 })
 
 describe("branding validation", () => {
@@ -214,7 +245,7 @@ describe("one theme colour", () => {
   it("defines the action tokens once, from --brand, for the page and for every popup", () => {
     for (const name of ["primary-strong", "ring", "sidebar-primary", "sidebar-ring", "chart-1", "chart-5"]) {
       const values = [...css.matchAll(new RegExp(`\\s--${name}: ([^;]+);`, "g"))].map((m) => m[1]).filter((v) => !v.includes("--hero"))
-      expect(values, name).toEqual([expect.stringMatching(/^var\(--brand(-strong)?\)$/)])
+      expect(values, name).toEqual([expect.stringMatching(/^var\(--brand(-strong|-ink)?\)$/)])
     }
     expect(css.match(/--brand: #/g)).toHaveLength(2) // light and dark
   })

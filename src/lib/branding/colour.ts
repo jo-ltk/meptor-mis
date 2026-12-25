@@ -77,6 +77,15 @@ export function ensureContrast(fg: string, bg: string, min = 4.5): string {
   return target
 }
 
+/**
+ * The nearest shade of `colour` that works as a button: its text reaches 4.5:1 in white or dark ink, and the button itself does not
+ * vanish on a white page. Most colours come back unchanged.
+ */
+export function buttonShade(colour: string): string {
+  const visible = ensureContrast(colour, WHITE, 1.25)
+  return contrast(visible, readableOn(visible)) >= 4.5 ? visible : ensureContrast(visible, WHITE, 4.5)
+}
+
 /** WCAG level of a text/background pair, for display in the editor. */
 export function contrastLevel(fg: string, bg: string): "AAA" | "AA" | "Low" {
   const c = contrast(fg, bg)

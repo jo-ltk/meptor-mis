@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * How far something is, with one colour and one mark each, in recruitment and Business Development alike:
- * grey not started · blue sent, waiting for their answer · violet under way · teal nearly done · green done · stone stopped.
+ * grey not started · blue sent, waiting for their answer · violet under way · berry nearly done · green done · stone stopped.
  * On hold is amber, which like red is otherwise kept for "look at this".
  */
 export type Phase = "start" | "sent" | "doing" | "nearly" | "done" | "stopped" | "hold"

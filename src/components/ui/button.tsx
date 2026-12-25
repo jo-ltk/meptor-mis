@@ -8,14 +8,15 @@ const variants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-strong aria-expanded:bg-primary-strong",
+        default: "bg-primary text-primary-foreground hover:bg-primary-strong active:bg-primary-active aria-expanded:bg-primary-strong",
         outline:
           "border-input bg-card text-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_6%)] aria-expanded:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_6%)]",
         ghost: "hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+        // Outlined, never filled: with a red company colour a filled Delete looks the same as Save.
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive),var(--foreground)_14%)] focus-visible:ring-destructive",
+          "border-destructive bg-destructive-soft text-destructive hover:bg-[color-mix(in_oklab,var(--destructive-soft),var(--destructive)_10%)] focus-visible:ring-destructive",
         link: "h-auto! rounded-sm px-0! text-primary underline underline-offset-4 hover:text-primary-strong",
       },
       // Touch heights on phones (44px for default/icon), compact density from sm up.

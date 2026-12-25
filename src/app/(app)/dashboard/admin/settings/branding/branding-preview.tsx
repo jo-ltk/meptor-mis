@@ -47,7 +47,7 @@ export function BrandingPreview({
       <div className="flex min-h-[23rem]">
         <aside
           style={tokens.sidebar as CSSProperties}
-          className="hidden w-40 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground sm:flex"
+          className="flex w-28 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground sm:w-40"
         >
           <div className="flex h-11 items-center gap-2 border-b border-sidebar-border px-3">
             {sb.showLogo &&
@@ -111,16 +111,22 @@ export function BrandingPreview({
                 ))}
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" tabIndex={-1}>
-                Primary
-              </Button>
-              <Button size="sm" variant="secondary" tabIndex={-1}>
-                Secondary
-              </Button>
-              <Button size="sm" variant="outline" tabIndex={-1}>
-                Outline
-              </Button>
+            <div className="space-y-2.5 rounded-xl border bg-popover p-3 text-popover-foreground shadow-pop">
+              <p className="flex items-center justify-between gap-2 text-sm font-semibold">
+                New enquiry <span className="text-xs font-medium text-primary underline">Link</span>
+              </p>
+              <p className="rounded-md border bg-input-background px-2.5 py-1.5 text-xs ring-2 ring-ring">Company name</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" tabIndex={-1}>
+                  Save
+                </Button>
+                <Button size="sm" variant="outline" tabIndex={-1}>
+                  Cancel
+                </Button>
+                <Button size="sm" variant="destructive" tabIndex={-1}>
+                  Delete
+                </Button>
+              </div>
             </div>
           </div>
         </div>

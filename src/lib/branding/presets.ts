@@ -7,8 +7,8 @@
  * "overdue" never turns into a brand colour. Choosing a preset stores plain colours in the existing `branding` setting:
  * nothing new is persisted, and the selection is recognised again by comparing colours.
  */
-import { ensureContrast, mix, normaliseHex, WHITE } from "./colour"
-import { COLOUR_KEYS, SOFT, type BrandingInput, type ColourKey, type THEME_MODES } from "./model"
+import { buttonShade, ensureContrast, mix, normaliseHex, WHITE } from "./colour"
+import { COLOUR_KEYS, softTint, type BrandingInput, type ColourKey, type THEME_MODES } from "./model"
 
 export type BrandPreset = {
   id: string
@@ -74,18 +74,23 @@ export function applyPreset(input: BrandingInput, preset: BrandPreset): Branding
   }
 }
 
+/** The draft with one own colour applied. The colour stays as picked here; saving corrects it when it is unreadable (buttonShade). */
+export function applyColour(input: BrandingInput, colour: string): BrandingInput {
+  return { ...input, colours: { ...themeFromColour(colour), primary: colour }, theme: { ...input.theme, brandColours: true } }
+}
+
 /**
- * A full colour set built from one brand colour (for example the main colour of an uploaded logo). The colour is darkened
- * only as far as needed for white button text to stay readable (WCAG AA); the soft tints and the page background are mixed
- * from it, so the workspace keeps the brand's hue without turning loud.
+ * A full colour set built from one brand colour (picked by hand, or the main colour of an uploaded logo). The colour is kept
+ * unless button text could not be read on it; the soft tints and the page background are mixed from it, so the workspace keeps
+ * the brand's hue without turning loud.
  */
 export function themeFromColour(colour: string): Record<ColourKey, string> {
-  const primary = ensureContrast(normaliseHex(colour) ?? DEFAULT_PRESET.colours.primary, WHITE, 4.6)
+  const primary = buttonShade(normaliseHex(colour) ?? DEFAULT_PRESET.colours.primary)
   return {
     primary,
-    secondary: mix(primary, WHITE, SOFT.secondary),
-    accent: mix(primary, WHITE, SOFT.accent),
-    background: mix(primary, "#f7f7f5", 0.96),
+    secondary: softTint(primary, "secondary"),
+    accent: softTint(primary, "accent"),
+    background: mix(ensureContrast(primary, WHITE, 4.5), "#f7f7f5", 0.96),
     sidebar: WHITE,
     surface: WHITE,
   }
