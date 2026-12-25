@@ -435,8 +435,8 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
 
   return (
     <>
-      {/* The last lines fade out while there is more to scroll to, so a link is never cut in half above the footer. */}
-      <SidebarContent ref={list} className="flex-initial mask-b-from-[calc(100%-1.25rem)] scroll-pb-6 pb-6">
+      {/* No CSS mask on this list: a masked scroller inside the phone drawer (browser top layer) can paint as an empty panel. */}
+      <SidebarContent ref={list} className="flex-initial scroll-pb-6 pb-6">
         <SidebarGroup>
           <SidebarMenu>{rows.map(renderRow)}</SidebarMenu>
         </SidebarGroup>
