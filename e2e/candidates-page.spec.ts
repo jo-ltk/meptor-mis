@@ -183,8 +183,11 @@ test("a CV dropped on the list opens the add form with it", async ({ page }) => 
       data.items.add(new File(["not a real document"], "cv.pdf", { type: "application/pdf" }))
       window.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }))
     }, type)
-  await drag("dragover")
-  await expect(page.getByText("Drop the CV to add the candidate")).toBeVisible()
+  // A real drag repeats this event many times a second.
+  await expect(async () => {
+    await drag("dragover")
+    await expect(page.getByText("Drop the CV to add the candidate")).toBeVisible({ timeout: 500 })
+  }).toPass()
   await shot(page, "10b-drop")
   await drag("drop")
   await page.waitForURL(/\/dashboard\/candidates\/new/)

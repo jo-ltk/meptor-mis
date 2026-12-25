@@ -5,7 +5,10 @@ describe("an employer's message fills the vacancy form", () => {
   const cases: [string, ReturnType<typeof readVacancy>][] = [
     ["Need 3 staff nurses in Kochi, 2 years ICU experience, salary 25k", { title: "Staff Nurse", positions: 3, location: "Kochi" }],
     ["Hi, we are looking for a Sales Executive for our Thrissur office. Good communication.", { title: "Sales Executive" }],
-    ["Position: Accountant (Tally)\nNo of positions: 2\nLocation: Kakkanad, Kochi\nExperience: 3 years", { title: "Accountant", positions: 2, location: "Kakkanad, Kochi" }],
+    [
+      "Position: Accountant (Tally)\nNo of positions: 2\nLocation: Kakkanad, Kochi\nExperience: 3 years",
+      { title: "Accountant", positions: 2, location: "Kakkanad, Kochi" },
+    ],
     ["Urgently required two electricians near Aluva. Food and stay provided", { title: "Electrician", positions: 2, location: "Aluva" }],
     ["5 nos welder required immediately", { title: "Welder", positions: 5 }],
     ["Hiring HR Manager with 5 years experience", { title: "HR Manager" }],

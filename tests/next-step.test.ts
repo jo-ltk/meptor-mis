@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest"
 import { candidateNext, employerNext, mostUrgent, type LiveShare } from "@/lib/recruitment/next-step"
 
 const TODAY = "2026-12-25"
-const share = (patch: Partial<LiveShare> = {}): LiveShare => ({ interviewStage: "cv_shared", interviewDate: null, outcome: "pending", ...patch })
+const share = (patch: Partial<LiveShare> = {}): LiveShare => ({
+  interviewStage: "cv_shared",
+  interviewDate: null,
+  outcome: "pending",
+  ...patch,
+})
 const row = (patch = {}) => ({ stageCategory: "open", nextFollowUp: null as string | null, ...patch })
 
 describe("the next step on a row", () => {
@@ -13,13 +18,17 @@ describe("the next step on a row", () => {
     expect(next({ nextFollowUp: TODAY, share: share() }, true)).toEqual({ kind: "follow-up", text: "Follow up today" })
     expect(next({ nextFollowUp: "2026-12-20" }, true).text).toMatch(/^Follow-up was due /)
     expect(next({ nextFollowUp: "2026-12-29" })).toMatchObject({ kind: "follow-up", waiting: true })
-    expect(next({ share: share({ interviewStage: "interview_scheduled", interviewDate: "2026-12-29" }) })).toMatchObject({ kind: "jobs", waiting: true })
+    expect(next({ share: share({ interviewStage: "interview_scheduled", interviewDate: "2026-12-29" }) })).toMatchObject({
+      kind: "jobs",
+      waiting: true,
+    })
     expect(next({ stageCategory: "won", share: share() }).kind).toBe("none")
     expect(next({ stageCategory: "on_hold" })).toEqual({ kind: "follow-up", text: "Plan a follow-up" })
   })
 
   it("an employer: a due follow-up, then a vacancy, then candidates for it", () => {
-    const next = (patch = {}, due = false, withVacancies = true) => employerNext({ ...row(), openVacancies: 0, ...patch }, due, TODAY, withVacancies)
+    const next = (patch = {}, due = false, withVacancies = true) =>
+      employerNext({ ...row(), openVacancies: 0, ...patch }, due, TODAY, withVacancies)
     expect(next()).toEqual({ kind: "add-vacancy", text: "Add vacancy" })
     expect(next({ openVacancies: 2 })).toEqual({ kind: "jobs", text: "Find candidates" })
     expect(next({ openVacancies: 2, nextFollowUp: "2026-12-29" })).toMatchObject({ kind: "follow-up", waiting: true })

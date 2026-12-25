@@ -139,7 +139,15 @@ describe("vacancies and CV submissions", () => {
       .values(
         DEFAULT_STAGES.candidate
           .filter((x) => x.category === "open" || x.key === "joined")
-          .map((x, i) => ({ organisationId: TEST_ORG_ID, leadType: "candidate", key: x.key, label: x.label, category: x.category, dateField: x.dateField, rank: i + 1 })),
+          .map((x, i) => ({
+            organisationId: TEST_ORG_ID,
+            leadType: "candidate",
+            key: x.key,
+            label: x.label,
+            category: x.category,
+            dateField: x.dateField,
+            rank: i + 1,
+          })),
       )
       .returning()
     const id = await makeLead(TEST_ORG_ID, "candidate", "Joins Today", { stageId: stages.find((x) => x.rank === 1)!.id })
@@ -148,7 +156,10 @@ describe("vacancies and CV submissions", () => {
     await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "pending" })
     await updateSubmission(db, TEST_ORG_ID, actor, { ...interview, outcome: "joined" })
     const { lead } = await candidateRecruitment(db, TEST_ORG_ID, id)
-    expect(lead).toMatchObject({ stage: "Joined", milestoneDates: { cv_shared_date: "2026-12-03", interview_date: "2026-12-08", joining_date: today() } })
+    expect(lead).toMatchObject({
+      stage: "Joined",
+      milestoneDates: { cv_shared_date: "2026-12-03", interview_date: "2026-12-08", joining_date: today() },
+    })
   })
 
   it("closing a vacancy stamps the closed date and removes it from suggestions", async () => {
