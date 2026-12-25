@@ -11,6 +11,7 @@ import type { NavBadges } from "@/lib/nav"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
 import { can, leadPermission } from "@/lib/permissions"
+import { requestMemo } from "@/lib/request-memo"
 import type { CurrentUser } from "@/lib/session"
 
 /**
@@ -19,7 +20,10 @@ import type { CurrentUser } from "@/lib/session"
  * It follows that page's rules: leads only for roles that may see them (data mode, On Hold setting, HR follow-up date, organisation
  * time zone), and the Business Development tasks the user can open there (an employee's own only).
  */
-export async function navBadges(user: CurrentUser): Promise<NavBadges> {
+export const navBadges = (user: CurrentUser): Promise<NavBadges> =>
+  requestMemo("navBadges", [user.id, user.role, user.activeOrganisationId ?? ""], () => readNavBadges(user))
+
+async function readNavBadges(user: CurrentUser): Promise<NavBadges> {
   try {
     return await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
       const organisationId = requireCurrentOrgId()
