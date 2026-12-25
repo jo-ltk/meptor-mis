@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { CandidateRow, CandidateView } from "./candidate-view"
-import { leadList, leadOwners, liveLeads, type LeadListInput, type LeadScope } from "./lead-list"
+import { leadList, leadOwners, liveLeads, remembered, type LeadListInput } from "./lead-list"
 import { isFinished } from "./lead-view"
 import { mostUrgent } from "./next-step"
 import { vacanciesReady } from "./service"
@@ -48,7 +48,7 @@ export async function candidateList(db: DbOrTx, input: LeadListInput<CandidateVi
 }
 
 /** Positions and people already in use here, offered while typing: a position worded like the vacancy is what makes the two match. */
-export async function candidateSuggestions(db: DbOrTx, scope: LeadScope) {
+export const candidateSuggestions = remembered(async (db, scope) => {
   const live = liveLeads("candidate", scope)
   const roles = await db
     .select({ role: s.leads.jobRole })
@@ -70,4 +70,4 @@ export async function candidateSuggestions(db: DbOrTx, scope: LeadScope) {
     if (text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text)
   }
   return { jobRoles: [...seen.values()], owners: await leadOwners(db, live) }
-}
+})

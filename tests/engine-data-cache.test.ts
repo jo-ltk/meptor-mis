@@ -2,6 +2,8 @@
  * Reporting-history cache (loadEngine `cacheScope`): reused only while nothing in a reporting table changed, never shared
  * between scopes, and always giving exactly the figures of a fresh, uncached load.
  */
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { PGlite } from "@electric-sql/pglite"
 import { eq, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
@@ -118,7 +120,13 @@ describe("reporting-history cache", () => {
           currency: "INR",
           dedupeKey: "cache-test",
         }),
-      () => db.execute(sql`DELETE FROM lead_stage_events WHERE id = (SELECT min(id) FROM lead_stage_events)`),
+      // As the app does it: a stage event only changes together with its lead.
+      () =>
+        db.transaction(async (tx) => {
+          const [{ leadId }] = await tx.select({ leadId: s.leadStageEvents.leadId }).from(s.leadStageEvents).orderBy(s.leadStageEvents.id).limit(1)
+          await tx.execute(sql`DELETE FROM lead_stage_events WHERE id = (SELECT min(id) FROM lead_stage_events)`)
+          await tx.update(s.leads).set({ updatedAt: new Date() }).where(eq(s.leads.id, leadId))
+        }),
       () =>
         db
           .update(s.leads)
@@ -135,6 +143,20 @@ describe("reporting-history cache", () => {
       exec.mockRestore()
       await expectFresh(m)
     }
+  })
+
+  it("stage events are written only where the lead or the import batch is saved with them", () => {
+    // The fingerprint leaves the events out. A new writer must also save the lead (or import batch) in its transaction, then be listed here.
+    const writers = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && /(insert|update|delete)\(\s*(s|schema)?\.?leadStageEvents\b/.test(readFileSync(join("src", f), "utf8")))
+      .map((f) => f.replaceAll("\\", "/"))
+    expect(writers.sort()).toEqual([
+      "app/(app)/dashboard/candidate-actions.ts",
+      "app/(app)/dashboard/leads-actions.ts",
+      "lib/imports/service.ts",
+      "lib/lead-milestones-db.ts",
+      "lib/recruitment/lead-changes.ts",
+    ])
   })
 
   it("never shares rows between scopes (organisation or roles)", async () => {

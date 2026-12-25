@@ -87,6 +87,26 @@ function searchCondition(raw: string, spec: LeadListSpec<string>): SQL | undefin
   )})`
 }
 
+const SUGGESTIONS_TTL_MS = 60_000
+const SUGGESTIONS_MAX = 200
+/**
+ * The words offered while typing are the same for everyone in the organisation, and finding them reads every record of the type.
+ * Kept for a minute: a word used for the first time is offered a little later. Only finished reads are kept, per organisation.
+ */
+export function remembered<T>(read: (db: DbOrTx, scope: LeadScope) => Promise<T>) {
+  const kept = new Map<string, { value: T; until: number }>()
+  return async (db: DbOrTx, scope: LeadScope): Promise<T> => {
+    const key = `${scope.organisationId}|${scope.isDemo}`
+    const hit = kept.get(key)
+    if (hit && hit.until > Date.now()) return hit.value
+    const value = await read(db, scope)
+    kept.delete(key)
+    kept.set(key, { value, until: Date.now() + SUGGESTIONS_TTL_MS })
+    if (kept.size > SUGGESTIONS_MAX) kept.delete(kept.keys().next().value!)
+    return value
+  }
+}
+
 /** People records are assigned to, for the filter and as suggestions. */
 export async function leadOwners(db: DbOrTx, live: SQL | undefined) {
   const rows = await db

@@ -69,6 +69,8 @@ type BatchRow = {
  * the changed row a new xmin or changes the count, so the fingerprint changes and the next request reads afresh. It is
  * taken inside the caller's RLS transaction (only this organisation's rows) and BEFORE the data, so a write racing with a
  * read can only make the stored copy newer than its fingerprint (the next request re-reads), never older.
+ * Stage events, by far the largest table, are left out: whatever writes one also writes its lead or its import batch
+ * (tests/engine-data-cache.test.ts lists the writers).
  *
  * An engine is never changed after it is built, so requests can share it; its date and settings are part of the key. Bounded: at most ENGINE_DATA_MAX entries, each dropped after ENGINE_DATA_TTL_MS.
  * Off switch: MIS_ENGINE_CACHE=off.
@@ -103,7 +105,7 @@ function ownRows() {
 
 const fingerprintSql = (from: (table: string) => SQL) =>
   sql`concat_ws('|', ${sql.join(
-    REPORT_TABLES.map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(row_version::text::bigint), 0) FROM ${from(t)})`),
+    REPORT_TABLES.filter((t) => t !== "lead_stage_events").map((t) => sql`(SELECT count(*) || ':' || coalesce(sum(row_version::text::bigint), 0) FROM ${from(t)})`),
     sql`, `,
   )})`
 
