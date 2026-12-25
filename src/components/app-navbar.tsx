@@ -55,13 +55,13 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@ui-sdk/react/menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { leaveDemoRole, viewAsDemoRole } from "@/app/(app)/dashboard/demo-role-actions"
 import { ICONS } from "@/components/app-sidebar"
+import { ThemeToggle } from "@/components/theme-toggle"
 import type { SearchRecord } from "@/lib/global-search"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { HeroMenuButton } from "@/components/page-hero-client"
-import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP, POPUP_MOTION } from "@/components/sdk/styles"
+import { FOCUS, MENU_ITEM, MENU_LABEL, POPUP } from "@/components/sdk/styles"
 import { useNavigationPending } from "@/components/navigation-progress"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { READ_TIMEOUT_MS, timeoutSignal } from "@/lib/request-timeout"
@@ -112,7 +112,6 @@ const AREA_ICON: Record<Area, LucideIcon> = {
   ads: BriefcaseBusinessIcon,
 }
 
-const TOOLTIP = cn("z-[80] m-0 rounded-md bg-popover px-2.5 py-1.5 text-caption text-popover-foreground shadow-pop", POPUP_MOTION)
 const SEPARATOR = "mx-1 my-1 h-px bg-border"
 const ICON_BUTTON = buttonVariants({
   variant: "ghost",
@@ -312,8 +311,8 @@ export function AppNavbar({
       data-hydrated={hydrated ? "" : undefined}
       className="sticky top-0 z-40 overflow-x-clip border-b border-border/70 print:hidden"
     >
-      {/* Glass in the theme's card colour. The wide blur matters: the page scrolls under this bar and its text must not be readable through it. */}
-      <FrostedCard blur={28} rim={{ alpha: 0 }} className="bg-card/75 bg-linear-to-b from-white/50 to-transparent dark:bg-card/70 dark:from-white/10 flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
+      {/* Solid, in the theme's card colour: the page scrolls under this bar and showed through the glass it used to be. */}
+      <FrostedCard blur={0} rim={{ alpha: 0 }} className="bg-card bg-linear-to-b from-white/50 to-transparent dark:bg-card dark:from-white/10 flex h-14 min-w-0 items-center gap-1 rounded-none px-2 min-[22.5rem]:gap-1.5 min-[22.5rem]:px-3 sm:gap-2 sm:px-4 md:px-5">
         <div className="flex min-w-0 items-center gap-1 min-[22.5rem]:gap-1.5 sm:shrink-0 sm:gap-2 lg:min-w-0 lg:flex-1 lg:basis-0">
           <HeroMenuButton className="size-9 border-0 bg-transparent text-muted-foreground hover:text-foreground max-sm:bg-muted max-sm:text-foreground" />
           {brand ? <div className="flex min-w-0 items-center sm:shrink-0 lg:hidden">{brand}</div> : <Logo />}
@@ -334,7 +333,7 @@ export function AppNavbar({
           <CreateMenu actions={actions} />
           <RecentMenu recent={others} onClear={recent.clear} />
           <NotificationBell email={user.email} organisationId={organisationId} initialUnread={initialUnread} />
-          <ThemeToggle />
+          <ThemeToggle className={cn(ICON_BUTTON, "max-sm:hidden")} />
           <ProfileMenu user={user} demoRole={demoRole} />
         </div>
       </FrostedCard>
@@ -780,27 +779,6 @@ function RecentMenu({ recent, onClear }: { recent: RecentPage[]; onClear: () => 
         )}
       </MenuContent>
     </Menu>
-  )
-}
-
-function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme()
-  return (
-    <Tooltip delay={300}>
-      <TooltipTrigger
-        aria-label="Toggle dark mode"
-        className={cn(ICON_BUTTON, "max-sm:hidden")}
-        onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-      >
-        {/* Both icons render and CSS picks one, so server and client HTML always match. */}
-        <MoonIcon aria-hidden className="dark:hidden" />
-        <SunIcon aria-hidden className="hidden dark:block" />
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6} className={TOOLTIP}>
-        <span className="dark:hidden">Switch to dark mode</span>
-        <span className="hidden dark:inline">Switch to light mode</span>
-      </TooltipContent>
-    </Tooltip>
   )
 }
 

@@ -3,11 +3,15 @@
 import { useEffect } from "react"
 import { useTheme } from "next-themes"
 import { useSidebar } from "@/components/ui/sidebar"
+import { themeToApply } from "@/lib/theme-default"
+
+/** The default this browser last took over from an organisation: a theme equal to it was not chosen by the person. */
+const APPLIED_KEY = "meptor-org-theme-applied"
 
 /**
  * Applies the organisation's preferred theme and sidebar state through the EXISTING next-themes / sidebar controls
- * (no second theme system). The theme is applied once per saved organisation setting, so a user's own light/dark choice
- * still wins until an administrator changes the organisation default. An unchanged default never overrides anyone.
+ * (no second theme system). A user's own light/dark choice wins until an administrator changes the organisation default
+ * (themeToApply); the default of another organisation is not such a choice.
  */
 export function OrgDefaults({
   organisationId,
@@ -23,15 +27,20 @@ export function OrgDefaults({
 
   useEffect(() => {
     const key = `meptor-org-theme:${organisationId}`
-    let seen: string | null = null
     try {
-      seen = localStorage.getItem(key)
-    } catch {}
-    if (seen !== theme) {
-      if (seen !== null || theme !== "light") setTheme(theme)
-      try {
-        localStorage.setItem(key, theme)
-      } catch {}
+      const next = themeToApply({
+        stored: localStorage.getItem("theme"), // next-themes' own key: the one theme every switch in the app reads and writes
+        applied: localStorage.getItem(APPLIED_KEY),
+        seen: localStorage.getItem(key),
+        theme,
+      })
+      if (next) {
+        localStorage.setItem(APPLIED_KEY, next)
+        setTheme(next)
+      }
+      localStorage.setItem(key, theme)
+    } catch {
+      // Storage is blocked: the default cannot be remembered, so it is left alone.
     }
   }, [organisationId, theme, setTheme])
 

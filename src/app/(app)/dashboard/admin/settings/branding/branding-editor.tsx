@@ -227,6 +227,11 @@ export function BrandingEditor({ saved, organisationName }: { saved: Branding; o
               { value: "system", label: "System", icon: <MonitorIcon className="size-4" /> },
             ]}
           />
+          {/* This setting is the default for everyone; the screen may be on the person's own choice. CSS picks the word, as in ThemeToggle. */}
+          <p className="text-caption text-muted-foreground">
+            Your own screen is <span className="dark:hidden">light</span>
+            <span className="hidden dark:inline">dark</span> right now. Change only yours under Theme in the account menu.
+          </p>
           <Toggle
             label="Use custom brand colours"
             hint="Turn off to use the standard Meptor colours. Your choices are kept. Dark mode uses only the main colour."

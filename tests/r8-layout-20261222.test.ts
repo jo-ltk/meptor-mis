@@ -13,8 +13,8 @@ describe("layers and clipping", () => {
     expect(read("src/app/(app)/dashboard/follow-ups/complete-follow-up.tsx")).toContain("grid-cols-[minmax(0,1fr)]")
   })
 
-  it("page text is not readable through the glass top bar", () => {
-    expect(read("src/components/app-navbar.tsx")).toMatch(/<FrostedCard blur=\{28\}[^>]*bg-card\/75[^>]*dark:bg-card\/70/)
+  it("page text is not readable through the top bar", () => {
+    expect(read("src/components/app-navbar.tsx")).toMatch(/<FrostedCard blur=\{0\}[^>]*className="bg-card [^>]*dark:bg-card /)
     expect(read("src/app/(app)/dashboard/layout.tsx")).not.toContain("bg-background/85")
   })
 

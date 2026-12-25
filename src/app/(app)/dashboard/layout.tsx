@@ -128,7 +128,7 @@ async function TopNavbar() {
 
 /** Same height as the navbar so the page does not jump when it streams in. */
 function NavbarFallback() {
-  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-card/75 print:hidden" />
+  return <div aria-hidden className="sticky top-0 z-40 h-14 shrink-0 border-b border-border/70 bg-card print:hidden" />
 }
 
 /** Floating AI assistant – only for signed-in users who may view reports (the API re-checks this). */

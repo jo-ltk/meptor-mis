@@ -176,10 +176,34 @@ function useToastsAboveDialogs(generation: number) {
   }, [count, generation])
 }
 
+/**
+ * Messages start under the top bar wherever it is: a trial or preview banner above it moves it down until the page is scrolled, and a
+ * fixed offset then put the message over the bar. `--toast-shift` is that extra distance.
+ */
+function useToastsBelowHeader() {
+  const count = useSonner().toasts.length
+  useEffect(() => {
+    if (!count) return
+    const root = document.documentElement
+    const place = () => {
+      const bar = document.querySelector('[data-slot="app-navbar"]')?.getBoundingClientRect()
+      root.style.setProperty("--toast-shift", `${bar ? Math.max(0, Math.round(bar.bottom - bar.height)) : 0}px`)
+    }
+    place()
+    window.addEventListener("scroll", place, { passive: true })
+    window.addEventListener("resize", place)
+    return () => {
+      window.removeEventListener("scroll", place)
+      window.removeEventListener("resize", place)
+    }
+  }, [count])
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
   const generation = useRouteScopedToasts()
   useToastsAboveDialogs(generation)
+  useToastsBelowHeader()
 
   return (
     <Sonner
@@ -226,6 +250,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           // Order: page < table parts (10) < sidebar (10/20) < header (40) < dialogs (50/60) < toasts (70) < menus (80), so error feedback is
           // never dimmed and a toast never covers an open dropdown. Sonner's default is 999999999.
           zIndex: 70,
+          marginTop: "var(--toast-shift, 0px)",
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
