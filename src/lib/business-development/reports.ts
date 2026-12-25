@@ -630,13 +630,23 @@ async function _bdWaiting() {
       ),
     )
   const tasks = { tasksDue: Number(taskCounts?.due ?? 0), tasksOverdue: Number(taskCounts?.overdue ?? 0) }
-  if (!can(me.role, "bd:finance")) return { ...tasks, invoicesOverdue: 0 }
+  if (!can(me.role, "bd:finance")) return { ...tasks, invoicesOverdue: 0, invoicesDue: 0 }
   // Overdue = past its due date with something still unpaid (allocations minus reversed allocations).
   const [late] = await db
-    .select({ n: count() })
+    .select({
+      overdue: sql<number>`count(*) filter (where ${s.bdInvoices.dueDate} < ${todayDate})::int`,
+      due: sql<number>`count(*)::int`,
+    })
     .from(s.bdInvoices)
-    .where(and(notArchived(s.bdInvoices.archivedAt), lt(s.bdInvoices.dueDate, todayDate), sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`))
-  return { ...tasks, invoicesOverdue: Number(late?.n ?? 0) }
+    .where(
+      and(
+        notArchived(s.bdInvoices.archivedAt),
+        or(isNull(s.bdInvoices.dueDate), lte(s.bdInvoices.dueDate, todayDate)),
+        sql`${s.bdInvoices.amountMinor} > ${allocatedToInvoice()}`,
+      ),
+    )
+  // `invoicesDue`: to collect now, that is late, due today, or without a date to wait for.
+  return { ...tasks, invoicesOverdue: Number(late?.overdue ?? 0), invoicesDue: Number(late?.due ?? 0) }
 }
 
 /**

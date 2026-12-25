@@ -6,7 +6,7 @@ import { bdWaiting, pendingFollowUpCount } from "@/lib/business-development/serv
 import { clientProfile } from "@/lib/client-profile"
 import { today } from "@/lib/dates"
 import { followableCategories, LEAD_TYPES } from "@/lib/domain"
-import { isModuleEnabledFor } from "@/lib/modules/access"
+import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 import type { NavBadges } from "@/lib/nav"
 import { orgRenderContext } from "@/lib/org-render-context"
 import { withActiveOrganisationContext } from "@/lib/organisation-context"
@@ -16,7 +16,8 @@ import type { CurrentUser } from "@/lib/session"
 
 /**
  * The menu's badges, read in one transaction. Overdue invoices with money to collect, for finance roles.
- * Follow-ups overdue or due today: the sum of the Follow-ups page's "Overdue" and "Due today" tiles for the same user.
+ * Follow-ups overdue or due today: the sum of the Follow-ups page's "Overdue" and "Due today" tiles for the same user, and the unpaid
+ * invoices to collect now from its "Money to collect" (late, due today or without a due date).
  * It follows that page's rules: leads only for roles that may see them (data mode, On Hold setting, HR follow-up date, organisation
  * time zone), and the Business Development tasks the user can open there (an employee's own only).
  */
@@ -60,10 +61,16 @@ async function readNavBadges(user: CurrentUser): Promise<NavBadges> {
       const withBd =
         can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
       const tasks = withBd ? await pendingFollowUpCount(day) : 0
-      const toCollect = withBd && can(user.role, "bd:finance") ? (await bdWaiting()).invoicesOverdue : 0
+      const { invoicesDue, invoicesOverdue } =
+        withBd && can(user.role, "bd:finance") && (await isPartEnabledFor(user, "bd-invoices")) ? await bdWaiting() : { invoicesDue: 0, invoicesOverdue: 0 }
+      const calls = leads + tasks
       return {
-        "/dashboard/follow-ups": { count: leads + tasks, label: "follow-ups overdue or due today" },
-        "/dashboard/invoices": { count: toCollect, label: "overdue invoices to collect" },
+        "/dashboard/follow-ups": {
+          count: calls + invoicesDue,
+          calls,
+          label: invoicesDue ? "follow-ups and unpaid invoices due" : "follow-ups overdue or due today",
+        },
+        "/dashboard/invoices": { count: invoicesOverdue, label: "overdue invoices to collect" },
       }
     })
   } catch {

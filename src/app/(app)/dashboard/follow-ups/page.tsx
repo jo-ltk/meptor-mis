@@ -10,6 +10,7 @@ import { PageContainer } from "@/components/page-header"
 import { PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
 import { LinkTabs } from "@/components/sdk/link-tabs"
+import { StepButton, StepHost } from "@/components/business-development/steps"
 import { OverdueBadge } from "@/components/sdk/overdue-badge"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Notice, SectionHeading } from "@/components/sdk/surface"
@@ -21,13 +22,16 @@ import { organisationToday, reportContext } from "@/lib/page-context"
 import { first, type SearchParams } from "@/lib/period"
 import type { RLead } from "@/lib/reporting/engine"
 import { pageInMemory } from "@/lib/pagination"
-import { followUpsOverview } from "@/lib/business-development/service"
+import { invoiceStep } from "@/lib/business-development/next-step"
+import { formatMinorAmount } from "@/lib/business-development/rules"
+import { followUpsOverview, moneyToCollect } from "@/lib/business-development/service"
+import { formatInt } from "@/lib/format"
 import { clientProfile } from "@/lib/client-profile"
 import { can, leadPermission } from "@/lib/permissions"
 import { bdFollowUpKey, leadFollowUpKey } from "@/lib/follow-up-figures"
 import { CompleteFollowUp } from "./complete-follow-up"
 import { FollowUpCount, FollowUpGate, FollowUpPager, FollowUpSection, FollowUpsLeft, FollowUpsLive } from "./follow-ups-live"
-import { isModuleEnabledFor } from "@/lib/modules/access"
+import { isModuleEnabledFor, isPartEnabledFor } from "@/lib/modules/access"
 
 export const metadata: Metadata = { title: "Follow-ups" }
 
@@ -37,7 +41,8 @@ const DUE_DAYS = 7
 
 const CARD = "grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-card sm:p-5"
 
-type Show = "overdue" | "today" | "week"
+type Bucket = "overdue" | "today" | "week"
+type Show = Bucket | "money"
 
 /** A follow-up was just moved into a section the server had sent empty: the refreshed page lists it. */
 const UPDATING = <p className="text-body-sm text-muted-foreground">Updating the list…</p>
@@ -53,7 +58,8 @@ export default function FollowUpsPage({ searchParams }: { searchParams: Promise<
 /**
  * Follow-ups that have passed or are coming up: candidate, employer and HR service leads (latest imported data), and the pending
  * follow-up tasks of Business Development enquiries. The two come from separate records, so they are listed under their own headings;
- * the tabs count both. A role without report access (Employee) may not see leads: it gets its own Business Development tasks only.
+ * the tabs count both. Business Development invoices that are not paid are listed as money to collect, for finance roles: an open invoice
+ * has no follow-up task, so it used to be missing here. A role without report access (Employee) may not see leads: it gets its own Business Development tasks only.
  */
 async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
   // A recruiter has no Business Development, but makes the calls to candidates and employers.
@@ -82,9 +88,9 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       .sort(byDate) ?? []
   const dueToday = upcoming.filter((l) => l.nextFollowUp === today)
   const raw = first(sp.show)
-  const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" ? raw : null
+  const show: Show | null = raw === "overdue" || raw === "today" || raw === "week" || raw === "money" ? raw : null
   const showOverdue = show === null || show === "overdue"
-  const showDue = show !== "overdue"
+  const showDue = show !== "overdue" && show !== "money"
   const withBd = can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))
   const bd = withBd
     ? await followUpsOverview({
@@ -95,6 +101,9 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         ...(showDue ? { due: { cursor: first(sp.bucursor), todayOnly: show === "today" } } : {}),
       })
     : null
+  const money =
+    withBd && can(user.role, "bd:finance") && (await isPartEnabledFor(user, "bd-invoices")) ? await moneyToCollect({ mine, limit: SHOWN }) : null
+  const toCollect = money?.total ?? 0
   const count = {
     overdue: overdue.length + (bd?.overdue ?? 0),
     today: dueToday.length + (bd?.today ?? 0),
@@ -131,12 +140,12 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     return t ? `?${t}` : "?"
   }
 
-  const tab = (key: Show | null, label: string, of: Show[]) => ({
+  const tab = (key: Show | null, label: string, of: Bucket[], plus = 0) => ({
     value: key ?? "all",
     href: href(key),
     label: (
       <>
-        {label} (<FollowUpCount of={of} />)
+        {label} (<FollowUpCount of={of} plus={plus} />)
       </>
     ),
   })
@@ -209,7 +218,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
     </>
   )
   /** One heading's content: a sub-list per kind of record when the reader sees both, otherwise the only kind they see. */
-  const lists = (of: Show, leads: React.ReactNode, tasks: React.ReactNode) =>
+  const lists = (of: Bucket, leads: React.ReactNode, tasks: React.ReactNode) =>
     !ctx ? (
       tasks
     ) : bd ? (
@@ -257,7 +266,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         }
         chips={ctx && <DataFreshness imports={ctx.imports} today={today} activityDate={ctx.engine.latestActivityDate()} />}
       />
-      {!count.overdue && !count.week ? (
+      {!count.overdue && !count.week && !toCollect ? (
         <>
           {whose}
           <EmptyState
@@ -282,10 +291,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               label="Which follow-ups to show"
               value={show ?? "all"}
               items={[
-                tab(null, "All", ["overdue", "week"]),
+                tab(null, "All", ["overdue", "week"], toCollect),
                 tab("overdue", "Overdue", ["overdue"]),
                 tab("today", "Today", ["today"]),
                 tab("week", `Next ${DUE_DAYS} days`, ["week"]),
+                ...(money ? [tab("money", "Money to collect", [], toCollect)] : []),
               ]}
             />
             {whose}
@@ -312,6 +322,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               </FollowUpSection>
             </section>
           )}
+          {money && (show === null || show === "money") && <MoneyToCollect {...money} today={today} />}
           {showDue && (
             <section aria-labelledby="fu-upcoming" className={CARD}>
               <SectionHeading
@@ -344,6 +355,62 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         </FollowUpsLive>
       )}
     </PageContainer>
+  )
+}
+
+/** Unpaid invoices, the longest waiting first, each with its next step: record the payment. */
+function MoneyToCollect({ rows, total, today }: Awaited<ReturnType<typeof moneyToCollect>> & { today: string }) {
+  return (
+    <section aria-labelledby="fu-money" className={CARD}>
+      <SectionHeading id="fu-money" title={`Money to collect (${formatInt(total)})`} description="Business Development invoices that are not paid yet" />
+      {rows.length ? (
+        <StepHost>
+          <ul className="divide-y divide-border border-y border-border">
+            {rows.map((x) => {
+              const step = invoiceStep({ ...x, number: x.number }, { write: true, manage: true, finance: true })
+              const wait = x.dueDate ? daysBetween(x.dueDate, today) : 0
+              return (
+                <li key={x.id} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm transition-colors hover:bg-accent/40">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <HoverLink
+                      href={`/dashboard/invoices/${x.id}`}
+                      className="font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                    >
+                      {x.company}
+                    </HoverLink>
+                    <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted-foreground">
+                      {x.number} · {x.dueDate ? `Pay by ${formatDate(x.dueDate)}` : "No due date"}
+                      {wait > 0 && <OverdueBadge days={wait} />}
+                    </p>
+                  </div>
+                  <p className="font-medium tabular-nums">{formatMinorAmount(x.outstandingMinor, x.currency)}</p>
+                  <div className="relative z-10 flex items-center gap-2">
+                    {x.phone && (
+                      <a
+                        href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}
+                        aria-label={`Call ${x.company}, ${x.phone}`}
+                        className={buttonVariants({ size: "sm", className: "tabular-nums" })}
+                      >
+                        <PhoneIcon />
+                        {x.phone}
+                      </a>
+                    )}
+                    {step && <StepButton step={step} size="sm" variant="secondary" />}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </StepHost>
+      ) : (
+        <Notice icon={CircleCheckIcon}>Every invoice is paid.</Notice>
+      )}
+      {total > rows.length && (
+        <HoverLink href="/dashboard/invoices?status=Unpaid" className="justify-self-start text-sm font-medium text-primary underline-offset-4 hover:underline">
+          See all {formatInt(total)} unpaid invoices
+        </HoverLink>
+      )}
+    </section>
   )
 }
 

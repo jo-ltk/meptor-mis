@@ -63,10 +63,10 @@ export function FollowUpsLive({
 
 export const useFollowUpCompleted = () => useContext(FollowUpsContext).complete
 
-/** How many are left in one or more sections. */
-export function FollowUpCount({ of, kind }: { of: FollowUpBucket | FollowUpBucket[]; kind?: FollowUpKind }) {
+/** How many are left in one or more sections, `plus` what is counted beside them (invoices to collect). */
+export function FollowUpCount({ of, kind, plus = 0 }: { of: FollowUpBucket | FollowUpBucket[]; kind?: FollowUpKind; plus?: number }) {
   const { counts } = useContext(FollowUpsContext)
-  return <>{formatInt([of].flat().reduce((n, x) => n + (kind ? counts[x][kind] : counts[x].leads + counts[x].bd), 0))}</>
+  return <>{formatInt([of].flat().reduce((n, x) => n + (kind ? counts[x][kind] : counts[x].leads + counts[x].bd), plus))}</>
 }
 
 /** Shows its content until every follow-up it stands for is completed (one row, or a date heading over several), then `fallback`. */

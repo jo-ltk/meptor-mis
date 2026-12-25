@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, ilike, inArray, lt, lte, or, sql } from "dri
 import { getCurrentOrgId, getUserDb } from "@/db/rls"
 import { z } from "zod"
 import * as s from "@/db/schema"
+import { can } from "@/lib/permissions"
 import { PermissionError } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 import { buildInvoiceDocument } from "./invoice-document"
@@ -36,6 +37,7 @@ import {
   paymentCols,
   notArchived,
   notArchivedSql,
+  withoutKey,
   archiveSchemaReady,
   archiveInfo,
   assertActive,
@@ -375,6 +377,46 @@ async function _invoicePage(opts: { search?: string; status?: string; companyId?
   }
 }
 
+/** Unpaid invoices for the Follow-ups page, the longest waiting first; one without a due date is due now. For finance roles only. */
+async function _moneyToCollect({ mine = false, limit = 10 }: { mine?: boolean; limit?: number } = {}) {
+  const me = await requirePermission("bd:view")
+  if (!can(me.role, "bd:finance")) return { rows: [], total: 0 }
+  const todayDate = isoToday()
+  const paid = sql<number>`coalesce((select sum(case when a.reverses_allocation_id is null then a.amount_minor else -a.amount_minor end) from bd_payment_allocations a join bd_payments p on p.id = a.payment_id where a.invoice_id = "bd_invoices"."id" and p.payment_date <= ${todayDate}${notArchivedSql("p")}), 0)::bigint`
+  const due = sql<string>`coalesce(${s.bdInvoices.dueDate}, ${todayDate}::date)`
+  const rows = await getUserDb()
+    .select({
+      total: sql<number>`count(*) over ()::int`,
+      id: s.bdInvoices.id,
+      number: s.bdInvoices.invoiceNumber,
+      dueDate: s.bdInvoices.dueDate,
+      currency: s.bdInvoices.currency,
+      amountMinor: s.bdInvoices.amountMinor,
+      paidMinor: paid,
+      companyId: s.bdCompanies.id,
+      company: s.bdCompanies.name,
+      phone: s.bdCompanies.phone,
+    })
+    .from(s.bdInvoices)
+    .innerJoin(s.bdCompanies, eq(s.bdCompanies.id, s.bdInvoices.companyId))
+    .innerJoin(s.bdWorkOrders, eq(s.bdWorkOrders.id, s.bdInvoices.workOrderId))
+    .where(
+      and(
+        notArchived(s.bdInvoices.archivedAt),
+        notArchived(s.bdWorkOrders.archivedAt),
+        notArchived(s.bdCompanies.archivedAt),
+        mine ? eq(s.bdWorkOrders.assigneeId, me.id) : undefined,
+        sql`${s.bdInvoices.amountMinor} > ${paid}`,
+      ),
+    )
+    .orderBy(asc(due), asc(s.bdInvoices.id))
+    .limit(limit)
+  return {
+    rows: rows.map(({ paidMinor, ...r }) => ({ ...withoutKey(r, "total"), outstandingMinor: r.amountMinor - Number(paidMinor) })),
+    total: rows[0]?.total ?? 0,
+  }
+}
+
 /** Load each company's latest unpaid invoices in one verified query for the payment allocation forms. */
 async function _unpaidInvoicesByCompany(companyIds: string[]) {
   const me = await requirePermission("bd:view")
@@ -495,4 +537,5 @@ export const invoiceRegister = bdRead("invoiceRegister", _invoiceRegister)
 export const invoiceDetail = bdRead("invoiceDetail", _invoiceDetail)
 export const invoiceDocument = bd(_invoiceDocument)
 export const invoicePage = bdRead("invoicePage", _invoicePage)
+export const moneyToCollect = bdRead("moneyToCollect", _moneyToCollect)
 export const unpaidInvoicesByCompany = bdRead("unpaidInvoicesByCompany", _unpaidInvoicesByCompany)

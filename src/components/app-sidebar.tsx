@@ -426,7 +426,7 @@ export function SidebarNav({ badges = {}, ...access }: NavProps) {
   }
 
   const waiting = (href: string) => (nav.groups.some((g) => g.items.some((i) => i.href === href)) && badges[href]?.count) || 0
-  const calls = waiting("/dashboard/follow-ups")
+  const calls = waiting("/dashboard/follow-ups") && (badges["/dashboard/follow-ups"].calls ?? 0)
   const late = waiting("/dashboard/invoices")
   const next = calls
     ? { icon: PhoneIcon, text: `${calls} ${calls === 1 ? "person" : "people"} to call`, link: nav.linkProps("/dashboard/follow-ups") }

@@ -651,7 +651,7 @@ export function phoneTabs(groups: NavGroup[]): NavRow[] {
 }
 
 /** Work waiting on a page, by its address: only things to act on now. */
-export type NavBadges = Record<string, { count: number; label: string }>
+export type NavBadges = Record<string, { count: number; label: string; /** Of these, people to call (Follow-ups also counts money to collect). */ calls?: number }>
 
 /** Other words people type for a page ("users", "roles", "restore"…), matched by the navbar search. */
 export const PAGE_KEYWORDS: Record<string, string[]> = {
