@@ -1,11 +1,11 @@
 "use client"
 
-import { controlClass } from "@/components/ui/control"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useAction } from "@/lib/use-action"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LoaderCircleIcon, PartyPopperIcon, PencilIcon } from "lucide-react"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { AssetField } from "../admin/settings/branding/branding-editor"
@@ -43,7 +43,6 @@ import { cn } from "@/lib/utils"
 import { TeamStepBody, TeamSummaryText, type AddedMember } from "@/components/onboarding/team-step"
 import { advanceOnboardingAction, completeOnboardingAction, saveCompanyAction } from "./actions"
 
-const SELECT = controlClass
 type Asset = { file: File | null; url: string | null; remove: boolean }
 const NO_ASSET: Asset = { file: null, url: null, remove: false }
 const DONE = LAST_STEP + 1 // the completion screen
@@ -65,13 +64,7 @@ function SelectField({
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} className={SELECT}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <AppDropdown id={id} aria-label={label} value={value} onChange={onChange} options={options} aria-invalid={!!error} />
       {error && (
         <p role="alert" className="text-caption text-destructive">
           {error}

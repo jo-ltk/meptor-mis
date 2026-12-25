@@ -6,28 +6,51 @@ import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
 import { controlClass } from "@/components/ui/control"
 import { cn } from "@/lib/utils"
 
-/** The app's one dropdown. `className` styles the closed control. */
+/**
+ * The app's one dropdown. `className` styles the closed control. In a form, give it a `name` and a `defaultValue`.
+ * Never wrap it in a <label>: a press on an option would press the control again.
+ */
 export function AppDropdown({
   value,
+  defaultValue,
   options,
   onChange,
+  name,
+  required,
   placeholder,
   disabled,
   className,
-  "aria-label": label,
+  ...trigger
 }: {
-  value: string
+  value?: string
+  defaultValue?: string
   options: { value: string; label: string }[]
-  onChange: (value: string) => void
+  onChange?: (value: string) => void
+  name?: string
+  required?: boolean
   placeholder?: string
   disabled?: boolean
   className?: string
+  id?: string
   "aria-label": string
+  "aria-invalid"?: boolean
 }) {
+  // "" is a real choice only when the list offers it; otherwise nothing is chosen yet.
+  const chosen = (v?: string) => (v === "" && !options.some((o) => o.value === "") ? null : v)
   return (
-    <Select items={options} value={value} onValueChange={(v) => onChange(v ?? "")} placeholder={placeholder} disabled={disabled}>
+    <Select
+      items={options}
+      value={chosen(value)}
+      defaultValue={chosen(defaultValue)}
+      // Only a real choice: a form that resets after saving must not clear what the page still holds.
+      onValueChange={(v, { reason }) => reason !== "reset" && reason !== "restore" && onChange?.(v ?? "")}
+      name={name}
+      required={required}
+      placeholder={placeholder}
+      disabled={disabled}
+    >
       <SelectTrigger
-        aria-label={label}
+        {...trigger}
         className={cn(controlClass, "flex cursor-pointer items-center justify-between gap-2 data-open:border-ring", className)}
       >
         <SelectValue className="truncate" />

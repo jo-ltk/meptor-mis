@@ -3,6 +3,7 @@
 import { useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useNavigationPending } from "@/components/navigation-progress"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { cn } from "@/lib/utils"
 
 /** A filter that lives in the URL. A new choice starts the list at its first page. */
@@ -25,29 +26,19 @@ export function UrlSelect({
   const [pending, start] = useTransition()
   useNavigationPending(pending)
   return (
-    <select
+    <AppDropdown
       aria-label={label}
-      aria-busy={pending || undefined}
       value={value}
-      onChange={(e) => {
+      options={options}
+      onChange={(next) => {
         const q = new URLSearchParams(window.location.search)
         for (const k of [...q.keys()]) if (/cursor$/i.test(k) || k === "lead") q.delete(k)
-        if (e.target.value) q.set(param, e.target.value)
+        if (next) q.set(param, next)
         else q.delete(param)
         const qs = q.toString()
         start(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }))
       }}
-      className={cn(
-        "h-11 min-w-0 cursor-pointer truncate rounded-lg border bg-card px-3 text-sm text-foreground transition-colors outline-none hover:border-input-hover focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 sm:h-10",
-        value ? "border-primary font-medium" : "border-input",
-        className,
-      )}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+      className={cn(value && "border-primary font-medium", className)}
+    />
   )
 }

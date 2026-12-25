@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
 import { apiPagedQuery, isDenied } from "@/lib/query/api"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -110,14 +111,20 @@ export default function PlatformBillingSubscriptionsPage() {
         <CardContent>
           <div className="flex gap-4 mb-4">
             <Input placeholder="Search organisations…" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="max-w-xs px-3 py-2 border rounded-md">
-              <option value="">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="trialing">Trial</option>
-              <option value="past_due">Past Due</option>
-              <option value="cancelled">Cancelled</option>
-              <option value="expired">Expired</option>
-            </select>
+            <AppDropdown
+              aria-label="Status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              className="max-w-xs"
+              options={[
+                { value: "", label: "All Statuses" },
+                { value: "active", label: "Active" },
+                { value: "trialing", label: "Trial" },
+                { value: "past_due", label: "Past Due" },
+                { value: "cancelled", label: "Cancelled" },
+                { value: "expired", label: "Expired" },
+              ]}
+            />
           </div>
           <div className="divide-y">
             {subscriptions.map((sub) => (

@@ -1,6 +1,7 @@
 import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import Link from "next/link"
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { Badge } from "@/components/ui/badge"
@@ -160,22 +161,25 @@ async function Content({ searchParams }: Props) {
             placeholder="Search company, contact, status, description"
             defaultValue={str(sp.q)}
           />
-          <select className={`${inputClass} min-w-0 max-w-xs`} name="status" aria-label="Status" defaultValue={status}>
-            <option value="">All statuses</option>
-            {ENQUIRY_STATUSES.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          <AppDropdown
+            className="max-w-xs"
+            name="status"
+            aria-label="Status"
+            defaultValue={status}
+            options={[{ value: "", label: "All statuses" }, ...ENQUIRY_STATUSES.map((x) => ({ value: x, label: x }))]}
+          />
           {user.role !== "employee" && (
-            <select className={`${inputClass} max-w-xs`} name="assignee" aria-label="Assignee" defaultValue={assignee}>
-              <option value="">All assignees</option>
-              <option value="none">Unassigned</option>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
+            <AppDropdown
+              className="max-w-xs"
+              name="assignee"
+              aria-label="Assignee"
+              defaultValue={assignee}
+              options={[
+                { value: "", label: "All assignees" },
+                { value: "none", label: "Unassigned" },
+                ...employees.map((e) => ({ value: e.id, label: e.name })),
+              ]}
+            />
           )}
           <button className={`${buttonClass} col-span-2 sm:col-auto`}>Filter</button>
         </form>

@@ -1,13 +1,13 @@
 import { formatDate } from "@/lib/dates"
 import { Suspense } from "react"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import Link from "next/link"
 import {
   BdCard,
   BdPage,
   BdCursorPager,
   buttonClass,
-  inputClass,
   money,
   str,
   tableClass,
@@ -51,12 +51,13 @@ async function Content({ searchParams }: Props) {
       )}
       <BdCard title="Work register">
         <form className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap" method="get">
-          <select className={`${inputClass} min-w-0 max-w-xs`} name="status" aria-label="Status" defaultValue={status}>
-            <option value="">All statuses</option>
-            {WORK_STATUSES.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+          <AppDropdown
+            className="max-w-xs"
+            name="status"
+            aria-label="Status"
+            defaultValue={status}
+            options={[{ value: "", label: "All statuses" }, ...WORK_STATUSES.map((x) => ({ value: x, label: x }))]}
+          />
           <button className={buttonClass}>Filter</button>
         </form>
         <ul className="divide-y divide-border sm:hidden" aria-label="Work orders">

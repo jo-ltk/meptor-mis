@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useTransition } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
@@ -24,8 +24,8 @@ import {
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import type { CvAutofillAvailability } from "@/components/candidates/cv-autofill"
 import { EmptyState } from "@/components/empty-state"
-import { useNavigationPending } from "@/components/navigation-progress"
 import { RecordAvatar } from "@/components/records/record-parts"
+import { UrlSelect } from "@/components/records/url-select"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
 import { MENU_ITEM, POPUP } from "@/components/sdk/styles"
@@ -108,8 +108,6 @@ export function CandidateList({
   pager: React.ReactNode
 }) {
   const router = useRouter()
-  const [navigating, startNavigation] = useTransition()
-  useNavigationPending(navigating)
   const queryClient = useQueryClient()
   const recordsChanged = useRecordsChanged()
   const listRef = useRef<HTMLDivElement>(null)
@@ -189,7 +187,6 @@ export function CandidateList({
     const qs = q.toString()
     return qs ? `${PATH}?${qs}` : PATH
   }
-  const go = (change: Record<string, string>) => startNavigation(() => router.push(href(change), { scroll: false }))
   const filtered = !!(query.search || query.stageId || query.owner || query.view !== "all" || period)
   const empty = counts.all === 0 && !filtered
   const isDue = (r: CandidateRow) => (followableCategories(overdueIncludesOnHold) as string[]).includes(r.stageCategory)
@@ -215,20 +212,20 @@ export function CandidateList({
                 />
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 @4xl:flex">
-                <AppDropdown
-                  aria-label="Filter by stage"
+                <UrlSelect
+                  param="stage"
+                  label="Filter by stage"
                   value={query.stageId ? String(query.stageId) : ""}
-                  onChange={(stage) => go({ stage })}
                   options={[
                     { value: "", label: "Any stage" },
                     ...stages.map((x) => ({ value: String(x.id), label: `${x.label} (${x.count})` })),
                   ]}
                   className="@4xl:w-40"
                 />
-                <AppDropdown
-                  aria-label="Filter by assigned person"
+                <UrlSelect
+                  param="owner"
+                  label="Filter by assigned person"
                   value={query.owner}
-                  onChange={(owner) => go({ owner })}
                   options={[
                     { value: "", label: "Anyone" },
                     { value: UNASSIGNED, label: "Not assigned" },
@@ -236,11 +233,11 @@ export function CandidateList({
                   ]}
                   className="@4xl:w-40"
                 />
-                <AppDropdown
-                  aria-label="Sort candidates"
-                  value={query.sort}
-                  onChange={(sort) => go({ sort: sort === "newest" ? "" : sort })}
-                  options={CANDIDATE_SORTS.map((x) => ({ value: x, label: CANDIDATE_SORT_LABEL[x] }))}
+                <UrlSelect
+                  param="sort"
+                  label="Sort candidates"
+                  value={query.sort === "newest" ? "" : query.sort}
+                  options={CANDIDATE_SORTS.map((x) => ({ value: x === "newest" ? "" : x, label: CANDIDATE_SORT_LABEL[x] }))}
                   className="@4xl:w-44"
                 />
                 {menu}

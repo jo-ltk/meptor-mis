@@ -1,5 +1,6 @@
 "use client"
 
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { useMemo, useState } from "react"
 import {
   computeQuoteLine,
@@ -66,14 +67,16 @@ export function QuotationItemsEditor({
 
   return (
     <div className="grid gap-3" data-testid="quotation-items">
-      <label className="grid gap-1.5 text-sm font-medium">
+      <div className="grid gap-1.5 text-sm font-medium">
         Currency
-        <select className={cell} name="currency" value={cur} onChange={(e) => setCur(e.target.value)}>
-          {currencies.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
+        <AppDropdown
+          aria-label="Currency"
+          name="currency"
+          value={cur}
+          onChange={setCur}
+          options={currencies.map((c) => ({ value: c, label: c }))}
+        />
+      </div>
       <div className="grid gap-3">
         {rows.map((r, i) => {
           const c = computed[i]

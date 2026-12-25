@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
 import { apiPagedQuery, isDenied } from "@/lib/query/api"
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react"
 import { PAGE_LOADING } from "@/components/loading-timeout"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -117,14 +118,20 @@ export default function PlatformBillingInvoicesPage() {
               onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs"
             />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="max-w-xs px-3 py-2 border rounded-md">
-              <option value="">All Statuses</option>
-              <option value="draft">Draft</option>
-              <option value="open">Open</option>
-              <option value="paid">Paid</option>
-              <option value="void">Void</option>
-              <option value="uncollectible">Uncollectible</option>
-            </select>
+            <AppDropdown
+              aria-label="Status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              className="max-w-xs"
+              options={[
+                { value: "", label: "All Statuses" },
+                { value: "draft", label: "Draft" },
+                { value: "open", label: "Open" },
+                { value: "paid", label: "Paid" },
+                { value: "void", label: "Void" },
+                { value: "uncollectible", label: "Uncollectible" },
+              ]}
+            />
           </div>
           <div className="divide-y">
             {invoices.map((invoice) => (

@@ -1,5 +1,6 @@
 /** Shared form fields of the lead forms (create and edit). Plain inputs: usable from server and client components. */
 import { DayInput } from "@/components/form/day-input"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { controlClass, textareaClass } from "@/components/ui/control"
 import {
   HR_CONSULTATION_STATUSES,
@@ -16,17 +17,15 @@ function StatusSelect({ name, label, options, value }: { name: string; label: st
   // A legacy value that is not in the list stays selectable so editing the record never silently drops it.
   const list = value && !options.includes(value) ? [value, ...options] : options
   return (
-    <label className="grid gap-1">
+    <div className="grid gap-1">
       {label}
-      <select name={name} defaultValue={value ?? ""} className={CONTROL}>
-        <option value="">Not recorded</option>
-        {list.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
-    </label>
+      <AppDropdown
+        name={name}
+        aria-label={label}
+        defaultValue={value ?? ""}
+        options={[{ value: "", label: "Not recorded" }, ...list.map((o) => ({ value: o, label: o }))]}
+      />
+    </div>
   )
 }
 

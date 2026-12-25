@@ -1,11 +1,11 @@
 "use client"
 
-import { controlClass } from "@/components/ui/control"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { confirmDialog } from "@/components/confirm-dialog"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -26,7 +26,6 @@ import { deleteConsultantBudget, recordIncomePayment, saveConsultantBudget, save
 import { applyTargetChanges } from "@/lib/target-changes"
 import { useTargetLive } from "./target-live"
 
-const SELECT = controlClass
 
 // ───────────────────────────── record a payment received
 export type OpenIncome = LiveIncome & {
@@ -99,20 +98,20 @@ export function PaymentsCard({ entries: serverEntries, today }: { entries: OpenI
             </DialogDescription>
           </DialogHeader>
           <form action={submit} className="grid gap-3">
-            <label className="grid gap-1 text-sm">
+            <div className="grid gap-1 text-sm">
               Income record
-              <select className={SELECT} required value={entryId} onChange={(e) => setEntryId(e.target.value)}>
-                <option value="" disabled>
-                  Choose a record
-                </option>
-                {entries.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.externalId} · {e.typeLabel}
-                    {e.related ? ` · ${e.related}` : ""} · {formatMoney(e.amount - e.paid, e.currency)} due
-                  </option>
-                ))}
-              </select>
-            </label>
+              <AppDropdown
+                aria-label="Income record"
+                required
+                placeholder="Choose a record"
+                value={entryId}
+                onChange={setEntryId}
+                options={entries.map((e) => ({
+                  value: e.id,
+                  label: `${e.externalId} · ${e.typeLabel}${e.related ? ` · ${e.related}` : ""} · ${formatMoney(e.amount - e.paid, e.currency)} due`,
+                }))}
+              />
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 Payment date
@@ -520,31 +519,30 @@ export function ConsultantsCard({
               </DialogDescription>
             </DialogHeader>
             <form action={submit} className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2" key={edit?.id ?? "new"}>
-              <label className="grid gap-1 text-sm sm:col-span-2">
+              <div className="grid gap-1 text-sm sm:col-span-2">
                 Consultant
-                <select className={SELECT} name="consultantId" required defaultValue={edit?.consultantId ?? ""}>
-                  <option value="" disabled>
-                    Choose a user
-                  </option>
-                  {consultants.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <AppDropdown
+                  aria-label="Consultant"
+                  name="consultantId"
+                  required
+                  placeholder="Choose a user"
+                  defaultValue={edit?.consultantId ?? ""}
+                  options={consultants.map((c) => ({ value: c.id, label: c.name }))}
+                />
+              </div>
               <label className="grid gap-1 text-sm">
                 Month
                 <MonthInput name="month" required defaultValue={edit?.periodStart.slice(0, 7) ?? defaultMonth} />
               </label>
-              <label className="grid gap-1 text-sm">
+              <div className="grid gap-1 text-sm">
                 Currency
-                <select className={SELECT} name="currency" defaultValue={edit?.currency ?? currencies[0]}>
-                  {currencies.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
+                <AppDropdown
+                  aria-label="Currency"
+                  name="currency"
+                  defaultValue={edit?.currency ?? currencies[0]}
+                  options={currencies.map((c) => ({ value: c, label: c }))}
+                />
+              </div>
               <label className="grid gap-1 text-sm sm:col-span-2">
                 Budget estimate for the consultant (optional)
                 <Input name="budgetAmount" type="number" min="0" step="0.01" defaultValue={edit?.budget ?? ""} />

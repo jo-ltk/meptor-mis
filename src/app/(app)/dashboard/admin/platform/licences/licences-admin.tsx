@@ -5,6 +5,7 @@ import { controlClass } from "@/components/ui/control"
 import { useState } from "react"
 import { toast } from "sonner"
 import { PlusIcon } from "lucide-react"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -108,16 +109,15 @@ function TermsFields({ t, set }: { t: Terms; set: (t: Terms) => void }) {
         <span className="text-label">Customer name</span>
         <Input value={t.customerName} onChange={(e) => set({ ...t, customerName: e.target.value })} />
       </label>
-      <label className="block space-y-1">
+      <div className="block space-y-1">
         <span className="text-label">Edition</span>
-        <select className={FIELD} value={t.edition} onChange={(e) => set({ ...t, edition: e.target.value as Edition })}>
-          {EDITIONS.map((e) => (
-            <option key={e} value={e}>
-              {EDITION_DEFINITIONS[e].name} – {EDITION_DEFINITIONS[e].description}
-            </option>
-          ))}
-        </select>
-      </label>
+        <AppDropdown
+          aria-label="Edition"
+          value={t.edition}
+          onChange={(edition) => set({ ...t, edition: edition as Edition })}
+          options={EDITIONS.map((e) => ({ value: e, label: `${EDITION_DEFINITIONS[e].name} – ${EDITION_DEFINITIONS[e].description}` }))}
+        />
+      </div>
       <fieldset className="space-y-1">
         <legend className="text-label">Features</legend>
         <label className="flex items-center gap-2 text-body-sm">

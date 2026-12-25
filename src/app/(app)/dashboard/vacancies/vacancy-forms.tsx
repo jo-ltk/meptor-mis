@@ -4,6 +4,7 @@
 import { useRef, useState } from "react"
 import { ChevronDownIcon } from "lucide-react"
 import { toast } from "sonner"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { confirmDialog } from "@/components/confirm-dialog"
 import { DayInput } from "@/components/form/day-input"
@@ -280,13 +281,18 @@ export function VacancyForm({
           />
         </summary>
         <div className="grid gap-4 px-4 pt-2 pb-4 sm:grid-cols-2">
-          <label className={LABEL}>
+          <div className={LABEL}>
             <Name>Status</Name>
-            <select aria-label="Status" className={controlClass} value={v.status} onChange={(e) => set({ status: e.target.value })}>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
-            </select>
-          </label>
+            <AppDropdown
+              aria-label="Status"
+              value={v.status}
+              onChange={(status) => set({ status })}
+              options={[
+                { value: "open", label: "Open" },
+                { value: "closed", label: "Closed" },
+              ]}
+            />
+          </div>
           <label className={LABEL}>
             <Name>Opened on</Name>
             <DayInput aria-label="Opened date" className={controlClass} value={v.openedDate} onChange={(openedDate) => set({ openedDate })} required />

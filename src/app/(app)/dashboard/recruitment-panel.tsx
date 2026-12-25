@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { LoadingTimeoutNotice } from "@/components/loading-timeout"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { controlClass } from "@/components/ui/control"
@@ -100,26 +101,24 @@ export function SubmissionRow({ x, canEdit, nameHref, onSaved }: { x: Submission
       </p>
       {canEdit && !x.candidateArchived && !x.employerArchived && (
         <div className="mt-2 grid min-w-0 gap-2 min-[560px]:grid-cols-2">
-          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+          <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Interview stage
-            <select aria-label="Interview stage" className={controlClass} value={stage} onChange={(e) => setStage(e.target.value)}>
-              {SUBMISSION_STAGES.map((v) => (
-                <option key={v} value={v}>
-                  {SUBMISSION_STAGE_LABEL[v]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+            <AppDropdown
+              aria-label="Interview stage"
+              value={stage}
+              onChange={setStage}
+              options={SUBMISSION_STAGES.map((v) => ({ value: v, label: SUBMISSION_STAGE_LABEL[v] }))}
+            />
+          </div>
+          <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Outcome
-            <select aria-label="Outcome" className={controlClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-              {SUBMISSION_OUTCOMES.map((v) => (
-                <option key={v} value={v}>
-                  {SUBMISSION_OUTCOME_LABEL[v]}
-                </option>
-              ))}
-            </select>
-          </label>
+            <AppDropdown
+              aria-label="Outcome"
+              value={outcome}
+              onChange={setOutcome}
+              options={SUBMISSION_OUTCOMES.map((v) => ({ value: v, label: SUBMISSION_OUTCOME_LABEL[v] }))}
+            />
+          </div>
           <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
             Interview date
             {/* DayInput, not type="date": the browser's own box follows the computer's language (12/22/2026). */}

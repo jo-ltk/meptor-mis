@@ -5,6 +5,7 @@ import { ChartColumnIcon, CalendarDaysIcon, DownloadIcon, FileSpreadsheetIcon } 
 import { PageContainer } from "@/components/page-header"
 import { HeroChip, PageHero } from "@/components/page-hero"
 import { PageSkeleton } from "@/components/page-skeleton"
+import { AppDropdown } from "@/components/ui/app-dropdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { and, eq, isNull } from "drizzle-orm"
@@ -179,28 +180,26 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
               To
               <DayInput name="to" defaultValue={to} className="h-9 bg-background text-sm" />
             </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
+            <div className="grid gap-1 text-xs text-muted-foreground">
               Lead source
-              <select name="source" defaultValue={source} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
-                <option value="all">All sources</option>
-                {PLATFORMS.map((x) => (
-                  <option key={x} value={x}>
-                    {PLATFORM_LABEL[x]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
+              <AppDropdown
+                name="source"
+                aria-label="Lead source"
+                defaultValue={source}
+                options={[{ value: "all", label: "All sources" }, ...PLATFORMS.map((x) => ({ value: x, label: PLATFORM_LABEL[x] }))]}
+                className="sm:h-9"
+              />
+            </div>
+            <div className="grid gap-1 text-xs text-muted-foreground">
               Stage
-              <select name="stage" defaultValue={stage} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
-                <option value="all">All stages</option>
-                {stageLabels.map((x) => (
-                  <option key={x} value={x}>
-                    {x}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <AppDropdown
+                name="stage"
+                aria-label="Stage"
+                defaultValue={stage}
+                options={[{ value: "all", label: "All stages" }, ...stageLabels.map((x) => ({ value: x, label: x }))]}
+                className="sm:h-9"
+              />
+            </div>
             <Button type="submit" size="sm">
               Apply filters
             </Button>
