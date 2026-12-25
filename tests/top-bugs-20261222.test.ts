@@ -97,9 +97,9 @@ describe("form fixes stay in place", () => {
     expect(read("src/app/(app)/dashboard/payments/new/page.tsx")).toContain("key={`${companyId}:${preselect}`}")
   })
   it("bug 4: archived matches are never added to the active rows", () => {
-    const mod = read("src/app/(app)/dashboard/lead-module.tsx")
-    expect(mod).toContain('aria-label="Archived matches"')
-    expect(mod).not.toContain("rows.push({")
+    const shell = read("src/app/(app)/dashboard/leads/lead-list-shell.tsx")
+    expect(shell).toContain('aria-label="Archived matches"')
+    expect(shell).toContain("list.archived.map((r) => item(r, false))")
   })
   it("bug 5: a refused image does not block saving the rest of the branding", () => {
     expect(read("src/app/(app)/dashboard/admin/settings/branding/branding-editor.tsx")).toContain("disabled={!dirty || pending}>")

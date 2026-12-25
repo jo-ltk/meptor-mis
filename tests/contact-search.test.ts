@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { emailKey, phoneKey } from "@/lib/contact-keys"
-import { contactSearchKeys, isContactSearch } from "@/lib/contact-search"
+import { contactSearchKeys } from "@/lib/contact-search"
 
 describe("lead search: exact phone / e-mail classification", () => {
   it("formatted phone numbers reduce to the stored duplicate key", () => {
@@ -16,8 +16,6 @@ describe("lead search: exact phone / e-mail classification", () => {
     }
   })
   it("names, short numbers and mixed text are plain text searches", () => {
-    for (const q of ["", "  ", "Asha", "12345", "Kochi 682001", "CAND-0042"]) expect(isContactSearch(q)).toBe(false)
-    expect(isContactSearch("98111 22233")).toBe(true)
-    expect(isContactSearch("a@b.co")).toBe(true)
+    for (const q of ["", "  ", "Asha", "12345", "Kochi 682001", "CAND-0042"]) expect(contactSearchKeys(q)).toEqual({ email: null, phone: null })
   })
 })

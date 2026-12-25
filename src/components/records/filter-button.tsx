@@ -28,7 +28,12 @@ export function FilterButton({ filters }: { filters: Filter[] }) {
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent aria-label="Filter and sort" align="end" sideOffset={6} className={cn(POPUP, "z-40 grid w-72 max-w-[calc(100vw-1.5rem)] gap-3 rounded-2xl p-4")}>
+      <PopoverContent
+        aria-label="Filter and sort"
+        align="end"
+        sideOffset={6}
+        className={cn(POPUP, "z-40 grid w-72 max-w-[calc(100vw-1.5rem)] gap-3 rounded-2xl p-4")}
+      >
         {filters.map(({ name, ...x }) => (
           <div key={x.param} className="grid gap-1.5">
             <span aria-hidden className="text-label font-medium">

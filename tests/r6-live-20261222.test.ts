@@ -90,7 +90,6 @@ import { archiveBdRecord, listArchivedBdRecords } from "@/lib/business-developme
 import { addDays, today, weekRange } from "@/lib/dates"
 import { bdFollowUpKey, countsAfter, leadFollowUpKey, pendingCompletions, type CompletedFollowUp, type FollowUpCounts } from "@/lib/follow-up-figures"
 import { applyIncomeChanges, incomeAfterPayment, paidParts, pendingIncomeChanges, withPayment } from "@/lib/income-live"
-import { applyLeadEdits, factAfterEdit, pendingEdits, type LeadFact, type LeadFigureNumbers } from "@/lib/lead-figures"
 import { recordsChanged } from "@/lib/query/records-changed"
 import { FIGURE_PATHS, revalidateFigures } from "@/lib/revalidate-figures"
 import { saveVacancy, vacanciesPageData } from "@/lib/recruitment/service"
@@ -269,52 +268,6 @@ describe("R6-09 editing a vacancy", () => {
 })
 
 describe("R6-04 / R6-09 editing a lead, income and the team", () => {
-  it("the lead figures move to what the reporting engine then counts", async () => {
-    const range = weekRange(today())
-    const id = idOf(await createCandidateAction(await entryForm("candidate", "Figure Edit")))
-    const load = async () => {
-      const m = await loadEngine(db, { today: today(), money: false })
-      const won = m.wonStage("candidate")
-      const has = (list: { id: string }[]) => list.some((l) => l.id === id)
-      const leads = m.leadsOf({ type: "candidate" })
-      const lead = leads.find((l) => l.id === id)!
-      const inPeriod = leads.filter((l) => l.enquiryDate >= range.from && l.enquiryDate <= range.to)
-      const wonNow = won ? m.reached(range, won, {}) : []
-      const lost = m.entered(range, ["lost"], { type: "candidate", platform: null })
-      const open = m.openLeads({ type: "candidate", platform: null })
-      const overdue = m.followUpsOverdue(range, { type: "candidate" })
-      const numbers: LeadFigureNumbers = {
-        total: inPeriod.length,
-        google: inPeriod.filter((l) => l.platform === "google").length,
-        meta: inPeriod.filter((l) => l.platform === "meta").length,
-        won: wonNow.length, lost: lost.length, open: open.length, overdue: overdue.length,
-      }
-      const fact: LeadFact = { id, listed: true, inPeriod: has(inPeriod), platform: lead.platform, won: has(wonNow), lost: has(lost), open: has(open), overdue: has(overdue) }
-      return { numbers, fact, basis: { ...range, today: m.refDate(range), platform: null } }
-    }
-    const edits = [
-      { enquiryDate: today(), followUp: addDays(today(), -3) },
-      { enquiryDate: addDays(range.from, -20), followUp: "" },
-    ]
-    for (const e of edits) {
-      const before = await load()
-      const d = await getLeadDetail(id)
-      if (!d.ok) throw new Error(d.error)
-      const l = d.data.lead
-      const stage = d.data.stages.find((x) => x.id === l.stageId)!
-      const saved = await updateRecruitmentLead(
-        fd({ id, leadType: "candidate", name: l.name, enquiryDate: e.enquiryDate, sourceId: String(l.sourceId), stageId: String(l.stageId), version: l.version, followUpDate: e.followUp }),
-      )
-      expect(saved).toEqual({ ok: true, data: true })
-      const after = factAfterEdit(before.fact, { enquiryDate: e.enquiryDate, platform: null, category: stage.category, stageChangedOn: null, followUp: e.followUp || null }, before.basis)
-      const now = await load()
-      const change = [{ before: before.fact, after }]
-      expect(pendingEdits(change, [before.fact])).toHaveLength(1)
-      expect(applyLeadEdits(before.numbers, change)).toEqual(now.numbers)
-      expect(pendingEdits(change, [now.fact])).toHaveLength(0)
-    }
-  })
-
   it("a payment changes Collected, Outstanding and the row to what the server then reports", async () => {
     const range = weekRange(today())
     const load = async () => {

@@ -1,0 +1,440 @@
+"use client"
+
+import Link from "next/link"
+import { Button } from "@ui-sdk/react/button"
+import {
+  ArrowRightIcon,
+  CalendarClockIcon,
+  CalendarPlusIcon,
+  EyeIcon,
+  FileTextIcon,
+  MailIcon,
+  PencilIcon,
+  PhoneIcon,
+  RouteIcon,
+  SearchIcon,
+  UserRoundIcon,
+  XIcon,
+} from "lucide-react"
+import { LiveSearchInput } from "@/components/business-development/live-search-input"
+import { EmptyState } from "@/components/empty-state"
+import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
+import { FilterButton } from "@/components/records/filter-button"
+import { RecordAvatar } from "@/components/records/record-parts"
+import { LinkTabs } from "@/components/sdk/link-tabs"
+import { StageBadge, stagePill } from "@/components/sdk/stage-badge"
+import { AppDropdown } from "@/components/ui/app-dropdown"
+import { buttonVariants } from "@/components/ui/button"
+import { controlClass } from "@/components/ui/control"
+import { formatDate } from "@/lib/dates"
+import { formatInt } from "@/lib/format"
+import { isFinished, LEAD_SORT_LABEL, LEAD_SORTS, LEAD_WORDS, UNASSIGNED, type LeadRow } from "@/lib/recruitment/lead-view"
+import type { RowStep } from "@/lib/recruitment/next-step"
+import { cn } from "@/lib/utils"
+import { FollowUpDialog, StageDialog } from "./lead-dialogs"
+import type { LeadListState } from "./use-lead-list"
+
+/** Controls on a row sit above the name's press area, which covers the whole row. */
+export const ABOVE = "relative z-10"
+export const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+const upper = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+/** The one list Candidates, Employers, HR Services and the Ads pages show: search, filters, views, rows and the two quick dialogs. */
+export function LeadListShell<R extends LeadRow, S>({
+  list,
+  label,
+  placeholder,
+  views,
+  heads,
+  grid,
+  emptyHint,
+  item,
+  stageNote,
+  tip,
+  children,
+}: {
+  list: LeadListState<R, S>
+  label: string
+  placeholder: string
+  views: { value: string; label: string }[]
+  /** Column names; the last column (the menu) has none. */
+  heads: string[]
+  /** The columns of a row on a wide screen. */
+  grid: string
+  emptyHint: string
+  item: (row: R, canEdit: boolean) => React.ReactNode
+  /** What to know before a record's journey ends. */
+  stageNote?: (row: R) => React.ReactNode
+  /** A shortcut of this page, shown beside the views while nothing is filtered. */
+  tip?: string
+  /** The open record and the page's own dialogs. */
+  children: React.ReactNode
+}) {
+  const { query, counts, stages, period, params, links, rows, waiting, quick, canEdit, today, type } = list
+  const { one, many } = LEAD_WORDS[type]
+  const href = (change: Record<string, string | null>) => {
+    const q = new URLSearchParams(params)
+    for (const k of ["lead", "lcursor"]) q.delete(k)
+    for (const [k, v] of Object.entries(change))
+      if (v) q.set(k, v)
+      else q.delete(k)
+    const qs = q.toString()
+    return qs ? `${links.page}?${qs}` : links.page
+  }
+  const filtered = !!(query.search || query.stageId || query.owner || query.view !== "all" || period)
+  const empty = counts.all === 0 && !filtered
+
+  return (
+    <>
+      <section aria-label={label} className="@container rounded-2xl border border-border bg-card shadow-card">
+        {!empty && (
+          <div className="grid gap-3 border-b border-border p-4 sm:p-5">
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 flex-1 max-sm:basis-full">
+                <SearchIcon
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <LiveSearchInput
+                  aria-label={`Search ${many}`}
+                  placeholder={placeholder}
+                  defaultValue={query.search}
+                  onTyping={list.onTyping}
+                  className={cn(controlClass, "ps-10")}
+                />
+              </div>
+              <FilterButton
+                filters={[
+                  {
+                    name: "Stage",
+                    param: "stage",
+                    label: "Filter by stage",
+                    value: query.stageId ? String(query.stageId) : "",
+                    options: [
+                      { value: "", label: "Any stage" },
+                      ...stages.map((x) => ({ value: String(x.id), label: `${x.label} (${x.count})` })),
+                    ],
+                  },
+                  {
+                    name: "Assigned to",
+                    param: "owner",
+                    label: "Filter by assigned person",
+                    value: query.owner,
+                    options: [
+                      { value: "", label: "Anyone" },
+                      { value: UNASSIGNED, label: "Not assigned" },
+                      ...list.owners.map((x) => ({ value: x, label: x })),
+                    ],
+                  },
+                  {
+                    name: "Order",
+                    param: "sort",
+                    label: `Sort ${many}`,
+                    value: query.sort === "newest" ? "" : query.sort,
+                    options: LEAD_SORTS.map((x) => ({ value: x === "newest" ? "" : x, label: LEAD_SORT_LABEL[x] })),
+                  },
+                ]}
+              />
+              {list.menu}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0 max-sm:w-full">
+                <LinkTabs
+                  label={`Which ${many} to show`}
+                  value={query.stageId && query.view === "all" ? "" : query.view}
+                  items={views.map((v) => ({
+                    value: v.value,
+                    label: `${v.label} (${formatInt(counts[v.value])})`,
+                    href: href({ view: v.value === "all" ? null : v.value, stage: null }),
+                  }))}
+                />
+              </div>
+              {period && (
+                <Link
+                  href={links.anyDate}
+                  scroll={false}
+                  className={cn(LINK, "inline-flex h-9 items-center gap-1.5 rounded-full border border-primary px-3 text-sm font-medium")}
+                >
+                  Enquired {period}
+                  <XIcon aria-hidden className="size-3.5" />
+                  <span className="sr-only">(show all dates)</span>
+                </Link>
+              )}
+              {tip && !filtered && <p className="ms-auto text-caption text-muted-foreground max-lg:hidden">{tip}</p>}
+              {filtered && (
+                <Link
+                  href={links.clear}
+                  scroll={false}
+                  className={cn(LINK, "text-sm font-medium text-primary underline-offset-4 hover:underline sm:ms-auto")}
+                >
+                  Clear filters
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div aria-busy={waiting || undefined}>
+          {rows.length > 0 ? (
+            <>
+              <div
+                aria-hidden
+                className={cn(grid, "hidden border-b border-border px-5 py-2.5 text-caption font-medium text-muted-foreground")}
+              >
+                {heads.map((x) => (
+                  <span key={x}>{x}</span>
+                ))}
+              </div>
+              <ul aria-label={`${upper(one)} list`} className={cn("divide-y divide-border transition-opacity", waiting && "opacity-60")}>
+                {rows.map((r) => item(r, canEdit))}
+              </ul>
+            </>
+          ) : waiting ? (
+            <p role="status" className="p-10 text-center text-muted-foreground">
+              Searching all {many}…
+            </p>
+          ) : (
+            <EmptyState
+              bordered={false}
+              title={empty ? `Add your first ${one}` : `No ${many} found`}
+              description={
+                empty
+                  ? canEdit
+                    ? emptyHint
+                    : `${upper(many)} appear here as soon as a manager adds them.`
+                  : "Try another name or number, or clear the filters to see everyone."
+              }
+              action={
+                empty ? (
+                  canEdit && (
+                    <>
+                      <Link href={links.add} className={buttonVariants()}>
+                        Add {one}
+                      </Link>
+                      <Link href={links.import} className={buttonVariants({ variant: "outline" })}>
+                        Import from Excel
+                      </Link>
+                    </>
+                  )
+                ) : (
+                  <Link href={links.clear} scroll={false} className={buttonVariants({ variant: "outline" })}>
+                    Show all {many}
+                  </Link>
+                )
+              }
+            />
+          )}
+        </div>
+
+        {list.total > 0 && <div className="border-t border-border px-4 pb-4 sm:px-5">{list.pager}</div>}
+
+        {list.archived.length > 0 && (
+          <section aria-label="Archived matches" className="border-t border-border">
+            <div className="px-4 pt-5 pb-3 sm:px-5">
+              <h2 className="text-label font-semibold">Archived matches</h2>
+              <p className="text-caption text-muted-foreground">
+                {list.archivedMore
+                  ? `The ${list.archived.length} most recently archived matches. Search for more letters to see others.`
+                  : "Not in the list, counts or reports. An administrator can restore them from Archived records."}
+              </p>
+            </div>
+            <ul className="divide-y divide-border border-t border-border">{list.archived.map((r) => item(r, false))}</ul>
+          </section>
+        )}
+      </section>
+      {children}
+      {quick?.kind === "stage" && (
+        <StageDialog
+          type={type}
+          row={quick.row}
+          stages={stages}
+          initialStageId={quick.stageId}
+          step={quick.step}
+          today={today}
+          endNote={stageNote?.(quick.row)}
+          onClose={() => list.setQuick(null)}
+          onSaved={list.savedQuick}
+        />
+      )}
+      {quick?.kind === "follow-up" && (
+        <FollowUpDialog type={type} row={quick.row} today={today} onClose={() => list.setQuick(null)} onSaved={list.savedQuick} />
+      )}
+    </>
+  )
+}
+
+/** Phone number to call, or else the e-mail address to write to. */
+export function ReachLink({ row, className }: { row: { phone: string | null; email?: string | null }; className?: string }) {
+  const [href, text, Icon] = row.phone
+    ? [`tel:${row.phone.replace(/[^\d+]/g, "")}`, row.phone, PhoneIcon]
+    : row.email
+      ? [`mailto:${row.email}`, row.email, MailIcon]
+      : []
+  if (!href || !Icon) return <span className="text-muted-foreground">No phone</span>
+  return (
+    <a
+      href={href}
+      className={cn(
+        ABOVE,
+        LINK,
+        "inline-flex max-w-full items-center gap-2 tabular-nums underline-offset-4 hover:text-primary hover:underline @max-4xl:min-h-9",
+        className,
+      )}
+    >
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{text}</span>
+    </a>
+  )
+}
+
+function NextCell({ row, due, step, run }: { row: LeadRow; due: boolean; step: RowStep; run?: () => void }) {
+  if (step.kind === "none" || !run) return <span className="text-muted-foreground">{step.text}</span>
+  return (
+    <>
+      <Button
+        aria-label={`${step.text}: ${row.name}`}
+        onClick={run}
+        className={cn(
+          ABOVE,
+          buttonVariants({ size: "sm", variant: step.waiting ? "ghost" : "outline" }),
+          "max-w-full justify-between @max-4xl:h-10 @max-4xl:w-full",
+          step.waiting && "text-muted-foreground @4xl:-ms-2.5",
+          due && "text-destructive",
+        )}
+      >
+        <span className="truncate">{step.text}</span>
+        {!step.waiting && <ArrowRightIcon />}
+      </Button>
+      {step.kind !== "follow-up" && row.nextFollowUp && (
+        <p className="mt-0.5 text-caption text-muted-foreground">Follow-up {formatDate(row.nextFollowUp)}</p>
+      )}
+    </>
+  )
+}
+
+/** One row: the same cells in the same places for every type. `contact`, `before` and `after` the stage are the type's own. */
+export function LeadItem<R extends LeadRow, S>({
+  list,
+  row,
+  canEdit,
+  grid,
+  subtitle,
+  contact,
+  before,
+  after,
+  actions,
+  editLabel = "Edit",
+  next,
+}: {
+  list: LeadListState<R, S>
+  row: R
+  canEdit: boolean
+  grid: string
+  subtitle: string
+  contact: React.ReactNode
+  before?: React.ReactNode
+  after?: React.ReactNode
+  actions?: MenuAction[]
+  editLabel?: string
+  /** The one thing to do now, in place of the plain follow-up date. A follow-up opens its dialog by itself. */
+  next?: { step: RowStep; run: () => void }
+}) {
+  const finished = isFinished(row.stageCategory)
+  const due = list.isDue(row)
+  const plan = () => list.setQuick({ kind: "follow-up", row })
+  const canPlan = canEdit && !finished
+  const followUp = (
+    <>
+      <CalendarClockIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className={cn(due && "font-medium text-destructive", !row.nextFollowUp && canPlan && "text-primary")}>
+        {!row.nextFollowUp ? (canPlan ? "Plan" : "—") : row.nextFollowUp === list.today ? "Today" : formatDate(row.nextFollowUp)}
+      </span>
+    </>
+  )
+  const menu: MenuAction[] = [
+    ["View details", EyeIcon, () => list.open(row)],
+    ["View history", FileTextIcon, () => list.open(row, { tab: "history" })],
+  ]
+  if (canEdit) {
+    menu.push([editLabel, PencilIcon, () => list.open(row, { edit: "name" })])
+    menu.push(["Change stage", RouteIcon, () => list.setQuick({ kind: "stage", row })])
+    if (!finished || list.type !== "candidate")
+      menu.push([finished ? "Add note" : row.nextFollowUp ? "Follow-up" : "Plan follow-up", CalendarPlusIcon, plan])
+  }
+  menu.push(...(actions ?? []))
+  return (
+    <li
+      className={cn(
+        grid,
+        "relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-4 text-sm transition-colors hover:bg-accent/40 sm:px-5 @4xl:py-3",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3 @max-4xl:pe-1">
+        <RecordAvatar name={row.name} />
+        <div className="min-w-0">
+          <Button
+            className="max-w-full cursor-pointer text-left font-medium [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            onMouseEnter={() => list.prefetch(row.id)}
+            onFocus={() => list.prefetch(row.id)}
+            onClick={() => list.open(row)}
+          >
+            {row.name}
+          </Button>
+          <p className="truncate text-body-sm text-muted-foreground">{subtitle}</p>
+        </div>
+      </div>
+
+      <div className="min-w-0 @max-4xl:order-3 @max-4xl:col-span-2">{contact}</div>
+      {before && <div className="min-w-0 @max-4xl:order-4 @max-4xl:col-span-2">{before}</div>}
+
+      <div className="min-w-0 @max-4xl:order-5">
+        {canEdit ? (
+          <AppDropdown
+            aria-label={`Change stage of ${row.name}. Now: ${row.stage}`}
+            value={String(row.stageId)}
+            onChange={(id) => list.setQuick({ kind: "stage", row, stageId: Number(id) })}
+            options={list.stages.filter((x) => x.isActive || x.id === row.stageId).map((x) => ({ value: String(x.id), label: x.label }))}
+            className={cn(
+              ABOVE,
+              "h-9 w-auto max-w-full gap-1 rounded-full border-transparent px-2.5 text-xs font-medium shadow-none sm:h-7 sm:text-xs",
+              stagePill(row.stage, row.stageCategory),
+            )}
+          />
+        ) : (
+          <StageBadge label={row.stage} category={row.stageCategory} />
+        )}
+      </div>
+      {after && <div className="min-w-0 @max-4xl:order-7 @max-4xl:col-span-2">{after}</div>}
+
+      <div className="flex min-w-0 items-center gap-1.5 @max-4xl:order-6 @max-4xl:justify-end">
+        <UserRoundIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground @4xl:hidden" />
+        <span className="sr-only">Assigned to </span>
+        <span className={cn("truncate", !row.assignedTo && "text-muted-foreground")}>{row.assignedTo || "Not assigned"}</span>
+      </div>
+
+      <div className="min-w-0 @max-4xl:order-8 @max-4xl:col-span-2">
+        {next ? (
+          <NextCell row={row} due={due} step={next.step} run={canEdit ? (next.step.kind === "follow-up" ? plan : next.run) : undefined} />
+        ) : canPlan ? (
+          <Button
+            aria-label={row.nextFollowUp ? `Follow-up with ${row.name}` : `Plan a follow-up with ${row.name}`}
+            onClick={plan}
+            className={cn(
+              ABOVE,
+              LINK,
+              "inline-flex max-w-full cursor-pointer items-center gap-2 text-left hover:text-primary @max-4xl:min-h-9",
+            )}
+          >
+            {followUp}
+          </Button>
+        ) : (
+          <span className="inline-flex items-center gap-2">{followUp}</span>
+        )}
+      </div>
+
+      <div className={cn(ABOVE, "justify-self-end @max-4xl:order-2")}>
+        <ActionMenu label={`Actions for ${row.name}`} actions={menu} />
+      </div>
+    </li>
+  )
+}

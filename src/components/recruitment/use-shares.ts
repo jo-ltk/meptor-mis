@@ -12,7 +12,13 @@ import { answerOf } from "@/lib/use-action"
 
 type Answer = Awaited<ReturnType<typeof createSubmissionAction>>
 type Panel = Extract<Answer, { ok: true }>["data"]["panel"]
-export type ShareTarget = { candidate: { id: string; name: string }; employerLeadId: string; vacancyId: string; sharedDate: string; label: string }
+export type ShareTarget = {
+  candidate: { id: string; name: string }
+  employerLeadId: string
+  vacancyId: string
+  sharedDate: string
+  label: string
+}
 export type ShareValues = Pick<VacancyCandidate, "interviewStage" | "outcome"> & { interviewDate: string; notes: string }
 
 /** An open candidate popup reads the lead-detail cache. Patched from the save's own answer: a re-read would queue behind other actions. */
@@ -43,7 +49,12 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
   // One key per share until it is confirmed: a press repeated after a lost answer finds the share already recorded.
   const keys = useRef(new Map<string, string>())
 
-  async function send(id: string, candidate: { id: string; name: string }, call: () => Promise<Answer>, done: string): Promise<string | null> {
+  async function send(
+    id: string,
+    candidate: { id: string; name: string },
+    call: () => Promise<Answer>,
+    done: string,
+  ): Promise<string | null> {
     if (sending.current.has(id)) return null
     sending.current.add(id)
     setBusy(new Set(sending.current))
@@ -83,11 +94,16 @@ export function useShares(onSaved: (share: VacancyCandidate, panel: Panel) => vo
       const name = c.candidateName
       const question =
         to === "joined"
-          ? { title: `Did ${name} join?`, description: "They count as joined from today in the weekly and monthly reports.", confirmLabel: "Yes, joined" }
+          ? {
+              title: `Did ${name} join?`,
+              description: "They count as joined from today in the weekly and monthly reports.",
+              confirmLabel: "Yes, joined",
+            }
           : to === "out" || to === "withdrawn"
             ? {
                 title: to === "out" ? `${name} was not selected?` : `${name} does not want this job?`,
-                description: "They stay in your candidate list for other jobs. If no other job is in progress, their planned follow-up is removed.",
+                description:
+                  "They stay in your candidate list for other jobs. If no other job is in progress, their planned follow-up is removed.",
                 confirmLabel: to === "out" ? "Not selected" : "Withdrew",
               }
             : null

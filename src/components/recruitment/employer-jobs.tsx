@@ -27,18 +27,23 @@ export function EmployerJobs({
   employer,
   canEdit,
   canDelete,
+  adding,
+  onAdding,
   onChanged,
 }: {
   employer: Employer
   canEdit: boolean
   canDelete: boolean
+  /** The form for a new vacancy is open: also from the employer's row. */
+  adding: boolean
+  onAdding: (open: boolean) => void
   /** Something here was saved: the list behind is read again. */
   onChanged: () => void
 }) {
   const client = useQueryClient()
   const [today] = useState(() => todayFn())
   const [openId, setOpenId] = useState<string | null>(null)
-  const [editing, setEditing] = useState<"new" | VacancyRow | null>(null)
+  const [changing, setChanging] = useState<VacancyRow | null>(null)
   const [detailsId, setDetailsId] = useState<string | null>(null)
   const query = useQuery(employerRecruitmentQuery(employer.id))
   const keep = (share: VacancyCandidate) => {
@@ -70,24 +75,31 @@ export function EmployerJobs({
   if (schemaMissing) return <p className="text-muted-foreground">Vacancies are not set up in this workspace yet. Ask your administrator.</p>
 
   const rows = vacancies
-    .map((v): VacancyRow => ({
-      id: v.id,
-      employerLeadId: v.employerLeadId,
-      employerName: employer.name,
-      employerArchived: v.employerArchived,
-      title: v.title,
-      positions: v.positions,
-      location: v.location ?? "",
-      status: v.status,
-      requirements: v.requirements ?? "",
-      openedDate: v.openedDate,
-      closedDate: v.closedDate ?? "",
-      candidates: submissions.filter((x) => x.vacancyId === v.id && !x.candidateArchived),
-    }))
+    .map(
+      (v): VacancyRow => ({
+        id: v.id,
+        employerLeadId: v.employerLeadId,
+        employerName: employer.name,
+        employerArchived: v.employerArchived,
+        title: v.title,
+        positions: v.positions,
+        location: v.location ?? "",
+        status: v.status,
+        requirements: v.requirements ?? "",
+        openedDate: v.openedDate,
+        closedDate: v.closedDate ?? "",
+        candidates: submissions.filter((x) => x.vacancyId === v.id && !x.candidateArchived),
+      }),
+    )
     // Open ones first; the server already sends each group newest first.
     .sort((a, b) => Number(b.status === "open") - Number(a.status === "open"))
   const others = submissions.filter((x) => !x.vacancyId || x.candidateArchived)
   const opened = rows.find((r) => r.id === openId) ?? null
+  const editing = canEdit && (adding || !!changing)
+  const stopEditing = () => {
+    onAdding(false)
+    setChanging(null)
+  }
   const details = submissions.find((x) => x.id === detailsId)
 
   return (
@@ -96,7 +108,7 @@ export function EmployerJobs({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-label font-semibold">Vacancies</h3>
           {canEdit && rows.length > 0 && (
-            <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => setEditing("new")}>
+            <Button className={buttonVariants({ size: "sm", variant: "outline" })} onClick={() => onAdding(true)}>
               <PlusIcon />
               Add vacancy
             </Button>
@@ -119,7 +131,9 @@ export function EmployerJobs({
                         <VacancyStatePill state={vacancyState(r, counts)} />
                       </span>
                       {r.status === "open" && (
-                        <span className={cn("mt-1 block text-body-sm", next.waiting ? "text-muted-foreground" : "text-primary")}>{next.text}</span>
+                        <span className={cn("mt-1 block text-body-sm", next.waiting ? "text-muted-foreground" : "text-primary")}>
+                          {next.text}
+                        </span>
                       )}
                     </span>
                     <span className="max-sm:order-3 max-sm:col-span-2">
@@ -134,10 +148,12 @@ export function EmployerJobs({
         ) : (
           <div className="grid justify-items-start gap-3 rounded-xl border border-dashed border-input p-5">
             <p className="text-muted-foreground">
-              {canEdit ? "No vacancies yet. Add the first job this employer wants to fill, and matching candidates show up by themselves." : "No vacancies yet."}
+              {canEdit
+                ? "No vacancies yet. Add the first job this employer wants to fill, and matching candidates show up by themselves."
+                : "No vacancies yet."}
             </p>
             {canEdit && (
-              <Button className={buttonVariants({ size: "sm" })} onClick={() => setEditing("new")}>
+              <Button className={buttonVariants({ size: "sm" })} onClick={() => onAdding(true)}>
                 <PlusIcon />
                 Add vacancy
               </Button>
@@ -180,7 +196,7 @@ export function EmployerJobs({
           canEdit={canEdit}
           canDelete={canDelete}
           onClose={() => setOpenId(null)}
-          onEdit={() => setEditing(opened)}
+          onEdit={() => setChanging(opened)}
           onSaved={keep}
           onStatus={onChanged}
           onDeleted={() => {
@@ -193,11 +209,11 @@ export function EmployerJobs({
         <VacancyEditor
           fixedEmployer
           employers={[employer]}
-          initial={editing === "new" ? { ...emptyVacancy(employer.id), location: employer.location ?? "" } : editValues(editing)}
+          initial={changing ? editValues(changing) : { ...emptyVacancy(employer.id), location: employer.location ?? "" }}
           employerName={employer.name}
-          onClose={() => setEditing(null)}
+          onClose={stopEditing}
           onSaved={(v) => {
-            setEditing(null)
+            stopEditing()
             // Straight to its board, where the matches are. It opens as soon as the list has it.
             setOpenId(v.id)
             onChanged()
@@ -217,7 +233,12 @@ function ShareWithout({ employer, today, shares }: { employer: Employer; today: 
   const people = useCandidateSearch(employer.id, "")
   return (
     <div className="mt-3 grid gap-2">
-      <SearchBox label="Share a CV without a vacancy" placeholder="Search a candidate to share…" value={people.text} onChange={people.setText} />
+      <SearchBox
+        label="Share a CV without a vacancy"
+        placeholder="Search a candidate to share…"
+        value={people.text}
+        onChange={people.setText}
+      />
       {people.text.trim() && (
         <>
           <SharedOn date={sharedDate} today={today} onChange={setSharedDate} />

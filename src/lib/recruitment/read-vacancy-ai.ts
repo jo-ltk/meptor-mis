@@ -6,8 +6,16 @@ import { rateLimit } from "@/lib/assistant/rate-limit"
 import { parseModelJson } from "@/lib/cv-autofill/fields"
 import type { VacancyFields } from "./read-vacancy"
 
-const Answer = z.object({ title: z.string().max(180).nullish(), positions: z.number().int().min(1).max(1000).nullish(), location: z.string().max(180).nullish() })
-const plain = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+const Answer = z.object({
+  title: z.string().max(180).nullish(),
+  positions: z.number().int().min(1).max(1000).nullish(),
+  location: z.string().max(180).nullish(),
+})
+const plain = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
 
 export async function readVacancyWithAi(userId: string, text: string): Promise<VacancyFields> {
   if (!openRouterConfig() || !rateLimit(`vacancy-paste:${userId}`, 10).ok) return {}
@@ -21,7 +29,12 @@ export async function readVacancyWithAi(userId: string, text: string): Promise<V
         },
         { role: "user", content: text.slice(0, 4000) },
       ],
-      { maxTokens: 300, temperature: 0, timeoutMs: 7_000, extra: { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } } },
+      {
+        maxTokens: 300,
+        temperature: 0,
+        timeoutMs: 7_000,
+        extra: { reasoning: { effort: "low", exclude: true }, response_format: { type: "json_object" } },
+      },
     )
     const answer = Answer.parse(parseModelJson(reply))
     // Only what stands in the message itself: an invented job would be saved as a real one.

@@ -15,7 +15,8 @@ type Row = { stageCategory: string; nextFollowUp: string | null }
 /** A follow-up that is due comes first; `rest` decides when nothing is due. */
 function stepOf(row: Row, due: boolean, today: string, rest: () => RowStep | null): RowStep {
   if (row.stageCategory === "won" || row.stageCategory === "lost") return { kind: "none", text: "Nothing to do" }
-  if (due) return { kind: "follow-up", text: row.nextFollowUp === today ? "Follow up today" : `Follow-up was due ${formatDate(row.nextFollowUp)}` }
+  if (due)
+    return { kind: "follow-up", text: row.nextFollowUp === today ? "Follow up today" : `Follow-up was due ${formatDate(row.nextFollowUp)}` }
   return (
     (row.stageCategory === "on_hold" ? null : rest()) ??
     (row.nextFollowUp

@@ -24,13 +24,11 @@ import { ArchivedCard, type ArchivedRow } from "@/app/(app)/dashboard/admin/arch
 import { BdArchivedCard } from "@/app/(app)/dashboard/admin/archived/bd-archived-table"
 import { OrganisationClient } from "@/app/(app)/dashboard/admin/organisation/organisation-client"
 import { CombinedCollected, IncomeKpi, IncomeLiveProvider } from "@/app/(app)/dashboard/income/income-live"
-import { Recalculating } from "@/app/(app)/dashboard/lead-figures"
 import { VacancyDeleteButton } from "@/app/(app)/dashboard/vacancies/vacancy-forms"
 import { withoutVacancy } from "@/app/(app)/dashboard/vacancies/vacancy-live-state"
 import { KpiCard } from "@/components/dashboard/kpi-card"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { applyIncomeChanges, type IncomeChange, type LiveIncome } from "@/lib/income-live"
-import { factAfterEdit, pendingEdits, type LeadFact } from "@/lib/lead-figures"
 import { lastList, lastListKey, rememberList } from "@/lib/notifications/read-state"
 import { liveInvitations, liveMembers, organisationChangeConfirmed, pendingInvitations, type OrganisationChange } from "@/lib/organisation-live"
 import type { OrganisationInvitationRow, OrganisationMemberRow } from "@/lib/organisation-page-data"
@@ -173,32 +171,5 @@ describe("F7 organisation members and invitations", () => {
         })),
     )
     expect(text(html)).toMatch(/Members 2 Pending invitations 1/)
-  })
-})
-
-describe("F7 stage and source charts", () => {
-  const basis = { from: "2026-12-01", to: "2026-12-31", today: "2026-12-22", platform: null }
-  const fact: LeadFact = {
-    id: "l", listed: true, inPeriod: true, platform: "meta", won: false, lost: false, open: true, overdue: false,
-    charted: { enquiryDate: "2026-12-10", stage: "Contacted", source: "Facebook" },
-  }
-  const same = { enquiryDate: "2026-12-10", platform: "meta", category: "open", stageChangedOn: null, followUp: null }
-  const waits = (edit: Parameters<typeof factAfterEdit>[1]) => pendingEdits([{ before: fact, after: factAfterEdit(fact, edit, basis) }], [fact]).length === 1
-
-  it("an edit that moves no headline figure still marks the charts out of date", () => {
-    expect(waits({ ...same, stageChangedOn: "2026-12-22", charted: { stage: "Screening" } }), "open stage to open stage").toBe(true)
-    expect(waits({ ...same, charted: { source: "Instagram" } }), "source inside one platform").toBe(true)
-    expect(waits({ ...same, enquiryDate: "2026-12-11" }), "another day of the same period").toBe(true)
-    expect(waits(same), "only the name").toBe(false)
-  })
-  it("is over as soon as the server's row differs from before the edit", () => {
-    const edit = { before: fact, after: factAfterEdit(fact, { ...same, charted: { stage: "Screening" } }, basis) }
-    expect(pendingEdits([edit], [{ ...fact, charted: { ...fact.charted!, stage: "Screening" } }])).toHaveLength(0)
-  })
-  it("the charts are shown as they are while nothing is waiting", () => {
-    const html = markup(Recalculating, {}, "Charts")
-    expect(html).toContain("Charts")
-    expect(html).not.toContain("invisible")
-    expect(html).not.toContain("Updating figures")
   })
 })

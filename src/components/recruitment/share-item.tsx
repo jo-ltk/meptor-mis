@@ -5,7 +5,14 @@ import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
 import { StageBadge } from "@/components/sdk/stage-badge"
 import { Badge } from "@/components/ui/badge"
 import { formatDate } from "@/lib/dates"
-import { CANDIDATE_STEP_LABEL, CANDIDATE_STEPS, candidateStatus, candidateStep, candidateTodo, type VacancyCandidate } from "@/lib/recruitment/vacancy-view"
+import {
+  CANDIDATE_STEP_LABEL,
+  CANDIDATE_STEPS,
+  candidateStatus,
+  candidateStep,
+  candidateTodo,
+  type VacancyCandidate,
+} from "@/lib/recruitment/vacancy-view"
 import { cn } from "@/lib/utils"
 import { NextButton, shareActions } from "./hiring-board"
 import type { Shares } from "./use-shares"
@@ -44,7 +51,10 @@ export function ShareItem({
       <div className="min-w-0 flex-1 basis-56">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {href ? (
-            <Link href={href} className="rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            <Link
+              href={href}
+              className="rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {title}
             </Link>
           ) : (
@@ -54,14 +64,23 @@ export function ShareItem({
           {archived && <Badge variant="outline">Archived {archived}</Badge>}
         </p>
         <p className="mt-0.5 text-caption text-muted-foreground [overflow-wrap:anywhere]">
-          {[sub, `CV shared ${formatDate(share.sharedDate)}`, share.interviewDate && `Interview ${formatDate(share.interviewDate)}`, share.notes]
+          {[
+            sub,
+            `CV shared ${formatDate(share.sharedDate)}`,
+            share.interviewDate && `Interview ${formatDate(share.interviewDate)}`,
+            share.notes,
+          ]
             .filter(Boolean)
             .join(" · ")}
         </p>
         {reached >= 0 && (
           <ol aria-label="Progress" className="mt-2 grid max-w-sm grid-cols-4 gap-1">
             {CANDIDATE_STEPS.map((x, i) => (
-              <li key={x} aria-current={i === reached ? "step" : undefined} className="text-xs text-muted-foreground aria-[current=step]:font-medium aria-[current=step]:text-primary">
+              <li
+                key={x}
+                aria-current={i === reached ? "step" : undefined}
+                className="text-xs text-muted-foreground aria-[current=step]:font-medium aria-[current=step]:text-primary"
+              >
                 <span aria-hidden className={cn("mb-1 block h-1 rounded-full", i <= reached ? "bg-primary" : "bg-muted")} />
                 {CANDIDATE_STEP_LABEL[x]}
               </li>
@@ -69,7 +88,9 @@ export function ShareItem({
           </ol>
         )}
       </div>
-      {editable && todo && <p className={cn("text-caption", todo.rank <= 1 ? "font-medium text-warning" : "text-muted-foreground")}>{todo.text}</p>}
+      {editable && todo && (
+        <p className={cn("text-caption", todo.rank <= 1 ? "font-medium text-warning" : "text-muted-foreground")}>{todo.text}</p>
+      )}
       <div className="flex items-center gap-1">
         {editable && <NextButton share={share} shares={shares} />}
         <ActionMenu label={`More for ${title}`} actions={[...(editable ? shareActions(share, shares, onDetails) : []), ...more]} />

@@ -123,7 +123,9 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
         about: [LEAD_TYPE_LABEL[l.type], l.jobRole, l.sourceName ?? PLATFORM_LABEL[l.platform]],
         state: <StageBadge label={stage?.label ?? "?"} category={stage?.category} />,
         owner: l.assignedTo,
-        action: canComplete && <CompleteFollowUp key={l.nextFollowUp} target={{ kind: "lead", id: l.id, date: l.nextFollowUp! }} name={l.name} today={today} />,
+        action: canComplete && (
+          <CompleteFollowUp key={l.nextFollowUp} target={{ kind: "lead", id: l.id, date: l.nextFollowUp! }} name={l.name} today={today} />
+        ),
       }
     })
   const canCompleteBd = can(user.role, "bd:assigned:write")
@@ -137,7 +139,11 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
       state: <StageBadge label={enquiry.status} />,
       owner: assignee,
       action: canCompleteBd && (
-        <CompleteFollowUp target={{ kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate }} name={company.name} today={today} />
+        <CompleteFollowUp
+          target={{ kind: "bd", enquiryId: enquiry.id, taskId: task.id, date: task.scheduledDate }}
+          name={company.name}
+          today={today}
+        />
       ),
     }))
   const pager = { params: sp as Record<string, string | string[] | undefined>, path: "/dashboard/follow-ups" }
@@ -346,7 +352,9 @@ function DayList({ items, today }: { items: Item[]; today: string }) {
                           >
                             {x.name}
                           </Link>
-                          <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">{x.about.filter(Boolean).join(" · ")}</p>
+                          <p className="text-body-sm text-muted-foreground [overflow-wrap:anywhere]">
+                            {x.about.filter(Boolean).join(" · ")}
+                          </p>
                         </div>
                       </div>
                       <div className="min-w-0 max-lg:order-3">{x.state}</div>

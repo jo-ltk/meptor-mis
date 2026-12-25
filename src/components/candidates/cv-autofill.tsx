@@ -37,7 +37,8 @@ const BY_HAND = "You can still fill in the details by hand."
 
 /** Checks in the browser before anything is sent (the server checks again, by file signature). */
 function fileProblem(file: File) {
-  if (!/\.(pdf|docx?)$/i.test(file.name)) return "Only PDF or DOCX files can be used for auto-fill. Old DOC files: save as PDF or DOCX first."
+  if (!/\.(pdf|docx?)$/i.test(file.name))
+    return "Only PDF or DOCX files can be used for auto-fill. Old DOC files: save as PDF or DOCX first."
   if (file.size === 0) return "The file is empty."
   if (file.size > CV_MAX_BYTES) return `The CV is larger than ${CV_MAX_BYTES / 1024 / 1024} MB. Please use a smaller file. ${BY_HAND}`
   return null
@@ -62,7 +63,12 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
 
   if (!availability.enabled) {
     return (
-      <div className={cn("flex items-start gap-3 rounded-2xl border border-dashed border-border bg-muted/40 px-4 py-3 text-body-sm", className)}>
+      <div
+        className={cn(
+          "flex items-start gap-3 rounded-2xl border border-dashed border-border bg-muted/40 px-4 py-3 text-body-sm",
+          className,
+        )}
+      >
         <SparklesIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="text-muted-foreground">
           <span className="font-medium text-foreground">Auto-fill from CV is unavailable.</span> {availability.reason}
@@ -118,10 +124,12 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
         if (msg.result && (msg.stage === "instant" || msg.stage === "done")) {
           sawResult = true
           const data = msg.result
-          setDraft((d) =>
-            Object.fromEntries(
-              CV_FIELDS.map((k) => [k, touchedRef.current.has(k) ? d[k] : (data.fields[k] ?? "")]),
-            ) as Record<CvFieldKey, string>,
+          setDraft(
+            (d) =>
+              Object.fromEntries(CV_FIELDS.map((k) => [k, touchedRef.current.has(k) ? d[k] : (data.fields[k] ?? "")])) as Record<
+                CvFieldKey,
+                string
+              >,
           )
           setResult(data)
           if (msg.stage === "done") setAiPending(false)
@@ -144,8 +152,7 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
       if (e instanceof Error && e.message && !controller.signal.aborted) setError(e.message)
       else if (Date.now() - started >= 20_000)
         setError(`The AI took too long to read this CV. Please try again, or fill in the details by hand.`)
-      else if (!controller.signal.aborted)
-        setError(`The CV could not be sent. Check your connection and try again. ${BY_HAND}`)
+      else if (!controller.signal.aborted) setError(`The CV could not be sent. Check your connection and try again. ${BY_HAND}`)
     } finally {
       clearInterval(ticker)
       clearTimeout(timeout)
@@ -304,7 +311,12 @@ export function CvAutofill({ availability, className }: { availability: CvAutofi
             </p>
             <div className="ms-auto flex gap-2">
               <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-              <Button type="button" onClick={apply} disabled={!counts.filled || blocking.length > 0} title={blocking.length ? "Fix the highlighted field first" : undefined}>
+              <Button
+                type="button"
+                onClick={apply}
+                disabled={!counts.filled || blocking.length > 0}
+                title={blocking.length ? "Fix the highlighted field first" : undefined}
+              >
                 Apply to form
               </Button>
             </div>
@@ -358,7 +370,11 @@ function VerifyField({
       {field === "notes" ? (
         <textarea {...props} rows={4} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input {...props} type={field === "email" ? "email" : field === "phone" ? "tel" : "text"} onChange={(e) => onChange(e.target.value)} />
+        <input
+          {...props}
+          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )}
       {(problem || flag) && (
         <p id={`${id}-note`} className={cn("text-caption", problem ? "text-destructive" : "text-warning")}>

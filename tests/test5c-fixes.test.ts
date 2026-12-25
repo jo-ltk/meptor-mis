@@ -38,7 +38,7 @@ describe("duplicate warning placement (TEST5 C)", () => {
   it("candidate, employer and BD company forms use it (no always-visible override)", () => {
     for (const f of [
       "src/app/(app)/dashboard/candidates/new/candidate-form.tsx",
-      "src/app/(app)/dashboard/leads/new/recruitment-lead-form.tsx",
+      "src/app/(app)/dashboard/leads/lead-form.tsx",
       "src/app/(app)/dashboard/companies/company-create-form.tsx",
     ]) {
       const src = read(f)

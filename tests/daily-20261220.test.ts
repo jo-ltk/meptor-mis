@@ -16,9 +16,9 @@ describe("daily test 2026-12-20 fixes", () => {
   it("archive hide is confirmed only when fresh rows drop the record", () => {
     expect([...unconfirmedHides(new Set(["a"]), [{ id: "a" }])]).toEqual(["a"])
     expect([...unconfirmedHides(new Set(["a"]), [{ id: "b" }])]).toEqual([])
-    const table = read("src/app/(app)/dashboard/leads-table.tsx")
-    expect(table).toContain("useRefreshUntilConfirmed(router, archiveUnconfirmed")
-    expect(table).not.toContain("if (hiddenIds.size) setHiddenIds(new Set())")
+    const list = read("src/app/(app)/dashboard/leads/use-lead-list.ts")
+    expect(list).toContain("unconfirmedHides(hidden, served)")
+    expect(list).toContain("useRefreshUntilConfirmed(")
   })
   it("income KPI refresh window matches saved-row window", () => {
     const income = read("src/app/(app)/dashboard/income/income-client.tsx")

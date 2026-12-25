@@ -53,6 +53,7 @@ describe("mobile UI overlap fixes (2026-12-19)", () => {
 
   it("validation toasts are replaced/dismissed, not left stale", () => {
     expect(read("src/components/ui/sonner.tsx")).toContain("duration={TOAST_MS}")
-    expect(read("src/app/(app)/dashboard/ad-spend-editor.tsx")).toContain('toast.dismiss("ad-spend-validation")')
+    // The spend popup says it beside the field, and typing takes it away.
+    expect(read("src/app/(app)/dashboard/ad-spend-dialog.tsx")).toContain("setProblem(null)")
   })
 })

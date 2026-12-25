@@ -60,15 +60,16 @@ describe("TEST5 section B", () => {
     const confirm = read("src/components/confirm-dialog.tsx")
     expect(confirm).toContain("key={state.payload.nonce}")
     expect(confirm).toContain("nonce: ++nonce")
-    const leads = read("src/app/(app)/dashboard/leads-table.tsx")
+    const profile = read("src/app/(app)/dashboard/leads/lead-profile.tsx")
     // Edit form keyed by record + version (same-version records must not share field values).
-    expect(leads).toContain("key={`${detail.lead.id}:${detail.lead.version}`}")
-    // Scroll container keyed by record; optimistic hides cleared when fresh server rows arrive.
-    expect(leads).toContain('key={openId ?? "none"}')
-    expect(leads).toContain("if (data !== seenData)")
-    // ?lead dropped without a cached replace navigation or a scroll reset; KPIs refresh in place.
-    expect(leads).toContain("window.history.replaceState")
-    expect(leads).not.toContain("router.replace(`${url.pathname}")
+    expect(profile).toContain("key={`${editing.detail.lead.id}:${editing.detail.lead.version}`}")
+    // Scroll container keyed by record and tab; optimistic hides cleared when fresh server rows arrive.
+    expect(profile).toContain('scrollKey={`${id}:${editing ? "edit" : tab}`}')
+    const leads = read("src/app/(app)/dashboard/leads/use-lead-list.ts")
+    expect(leads).toContain("if (served !== seenRows)")
+    // ?lead is dropped without a scroll reset.
+    expect(leads).toContain('url.searchParams.delete("lead")')
+    expect(leads).toContain("{ scroll: false }")
     expect(read("src/app/(app)/dashboard/admin/archived/archived-table.tsx")).toContain("if (data !== seenData)")
     // Controlled pagination: page survives refreshes, clamps when the last row leaves.
     const table = read("src/components/data-table.tsx")

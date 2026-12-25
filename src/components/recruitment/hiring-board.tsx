@@ -35,7 +35,8 @@ const EMPTY: Record<CandidateStep, string> = {
   joined: "Nobody joined yet",
   out: "",
 }
-const LINK = "rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const LINK =
+  "rounded-sm font-medium [overflow-wrap:anywhere] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 export const candidateHref = (id: string) => `/dashboard/candidates?scope=all&lead=${id}`
 
 export type BoardJob = { id: string; title: string; employerLeadId: string; employerName: string; requirements: string }
@@ -104,7 +105,10 @@ export function HiringBoard({
   // Kept while its save is on the way, even if another search is answered meanwhile.
   const [sending, setSending] = useState<Record<string, Match>>({})
   const people = new Map([...Object.values(sending), ...found].map((m) => [`c:${m.id}`, m]))
-  const lists = Object.fromEntries((["match", ...CANDIDATE_STEPS, "out"] as const).map((k): [ColumnKey, string[]] => [k, []])) as Record<ColumnKey, string[]>
+  const lists = Object.fromEntries((["match", ...CANDIDATE_STEPS, "out"] as const).map((k): [ColumnKey, string[]] => [k, []])) as Record<
+    ColumnKey,
+    string[]
+  >
   for (const key of people.keys()) lists[placed[key] ?? "match"].push(key)
   for (const [key, c] of byCard) lists[placed[key] ?? candidateStep(c)].push(key)
 
@@ -220,9 +224,15 @@ export function HiringBoard({
       </div>
       <section aria-label={NAMES.out} className="rounded-2xl border border-dashed border-border p-2.5">
         <h3 className="px-1 pb-1 text-label font-semibold text-muted-foreground">{NAMES.out}</h3>
-        {column("out", canEdit ? "Not selected, or withdrew. Drop a card here, or use its ⋯ menu." : "Nobody", "min-h-8 sm:grid-cols-2 lg:grid-cols-4")}
+        {column(
+          "out",
+          canEdit ? "Not selected, or withdrew. Drop a card here, or use its ⋯ menu." : "Nobody",
+          "min-h-8 sm:grid-cols-2 lg:grid-cols-4",
+        )}
       </section>
-      {details && <ShareDetails share={details} title={`${job.title} at ${job.employerName}`} shares={shares} onClose={() => setDetailsId(null)} />}
+      {details && (
+        <ShareDetails share={details} title={`${job.title} at ${job.employerName}`} shares={shares} onClose={() => setDetailsId(null)} />
+      )}
     </Root>
   )
 }

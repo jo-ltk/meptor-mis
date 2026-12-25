@@ -150,7 +150,8 @@ export async function deleteVacancy(db: DbOrTx, organisationId: string, actor: A
     .from(s.candidateSubmissions)
     .where(and(eq(s.candidateSubmissions.vacancyId, id), eq(s.candidateSubmissions.organisationId, organisationId)))
     .limit(1)
-  if (shared) throw new BusinessRuleError("CVs were shared for this vacancy, so it cannot be deleted: it is kept, closed, with their history.")
+  if (shared)
+    throw new BusinessRuleError("CVs were shared for this vacancy, so it cannot be deleted: it is kept, closed, with their history.")
   const [row] = await db
     .delete(s.vacancies)
     .where(and(eq(s.vacancies.id, id), eq(s.vacancies.organisationId, organisationId)))
@@ -203,11 +204,7 @@ export async function closeVacanciesOfEmployer(
       updatedAt: new Date(),
     })
     .where(
-      and(
-        eq(s.vacancies.organisationId, organisationId),
-        eq(s.vacancies.employerLeadId, employerLeadId),
-        eq(s.vacancies.status, "open"),
-      ),
+      and(eq(s.vacancies.organisationId, organisationId), eq(s.vacancies.employerLeadId, employerLeadId), eq(s.vacancies.status, "open")),
     )
     .returning({ id: s.vacancies.id, title: s.vacancies.title })
   for (const v of rows)
@@ -393,9 +390,7 @@ export async function closePendingSubmissions(
     .where(
       and(
         eq(s.candidateSubmissions.organisationId, organisationId),
-        leadType === "candidate"
-          ? eq(s.candidateSubmissions.candidateLeadId, leadId)
-          : eq(s.candidateSubmissions.employerLeadId, leadId),
+        leadType === "candidate" ? eq(s.candidateSubmissions.candidateLeadId, leadId) : eq(s.candidateSubmissions.employerLeadId, leadId),
         inArray(s.candidateSubmissions.outcome, ["pending", "shortlisted"]),
       ),
     )
@@ -520,7 +515,13 @@ export async function updateSubmission(db: DbOrTx, organisationId: string, actor
   if (!row) throw new BusinessRuleError("The record could not be saved.")
   // Interview/selection/joining recorded here move the candidate stage too (forward only).
   const stageKey =
-    row.outcome === "joined" ? "joined" : row.outcome === "selected" ? "selected" : row.interviewStage === "cv_shared" ? "cv_shared" : "interview"
+    row.outcome === "joined"
+      ? "joined"
+      : row.outcome === "selected"
+        ? "selected"
+        : row.interviewStage === "cv_shared"
+          ? "cv_shared"
+          : "interview"
   // The interview date belongs to the interview only: "selected" and "joined" happen on the day they are recorded.
   const stageDate = stageKey === "interview" ? (row.interviewDate ?? today()) : today()
   await advanceLeadStage(db, organisationId, row.candidateLeadId, "candidate", stageKey, stageDate)
@@ -605,19 +606,19 @@ async function candidateLeadSummary(db: DbOrTx, candidateLeadId: string) {
     .from(s.stageDefinitions)
     .where(eq(s.stageDefinitions.id, lead.stageId))
   const events = await db
-      .select({
-        date: s.leadStageEvents.eventDate,
-        from: s.leadStageEvents.observedFrom,
-        source: s.leadStageEvents.eventSource,
-        imported: sql<boolean>`${s.leadStageEvents.batchId} IS NOT NULL`,
-        stage: s.stageDefinitions.label,
-        rank: s.stageDefinitions.rank,
-        sortOrder: s.stageDefinitions.sortOrder,
-      })
-      .from(s.leadStageEvents)
-      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
-      .where(eq(s.leadStageEvents.leadId, candidateLeadId))
-      .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id))
+    .select({
+      date: s.leadStageEvents.eventDate,
+      from: s.leadStageEvents.observedFrom,
+      source: s.leadStageEvents.eventSource,
+      imported: sql<boolean>`${s.leadStageEvents.batchId} IS NOT NULL`,
+      stage: s.stageDefinitions.label,
+      rank: s.stageDefinitions.rank,
+      sortOrder: s.stageDefinitions.sortOrder,
+    })
+    .from(s.leadStageEvents)
+    .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leadStageEvents.stageId))
+    .where(eq(s.leadStageEvents.leadId, candidateLeadId))
+    .orderBy(asc(s.leadStageEvents.eventDate), asc(s.stageDefinitions.rank), asc(s.stageDefinitions.sortOrder), asc(s.leadStageEvents.id))
   return {
     stageId: lead.stageId,
     stage: stage?.label ?? null,
@@ -638,7 +639,15 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
       .from(s.leads)
       .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
       .orderBy(asc(s.leads.name))
-    return { submissions: [], employers, openVacancies: [], suggestions: [], schemaMissing: true, schemaStatus, lead: await candidateLeadSummary(db, candidateLeadId) }
+    return {
+      submissions: [],
+      employers,
+      openVacancies: [],
+      suggestions: [],
+      schemaMissing: true,
+      schemaStatus,
+      lead: await candidateLeadSummary(db, candidateLeadId),
+    }
   }
   // Sequential on the one tx connection (see candidateLeadSummary).
   const submissions = await submissionsFor(db, organisationId, eq(s.candidateSubmissions.candidateLeadId, candidateLeadId), true)
@@ -659,7 +668,14 @@ export async function candidateRecruitment(db: DbOrTx, organisationId: string, c
     employers,
     openVacancies: vacancies
       .filter((v) => v.status === "open")
-      .map((v) => ({ id: v.id, title: v.title, employerLeadId: v.employerLeadId, employerName: v.employerName, location: v.location, positions: v.positions })),
+      .map((v) => ({
+        id: v.id,
+        title: v.title,
+        employerLeadId: v.employerLeadId,
+        employerName: v.employerName,
+        location: v.location,
+        positions: v.positions,
+      })),
     suggestions: suggestedVacancies(matchCandidate(candidate), vacancies, alreadySubmitted).map((x) => ({
       vacancyId: x.vacancy.id,
       title: x.vacancy.title,
@@ -826,22 +842,18 @@ export async function vacanciesPageData(db: DbOrTx, organisationId: string) {
     .where(and(eq(s.leads.organisationId, organisationId), eq(s.leads.leadType, "employer"), isNull(s.leads.archivedAt)))
     .orderBy(asc(s.leads.name))
   const submissions = await db
-      // submissionRow reads candidateLead/employerLead aliases: both must be joined under
-      // those aliases (joining plain leads left submission_candidate unbound and crashed
-      // the whole Vacancies page in Postgres).
-      .select({ ...submissionRow, candidateName: candidateLead.name })
-      .from(s.candidateSubmissions)
-      .innerJoin(candidateLead, eq(candidateLead.id, s.candidateSubmissions.candidateLeadId))
-      .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
-      .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
-      .where(
-        and(
-          eq(s.candidateSubmissions.organisationId, organisationId),
-          isNull(candidateLead.archivedAt),
-          isNull(employerLead.archivedAt),
-        ),
-      )
-      .orderBy(desc(s.candidateSubmissions.sharedDate))
+    // submissionRow reads candidateLead/employerLead aliases: both must be joined under
+    // those aliases (joining plain leads left submission_candidate unbound and crashed
+    // the whole Vacancies page in Postgres).
+    .select({ ...submissionRow, candidateName: candidateLead.name })
+    .from(s.candidateSubmissions)
+    .innerJoin(candidateLead, eq(candidateLead.id, s.candidateSubmissions.candidateLeadId))
+    .innerJoin(employerLead, eq(employerLead.id, s.candidateSubmissions.employerLeadId))
+    .leftJoin(s.vacancies, eq(s.vacancies.id, s.candidateSubmissions.vacancyId))
+    .where(
+      and(eq(s.candidateSubmissions.organisationId, organisationId), isNull(candidateLead.archivedAt), isNull(employerLead.archivedAt)),
+    )
+    .orderBy(desc(s.candidateSubmissions.sharedDate))
   return {
     employers,
     vacancies: vacancies.map((v) => ({

@@ -22,7 +22,9 @@ import { CandidateForm } from "./candidate-form"
 
 export const metadata = { title: "Add candidate" }
 
-export default function NewCandidatePage() {
+type Query = Promise<{ platform?: string }>
+
+export default function NewCandidatePage({ searchParams }: { searchParams: Query }) {
   return (
     <PageContainer>
       <PageHero
@@ -37,7 +39,7 @@ export default function NewCandidatePage() {
         }
       />
       <Suspense fallback={<CandidateFormSkeleton />}>
-        <NewCandidateForm />
+        <NewCandidateForm searchParams={searchParams} />
       </Suspense>
     </PageContainer>
   )
@@ -71,7 +73,8 @@ function CandidateFormSkeleton() {
   )
 }
 
-async function NewCandidateForm() {
+async function NewCandidateForm({ searchParams }: { searchParams: Query }) {
+  const { platform } = await searchParams
   // Sequential gates + queries: each gate already fans out internally, and parallel page queries
   // against the small session pool crashed this page ("Something went wrong") under burst load.
   // Transient failures retry inside the session/org-context layer; if the pool is still full after
@@ -113,7 +116,8 @@ async function NewCandidateForm() {
   const stages = stageRows
     .filter((stage) => stage.leadType === "candidate" && stage.isActive)
     .map((stage) => ({ value: String(stage.id), label: stage.label }))
-  const sources = sourceRows.filter((source) => source.isActive).map((source) => ({ value: String(source.id), label: source.name }))
+  const active = sourceRows.filter((source) => source.isActive)
+  const sources = active.map((source) => ({ value: String(source.id), label: source.name }))
   return (
     <CandidateForm
       sources={sources}
@@ -121,6 +125,8 @@ async function NewCandidateForm() {
       today={today("Asia/Kolkata")}
       cvAutofill={cvAutofillAvailability()}
       suggestions={suggestions}
+      // Opened from an Ads page: the source is already known.
+      defaultSource={platform && String(active.find((x) => x.platform === platform)?.id ?? "")}
     />
   )
 }

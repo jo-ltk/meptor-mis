@@ -16,6 +16,7 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { complete, openRouterConfig, resolveModels } from "@/lib/assistant/openrouter"
+import { raceModels } from "@/lib/assistant/race"
 import {
   CV_FIELDS,
   CvAiOutputSchema,
@@ -75,29 +76,10 @@ async function askModel(cvText: string, missing: CvFieldKey[], model: string, si
   return parsed.data
 }
 
-/** Race the configured models in parallel; first valid answer wins and the rest are aborted. */
 async function askAi(cvText: string, missing: CvFieldKey[], signal?: AbortSignal) {
   const models = cvModels()
   if (!models.length) throw new CvAiReplyError()
-  const controllers = models.map(() => new AbortController())
-  const onAbort = () => controllers.forEach((c) => c.abort())
-  signal?.addEventListener("abort", onAbort, { once: true })
-  try {
-    return await Promise.any(
-      models.map((model, i) =>
-        askModel(cvText, missing, model, controllers[i].signal).then((data) => {
-          controllers.forEach((c, j) => j !== i && c.abort())
-          return data
-        }),
-      ),
-    )
-  } catch (e) {
-    // Promise.any wraps the per-model failures; surface the first real one for the route's message.
-    const inner = (e as { errors?: unknown[] })?.errors?.find((x) => x && !(x instanceof DOMException))
-    throw inner ?? e
-  } finally {
-    signal?.removeEventListener("abort", onAbort)
-  }
+  return raceModels(models, (model, stop) => askModel(cvText, missing, model, stop), signal)
 }
 
 export type CvStage = { stage: "instant" | "ai" | "done"; result?: Result }

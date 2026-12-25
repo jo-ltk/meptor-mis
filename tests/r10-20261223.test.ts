@@ -58,9 +58,8 @@ describe("R10 medium/minor", () => {
     expect(read("src/app/(app)/dashboard/admin/integrations/integrations-client.tsx")).not.toContain('"Saving..."')
   })
 
-  it("archived records leave Recently viewed and the candidate dialog has no empty grid row", () => {
+  it("archived records leave Recently viewed", () => {
     expect(read("src/components/business-development/archive-action.tsx")).toContain("meptor:record-archived")
     expect(read("src/components/app-navbar.tsx")).toContain("meptor:record-archived")
-    expect(read("src/app/(app)/dashboard/leads-table.tsx")).toContain('<LoadingTimeoutNotice className="lg:col-span-2"')
   })
 })

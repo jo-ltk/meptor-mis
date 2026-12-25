@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/candidates",
   useSearchParams: () => new URLSearchParams(),
 }))
-vi.mock("@/app/(app)/dashboard/ad-spend-actions", () => ({ saveAdSpend: vi.fn(), deleteAdSpend: vi.fn() }))
+vi.mock("@/app/(app)/dashboard/ad-spend-actions", () => ({ saveAdSpend: vi.fn(), saveAdsReport: vi.fn(), readAdsReportFile: vi.fn(), deleteAdSpend: vi.fn() }))
 vi.mock("@/app/(app)/dashboard/leads-actions", () => ({
   archiveLead: vi.fn(),
   getLeadDetail: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("@/components/recruitment/employer-jobs", () => ({ EmployerJobs: () => n
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { AdSpendSection } from "@/app/(app)/dashboard/ad-spend-section"
-import { LeadsTable, type LeadRow } from "@/app/(app)/dashboard/leads-table"
+import { CandidateList } from "@/app/(app)/dashboard/candidates/candidate-list"
 import { positionsWarning } from "@/app/(app)/dashboard/vacancies/vacancy-form-values"
 import { BdCursorPager, BdPager } from "@/components/business-development/shared"
 import { KpiCard } from "@/components/dashboard/kpi-card"
@@ -29,7 +29,6 @@ import { withoutStaleErrors } from "@/components/form/form-kit"
 import { applySpendChanges, pendingSpendChanges, submitSpend, type SpendEntry } from "@/lib/ads/spend-changes"
 import { showTypedDay, typedDay } from "@/lib/dates"
 import { pageLabel, showingLabel } from "@/lib/format"
-import { heldDetail } from "@/lib/held-detail"
 import { MONEY_DECIMALS_MESSAGE, MONEY_DIGITS_MESSAGE, moneyTypingProblem, parseMoney } from "@/lib/money-input"
 import { createToastClock, TOAST_GRACE_MS, TOAST_MS, toastLifetime } from "@/lib/toast-lifetime"
 
@@ -74,10 +73,10 @@ describe("R4-05 / R4-10 ad spend", () => {
     )
 
   it("a saved or deleted month changes the figures before the page is read again", () => {
-    expect(figures([december])).toMatch(/Ad spend₹3,100.*₹310.*2\.00×/)
+    expect(figures([december])).toMatch(/You spent₹3,100.*₹310.* each.*2\.00×/)
     const saved = new Map([["2026-12", { amount: 6200, notes: null }]])
-    expect(figures(applySpendChanges([december], pendingSpendChanges(saved, [december])))).toMatch(/Ad spend₹6,200.*₹620.*1\.00×/)
-    expect(figures(applySpendChanges([december], new Map([["2026-12", null]])))).toMatch(/Ad spend—Not entered/)
+    expect(figures(applySpendChanges([december], pendingSpendChanges(saved, [december])))).toMatch(/You spent₹6,200.*₹620.* each.*1\.00×/)
+    expect(figures(applySpendChanges([december], new Map([["2026-12", null]])))).toMatch(/You spent—Not entered/)
     expect(applySpendChanges([], saved)).toEqual([{ id: "", periodStart: "2026-12-01", amount: 6200, notes: null }])
   })
   it("stops overriding once the server shows the change", () => {
@@ -164,29 +163,50 @@ describe("R4-08 toasts and warnings do not outlive their cause", () => {
 })
 
 describe("R4-09 candidate name", () => {
-  it("a newer copy read in the background does not replace the one being edited", () => {
-    const editing = { lead: { id: "1", version: "a" } }
-    const newer = { lead: { id: "1", version: "b" } }
-    expect(heldDetail(editing, newer, "1")).toBe(editing)
-    expect(heldDetail(null, newer, "1")).toBe(newer)
-    expect(heldDetail(editing, { lead: { id: "2", version: "a" } }, "2")!.lead.id).toBe("2")
-    expect(heldDetail(editing, null, undefined)).toBeNull()
-  })
   it.each(["QA-HARK Candidate 1 (Edited)", `Very Long ${"Name ".repeat(30)}End`])("the list shows %s once", (name) => {
     const row = {
       id: "00000000-0000-4000-8000-000000000001",
       name,
       externalId: null,
+      phone: null,
+      location: null,
+      assignedTo: null,
+      jobRole: null,
       enquiryDate: "2026-12-22",
-      platform: "Google",
-      source: "Google",
+      stageId: 1,
       stage: "New Enquiry",
       stageCategory: "open",
-    } as unknown as LeadRow
+      nextFollowUp: null,
+      version: "2026-12-22T00:00:00.000Z",
+    }
     const html = renderToStaticMarkup(
-      h(QueryClientProvider, { client: new QueryClient() }, h(LeadsTable, { data: [row], type: "candidate" })),
+      h(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        h(CandidateList, {
+          rows: [row],
+          archived: [],
+          archivedMore: false,
+          total: 1,
+          query: { search: "", view: "all", stageId: null, owner: "", sort: "newest" },
+          counts: { all: 1, due: 0, active: 1, joined: 0, closed: 0 },
+          stages: [{ id: 1, key: "new_enquiry", label: "New Enquiry", category: "open", rank: 1, isActive: true, count: 1 }],
+          owners: [],
+          period: null,
+          params: {},
+          links: { page: "/x", clear: "/x", anyDate: "/x", add: "/x", import: "/x" },
+          today: "2026-12-22",
+          overdueIncludesOnHold: false,
+          suggestions: { jobRoles: [], owners: [] },
+          cvAutofill: { enabled: true },
+          canEdit: false,
+          canArchive: false,
+          menu: null,
+          pager: null,
+        }),
+      ),
     )
-    const table = text(/<table[\s\S]*<\/table>/.exec(html)![0])
+    const table = text(/<ul aria-label="Candidate list"[\s\S]*<\/ul>/.exec(html)![0])
     expect(table.split(name.trim())).toHaveLength(2)
   })
 })

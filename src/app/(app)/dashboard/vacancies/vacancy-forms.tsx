@@ -81,8 +81,7 @@ export function VacancyDeleteButton({
   const live = useVacancyLive()
   const recordsChanged = useRecordsChanged()
   if ((live?.list.find((v) => v.id === id)?.status ?? status) !== "closed") return null
-  if (sharedCvs)
-    return <span className="text-xs text-muted-foreground">Cannot be deleted: it is kept with the CVs shared for it.</span>
+  if (sharedCvs) return <span className="text-xs text-muted-foreground">Cannot be deleted: it is kept with the CVs shared for it.</span>
   return (
     <Button
       type="button"
@@ -223,7 +222,11 @@ export function VacancyForm({
           submissionKey.current = undefined // the next vacancy typed here is a new one
           toast.success(v.id ? "Vacancy updated." : "Vacancy created.")
           if (!v.id) setV({ ...initial, title: "", requirements: "", location: "" })
-          const vacancy = { ...sent, id: r.data.id, employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "" }
+          const vacancy = {
+            ...sent,
+            id: r.data.id,
+            employerName: employers.find((x) => x.id === v.employerLeadId)?.name ?? currentEmployerName ?? "",
+          }
           // Listed and counted now; relying on the action's own response left the header at 0 and the list empty until a reload.
           live?.saved(vacancy)
           recordsChanged()
@@ -247,7 +250,11 @@ export function VacancyForm({
           }}
           onBlur={() => !v.title.trim() && void readMessage(v.requirements)}
           maxLength={4000}
-          placeholder={v.id ? "e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking" : "Paste the employer's WhatsApp or e-mail message here, or type it"}
+          placeholder={
+            v.id
+              ? "e.g. BSc Nursing, 2 years ICU experience, Malayalam speaking"
+              : "Paste the employer's WhatsApp or e-mail message here, or type it"
+          }
         />
         {filled.length ? (
           <span role="status" className="flex items-start gap-1.5 text-caption text-primary">
@@ -256,7 +263,9 @@ export function VacancyForm({
           </span>
         ) : (
           <span className="text-caption text-muted-foreground">
-            {v.id ? "Skills, experience and salary. Used to find good matches." : "The form fills itself from this, and it is used to find good matches."}
+            {v.id
+              ? "Skills, experience and salary. Used to find good matches."
+              : "The form fills itself from this, and it is used to find good matches."}
           </span>
         )}
       </label>
@@ -353,12 +362,23 @@ export function VacancyForm({
           </div>
           <label className={LABEL}>
             <Name>Opened on</Name>
-            <DayInput aria-label="Opened date" className={controlClass} value={v.openedDate} onChange={(openedDate) => set({ openedDate })} required />
+            <DayInput
+              aria-label="Opened date"
+              className={controlClass}
+              value={v.openedDate}
+              onChange={(openedDate) => set({ openedDate })}
+              required
+            />
           </label>
           {v.status === "closed" && (
             <label className={LABEL}>
               <Name>Closed on</Name>
-              <DayInput aria-label="Closed date" className={controlClass} value={v.closedDate} onChange={(closedDate) => set({ closedDate })} />
+              <DayInput
+                aria-label="Closed date"
+                className={controlClass}
+                value={v.closedDate}
+                onChange={(closedDate) => set({ closedDate })}
+              />
             </label>
           )}
         </div>

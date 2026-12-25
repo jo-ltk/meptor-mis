@@ -37,8 +37,7 @@ export const board = definePrimitive({
         draft: "moving",
         // The order inside a column has no meaning, so a card dropped where it came from is not a change.
         set: (lists, details) => details.from !== details.to && change("lists", lists, details),
-        accepts: (card, column) =>
-          context.store.get().lists[column]?.includes(card) || (options().accepts?.(card, column) ?? true),
+        accepts: (card, column) => context.store.get().lists[column]?.includes(card) || (options().accepts?.(card, column) ?? true),
         disabled: () => !!options().readOnly,
         label: (card) => options().cardNames[card],
         listLabel: (column) => options().columnNames[column],

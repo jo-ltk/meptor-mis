@@ -1,0 +1,253 @@
+import "server-only"
+import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm"
+import type { PgColumn } from "drizzle-orm/pg-core"
+import type { DbOrTx } from "@/db"
+import * as s from "@/db/schema"
+import type { Range } from "@/lib/dates"
+import { followableCategories, type LeadType, type Platform, type StageCategory } from "@/lib/domain"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type PageDirection } from "@/lib/pagination"
+import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
+
+/** The one list query behind Candidates, Employers, HR Services and the Ads pages. */
+export const LEAD_PAGE_SIZE = 50
+export const ARCHIVED_MATCH_LIMIT = 50
+
+export type LeadScope = { organisationId: string; isDemo: boolean }
+export type LeadListInput<V extends string> = LeadScope & {
+  today: string
+  overdueIncludesOnHold: boolean
+  search?: string
+  view?: V
+  stageId?: number | null
+  owner?: string
+  sort?: LeadSort
+  /** Enquiry dates, when opened from a report of one period. */
+  period?: Range | null
+  /** One ad platform only (the Ads pages): the rows, the counts and the filters. */
+  platform?: Platform
+  cursor?: string | null
+}
+
+export type LeadListSpec<V extends string> = {
+  type: LeadType
+  /** What a row has besides the shared columns. */
+  columns: Record<string, SQL | PgColumn>
+  /** Views that mean "the stage is of one of these categories". "all" and "due" are always there. */
+  categories: Partial<Record<V, StageCategory[]>>
+  /** Views with a condition of their own. */
+  conditions?: Partial<Record<V, SQL>>
+  /** Where the next follow-up is kept, when not only on the lead. */
+  followUp?: SQL
+  /** Text columns searched besides the shared ones, and any other condition on the search pattern. */
+  search: (SQL | PgColumn)[]
+  searchAlso?: (like: string) => SQL
+}
+
+const inList = (values: readonly string[]) =>
+  sql.join(
+    values.map((v) => sql`${v}`),
+    sql`, `,
+  )
+
+const mine = (type: LeadType, scope: LeadScope, platform?: Platform) =>
+  and(
+    eq(s.leads.organisationId, scope.organisationId),
+    eq(s.leads.leadType, type),
+    eq(s.leads.isDemo, scope.isDemo),
+    platform ? eq(s.leads.platform, platform) : undefined,
+  )
+export const liveLeads = (type: LeadType, scope: LeadScope, platform?: Platform) =>
+  and(mine(type, scope, platform), isNull(s.leads.archivedAt))
+
+/** Text matches anywhere in what the list shows, the e-mail and the CRM ID; four or more digits also match inside the phone number. */
+function searchCondition(raw: string, spec: LeadListSpec<string>): SQL | undefined {
+  const q = raw.trim().toLowerCase()
+  if (!q) return undefined
+  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`
+  const digits = /^\+?[0-9\s().\-/]+$/.test(q) ? q.replace(/\D/g, "").slice(-10) : ""
+  const columns = [
+    s.leads.name,
+    s.leads.externalId,
+    s.leads.email,
+    s.leads.location,
+    s.leads.assignedTo,
+    s.leads.sourceRaw,
+    s.leadSources.name,
+    s.stageDefinitions.label,
+    ...spec.search,
+  ]
+  return sql`(${sql.join(
+    [
+      ...columns.map((c) => sql`lower(${c}) LIKE ${like}`),
+      ...(digits.length >= 4 ? [sql`regexp_replace(${s.leads.phone}, '[^0-9]', '', 'g') LIKE ${`%${digits}%`}`] : []),
+      ...(spec.searchAlso ? [spec.searchAlso(like)] : []),
+    ],
+    sql` OR `,
+  )})`
+}
+
+/** People records are assigned to, for the filter and as suggestions. */
+export async function leadOwners(db: DbOrTx, live: SQL | undefined) {
+  const rows = await db
+    .selectDistinct({ name: s.leads.assignedTo })
+    .from(s.leads)
+    .where(and(live, isNotNull(s.leads.assignedTo)))
+    .orderBy(asc(s.leads.assignedTo))
+  return rows.map((x) => x.name!.trim()).filter(Boolean)
+}
+
+/** One page of records with the counts of every view, read by plain queries (the reporting engine loads the whole history). */
+export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, spec: LeadListSpec<V>, input: LeadListInput<V>) {
+  const category = s.stageDefinitions.category
+  const planned = spec.followUp ?? sql`${s.leads.nextFollowUpDate}`
+  // Won and lost records have nothing left to follow up, whatever date an older import left on them.
+  const followUp = sql<string | null>`CASE WHEN ${category} IN ('won', 'lost') THEN NULL ELSE ${planned} END`
+  const due = sql`(${category} IN (${inList(followableCategories(input.overdueIncludesOnHold))}) AND ${planned} <= ${input.today}::date)`
+  const conditions = { due, ...spec.conditions } as Record<string, SQL>
+  /**
+   * What the list is ordered by, as one text value compared byte by byte so that it can be a paging cursor. "Newest" is the
+   * enquiry date and then the moment it was added: a record just saved is on top of today's others.
+   */
+  const { key, descending } = {
+    newest: {
+      key: sql<string>`(${s.leads.enquiryDate}::text || ' ' || to_char(${s.leads.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')) COLLATE "C"`,
+      descending: true,
+    },
+    followup: { key: sql<string>`coalesce((${followUp})::text, '9999-12-31') COLLATE "C"`, descending: false },
+    name: { key: sql<string>`lower(${s.leads.name}) COLLATE "C"`, descending: false },
+  }[input.sort ?? "newest"]
+  const columns = {
+    id: s.leads.id,
+    externalId: s.leads.externalId,
+    name: s.leads.name,
+    phone: s.leads.phone,
+    location: s.leads.location,
+    assignedTo: s.leads.assignedTo,
+    enquiryDate: s.leads.enquiryDate,
+    stageId: s.leads.stageId,
+    stage: s.stageDefinitions.label,
+    stageCategory: category,
+    nextFollowUp: followUp,
+    updatedAt: s.leads.updatedAt,
+    ...spec.columns,
+  }
+
+  const all = mine(spec.type, input, input.platform)
+  const live = and(all, isNull(s.leads.archivedAt))
+  const view = input.view ?? "all"
+  const categories = spec.categories[view as V]
+  const search = searchCondition(input.search ?? "", spec)
+  const where = and(
+    live,
+    search,
+    categories ? sql`${category} IN (${inList(categories)})` : conditions[view],
+    input.stageId ? eq(s.leads.stageId, input.stageId) : undefined,
+    input.owner === UNASSIGNED
+      ? sql`coalesce(trim(${s.leads.assignedTo}), '') = ''`
+      : input.owner
+        ? eq(s.leads.assignedTo, input.owner)
+        : undefined,
+    input.period ? sql`${s.leads.enquiryDate} BETWEEN ${input.period.from}::date AND ${input.period.to}::date` : undefined,
+  )
+  const select = (fields: typeof columns & { ck?: SQL<string> }) =>
+    db
+      .select(fields)
+      .from(s.leads)
+      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+      .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
+  const toRow = (row: Record<string, unknown>) => {
+    const { updatedAt, ck, ...rest } = row
+    void ck
+    return { ...rest, version: (updatedAt as Date).toISOString() } as unknown as R
+  }
+
+  const read = async (raw: string | null) => {
+    const { dir, cursor } = parseDirCursor(raw)
+    const back = queryDescending(descending, dir)
+    const found = (await select({ ...columns, ck: key })
+      .where(and(where, keysetPredicate(key, s.leads.id, cursor, dir, descending)))
+      .orderBy(back ? desc(key) : asc(key), back ? desc(s.leads.id) : asc(s.leads.id))
+      .limit(LEAD_PAGE_SIZE + 1)) as (Record<string, unknown> & { ck: string; id: string })[]
+    return finishKeysetPage(
+      found,
+      LEAD_PAGE_SIZE,
+      dir,
+      !!cursor,
+      (r) => r.ck,
+      (r) => r.id,
+    )
+  }
+  const count = async (extra?: SQL) => {
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(s.leads)
+      .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+      .leftJoin(s.leadSources, eq(s.leadSources.id, s.leads.sourceId))
+      .where(and(where, extra))
+    return row.n
+  }
+
+  // One after the other: these share the transaction's single connection.
+  let page = await read(input.cursor ?? null)
+  // A cursor from before a change can point past every row that is left: show the first page, not an empty one.
+  if (!page.rows.length && input.cursor) page = await read(null)
+  const total = await count()
+  const top = page.rows[0]
+  const offset =
+    page.prevCursor && top
+      ? await count(keysetPredicate(key, s.leads.id, { k: top.ck, id: top.id }, "prev" satisfies PageDirection, descending))
+      : 0
+
+  const perStage = (await db
+    .select({
+      id: s.leads.stageId,
+      all: sql<number>`count(*)::int`,
+      ...Object.fromEntries(Object.entries(conditions).map(([k, c]) => [k, sql<number>`(count(*) FILTER (WHERE ${c}))::int`])),
+    })
+    .from(s.leads)
+    .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
+    .where(live)
+    .groupBy(s.leads.stageId)) as ({ id: number; all: number } & Record<string, number>)[]
+  const stages = await db
+    .select({
+      id: s.stageDefinitions.id,
+      key: s.stageDefinitions.key,
+      label: s.stageDefinitions.label,
+      category,
+      rank: s.stageDefinitions.rank,
+      isActive: s.stageDefinitions.isActive,
+    })
+    .from(s.stageDefinitions)
+    .where(and(eq(s.stageDefinitions.organisationId, input.organisationId), eq(s.stageDefinitions.leadType, spec.type)))
+    .orderBy(asc(s.stageDefinitions.sortOrder), asc(s.stageDefinitions.id))
+  const owners = await leadOwners(db, live)
+
+  const inStage = new Map(perStage.map((x) => [x.id, x.all]))
+  const counts = Object.fromEntries([
+    ...["all", ...Object.keys(conditions)].map((k) => [k, perStage.reduce((sum, x) => sum + x[k], 0)]),
+    ...Object.entries<StageCategory[]>(spec.categories as Record<string, StageCategory[]>).map(([k, list]) => [
+      k,
+      stages.filter((x) => (list as string[]).includes(x.category)).reduce((sum, x) => sum + (inStage.get(x.id) ?? 0), 0),
+    ]),
+  ]) as Record<V, number>
+
+  // Someone searching for an archived record must be able to tell that it exists.
+  const archived = search
+    ? await select(columns)
+        .where(and(all, isNotNull(s.leads.archivedAt), search))
+        .orderBy(desc(s.leads.archivedAt), desc(s.leads.id))
+        .limit(ARCHIVED_MATCH_LIMIT + 1)
+    : []
+
+  return {
+    rows: page.rows.map(toRow),
+    nextCursor: page.nextCursor,
+    prevCursor: page.prevCursor,
+    total,
+    offset,
+    counts,
+    stages: stages.filter((x) => x.isActive || inStage.has(x.id)).map((x): LeadStage => ({ ...x, count: inStage.get(x.id) ?? 0 })),
+    owners,
+    archived: archived.map(toRow),
+  }
+}

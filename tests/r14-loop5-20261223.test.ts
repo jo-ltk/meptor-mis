@@ -14,10 +14,10 @@ describe("B1 CV-share dialog shows new stage/date/history without reload", () =>
     expect(read("src/components/recruitment/use-shares.ts")).toContain("patchLeadDetail(client, candidate.id, panel.lead)")
   })
   it("read-only summary always uses the latest copy, edit form keeps the held copy", () => {
-    const table = read("src/app/(app)/dashboard/leads-table.tsx")
-    expect(table).toContain("const summary = (openId && current?.data?.lead.id === openId ? current.data : null) ?? detail")
-    expect(table).toContain("summary?.lead.stage")
-    expect(table).toContain("summary.events.map")
+    const profile = read("src/app/(app)/dashboard/leads/lead-profile.tsx")
+    expect(profile).toContain("const detail = query.data ?? null")
+    expect(profile).toContain("setEditing({ detail, focus: wantsEdit })")
+    expect(profile).toContain("values: editing.detail.lead")
   })
 })
 
@@ -71,12 +71,10 @@ describe("B6 no models-busy banner when an answer was given", () => {
   })
 })
 
-describe("B7 archive toast is fully announced and focus lands on the list", () => {
-  it("toast wraps, lasts longer, focus moves to the table", () => {
+describe("B7 archive toast is fully announced", () => {
+  it("toast wraps and lasts longer", () => {
     expect(read("src/app/(app)/globals.css")).toContain(".cn-toast [data-content]")
-    const table = read("src/app/(app)/dashboard/leads-table.tsx")
-    expect(table).toContain("duration: 8000")
-    expect(table).toContain("tableRef.current?.focus({ preventScroll: true })")
+    expect(read("src/app/(app)/dashboard/leads/lead-profile.tsx")).toContain("duration: 8000")
   })
 })
 

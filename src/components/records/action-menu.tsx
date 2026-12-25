@@ -11,7 +11,17 @@ import { cn } from "@/lib/utils"
 export type MenuAction = [label: string, icon: LucideIcon, run: string | (() => void)]
 
 /** The "⋯" at the end of a row or card: everything that is not the next step. */
-export function ActionMenu({ label, actions, disabled, className }: { label: string; actions: MenuAction[]; disabled?: boolean; className?: string }) {
+export function ActionMenu({
+  label,
+  actions,
+  disabled,
+  className,
+}: {
+  label: string
+  actions: MenuAction[]
+  disabled?: boolean
+  className?: string
+}) {
   if (!actions.length) return null
   return (
     <Menu>
@@ -20,11 +30,7 @@ export function ActionMenu({ label, actions, disabled, className }: { label: str
       </MenuTrigger>
       <MenuContent align="end" sideOffset={6} className={cn(POPUP, "min-w-52 [&_[role=menuitem]]:min-h-10 sm:[&_[role=menuitem]]:min-h-8")}>
         {actions.map(([text, Icon, run]) => (
-          <MenuItem
-            key={text}
-            className={MENU_ITEM}
-            {...(typeof run === "string" ? { render: <Link href={run} /> } : { onClick: run })}
-          >
+          <MenuItem key={text} className={MENU_ITEM} {...(typeof run === "string" ? { render: <Link href={run} /> } : { onClick: run })}>
             <Icon />
             {text}
           </MenuItem>

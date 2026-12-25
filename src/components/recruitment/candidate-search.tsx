@@ -10,7 +10,8 @@ import { controlClass } from "@/components/ui/control"
 import { formatDate } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
-const PLAIN = "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const PLAIN =
+  "cursor-pointer rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 
 /** The people to share with an employer: the best matches for the vacancy, or whoever is searched for. */
 export function useCandidateSearch(employerLeadId: string, vacancyId: string, enabled = true) {
@@ -37,7 +38,17 @@ export function useCandidateSearch(employerLeadId: string, vacancyId: string, en
 }
 export type Match = ReturnType<typeof useCandidateSearch>["found"][number]
 
-export function SearchBox({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
+export function SearchBox({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string
+  placeholder: string
+  value: string
+  onChange: (v: string) => void
+}) {
   return (
     <div className="relative">
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

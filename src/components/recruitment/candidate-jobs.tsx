@@ -59,10 +59,22 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
   const taken = new Set(all.map((x) => x.vacancyId ?? x.employerLeadId))
   const jobs: Job[] = openVacancies
     .filter((v) => !taken.has(v.id))
-    .map((v) => ({ key: v.id, title: v.title, sub: [v.employerName, v.location, place(v.positions)].filter(Boolean).join(" · "), employerLeadId: v.employerLeadId, vacancyId: v.id }))
+    .map((v) => ({
+      key: v.id,
+      title: v.title,
+      sub: [v.employerName, v.location, place(v.positions)].filter(Boolean).join(" · "),
+      employerLeadId: v.employerLeadId,
+      vacancyId: v.id,
+    }))
   const companies: Job[] = employers
     .filter((e) => !taken.has(e.id))
-    .map((e) => ({ key: e.id, title: e.name, sub: ["No specific vacancy", e.contactPerson, e.location].filter(Boolean).join(" · "), employerLeadId: e.id, vacancyId: "" }))
+    .map((e) => ({
+      key: e.id,
+      title: e.name,
+      sub: ["No specific vacancy", e.contactPerson, e.location].filter(Boolean).join(" · "),
+      employerLeadId: e.id,
+      vacancyId: "",
+    }))
   const words = text.trim().toLowerCase()
   const good = suggestions.map((x) => ({
     key: x.vacancyId,
@@ -71,7 +83,11 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
     employerLeadId: x.employerLeadId,
     vacancyId: x.vacancyId,
   }))
-  const results = words ? [...jobs, ...companies].filter((x) => `${x.title} ${x.sub}`.toLowerCase().includes(words)) : good.length ? good : jobs
+  const results = words
+    ? [...jobs, ...companies].filter((x) => `${x.title} ${x.sub}`.toLowerCase().includes(words))
+    : good.length
+      ? good
+      : jobs
   const heading = words ? "Search results" : good.length ? "Good jobs for them" : "Newest open vacancies"
 
   const list = (label: string, items: typeof all) =>
@@ -84,7 +100,9 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
               key={x.id}
               share={x}
               title={x.vacancyTitle ? `${x.vacancyTitle} at ${x.employerName}` : x.employerName}
-              href={x.vacancyId ? `/dashboard/vacancies?status=all&vacancy=${x.vacancyId}` : `/dashboard/employers?lead=${x.employerLeadId}`}
+              href={
+                x.vacancyId ? `/dashboard/vacancies?status=all&vacancy=${x.vacancyId}` : `/dashboard/employers?lead=${x.employerLeadId}`
+              }
               archived={x.candidateArchived ? "candidate" : x.employerArchived ? "employer" : null}
               today={today}
               shares={shares}
@@ -98,7 +116,10 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
 
   return (
     <div className="space-y-6">
-      {list(inProgress(stepCounts(all)) ? "Jobs in progress" : "Jobs", all.filter((x) => !over(x)))}
+      {list(
+        inProgress(stepCounts(all)) ? "Jobs in progress" : "Jobs",
+        all.filter((x) => !over(x)),
+      )}
       <section aria-label="Find a job" className="grid gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           <h3 className="text-label font-semibold">{heading}</h3>
@@ -124,7 +145,13 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
                     disabled={shares.busy.has(`${candidateId}:${x.employerLeadId}:${x.vacancyId}`)}
                     className={buttonVariants({ size: "sm" })}
                     onClick={() =>
-                      void shares.share({ candidate: { id: candidateId, name }, employerLeadId: x.employerLeadId, vacancyId: x.vacancyId, sharedDate, label: x.title })
+                      void shares.share({
+                        candidate: { id: candidateId, name },
+                        employerLeadId: x.employerLeadId,
+                        vacancyId: x.vacancyId,
+                        sharedDate,
+                        label: x.title,
+                      })
                     }
                   >
                     Share CV
@@ -135,7 +162,9 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
           </ul>
         ) : (
           <p className="text-muted-foreground">
-            {words ? "No open vacancy or employer with that name." : "There is no open vacancy yet. Search an employer to share the CV without one."}
+            {words
+              ? "No open vacancy or employer with that name."
+              : "There is no open vacancy yet. Search an employer to share the CV without one."}
           </p>
         )}
         {results.length > SHOWN && (
@@ -146,7 +175,12 @@ export function CandidateJobs({ candidateId, name, canEdit }: { candidateId: str
       </section>
       {list("Earlier", all.filter(over))}
       {details && (
-        <ShareDetails share={details} title={details.vacancyTitle ?? details.employerName} shares={shares} onClose={() => setDetailsId(null)} />
+        <ShareDetails
+          share={details}
+          title={details.vacancyTitle ?? details.employerName}
+          shares={shares}
+          onClose={() => setDetailsId(null)}
+        />
       )}
     </div>
   )

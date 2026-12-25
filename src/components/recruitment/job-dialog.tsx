@@ -92,7 +92,11 @@ export function JobDialog({
           <Facts
             hideEmpty
             items={[
-              { label: "What they are looking for", value: row.requirements || <span className="font-normal text-muted-foreground">Not added</span>, wide: true },
+              {
+                label: "What they are looking for",
+                value: row.requirements || <span className="font-normal text-muted-foreground">Not added</span>,
+                wide: true,
+              },
               { label: "Opened", value: formatDate(row.openedDate) },
               { label: "Closed", value: row.closedDate && formatDate(row.closedDate) },
             ]}

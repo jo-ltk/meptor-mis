@@ -78,8 +78,7 @@ export function vacancyState({ status, positions }: Role, counts: StepCounts): V
   return counts.selected ? "selected" : counts.interview ? "interview" : counts.shared ? "shared" : "needs"
 }
 
-export const inView = (view: VacancyView, state: VacancyState) =>
-  view === "all" || (view === "open" ? state !== "closed" : view === state)
+export const inView = (view: VacancyView, state: VacancyState) => view === "all" || (view === "open" ? state !== "closed" : view === state)
 
 /** What is due with one candidate. A lower rank is more urgent; `about` is the same thing said before a name. */
 type Todo = { rank: number; text: string; about: string; waiting?: boolean }

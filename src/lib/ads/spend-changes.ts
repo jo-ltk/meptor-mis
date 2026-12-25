@@ -82,3 +82,11 @@ export async function deleteSpend(
   ui.close()
   return true
 }
+
+/** "2026-12" → "Dec 2026" */
+export const monthLabel = (month: string, style: "short" | "long" = "short") =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: style, year: "numeric", timeZone: "UTC" })
+
+/** The month and the ones before it, newest first. */
+export const recentMonths = (month: string, count: number) =>
+  Array.from({ length: count }, (_, i) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1 - i, 1)).toISOString().slice(0, 7))

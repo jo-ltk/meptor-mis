@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { buttonVariants } from "@/components/ui/button"
-import { useLeave } from "../employers/employer-quick-dialogs"
+import { useLeave } from "../leads/lead-dialogs"
 import type { VacancyFormValues } from "./vacancy-form-values"
 import { VacancyForm } from "./vacancy-forms"
 import type { VacancySummary } from "./vacancy-live-state"
@@ -64,4 +64,3 @@ export function VacancyEditor({
     </RecordDialog>
   )
 }
-

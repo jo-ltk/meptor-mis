@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Buttons, CHOICE, Optional, Problem, RADIO, useLeave } from "@/app/(app)/dashboard/employers/employer-quick-dialogs"
+import { Buttons, CHOICE, Optional, Problem, RADIO, useLeave } from "@/app/(app)/dashboard/leads/lead-dialogs"
 import { DayInput } from "@/components/form/day-input"
 import { RecordDialog } from "@/components/records/record-dialog"
 import { controlClass, textareaClass } from "@/components/ui/control"
@@ -15,7 +15,17 @@ const STAGES: [string, string][] = SUBMISSION_STAGES.map((x) => [x, SUBMISSION_S
 const OUTCOMES: [string, string][] = SUBMISSION_OUTCOMES.map((x) => [x, x === "pending" ? "No result yet" : SUBMISSION_OUTCOME_LABEL[x]])
 
 /** Interview date, note, and every stage and result: what the one-press steps do not ask for. */
-export function ShareDetails({ share, title, shares, onClose }: { share: VacancyCandidate; title: string; shares: Shares; onClose: () => void }) {
+export function ShareDetails({
+  share,
+  title,
+  shares,
+  onClose,
+}: {
+  share: VacancyCandidate
+  title: string
+  shares: Shares
+  onClose: () => void
+}) {
   const [stage, setStage] = useState(share.interviewStage)
   const [outcome, setOutcome] = useState(share.outcome)
   const [date, setDate] = useState(share.interviewDate ?? "")
@@ -47,7 +57,13 @@ export function ShareDetails({ share, title, shares, onClose }: { share: Vacancy
     </div>
   )
   return (
-    <RecordDialog open size="md" title={`Update ${share.candidateName}`} description={`${title} · CV shared ${formatDate(share.sharedDate)}`} onRequestClose={() => void leave()}>
+    <RecordDialog
+      open
+      size="md"
+      title={`Update ${share.candidateName}`}
+      description={`${title} · CV shared ${formatDate(share.sharedDate)}`}
+      onRequestClose={() => void leave()}
+    >
       <form
         className="grid gap-5"
         onSubmit={async (e) => {

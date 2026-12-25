@@ -260,7 +260,10 @@ export function sheetFromMatrix(
   return { name, headers, headerRowNumber: headerless ? 0 : matrix[hIdx].rowNumber, rows, truncated }
 }
 
-export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> {
+type Matrix = { rowNumber: number; cells: unknown[]; unread: number[] }[]
+
+/** Every visible sheet as it stands, with whatever is above its headings. */
+export async function readXlsx(buf: Uint8Array, maxRows = 20000): Promise<{ name: string; matrix: Matrix }[]> {
   checkXlsxUnpackedSize(buf)
   // Loaded with the first workbook: every action and API route imports this file, and each cold start paid for the Excel library.
   const { Workbook } = (await import("exceljs")).default
@@ -276,10 +279,10 @@ export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<Parse
       throw new FileRejectedError("We could not read this Excel file. It may be damaged or password-protected. Please export it again.")
     }
   }
-  const sheets: ParsedSheet[] = []
+  const sheets: { name: string; matrix: Matrix }[] = []
   wb.eachSheet((ws) => {
     if (ws.state && ws.state !== "visible") return // skip hidden sheets
-    const matrix: { rowNumber: number; cells: unknown[]; unread: number[] }[] = []
+    const matrix: Matrix = []
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (matrix.length > maxRows + 50) return
       const vals = row.values as ExcelJS.CellValue[] // 1-based
@@ -291,11 +294,14 @@ export async function parseXlsx(buf: Uint8Array, maxRows = 20000): Promise<Parse
       }
       matrix.push({ rowNumber, cells, unread })
     })
-    sheets.push(sheetFromMatrix(ws.name, matrix, maxRows))
+    sheets.push({ name: ws.name, matrix })
   })
   if (!sheets.length) throw new FileRejectedError("This workbook has no visible worksheets.")
   return sheets
 }
+
+export const parseXlsx = async (buf: Uint8Array, maxRows = 20000): Promise<ParsedSheet[]> =>
+  (await readXlsx(buf, maxRows)).map((x) => sheetFromMatrix(x.name, x.matrix, maxRows))
 
 export function decodeText(buf: Uint8Array): string {
   let text = new TextDecoder("utf-8", { fatal: false }).decode(buf)

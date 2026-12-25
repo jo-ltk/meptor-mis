@@ -3,10 +3,9 @@
 import { BriefcaseIcon, Building2Icon, MailIcon, MapPinIcon, PhoneIcon, UserIcon, UserRoundCheckIcon } from "lucide-react"
 import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
 import { FormMore } from "@/components/records/form-more"
-import { formatDate } from "@/lib/dates"
-import { dateInputName, LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
 import { industryOf } from "@/lib/recruitment/employer-view"
+import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
 
 export type EmployerValues = {
   name: string
@@ -60,6 +59,7 @@ export function EmployerFields({
   suggestions,
   values,
   defaultOwner = "",
+  defaultSource = "",
   withVacancies = false,
   focus = "name",
 }: {
@@ -70,23 +70,11 @@ export function EmployerFields({
   values?: EmployerValues
   /** New employers belong to the person adding them unless someone else is typed. */
   defaultOwner?: string
+  defaultSource?: string
   /** Adding: the first role can be entered here and becomes a vacancy. */
   withVacancies?: boolean
-  focus?: "name" | "contactPerson"
+  focus?: string
 }) {
-  const unchanged =
-    (stored: string | null | undefined, check: Validator): Validator =>
-    (v, all) =>
-      values && v.trim() === (stored ?? "").trim() ? null : check(v, all)
-  const reached =
-    (label: string): Validator =>
-    (v, all) => {
-      if (v > today) return `${label} date can't be in the future.`
-      return all.enquiryDate && v < all.enquiryDate
-        ? `${label} date can't be before the enquiry date (${formatDate(all.enquiryDate)}).`
-        : null
-    }
-  const dateNames = LEAD_DATE_FIELDS.employer.map((f) => dateInputName(f.key))
   const askRole = !values && withVacancies
 
   return (
@@ -216,7 +204,7 @@ export function EmployerFields({
           options={sources}
           placeholder="How did they find you?"
           requiredMessage="Choose where this employer came from."
-          defaultValue={String(values?.sourceId ?? "")}
+          defaultValue={String(values?.sourceId ?? defaultSource)}
         />
       </Group>
 
@@ -299,23 +287,12 @@ export function EmployerFields({
         />
       </FormMore>
 
-      <FormMore
-        title="Important dates"
+      <MilestoneDates
+        type="employer"
+        values={values}
+        today={today}
         description="Proposal, agreement and joining. Only fill in what has already happened."
-        names={dateNames}
-      >
-        {values && <DateField name="stageDate" label="Stage changed on" hint="Only if you changed the stage. Empty means today." />}
-        {LEAD_DATE_FIELDS.employer.map((f) => (
-          <DateField
-            key={f.key}
-            name={dateInputName(f.key)}
-            label={`${f.label} date`}
-            defaultValue={values?.dates[f.key] ?? ""}
-            max={values?.dates[f.key] && values.dates[f.key]! > today ? undefined : today}
-            validate={unchanged(values?.dates[f.key], reached(f.label))}
-          />
-        ))}
-      </FormMore>
+      />
     </>
   )
 }

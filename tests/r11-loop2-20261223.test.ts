@@ -67,11 +67,9 @@ describe("B3/B6/B7/B8/B9/B10/B11", () => {
     expect(page).toContain("x.reversal ?")
     expect(read("src/components/form/form-kit.tsx")).toContain("const samePage")
   })
-  it("partials: branding space, ellipsis, sticky dialog column, name wrap", () => {
+  it("partials: branding space, ellipsis, name wrap", () => {
     expect(read("src/components/branding/sidebar-brand.tsx")).toContain('Meptor</span>{" "}<span')
     expect(read("src/components/form/form-kit.tsx")).not.toContain("Saving...")
-    const table = read("src/app/(app)/dashboard/leads-table.tsx")
-    expect(table).toContain("lg:sticky")
-    expect(table).toContain("[overflow-wrap:anywhere]")
+    expect(read("src/app/(app)/dashboard/leads/lead-list-shell.tsx")).toContain("[overflow-wrap:anywhere]")
   })
 })

@@ -19,7 +19,7 @@ import {
 import { LiveSearchInput } from "@/components/business-development/live-search-input"
 import { EmptyState } from "@/components/empty-state"
 import { ActionMenu, type MenuAction } from "@/components/records/action-menu"
-import { UrlSelect } from "@/components/records/url-select"
+import { FilterButton } from "@/components/records/filter-button"
 import { JobDialog } from "@/components/recruitment/job-dialog"
 import { LinkTabs } from "@/components/sdk/link-tabs"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -50,8 +50,7 @@ import { FilledBar, VacancyStatePill, type VacancyRow } from "./vacancy-parts"
 
 const PATH = "/dashboard/vacancies"
 const PAGE = 30
-const COLUMNS =
-  "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
+const COLUMNS = "lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)_2.5rem] lg:items-center lg:gap-5"
 /** Controls on a row sit above the title's press area, which covers the whole row. */
 const ABOVE = "relative z-10"
 const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -198,8 +197,8 @@ export function VacancyList({
     <section aria-label="Vacancies" className="rounded-2xl border border-border bg-card shadow-card">
       {(!empty || filtered) && (
         <div className="grid gap-3 border-b border-border p-4 sm:p-5">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
-            <div className="relative min-w-0">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
               <SearchIcon
                 aria-hidden
                 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -213,16 +212,21 @@ export function VacancyList({
               />
             </div>
             {/* An archived or unknown employer stays its own option: the list must never silently widen to everyone. */}
-            <UrlSelect
-              param="employer"
-              label="Filter by employer"
-              value={employerId}
-              options={[
-                { value: "", label: "All employers" },
-                ...(employerId && !employers.some((e) => e.id === employerId)
-                  ? [{ value: employerId, label: employerName ?? "Selected employer" }]
-                  : []),
-                ...employers.map((e) => ({ value: e.id, label: e.name })),
+            <FilterButton
+              filters={[
+                {
+                  name: "Employer",
+                  param: "employer",
+                  label: "Filter by employer",
+                  value: employerId,
+                  options: [
+                    { value: "", label: "All employers" },
+                    ...(employerId && !employers.some((e) => e.id === employerId)
+                      ? [{ value: employerId, label: employerName ?? "Selected employer" }]
+                      : []),
+                    ...employers.map((e) => ({ value: e.id, label: e.name })),
+                  ],
+                },
               ]}
             />
           </div>
@@ -293,9 +297,7 @@ export function VacancyList({
                 canEdit && <Button onClick={() => setEditing("add")}>Add vacancy</Button>
               ) : (
                 <>
-                  {empty && canEdit && addEmployers.length > 0 && (
-                    <Button onClick={() => setEditing("add")}>Add vacancy</Button>
-                  )}
+                  {empty && canEdit && addEmployers.length > 0 && <Button onClick={() => setEditing("add")}>Add vacancy</Button>}
                   <Link href={`${PATH}?status=all`} className={buttonVariants({ variant: "outline" })}>
                     Show all vacancies
                   </Link>

@@ -40,9 +40,7 @@ async function Content({ searchParams }: { searchParams: Promise<SearchParams> }
   const view = VACANCY_VIEWS.find((x) => x === rawStatus) ?? ((!rawStatus && presetEmployer ? "all" : "open") satisfies VacancyView)
   const search = (first(sp.q) ?? "").trim()
   const q = search.toLowerCase()
-  const data = await organisationPageData("vacancies", user, [], (tx) =>
-    vacanciesPageData(tx, requireCurrentOrgId()),
-  )
+  const data = await organisationPageData("vacancies", user, [], (tx) => vacanciesPageData(tx, requireCurrentOrgId()))
   const canEdit = can(user.role, "imports:manage")
   const canDelete = can(user.role, "records:archive")
   // An employer in the URL always scopes the page to that employer — even one with no vacancies yet, an

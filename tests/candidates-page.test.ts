@@ -31,14 +31,20 @@ vi.mock("server-only", () => ({}))
 import { setDbForTests, type Db } from "@/db"
 import { ensureDefaults, runMigrations } from "@/db/bootstrap"
 import * as s from "@/db/schema"
-import { changeCandidateStage, setCandidateFollowUp } from "@/app/(app)/dashboard/candidates/actions"
+import { changeLeadFollowUp, changeLeadStage } from "@/app/(app)/dashboard/leads/lead-changes-actions"
 import { addDays, today as todayFn } from "@/lib/dates"
 import { CANDIDATE_PAGE_SIZE, candidateList, candidateSuggestions } from "@/lib/recruitment/candidate-list"
 import { candidateQuery, UNASSIGNED } from "@/lib/recruitment/candidate-view"
 import { ensureTestOrganisation, ensureTestUserWithOrg, TEST_ORG_ID } from "./helpers/tenant-fixture"
 
 const ORG_B = "00000000-0000-0000-0000-0000000000b2"
-const admin: TestUser = { id: "cand-admin", name: "Admin", email: "cand-admin@test.local", role: "admin", activeOrganisationId: TEST_ORG_ID }
+const admin: TestUser = {
+  id: "cand-admin",
+  name: "Admin",
+  email: "cand-admin@test.local",
+  role: "admin",
+  activeOrganisationId: TEST_ORG_ID,
+}
 const viewer: TestUser = { ...admin, id: "cand-viewer", email: "cand-viewer@test.local", role: "viewer" }
 const outsider: TestUser = { ...admin, id: "cand-out", email: "cand-out@test.local", activeOrganisationId: ORG_B }
 const today = todayFn()
@@ -47,7 +53,8 @@ let client: PGlite
 let db: Db
 let stages: (typeof s.stageDefinitions.$inferSelect)[] = []
 let stagesB: typeof stages = []
-const byCategory = (c: string, list = stages) => list.filter((x) => x.category === c && x.isActive).sort((a, b) => a.sortOrder - b.sortOrder)
+const byCategory = (c: string, list = stages) =>
+  list.filter((x) => x.category === c && x.isActive).sort((a, b) => a.sortOrder - b.sortOrder)
 
 type NewLead = Partial<typeof s.leads.$inferInsert>
 async function add(name: string, extra: NewLead = {}) {
@@ -70,6 +77,10 @@ const list = (extra: Partial<Parameters<typeof candidateList>[1]> = {}) =>
 const names = async (extra: Parameters<typeof list>[0] = {}) => (await list(extra)).rows.map((r) => r.name)
 const read = async (id: string) => (await db.select().from(s.leads).where(eq(s.leads.id, id)))[0]
 const version = (row: { updatedAt: Date }) => row.updatedAt.toISOString()
+type Changed = Omit<Parameters<typeof changeLeadStage>[0], "type">
+const changeCandidateStage = (x: Changed) => changeLeadStage({ type: "candidate", ...x })
+const setCandidateFollowUp = ({ date, ...x }: { id: string; version: string; date: string }) =>
+  changeLeadFollowUp({ type: "candidate", done: false, note: "", nextDate: date, ...x })
 const failure = async (p: Promise<{ ok: boolean; error?: string }>) => {
   const r = await p
   expect(r.ok).toBe(false)
@@ -153,7 +164,7 @@ describe("candidateList", () => {
     const all = await list()
     expect(all.counts).toEqual({ all: 5, due: 2, active: 3, joined: 1, closed: 1 })
     expect(all.rows.find((r) => r.name === "Joined")?.nextFollowUp).toBeNull()
-    expect((await names({ view: "due", sort: "followup" }))).toEqual(["Late", "Today"])
+    expect(await names({ view: "due", sort: "followup" })).toEqual(["Late", "Today"])
     expect(await names({ view: "joined" })).toEqual(["Joined"])
     expect(await names({ view: "closed" })).toEqual(["Out"])
     expect((await names({ sort: "followup" })).slice(0, 3)).toEqual(["Late", "Today", "Later"])
@@ -176,7 +187,13 @@ describe("candidateList", () => {
     for (const sort of ["newest", "name", "followup"] as const) {
       const one = await list({ sort })
       const two = await list({ sort, cursor: one.nextCursor })
-      expect([one.total, one.rows.length, one.offset, two.rows.length, two.offset]).toEqual([n, CANDIDATE_PAGE_SIZE, 0, 7, CANDIDATE_PAGE_SIZE])
+      expect([one.total, one.rows.length, one.offset, two.rows.length, two.offset]).toEqual([
+        n,
+        CANDIDATE_PAGE_SIZE,
+        0,
+        7,
+        CANDIDATE_PAGE_SIZE,
+      ])
       expect(new Set([...one.rows, ...two.rows].map((r) => r.id)).size).toBe(n)
       expect(two.nextCursor).toBeNull()
       expect((await list({ sort, cursor: two.prevCursor })).rows.map((r) => r.id)).toEqual(one.rows.map((r) => r.id))
@@ -208,7 +225,14 @@ describe("candidateList", () => {
 })
 
 describe("changeCandidateStage", () => {
-  const input = (lead: { id: string; updatedAt: Date }, stageId: number, extra = {}) => ({ id: lead.id, version: version(lead), stageId, date: today, reason: "", ...extra })
+  const input = (lead: { id: string; updatedAt: Date }, stageId: number, extra = {}) => ({
+    id: lead.id,
+    version: version(lead),
+    stageId,
+    date: today,
+    reason: "",
+    ...extra,
+  })
 
   it("moves the candidate, records the history and returns the new version", async () => {
     const lead = await add("Move me", { enquiryDate: addDays(today, -3) })
@@ -219,7 +243,10 @@ describe("changeCandidateStage", () => {
     expect(now.stageId).toBe(to.id)
     expect(r.data).toMatchObject({ stage: to.label, version: version(now) })
     expect(now.updatedAt.getTime()).toBeGreaterThan(lead.updatedAt.getTime())
-    const events = await db.select().from(s.leadStageEvents).where(and(eq(s.leadStageEvents.leadId, lead.id), eq(s.leadStageEvents.stageId, to.id)))
+    const events = await db
+      .select()
+      .from(s.leadStageEvents)
+      .where(and(eq(s.leadStageEvents.leadId, lead.id), eq(s.leadStageEvents.stageId, to.id)))
     expect(events).toMatchObject([{ eventDate: today, eventSource: "confirmed" }])
     if (to.dateField) expect(now.milestoneDates[to.dateField]).toBe(today)
     // The copy from before the move is refused.
@@ -256,6 +283,25 @@ describe("changeCandidateStage", () => {
     const gone = await add("Archived", { archivedAt: new Date(), archivedBy: admin.id, archiveReason: "test" })
     expect(await failure(changeCandidateStage(input(gone, other)))).toMatch(/archived/i)
     expect((await read(lead.id)).stageId).toBe(lead.stageId)
+  })
+})
+
+describe("the CV share shown on a row", () => {
+  it("is the one that needs something first, never a finished one or one with an archived employer", async () => {
+    const employer = async (name: string, extra: NewLead = {}) => add(name, { leadType: "employer", ...extra })
+    const [good, gone] = [await employer("Good Co"), await employer("Gone Co", { archivedAt: new Date(), archiveReason: "test" })]
+    const cv = (candidateLeadId: string, employerLeadId: string, x: Partial<typeof s.candidateSubmissions.$inferInsert> = {}) =>
+      db.insert(s.candidateSubmissions).values({ organisationId: TEST_ORG_ID, candidateLeadId, employerLeadId, sharedDate: today, ...x })
+    const [busy, over, plain] = [await add("Busy"), await add("Over"), await add("Plain")]
+    await cv(busy.id, good.id)
+    await cv(busy.id, good.id, { sharedDate: addDays(today, -3), interviewStage: "interview_scheduled", interviewDate: addDays(today, -1) })
+    await cv(busy.id, gone.id, { outcome: "selected" })
+    await cv(over.id, good.id, { outcome: "rejected" })
+    await cv(over.id, gone.id)
+    const shares = Object.fromEntries((await list()).rows.map((r) => [r.id, r.share]))
+    expect(shares[busy.id]).toMatchObject({ interviewStage: "interview_scheduled", interviewDate: addDays(today, -1) })
+    expect(shares[over.id]).toBeNull()
+    expect(shares[plain.id]).toBeNull()
   })
 })
 

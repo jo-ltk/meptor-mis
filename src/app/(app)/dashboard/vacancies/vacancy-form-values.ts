@@ -27,7 +27,17 @@ export const emptyVacancy = (employerLeadId = ""): VacancyFormValues => ({
 })
 
 /** Only the form's own fields of a listed vacancy. */
-export const editValues = ({ id, employerLeadId, title, positions, location, status, requirements, openedDate, closedDate }: VacancyFormValues): VacancyFormValues => ({
+export const editValues = ({
+  id,
+  employerLeadId,
+  title,
+  positions,
+  location,
+  status,
+  requirements,
+  openedDate,
+  closedDate,
+}: VacancyFormValues): VacancyFormValues => ({
   id,
   employerLeadId,
   title,

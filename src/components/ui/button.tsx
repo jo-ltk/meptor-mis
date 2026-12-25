@@ -41,12 +41,7 @@ const variants = cva(
 const buttonVariants = ({ className, ...props }: VariantProps<typeof variants> & { className?: string } = {}) =>
   cn(variants(props), className)
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: ButtonPrimitive.Props & VariantProps<typeof variants>) {
+function Button({ className, variant = "default", size = "default", ...props }: ButtonPrimitive.Props & VariantProps<typeof variants>) {
   return <ButtonPrimitive data-slot="button" className={cn(variants({ variant, size, className }))} {...props} />
 }
 
