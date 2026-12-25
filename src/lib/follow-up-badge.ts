@@ -20,24 +20,34 @@ import type { CurrentUser } from "@/lib/session"
 export async function followUpBadgeCount(user: CurrentUser): Promise<number> {
   try {
     return await withActiveOrganisationContext(user.id, user.activeOrganisationId, async (tx) => {
-      const { settings } = await orgRenderContext(user.id, requireCurrentOrgId())
+      const organisationId = requireCurrentOrgId()
+      const { settings } = await orgRenderContext(user.id, organisationId)
       const day = today(settings.timeZone)
       let leads = 0
       if (can(user.role, "reports:view")) {
-        const [row] = await tx
-          .select({ n: sql<number>`count(*)::int` })
+        const live = and(
+          eq(s.leads.organisationId, organisationId),
+          isNull(s.leads.archivedAt),
+          eq(s.leads.isDemo, settings.dataMode === "demo"),
+          inArray(s.stageDefinitions.category, followableCategories(settings.overdueIncludesOnHold)),
+        )
+        const n = { n: sql<number>`count(*)::int` }
+        const stage = eq(s.stageDefinitions.id, s.leads.stageId)
+        // The date is on the lead, or else on its HR row. Asked apart, each half can use its index.
+        const rows = await tx
+          .select(n)
           .from(s.leads)
-          .innerJoin(s.stageDefinitions, eq(s.stageDefinitions.id, s.leads.stageId))
-          .leftJoin(s.hrServiceLeads, eq(s.hrServiceLeads.leadId, s.leads.id))
-          .where(
-            and(
-              isNull(s.leads.archivedAt),
-              eq(s.leads.isDemo, settings.dataMode === "demo"),
-              lte(sql`coalesce(${s.leads.nextFollowUpDate}, ${s.hrServiceLeads.followUpDate})`, day),
-              inArray(s.stageDefinitions.category, followableCategories(settings.overdueIncludesOnHold)),
-            ),
+          .innerJoin(s.stageDefinitions, stage)
+          .where(and(live, lte(s.leads.nextFollowUpDate, day)))
+          .unionAll(
+            tx
+              .select(n)
+              .from(s.hrServiceLeads)
+              .innerJoin(s.leads, eq(s.leads.id, s.hrServiceLeads.leadId))
+              .innerJoin(s.stageDefinitions, stage)
+              .where(and(live, isNull(s.leads.nextFollowUpDate), lte(s.hrServiceLeads.followUpDate, day))),
           )
-        leads = row?.n ?? 0
+        leads = rows.reduce((sum, r) => sum + r.n, 0)
       }
       const withBd =
         can(user.role, "bd:view") && clientProfile() !== "recruitment" && (await isModuleEnabledFor(user, "business-development"))

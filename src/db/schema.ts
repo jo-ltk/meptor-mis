@@ -641,6 +641,12 @@ export const leads = pgTable(
       .where(sql`${t.externalId} is not null`),
     index("leads_type_enquiry_idx").on(t.leadType, t.enquiryDate),
     index("leads_org_type_enquiry_idx").on(t.organisationId, t.leadType, t.enquiryDate),
+    index("leads_org_newest_idx")
+      .on(t.organisationId, t.leadType, t.enquiryDate.desc(), t.createdAt.desc(), t.id.desc())
+      .where(sql`${t.archivedAt} is null`),
+    index("leads_org_follow_up_idx")
+      .on(t.organisationId, t.nextFollowUpDate)
+      .where(sql`${t.archivedAt} is null and ${t.nextFollowUpDate} is not null`),
     index("leads_org_phone_idx").on(t.organisationId, t.phone),
     index("leads_org_email_idx").on(t.organisationId, t.email),
     index("leads_stage_idx").on(t.stageId),

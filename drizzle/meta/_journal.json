@@ -456,6 +456,13 @@
       "when": 1798000000004,
       "tag": "0064_rls_checks_once_per_query",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798000000005,
+      "tag": "0065_lead_list_indexes",
+      "breakpoints": true
     }
   ]
 }

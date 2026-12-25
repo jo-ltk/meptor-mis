@@ -5,12 +5,13 @@ import type { DbOrTx } from "@/db"
 import * as s from "@/db/schema"
 import type { Range } from "@/lib/dates"
 import { followableCategories, type LeadType, type Platform, type StageCategory } from "@/lib/domain"
-import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type PageDirection } from "@/lib/pagination"
+import { finishKeysetPage, keysetPredicate, parseDirCursor, queryDescending, type KeysetCursor, type PageDirection } from "@/lib/pagination"
 import { UNASSIGNED, type LeadRow, type LeadSort, type LeadStage } from "./lead-view"
 
 /** The one list query behind Candidates, Employers, HR Services and the Ads pages. */
 export const LEAD_PAGE_SIZE = 50
 export const ARCHIVED_MATCH_LIMIT = 50
+const NEWEST_KEY = /^\d{4}-\d\d-\d\d \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+$/
 
 export type LeadScope = { organisationId: string; isDemo: boolean }
 export type LeadListInput<V extends string> = LeadScope & {
@@ -149,6 +150,12 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
         : undefined,
     input.period ? sql`${s.leads.enquiryDate} BETWEEN ${input.period.from}::date AND ${input.period.to}::date` : undefined,
   )
+  /** Before or after a cursor. "Newest" compares the columns of leads_org_newest_idx, in the order of its key above. */
+  const newest = (input.sort ?? "newest") === "newest"
+  const beyond = (c: KeysetCursor | null, dir: PageDirection) =>
+    c && newest
+      ? sql`(${s.leads.enquiryDate}, ${s.leads.createdAt}, ${s.leads.id}) ${sql.raw(dir === "next" ? "<" : ">")} (${c.k.slice(0, 10)}::date, ${c.k.slice(11)}::timestamp AT TIME ZONE 'UTC', ${c.id}::uuid)`
+      : keysetPredicate(key, s.leads.id, c, dir, descending)
   const select = (fields: typeof columns & { ck?: SQL<string> }) =>
     db
       .select(fields)
@@ -162,11 +169,13 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   }
 
   const read = async (raw: string | null) => {
-    const { dir, cursor } = parseDirCursor(raw)
+    const parsed = parseDirCursor(raw)
+    // A cursor of another order (or a changed one) starts at the first page.
+    const { dir, cursor } = newest && parsed.cursor && !NEWEST_KEY.test(parsed.cursor.k) ? parseDirCursor(null) : parsed
     const back = queryDescending(descending, dir)
     const found = (await select({ ...columns, ck: key })
-      .where(and(where, keysetPredicate(key, s.leads.id, cursor, dir, descending)))
-      .orderBy(back ? desc(key) : asc(key), back ? desc(s.leads.id) : asc(s.leads.id))
+      .where(and(where, beyond(cursor, dir)))
+      .orderBy(...[...(newest ? [s.leads.enquiryDate, s.leads.createdAt] : [key]), s.leads.id].map((c) => (back ? desc(c) : asc(c))))
       .limit(LEAD_PAGE_SIZE + 1)) as (Record<string, unknown> & { ck: string; id: string })[]
     return finishKeysetPage(
       found,
@@ -191,11 +200,10 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
   let page = await read(input.cursor ?? null)
   // A cursor from before a change can point past every row that is left: show the first page, not an empty one.
   if (!page.rows.length && input.cursor) page = await read(null)
-  const total = await count()
   const top = page.rows[0]
   const offset =
     page.prevCursor && top
-      ? await count(keysetPredicate(key, s.leads.id, { k: top.ck, id: top.id }, "prev" satisfies PageDirection, descending))
+      ? await count(beyond({ k: top.ck, id: top.id }, "prev"))
       : 0
 
   const perStage = (await db
@@ -230,6 +238,9 @@ export async function leadList<V extends string, R extends LeadRow>(db: DbOrTx, 
       stages.filter((x) => (list as string[]).includes(x.category)).reduce((sum, x) => sum + (inStage.get(x.id) ?? 0), 0),
     ]),
   ]) as Record<V, number>
+
+  const filtered = view !== "all" || search || input.stageId || input.owner || input.period
+  const total = filtered ? await count() : counts["all" as V]
 
   // Someone searching for an archived record must be able to tell that it exists.
   const archived = search
