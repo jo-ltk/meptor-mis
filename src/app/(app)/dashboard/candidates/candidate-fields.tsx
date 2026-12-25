@@ -1,11 +1,10 @@
 "use client"
 
 import { BriefcaseIcon, MailIcon, MapPinIcon, PhoneIcon, UserRoundCheckIcon } from "lucide-react"
-import { DateField, SelectField, TextareaField, TextField, validators, type Option, type Validator } from "@/components/form/form-kit"
+import { DateField, SelectField, TextareaField, TextField, validators, type Option } from "@/components/form/form-kit"
 import { FormMore } from "@/components/records/form-more"
-import { formatDate } from "@/lib/dates"
-import { dateInputName, LEAD_DATE_FIELDS } from "@/lib/lead-milestones"
 import { PHONE_TYPING, phoneProblem } from "@/lib/phone"
+import { MilestoneDates, unchanged } from "../leads/lead-field-parts"
 
 export type CandidateValues = {
   name: string
@@ -37,27 +36,15 @@ export function CandidateFields({
   today,
   suggestions,
   values,
+  defaultSource = "",
 }: {
   sources: Option[]
   stages: Option[]
   today: string
   suggestions?: CandidateSuggestions
   values?: CandidateValues
+  defaultSource?: string
 }) {
-  const unchanged =
-    (stored: string | null | undefined, check: Validator): Validator =>
-    (v, all) =>
-      values && v.trim() === (stored ?? "").trim() ? null : check(v, all)
-  const reached =
-    (label: string): Validator =>
-    (v, all) => {
-      if (v > today) return `${label} date can't be in the future.`
-      return all.enquiryDate && v < all.enquiryDate
-        ? `${label} date can't be before the enquiry date (${formatDate(all.enquiryDate)}).`
-        : null
-    }
-  const dateNames = LEAD_DATE_FIELDS.candidate.map((f) => dateInputName(f.key))
-
   return (
     <>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
@@ -104,7 +91,7 @@ export function CandidateFields({
           options={sources}
           placeholder="How did they find you?"
           requiredMessage="Choose where this candidate came from."
-          defaultValue={String(values?.sourceId ?? "")}
+          defaultValue={String(values?.sourceId ?? defaultSource)}
         />
         <SelectField
           name="stageId"
@@ -191,23 +178,12 @@ export function CandidateFields({
         />
       </FormMore>
 
-      <FormMore
-        title="Important dates"
+      <MilestoneDates
+        type="candidate"
+        values={values}
+        today={today}
         description="CV shared, interview, selection and joining. Only fill in what has already happened."
-        names={dateNames}
-      >
-        {values && <DateField name="stageDate" label="Stage changed on" hint="Only if you changed the stage. Empty means today." />}
-        {LEAD_DATE_FIELDS.candidate.map((f) => (
-          <DateField
-            key={f.key}
-            name={dateInputName(f.key)}
-            label={`${f.label} date`}
-            defaultValue={values?.dates[f.key] ?? ""}
-            max={values?.dates[f.key] && values.dates[f.key]! > today ? undefined : today}
-            validate={unchanged(values?.dates[f.key], reached(f.label))}
-          />
-        ))}
-      </FormMore>
+      />
     </>
   )
 }

@@ -12,12 +12,14 @@ export function CandidateForm({
   today,
   cvAutofill,
   suggestions,
+  defaultSource,
 }: {
   sources: Option[]
   stages: Option[]
   today: string
   cvAutofill: CvAutofillAvailability
   suggestions: CandidateSuggestions
+  defaultSource?: string
 }) {
   const action = useSubmissionKey(createCandidateAction)
   return (
@@ -27,7 +29,7 @@ export function CandidateForm({
       className="mx-auto grid w-full max-w-3xl! gap-4 rounded-2xl border border-border bg-card p-4 shadow-card sm:gap-5 sm:p-6"
     >
       <CvAutofill availability={cvAutofill} />
-      <CandidateFields sources={sources} stages={stages} today={today} suggestions={suggestions} />
+      <CandidateFields sources={sources} stages={stages} today={today} suggestions={suggestions} defaultSource={defaultSource} />
       <DuplicateConfirmField>This is a different candidate — save anyway</DuplicateConfirmField>
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
         <p className="text-caption text-muted-foreground max-sm:text-center sm:me-auto">

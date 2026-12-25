@@ -14,7 +14,7 @@
 import { isPlaceholderPhone, phoneProblem, phoneShapeProblem, plainDigits } from "@/lib/phone"
 import { CV_FIELDS, isSkillOrHeading, stripRoleSectionPrefix, type CvConfidence, type CvFieldKey, type CvFields } from "./fields"
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
+export const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const LABELLED_PHONE = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\(?\d[\d\s().\-/]{7,}\d)/gi
 /** A label followed by any number on the same line, whole or not: "Mobile: 99999 9994" has a digit missing and is still the phone line. */
 const LABELLED_DIGITS = /(?:phone|mobile|contact|tel|whatsapp|cell)\s*(?:no\.?|number)?\s*[:\-]?\s*(\+?\(?\d[\d ().\-/]{4,}\d)/gi
@@ -30,7 +30,7 @@ const TITLE_WORDS =
   /\b(nurse|doctor|engineer|developer|manager|executive|accountant|teacher|driver|technician|supervisor|assistant|analyst|designer|consultant|officer|operator|sales|marketing|hr|human resources|receptionist|pharmacist|electrician|plumber|welder|cook|chef|waiter|cashier|clerk|administrator|coordinator|specialist|lead|head|director|fresher|trainee|intern|caregiver|housekeeping|security guard|data entry|telecaller|customer support|business development|tester|programmer|recruiter|architect|carpenter|mason|painter|mechanic|fitter|helper|packer|storekeeper|surveyor|foreman|lecturer|librarian|physiotherapist|radiographer|counsellor|content writer|graphic artist)\b/i
 const DEGREE_RE =
   /\b(b\.?\s?sc|m\.?\s?sc|b\.?\s?tech|m\.?\s?tech|b\.?\s?com|m\.?\s?com|bba|mba|bca|mca|b\.?\s?a\b|m\.?\s?a\b|diploma|iti|gnm|anm|b\.?\s?pharm|mbbs|bds|ph\.?\s?d|higher secondary|plus two|sslc|hsc|degree|bachelor|master)\b/i
-const PLACES =
+export const PLACES =
   /\b(kochi|ernakulam|thiruvananthapuram|trivandrum|kozhikode|calicut|thrissur|kollam|palakkad|kannur|kottayam|alappuzha|malappuram|muvattupuzha|kerala|bengaluru|bangalore|chennai|mumbai|delhi|hyderabad|pune|coimbatore|madurai|mysuru|mangaluru|dubai|abu dhabi|sharjah|doha|riyadh|jeddah|kuwait|muscat|india|uae|qatar|saudi arabia|oman|kuwait)\b/i
 
 function cleanLine(l: string) {
@@ -66,7 +66,7 @@ function isNameLine(l: string) {
 }
 
 /** The text after "<label>:" at the start of a line, tidied; null when there is none or it is too long to be a value. */
-function labelled(text: string, label: string, max: number): string | null {
+export function labelled(text: string, label: string, max: number): string | null {
   const value = new RegExp(`(?:^|\\n)[ \\t|•·*-]*(?:${label})\\s*(?::|\\s[-–]\\s)[ \\t]*([^\\n]+)`, "i").exec(text)?.[1]
   const clean = value ? cleanLine(value.split(/\s+\|\s+|\t/)[0]).replace(/[,;.]+$/, "") : ""
   return clean.length >= 2 && clean.length <= max ? clean : null
@@ -74,7 +74,7 @@ function labelled(text: string, label: string, max: number): string | null {
 const labelledLine = (lines: string[], label: string) =>
   lines.find((l) => new RegExp(`^(?:${label})\\s*:\\s*\\S`, "i").test(l) && l.length <= 200)
 
-function findPhone(text: string): string | null {
+export function findPhone(text: string): string | null {
   // Every match of every pattern, best first: a labelled number beats a bare one, and a real
   // number beats a placeholder-shaped one. A placeholder printed on the CV (9999999994) is
   // still copied — staff see and correct it in the verify popup, where saving it is refused —

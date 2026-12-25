@@ -1,46 +1,51 @@
 "use server"
 
-import { BusinessRuleError } from "@/lib/business-development/rules"
 import { and, eq } from "drizzle-orm"
-import { revalidateFigures } from "@/lib/revalidate-figures"
 import { z } from "zod"
+import type { Tx } from "@/db"
 import { requireCurrentOrgId } from "@/db/rls"
 import * as s from "@/db/schema"
-import { runAction, runCreateAction } from "@/lib/api"
+import { readAdsReport } from "@/lib/ads/report"
+import { reportRows } from "@/lib/ads/report-file"
+import { runAction, runCreateAction, runLongAction } from "@/lib/api"
 import { audit } from "@/lib/audit"
+import { BusinessRuleError } from "@/lib/business-development/rules"
 import { isISODate, monthStart } from "@/lib/dates"
 import { MONEY_DECIMALS_MESSAGE } from "@/lib/money-input"
+import { revalidateFigures } from "@/lib/revalidate-figures"
 import { requirePermission } from "@/lib/session"
 import { getSettings } from "@/lib/settings"
 
 const PATHS = { google: "/dashboard/google-ads", meta: "/dashboard/meta-ads" } as const
+const REPORT_MAX_BYTES = 1.5 * 1024 * 1024
 
-const spendSchema = z.object({
-  platform: z.enum(["google", "meta"]),
+const platform = z.enum(["google", "meta"])
+const month = z.object({
   periodStart: z.string().refine(isISODate, "Choose the month."),
   amount: z.coerce
     .number()
     .min(0, "Spend cannot be negative.")
     .max(1e12, "That amount is too large.")
     .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, MONEY_DECIMALS_MESSAGE),
+})
+const spendSchema = month.extend({
+  platform,
   notes: z.string().trim().max(500, "Keep the note under 500 characters.").optional().default(""),
 })
+const reportSchema = z.object({ platform, months: z.array(month).min(1, "There is nothing to save.").max(120) })
 
-/** Saves the spend of one platform for one month in the base currency (entering the same month again replaces it). */
-export async function saveAdSpend(input: z.input<typeof spendSchema>) {
-  // An upsert per platform and month: safe to repeat.
-  return runCreateAction("ad-spend", async (tx) => {
-    const user = await requirePermission("targets:manage")
-    const p = spendSchema.parse(input)
-    const organisationId = requireCurrentOrgId()
-    const settings = await getSettings(tx)
+/** Months in the base currency; one that is already there is replaced. `notes` left out keeps the note it has. */
+async function saveMonths(tx: Tx, platform: "google" | "meta", months: { periodStart: string; amount: number; notes?: string | null }[]) {
+  const user = await requirePermission("targets:manage")
+  const { baseCurrency: currency } = await getSettings(tx)
+  for (const { periodStart, amount, notes } of months) {
     const values = {
-      organisationId,
-      platform: p.platform,
-      periodStart: monthStart(p.periodStart),
-      currency: settings.baseCurrency,
-      amount: p.amount,
-      notes: p.notes || null,
+      organisationId: requireCurrentOrgId(),
+      platform,
+      periodStart: monthStart(periodStart),
+      currency,
+      amount,
+      notes,
       updatedBy: user.id,
     }
     await tx
@@ -48,11 +53,46 @@ export async function saveAdSpend(input: z.input<typeof spendSchema>) {
       .values(values)
       .onConflictDoUpdate({
         target: [s.adSpend.organisationId, s.adSpend.platform, s.adSpend.periodStart, s.adSpend.currency],
-        set: { amount: values.amount, notes: values.notes, updatedBy: user.id, updatedAt: new Date() },
+        set: { amount, notes, updatedBy: user.id, updatedAt: new Date() },
       })
     await audit({ userId: user.id, userEmail: user.email, action: "ad_spend.save", entity: "ad_spend", details: values }, tx)
-    revalidateFigures(PATHS[p.platform])
-    return true
+  }
+  revalidateFigures(PATHS[platform])
+  return true
+}
+
+/** One month, as typed. An upsert per platform and month: safe to repeat. */
+export async function saveAdSpend(input: z.input<typeof spendSchema>) {
+  return runCreateAction("ad-spend", async (tx) => {
+    const { platform, notes, ...entry } = spendSchema.parse(input)
+    return saveMonths(tx, platform, [{ ...entry, notes: notes || null }])
+  })
+}
+
+/** All months of a report, or none of them. */
+export async function saveAdsReport(input: z.input<typeof reportSchema>) {
+  return runCreateAction("ad-spend", async (tx) => {
+    const { platform, months } = reportSchema.parse(input)
+    return saveMonths(tx, platform, months)
+  })
+}
+
+/** The spend per month in a downloaded report. Nothing is saved, and the file is not kept. */
+export async function readAdsReportFile(form: FormData) {
+  return runLongAction(async (steps) => {
+    const { baseCurrency } = await steps.transaction(async (tx) => {
+      await requirePermission("targets:manage")
+      return getSettings(tx)
+    })
+    const of = platform.parse(form.get("platform"))
+    const file = form.get("file")
+    if (!(file instanceof File) || !file.size) throw new BusinessRuleError("Choose the report file.")
+    if (file.size > REPORT_MAX_BYTES)
+      throw new BusinessRuleError("This file is larger than 1.5 MB. Download the report by month, without other columns.")
+    const rows = await reportRows(file.name, new Uint8Array(await file.arrayBuffer()))
+    const result = readAdsReport(rows, of, baseCurrency)
+    if (!result.ok) throw new BusinessRuleError(result.error)
+    return result.months
   })
 }
 

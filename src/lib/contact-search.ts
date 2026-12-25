@@ -1,4 +1,4 @@
-// Client-safe (no database imports): used by the lead list on the server and by the search box in the browser.
+// Client-safe (no database imports): used by the global search.
 import { PHONE_MIN_DIGITS } from "@/lib/phone"
 
 /** Characters a typed phone number may contain: digits, spaces, "+", "-", ".", "/" and brackets. */
@@ -19,10 +19,4 @@ export function contactSearchKeys(raw: string): { email: string | null; phone: s
   if (!PHONE_QUERY.test(q)) return { email: null, phone: null }
   const digits = q.replace(/\D/g, "")
   return { email: null, phone: digits.length >= PHONE_MIN_DIGITS ? digits.slice(-10) : null }
-}
-
-/** True when the query is matched as an exact e-mail or phone (not by "contains" on the text columns shown in the list). */
-export function isContactSearch(raw: string): boolean {
-  const k = contactSearchKeys(raw)
-  return !!(k.email || k.phone)
 }
